@@ -36,6 +36,19 @@ pub(super) struct FrameInput {
     pub wheel_ramp: WheelRamp,
     pub wheel_window: Option<window::MouseTarget>,
     pub page_ramp: PageRamp,
+    /// A divider drag in progress (`core/mouse-drag-vertical-line`).
+    pub divider_drag: Option<DividerDrag>,
+    /// The divider the pointer is on: `VerticalLine` or `CompanionLine`.
+    pub divider_hover: Option<window::MouseTarget>,
+}
+
+/// The divider being dragged (`VerticalLine`, a window's right edge, or
+/// `CompanionLine`, its tree's), and the pointer's latest column, which the
+/// frame applies at most once per drawn frame.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct DividerDrag {
+    pub line: window::MouseTarget,
+    pub column: Option<usize>,
 }
 pub(super) struct FrameDisplay {
     /// The terminal: the frame's whole surface.
@@ -54,6 +67,10 @@ pub(super) struct FrameDisplay {
     pub last_frame: Option<Instant>,
     pub timer: FrameTimer,
     pub redraw: bool,
+    /// A divider drag moved the windows and one still waits for rows laid
+    /// out for its new width: frames show its old rows as a ghost instead of
+    /// being held (window plan, decision-drag-ghost).
+    pub ghost: bool,
 }
 pub(super) struct FrameEcho {
     pub last_path: Option<PathBuf>,
@@ -115,6 +132,205 @@ impl SessionRuntime {
         } else {
             WindowChange::None
         }
+    }
+
+    /// Activate the maps of the focused window's major and minor modes, or
+    /// of the open overlay, before the keymap reads input.
+    pub(super) fn activate_key_modes(&mut self) {
+        let selected = self.frame.selection.selected();
+        let navigation = &self.navigation;
+        self.frame.input.keymap.set_modes(
+            navigation.major_mode(),
+            &with_buffer_minor_modes(
+                active_minor_modes(&self.frame.selection, &self.frame.input.overlay, |window| {
+                    (window == selected)
+                        .then(|| window_minor_mode(navigation))
+                        .flatten()
+                }),
+                survey::active(navigation),
+            ),
+            &[],
+        );
+    }
+
+    /// Mouse input on the divider between two windows, or any mouse input
+    /// while a divider is dragged. A press on the divider runs the command
+    /// the keymap binds there (`<vertical-line> <down-mouse-1>` runs
+    /// `core/mouse-drag-vertical-line`), and goes on as usual when nothing
+    /// is bound; drag motion records the pointer's
+    /// column for the next frame; the release moves the divider there and
+    /// ends the drag. True when the input was used here.
+    pub(super) fn divider_input(&mut self, mouse: MouseEvent) -> bool {
+        let column = mouse.column as usize;
+        // The confirmation window and the file information panel cover the
+        // frame: the divider is not there, and they take the input.
+        if matches!(
+            self.frame.input.overlay,
+            Overlay::Confirm(_) | Overlay::FileInfo(_)
+        ) {
+            self.frame.input.divider_drag = None;
+            if self.frame.input.divider_hover.take().is_some() {
+                self.frame.display.redraw = true;
+            }
+            return false;
+        }
+        // A picker or prompt opened during a drag ends it: it keeps the
+        // window layout it opened with.
+        if !self.frame.input.overlay.is_none() {
+            self.frame.input.divider_drag = None;
+        }
+        if let Some(drag) = self.frame.input.divider_drag.as_mut() {
+            match mouse.kind {
+                MouseEventKind::Drag(MouseButton::Left) => {
+                    drag.column = Some(column);
+                    self.frame.display.redraw = true;
+                    return true;
+                }
+                MouseEventKind::Up(MouseButton::Left) => {
+                    drag.column = Some(column);
+                    self.apply_divider_drag();
+                    self.frame.input.divider_drag = None;
+                    self.frame.input.divider_hover = None;
+                    self.frame.display.redraw = true;
+                    return true;
+                }
+                MouseEventKind::ScrollUp
+                | MouseEventKind::ScrollDown
+                | MouseEventKind::ScrollLeft
+                | MouseEventKind::ScrollRight => return true,
+                // The release went elsewhere (outside the terminal): the
+                // drag ends where it was, and this input acts as usual.
+                _ => {
+                    self.apply_divider_drag();
+                    self.frame.input.divider_drag = None;
+                    self.frame.display.redraw = true;
+                }
+            }
+        }
+        let Some(line) = self.divider_at(column, mouse.row as usize) else {
+            if self.frame.input.divider_hover.take().is_some() {
+                self.frame.display.redraw = true;
+            }
+            return false;
+        };
+        match mouse.kind {
+            MouseEventKind::Down(_) => {
+                // A picker or prompt keeps its window layout.
+                if !self.frame.input.overlay.is_none() {
+                    return true;
+                }
+                self.activate_key_modes();
+                match self
+                    .frame
+                    .input
+                    .keymap
+                    .mouse_command(keymap::PointerArea::VerticalLine, mouse)
+                {
+                    Some(ViewCommand::MouseDragVerticalLine) => {
+                        self.frame.input.divider_drag = Some(DividerDrag { line, column: None });
+                        true
+                    }
+                    // Another command bound there runs as a key bound to
+                    // it would.
+                    Some(command) => {
+                        self.frame.input.deferred_command = Some(command);
+                        self.frame.input.deferred_event =
+                            Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+                        true
+                    }
+                    None => false,
+                }
+            }
+            MouseEventKind::Moved => {
+                self.pointer_left();
+                if self.frame.input.divider_hover.replace(line) != Some(line) {
+                    self.frame.display.redraw = true;
+                }
+                true
+            }
+            MouseEventKind::Up(_) | MouseEventKind::Drag(_) => true,
+            _ => false,
+        }
+    }
+
+    /// Move the dragged divider to the pointer's latest column and lay the
+    /// windows out for it, as a resize of the frame does: the drawing path
+    /// calls this once per frame. True when the windows changed.
+    pub(super) fn apply_divider_drag(&mut self) -> bool {
+        if !self.frame.input.overlay.is_none() {
+            self.frame.input.divider_drag = None;
+        }
+        let Some(drag) = self.frame.input.divider_drag.as_mut() else {
+            return false;
+        };
+        let (line, Some(column)) = (drag.line, drag.column.take()) else {
+            return false;
+        };
+        let surface = self.frame.display.surface;
+        let moved = match line {
+            window::MouseTarget::VerticalLine(window) => {
+                let root = canvas::Rect {
+                    x: 0,
+                    y: 0,
+                    width: surface.width,
+                    height: surface.height,
+                };
+                self.frame
+                    .selection
+                    .drag_vertical_line(root, window, column)
+            }
+            window::MouseTarget::CompanionLine(window) => {
+                let Some(&(_, rect)) = self
+                    .frame
+                    .display
+                    .leaves
+                    .iter()
+                    .find(|(id, _)| *id == window)
+                else {
+                    return false;
+                };
+                let columns = window::ResponsivePolicy::tree_columns(
+                    rect.width,
+                    column.saturating_sub(rect.x),
+                );
+                window::TreeShare::new(columns, rect.width)
+                    .is_some_and(|share| self.frame.selection.set_tree_share(window, share))
+            }
+            _ => false,
+        };
+        if !moved {
+            return false;
+        }
+        self.frame.display.ghost = true;
+        self.lay_out_windows(surface);
+        self.frame.display.canvas.positions.failed();
+        self.frame.display.redraw = true;
+        true
+    }
+
+    /// The divider under (`column`, `row`) as the frame last laid it out:
+    /// the one between two windows, or one beside a window's tree.
+    fn divider_at(&self, column: usize, row: usize) -> Option<window::MouseTarget> {
+        let display = &self.frame.display;
+        let presented = display.presented;
+        window::vertical_line_at(
+            &display.dividers,
+            &display.leaves,
+            presented.rects.total.y..presented.rects.modeline.y,
+            column,
+            row,
+        )
+        .or_else(|| {
+            std::iter::once(&presented)
+                .chain(display.others.iter())
+                .find(|layout| {
+                    layout.divider.is_some_and(|divider| {
+                        (divider.x..divider.x + divider.width).contains(&column)
+                            && (divider.y..divider.y + divider.height).contains(&row)
+                    })
+                })
+                .map(|layout| window::MouseTarget::CompanionLine(layout.window))
+        })
     }
 
     /// Whether `mouse` presses another visible window.
@@ -243,6 +459,90 @@ impl SessionRuntime {
         changed
     }
 
+    /// Collect finished reflows of the other visible windows; true when
+    /// rows changed.
+    pub(super) fn poll_other_window_geometry(&mut self) -> bool {
+        let selected = self.frame.selection.selected();
+        let mut changed = false;
+        for index in 0..self.frame.display.leaves.len() {
+            let (id, _) = self.frame.display.leaves[index];
+            if id == selected {
+                continue;
+            }
+            let reference = self.reference(id);
+            if let Some(view) = self.navigation.parked_view_mut(reference) {
+                changed |= view.poll_geometry();
+            }
+        }
+        changed
+    }
+
+    /// Whether another visible window still waits for rows laid out for its
+    /// allocation: the frame is held meanwhile, as for the selected window.
+    pub(super) fn other_window_geometry_pending(&mut self) -> bool {
+        let selected = self.frame.selection.selected();
+        (0..self.frame.display.leaves.len()).any(|index| {
+            let (id, _) = self.frame.display.leaves[index];
+            id != selected
+                && self
+                    .navigation
+                    .parked_view_mut(self.reference(id))
+                    .is_some_and(|view| view.geometry_pending())
+        })
+    }
+
+    /// Whether the selected window waits for rows laid out for its size.
+    fn selected_geometry_pending(&self) -> bool {
+        self.navigation.source_view.as_ref().map_or_else(
+            || self.navigation.app.reflow_pending(),
+            buffer::StyledRows::geometry_pending,
+        )
+    }
+
+    /// Whether this frame shows ghosts: a divider drag moved the windows and
+    /// one of them still waits for its rows. The ghost ends when they land.
+    pub(super) fn ghosting(&mut self) -> bool {
+        if !self.frame.display.ghost {
+            return false;
+        }
+        let pending = self.selected_geometry_pending() || self.other_window_geometry_pending();
+        self.frame.display.ghost = pending;
+        pending
+    }
+
+    /// Lay the ghost face over the contents of each window that waits for
+    /// its rows: its old rows, already painted into its new rectangle,
+    /// clipped or with blank columns, show in the ghost face until the
+    /// reflow lands. A summoned tree beside them is not reflowing.
+    fn paint_ghosts(&mut self, layout: window::FrameLayout) {
+        let selected = self.selected_geometry_pending();
+        let style = canvas::Patch::face(&faces::WINDOW_GHOST);
+        for index in 0..=self.frame.display.others.len() {
+            let placed = if index == 0 {
+                if !selected {
+                    continue;
+                }
+                layout
+            } else {
+                let placed = self.frame.display.others[index - 1];
+                let pending = self
+                    .navigation
+                    .parked_view_mut(self.reference(placed.window))
+                    .is_some_and(|view| view.geometry_pending());
+                if !pending {
+                    continue;
+                }
+                placed
+            };
+            // Only the contents reflow; a tree beside them keeps its rows.
+            let body = placed.rects.body;
+            let mut region = self.frame.display.canvas.region(body);
+            for row in 0..body.height {
+                region.patch(row, 0, body.width, style);
+            }
+        }
+    }
+
     /// Whether another visible window still waits for background styling.
     pub(super) fn other_windows_waiting(&mut self) -> bool {
         let selected = self.frame.selection.selected();
@@ -272,9 +572,6 @@ impl SessionRuntime {
     /// Only the selected window owns the cursor and presented positions.
     pub(super) fn draw_other_windows(&mut self, layout: window::FrameLayout) -> io::Result<()> {
         self.frame.display.others.clear();
-        if self.frame.display.leaves.len() < 2 {
-            return Ok(());
-        }
         let selected = self.frame.selection.selected();
         let positions = self.frame.display.canvas.positions.buffer.take();
         for index in 0..self.frame.display.leaves.len() {
@@ -299,20 +596,64 @@ impl SessionRuntime {
             self.frame.display.others.push(placed);
         }
         self.frame.display.canvas.positions.buffer = positions;
-        // Dividers run down to the modelines, which meet as in Emacs.
+        // Dividers run down to the modelines, which meet as in Emacs. The
+        // one dragged, or else the one under the pointer, is highlighted.
         let bottom = layout.rects.modeline.y;
-        let style = canvas::Patch::face(&faces::VERTICAL_BORDER);
+        let hot_line = self
+            .frame
+            .input
+            .divider_drag
+            .map(|drag| drag.line)
+            .or(self.frame.input.divider_hover);
+        let hot = match hot_line {
+            Some(window::MouseTarget::VerticalLine(hot)) => self
+                .frame
+                .display
+                .leaves
+                .iter()
+                .find(|(id, _)| *id == hot)
+                .map(|(_, rect)| rect.x + rect.width),
+            _ => None,
+        };
         for index in 0..self.frame.display.dividers.len() {
             let divider = canvas::Rect {
                 height: bottom.saturating_sub(layout.rects.total.y),
                 y: layout.rects.total.y,
                 ..self.frame.display.dividers[index]
             };
+            let style = canvas::Patch::face(if hot != Some(divider.x) {
+                &faces::VERTICAL_BORDER
+            } else if self.frame.display.ghost {
+                &faces::VERTICAL_BORDER_GHOST
+            } else {
+                &faces::VERTICAL_BORDER_HIGHLIGHT
+            });
             let mut region = self.frame.display.canvas.region(divider);
             for row in 0..divider.height {
                 region.text(row, 0, "│", 1);
                 region.patch(row, 0, 1, style);
             }
+        }
+        // A tree's divider is painted with its window; a hot one is lit here.
+        if let Some(window::MouseTarget::CompanionLine(hot)) = hot_line {
+            let divider = std::iter::once(&layout)
+                .chain(self.frame.display.others.iter())
+                .find(|placed| placed.window == hot)
+                .and_then(|placed| placed.divider);
+            if let Some(divider) = divider {
+                let style = canvas::Patch::face(if self.frame.display.ghost {
+                    &faces::VERTICAL_BORDER_GHOST
+                } else {
+                    &faces::VERTICAL_BORDER_HIGHLIGHT
+                });
+                let mut region = self.frame.display.canvas.region(divider);
+                for row in 0..divider.height {
+                    region.patch(row, 0, 1, style);
+                }
+            }
+        }
+        if self.frame.display.ghost {
+            self.paint_ghosts(layout);
         }
         Ok(())
     }
@@ -351,18 +692,28 @@ impl SessionRuntime {
                 continue;
             }
             let reference = self.reference(id);
+            let share = self.frame.selection.tree_share(id);
             if let Some(view) = self.navigation.parked_view_mut(reference) {
-                let view = view.view_mut();
-                if view.fitted() != (rect.width, surface.height) {
-                    view.fit(rect.width, surface.height);
-                }
+                view.companion_view().set_tree_share(share);
+                view.fit_parked(rect.width, surface.height);
             }
         }
         self.frame.display.requested = ScreenSize {
             width,
             height: surface.height,
         };
+        self.apply_tree_share();
         self.frame.display.requested
+    }
+
+    /// Give the selected window's view the tree width its window keeps, as
+    /// for a view newly shown in it; the loop's fit then lays it out.
+    pub(super) fn apply_tree_share(&mut self) {
+        let share = self
+            .frame
+            .selection
+            .tree_share(self.frame.selection.selected());
+        companion_view(&mut self.navigation).set_tree_share(share);
     }
 
     /// Whether the selected view needs fitting to its allocation.
@@ -417,6 +768,12 @@ impl SessionRuntime {
                 next.is_some_and(|next| self.select_window(next))
             }
             ViewCommand::DeleteWindow => self.delete_selected_window(false),
+            ViewCommand::MouseDragVerticalLine => {
+                // From `M-x` or a key there is no divider to drag.
+                self.navigation
+                    .echo("Drag the divider between two windows with the mouse".to_owned());
+                false
+            }
             ViewCommand::DeleteOtherWindows => {
                 let others: Vec<_> = self
                     .frame
@@ -549,6 +906,8 @@ mod tests {
                 wheel_ramp: WheelRamp::default(),
                 wheel_window: None,
                 page_ramp: PageRamp::default(),
+                divider_drag: None,
+                divider_hover: None,
             },
             display: FrameDisplay {
                 surface: screen,
@@ -563,6 +922,7 @@ mod tests {
                 last_frame: None,
                 timer: FrameTimer::default(),
                 redraw: false,
+                ghost: false,
             },
             echo: FrameEcho {
                 last_path: None,
@@ -811,6 +1171,752 @@ mod tests {
         session.run_window_command(ViewCommand::DeleteOtherWindows);
         assert_eq!(session.frame.selection.windows().len(), 1);
         assert_eq!(session.frame.display.requested.width, 101);
+    }
+
+    /// A two-window session on a file whose paragraphs wrap, so a change of
+    /// window width changes its rows.
+    fn wrapping_split(fixture: &Fixture, width: usize) -> (SessionRuntime, WindowId) {
+        let mut text = String::new();
+        for heading in 0..60 {
+            text.push_str(&format!("* Heading {heading}\n"));
+            for word in 0..60 {
+                text.push_str(&format!("word{heading}x{word} "));
+            }
+            text.push_str("\n\n");
+        }
+        fs::write(fixture.path("c.org"), text).unwrap();
+        let mut session = session(fixture, width);
+        show(&mut session, fixture, "c.org");
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let first = session.frame.selection.selected();
+        let second = session.frame.selection.windows().next(first).unwrap();
+        (session, second)
+    }
+
+    fn parked_app(session: &mut SessionRuntime, window: WindowId) -> &mut App {
+        let reference = window::WindowRef {
+            frame: FrameId(0),
+            window,
+        };
+        match session.navigation.parked_view_mut(reference) {
+            Some(navigation::Buffer::Document(document)) => &mut document.app,
+            _ => panic!("the other window shows a document"),
+        }
+    }
+
+    /// Poll the other window's reflow the way the event loop does until it
+    /// lands.
+    fn land_other_window(session: &mut SessionRuntime) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while session.other_window_geometry_pending() {
+            assert!(Instant::now() < deadline, "the reflow never landed");
+            if !session.poll_other_window_geometry() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+
+    /// The source line of point, and of the window's first row.
+    fn place(app: &App) -> (Option<usize>, Option<usize>) {
+        (
+            app.view.source_lines[app.cursor],
+            app.view.source_lines[app.top],
+        )
+    }
+
+    #[test]
+    fn the_other_window_reflows_in_the_background_and_keeps_its_place() {
+        let fixture = Fixture::new("parked-fit");
+        let (mut session, second) = wrapping_split(&fixture, 161);
+        let app = parked_app(&mut session, second);
+        let old_width = app.rendered_width;
+        let row = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(120))
+            .unwrap();
+        app.set_point_row(row);
+        app.top = row.saturating_sub(3);
+        let before = place(app);
+        let rows = app.view.row_count();
+        session.lay_out_windows(ScreenSize {
+            width: 121,
+            height: 30,
+        });
+        let app = parked_app(&mut session, second);
+        assert_eq!((app.width, app.height), (60, 30));
+        assert_eq!(
+            app.rendered_width, old_width,
+            "the rows on hand stay until the background reflow lands"
+        );
+        assert_eq!(app.view.row_count(), rows);
+        assert!(session.other_window_geometry_pending(), "the frame waits");
+        land_other_window(&mut session);
+        let app = parked_app(&mut session, second);
+        assert_eq!(app.rendered_width, app.frame_layout().rects.body.width);
+        assert!(app.view.row_count() > rows, "narrower rows wrap more");
+        assert_eq!(place(app).0, before.0, "point stays on its line");
+        assert!(app.cursor >= app.top && app.cursor < app.top + 30);
+    }
+
+    fn mouse(kind: MouseEventKind, column: u16, row: u16) -> MouseEvent {
+        MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        }
+    }
+
+    fn leaf_widths(session: &SessionRuntime) -> Vec<usize> {
+        session
+            .frame
+            .display
+            .leaves
+            .iter()
+            .map(|(_, rect)| rect.width)
+            .collect()
+    }
+
+    #[test]
+    fn dragging_the_divider_resizes_both_windows_and_keeps_their_places() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag");
+        let (mut session, second) = wrapping_split(&fixture, 121);
+        let first = session.frame.selection.selected();
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: 121,
+                });
+        let row = |app: &App, line| {
+            app.view
+                .source_lines
+                .iter()
+                .position(|source| *source == Some(line))
+                .unwrap()
+        };
+        let point = row(&session.navigation.app, 90);
+        session.navigation.app.set_point_row(point);
+        let parked = parked_app(&mut session, second);
+        let point = row(parked, 150);
+        parked.set_point_row(point);
+        let (selected_line, parked_line) = (
+            place(&session.navigation.app).0,
+            place(parked_app(&mut session, second)).0,
+        );
+        assert_eq!(leaf_widths(&session), [60, 60]);
+        assert!(
+            !session.divider_input(mouse(MouseEventKind::Down(Left), 59, 5)),
+            "a press beside the divider belongs to the window"
+        );
+        assert!(session.frame.input.divider_drag.is_none());
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        assert_eq!(session.frame.selection.selected(), first);
+        // Motion only records the pointer: the frame lays out once.
+        for column in [62, 66, 75] {
+            assert!(session.divider_input(mouse(MouseEventKind::Drag(Left), column, 9)));
+        }
+        assert_eq!(leaf_widths(&session), [60, 60]);
+        assert!(session.apply_divider_drag());
+        assert_eq!(leaf_widths(&session), [75, 45]);
+        assert!(!session.apply_divider_drag(), "nothing new to apply");
+        assert_eq!(session.frame.display.requested.width, 75);
+        // The divider stops where the right window would go below 40.
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 110, 9));
+        session.apply_divider_drag();
+        assert_eq!(leaf_widths(&session), [80, 40]);
+        // The release moves it and ends the drag.
+        assert!(session.divider_input(mouse(MouseEventKind::Up(Left), 30, 9)));
+        assert!(session.frame.input.divider_drag.is_none());
+        assert_eq!(leaf_widths(&session), [40, 80]);
+        assert!(
+            !session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 9)),
+            "motion after the release is not a drag"
+        );
+        assert_eq!(session.frame.selection.selected(), first);
+        refit(&mut session);
+        land_other_window(&mut session);
+        assert_eq!(session.navigation.app.width, 40);
+        assert!(!session.navigation.app.reflow_pending());
+        assert_eq!(place(&session.navigation.app).0, selected_line);
+        assert_eq!(place(parked_app(&mut session, second)).0, parked_line);
+        // The ratio stays in the split tree across a narrow frame and scales
+        // with the terminal.
+        assert_eq!(
+            session
+                .lay_out_windows(ScreenSize {
+                    width: 54,
+                    height: 30
+                })
+                .width,
+            54
+        );
+        assert_eq!(leaf_widths(&session), [54]);
+        session.lay_out_windows(ScreenSize {
+            width: 121,
+            height: 30,
+        });
+        assert_eq!(leaf_widths(&session), [40, 80]);
+        session.lay_out_windows(ScreenSize {
+            width: 241,
+            height: 30,
+        });
+        assert_eq!(leaf_widths(&session), [80, 160]);
+    }
+
+    /// What a divider drag costs: opens `OV_DRAG_FILE` in two side-by-side
+    /// windows at `OV_DRAG_COLS` (default 210) by 50 rows, then drags the
+    /// divider `OV_DRAG_STEPS` columns (default 30), one layout per step as
+    /// one drawn frame each would, and reports the UI-thread time of each
+    /// step and how long both windows' rows take to land after the last.
+    /// `OV_DRAG_FILE=FILE cargo test --release divider_drag_harness --
+    /// --ignored --nocapture`.
+    #[test]
+    #[ignore = "manual divider drag benchmark"]
+    fn divider_drag_harness() {
+        use crossterm::event::MouseButton::Left;
+        let path = std::env::var_os("OV_DRAG_FILE").expect("OV_DRAG_FILE names a file");
+        let number = |name: &str, default: usize| {
+            std::env::var(name)
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(default)
+        };
+        let (width, steps) = (number("OV_DRAG_COLS", 210), number("OV_DRAG_STEPS", 30));
+        let path = PathBuf::from(path).canonicalize().unwrap();
+        let fixture = Fixture::new("drag-harness");
+        let mut session = session(&fixture, width);
+        let size = ScreenSize { width, height: 50 };
+        session.frame.display.surface = size;
+        // A harness input, not a mode decision: `.org` files open as Org,
+        // every other file in a source view.
+        let source = path.extension().is_none_or(|extension| extension != "org");
+        let next = if source {
+            let link = FileLink {
+                path: path.clone(),
+                revision: None,
+                line: None,
+                search: None,
+            };
+            navigation::Buffer::Source(Box::new(SourceView::open(&link, width, 50).unwrap()))
+        } else {
+            let raw = fs::read_to_string(&path).unwrap();
+            let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+            let app = App::from_document(&document, &path, width, 50);
+            navigation::Buffer::Document(Box::new(navigation::DocumentBuffer::new(app, document)))
+        };
+        session
+            .navigation
+            .switch_buffer((path.clone(), None), next, navigation::Leave::BACK);
+        session.lay_out_windows(size);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        let settle = |session: &mut SessionRuntime| {
+            let started = Instant::now();
+            loop {
+                let requested = session.frame.display.requested;
+                fit_active_view(
+                    requested,
+                    &mut session.navigation.app,
+                    session.navigation.source_view.as_mut(),
+                    &mut session.navigation.stage_rx,
+                );
+                preparation::advance_stage(
+                    &mut session.navigation.stage_rx,
+                    &mut session.navigation.app,
+                );
+                session.poll_other_window_geometry();
+                let selected = session
+                    .navigation
+                    .source_view
+                    .as_ref()
+                    .map_or(session.navigation.app.reflow_pending(), |view| {
+                        buffer::StyledRows::geometry_pending(view)
+                    });
+                if !selected && !session.other_window_geometry_pending() {
+                    return started.elapsed();
+                }
+                std::thread::sleep(Duration::from_micros(200));
+            }
+        };
+        settle(&mut session);
+        let layout = session.navigation.source_view.as_ref().map_or_else(
+            || session.navigation.app.frame_layout(),
+            SourceView::frame_layout,
+        );
+        session.frame.display.presented = layout.placed(window::Placement {
+            x: 0,
+            frame_width: width,
+        });
+        let start = session.frame.display.dividers[0].x;
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), start as u16, 5)));
+        let mut times = Vec::with_capacity(steps);
+        let mut layouts = 0;
+        for step in 1..=steps {
+            let started = Instant::now();
+            session.divider_input(mouse(MouseEventKind::Drag(Left), (start + step) as u16, 5));
+            layouts += usize::from(session.apply_divider_drag());
+            let requested = session.frame.display.requested;
+            fit_active_view(
+                requested,
+                &mut session.navigation.app,
+                session.navigation.source_view.as_mut(),
+                &mut session.navigation.stage_rx,
+            );
+            preparation::advance_stage(
+                &mut session.navigation.stage_rx,
+                &mut session.navigation.app,
+            );
+            session.poll_other_window_geometry();
+            times.push(started.elapsed());
+        }
+        session.divider_input(mouse(MouseEventKind::Up(Left), (start + steps) as u16, 5));
+        let landed = settle(&mut session);
+        times.sort();
+        eprintln!(
+            "file={} cols={width} steps={steps} layouts={layouts} widths={:?} step_ui p50={:?} max={:?} rows_landed_after={landed:?}",
+            path.display(),
+            leaf_widths(&session),
+            times[times.len() / 2],
+            times[times.len() - 1],
+        );
+    }
+
+    #[test]
+    fn idle_window_polls_and_pointer_motion_do_not_allocate() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag-alloc");
+        let (mut session, _) = wrapping_split(&fixture, 121);
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: 121,
+                });
+        land_other_window(&mut session);
+        let warm = |session: &mut SessionRuntime| {
+            std::hint::black_box(session.other_window_geometry_pending());
+            std::hint::black_box(session.poll_other_window_geometry());
+            // Motion over a window, over the divider and back, and a press
+            // and drag that are not on the divider.
+            for (kind, column) in [
+                (MouseEventKind::Moved, 20),
+                (MouseEventKind::Moved, 60),
+                (MouseEventKind::Moved, 60),
+                (MouseEventKind::Moved, 90),
+                (MouseEventKind::Down(Left), 20),
+                (MouseEventKind::Drag(Left), 25),
+                (MouseEventKind::Up(Left), 25),
+            ] {
+                std::hint::black_box(session.divider_input(mouse(kind, column, 5)));
+            }
+        };
+        warm(&mut session);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| warm(&mut session));
+        assert_eq!(allocations, 0);
+    }
+
+    /// The tree companion's width beside the selected window's contents.
+    fn tree_width(session: &SessionRuntime) -> Option<usize> {
+        session
+            .navigation
+            .app
+            .frame_layout()
+            .companion
+            .map(|tree| tree.total.width)
+    }
+
+    #[test]
+    fn dragging_a_tree_border_keeps_its_width_per_window() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("tree-drag");
+        let (mut session, second) = wrapping_split(&fixture, 241);
+        let first = session.frame.selection.selected();
+        window::focus_companion(&mut session.navigation.app, true, false);
+        let parked = parked_app(&mut session, second);
+        window::focus_companion(parked, true, false);
+        refit(&mut session);
+        let present = |session: &mut SessionRuntime| {
+            session.frame.display.presented =
+                session
+                    .navigation
+                    .app
+                    .frame_layout()
+                    .placed(window::Placement {
+                        x: 0,
+                        frame_width: session.frame.display.surface.width,
+                    });
+        };
+        present(&mut session);
+        assert_eq!(leaf_widths(&session), [120, 120]);
+        assert_eq!(tree_width(&session), Some(36), "30 percent by default");
+        // The press lands on the tree's divider, not the window's.
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 36, 5)));
+        assert_eq!(
+            session.frame.input.divider_drag.map(|drag| drag.line),
+            Some(window::MouseTarget::CompanionLine(first))
+        );
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 50, 5));
+        assert!(session.apply_divider_drag());
+        assert_eq!(tree_width(&session), Some(50));
+        // The contents wait for rows at their new width as a ghost; the tree
+        // beside them is not reflowing and keeps its colours.
+        refit(&mut session);
+        session.frame.display.canvas = Canvas::new(241, 30);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 241,
+            });
+        session.frame.display.ghost = true;
+        session.draw_other_windows(layout).unwrap();
+        let canvas = &session.frame.display.canvas;
+        let ghost = Some(faces::WINDOW_GHOST.fg.unwrap());
+        let tree = layout.companion.unwrap().body;
+        let contents = layout.rects.body;
+        assert_eq!(
+            canvas
+                .palette
+                .rgb_of(canvas.row(contents.y)[contents.x + 1].fg),
+            ghost,
+            "the contents are a ghost"
+        );
+        assert!((tree.y..tree.y + tree.height).all(|y| {
+            canvas.row(y)[tree.x..tree.x + tree.width]
+                .iter()
+                .all(|cell| canvas.palette.rgb_of(cell.fg) != ghost)
+        }));
+        session.frame.display.ghost = false;
+        session.frame.display.presented = layout;
+        assert_eq!(leaf_widths(&session), [120, 120], "only the tree moved");
+        // The tree keeps 28 columns and the contents 40.
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 110, 5));
+        session.apply_divider_drag();
+        assert_eq!(tree_width(&session), Some(79));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 3, 5));
+        session.apply_divider_drag();
+        assert_eq!(tree_width(&session), Some(28));
+        session.divider_input(mouse(MouseEventKind::Up(Left), 60, 5));
+        assert_eq!(tree_width(&session), Some(60));
+        assert_eq!(session.frame.selection.selected(), first);
+        // The width is the window's: hidden and summoned again, and after a
+        // terminal resize, the tree keeps its share; the other window keeps
+        // the default.
+        let tree = session.navigation.app.tree_cache.as_mut().unwrap();
+        tree.state.shown = false;
+        assert_eq!(tree_width(&session), None);
+        session
+            .navigation
+            .app
+            .tree_cache
+            .as_mut()
+            .unwrap()
+            .state
+            .shown = true;
+        assert_eq!(tree_width(&session), Some(60));
+        session.lay_out_windows(ScreenSize {
+            width: 361,
+            height: 30,
+        });
+        refit(&mut session);
+        assert_eq!(leaf_widths(&session), [180, 180]);
+        assert_eq!(tree_width(&session), Some(90));
+        let parked = parked_app(&mut session, second);
+        assert_eq!(parked.tree_share, None);
+        assert_eq!(parked.frame_layout().companion.unwrap().total.width, 48);
+        // A view newly shown in the window takes the window's width.
+        show(&mut session, &fixture, "b.org");
+        window::focus_companion(&mut session.navigation.app, true, false);
+        session.apply_tree_share();
+        assert_eq!(tree_width(&session), Some(90));
+        // The other window's share reaches its view on the next layout.
+        let share = window::TreeShare::new(40, 120).unwrap();
+        assert!(session.frame.selection.set_tree_share(second, share));
+        session.lay_out_windows(ScreenSize {
+            width: 241,
+            height: 30,
+        });
+        let parked = parked_app(&mut session, second);
+        assert_eq!(parked.tree_share, Some(share));
+        assert_eq!(parked.frame_layout().companion.unwrap().total.width, 40);
+    }
+
+    #[test]
+    fn a_drag_shows_waiting_windows_as_ghosts_until_their_rows_land() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag-ghost");
+        let (mut session, _) = wrapping_split(&fixture, 121);
+        let layout_of = |session: &SessionRuntime| {
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: 121,
+                })
+        };
+        session.frame.display.presented = layout_of(&session);
+        session.frame.display.canvas = Canvas::new(121, 30);
+        let ghost = faces::WINDOW_GHOST.fg.unwrap();
+        // Compose a frame as the loop does.
+        let draw = |session: &mut SessionRuntime| {
+            let layout = layout_of(session);
+            session.frame.display.canvas.begin_frame(121, 30);
+            session
+                .navigation
+                .app
+                .draw_in(&mut session.frame.display.canvas, layout)
+                .unwrap();
+            session.draw_other_windows(layout).unwrap();
+        };
+        // How many cells of both windows' bodies carry the ghost colour, of
+        // how many: a style check on the composed cells, not escape codes.
+        let ghost_cells = |session: &SessionRuntime| {
+            let canvas = &session.frame.display.canvas;
+            let bodies = [
+                layout_of(session).rects.body,
+                session.frame.display.others[0].rects.body,
+            ];
+            let (mut ghosted, mut total) = (0, 0);
+            for body in bodies {
+                for y in body.y..body.y + body.height {
+                    for cell in &canvas.row(y)[body.x..body.x + body.width] {
+                        total += 1;
+                        ghosted += usize::from(canvas.palette.rgb_of(cell.fg) == Some(ghost));
+                    }
+                }
+            }
+            (ghosted, total)
+        };
+        // Present the composed frame; the rows the presenter wrote.
+        let mut presenter = ScreenPresenter::default();
+        let mut present = |session: &mut SessionRuntime| {
+            presenter
+                .present(&mut Vec::new(), &mut session.frame.display.canvas)
+                .unwrap();
+            presenter.last_written().rows
+        };
+        assert!(!session.ghosting());
+        draw(&mut session);
+        assert_eq!(ghost_cells(&session).0, 0);
+        present(&mut session);
+        draw(&mut session);
+        assert_eq!(
+            present(&mut session),
+            0,
+            "an unchanged frame writes nothing"
+        );
+        session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 5));
+        assert!(session.apply_divider_drag());
+        // The loop then fits the selected view, which starts its stage.
+        let requested = session.frame.display.requested;
+        fit_active_view(
+            requested,
+            &mut session.navigation.app,
+            None,
+            &mut session.navigation.stage_rx,
+        );
+        // Both windows wait for rows at their new widths: the frame is not
+        // held, and every cell of their old rows shows in the ghost colour,
+        // links and blank columns included, and reaches the terminal.
+        assert!(session.ghosting());
+        draw(&mut session);
+        let (ghosted, total) = ghost_cells(&session);
+        assert_eq!(ghosted, total, "every body cell of a waiting window");
+        let body_rows = layout_of(&session).rects.body.height;
+        assert!(
+            present(&mut session) >= body_rows,
+            "the ghost rows are written"
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| draw(&mut session));
+        assert_eq!(allocations, 0, "a ghost frame allocates nothing");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while session.navigation.app.reflow_pending() {
+            assert!(
+                Instant::now() < deadline,
+                "the selected reflow never landed"
+            );
+            preparation::advance_stage(
+                &mut session.navigation.stage_rx,
+                &mut session.navigation.app,
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        land_other_window(&mut session);
+        session.divider_input(mouse(MouseEventKind::Up(Left), 70, 5));
+        assert!(!session.ghosting(), "the ghost ends when the rows land");
+        draw(&mut session);
+        assert_eq!(ghost_cells(&session).0, 0, "no ghost once the rows land");
+        assert!(present(&mut session) >= body_rows);
+    }
+
+    #[test]
+    fn a_press_on_the_divider_runs_whatever_its_binding_names() {
+        use crossterm::event::MouseButton::{Left, Right};
+        let fixture = Fixture::new("drag-binding");
+        let (mut session, _) = wrapping_split(&fixture, 121);
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: 121,
+                });
+        assert!(
+            !session.divider_input(mouse(MouseEventKind::Down(Right), 60, 5)),
+            "an unbound press goes on as usual"
+        );
+        assert!(session.frame.input.deferred_command.is_none());
+        session
+            .frame
+            .input
+            .keymap
+            .bind_kbd("<vertical-line> <down-mouse-1>", ViewCommand::OtherWindow)
+            .unwrap();
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        assert!(session.frame.input.divider_drag.is_none());
+        assert_eq!(
+            session.frame.input.deferred_command,
+            Some(ViewCommand::OtherWindow)
+        );
+        assert!(matches!(
+            session.frame.input.deferred_event,
+            Some(Event::Key(KeyEvent {
+                code: KeyCode::Null,
+                ..
+            }))
+        ));
+    }
+
+    #[test]
+    fn the_divider_is_highlighted_while_hovered_and_dragged() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag-face");
+        let (mut session, _) = wrapping_split(&fixture, 121);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 121,
+            });
+        session.frame.display.presented = layout;
+        session.frame.display.canvas = Canvas::new(121, 30);
+        let divider = |session: &mut SessionRuntime, x| {
+            session.frame.display.canvas.begin_frame(121, 30);
+            session.draw_other_windows(layout).unwrap();
+            let canvas = &session.frame.display.canvas;
+            assert_eq!(canvas.row_text(5).chars().nth(x), Some('│'));
+            canvas.palette.rgb_of(canvas.row(5)[x].fg)
+        };
+        let plain = divider(&mut session, 60);
+        session.frame.display.redraw = false;
+        assert!(session.divider_input(mouse(MouseEventKind::Moved, 60, 5)));
+        assert!(session.frame.display.redraw);
+        let hot = divider(&mut session, 60);
+        assert_ne!(hot, plain);
+        assert!(!session.divider_input(mouse(MouseEventKind::Moved, 20, 5)));
+        assert_eq!(divider(&mut session, 60), plain, "the pointer left it");
+        session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 5));
+        session.apply_divider_drag();
+        assert!(session.ghosting());
+        assert_eq!(
+            divider(&mut session, 70),
+            faces::VERTICAL_BORDER_GHOST.fg,
+            "a ghost while the other window waits for its rows"
+        );
+        land_other_window(&mut session);
+        session.frame.display.ghost = false;
+        assert_eq!(divider(&mut session, 70), hot, "highlighted while dragged");
+        session.divider_input(mouse(MouseEventKind::Up(Left), 70, 5));
+        assert_eq!(divider(&mut session, 70), plain);
+    }
+
+    #[test]
+    fn the_divider_does_not_drag_while_a_prompt_or_picker_is_open() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag-menu");
+        let (mut session, _) = wrapping_split(&fixture, 121);
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: 121,
+                });
+        session.frame.input.overlay = Overlay::Confirm(Confirmation::new(
+            ConfirmAction::OpenUrl("https://example.com".into()),
+            Instant::now(),
+        ));
+        // The confirmation window covers the divider and takes the press.
+        assert!(!session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        assert!(session.frame.input.divider_drag.is_none());
+        assert!(!session.divider_input(mouse(MouseEventKind::Moved, 60, 5)));
+        assert!(session.frame.input.divider_hover.is_none());
+        // A drag under way ends when the confirmation window opens.
+        session.frame.input.overlay = Overlay::None;
+        session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
+        assert!(session.frame.input.divider_drag.is_some());
+        session.frame.input.overlay = Overlay::Confirm(Confirmation::new(
+            ConfirmAction::OpenUrl("https://example.com".into()),
+            Instant::now(),
+        ));
+        assert!(!session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        assert!(session.frame.input.divider_drag.is_none());
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 75, 5));
+        assert!(!session.apply_divider_drag());
+        assert_eq!(leaf_widths(&session), [60, 60]);
+        // A picker opened during a drag ends it; the layout stays.
+        session.frame.input.overlay = Overlay::None;
+        session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 65, 5));
+        session.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
+            &session.frame.input.keymap,
+            &crate::mode::ORG_MODE,
+        ));
+        assert!(!session.apply_divider_drag());
+        assert!(session.frame.input.divider_drag.is_none());
+        assert!(!session.divider_input(mouse(MouseEventKind::Drag(Left), 90, 5)));
+        assert!(!session.apply_divider_drag());
+        assert_eq!(leaf_widths(&session), [60, 60]);
+        // From M-x there is no divider to drag.
+        session.frame.input.overlay = Overlay::None;
+        assert_eq!(
+            session.run_window_command(ViewCommand::MouseDragVerticalLine),
+            WindowChange::None
+        );
+        assert_eq!(
+            echo(&session),
+            "Drag the divider between two windows with the mouse"
+        );
+        // Maps left active by the closed picker do not shadow the press.
+        session
+            .frame
+            .input
+            .keymap
+            .set_modes(&crate::mode::ORG_MODE, &[KeyMode::Minibuffer], &[]);
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        assert!(session.frame.input.divider_drag.is_some());
     }
 
     #[test]

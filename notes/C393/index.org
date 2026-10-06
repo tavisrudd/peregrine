@@ -83,3 +83,82 @@ drag at 120 and 210 columns with opened screenshots; README (mouse section),
 
 Add the divider target and command, then drag tracking with coalesced
 layout, then the face; verify per the gate.
+
+** Delivered
+
+A left-button press on the divider between two side-by-side windows runs
+=core/mouse-drag-vertical-line=, bound in the global map to
+=<vertical-line> <down-mouse-1>= (the keymap now reads a mouse press as an
+area prefix and a button, as Emacs does). The divider follows the pointer and
+stops at the 40-column minimum of either window; the release ends the drag.
+The selected window does not change, and both windows keep their points. The
+new ratio lives in the split tree (=WindowTree::set_trailing_edge=), so it
+survives a narrow frame that shows one window and scales with terminal
+resizes. The divider shows the =vertical-border-highlight= face while hovered
+or dragged. A picker, prompt or confirmation window keeps its layout: the
+press does nothing while one is open, and =M-x= on the command says to use the
+mouse.
+
+Drag motion only records the pointer column; the windows are laid out at
+most once per drawn frame. The other window now reflows through its own
+background stage whenever its allocation changes (a drag, a terminal resize),
+as the selected window already did, so neither window reflows on the UI
+thread during a drag.
+
+Bugs found and fixed on the way: the press was looked up through the maps of
+the last key, so after a picker closed the minibuffer map shadowed the global
+binding until the next key.
+
+** Measurements
+
+One-window path, control =0f649012= against candidate =7535e2b9= (Rust 1.99.0,
+six interleaved rounds with an A/A null, core 11, load about 1.3):
+=--print= instruction ratios lie inside the control's own layout band for
+every document at 100 and 54 columns, with output parity; source-scroll p50
+and p95 frame times match at 100×30 and 54×30. Rerun with
+=scripts/bench_ab.py= at those revisions using =--synthetic-blocks 40
+--rounds 6 --layouts 6 --scroll-file src/tui.rs --scroll-sizes 100x30,54x30=
+and the retained test executables.
+
+Drag at 210×50 (release, =divider_drag_harness= in the measurement context
+doc, 30 one-column steps):
+
+| File                                 | UI time per step (p50, max) | Rows land after release |
+|--------------------------------------+-----------------------------+-------------------------|
+| 235 KB synthetic Org (source blocks, | 0.3 µs, 58 µs               | 39 ms                   |
+| wrapping tables)                     |                             |                         |
+| 2.35 MB, the same ten times          | 0.2 µs, 51 µs               | 215 ms                  |
+| =src/tui.rs= (source view)           | 0.8 µs, 1.8 µs              | at once                 |
+
+A synchronous reflow of one window costs about 12 ms on the 235 KB file and
+95 to 140 ms on the 2.35 MB file (=relayout_harness=), so a synchronous
+relayout per frame would miss the 8 ms budget on both; the background stage
+route is required. In a real terminal with a pointer step every 30 to 50 ms,
+the divider follows every step on the 235 KB file and on =src/tui.rs=; on the
+2.35 MB file the frame was held until a reflow for the current width landed,
+so the divider moved only when the pointer paused; the ghost path below
+replaced that.
+
+** User decisions
+
+- The tree companion's divider drags too, with the same command, face and
+  coalescing; the tree keeps its 28-column minimum and the contents 40, and
+  the width is kept per window as a share of its width
+  (=decision-tree-border-drag= in the window plan, 2026-10-06). Delivered:
+  =Frame= keeps each window's =TreeShare=, the layout policy applies it, and
+  the document stage carries it.
+- During a drag, the divider follows the pointer in a ghost face and a window
+  waiting for its reflow shows its old rows in a ghost face instead of holding
+  the frame (=decision-drag-ghost=, 2026-10-06). Delivered in the shared frame
+  paint and hold path. On a generated 2 MB Org file at 210 columns (release
+  build, a pointer step every 30 to 50 ms) the divider moved on every step,
+  both windows showed ghost rows throughout, and the real rows replaced them
+  about 130 ms after the release. Terminal resizes keep holding the frame: the
+  ghost would apply to them by setting the same flag in the resize path, but a
+  resize also changes the frame's height and the presenter's surface, which
+  this decision did not cover.
+  The ghost covers a waiting window's contents only; its tree keeps its
+  colours. A screenshot that showed the selected window barely ghosted was
+  the screenshot script dropping colours tmux carries across lines (fixed in
+  =scripts/pane-shot=); the terminal itself showed every cell in the ghost
+  face.

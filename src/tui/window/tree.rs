@@ -369,37 +369,113 @@ impl WindowTree {
         let Some((node, rect, selected_first)) = target else {
             return false;
         };
-        let Node::Split { first, second, .. } = self.nodes[node] else {
+        let Some(first_size) = self.first_size(node, rect) else {
             return false;
-        };
-        let separator = usize::from(axis == Axis::Columns);
-        let available = match axis {
-            Axis::Rows => rect.height,
-            Axis::Columns => rect.width,
-        }
-        .saturating_sub(separator);
-        let first_minimum = self.minima[first];
-        let second_minimum = self.minima[second];
-        let (first_minimum, second_minimum) = match axis {
-            Axis::Rows => (first_minimum.1, second_minimum.1),
-            Axis::Columns => (first_minimum.0, second_minimum.0),
-        };
-        let Some((first_rect, _)) = self.split_rects(node, rect) else {
-            return false;
-        };
-        let first_size = match axis {
-            Axis::Rows => first_rect.height,
-            Axis::Columns => first_rect.width,
         };
         let shift = if selected_first {
             delta_cells
         } else {
             delta_cells.saturating_neg()
         };
-        let new_first = (first_size as isize).saturating_add(shift).clamp(
-            first_minimum as isize,
-            (available - second_minimum) as isize,
-        ) as usize;
+        let size = (first_size as isize).saturating_add(shift).max(0) as usize;
+        self.set_first_size(node, rect, size);
+        true
+    }
+
+    /// Move the divider on `window`'s trailing edge (its right edge for
+    /// columns) to frame `position`, as dragging it with the mouse does,
+    /// stopping where either side would go below its minimum. The split keeps
+    /// the new ratio for later layouts. False when nothing moved.
+    pub(in crate::tui) fn set_trailing_edge(
+        &mut self,
+        root: Rect,
+        window: WindowId,
+        axis: Axis,
+        position: usize,
+    ) -> bool {
+        let Some(mut child) = self.leaf_node(window) else {
+            return false;
+        };
+        // The nearest split along `axis` that `window` enters through its
+        // first child: every split below it was entered through its second,
+        // so its divider is the window's trailing edge.
+        let node = loop {
+            let Some(parent) = self.parents[child] else {
+                return false;
+            };
+            if matches!(self.nodes[parent], Node::Split { axis: split, first, .. }
+                if split == axis && first == child)
+            {
+                break parent;
+            }
+            child = parent;
+        };
+        let Some(rect) = self.node_rect(root, node) else {
+            return false;
+        };
+        let start = match axis {
+            Axis::Rows => rect.y,
+            Axis::Columns => rect.x,
+        };
+        self.set_first_size(node, rect, position.saturating_sub(start))
+    }
+
+    /// Where `target` is laid out in `root`, walking down from the root
+    /// without allocating; `None` when a split on the way does not fit.
+    fn node_rect(&self, root: Rect, target: usize) -> Option<Rect> {
+        let (mut node, mut rect) = (self.root, root);
+        while node != target {
+            let mut child = target;
+            while self.parents[child]? != node {
+                child = self.parents[child]?;
+            }
+            let Node::Split { first, .. } = self.nodes[node] else {
+                return None;
+            };
+            let (a, b) = self.split_rects(node, rect)?;
+            rect = if child == first { a } else { b };
+            node = child;
+        }
+        Some(rect)
+    }
+
+    /// The size along its axis of split `node`'s first child in `rect`.
+    fn first_size(&self, node: usize, rect: Rect) -> Option<usize> {
+        let Node::Split { axis, .. } = self.nodes[node] else {
+            return None;
+        };
+        let (first, _) = self.split_rects(node, rect)?;
+        Some(match axis {
+            Axis::Rows => first.height,
+            Axis::Columns => first.width,
+        })
+    }
+
+    /// Give split `node`, laid out in `rect`, a first child of `size` cells,
+    /// clamped to both children's minima, and keep that as its exact ratio.
+    /// False when the split does not fit or its first child keeps its size.
+    fn set_first_size(&mut self, node: usize, rect: Rect, size: usize) -> bool {
+        let Some(current) = self.first_size(node, rect) else {
+            return false;
+        };
+        let Node::Split {
+            axis,
+            first,
+            second,
+            ..
+        } = self.nodes[node]
+        else {
+            return false;
+        };
+        let (span, first_minimum, second_minimum, separator) = match axis {
+            Axis::Rows => (rect.height, self.minima[first].1, self.minima[second].1, 0),
+            Axis::Columns => (rect.width, self.minima[first].0, self.minima[second].0, 1),
+        };
+        let available = span - separator;
+        let size = size.clamp(first_minimum, available - second_minimum);
+        if size == current {
+            return false;
+        }
         let Node::Split {
             first_numer,
             first_denom,
@@ -408,7 +484,7 @@ impl WindowTree {
         else {
             return false;
         };
-        *first_numer = new_first;
+        *first_numer = size;
         *first_denom = NonZeroUsize::new(available).expect("a visible split has positive span");
         true
     }
@@ -610,6 +686,56 @@ mod tests {
         assert!(tree.contains(right), "a hidden window keeps its identity");
     }
 
+    /// The width of each visible window and the divider columns.
+    fn widths(tree: &WindowTree, width: usize, selected: WindowId) -> (Vec<usize>, Vec<usize>) {
+        let (visible, dividers) = layout(tree, root(width, 10), selected);
+        (
+            visible.iter().map(|(_, rect)| rect.width).collect(),
+            dividers.iter().map(|divider| divider.x).collect(),
+        )
+    }
+
+    #[test]
+    fn dragging_the_trailing_edge_keeps_minima_and_the_ratio() {
+        let first = WindowId::new(0, 0);
+        let mut tree = WindowTree::new(first, (40, 3));
+        let right = tree.split(first, Axis::Columns).unwrap();
+        let frame = root(121, 10);
+        assert_eq!(widths(&tree, 121, first), (vec![60, 60], vec![60]));
+        // The divider follows the pointer, one column at a time.
+        assert!(tree.set_trailing_edge(frame, first, Axis::Columns, 61));
+        assert_eq!(widths(&tree, 121, first), (vec![61, 59], vec![61]));
+        assert!(tree.set_trailing_edge(frame, first, Axis::Columns, 70));
+        assert_eq!(widths(&tree, 121, first), (vec![70, 50], vec![70]));
+        assert!(
+            !tree.set_trailing_edge(frame, first, Axis::Columns, 70),
+            "a press without motion changes nothing"
+        );
+        // Each window keeps 40 columns: the divider stops there.
+        assert!(tree.set_trailing_edge(frame, first, Axis::Columns, 119));
+        assert_eq!(widths(&tree, 121, first), (vec![80, 40], vec![80]));
+        assert!(tree.set_trailing_edge(frame, first, Axis::Columns, 0));
+        assert_eq!(widths(&tree, 121, first), (vec![40, 80], vec![40]));
+        assert!(
+            !tree.set_trailing_edge(frame, right, Axis::Columns, 60),
+            "the right window has no divider on its right edge"
+        );
+        // The ratio scales with the frame and survives a narrow frame that
+        // shows one window.
+        tree.set_trailing_edge(frame, first, Axis::Columns, 90);
+        assert_eq!(widths(&tree, 121, first), (vec![80, 40], vec![80]));
+        tree.set_trailing_edge(frame, first, Axis::Columns, 75);
+        assert_eq!(widths(&tree, 241, first), (vec![150, 90], vec![150]));
+        assert_eq!(widths(&tree, 54, first), (vec![54], vec![]));
+        assert_eq!(widths(&tree, 121, first), (vec![75, 45], vec![75]));
+        assert_eq!(
+            widths(&tree, 90, first),
+            (vec![49, 40], vec![49]),
+            "a smaller frame clamps to the minimum"
+        );
+        assert_eq!(widths(&tree, 121, first), (vec![75, 45], vec![75]));
+    }
+
     #[test]
     fn warm_layout_does_not_allocate() {
         let first = WindowId::new(0, 0);
@@ -633,6 +759,25 @@ mod tests {
                     &mut stack,
                 );
                 std::hint::black_box(&visible);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn dragging_the_trailing_edge_does_not_allocate() {
+        let first = WindowId::new(0, 0);
+        let mut tree = WindowTree::new(first, (40, 3));
+        let right = tree.split(first, Axis::Columns).unwrap();
+        tree.split(right, Axis::Rows).unwrap();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for column in [61, 70, 119, 0, 60, 60] {
+                std::hint::black_box(tree.set_trailing_edge(
+                    root(121, 30),
+                    first,
+                    Axis::Columns,
+                    column,
+                ));
             }
         });
         assert_eq!(allocations, 0);

@@ -216,6 +216,11 @@ wake. Tree-only views and viewport previews always answer with point.
   =Keymap= holds the focused window's state and parks the others by
   =WindowId=; a focus change to another window cancels the left window's
   prefix, parks its state and takes the entered window's, without allocating.
+  A chord is a key or a mouse event read as Emacs reads one: the screen area
+  as a prefix (=<vertical-line>=, =PointerArea=) and then the button
+  (=<down-mouse-1>=). =Keymap::mouse_command= looks a press up through the
+  active maps in =feed='s order, so a minibuffer map shadows the global
+  =<vertical-line> <down-mouse-1>= binding of =core/mouse-drag-vertical-line=.
 - =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
   keys of the buffer it was opened from first, then a heading per area.
@@ -246,12 +251,32 @@ wake. Tree-only views and viewport previews always answer with point.
 - Live windows: =FrameDisplay::surface= is the terminal and =requested= the
   selected window's allocation, which every view sizing reads; a resize event
   is rewritten to that allocation by =SessionRuntime::lay_out_windows=, which
-  also fits visible parked windows. Window commands that change the selected
+  also fits visible parked windows (=Buffer::fit_parked=). A parked document
+  keeps its rows and reflows through its own background stage, polled with
+  the selected window's by =preparation::advance_stage=; a parked source view
+  projects its rows, in the background when large. The frame is held while
+  any visible window waits for rows laid out for its allocation, as for the
+  selected window. Window commands that change the selected
   allocation replay a resize of the frame through the one resize path.
   =SessionRuntime::draw_other_windows= paints each other visible window into
   its columns, sharing the selected window's frame rows
   (=FrameLayout::sharing_rows=), then the dividers; =FrameDisplay::others=
-  keeps their presented layouts for routing. A press in another window selects
+  keeps their presented layouts for routing. The divider column belongs to the
+  window on its left (=MouseTarget::VerticalLine=, hit by
+  =window::vertical_line_at= above the modelines); =SessionRuntime::divider_input=
+  sees every mouse event after the confirmation window and the file
+  information panel, which cover it. A tree's divider is =MouseTarget::CompanionLine=
+  and drags its window's tree width the same way. A press there runs the command the keymap
+  binds, as a key bound to it would, and goes on as usual when nothing is
+  bound; nothing runs while a picker or prompt is open, and opening one ends a
+  drag. =core/mouse-drag-vertical-line= starts =FrameInput::divider_drag=;
+  drag motion only records the pointer column, and
+  =apply_divider_drag= moves the divider (=WindowTree::set_trailing_edge=, an
+  exact ratio clamped to both minima) and lays the windows out at most once per
+  drawn frame, after the pacing wait, before the loop fits the views; the
+  release applies the last column and ends the drag. =draw_other_windows= paints
+  the dragged divider, or else the hovered one (=FrameInput::divider_hover=), in
+  =vertical-border-highlight=. A press in another window selects
   it through =SessionRuntime::select_window=, the one focus transition, and is
   replayed after the next presented frame so it lands through that window's
   cells; the wheel scrolls the window (or its tree) under the pointer without
@@ -294,7 +319,12 @@ wake. Tree-only views and viewport previews always answer with point.
   typed requests (=FrameLayout::with_tree= remains a test-only exact-row adapter):
   a summoned tree gets a left rectangle from 100 columns and eight body
   rows, otherwise the whole window. Its width is 30 percent, clamped to
-  28 through 48 columns, with one divider column. A hidden tree retains
+  28 through 48 columns, with one divider column, unless a drag of that
+  divider chose another: =Frame= keeps each window's =TreeShare=, the views
+  take it through =CompanionView::set_tree_share= (in =lay_out_windows= and
+  before each fit) and pass it in =LayoutRequest::tree_share=, and the
+  document stage carries it; the tree then keeps 28 columns and the contents
+  40 (=ResponsivePolicy::tree_columns=). A hidden tree retains
   the single-window geometry. At narrow widths, returning from a summoned tree
   restores the requested contents =WindowId= for both painting and mouse routing;
   only a displayed whole-window tree uses the companion identity. Wheel input
@@ -353,7 +383,7 @@ wake. Tree-only views and viewport previews always answer with point.
   viewport. The frame resolves these bindings before ordinary window focus
   dispatch. A pending contents-only visit uses the existing acceptance hold;
   synchronization lands it and records the origin without giving tree focus.
-  Divider hits are inert; wheel bursts cannot cross window rectangles.
+  Wheel bursts cannot cross window rectangles.
   The layout reserves the frame panel and echo area,
   then returns header/body/modeline and prompt/candidate rectangles without
   allocation. Document/tree bodies keep their existing one-row minimum;
@@ -540,6 +570,27 @@ wake. Tree-only views and viewport previews always answer with point.
   =core/outline-show-entry= and =core/toggle-fold= commands;
   the latter resolves to its folding action independently of the =RET= binding.
 
+- A divider drag costs the UI thread well under a tenth of a millisecond per
+  step: the tree's ratio, the window layout and starting or retrying each
+  document window's background stage (=divider_drag_harness=, release, 210
+  columns), and =dragging_the_trailing_edge_does_not_allocate= and
+  =idle_window_polls_and_pointer_motion_do_not_allocate= hold the edge move,
+  the idle other-window polls and pointer motion at zero allocations. The
+  reflow itself stays off the UI thread; a synchronous one would
+  cost about 12 ms per window on a 235 KB Org file with source blocks and
+  tables, and over 90 ms on a 2.35 MB one.
+- After a divider drag moves the windows (=FrameDisplay::ghost=), a window
+  that waits for rows at its new width is not held: it paints its old rows
+  into its new rectangle, clipped or with blank columns, and
+  =SessionRuntime::paint_ghosts= lays =window-ghost= over its contents body
+  (a summoned tree beside them keeps its colours) and
+  =vertical-border-ghost= over the dragged divider, once for every view, until
+  the rows land (=ghosting=). Ghost frames record no presented positions, so
+  a click waits for the real rows; the loop polls the other windows' stages
+  every 16 ms while they wait. On a 2 MB Org file at 210 columns the divider
+  follows each pointer step and the real rows replace the ghost about 0.1 s
+  after the release. A terminal resize still holds the frame until the rows
+  land (decision-drag-ghost in the window plan).
 
 - Every frame is timed against the budgets in =performance.org=, =FRAME_BUDGET= (8 ms) and
   =STARTUP_BUDGET= (16 ms, launch to first paint) in

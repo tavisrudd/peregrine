@@ -6153,6 +6153,8 @@ fn run_core(
                 wheel_ramp,
                 wheel_window,
                 page_ramp,
+                divider_drag: None,
+                divider_hover: None,
             },
             display: frame_state::FrameDisplay {
                 surface: screen,
@@ -6167,6 +6169,7 @@ fn run_core(
                 last_frame,
                 timer: frame_timer,
                 redraw,
+                ghost: false,
             },
             echo: frame_state::FrameEcho {
                 last_path: last_echo_path,
@@ -6290,6 +6293,8 @@ fn run_core(
         );
         let now = Instant::now();
         runtime.frame.display.timer.pass(now);
+        // A view newly shown in the window takes its kept tree width.
+        runtime.apply_tree_share();
         if fit_active_view(
             runtime.frame.display.requested,
             &mut runtime.navigation.app,
@@ -6314,34 +6319,32 @@ fn run_core(
                 || runtime.frame.input.window_wait.is_some())
         {
             runtime.frame.input.burst = 0;
-            let stage = runtime.navigation.stage_rx.as_mut().unwrap();
-            match stage.poll(&mut runtime.navigation.app) {
-                preparation::StagePoll::Ready(prepared) => {
-                    match prepared.install(&mut runtime.navigation.app) {
-                        Ok(done) => {
-                            if done {
-                                runtime.navigation.stage_rx = None;
-                                settle_fold_return(&mut runtime.navigation);
-                            }
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        Err(prepared) => stage.retry(prepared, &mut runtime.navigation.app),
+            match preparation::advance_stage(
+                &mut runtime.navigation.stage_rx,
+                &mut runtime.navigation.app,
+            ) {
+                preparation::StageStep::Installed { done } => {
+                    if done {
+                        settle_fold_return(&mut runtime.navigation);
                     }
-                }
-                preparation::StagePoll::Superseded => {
-                    runtime.navigation.stage_rx = None;
+                    runtime.frame.display.redraw = true;
                     continue;
                 }
-                preparation::StagePoll::Failed => {
+                preparation::StageStep::Superseded => continue,
+                preparation::StageStep::Failed => {
                     preparation::failed_view_stage(&mut runtime.navigation);
                     runtime.frame.display.redraw = true;
                     continue;
                 }
-                preparation::StagePoll::Pending => {}
+                preparation::StageStep::Pending => {}
             }
         } else if input_ready {
             runtime.frame.input.burst += 1;
+        }
+        // The other windows' reflows land here too, so a frame held for
+        // their geometry is released without waiting for input.
+        if runtime.poll_other_window_geometry() {
+            runtime.frame.display.redraw = true;
         }
         let diagnostics = runtime.navigation.source_view.as_ref().map_or_else(
             || runtime.navigation.app.buffer.document.claim_diagnostics(),
@@ -6728,6 +6731,12 @@ fn run_core(
                 }
                 runtime.frame.display.timer.add_paced(pacing.elapsed());
             }
+            // A divider drag moves the windows once per frame, to the
+            // pointer's latest column; the loop then fits both windows'
+            // views to their new columns before this frame is drawn.
+            if early_event.is_none() && runtime.apply_divider_drag() {
+                continue;
+            }
             let companion_pending = companion_view(&mut runtime.navigation).tree_focused()
                 && companion_view(&mut runtime.navigation)
                     .companion()
@@ -6736,11 +6745,14 @@ fn run_core(
                     || runtime.navigation.app.frame_layout().companion.is_some(),
                     |view| view.frame_layout().companion.is_some(),
                 );
-            let geometry_pending = runtime.navigation.source_view.is_none()
-                && (runtime.navigation.app.rendered_width
-                    != runtime.navigation.app.frame_layout().rects.body.width
-                    || runtime.navigation.app.rendered_height != runtime.navigation.app.height);
+            let geometry_pending = (runtime.navigation.source_view.is_none()
+                && runtime.navigation.app.reflow_pending())
+                || runtime.other_window_geometry_pending();
+            // After a divider drag, a window waiting for its rows shows its
+            // old rows as a ghost rather than holding the frame.
+            let ghosting = runtime.ghosting();
             let window_held = early_event.is_none()
+                && !ghosting
                 && (geometry_pending
                     || companion_pending
                     || hold_window_frame(
@@ -6788,7 +6800,11 @@ fn run_core(
                     .display
                     .canvas
                     .begin_frame(screen_width, screen_height);
-                if !menu_active {
+                if ghosting {
+                    // Ghost rows are not the window's projection: a click
+                    // waits for the real rows.
+                    runtime.frame.display.canvas.positions.buffer = None;
+                } else if !menu_active {
                     runtime.frame.display.canvas.positions.buffer = runtime
                         .navigation
                         .displayed_identity
@@ -7572,7 +7588,7 @@ fn run_core(
                 continue;
             }
             if !deadline_frame
-                && runtime.other_windows_waiting()
+                && (runtime.other_windows_waiting() || runtime.other_window_geometry_pending())
                 && !key_input::poll(Duration::from_millis(16))?
             {
                 continue;
@@ -7837,6 +7853,9 @@ fn run_core(
         // the geometry of the completed frame. All handlers below read local
         // coordinates; the frame's menus retain their own target and origin.
         let mouse_target = if let Event::Mouse(mouse) = input {
+            if runtime.divider_input(mouse) {
+                continue;
+            }
             // A press in another window selects it, then lands there once
             // the frame showing it selected is presented.
             if (pending_source_open.is_some() || pending_visit.is_some())
@@ -8099,22 +8118,7 @@ fn run_core(
                 }
             }
         }
-        runtime.frame.input.keymap.set_modes(
-            runtime.navigation.major_mode(),
-            &with_buffer_minor_modes(
-                active_minor_modes(
-                    &runtime.frame.selection,
-                    &runtime.frame.input.overlay,
-                    |window| {
-                        (window == runtime.frame.selection.selected())
-                            .then(|| window_minor_mode(&runtime.navigation))
-                            .flatten()
-                    },
-                ),
-                survey::active(&runtime.navigation),
-            ),
-            &[],
-        );
+        runtime.activate_key_modes();
         let mut picker_command = None;
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release {

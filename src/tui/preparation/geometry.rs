@@ -36,6 +36,7 @@ struct Capture {
     picker_rows: Option<usize>,
     picker_contents_only: bool,
     companion_preview: bool,
+    tree_share: Option<window::TreeShare>,
     landing: Option<Option<usize>>,
 }
 impl Capture {
@@ -54,6 +55,7 @@ impl Capture {
             picker_rows: app.picker_rows,
             picker_contents_only: app.picker_contents_only,
             companion_preview: app.companion_preview,
+            tree_share: app.tree_share,
             landing: app
                 .search_stage
                 .map(|stage| stage.landing.map(|line| line + app.source_line_base)),
@@ -72,6 +74,7 @@ impl Capture {
             && self.picker_rows == app.picker_rows
             && self.picker_contents_only == app.picker_contents_only
             && self.companion_preview == app.companion_preview
+            && self.tree_share == app.tree_share
             && self.landing
                 == app
                     .search_stage
@@ -99,6 +102,7 @@ impl Capture {
         next.height = self.size.height;
         next.picker_rows = self.picker_rows;
         next.picker_contents_only = self.picker_contents_only;
+        next.tree_share = self.tree_share;
         let baseline = self
             .state
             .prepare_geometry(&mut next, self.landing.flatten(), permit)?;

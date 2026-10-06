@@ -352,6 +352,14 @@ under =perf stat= at N and 2N repetitions and difference the counts to
 remove the open:
 =OV_RELAYOUT_FILE=FILE org-view-tests-<rev> relayout_harness --ignored --exact=.
 
+The ignored =divider_drag_harness= test opens =OV_DRAG_FILE= (an =.org= file
+as Org, anything else in a source view) in two side-by-side windows at
+=OV_DRAG_COLS= (default 210) by 50 rows, drags the divider =OV_DRAG_STEPS=
+columns (default 30) with one layout per step, as one drawn frame each would,
+and reports the UI-thread time per step (median and maximum) and how long both
+windows' rows take to land after the last step:
+=OV_DRAG_FILE=FILE scripts/guarded-cargo test --release divider_drag_harness -- --ignored --nocapture=.
+
 The pseudo-terminal scripts =bench_tui.py=, =bench_scroll.py= and
 =bench_bursts.py= run the release binary at 120×44. A frame is everything up
 to the end of synchronized output (=ESC [ ? 2026 l=), which every TUI frame

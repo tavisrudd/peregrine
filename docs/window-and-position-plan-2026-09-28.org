@@ -88,7 +88,7 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | Rectangle-aware renderers                                     | =App::draw_in= and =SourceView::draw_in= paint into clipped header/body/modeline regions from =FrameLayout=                                                                                             | Live for contents and buffer companions through the shared C25 composition pass.                                                                                                           |
 | One header/modeline row                                       | =ScreenPresenter::present= and =paint_prepared_rows= receive one =header_rows= and one =modeline_row=                                                                                                   | Every leaf owns header/body/modeline rects; presenter receives complete composed rows or dirty rects.                                                                                      |
 | Frame panel reservation                                       | =FrameLayout= produces body, shared modeline, prompt, candidate and echo rectangles; viewports read the body height                                                                                     | Live bottom geometry in C249. External menus retain the bottom row API; vertical menu placement extends the frame policy.                                                                  |
-| Mouse routing                                                 | =FrameLayout::route_mouse= returns window or frame targets; window hits use local coordinates from the presented layout                                                                                 | Live for contents and companion targets, with inert dividers in C25.                                                                                                                       |
+| Mouse routing                                                 | =FrameLayout::route_mouse= returns window or frame targets; window hits use local coordinates from the presented layout                                                                                 | Live for contents and companion targets; window and tree dividers drag (C393).                                                                                                             |
 | One key target                                                | =Frame= owns window focus; =active_minor_modes= asks for the focused window's interaction mode, with frame overlays taking precedence (C251)                                                            | Companion window dispatch is live in C25; explicit minibuffer focus remains.                                                                                                               |
 | One scroll burst target                                       | =WheelRamp=, =PageRamp= and event coalescing live in =run_core=; they ask the one =InputPace= in =Navigation=                                                                                           | Keep input pacing frame-global but bind a burst to its target window and reset on target change.                                                                                           |
 | One width for all rendering                                   | render/reflow and source-highlight requests use viewer width                                                                                                                                            | Cache by buffer generation, projection and width; split/resize cancel stale jobs for only affected panes.                                                                                  |
@@ -725,6 +725,20 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-quit-window>> In a split, =q= on a window's last buffer deletes
   that window, like Emacs's =quit-window=; it exits the viewer only when one
   window remains (user decision 2026-10-06, card C380).
+- <<decision-tree-border-drag>> The divider between a window's summoned tree
+  and its contents drags like the divider between windows, with the same
+  command, face and per-frame coalescing. The tree keeps its own 28-column
+  minimum and leaves the contents at least 40 columns; the chosen width is
+  kept per window as a share of the window's width, so it survives hiding
+  the tree and scales with terminal resizes (user decision 2026-10-06, card
+  C393).
+- <<decision-drag-ghost>> During a divider drag (between windows or beside a
+  tree), the divider follows the pointer at once in a ghost face, and a
+  window waiting for rows at its new width is not held: it shows its old rows
+  placed in the new rectangle, clipped or with blank columns, in a ghost face,
+  until the reflow lands. A stale reflow may be superseded by a newer width.
+  This is done once in the shared frame paint and hold path, not per view
+  (user decision 2026-10-06, card C393).
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies

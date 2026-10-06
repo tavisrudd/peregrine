@@ -3,7 +3,7 @@
 //! bindings can override editing defaults without copying the whole map.
 
 use crate::mode::MajorMode;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::{collections::HashMap, sync::Arc};
 
 use super::window::WindowId;
@@ -50,8 +50,36 @@ pub(super) fn typed_char(key: KeyEvent) -> Option<char> {
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) struct KeyChord {
-    code: KeyCode,
+    key: ChordKey,
     modifiers: KeyModifiers,
+}
+
+/// What a chord presses: a key, or a mouse event read as Emacs reads one,
+/// the screen area it lands on first (`<vertical-line>`) as a prefix, then
+/// the button (`<down-mouse-1>`).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+enum ChordKey {
+    Key(KeyCode),
+    Area(PointerArea),
+    /// A button press, numbered as Emacs numbers them: 1 left, 2 middle,
+    /// 3 right.
+    DownMouse(u8),
+}
+
+/// A screen area that is not a window's text, as a mouse prefix key.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(super) enum PointerArea {
+    /// The divider between two side-by-side windows.
+    VerticalLine,
+}
+
+/// Meta is Alt, as in Emacs.
+fn chord_modifiers(mut modifiers: KeyModifiers) -> KeyModifiers {
+    if modifiers.contains(KeyModifiers::META) {
+        modifiers.remove(KeyModifiers::META);
+        modifiers.insert(KeyModifiers::ALT);
+    }
+    modifiers
 }
 
 impl From<KeyEvent> for KeyChord {
@@ -60,18 +88,13 @@ impl From<KeyEvent> for KeyChord {
     fn from(key: KeyEvent) -> Self {
         if let Some(ch) = typed_char(key) {
             return Self {
-                code: KeyCode::Char(ch),
+                key: ChordKey::Key(KeyCode::Char(ch)),
                 modifiers: KeyModifiers::NONE,
             };
         }
-        let mut modifiers = key.modifiers;
-        if modifiers.contains(KeyModifiers::META) {
-            modifiers.remove(KeyModifiers::META);
-            modifiers.insert(KeyModifiers::ALT);
-        }
         Self {
-            code: key.code,
-            modifiers,
+            key: ChordKey::Key(key.code),
+            modifiers: chord_modifiers(key.modifiers),
         }
     }
 }
@@ -99,6 +122,8 @@ pub(crate) enum Command {
     DeleteWindow,
     /// Keep only the selected window.
     DeleteOtherWindows,
+    /// Resize side-by-side windows by dragging the divider between them.
+    MouseDragVerticalLine,
     ShowLog,
     FileInfo,
     Execute,
@@ -561,6 +586,11 @@ impl Keymap {
             map.bind_kbd(&format!("C-x {key}"), command).unwrap();
             map.bind_kbd(&format!("x {key}"), command).unwrap();
         }
+        map.bind_kbd(
+            "<vertical-line> <down-mouse-1>",
+            Command::MouseDragVerticalLine,
+        )
+        .unwrap();
         map.bind_kbd("x i", Command::FileInfo).unwrap();
         map.bind_kbd("c", Command::StoreLink).unwrap();
         map.bind_kbd("M-x", Command::Execute).unwrap();
@@ -926,6 +956,55 @@ impl Keymap {
         Some(command)
     }
 
+    /// The command a mouse press on `area` runs (`<vertical-line>
+    /// <down-mouse-1>`), looked up through the active maps in the order
+    /// `feed` reads keys. A press ends a pending prefix, as in Emacs.
+    pub(super) fn mouse_command(
+        &mut self,
+        area: PointerArea,
+        mouse: MouseEvent,
+    ) -> Option<Command> {
+        let MouseEventKind::Down(button) = mouse.kind else {
+            return None;
+        };
+        let button = match button {
+            MouseButton::Left => 1,
+            MouseButton::Middle => 2,
+            MouseButton::Right => 3,
+        };
+        let keys = [
+            KeyChord {
+                key: ChordKey::Area(area),
+                modifiers: KeyModifiers::NONE,
+            },
+            KeyChord {
+                key: ChordKey::DownMouse(button),
+                modifiers: chord_modifiers(mouse.modifiers),
+            },
+        ];
+        self.cancel();
+        let scopes = if self.state.active.is_empty() {
+            &[Scope::Global][..]
+        } else {
+            &self.state.active
+        };
+        for scope in scopes {
+            if let Some(command) = self
+                .bindings
+                .maps
+                .get(scope)
+                .and_then(|root| root.at(&keys))
+                .and_then(|node| node.command)
+            {
+                return Some(command);
+            }
+            if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
+                break;
+            }
+        }
+        None
+    }
+
     pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {
         if let Some(command) = self.override_command(key) {
             return Resolution::Command(command);
@@ -998,6 +1077,7 @@ impl Command {
             Self::OtherWindow => "other window",
             Self::DeleteWindow => "delete window",
             Self::DeleteOtherWindows => "only this window",
+            Self::MouseDragVerticalLine => "drag divider",
             Self::ShowLog => "messages",
             Self::FileInfo => "file info",
             Self::StoreLink => "store link",
@@ -1120,6 +1200,7 @@ impl Command {
             Self::OtherWindow => "Select the next window; on a frame too narrow for both, it fills the frame.",
             Self::DeleteWindow => "Delete the selected window and select the one left; its buffer stays loaded.",
             Self::DeleteOtherWindows => "Delete every other window, keeping the selected one.",
+            Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least 40 columns wide; the selected window stays selected.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",
@@ -1238,6 +1319,7 @@ impl Command {
         Self::OtherWindow,
         Self::DeleteWindow,
         Self::DeleteOtherWindows,
+        Self::MouseDragVerticalLine,
         Self::ShowLog,
         Self::Help,
         Self::PreviousBuffer,
@@ -1395,6 +1477,7 @@ impl Command {
             Self::OtherWindow => Id::global("other-window"),
             Self::DeleteWindow => Id::global("delete-window"),
             Self::DeleteOtherWindows => Id::global("delete-other-windows"),
+            Self::MouseDragVerticalLine => Id::global("mouse-drag-vertical-line"),
             Self::ShowLog => Id::global("messages"),
             Self::Help => Id::global("describe-bindings"),
             Self::PreviousBuffer => Id::global("previous-buffer"),
@@ -1517,7 +1600,8 @@ impl Command {
         )
     }
 
-    /// `C-x 3`, `C-x o`, `C-x 0` and `C-x 1`: commands on the frame's windows.
+    /// `C-x 3`, `C-x o`, `C-x 0`, `C-x 1` and the divider drag: commands on
+    /// the frame's windows.
     pub(super) fn is_window_command(self) -> bool {
         matches!(
             self,
@@ -1525,6 +1609,7 @@ impl Command {
                 | Self::OtherWindow
                 | Self::DeleteWindow
                 | Self::DeleteOtherWindows
+                | Self::MouseDragVerticalLine
         )
     }
 
@@ -1642,7 +1727,18 @@ impl KeyChord {
         if self.modifiers.contains(KeyModifiers::HYPER) {
             out.push_str("H-");
         }
-        let name = match self.code {
+        let code = match self.key {
+            ChordKey::Key(code) => code,
+            ChordKey::Area(PointerArea::VerticalLine) => {
+                out.push_str("<vertical-line>");
+                return out;
+            }
+            ChordKey::DownMouse(button) => {
+                out.push_str(&format!("<down-mouse-{button}>"));
+                return out;
+            }
+        };
+        let name = match code {
             KeyCode::Char(' ') => "SPC",
             KeyCode::Char(ch) => {
                 out.push(ch);
@@ -1716,9 +1812,20 @@ pub(super) fn key_order(left: &str, right: &str) -> std::cmp::Ordering {
 }
 
 #[cfg(test)]
+impl KeyChord {
+    /// The key event that presses this chord; tests feed bindings back.
+    fn key_event(self) -> KeyEvent {
+        let ChordKey::Key(code) = self.key else {
+            panic!("{self:?} is not a key");
+        };
+        KeyEvent::new(code, self.modifiers)
+    }
+}
+
+#[cfg(test)]
 fn plain(ch: char) -> KeyChord {
     KeyChord {
-        code: KeyCode::Char(ch),
+        key: ChordKey::Key(KeyCode::Char(ch)),
         modifiers: KeyModifiers::NONE,
     }
 }
@@ -1754,7 +1861,24 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
         .strip_prefix('<')
         .and_then(|s| s.strip_suffix('>'))
         .unwrap_or(rest);
-    let code = match name.to_ascii_lowercase().as_str() {
+    let lower = name.to_ascii_lowercase();
+    if lower == "vertical-line" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::VerticalLine),
+            modifiers,
+        });
+    }
+    if let Some(button) = lower
+        .strip_prefix("down-mouse-")
+        .and_then(|button| button.parse::<u8>().ok())
+        .filter(|button| (1..=3).contains(button))
+    {
+        return Ok(KeyChord {
+            key: ChordKey::DownMouse(button),
+            modifiers,
+        });
+    }
+    let code = match lower.as_str() {
         "spc" | "space" => KeyCode::Char(' '),
         "ret" | "return" | "enter" => KeyCode::Enter,
         "tab" => KeyCode::Tab,
@@ -1781,7 +1905,10 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
             }
         }
     };
-    Ok(KeyChord { code, modifiers })
+    Ok(KeyChord {
+        key: ChordKey::Key(code),
+        modifiers,
+    })
 }
 
 #[cfg(test)]
@@ -1789,6 +1916,63 @@ mod tests {
     use super::*;
     use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
     use crate::tui::visible_width;
+
+    #[test]
+    fn a_press_on_the_vertical_line_runs_the_divider_drag() {
+        use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+        let press = |button, modifiers| MouseEvent {
+            kind: MouseEventKind::Down(button),
+            column: 0,
+            row: 0,
+            modifiers,
+        };
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
+        assert_eq!(
+            map.where_is(Scope::Global, Command::MouseDragVerticalLine),
+            ["<vertical-line> <down-mouse-1>"]
+        );
+        assert_eq!(
+            kbd("<vertical-line> <down-mouse-1>").unwrap()[1].label(),
+            "<down-mouse-1>"
+        );
+        // A pending prefix ends with the press.
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL)),
+            Resolution::Prefix
+        );
+        assert_eq!(
+            map.mouse_command(
+                PointerArea::VerticalLine,
+                press(MouseButton::Left, KeyModifiers::NONE)
+            ),
+            Some(Command::MouseDragVerticalLine)
+        );
+        assert!(map.which_key(100).is_none());
+        for (button, modifiers) in [
+            (MouseButton::Right, KeyModifiers::NONE),
+            (MouseButton::Left, KeyModifiers::CONTROL),
+        ] {
+            assert_eq!(
+                map.mouse_command(PointerArea::VerticalLine, press(button, modifiers)),
+                None
+            );
+        }
+        let release = MouseEvent {
+            kind: MouseEventKind::Up(MouseButton::Left),
+            ..press(MouseButton::Left, KeyModifiers::NONE)
+        };
+        assert_eq!(map.mouse_command(PointerArea::VerticalLine, release), None);
+        // A minibuffer's map shadows the global one.
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer], &[]);
+        assert_eq!(
+            map.mouse_command(
+                PointerArea::VerticalLine,
+                press(MouseButton::Left, KeyModifiers::NONE)
+            ),
+            None
+        );
+    }
 
     #[test]
     fn windows_share_bindings_but_not_prefixes() {
@@ -2600,14 +2784,11 @@ mod tests {
             map.set_modes(&ORG_MODE, &[], &[]);
             let keys = kbd(binding).unwrap();
             for key in &keys[..keys.len() - 1] {
-                assert_eq!(
-                    map.feed(KeyEvent::new(key.code, key.modifiers)),
-                    Resolution::Prefix
-                );
+                assert_eq!(map.feed(key.key_event()), Resolution::Prefix);
             }
             let last = keys.last().unwrap();
             assert_eq!(
-                map.feed(KeyEvent::new(last.code, last.modifiers)),
+                map.feed(last.key_event()),
                 Resolution::Command(Command::OpenMarkedBuffer)
             );
         }
@@ -2627,16 +2808,10 @@ mod tests {
             map.set_modes(&crate::mode::FUNDAMENTAL_MODE, &[Mode::Tree], &[]);
             let keys = kbd(binding).unwrap();
             for key in &keys[..keys.len() - 1] {
-                assert_eq!(
-                    map.feed(KeyEvent::new(key.code, key.modifiers)),
-                    Resolution::Prefix
-                );
+                assert_eq!(map.feed(key.key_event()), Resolution::Prefix);
             }
             let key = keys.last().unwrap();
-            assert_eq!(
-                map.feed(KeyEvent::new(key.code, key.modifiers)),
-                Resolution::Command(command)
-            );
+            assert_eq!(map.feed(key.key_event()), Resolution::Command(command));
         }
     }
 
@@ -2656,13 +2831,10 @@ mod tests {
                 .unwrap();
             map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
             let chord = kbd(binding).unwrap()[0];
-            assert_eq!(
-                map.feed(KeyEvent::new(chord.code, chord.modifiers)),
-                Resolution::Command(command)
-            );
+            assert_eq!(map.feed(chord.key_event()), Resolution::Command(command));
             map.set_modes(&ORG_MODE, &[], &[]);
             assert_eq!(
-                map.feed(KeyEvent::new(chord.code, chord.modifiers)),
+                map.feed(chord.key_event()),
                 Resolution::Command(Command::KillBuffer)
             );
         }
