@@ -191,19 +191,33 @@ fn line_context(text: &str, line_starts: &[usize], line: usize) -> Option<String
     })
 }
 
-/// A line of text as a link's search names it. As Emacs stores context,
-/// surrounding whitespace, a leading run of `#` or `*` and enclosing
-/// parentheses go: they would make the search an Org custom ID, heading or
-/// code reference. Control characters become spaces. A line with brackets
-/// keeps its longest run without them, which `ov` and Emacs both still find
-/// in the line. A line that would read as a line number or a regular
-/// expression (`/.../`), or has no text left, gives `None`.
+/// A line of text as a link's search names it. Control characters become
+/// spaces. Org link syntax has no escape that `ov` reads, so the search is
+/// one run of the line between brackets, which `ov` and Emacs both still
+/// find in the line: the longest run left once each is cut as Emacs cuts
+/// context (surrounding whitespace, enclosing parentheses and a leading run
+/// of `#` or `*`, which would make the search a code reference, custom ID or
+/// heading) and passes [`plain_search`]. A line with no such run gives
+/// `None`.
 fn line_search(line: &str) -> Option<String> {
     let line: String = line
         .chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
         .collect();
-    let mut text = line.trim();
+    line.split(['[', ']'])
+        .map(context_run)
+        .filter(|run| plain_search(run))
+        .fold(None, |best: Option<&str>, run| match best {
+            Some(best) if best.len() >= run.len() => Some(best),
+            _ => Some(run),
+        })
+        .map(str::to_owned)
+}
+
+/// `run` without what Emacs's context leaves out: surrounding whitespace,
+/// enclosing parentheses and a leading run of `#` or `*`, repeatedly.
+fn context_run(run: &str) -> &str {
+    let mut text = run.trim();
     loop {
         if let Some(inner) = text
             .strip_prefix('(')
@@ -213,29 +227,27 @@ fn line_search(line: &str) -> Option<String> {
         } else if text.starts_with(['#', '*']) {
             text = text.trim_start_matches(['#', '*']).trim_start();
         } else {
-            break;
+            return text;
         }
     }
-    let text = text.split(['[', ']']).map(str::trim).fold("", |best, run| {
-        if run.len() > best.len() {
-            run
-        } else {
-            best
-        }
-    });
-    let number = text.strip_prefix("line:").unwrap_or(text);
-    if text.is_empty()
-        || number.bytes().all(|byte| byte.is_ascii_digit())
-        || text.len() > 1 && text.starts_with('/') && text.ends_with('/')
-    {
-        return None;
-    }
-    Some(text.to_owned())
+}
+
+/// Whether following `text` as a link's search looks for the text itself,
+/// rather than reading it as a line number (`7`, `line: 7`), an Org ID, a
+/// target (`<<name>>`) or a regular expression (`/.../`).
+fn plain_search(text: &str) -> bool {
+    !(text.is_empty()
+        || text.bytes().all(|byte| byte.is_ascii_digit())
+        || text.starts_with("line:")
+        || text.starts_with("id:")
+        || text.starts_with("<<")
+        || text.len() > 1 && text.starts_with('/') && text.ends_with('/'))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io;
 
     fn heading(title: &str, id: Option<&str>) -> PointHeading {
         PointHeading {
@@ -348,6 +360,64 @@ mod tests {
         assert_eq!(line_search("line:7"), None);
         assert_eq!(line_search("//"), None);
         assert_eq!(line_search("// a comment").as_deref(), Some("// a comment"));
+    }
+
+    /// Lines whose bracket runs would read as another kind of search.
+    const SPECIAL_LINES: &[(&str, Option<&str>)] = &[
+        ("- [[id:org:abc][Short]]", Some("Short")),
+        ("[1] * bullet-ish", Some("bullet-ish")),
+        ("line: 7 items", None),
+        ("    line: usize,", None),
+        ("[x] (foo)", Some("foo")),
+        ("[zq] 42", Some("zq")),
+        ("[[*Hq]]", Some("Hq")),
+        ("[[#cz]]", Some("cz")),
+        ("<<target>> [nv]", Some("nv")),
+    ];
+
+    #[test]
+    fn line_search_cuts_each_bracket_run_before_choosing_one() {
+        for (line, search) in SPECIAL_LINES {
+            assert_eq!(line_search(line).as_deref(), *search, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn stored_line_links_land_on_their_line() {
+        let mut text = String::from("* Top\nopening words\n");
+        for (line, _) in SPECIAL_LINES {
+            text.push_str(line);
+            text.push('\n');
+        }
+        let mut starts = vec![0];
+        starts.extend(
+            text.bytes()
+                .enumerate()
+                .filter(|(at, byte)| *byte == b'\n' && at + 1 < text.len())
+                .map(|(at, _)| at + 1),
+        );
+        let lines: Vec<&str> = text.lines().collect();
+        for line in 2..=lines.len() {
+            let search = line_context(&text, &starts, line).unwrap();
+            // The line the search names: point's, or the nearest above
+            // with a usable search.
+            let named = (1..=line)
+                .rev()
+                .find(|at| line_search(lines[at - 1]).is_some())
+                .unwrap();
+            let landed = |target: io::Result<_>| match target {
+                Ok(super::super::InitialTarget::Jump(super::super::JumpTarget::Line(at))) => at,
+                _ => panic!("{search:?} did not land on a line"),
+            };
+            let org = super::super::org_file_search_target(
+                &text,
+                Path::new("/tmp/round-trip.org"),
+                &search,
+            );
+            assert_eq!(landed(org), named, "Org search {search:?}");
+            let plain = super::super::search_line_in_bytes(text.as_bytes(), &search).unwrap();
+            assert_eq!(plain, named, "source search {search:?}");
+        }
     }
 
     #[test]

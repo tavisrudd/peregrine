@@ -1246,7 +1246,9 @@ cookies. The line text is point's line trimmed, without a leading `#` or `*`
 run; an empty line names the nearest non-empty line above it, and a file with
 none gets a plain `[[file:PATH]]`. Org links have no escape for brackets, so a
 heading with brackets in its text gets the line form, and a line with brackets
-keeps its longest part without them. `PATH` is absolute, written from `~/` under
+keeps its longest part without them that still searches for text. A line that
+would read as another kind of search (a number, `line:`, `id:`, `<<target>>`
+or `/regexp/`) counts as empty. `PATH` is absolute, written from `~/` under
 the home directory. A buffer showing a file at a revision (opened from a
 `file-rev:` link to a file no longer present) copies `file-rev:REV:PATH`, which
 opens that revision again. Generated buffers such as `*log*` and `*help*`, and
