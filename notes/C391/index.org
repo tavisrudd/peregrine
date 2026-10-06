@@ -57,13 +57,28 @@ Entry context:
 - On a non-TTY stdout, prints entries newest first, one per block with its
   context line. =ov clips N= prints only entry N's text (=--raw= for the raw
   form when present), so scripts can pipe it.
-- On a TTY, opens the shared picker over the ring (orderless matching,
-  preview of the full entry and its context); =RET= copies the entry through
-  the same OSC 52 path as store-link and echoes what was copied, with a key
-  to copy the raw form instead.
-- Inside the viewer the same picker is a named command; =M-y= is the
-  proposed binding (Emacs 28's =yank-from-kill-ring= behaves this way when
-  there is no previous yank). Confirm with the user.
+- On a TTY, opens the clips picker below, standalone.
+- Inside the viewer the same picker is =core/yank-pop= on =M-y= (user
+  decision 2026-10-06).
+
+The picker follows consult's =consult-yank-pop= (user request 2026-10-06),
+adapted to a viewer that cannot insert text:
+- A minibuffer completion over the ring, newest first, with the shared
+  orderless matching. Each candidate is the entry's text on one line, with
+  newlines shown as a visible mark and long text truncated, so the match is
+  against the text itself, as consult does.
+- A right-aligned annotation per candidate, like marginalia's: age, kind,
+  and source (file name and line, or buffer name).
+- Live preview as the selection moves, through the shared picker preview:
+  where consult previews the insertion at point, ov previews the entry in
+  place, showing its full text, and its source location when the file is
+  still there.
+- =RET= copies the entry through the same OSC 52 path as store-link and
+  echoes what was copied; another key copies the raw form when present, and
+  another visits the entry's source location. Bindings for those two are
+  chosen to match the existing pickers' conventions.
+- Choosing an entry moves it to the front of the ring, as =yank-pop=
+  rotation and =kill-new= duplicates do in Emacs.
 
 * Scope and gate
 :PROPERTIES:
@@ -87,5 +102,5 @@ state file) and context docs.
 :ADDED: [2026-10-06 Tue 11:14]
 :END:
 
-Refine after C390 merges; confirm the =M-y= binding with the user, then implement
+Refine now that C390 has merged, then implement
 the store, the shared kill function, =ov clips= and the in-viewer picker.
