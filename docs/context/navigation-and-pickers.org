@@ -360,7 +360,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   prepares no companion tree rows.
   The preview crops the prepared text to the mark's section. =preview_start=
   and =preview_end= in =src/tui/mark_picker.rs= extend that crop over whole
-  neighbouring sections, from one shared list of heading offsets: backward
+  neighbouring sections, both reading the prepared document's cached heading list
+  (=structure().headings=): backward
   until half a window of lines precedes the mark (at most four window heights
   back, else the section start), forward until the window fills.
 

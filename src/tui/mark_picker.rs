@@ -634,10 +634,12 @@ pub(super) fn preview_mark_with_runtime(
     .unwrap_or(source);
     let section_start = section.as_ptr() as usize - source.as_ptr() as usize;
     let facts = source.facts();
-    let headings = heading_offsets(source);
+    // The canonical heading list of the prepared text, in the same byte
+    // space as `section_start`.
+    let headings = &source.structure().headings;
     let line_of = |offset: usize| facts.source_line_offsets.partition_point(|&o| o <= offset);
     let start = preview_start(
-        &headings,
+        headings,
         &line_of,
         section_start,
         saved.mark.source_line,
@@ -645,7 +647,7 @@ pub(super) fn preview_mark_with_runtime(
     );
     let line_base = line_of(start).saturating_sub(1);
     let end = preview_end(
-        &headings,
+        headings,
         source.len(),
         section_start + section.len(),
         facts
@@ -678,17 +680,6 @@ pub(super) fn preview_mark_with_runtime(
     app
 }
 
-/// Offsets of every heading line of `source`, in order. The one place a
-/// mark preview finds section boundaries, for both ends of its crop.
-fn heading_offsets(source: &str) -> Vec<usize> {
-    crate::org_scan::lines(source)
-        .filter_map(|line| match line.kind {
-            crate::org_scan::LineKind::Heading(_) => Some(line.offset),
-            _ => None,
-        })
-        .collect()
-}
-
 /// How many lines a mark preview may reach back, in window heights, for text
 /// above the marked line. A previous section further back than this is
 /// not included: the crop then starts at the mark's own section.
@@ -703,7 +694,7 @@ const PREVIEW_BACK_HEIGHTS: usize = 4;
 /// `PREVIEW_BACK_HEIGHTS * height` lines before the mark, the section start
 /// is kept. `line_of` gives the 1-based line of an offset.
 fn preview_start(
-    headings: &[usize],
+    headings: &[crate::document::structure::Heading],
     line_of: &dyn Fn(usize) -> usize,
     section_start: usize,
     mark_line: usize,
@@ -715,11 +706,16 @@ fn preview_start(
     if above(section_start) >= need {
         return section_start;
     }
-    let earlier = headings.partition_point(|&offset| offset < section_start);
-    let candidates = headings[..earlier].iter().rev().copied().chain(
-        // The file start, when text precedes the first heading.
-        (headings.first() != Some(&0) && section_start > 0).then_some(0),
-    );
+    let earlier = headings.partition_point(|heading| heading.offset < section_start);
+    let candidates = headings[..earlier]
+        .iter()
+        .rev()
+        .map(|heading| heading.offset)
+        .chain(
+            // The file start, when text precedes the first heading.
+            (headings.first().map(|heading| heading.offset) != Some(0) && section_start > 0)
+                .then_some(0),
+        );
     for offset in candidates {
         if above(offset) > cap {
             break;
@@ -736,7 +732,7 @@ fn preview_start(
 /// or after that line, so a short section is followed by the text after it
 /// rather than blank rows. `None` (a line past the end) fills to the end.
 fn preview_end(
-    headings: &[usize],
+    headings: &[crate::document::structure::Heading],
     source_len: usize,
     section_end: usize,
     fill_line_offset: Option<usize>,
@@ -748,8 +744,10 @@ fn preview_end(
     if section_end >= fill {
         return section_end;
     }
-    let next = headings.partition_point(|&offset| offset < fill);
-    headings.get(next).copied().unwrap_or(source_len)
+    let next = headings.partition_point(|heading| heading.offset < fill);
+    headings
+        .get(next)
+        .map_or(source_len, |heading| heading.offset)
 }
 
 #[cfg(test)]
@@ -1388,6 +1386,23 @@ mod tests {
         let text = "Preamble one\nPreamble two\n\n* First\nfirst body\nMARK here\nmore\n\n\
                     * Second\nsecond body\n\n* Last\ntail\nMARKEOF\n";
         let line = |needle: &str| text.lines().position(|l| l.contains(needle)).unwrap() + 1;
+        let source = OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            text,
+            std::path::Path::new("/tmp/preview.org"),
+        );
+        // Heading offsets share the byte space of the zoomed section.
+        let section = crate::tui::zoom_source_section(
+            &source,
+            &crate::tui::InitialTarget::Jump(crate::tui::JumpTarget::Line(line("MARK here"))),
+        )
+        .unwrap();
+        let section_start = section.as_ptr() as usize - source.as_ptr() as usize;
+        assert!(source
+            .structure()
+            .headings
+            .iter()
+            .any(|heading| heading.offset == section_start));
         let (app, rows) = preview_rows(text, line("MARK here"), 24);
         assert!(rows.iter().any(|r| r.contains("MARK here")), "{rows:?}");
         assert!(rows.iter().any(|r| r.contains("Preamble")), "{rows:?}");

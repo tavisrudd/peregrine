@@ -82,14 +82,13 @@ rows above.
 to the nearest heading or the file start that leaves half a window of lines
 before the mark. It reaches back at most four window heights of lines; past
 that the crop keeps the mark's own section start. =preview_start= and
-=preview_end= share one block-aware list of heading offsets, and the source
+=preview_end= read the prepared document's cached heading list, and the source
 bases and position maps are bound after the start is final. Markdown goes
 through the same prepared projection. Source-file mark previews take a
 different path and were not checked.
 
-Preview preparation now makes one block-aware heading scan of the file next to
-the section scan it already did, and no longer scans lines for the end of the
-crop. This is estimated, not benchmarked, at the cost of the existing scan.
+Preview preparation adds no scan: the heading list is the prepared document's cached
+structure.
 
 * COMMENT grooming
 :PROPERTIES:
