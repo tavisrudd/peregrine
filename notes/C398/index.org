@@ -30,14 +30,17 @@ buffers, pinned revisions) still recenter. =M-x recenter-top-bottom= remains,
 but the key lost recentering for ordinary files. The user wants both on
 =C-l=.
 
-Proposed behaviour (confirm with the user):
-- The first =C-l= of a run reloads the buffer if it can, and centres the
-  current line; when a reload is pending, the centring applies to the
-  reloaded content once it lands, at the same line the reload kept.
-- Repeated =C-l= in the same run cycle top and bottom exactly as
-  =recenter-top-bottom= does, without rereading the file again.
-- Buffers that cannot reload behave as today: plain =recenter-top-bottom=.
+Behaviour (user decision 2026-10-06):
+- When the buffer shows the stale-file notice (the "(stale)" hint from file
+  monitoring), the first =C-l= reloads it and does not recenter: the reload
+  keeps the focused line at its screen position as it does today.
+- Every other =C-l= recenters, cycling centre, top and bottom exactly as
+  =recenter-top-bottom= does, without rereading the file: later presses after
+  that reload, and every press when no stale notice is shown.
+- Buffers that cannot reload never show the notice, so they always recenter.
 - The screen repaint and tmux client refresh on =C-l= stay.
+- An explicit reload without a stale notice remains available as
+  =M-x reload-buffer=.
 
 Implement as one command composed of the existing reload and recenter
 behaviours (or the reload command calling the shared recenter primitive), not
@@ -47,8 +50,9 @@ a copy of either. and gate
 :ADDED: [2026-10-06 Tue 14:58]
 :END:
 
-Gate: tests for a single press (reload plus centre, centre applied after the
-reload lands), the top and bottom cycle without a second reload, a buffer that
+Gate: tests for a press with the stale notice (reload, no recenter), the
+next press after it (centre), presses without the notice (centre, top,
+bottom, no reload), a buffer that
 cannot reload, a press during a pending reload, and the picker and minibuffer
 =C-l= meanings left unchanged; README (the =C-l= paragraphs under Use and
 Reloading files), the command doc and =*help*=; a real-terminal check in Org,
@@ -60,4 +64,4 @@ Markdown and a source file, including two windows.
 :ADDED: [2026-10-06 Tue 14:58]
 :END:
 
-Confirm the proposed run rule with the user, then make C-l reload and recenter.
+Make C-l reload on a stale notice and recenter otherwise.
