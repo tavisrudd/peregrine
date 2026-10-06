@@ -211,6 +211,11 @@ wake. Tree-only views and viewport previews always answer with point.
   and plain arrows, and word movement with =M-b=, =M-f=, =C-<left>= and
   =C-<right>=. Search and picker maps inherit these bindings beneath their
   local commands.
+  =KeyBindings= holds the binding trees, built once and shared; each window
+  owns a =KeyState= (active scope stack and pending prefix). The frame's
+  =Keymap= holds the focused window's state and parks the others by
+  =WindowId=; a focus change to another window cancels the left window's
+  prefix, parks its state and takes the entered window's, without allocating.
 - =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
   keys of the buffer it was opened from first, then a heading per area.

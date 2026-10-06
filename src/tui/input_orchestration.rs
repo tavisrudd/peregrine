@@ -275,10 +275,11 @@ pub(super) fn select_input_window(
     let Some(focus) = target.focus() else {
         return false;
     };
+    let left = frame.selected();
     if !frame.focus(focus) {
         return false;
     }
-    keymap.cancel();
+    keymap.select_window(left, frame.selected());
     *which_key_due = None;
     *which_key_visible = false;
     true
