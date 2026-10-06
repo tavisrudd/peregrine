@@ -291,7 +291,9 @@ pub(super) fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::FoldChildren => (KeyCode::Right, KeyModifiers::ALT),
         ViewCommand::UnfoldChildren => (KeyCode::Left, KeyModifiers::ALT),
         ViewCommand::ToggleFold => (KeyCode::Enter, KeyModifiers::NONE),
-        ViewCommand::Recenter => (KeyCode::Char('l'), KeyModifiers::CONTROL),
+        ViewCommand::RecenterOrReload | ViewCommand::Recenter => {
+            (KeyCode::Char('l'), KeyModifiers::CONTROL)
+        }
         ViewCommand::PreviousBuffer => (KeyCode::Char('['), KeyModifiers::NONE),
         ViewCommand::NextBuffer => (KeyCode::Char(']'), KeyModifiers::NONE),
         ViewCommand::FindDefinition => (KeyCode::Char('.'), KeyModifiers::ALT),

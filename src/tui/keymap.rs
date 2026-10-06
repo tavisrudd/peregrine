@@ -141,6 +141,7 @@ pub(crate) enum Command {
     FoldChildren,
     UnfoldChildren,
     Recenter,
+    RecenterOrReload,
     ReloadBuffer,
     UpdateModeContent,
     MenuNext,
@@ -1096,6 +1097,7 @@ impl Command {
             Self::FoldChildren => "fold children",
             Self::UnfoldChildren => "unfold children",
             Self::Recenter => "recenter",
+            Self::RecenterOrReload => "recenter or reload",
             Self::ReloadBuffer => "reload buffer",
             Self::UpdateModeContent => "update mode content",
             Self::MenuNext => "next result",
@@ -1223,6 +1225,7 @@ impl Command {
             Self::UpdateModeContent => "Update derived content through the current mode without rereading its host file.",
             Self::ReloadBuffer => "Request fresh resource contents while preserving the view; recenter and repaint buffers without a mutable resource.",
             Self::Recenter => "Put the current line at the center, then the top, then the bottom, and repaint the screen.",
+            Self::RecenterOrReload => "Reload the buffer when it shows the (stale) notice, keeping the focused line where it is; otherwise put the current line at the center, then the top, then the bottom. Repaints the screen either way.",
             Self::MenuNext => "Select the next result.",
             Self::MenuPrevious => "Select the previous result.",
             Self::MenuNextWrap => "Select the next result, wrapping to the first.",
@@ -1346,6 +1349,7 @@ impl Command {
         Self::OrgCycle,
         Self::OrgShifttab,
         Self::Recenter,
+        Self::RecenterOrReload,
         Self::ReloadBuffer,
         Self::UpdateModeContent,
         Self::LoadTheme,
@@ -1493,6 +1497,7 @@ impl Command {
             Self::FoldChildren => Id::global("fold-children"),
             Self::UnfoldChildren => Id::global("unfold-children"),
             Self::Recenter => Id::global("recenter-top-bottom"),
+            Self::RecenterOrReload => Id::global("recenter-or-reload"),
             Self::ReloadBuffer => Id::global("reload-buffer"),
             Self::UpdateModeContent => Id::global("update-mode-content"),
             Self::LoadTheme => Id::global("load-theme"),
@@ -2976,6 +2981,7 @@ mod tests {
                             command,
                             Command::OrgEnter
                                 | Command::ReloadBuffer
+                                | Command::RecenterOrReload
                                 | Command::BackwardChar
                                 | Command::ForwardChar
                         ),
@@ -3229,12 +3235,15 @@ mod tests {
         );
     }
     #[test]
-    fn control_l_reloads_ordinary_tree_but_keeps_local_menu_bindings() {
+    fn control_l_recenters_or_reloads_in_ordinary_tree_but_keeps_local_menu_bindings() {
         let mut map = Keymap::document_defaults();
         let key = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
         for mode in [None, Some(Mode::Tree)] {
             map.set_modes(&ORG_MODE, &mode.into_iter().collect::<Vec<_>>(), &[]);
-            assert_eq!(map.feed(key), Resolution::Command(Command::ReloadBuffer));
+            assert_eq!(
+                map.feed(key),
+                Resolution::Command(Command::RecenterOrReload)
+            );
         }
         for mode in [
             Mode::Isearch,

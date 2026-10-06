@@ -78,6 +78,7 @@ const AREAS: &[Area] = &[
             Command::Start,
             Command::End,
             Command::Recenter,
+            Command::RecenterOrReload,
             Command::ReloadBuffer,
             Command::UpdateModeContent,
         ],

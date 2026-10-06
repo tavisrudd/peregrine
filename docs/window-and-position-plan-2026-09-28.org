@@ -160,6 +160,9 @@ Zoom is per window, including when two windows display the same buffer.
   [[file:../notes/C328/index.org][Reload and stale notifications]] owns delivery;
   [[file:../notes/C329/index.org][the version-history spike]] explores previous
   snapshots and change views.
+  User direction, 2026-10-06: =C-l= (=core/recenter-or-reload=) reloads only
+  while the selected window's buffer shows the stale notice; every other press
+  runs =recenter-top-bottom=. =M-x reload-buffer= remains the unconditional reload.
 - <<decision-architecture-review>> User direction, 2026-10-02: review the
   architecture globally, covering the domain model, ownership, lifecycle,
   control flow and data/event plumbing. Map and diagram the desired state
