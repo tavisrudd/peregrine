@@ -9,7 +9,8 @@ review, and 20% on validation, integration and docs/context upkeep.
 - WIP limit: 3 active cards, 1 per agent at a time.
 - main agent:
   - reviews cards for sufficient context and clear goals. Groom and refine like a good product owner.
-  - delegates card implementation to subs (luna/sonnet for basic, sol/opus 5.5 where judgement needed)
+  - delegates bounded fixes and checks to Luna, and work requiring design judgment to Sol.
+  - uses Astra only when the user explicitly asks.
   - reviews completed cards for correctness, no performance regressions, no duplication of code/architecture, etc.
 - green commits, prefer trunk-based on main or short branchs down in worktrees which are cleaned up and ff'd onto main.
 - most branches should not be long running or have more than a handful of commits. If exception needed, lower WIP limit to 1.

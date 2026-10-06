@@ -10,8 +10,8 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Finish [[file:../C219/index.org][source-position lookup over reusable rows]],
-then resume [[file:../C307/index.org][bounded maps and cursor acceptance]].
+Complete [[file:../C307/index.org][bounded maps and cursor acceptance]], promoting
+the validated [[file:../C219/index.org][source-query interface]] while removing the old maps.
 [[file:../C218/index.org][Remaining structural consumers]] stay open and follow
 the cursor batch; the shared preparation foundation is already delivered.
 Use the query seam from [[file:../C219/index.org][shared layout]]
@@ -33,8 +33,8 @@ when asking for judgment; do not treat an agent proposal as a user requirement.
 
 Luna may prepare patch branches for small bug fixes later in the sequence.
 Keep at most three cards active, with only one major card involving design.
-Refine cards before implementation. A Sol sub, or Astra for a particularly tricky
-case, may research later cards: verify origin, current behavior and dependencies,
+Refine cards before implementation. A Sol sub may research later cards: verify
+origin, current behavior and dependencies,
 repair stale scope, and define a concrete implementation route and acceptance
 cases. Keep this preparation on the cards so implementation can start smoothly.
 The Sol refinement sub may also propose related groups of small cards farther
@@ -57,11 +57,11 @@ reviews and tests the combined result, and integrates the ready fixes.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-| Stream                 | Remaining route                                                                                                       | Outcome                                                                             |
-|------------------------+-----------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C219 query parity → C307 query promotion, bounded maps and complete cursor → C218 consumers → C59 → C219 style → C220 | Finish source positions, shared source facts and remaining renderer coverage.       |
-| Bounded fixes          | First eligible navigation or renderer card below                                                                      | Deliver an independent fix without competing for the core's files or interfaces.    |
-| Review and integration | Review each substantial change against current main                                                                   | Resolve findings and integrate complete, tested changes with current documentation. |
+| Stream                 | Remaining route                                                                                   | Outcome                                                                             |
+|------------------------+---------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------|
+| Core architecture      | C307 query promotion, bounded maps and complete cursor → C218 consumers → C59 → C219 style → C220 | Finish source positions, shared source facts and remaining renderer coverage.       |
+| Bounded fixes          | First eligible navigation or renderer card below                                                  | Deliver an independent fix without competing for the core's files or interfaces.    |
+| Review and integration | Review each substantial change against current main                                               | Resolve findings and integrate complete, tested changes with current documentation. |
 
 ** Dependency waves
 :PROPERTIES:
@@ -70,8 +70,8 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-C219 source-position lookup over reusable rows
-  -> C307 bounded maps, cancellation, saved positions and cursor acceptance
+C307 query promotion and old-map removal
+  -> bounded capture, cancellation, saved positions and cursor acceptance
   -> C218 remaining structural consumers
   -> C59 typed styles -> C219 broader caches and styling -> C220 coverage
 

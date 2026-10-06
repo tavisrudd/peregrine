@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C355
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Agent discovery during C307 tool installation: Nix launched a 24-job build outside the shared lock.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10e4f-3c7d-73c8-937e-5e5744881858
+:ADDED: [2026-10-05 Mon 16:03]
+:END:
+#+title: C355 — Cap Nix deployment builds with the shared host budget
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10e4f-3c7d-73c8-937e-5e56ba82be1d
+:ADDED: [2026-10-05 Mon 16:03]
+:END:
+
+The [[file-rev:6f5e4b46:Makefile][deployment target]] takes the shared host build lock and
+lowers OOM priority, but does not cap Nix's cores or concurrent jobs. An uncapped
+Nix tool installation used 24 Cargo jobs, exceeding the shared host's six-job
+budget. Explicit upgrades now use =--cores 6 --max-jobs 1= under the shared lock;
+the deployment target must enforce that policy too.
+
+This is an agent-discovered build-policy defect. Its scope is deployment orchestration. The
+[[file-rev:6f5e4b46:scripts/guarded-cargo][Cargo wrapper]] has a separate default-job policy.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10e4f-3c7d-73c8-937e-5e55f65c931d
+:ADDED: [2026-10-05 Mon 16:03]
+:END:
+
+Allowed paths: Makefile, focused deployment-command tests, build instructions
+that contradict this rule, and this card.
+
+Gate: deployment preserves its shared lock and OOM priority while limiting Nix to
+six cores and one concurrent build. Environment overrides, if retained, must be
+explicit and documented. Verify command construction with stubs; do not deploy
+or rebuild the application merely to test these flags.
+
+* TODO Deployment resource budget
+:PROPERTIES:
+:ID: org:01a10e4f-3c7d-73c8-937e-5e5456decc52
+:ADDED: [2026-10-05 Mon 16:03]
+:END:
+
+Add the Nix core and concurrency limits to deployment's existing guarded
+transaction. Check the documented manual upgrade recipe against the same policy.
+Use a logging Nix stub under a private lock path to verify the command and its
+inherited resource settings. This changes build orchestration only; renderer
+benchmarks and terminal acceptance are unnecessary.
