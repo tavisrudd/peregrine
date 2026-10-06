@@ -256,8 +256,8 @@ wake. Tree-only views and viewport previews always answer with point.
   replayed after the next presented frame so it lands through that window's
   cells; the wheel scrolls the window under the pointer without selecting it.
   Only the selected window records presented positions and holds frames for
-  styling; other windows poll their own highlighting, and the loop waits
-  briefly for it as it does for the selected window, so they may show plain
+  styling; other windows poll their own highlighting after every poll of the
+  selected window, and the loop then waits briefly for it, so they may show plain
   rows for a frame but are coloured without further input. Selection is refused while a search in the selected window is
   open. A picker, prompt or confirmation keeps the window that opened it
   selected until it accepts or cancels: their minibuffer maps shadow the window

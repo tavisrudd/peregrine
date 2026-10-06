@@ -7505,16 +7505,6 @@ fn run_core(
                     continue;
                 }
             }
-            if runtime.poll_other_windows() {
-                runtime.frame.display.redraw = true;
-                continue;
-            }
-            if !deadline_frame
-                && runtime.other_windows_waiting()
-                && !key_input::poll(Duration::from_millis(16))?
-            {
-                continue;
-            }
             if let Some(view) = &mut runtime.navigation.source_view {
                 if view.poll() {
                     runtime.frame.display.redraw = true;
@@ -7560,6 +7550,19 @@ fn run_core(
                 && runtime.navigation.stage_rx.is_none()
                 && !key_input::poll(Duration::ZERO)?
                 && runtime.navigation.app.prefetch_code_row()
+            {
+                continue;
+            }
+            // The other window's styling comes after every poll of the
+            // selected window, so waiting for it never delays the selected
+            // window's own results.
+            if runtime.poll_other_windows() {
+                runtime.frame.display.redraw = true;
+                continue;
+            }
+            if !deadline_frame
+                && runtime.other_windows_waiting()
+                && !key_input::poll(Duration::from_millis(16))?
             {
                 continue;
             }
