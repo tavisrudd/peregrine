@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C83
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   QA and C64 discoveries 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 22:07]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state STARTED → DONE [2026-10-05 Mon 22:36]
+  Note: 827b99e1
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
@@ -41,10 +45,15 @@ until the full render is adopted.
 - Gate: the preview window extends to whole blocks (or renders a partial
   block as a block); a regression test.
 
-* TODO Whole blocks in previews
+* DONE Whole blocks in previews
 :PROPERTIES:
 :ID:       org:01a0ee4a-adcf-7a72-9011-88a674d51199
 :ADDED:    [2026-09-29 Tue 10:51]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 22:36] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Keep Babel blocks whole in viewport previews.
