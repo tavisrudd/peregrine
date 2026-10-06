@@ -168,9 +168,14 @@ replaced that.
   (=decision-tree-border-drag= in the window plan, 2026-10-06). Delivered:
   =Frame= keeps each window's =TreeShare=, the layout policy applies it, and
   the document stage carries it.
-- During a drag, the divider follows the pointer in a ghost face and a window
-  waiting for its reflow shows its old rows in a ghost face instead of holding
-  the frame (=decision-drag-ghost=, 2026-10-06). Delivered in the shared frame
+- During a drag, the divider follows the pointer and a window waiting for its
+  reflow shows its old rows instead of holding the frame
+  (=decision-drag-ghost=, 2026-10-06). The user then clarified that the ghost
+  is the old rows clipped into the new rectangle in their own faces, with no
+  ghost colour on the rows or the divider (which keeps its hover and drag
+  highlight): a differently coloured ghost flickers visibly when it settles
+  into the real rows. The =window-ghost= and =vertical-border-ghost= faces were
+  removed for that. Delivered in the shared frame
   paint and hold path. On a generated 2 MB Org file at 210 columns (release
   build, a pointer step every 30 to 50 ms) the divider moved on every step,
   both windows showed ghost rows throughout, and the real rows replaced them
@@ -178,8 +183,6 @@ replaced that.
   ghost would apply to them by setting the same flag in the resize path, but a
   resize also changes the frame's height and the presenter's surface, which
   this decision did not cover.
-  The ghost covers a waiting window's contents only; its tree keeps its
-  colours. A screenshot that showed the selected window barely ghosted was
-  the screenshot script dropping colours tmux carries across lines (fixed in
-  =scripts/pane-shot=); the terminal itself showed every cell in the ghost
-  face.
+  A screenshot that showed the selected window barely ghosted was the
+  screenshot script dropping colours tmux carries across lines (fixed in
+  =scripts/pane-shot=).
