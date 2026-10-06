@@ -254,7 +254,8 @@ wake. Tree-only views and viewport previews always answer with point.
   keeps their presented layouts for routing. A press in another window selects
   it through =SessionRuntime::select_window=, the one focus transition, and is
   replayed after the next presented frame so it lands through that window's
-  cells; the wheel scrolls the window under the pointer without selecting it.
+  cells; the wheel scrolls the window (or its tree) under the pointer without
+  selecting it, through the same =wheel_pane= path as the selected window.
   Only the selected window records presented positions and holds frames for
   styling; other windows poll their own highlighting after every poll of the
   selected window, and the loop then waits briefly for it, so they may show plain

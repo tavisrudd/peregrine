@@ -118,9 +118,9 @@ pub(crate) use frame_timing::LAUNCHED;
 use frame_timing::{FrameTimer, Trigger};
 use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use input_orchestration::{
-    active_minor_modes, apply_wheel_delta, cancels_pending_open, clears_buffer_echo, clears_echo,
+    active_minor_modes, cancels_pending_open, clears_buffer_echo, clears_echo,
     collect_scroll_burst, ignored_input, override_quits, poll_before_scroll_tail, refreshes_screen,
-    select_input_window, typeahead_input, window_minor_mode, window_motion,
+    select_input_window, typeahead_input, wheel_pane, window_minor_mode, window_motion,
     with_buffer_minor_modes, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp, MAX_TYPEAHEAD,
 };
 use input_pace::{InputPace, Motion};
@@ -6436,6 +6436,11 @@ fn run_core(
             .wheel_ramp
             .take_due(&mut runtime.navigation.pace, Instant::now())
         {
+            let tree = runtime
+                .frame
+                .input
+                .wheel_window
+                .map(|target| matches!(target, window::MouseTarget::Companion(_)));
             let other = runtime
                 .frame
                 .input
@@ -6444,19 +6449,10 @@ fn run_core(
                 .map(window::FocusTarget::window)
                 .filter(|window| *window != runtime.frame.selection.selected());
             if let Some(other) = other {
-                runtime.scroll_other_window(other, amount);
+                runtime.scroll_other_window(other, tree, amount);
                 continue;
             }
-            companion_view(&mut runtime.navigation).pointer_window(
-                runtime
-                    .frame
-                    .input
-                    .wheel_window
-                    .map(|target| matches!(target, window::MouseTarget::Companion(_))),
-            );
-            apply_wheel_delta(&mut runtime.navigation, amount);
-            window::synchronize_companion(companion_view(&mut runtime.navigation));
-            companion_view(&mut runtime.navigation).pointer_window(None);
+            wheel_pane(companion_view(&mut runtime.navigation), tree, amount);
             runtime.frame.display.redraw = true;
         }
         if let Overlay::Confirm(confirmation) = &mut runtime.frame.input.overlay {

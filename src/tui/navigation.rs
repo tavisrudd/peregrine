@@ -249,8 +249,8 @@ impl Buffer {
         }
     }
 
-    /// The view's point and viewport motion, for wheel input.
-    pub(super) fn motion(&mut self) -> &mut dyn super::motion::PointMotion {
+    /// The view with its outline companion, for wheel input.
+    pub(super) fn companion_view(&mut self) -> &mut dyn super::window::CompanionView {
         match self {
             Buffer::Document(document) => &mut document.app,
             Buffer::Source(view) => &mut **view,

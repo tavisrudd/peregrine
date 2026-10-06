@@ -177,7 +177,8 @@ impl SessionRuntime {
                 1,
                 Instant::now(),
             );
-            self.scroll_other_window(other.window, amount);
+            let tree = matches!(routed.target, window::MouseTarget::Companion(_));
+            self.scroll_other_window(other.window, Some(tree), amount);
             return OtherWindowInput::Consumed;
         }
         if mouse.kind == MouseEventKind::Moved {
@@ -210,14 +211,17 @@ impl SessionRuntime {
         view.pointer_window(None);
     }
 
-    /// Scroll a window other than the selected one by `amount` wheel rows.
-    pub(super) fn scroll_other_window(&mut self, window: window::WindowId, amount: isize) {
+    /// Scroll a window other than the selected one by `amount` wheel rows,
+    /// in its tree when `tree` says the pointer is over it.
+    pub(super) fn scroll_other_window(
+        &mut self,
+        window: window::WindowId,
+        tree: Option<bool>,
+        amount: isize,
+    ) {
         let reference = self.reference(window);
         if let Some(view) = self.navigation.parked_view_mut(reference) {
-            if amount != 0 {
-                view.motion()
-                    .apply_scroll_burst(ScrollBurst::Wheel(amount.signum(), 0), amount);
-            }
+            wheel_pane(view.companion_view(), tree, amount);
             self.frame.display.redraw = true;
         }
     }
@@ -589,7 +593,9 @@ mod tests {
             for (file, heading) in [("a.org", "Alpha"), ("b.org", "Beta")] {
                 let mut text = format!("* {heading}\n");
                 for line in 0..80 {
-                    text.push_str(&format!("{heading} paragraph {line}\n\n"));
+                    text.push_str(&format!(
+                        "* {heading} {line}\n{heading} paragraph {line}\n\n"
+                    ));
                 }
                 fs::write(root.join(file), text).unwrap();
             }
@@ -936,7 +942,7 @@ mod tests {
                 .navigation
                 .parked_view_mut(session.reference(other))
                 .unwrap()
-                .motion()
+                .companion_view()
                 .window_rows()
                 .top
         };
@@ -1081,6 +1087,58 @@ mod tests {
             session.frame.display.redraw,
             "the cleared hover is repainted"
         );
+    }
+
+    #[test]
+    fn the_wheel_over_the_other_window_tree_scrolls_that_tree() {
+        let fixture = Fixture::new("tree-wheel");
+        let mut session = session(&fixture, 210);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let origin = session.frame.selection.selected();
+        let other = session.frame.selection.windows().next(origin).unwrap();
+        let reference = session.reference(other);
+        let view = session.navigation.parked_view_mut(reference).unwrap();
+        window::companion_command(view.companion_view(), ViewCommand::ToggleTree);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 210,
+            });
+        session.frame.display.canvas = Canvas::new(210, 30);
+        session.draw_other_windows(layout).unwrap();
+        let tree = session.frame.display.others[0]
+            .companion
+            .expect("tree beside");
+        let state = |session: &mut SessionRuntime| {
+            let view = session
+                .navigation
+                .parked_view_mut(reference)
+                .unwrap()
+                .companion_view();
+            (view.companion().unwrap().top, view.window_rows().top)
+        };
+        let (tree_top, contents_top) = state(&mut session);
+        let wheel = MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: (tree.body.x + 2) as u16,
+            row: (tree.body.y + 2) as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        for _ in 0..5 {
+            session.other_window_input(wheel);
+        }
+        let (tree_after, contents_after) = state(&mut session);
+        assert!(
+            tree_after > tree_top,
+            "the tree scrolls, not just its contents"
+        );
+        // Contents follow the tree's selection, as in the selected window.
+        assert!(contents_after >= contents_top);
+        assert_eq!(session.frame.selection.selected(), origin);
     }
 
     #[test]
