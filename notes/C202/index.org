@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C202
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-30: those tests feel brittle; queue something later to make them less so (every default colour change broke several tests)
 :CREATED_BY: opus-5.5-medium
@@ -14,6 +14,10 @@
 - Card state TODO → STARTED [2026-10-05 Mon 17:24]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → DONE [2026-10-05 Mon 22:04]
+  Note: dfc708fe; took over from the Sol session
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C202 — Tests pin the default palette
 #+date: 2026-09-30
@@ -60,10 +64,15 @@ palette itself (the face table test and the README table check).
   rest still assert the behaviour (a colour applies, a wrap aligns under
   the title) without literal palette values.
 
-* TODO Tests independent of the palette
+* DONE Tests independent of the palette
 :PROPERTIES:
 :ID:       org:01a0f14b-9040-7282-bd07-8e36cc0bf659
 :ADDED:    [2026-09-30 Wed 00:50]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 22:04] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Derive expected colours and glyphs from the face table and bullet function.
