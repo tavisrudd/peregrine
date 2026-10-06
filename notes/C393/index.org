@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C393
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-06: resize the side-by-side window split with the mouse
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a112b0-c8d9-7379-8924-804fc3bc9ee1
+:ADDED: [2026-10-06 Tue 12:28]
+:END:
+#+title: C393 — Resize the window split by dragging the divider
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a112b0-c8d9-7379-8924-804efd54f6d3
+:ADDED: [2026-10-06 Tue 12:28]
+:END:
+
+The user wants to resize the side-by-side split from [[file:../C380/index.org][two live windows]] with
+the mouse, as Emacs does when you drag the vertical border between two
+windows (=mouse-drag-vertical-line=). This card takes divider dragging out
+of [[file:../C381/index.org][vertical and nested splits]], which keeps the resize keys.
+
+What exists: the frame's split tree (=src/tui/window/tree.rs=) already has
+=SplitTree::resize=, an exact-ratio resize along an axis with per-subtree
+minimum sizes, test-only until now; layout already returns the divider
+rectangles between columns; mouse routing (=window::MouseTarget=) knows
+windows, companions and frame panels but not dividers, and the input path
+ignores =Drag= events today.
+
+Behaviour, following Emacs:
+- Pressing mouse-1 on the divider column and dragging moves the divider with
+  the pointer; releasing ends the drag. The selected window does not change.
+- Each window keeps at least the 40-column minimum
+  (=decision-window-min-width= in the window plan); the divider stops there
+  instead of hiding a window.
+- The divider shows a distinct face while it is hovered and dragged, a
+  theme entry like the other window faces.
+- The new ratio is kept in the split tree, so it survives a narrow-terminal
+  hide and restore and scales with later terminal resizes.
+- Each window keeps its point and the first visible line across the resize,
+  as after a terminal resize.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a112b0-c8d9-7379-8924-804da3a49bf6
+:ADDED: [2026-10-06 Tue 12:28]
+:END:
+
+In scope: a divider mouse target, a named command (=core/mouse-drag-vertical-line=,
+Emacs's name) bound to mouse-1 on the divider in the global map, drag tracking,
+and the divider face. Out of scope: resize keys and nested splits (C381),
+and dragging the outline tree companion's border (ask the user whether it
+should drag too).
+
+Performance: a drag reflows both windows on every column step. Coalesce drag
+events to at most one layout per frame, and keep reflow off the UI thread
+with retained rows shown meanwhile, sharing the route of [[file:../C384/index.org][the split's first
+reflow]]. Measure drag redraw on a large Org file and a large source file
+at desktop width against the frame budget, and compare the one-window path
+per the measurement recipe.
+
+Gate: tests for divider hit routing, ratio change per drag step, the minimum
+width clamp, ratio retention across hide/restore and terminal resize, and
+that the selected window and both points are unchanged; a real-terminal
+drag at 120 and 210 columns with opened screenshots; README (mouse section),
+=*help*= and the drawing-and-input context doc.
+
+* TODO Resize the window split by dragging the divider
+:PROPERTIES:
+:ID: org:01a112b0-c8d9-7379-8924-804cbb8633f9
+:ADDED: [2026-10-06 Tue 12:28]
+:END:
+
+Add the divider target and command, then drag tracking with coalesced
+layout, then the face; verify per the gate.
