@@ -114,7 +114,7 @@ fn file_target(path: &Path, revision: Option<&str>) -> String {
 /// there is one, else to point's line `context`.
 fn format_link(file: &str, heading: Option<&PointHeading>, context: Option<&str>) -> String {
     if let Some(heading) = heading {
-        let title = normalize_heading(&heading.title);
+        let title = crate::org_scan::normalize_heading(&heading.title);
         if !title.is_empty() {
             let description = link_description(&title);
             if let Some(id) = heading.id.as_deref().filter(|id| link_safe(id)) {
@@ -150,49 +150,6 @@ fn link_description(text: &str) -> String {
 /// escape that `ov` reads, so a bracket would end the target early.
 fn link_safe(text: &str) -> bool {
     !text.contains(['[', ']'])
-}
-
-/// A heading's text as a link names it, as Emacs's
-/// `org-link--normalize-string` makes it: statistics cookies (`[1/3]`,
-/// `[50%]`) removed, runs of spaces and tabs made one space, trimmed.
-/// Following a `*Heading` link compares headings the same way.
-pub(super) fn normalize_heading(title: &str) -> String {
-    let mut out = String::with_capacity(title.len());
-    let mut rest = title;
-    while let Some(start) = rest.find('[') {
-        out.push_str(&rest[..start]);
-        match statistics_cookie_len(&rest[start..]) {
-            Some(len) => {
-                out.push(' ');
-                rest = &rest[start + len..];
-            }
-            None => {
-                out.push('[');
-                rest = &rest[start + 1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out.split([' ', '\t'])
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// The length of the statistics cookie `[N%]` or `[N/M]` (digits may be
-/// missing) that `text` starts with.
-fn statistics_cookie_len(text: &str) -> Option<usize> {
-    let body = text.strip_prefix('[')?;
-    let digits = body.bytes().take_while(u8::is_ascii_digit).count();
-    let after = &body[digits..];
-    let tail = if after.starts_with("%]") {
-        2
-    } else {
-        let rest = after.strip_prefix('/')?;
-        let more = rest.bytes().take_while(u8::is_ascii_digit).count();
-        rest[more..].starts_with(']').then_some(1 + more + 1)?
-    };
-    Some(1 + digits + tail)
 }
 
 /// The search text for one-based line `line` of `text`: the line as a
@@ -350,13 +307,6 @@ mod tests {
             "[[file:~/src/a.rs::fn main() {]]"
         );
         assert_eq!(format_link("file:/a.rs", None, None), "[[file:/a.rs]]");
-    }
-
-    #[test]
-    fn heading_text_drops_cookies_and_extra_spaces_only() {
-        assert_eq!(normalize_heading("  A [1/2]\tb [%] [33%] c[] "), "A b c[]");
-        assert_eq!(normalize_heading("x [1/ y"), "x [1/ y");
-        assert_eq!(normalize_heading("[/]"), "");
     }
 
     #[test]

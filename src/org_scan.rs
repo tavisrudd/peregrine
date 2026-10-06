@@ -988,6 +988,27 @@ fn answer_marker(line: &str) -> Option<usize> {
     None
 }
 
+/// A heading's text as a link names it, as Emacs's
+/// `org-link--normalize-string` makes it: statistics cookies (`[1/3]`,
+/// `[50%]`) removed, runs of spaces, tabs and control characters made one
+/// space, trimmed. Storing a heading link and following a `*Heading` link
+/// both compare headings this way.
+pub(crate) fn normalize_heading(title: &str) -> String {
+    let mut spaced = String::with_capacity(title.len());
+    let mut rest = title;
+    while let Some(cookie) = statistics_cookie(rest) {
+        spaced.push_str(&rest[..cookie.start]);
+        spaced.push(' ');
+        rest = &rest[cookie.end..];
+    }
+    spaced.push_str(rest);
+    spaced
+        .split(|ch: char| ch == ' ' || ch == '\t' || ch.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The first `[n/m]` or `[n%]` statistics cookie of a heading line, digits
 /// optional, as Org writes an empty one (`[/]`, `[%]`).
 fn statistics_cookie(line: &str) -> Option<std::ops::Range<usize>> {
@@ -1339,6 +1360,17 @@ mod tests {
                 value: "x"
             })
         );
+    }
+
+    #[test]
+    fn heading_text_drops_cookies_and_extra_spaces_only() {
+        assert_eq!(
+            super::normalize_heading("  A [1/2]\tb [%] [33%] c[] "),
+            "A b c[]"
+        );
+        assert_eq!(super::normalize_heading("x [1/ y"), "x [1/ y");
+        assert_eq!(super::normalize_heading("[/]"), "");
+        assert_eq!(super::normalize_heading("a\u{1b}b"), "a b");
     }
 
     #[test]

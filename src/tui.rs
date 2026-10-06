@@ -4272,7 +4272,7 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
         }
         let heading = outline_items(source, true).into_iter().find(|item| {
             item.segments.last().is_some_and(|(_, own)| {
-                store_link::normalize_heading(own) == store_link::normalize_heading(title)
+                crate::org_scan::normalize_heading(own) == crate::org_scan::normalize_heading(title)
             })
         });
         let item = heading.ok_or_else(|| {
