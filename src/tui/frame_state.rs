@@ -180,6 +180,11 @@ impl SessionRuntime {
             self.scroll_other_window(other.window, amount);
             return OtherWindowInput::Consumed;
         }
+        if mouse.kind == MouseEventKind::Moved {
+            // The pointer left the selected window: its hover ends there.
+            self.pointer_left();
+            return OtherWindowInput::Consumed;
+        }
         if !matches!(mouse.kind, MouseEventKind::Down(_)) {
             return OtherWindowInput::Consumed;
         }
@@ -195,6 +200,14 @@ impl SessionRuntime {
         self.frame.display.others.clear();
         self.frame.input.replay_after_present = Some(Event::Mouse(mouse));
         OtherWindowInput::Selected
+    }
+
+    /// The pointer left the selected window's contents (a frame row, a
+    /// divider or another window): clear its link hover.
+    pub(super) fn pointer_left(&mut self) {
+        let view = companion_view(&mut self.navigation);
+        self.frame.display.redraw |= view.pointer_window(Some(true));
+        view.pointer_window(None);
     }
 
     /// Scroll a window other than the selected one by `amount` wheel rows.
@@ -1033,6 +1046,41 @@ mod tests {
             OtherWindowInput::Selected
         ));
         assert_ne!(session.frame.selection.selected(), origin);
+    }
+
+    #[test]
+    fn moving_onto_the_other_window_ends_the_selected_window_hover() {
+        let fixture = Fixture::new("hover");
+        let mut session = session(&fixture, 101);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 101,
+            });
+        session.frame.display.canvas = Canvas::new(101, 30);
+        session.draw_other_windows(layout).unwrap();
+        session.navigation.app.hovered_link = Some((0, 0, 1));
+        session.frame.display.redraw = false;
+        let moved = MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: 70,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(matches!(
+            session.other_window_input(moved),
+            OtherWindowInput::Consumed
+        ));
+        assert!(session.navigation.app.hovered_link.is_none());
+        assert!(
+            session.frame.display.redraw,
+            "the cleared hover is repainted"
+        );
     }
 
     #[test]

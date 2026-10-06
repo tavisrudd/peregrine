@@ -7842,9 +7842,7 @@ fn run_core(
             }
             let Some(routed) = runtime.frame.display.presented.route_mouse(mouse) else {
                 if mouse.kind == MouseEventKind::Moved && !runtime.frame.input.overlay.is_menu() {
-                    runtime.frame.display.redraw |=
-                        companion_view(&mut runtime.navigation).pointer_window(Some(true));
-                    companion_view(&mut runtime.navigation).pointer_window(None);
+                    runtime.pointer_left();
                 }
                 continue;
             };
@@ -7914,9 +7912,7 @@ fn run_core(
                 && mouse.kind == MouseEventKind::Moved
                 && !runtime.frame.input.overlay.is_menu()
             {
-                runtime.frame.display.redraw |=
-                    companion_view(&mut runtime.navigation).pointer_window(Some(true));
-                companion_view(&mut runtime.navigation).pointer_window(None);
+                runtime.pointer_left();
             }
             if wheel_direction(mouse.kind).is_some() {
                 let target = match routed.target {
