@@ -696,10 +696,7 @@ pub(crate) fn run() {
                 .iter()
                 .skip(selection + 1)
                 .find(|symbol| symbol.depth <= current.depth)
-                .map_or(
-                    bytes.iter().filter(|byte| **byte == b'\n').count() + 1,
-                    |symbol| symbol.line,
-                );
+                .map_or(resource.line_starts.len() + 1, |symbol| symbol.line);
             let mut output = io::stdout();
             for (index, line) in bytes.split_inclusive(|byte| *byte == b'\n').enumerate() {
                 if index + 1 >= current.line && index + 1 < end {
