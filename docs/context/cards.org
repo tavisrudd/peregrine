@@ -79,3 +79,9 @@ Parent bodies and sibling branches are not included.
 :END:
 
 - =Makefile=: =build=, =release=, =test= and =deploy= over =scripts/guarded-cargo=.
+  =deploy= runs =scripts/deploy.sh=: under the shared build lock and
+  =choom -n 1000= it passes =--cores 6 --max-jobs 1= to =nix profile upgrade=
+  (Make variables =DEPLOY_CORES=, =DEPLOY_MAX_JOBS=) and refuses unless
+  =nix profile list --json= shows the =org-view= entry's original URL as
+  =git+file://<this repository>?ref=main= (=DEPLOY_URL= overrides). Test:
+  =python3 -m unittest scripts.test_deploy=.

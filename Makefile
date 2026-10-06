@@ -27,9 +27,13 @@ clippy:
 	scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 
 # Upgrades the installed profile entry, which the flake builds from the
-# committed main branch (git+file:///home/tavis/src/org-view, ref main).
-# Uncommitted work and other branches are not deployed. The build takes the
-# same lock as guarded-cargo, so it never overlaps a cargo build.
+# committed main branch (git+file://<this repository>?ref=main). Uncommitted
+# work and other branches are not deployed: scripts/deploy.sh refuses unless
+# the entry's original URL is exactly that. It takes the same lock as
+# guarded-cargo, so it never overlaps a cargo build, and passes
+# --cores/--max-jobs to Nix. Override with DEPLOY_CORES, DEPLOY_MAX_JOBS,
+# DEPLOY_URL.
+DEPLOY_CORES ?= 6
+DEPLOY_MAX_JOBS ?= 1
 deploy:
-	mkdir -p $(dir $(BUILD_LOCK))
-	flock -w 3600 $(BUILD_LOCK) choom -n 1000 -- nix profile upgrade org-view
+	BUILD_LOCK=$(BUILD_LOCK) DEPLOY_CORES=$(DEPLOY_CORES) DEPLOY_MAX_JOBS=$(DEPLOY_MAX_JOBS) DEPLOY_URL=$(DEPLOY_URL) scripts/deploy.sh

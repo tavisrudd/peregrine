@@ -279,8 +279,10 @@ scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 `make test` runs these three; `make build`, `make release` and `make deploy`
-(`nix profile upgrade org-view` under the same build lock; it deploys the
-committed `main`, not uncommitted work) are the other targets.
+(`scripts/deploy.sh`: `nix profile upgrade --cores 6 --max-jobs 1 org-view`
+under the same build lock; it refuses unless the profile entry is this
+repository's `ref=main`, so it deploys the committed `main`, not uncommitted
+work; never run a bare `nix profile upgrade` for it) are the other targets.
 
 Builds and memory: this host has limited RAM, and parallel builds have
 crashed it through the OOM killer. The rule is host-wide, across every

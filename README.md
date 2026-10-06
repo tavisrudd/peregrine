@@ -16,8 +16,10 @@ cargo build --release
 From a checkout, `make build` (debug), `make release`, `make test` (format
 check, workspace tests and clippy with warnings denied) and `make deploy` run
 the same steps under the host build lock. `make deploy` runs
-`nix profile upgrade org-view` under that lock; it builds the committed `main`
-branch of the flake, so uncommitted work is not deployed.
+`nix profile upgrade --cores 6 --max-jobs 1 org-view` under that lock (override
+with `DEPLOY_CORES` and `DEPLOY_MAX_JOBS`); it builds the committed `main`
+branch of the flake, so uncommitted work is not deployed. It refuses unless the
+installed `org-view` entry's original URL is this repository with `ref=main`.
 
 The Nix package installs `org-view`, `ov`, and a `c-org-preview` compatibility
 alias that prints a preview by default, including on a terminal. Pass `--tui`
