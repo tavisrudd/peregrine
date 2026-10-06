@@ -9,8 +9,8 @@ pub(in crate::tui) struct WindowState {
     pub(in crate::tui) selected_id: Option<BufferId>,
     pub(in crate::tui) runtime: Option<RuntimeId>,
     pub(in crate::tui) file_history: Vec<FileMark>,
-    pub(in crate::tui) window_buffers: Vec<FileMark>,
-    pub(in crate::tui) window_step: usize,
+    /// The buffers this window showed, for `[` and `]`.
+    pub(in crate::tui) window_buffers: WindowBuffers,
     pub(in crate::tui) pace: super::super::input_pace::InputPace,
 }
 pub(in crate::tui) struct AttachedWindow {

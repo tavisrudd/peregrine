@@ -3,6 +3,7 @@
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
+use super::visit_ring::{RingEntry, VisitRing};
 use super::window::{FrameLayout, IconLabelRequest, LocationScope, ResponsivePolicy};
 use super::{
     canvas::Canvas,
@@ -91,10 +92,46 @@ pub(super) struct FilePicker {
     /// Kept apart from the preview's error, which the next preview replaces,
     /// so it stays visible until the next scan.
     scan_notice: Option<String>,
+    /// The roots this picker searched from, for `C-<up>` and `C-<down>`.
+    roots: VisitRing<RootVisit, MAX_ROOT_VISITS>,
+    /// The file a root change asked to select, which the listing did not
+    /// hold yet: the next scan selects it.
+    wanted_selection: Option<WantedSelection>,
+}
+
+/// How many roots the picker's root history keeps; older ones drop out.
+/// Each entry holds a directory, a query and a selected path, never a
+/// listing.
+const MAX_ROOT_VISITS: usize = 32;
+
+/// Whether a root change is a new search, which the root history records
+/// first, or a step through that history, which keeps its order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RootChange {
+    New,
+    Step,
+}
+
+/// A selection waiting for the scan: `path`, as long as the selection is
+/// still `landed`, where the root change left it.
+struct WantedSelection {
+    path: PathBuf,
+    landed: Option<PathBuf>,
+}
+
+impl RingEntry for RootVisit {
+    type Key = PathBuf;
+    fn key(&self) -> PathBuf {
+        self.root.clone()
+    }
+    fn is(&self, root: &PathBuf) -> bool {
+        self.root == *root
+    }
 }
 
 /// A search the picker shows: the root it lists from, the query typed
 /// there and the selected file.
+#[derive(Clone)]
 struct RootVisit {
     root: PathBuf,
     query: String,
@@ -152,6 +189,8 @@ impl FilePicker {
                     }
                 },
                 ViewCommand::FindFileToggleHidden => self.toggle_hidden(),
+                ViewCommand::FindFilePreviousRoot => self.step_root(true),
+                ViewCommand::FindFileNextRoot => self.step_root(false),
                 _ => false,
             };
             if changed {
@@ -312,6 +351,13 @@ impl FilePicker {
             .iter()
             .map(|path| candidate_label(&root, path))
             .collect();
+        let mut roots = VisitRing::default();
+        roots.push_oldest(RootVisit {
+            root: root.clone(),
+            query: String::new(),
+            input_cursor: 0,
+            selected: None,
+        });
         Self {
             kind: PickerKind::ProjectFiles,
             root,
@@ -328,6 +374,8 @@ impl FilePicker {
             hidden_choice: None,
             preview: Preview::new(PreviewOptions::FIND_FILE, origin),
             scan_notice: None,
+            roots,
+            wanted_selection: None,
         }
     }
 
@@ -373,6 +421,8 @@ impl FilePicker {
             hidden_choice: None,
             preview: Preview::new(PreviewOptions::BUFFERS, origin),
             scan_notice: None,
+            roots: VisitRing::default(),
+            wanted_selection: None,
         }
     }
 
@@ -435,7 +485,14 @@ impl FilePicker {
         self.scan_job = None;
         match result {
             Ok(ScanResult { files, notice }) => {
-                let selected_path = self.selected_path().map(Path::to_owned);
+                let mut selected_path = self.selected_path().map(Path::to_owned);
+                // A root revisited from the history selects the file it was
+                // left on once the scan lists it, unless the selection moved.
+                if let Some(wanted) = self.wanted_selection.take() {
+                    if wanted.landed == selected_path {
+                        selected_path = Some(wanted.path);
+                    }
+                }
                 let mut seen: HashSet<_> = self.candidates.iter().cloned().collect();
                 for path in files {
                     if seen.insert(path.clone()) {
@@ -480,7 +537,7 @@ impl FilePicker {
         else {
             return false;
         };
-        self.change_root(self.new_search(parent))
+        self.change_root(self.new_search(parent), RootChange::New)
     }
 
     /// `M-o` and `M-1` to `M-4`: search `levels` directories down from the
@@ -500,10 +557,13 @@ impl FilePicker {
             return false;
         };
         let root = self.root.join(below);
-        self.change_root(RootVisit {
-            root,
-            ..self.root_visit()
-        })
+        self.change_root(
+            RootVisit {
+                root,
+                ..self.root_visit()
+            },
+            RootChange::New,
+        )
     }
 
     pub(super) fn selected_directory(&mut self) -> bool {
@@ -517,7 +577,7 @@ impl FilePicker {
         else {
             return false;
         };
-        self.change_root(self.new_search(directory))
+        self.change_root(self.new_search(directory), RootChange::New)
     }
 
     /// Search from the home directory, or from the project root when the
@@ -539,7 +599,7 @@ impl FilePicker {
         } else {
             self.home.clone()
         };
-        Ok(self.change_root(self.new_search(target)))
+        Ok(self.change_root(self.new_search(target), RootChange::New))
     }
 
     /// The search on screen: its root, query and selected file.
@@ -563,11 +623,31 @@ impl FilePicker {
         }
     }
 
-    /// The one place the root changes: the picker searches from
-    /// `target.root` with its query, keeps the candidates already listed
-    /// under it, selects `target.selected` when it is among them, and scans
-    /// the new root in the background.
-    fn change_root(&mut self, target: RootVisit) -> bool {
+    /// `C-<up>` and `C-<down>`: search again from the root before or after
+    /// this one in the picker's root history, with the query and selected
+    /// file it was left with, wrapping at both ends as `[` and `]` do.
+    pub(super) fn step_root(&mut self, back: bool) -> bool {
+        if !matches!(self.kind, PickerKind::ProjectFiles) {
+            return false;
+        }
+        let Some(target) = self
+            .roots
+            .neighbour(back, None)
+            .and_then(|index| self.roots.get(index))
+            .cloned()
+        else {
+            self.scan_notice = Some("No other directory".to_owned());
+            return false;
+        };
+        self.change_root(target, RootChange::Step)
+    }
+
+    /// The one place the root changes, and the one place that records it
+    /// in the root history: the picker searches from `target.root` with its
+    /// query, keeps the candidates already listed under it, selects
+    /// `target.selected` (now, or when the scan lists it), and scans the
+    /// new root in the background.
+    fn change_root(&mut self, target: RootVisit, change: RootChange) -> bool {
         let RootVisit {
             root,
             query,
@@ -577,6 +657,7 @@ impl FilePicker {
         if root == self.root || root.as_os_str().is_empty() {
             return false;
         }
+        let left = self.root_visit();
         self.root = root;
         self.show_hidden = self
             .hidden_choice
@@ -587,7 +668,15 @@ impl FilePicker {
         self.scan_notice = None;
         self.preview.pending_accept = false;
         self.refilter(selected.as_deref());
+        let landed = self.selected_path().map(Path::to_owned);
+        self.wanted_selection = selected
+            .filter(|wanted| landed.as_ref() != Some(wanted))
+            .map(|path| WantedSelection { path, landed });
         self.scan_job = Some(spawn_scan(&self.root, self.show_hidden));
+        let shown = self.root.clone();
+        let listed = self.root_visit();
+        self.roots
+            .record(&shown, Some(listed), Some(left), change == RootChange::Step);
         true
     }
 
@@ -1016,7 +1105,9 @@ mod tests {
         )
     }
 
-    use super::{color_directory_segments, Action, FilePicker, SearchSelection, SessionData};
+    use super::{
+        color_directory_segments, Action, FilePicker, RootChange, SearchSelection, SessionData,
+    };
     use crate::tui::message_log::MessageLog;
     use crate::tui::{
         canvas::Canvas,
@@ -1508,7 +1599,7 @@ mod tests {
         assert_eq!(picker.toggle_root(), Ok(true));
         assert_eq!(picker.root, root);
         // From an unrelated directory the first press goes home.
-        picker.change_root(picker.new_search(root.join("notes")));
+        picker.change_root(picker.new_search(root.join("notes")), RootChange::New);
         assert_eq!(picker.toggle_root(), Ok(true));
         assert_eq!(picker.root, root.join("notes/deep"));
         fs::remove_dir_all(root).unwrap();
@@ -2120,6 +2211,66 @@ mod tests {
     /// `M-1` to `M-4` move the root that many directories toward the
     /// selected file and stop at its directory, keeping the query and the
     /// selected file.
+    /// `C-<up>` and `C-<down>` step through the roots this picker searched
+    /// from, restoring each one's query and selected file, also when only
+    /// the scan lists that file again; both ends wrap.
+    #[test]
+    fn root_history_steps_back_and_forward_restoring_query_and_selection() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-file-roots-{unique}"));
+        fs::create_dir_all(root.join(".git")).unwrap();
+        let file = root.join("outer/example.md");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "# Example\n").unwrap();
+        let top = root.join("top.md");
+        fs::write(&top, "# Top\n").unwrap();
+        let mut picker = FilePicker::new(&file, &[], test_origin());
+        assert!(!picker.step_root(true));
+        assert_eq!(picker.scan_notice(), Some("No other directory"));
+        finish_scan(&mut picker);
+        picker.query = "top".to_owned();
+        picker.input_cursor = 3;
+        picker.refresh();
+        assert_eq!(picker.selected_path(), Some(top.as_path()));
+
+        let outer = root.join("outer");
+        assert!(picker.change_root(picker.new_search(outer.clone()), RootChange::New));
+        finish_scan(&mut picker);
+        assert_eq!(picker.selected_path(), Some(file.as_path()));
+
+        // Back at the root, the query is restored at once; `top.md` left
+        // the listing with the move down and comes back with the scan.
+        assert!(picker.step_root(true));
+        assert_eq!(picker.root, root);
+        assert_eq!((picker.query.as_str(), picker.input_cursor), ("top", 3));
+        assert_eq!(picker.selected_path(), None);
+        finish_scan(&mut picker);
+        assert_eq!(picker.selected_path(), Some(top.as_path()));
+
+        // Both ends wrap, and stepping keeps the order.
+        assert!(picker.step_root(true));
+        assert_eq!(picker.root, outer);
+        assert!(picker.query.is_empty());
+        assert!(picker.step_root(true));
+        assert_eq!(picker.root, root);
+        assert!(picker.step_root(false));
+        assert_eq!(picker.root, outer);
+        let order: Vec<_> = picker
+            .roots
+            .iter()
+            .map(|visit| visit.root.clone())
+            .collect();
+        assert_eq!(order, [outer, root.clone()]);
+
+        let mut buffers =
+            FilePicker::marked_buffers(&file, std::slice::from_ref(&file), test_origin());
+        assert!(!buffers.step_root(true));
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn child_directory_moves_by_a_count_and_stops_at_the_files_directory() {
         let unique = SystemTime::now()
@@ -2280,19 +2431,19 @@ mod tests {
         fs::write(project.join(".hid/h.org"), "* H\n").unwrap();
         let mut picker = FilePicker::from_directory(&outer, test_origin());
         assert!(!picker.show_hidden);
-        assert!(picker.change_root(picker.new_search(project.clone())));
+        assert!(picker.change_root(picker.new_search(project.clone()), RootChange::New));
         assert!(picker.show_hidden);
         finish_scan(&mut picker);
         assert!(listed(&picker).contains(&".hid/h.org".to_owned()));
-        assert!(picker.change_root(picker.new_search(outer.clone())));
+        assert!(picker.change_root(picker.new_search(outer.clone()), RootChange::New));
         assert!(!picker.show_hidden);
         // An explicit choice sticks across roots.
         assert!(picker.toggle_hidden());
         assert!(picker.show_hidden);
-        assert!(picker.change_root(picker.new_search(project)));
+        assert!(picker.change_root(picker.new_search(project), RootChange::New));
         assert!(picker.show_hidden);
         assert!(picker.toggle_hidden());
-        assert!(picker.change_root(picker.new_search(outer.clone())));
+        assert!(picker.change_root(picker.new_search(outer.clone()), RootChange::New));
         assert!(!picker.show_hidden);
         fs::remove_dir_all(outer).unwrap();
     }

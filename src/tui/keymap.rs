@@ -137,6 +137,10 @@ pub(crate) enum Command {
     FindFileAnchorDirectory,
     FindFileToggleRoot,
     FindFileToggleHidden,
+    /// Step back (`C-<up>`) or forward (`C-<down>`) through the roots the
+    /// file picker searched from, as `[` and `]` step through buffers.
+    FindFilePreviousRoot,
+    FindFileNextRoot,
     /// `TAB`: cycle the visibility of the element at point, as Org does.
     OrgCycle,
     /// Context-sensitive Enter: prefer the link at point, then the first on the displayed line.
@@ -590,6 +594,10 @@ impl Keymap {
             .unwrap();
         map.bind_kbd_in(file, "M-h", Command::FindFileToggleHidden)
             .unwrap();
+        map.bind_kbd_in(file, "C-<up>", Command::FindFilePreviousRoot)
+            .unwrap();
+        map.bind_kbd_in(file, "C-<down>", Command::FindFileNextRoot)
+            .unwrap();
         let confirm = Scope::Minor(Mode::Confirm);
         map.bind_kbd_in(confirm, "y", Command::ConfirmYes).unwrap();
         for key in ["n", "q", "ESC", "C-g"] {
@@ -958,6 +966,8 @@ impl Command {
             Self::FindFileAnchorDirectory => "selected file directory",
             Self::FindFileToggleRoot => "toggle root",
             Self::FindFileToggleHidden => "toggle hidden files",
+            Self::FindFilePreviousRoot => "previous root",
+            Self::FindFileNextRoot => "next root",
             Self::OrgEnter => "follow link on line",
             Self::OrgCycle => "cycle visibility",
             Self::OrgShifttab => "cycle all",
@@ -1074,6 +1084,8 @@ impl Command {
             Self::FindFileChildDirectory(_) => "Search one directory down, toward the selected file; M-2 to M-4 go that many levels down, stopping at the selected file's directory. The query and the selected file stay.",
             Self::FindFileAnchorDirectory => "Search again from the selected file's directory.",
             Self::FindFileToggleRoot => "Search from the directory this picker was opened in (or the start directory), or from the project root when already there.",
+            Self::FindFilePreviousRoot => "Search again from the directory this picker searched from before, with the query and selected file it was left with; at the oldest, wrap to the newest.",
+            Self::FindFileNextRoot => "Step forward through the directories this picker searched from, as the previous-root command steps back; at the newest, wrap to the oldest.",
             Self::FindFileToggleHidden => "List and match hidden files and folders, or hide them again, keeping the query and the selected file. A picker outside a project starts with them hidden.",
             Self::OrgCycle => "Cycle the heading or plain list item at point, as Org does: folded (its first line only), then children (its text and its child headings or sub-items, each folded), then subtree (everything); one without children toggles between folded and open. On a block's #+begin_ line or a drawer's :NAME: line, fold or open that element alone. In other text, move to the heading above.",
             Self::OrgShifttab => "Cycle the whole buffer (or the narrowed subtree), as Org does: overview (top-level headings), then contents (every heading, no text), then everything.",
@@ -1239,6 +1251,8 @@ impl Command {
         Self::FindFileAnchorDirectory,
         Self::FindFileToggleRoot,
         Self::FindFileToggleHidden,
+        Self::FindFilePreviousRoot,
+        Self::FindFileNextRoot,
         Self::ConfirmYes,
         Self::ConfirmNo,
         Self::SurveyYes,
@@ -1372,6 +1386,8 @@ impl Command {
             Self::FindFileAnchorDirectory => Id::in_mode(Mode::FindFile, "file-directory"),
             Self::FindFileToggleRoot => Id::in_mode(Mode::FindFile, "toggle-root"),
             Self::FindFileToggleHidden => Id::in_mode(Mode::FindFile, "toggle-hidden"),
+            Self::FindFilePreviousRoot => Id::in_mode(Mode::FindFile, "previous-root"),
+            Self::FindFileNextRoot => Id::in_mode(Mode::FindFile, "next-root"),
             Self::ConfirmYes => Id::in_mode(Mode::Confirm, "yes"),
             Self::ConfirmNo => Id::in_mode(Mode::Confirm, "no"),
             Self::SurveyMode => Id::global("survey-mode"),

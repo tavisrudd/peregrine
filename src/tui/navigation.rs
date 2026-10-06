@@ -713,11 +713,7 @@ impl StartupBuffers {
             let key = (path.clone(), None);
             // A picker or link may already have opened it, or a kill may
             // have removed its reservation while another file was loading.
-            if !nav
-                .window_buffers
-                .iter()
-                .any(|entry| marks_key(entry, &key))
-            {
+            if !nav.window_buffers.contains(&key) {
                 continue;
             }
             if nav.shows(&key) || nav.buffers.contains(&key) {
@@ -783,6 +779,19 @@ pub(super) fn startup_notice(paths: &[PathBuf], width: usize) -> String {
 
 /// How many buffers `[` and `]` step through; older ones drop out.
 const MAX_WINDOW_BUFFERS: usize = 100;
+
+/// A window's buffer order, most recent first, for `[` and `]`.
+pub(super) type WindowBuffers = super::visit_ring::VisitRing<FileMark, MAX_WINDOW_BUFFERS>;
+
+impl super::visit_ring::RingEntry for FileMark {
+    type Key = BufferKey;
+    fn key(&self) -> BufferKey {
+        mark_key(self)
+    }
+    fn is(&self, key: &BufferKey) -> bool {
+        marks_key(self, key)
+    }
+}
 
 /// Special buffers whose text the session generates, such as `*log*`.
 /// They are dropped when left and generated again when shown.
@@ -959,7 +968,7 @@ impl Navigation {
         }
         if !nav.shows_transient() {
             let shown = nav.location();
-            nav.window_buffers.push(shown);
+            nav.window_buffers.push_oldest(shown);
         }
         nav
     }
@@ -972,12 +981,8 @@ impl Navigation {
 
     fn reserve_background(&mut self, path: &Path) {
         let key = (path.to_owned(), None);
-        if !self
-            .window_buffers
-            .iter()
-            .any(|entry| marks_key(entry, &key))
-        {
-            self.window_buffers.push(FileMark::source(
+        if !self.window_buffers.contains(&key) {
+            self.window_buffers.push_oldest(FileMark::source(
                 path,
                 None,
                 SourceMark {
@@ -992,13 +997,7 @@ impl Navigation {
 
     fn keep_background(&mut self, path: &Path, buffer: Buffer) {
         let key = (path.to_owned(), None);
-        if self
-            .window_buffers
-            .iter()
-            .any(|entry| marks_key(entry, &key))
-            && !self.shows(&key)
-            && !self.buffers.contains(&key)
-        {
+        if self.window_buffers.contains(&key) && !self.shows(&key) && !self.buffers.contains(&key) {
             let provider = self.admit_provider(buffer.into_owned(&key));
             self.store
                 .set_canonical(provider.runtime().unwrap().buffer)
@@ -1775,40 +1774,8 @@ impl Navigation {
     /// switch puts the buffer shown first and the buffer left after it.
     fn record_shown(&mut self, left: Option<FileMark>, step: bool) {
         let shown = self.key();
-        if step {
-            if let Some(left) = &left {
-                let left_key = mark_key(left);
-                if let Some(entry) = self
-                    .window_buffers
-                    .iter_mut()
-                    .find(|entry| marks_key(entry, &left_key))
-                {
-                    *entry = left.clone();
-                }
-            }
-            if let Some(index) = self
-                .window_buffers
-                .iter()
-                .position(|entry| marks_key(entry, &shown))
-            {
-                self.window_step = index;
-                return;
-            }
-        }
-        let location = self.location();
-        let left = left.filter(|left| !marks_key(left, &shown));
-        let left_key = left.as_ref().map(mark_key);
-        self.window_buffers.retain(|entry| {
-            !marks_key(entry, &shown) && left_key.as_ref().is_none_or(|key| !marks_key(entry, key))
-        });
-        if let Some(left) = left {
-            self.window_buffers.insert(0, left);
-        }
-        if !self.shows_transient() {
-            self.window_buffers.insert(0, location);
-        }
-        self.window_buffers.truncate(MAX_WINDOW_BUFFERS);
-        self.window_step = 0;
+        let listed = (!self.shows_transient()).then(|| self.location());
+        self.window_buffers.record(&shown, listed, left, step);
     }
 
     /// `[` (`back`) and `]`: show the buffer before or after the one on
@@ -1830,26 +1797,13 @@ impl Navigation {
         height: usize,
     ) -> Option<Visit> {
         let here = self.key();
-        let len = self.window_buffers.len();
-        if len < 2 {
+        let Some(index) = self.window_buffers.neighbour(back, from) else {
             self.echo("No other buffer".to_owned());
             return None;
-        }
-        let base = from
-            .and_then(|key| {
-                self.window_buffers
-                    .iter()
-                    .position(|entry| marks_key(entry, key))
-            })
-            .unwrap_or(self.window_step);
-        let index = if back {
-            (base + 1) % len
-        } else {
-            (base + len - 1) % len
         };
-        let saved = self.window_buffers[index].clone();
+        let saved = self.window_buffers.get(index)?.clone();
         if marks_key(&saved, &here) {
-            self.window_step = index;
+            self.window_buffers.step_to(&here);
             return Some(Visit::Shown);
         }
         // A buried generated buffer comes back like a file, and
@@ -1930,13 +1884,9 @@ impl Navigation {
         if self.shows(key) {
             return;
         }
-        self.window_buffers.retain(|entry| !marks_key(entry, key));
+        self.window_buffers.forget(key);
         let here = self.key();
-        self.window_step = self
-            .window_buffers
-            .iter()
-            .position(|entry| marks_key(entry, &here))
-            .unwrap_or(0);
+        self.window_buffers.step_to(&here);
     }
 
     /// The buffer buried for `key`, exactly as it was left.
@@ -2156,7 +2106,7 @@ impl Navigation {
         self.buffers.buried.retain(|entry| &entry.key != key);
         self.mode_views.buried.retain(|entry| &entry.key != key);
         self.file_history.retain(|entry| !marks_key(entry, key));
-        self.window_buffers.retain(|entry| !marks_key(entry, key));
+        self.window_buffers.forget(key);
         self.generated_at.remove(&key.0);
     }
 
@@ -4185,7 +4135,7 @@ mod tests {
         assert!(document.stage_rx.is_none());
         assert!(document.app.source.len() < document.source.as_ref().unwrap().len());
         nav.keep_background(&files.b, buffer);
-        let saved = nav.window_buffers[1].clone();
+        let saved = nav.window_buffers.get(1).unwrap().clone();
         assert!(matches!(
             nav.visit(saved, Return::Step, WIDTH, HEIGHT),
             Visit::Shown

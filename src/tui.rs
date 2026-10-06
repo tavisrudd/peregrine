@@ -50,6 +50,7 @@ mod document_view;
 mod external;
 mod fold_state;
 mod mark_ring;
+mod visit_ring;
 use document_view::App;
 use mark_ring::{file_location, promote_mark, FileMark, GlobalMarkRing};
 pub(crate) mod faces;
@@ -8154,7 +8155,9 @@ fn run_core(
                         | ViewCommand::FindFileChildDirectory(_)
                         | ViewCommand::FindFileAnchorDirectory
                         | ViewCommand::FindFileToggleRoot
-                        | ViewCommand::FindFileToggleHidden),
+                        | ViewCommand::FindFileToggleHidden
+                        | ViewCommand::FindFilePreviousRoot
+                        | ViewCommand::FindFileNextRoot),
                     ) => picker_command = Some(command),
                     KeyResolution::Command(ViewCommand::EditInEditor) => {
                         let mut location = file_location(
