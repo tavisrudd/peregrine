@@ -2901,13 +2901,13 @@ impl SourceView {
         let hovered = hit.map(|hit| (hit.row, hit.start, hit.end));
         // Motion over the link already hovered and echoed builds no echo
         // text.
-        if hovered.is_some()
-            && hovered == self.hovered_link
-            && self
-                .echo_message
-                .as_ref()
-                .is_some_and(|echo| echo.kind() == EchoKind::Transient)
-        {
+        if hit.is_some_and(|hit| {
+            hovered == self.hovered_link
+                && self
+                    .echo_message
+                    .as_ref()
+                    .is_some_and(|echo| echo.kind() == EchoKind::Transient && **echo == *hit.target)
+        }) {
             return;
         }
         let target = hit.map(|hit| Echo::transient(hit.target.clone()));

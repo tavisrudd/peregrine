@@ -402,7 +402,7 @@ impl SessionRuntime {
             self.frame.input.overlay,
             Overlay::Confirm(_) | Overlay::FileInfo(_)
         ) {
-            self.clear_other_hover();
+            self.pointer_off_links();
             return OtherWindowInput::Consumed;
         }
         if mouse.kind == MouseEventKind::Moved {
@@ -2763,8 +2763,10 @@ mod tests {
         assert!(selected_motion(&mut session, left, row));
         assert!(!selected_motion(&mut session, left + 20, row + 3));
         assert!(selected_motion(&mut session, left, row));
-        // A confirmation window covers the windows: the hover ends and
+        // A confirmation window covers the windows: the hover ends in both
+        // windows (the selected one's link may be the one just clicked) and
         // nothing under it lights.
+        assert!(selected_motion(&mut session, left, row));
         session.frame.input.overlay = Overlay::Confirm(Confirmation::new(
             ConfirmAction::OpenUrl("https://example.com".into()),
             Instant::now(),
@@ -2772,6 +2774,7 @@ mod tests {
         session.frame.display.redraw = false;
         pointer(&mut session, right + 1, row);
         assert!(!hovered(&mut session));
+        assert!(session.navigation.app.hovered_link.is_none());
         assert!(session.frame.display.redraw);
         pointer(&mut session, right, row);
         assert!(!hovered(&mut session));
