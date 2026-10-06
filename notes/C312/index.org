@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C312
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C245 retained candidate reproduces escaped pipe inside link destination splitting the projected link into an extra table column; distinct from C147 literal labels
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fed0-22e4-7868-bf83-7d8f8efb8937
 :ADDED: [2026-10-02 Fri 15:50]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 21:41]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C312 — Protect Markdown table link destinations from cell splitting
 #+date: 2026-10-02
