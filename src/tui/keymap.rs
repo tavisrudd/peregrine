@@ -130,7 +130,10 @@ pub(crate) enum Command {
     InputDeleteBackward,
     InputDeleteForward,
     FindFileParentDirectory,
-    FindFileChildDirectory,
+    /// Move the root this many directories toward the selected file, as an
+    /// Emacs command takes a numeric argument: `M-o` and `M-1` one, `M-2`
+    /// to `M-4` more.
+    FindFileChildDirectory(u8),
     FindFileAnchorDirectory,
     FindFileToggleRoot,
     FindFileToggleHidden,
@@ -577,8 +580,10 @@ impl Keymap {
         let file = Scope::Minor(Mode::FindFile);
         map.bind_kbd_in(file, "C-l", Command::FindFileParentDirectory)
             .unwrap();
-        map.bind_kbd_in(file, "M-o", Command::FindFileChildDirectory)
-            .unwrap();
+        for (key, levels) in [("M-o", 1), ("M-1", 1), ("M-2", 2), ("M-3", 3), ("M-4", 4)] {
+            map.bind_kbd_in(file, key, Command::FindFileChildDirectory(levels))
+                .unwrap();
+        }
         map.bind_kbd_in(file, "C-o", Command::FindFileAnchorDirectory)
             .unwrap();
         map.bind_kbd_in(file, "M-.", Command::FindFileToggleRoot)
@@ -949,7 +954,7 @@ impl Command {
             Self::InputDeleteBackward => "delete backward",
             Self::InputDeleteForward => "delete forward",
             Self::FindFileParentDirectory => "parent directory",
-            Self::FindFileChildDirectory => "selected child directory",
+            Self::FindFileChildDirectory(_) => "selected child directory",
             Self::FindFileAnchorDirectory => "selected file directory",
             Self::FindFileToggleRoot => "toggle root",
             Self::FindFileToggleHidden => "toggle hidden files",
@@ -1066,7 +1071,7 @@ impl Command {
             Self::InputDeleteBackward => "Delete the character before the cursor.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::FindFileParentDirectory => "Search from the parent directory.",
-            Self::FindFileChildDirectory => "Search one directory down, toward the selected file.",
+            Self::FindFileChildDirectory(_) => "Search one directory down, toward the selected file; M-2 to M-4 go that many levels down, stopping at the selected file's directory. The query and the selected file stay.",
             Self::FindFileAnchorDirectory => "Search again from the selected file's directory.",
             Self::FindFileToggleRoot => "Search from the directory this picker was opened in (or the start directory), or from the project root when already there.",
             Self::FindFileToggleHidden => "List and match hidden files and folders, or hide them again, keeping the query and the selected file. A picker outside a project starts with them hidden.",
@@ -1230,7 +1235,7 @@ impl Command {
         Self::InputDeleteBackward,
         Self::InputDeleteForward,
         Self::FindFileParentDirectory,
-        Self::FindFileChildDirectory,
+        Self::FindFileChildDirectory(1),
         Self::FindFileAnchorDirectory,
         Self::FindFileToggleRoot,
         Self::FindFileToggleHidden,
@@ -1363,7 +1368,7 @@ impl Command {
             Self::InputDeleteBackward => Id::in_mode(Mode::Minibuffer, "delete-backward-char"),
             Self::InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
             Self::FindFileParentDirectory => Id::in_mode(Mode::FindFile, "parent-directory"),
-            Self::FindFileChildDirectory => Id::in_mode(Mode::FindFile, "child-directory"),
+            Self::FindFileChildDirectory(_) => Id::in_mode(Mode::FindFile, "child-directory"),
             Self::FindFileAnchorDirectory => Id::in_mode(Mode::FindFile, "file-directory"),
             Self::FindFileToggleRoot => Id::in_mode(Mode::FindFile, "toggle-root"),
             Self::FindFileToggleHidden => Id::in_mode(Mode::FindFile, "toggle-hidden"),
@@ -1932,7 +1937,9 @@ mod tests {
                             .starts_with(&format!("{}-", mode.stem())),
                         "{command:?}"
                     );
-                    assert!(mode.commands().any(|listed| listed == command));
+                    assert!(mode
+                        .commands()
+                        .any(|listed| listed.is_same_command(command)));
                 } else {
                     assert!(id.mode.is_none(), "{keys}: {command:?}");
                 }
@@ -2132,6 +2139,24 @@ mod tests {
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT)),
             Resolution::Command(Command::FindFileAnchorDirectory)
+        );
+    }
+
+    /// `M-o` and `M-1` to `M-4` run the one child-directory command with
+    /// their count.
+    #[test]
+    fn find_file_digit_keys_count_child_directory_levels() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
+        for (key, levels) in [('o', 1), ('1', 1), ('2', 2), ('3', 3), ('4', 4)] {
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char(key), KeyModifiers::ALT)),
+                Resolution::Command(Command::FindFileChildDirectory(levels)),
+                "M-{key}"
+            );
+        }
+        assert!(
+            Command::FindFileChildDirectory(1).is_same_command(Command::FindFileChildDirectory(4))
         );
     }
 

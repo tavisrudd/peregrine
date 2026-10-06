@@ -8151,7 +8151,7 @@ fn run_core(
                     }
                     KeyResolution::Command(
                         command @ (ViewCommand::FindFileParentDirectory
-                        | ViewCommand::FindFileChildDirectory
+                        | ViewCommand::FindFileChildDirectory(_)
                         | ViewCommand::FindFileAnchorDirectory
                         | ViewCommand::FindFileToggleRoot
                         | ViewCommand::FindFileToggleHidden),

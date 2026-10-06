@@ -93,6 +93,16 @@ pub(super) struct FilePicker {
     scan_notice: Option<String>,
 }
 
+/// A search the picker shows: the root it lists from, the query typed
+/// there and the selected file.
+struct RootVisit {
+    root: PathBuf,
+    query: String,
+    /// Byte offset of the cursor in `query`.
+    input_cursor: usize,
+    selected: Option<PathBuf>,
+}
+
 /// The candidates as a selection; the page keys move it a whole page.
 impl SearchSelection for FilePicker {
     fn match_count(&self) -> usize {
@@ -129,7 +139,9 @@ impl FilePicker {
         if let Some(command) = command {
             let changed = match command {
                 ViewCommand::FindFileParentDirectory => self.parent_directory(),
-                ViewCommand::FindFileChildDirectory => self.selected_child_directory(),
+                ViewCommand::FindFileChildDirectory(levels) => {
+                    self.selected_child_directory(levels.into())
+                }
                 ViewCommand::FindFileAnchorDirectory => self.selected_directory(),
                 ViewCommand::FindFileToggleRoot => match self.toggle_root() {
                     Ok(changed) => changed,
@@ -468,25 +480,30 @@ impl FilePicker {
         else {
             return false;
         };
-        self.change_root(parent)
+        self.change_root(self.new_search(parent))
     }
 
-    pub(super) fn selected_child_directory(&mut self) -> bool {
+    /// `M-o` and `M-1` to `M-4`: search `levels` directories down from the
+    /// root toward the selected file, stopping at the file's directory. The
+    /// query and the selected file stay.
+    pub(super) fn selected_child_directory(&mut self, levels: usize) -> bool {
         if !matches!(self.kind, PickerKind::ProjectFiles) {
             return false;
         }
-        let Some(first) = self
+        let Some(below) = self
             .selected_path()
-            .and_then(|path| path.strip_prefix(&self.root).ok())
-            .and_then(|relative| {
-                let mut components = relative.components();
-                let first = components.next()?;
-                components.next().map(|_| first)
-            })
+            .and_then(Path::parent)
+            .and_then(|directory| directory.strip_prefix(&self.root).ok())
+            .map(|relative| relative.components().take(levels).collect::<PathBuf>())
+            .filter(|below| !below.as_os_str().is_empty())
         else {
             return false;
         };
-        self.change_root(self.root.join(first))
+        let root = self.root.join(below);
+        self.change_root(RootVisit {
+            root,
+            ..self.root_visit()
+        })
     }
 
     pub(super) fn selected_directory(&mut self) -> bool {
@@ -500,7 +517,7 @@ impl FilePicker {
         else {
             return false;
         };
-        self.change_root(directory)
+        self.change_root(self.new_search(directory))
     }
 
     /// Search from the home directory, or from the project root when the
@@ -522,24 +539,54 @@ impl FilePicker {
         } else {
             self.home.clone()
         };
-        Ok(self.change_root(target))
+        Ok(self.change_root(self.new_search(target)))
     }
 
-    fn change_root(&mut self, root: PathBuf) -> bool {
+    /// The search on screen: its root, query and selected file.
+    fn root_visit(&self) -> RootVisit {
+        RootVisit {
+            root: self.root.clone(),
+            query: self.query.clone(),
+            input_cursor: self.input_cursor,
+            selected: self.selected_path().map(Path::to_owned),
+        }
+    }
+
+    /// A new search from `root` with an empty query, keeping the selected
+    /// file when it is under `root`.
+    fn new_search(&self, root: PathBuf) -> RootVisit {
+        RootVisit {
+            root,
+            query: String::new(),
+            input_cursor: 0,
+            selected: self.selected_path().map(Path::to_owned),
+        }
+    }
+
+    /// The one place the root changes: the picker searches from
+    /// `target.root` with its query, keeps the candidates already listed
+    /// under it, selects `target.selected` when it is among them, and scans
+    /// the new root in the background.
+    fn change_root(&mut self, target: RootVisit) -> bool {
+        let RootVisit {
+            root,
+            query,
+            input_cursor,
+            selected,
+        } = target;
         if root == self.root || root.as_os_str().is_empty() {
             return false;
         }
-        let selected_path = self.selected_path().map(Path::to_owned);
         self.root = root;
         self.show_hidden = self
             .hidden_choice
             .unwrap_or_else(|| hidden_by_default(&self.root));
         self.drop_stale_candidates();
-        self.query.clear();
-        self.input_cursor = 0;
+        self.input_cursor = input_cursor;
+        self.query = query;
         self.scan_notice = None;
         self.preview.pending_accept = false;
-        self.refilter(selected_path.as_deref());
+        self.refilter(selected.as_deref());
         self.scan_job = Some(spawn_scan(&self.root, self.show_hidden));
         true
     }
@@ -1461,7 +1508,7 @@ mod tests {
         assert_eq!(picker.toggle_root(), Ok(true));
         assert_eq!(picker.root, root);
         // From an unrelated directory the first press goes home.
-        picker.change_root(root.join("notes"));
+        picker.change_root(picker.new_search(root.join("notes")));
         assert_eq!(picker.toggle_root(), Ok(true));
         assert_eq!(picker.root, root.join("notes/deep"));
         fs::remove_dir_all(root).unwrap();
@@ -2056,15 +2103,53 @@ mod tests {
         assert_eq!(picker.root, root);
         picker.query = "example".to_owned();
         picker.refresh();
-        assert!(picker.selected_child_directory());
+        assert!(picker.selected_child_directory(1));
         assert_eq!(picker.root, root.join("outer"));
-        assert!(picker.query.is_empty());
+        assert_eq!(picker.query, "example");
         assert_eq!(picker.selected_path(), Some(file.as_path()));
+        assert!(picker.parent_directory());
+        assert!(picker.query.is_empty());
         assert!(picker.selected_directory());
         assert_eq!(picker.root, root.join("outer/inner"));
-        assert!(!picker.selected_child_directory());
+        assert!(!picker.selected_child_directory(1));
         assert!(picker.parent_directory());
         assert_eq!(picker.root, root.join("outer"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// `M-1` to `M-4` move the root that many directories toward the
+    /// selected file and stop at its directory, keeping the query and the
+    /// selected file.
+    #[test]
+    fn child_directory_moves_by_a_count_and_stops_at_the_files_directory() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-file-levels-{unique}"));
+        fs::create_dir_all(root.join(".git")).unwrap();
+        let file = root.join("a/b/c/deep.md");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "# Deep\n").unwrap();
+        for (levels, expected) in [(1, "a"), (2, "a/b"), (3, "a/b/c"), (4, "a/b/c")] {
+            let mut picker = FilePicker::new(&file, &[], test_origin());
+            assert_eq!(picker.root, root);
+            picker.query = "deep".to_owned();
+            picker.input_cursor = 2;
+            picker.refresh();
+            assert!(picker.selected_child_directory(levels), "{levels}");
+            assert_eq!(picker.root, root.join(expected), "{levels}");
+            assert_eq!(picker.query, "deep", "{levels}");
+            assert_eq!(picker.input_cursor, 2, "{levels}");
+            assert_eq!(picker.selected_path(), Some(file.as_path()), "{levels}");
+        }
+        // At the file's directory every count stays put.
+        let mut picker = FilePicker::new(&file, &[], test_origin());
+        assert!(picker.selected_child_directory(4));
+        for levels in 1..=4 {
+            assert!(!picker.selected_child_directory(levels), "{levels}");
+        }
+        assert_eq!(picker.root, root.join("a/b/c"));
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -2195,19 +2280,19 @@ mod tests {
         fs::write(project.join(".hid/h.org"), "* H\n").unwrap();
         let mut picker = FilePicker::from_directory(&outer, test_origin());
         assert!(!picker.show_hidden);
-        assert!(picker.change_root(project.clone()));
+        assert!(picker.change_root(picker.new_search(project.clone())));
         assert!(picker.show_hidden);
         finish_scan(&mut picker);
         assert!(listed(&picker).contains(&".hid/h.org".to_owned()));
-        assert!(picker.change_root(outer.clone()));
+        assert!(picker.change_root(picker.new_search(outer.clone())));
         assert!(!picker.show_hidden);
         // An explicit choice sticks across roots.
         assert!(picker.toggle_hidden());
         assert!(picker.show_hidden);
-        assert!(picker.change_root(project));
+        assert!(picker.change_root(picker.new_search(project)));
         assert!(picker.show_hidden);
         assert!(picker.toggle_hidden());
-        assert!(picker.change_root(outer.clone()));
+        assert!(picker.change_root(picker.new_search(outer.clone())));
         assert!(!picker.show_hidden);
         fs::remove_dir_all(outer).unwrap();
     }
