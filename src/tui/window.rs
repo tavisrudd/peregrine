@@ -131,6 +131,19 @@ impl Frame {
         &self.windows
     }
 
+    /// Move the divider on `window`'s right edge to frame column `column`,
+    /// as `core/mouse-drag-vertical-line` does, keeping each side at least
+    /// its minimum width. False when the divider did not move.
+    pub(super) fn drag_vertical_line(
+        &mut self,
+        root: Rect,
+        window: WindowId,
+        column: usize,
+    ) -> bool {
+        self.windows
+            .set_trailing_edge(root, window, Axis::Columns, column)
+    }
+
     /// Delete a window other than the selected one.
     pub(super) fn delete_window(&mut self, window: WindowId) -> bool {
         window != self.selected && self.windows.delete(window)
@@ -172,11 +185,14 @@ impl Frame {
     }
 }
 
-/// A content window, the outline companion owned by a window, or the frame.
+/// A content window, the outline companion owned by a window, the divider
+/// on a window's right edge (Emacs's `vertical-line`, which belongs to the
+/// window on its left), or the frame.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum MouseTarget {
     Window(WindowId),
     Companion(WindowId),
+    VerticalLine(WindowId),
     Frame(FrameId),
 }
 
@@ -185,9 +201,34 @@ impl MouseTarget {
         match self {
             Self::Window(window) => Some(FocusTarget::Window(window)),
             Self::Companion(window) => Some(FocusTarget::Companion(window)),
-            Self::Frame(_) => None,
+            Self::VerticalLine(_) | Self::Frame(_) => None,
         }
     }
+}
+
+/// The divider between two side-by-side windows under (`column`, `row`):
+/// the window whose right edge it is. `dividers` and `leaves` are the
+/// frame's laid-out divider columns and windows; `rows` bounds the divider
+/// rows, which stop above the modelines.
+pub(super) fn vertical_line_at(
+    dividers: &[Rect],
+    leaves: &[(WindowId, Rect)],
+    rows: std::ops::Range<usize>,
+    column: usize,
+    row: usize,
+) -> Option<MouseTarget> {
+    if !rows.contains(&row) {
+        return None;
+    }
+    let divider = dividers.iter().find(|divider| {
+        divider.x == column && (divider.y..divider.y + divider.height).contains(&row)
+    })?;
+    leaves
+        .iter()
+        .find(|(_, rect)| {
+            rect.x + rect.width == divider.x && (rect.y..rect.y + rect.height).contains(&row)
+        })
+        .map(|(window, _)| MouseTarget::VerticalLine(*window))
 }
 
 /// Coordinates belong to the target's allocation, with the window header
@@ -464,7 +505,8 @@ impl FrameLayout {
                 }
             }
             MouseTarget::Window(_) | MouseTarget::Companion(_) => self.rects.total,
-            MouseTarget::Frame(_) => surface,
+            // The layout never routes to a divider; the frame does.
+            MouseTarget::VerticalLine(_) | MouseTarget::Frame(_) => surface,
         };
         Some(RoutedMouse {
             target,
@@ -1300,6 +1342,27 @@ mod tests {
                 })
                 .is_none());
         }
+    }
+
+    #[test]
+    fn the_divider_routes_to_the_window_on_its_left_above_the_modelines() {
+        let column = |x, width| Rect {
+            x,
+            y: 0,
+            width,
+            height: 30,
+        };
+        let (left, right) = (WindowId::at(0), WindowId::at(1));
+        let leaves = [(left, column(0, 70)), (right, column(71, 50))];
+        let dividers = [column(70, 1)];
+        let hit = |x, y| vertical_line_at(&dividers, &leaves, 0..27, x, y);
+        assert_eq!(hit(70, 0), Some(MouseTarget::VerticalLine(left)));
+        assert_eq!(hit(70, 26), Some(MouseTarget::VerticalLine(left)));
+        assert_eq!(hit(70, 27), None, "the modelines meet below the divider");
+        assert_eq!(hit(69, 5), None);
+        assert_eq!(hit(71, 5), None);
+        assert_eq!(vertical_line_at(&[], &leaves[..1], 0..27, 70, 5), None);
+        assert_eq!(MouseTarget::VerticalLine(left).focus(), None);
     }
 
     #[test]

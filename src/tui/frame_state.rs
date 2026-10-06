@@ -36,6 +36,16 @@ pub(super) struct FrameInput {
     pub wheel_ramp: WheelRamp,
     pub wheel_window: Option<window::MouseTarget>,
     pub page_ramp: PageRamp,
+    /// A divider drag in progress (`core/mouse-drag-vertical-line`).
+    pub divider_drag: Option<DividerDrag>,
+}
+
+/// The window whose right edge is being dragged, and the pointer's latest
+/// column, which the frame applies at most once per drawn frame.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct DividerDrag {
+    pub window: window::WindowId,
+    pub column: Option<usize>,
 }
 pub(super) struct FrameDisplay {
     /// The terminal: the frame's whole surface.
@@ -115,6 +125,106 @@ impl SessionRuntime {
         } else {
             WindowChange::None
         }
+    }
+
+    /// Mouse input on the divider between two windows, or any mouse input
+    /// while a divider is dragged. A press on the divider runs the command
+    /// its keymap binds there (`<vertical-line> <down-mouse-1>`,
+    /// `core/mouse-drag-vertical-line`); drag motion records the pointer's
+    /// column for the next frame; the release moves the divider there and
+    /// ends the drag. True when the input was used here.
+    pub(super) fn divider_input(&mut self, mouse: MouseEvent) -> bool {
+        let column = mouse.column as usize;
+        if let Some(drag) = self.frame.input.divider_drag.as_mut() {
+            match mouse.kind {
+                MouseEventKind::Drag(MouseButton::Left) => {
+                    drag.column = Some(column);
+                    self.frame.display.redraw = true;
+                    return true;
+                }
+                MouseEventKind::Up(MouseButton::Left) => {
+                    drag.column = Some(column);
+                    self.apply_divider_drag();
+                    self.frame.input.divider_drag = None;
+                    return true;
+                }
+                MouseEventKind::ScrollUp
+                | MouseEventKind::ScrollDown
+                | MouseEventKind::ScrollLeft
+                | MouseEventKind::ScrollRight => return true,
+                // The release went elsewhere (outside the terminal): the
+                // drag ends where it was, and this input acts as usual.
+                _ => {
+                    self.apply_divider_drag();
+                    self.frame.input.divider_drag = None;
+                }
+            }
+        }
+        let display = &self.frame.display;
+        let Some(window::MouseTarget::VerticalLine(window)) = window::vertical_line_at(
+            &display.dividers,
+            &display.leaves,
+            display.presented.rects.total.y..display.presented.rects.modeline.y,
+            column,
+            mouse.row as usize,
+        ) else {
+            return false;
+        };
+        match mouse.kind {
+            MouseEventKind::Down(_) => {
+                // A picker, prompt or confirmation keeps its window layout.
+                if self.frame.input.overlay.is_none()
+                    && self
+                        .frame
+                        .input
+                        .keymap
+                        .mouse_command(keymap::PointerArea::VerticalLine, mouse)
+                        == Some(ViewCommand::MouseDragVerticalLine)
+                {
+                    self.frame.input.divider_drag = Some(DividerDrag {
+                        window,
+                        column: None,
+                    });
+                }
+                true
+            }
+            MouseEventKind::Moved => {
+                self.pointer_left();
+                true
+            }
+            MouseEventKind::Up(_) | MouseEventKind::Drag(_) => true,
+            _ => false,
+        }
+    }
+
+    /// Move the dragged divider to the pointer's latest column and lay the
+    /// windows out for it, as a resize of the frame does: the drawing path
+    /// calls this once per frame. True when the windows changed.
+    pub(super) fn apply_divider_drag(&mut self) -> bool {
+        let Some(drag) = self.frame.input.divider_drag.as_mut() else {
+            return false;
+        };
+        let (window, Some(column)) = (drag.window, drag.column.take()) else {
+            return false;
+        };
+        let surface = self.frame.display.surface;
+        let root = canvas::Rect {
+            x: 0,
+            y: 0,
+            width: surface.width,
+            height: surface.height,
+        };
+        if !self
+            .frame
+            .selection
+            .drag_vertical_line(root, window, column)
+        {
+            return false;
+        }
+        self.lay_out_windows(surface);
+        self.frame.display.canvas.positions.failed();
+        self.frame.display.redraw = true;
+        true
     }
 
     /// Whether `mouse` presses another visible window.
@@ -446,6 +556,12 @@ impl SessionRuntime {
                 next.is_some_and(|next| self.select_window(next))
             }
             ViewCommand::DeleteWindow => self.delete_selected_window(false),
+            ViewCommand::MouseDragVerticalLine => {
+                // From `M-x` or a key there is no divider to drag.
+                self.navigation
+                    .echo("Drag the divider between two windows with the mouse".to_owned());
+                false
+            }
             ViewCommand::DeleteOtherWindows => {
                 let others: Vec<_> = self
                     .frame
@@ -578,6 +694,7 @@ mod tests {
                 wheel_ramp: WheelRamp::default(),
                 wheel_window: None,
                 page_ramp: PageRamp::default(),
+                divider_drag: None,
             },
             display: FrameDisplay {
                 surface: screen,
@@ -928,6 +1045,151 @@ mod tests {
         assert!(app.view.row_count() > rows, "narrower rows wrap more");
         assert_eq!(place(app).0, before.0, "point stays on its line");
         assert!(app.cursor >= app.top && app.cursor < app.top + 30);
+    }
+
+    fn mouse(kind: MouseEventKind, column: u16, row: u16) -> MouseEvent {
+        MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        }
+    }
+
+    fn leaf_widths(session: &SessionRuntime) -> Vec<usize> {
+        session
+            .frame
+            .display
+            .leaves
+            .iter()
+            .map(|(_, rect)| rect.width)
+            .collect()
+    }
+
+    #[test]
+    fn dragging_the_divider_resizes_both_windows_and_keeps_their_places() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag");
+        let (mut session, second) = wrapping_split(&fixture, 121);
+        let first = session.frame.selection.selected();
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: 121,
+                });
+        let row = |app: &App, line| {
+            app.view
+                .source_lines
+                .iter()
+                .position(|source| *source == Some(line))
+                .unwrap()
+        };
+        let point = row(&session.navigation.app, 90);
+        session.navigation.app.set_point_row(point);
+        let parked = parked_app(&mut session, second);
+        let point = row(parked, 150);
+        parked.set_point_row(point);
+        let (selected_line, parked_line) = (
+            place(&session.navigation.app).0,
+            place(parked_app(&mut session, second)).0,
+        );
+        assert_eq!(leaf_widths(&session), [60, 60]);
+        assert!(
+            !session.divider_input(mouse(MouseEventKind::Down(Left), 59, 5)),
+            "a press beside the divider belongs to the window"
+        );
+        assert!(session.frame.input.divider_drag.is_none());
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        assert_eq!(session.frame.selection.selected(), first);
+        // Motion only records the pointer: the frame lays out once.
+        for column in [62, 66, 75] {
+            assert!(session.divider_input(mouse(MouseEventKind::Drag(Left), column, 9)));
+        }
+        assert_eq!(leaf_widths(&session), [60, 60]);
+        assert!(session.apply_divider_drag());
+        assert_eq!(leaf_widths(&session), [75, 45]);
+        assert!(!session.apply_divider_drag(), "nothing new to apply");
+        assert_eq!(session.frame.display.requested.width, 75);
+        // The divider stops where the right window would go below 40.
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 110, 9));
+        session.apply_divider_drag();
+        assert_eq!(leaf_widths(&session), [80, 40]);
+        // The release moves it and ends the drag.
+        assert!(session.divider_input(mouse(MouseEventKind::Up(Left), 30, 9)));
+        assert!(session.frame.input.divider_drag.is_none());
+        assert_eq!(leaf_widths(&session), [40, 80]);
+        assert!(
+            !session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 9)),
+            "motion after the release is not a drag"
+        );
+        assert_eq!(session.frame.selection.selected(), first);
+        refit(&mut session);
+        land_other_window(&mut session);
+        assert_eq!(session.navigation.app.width, 40);
+        assert!(!session.navigation.app.reflow_pending());
+        assert_eq!(place(&session.navigation.app).0, selected_line);
+        assert_eq!(place(parked_app(&mut session, second)).0, parked_line);
+        // The ratio stays in the split tree across a narrow frame and scales
+        // with the terminal.
+        assert_eq!(
+            session
+                .lay_out_windows(ScreenSize {
+                    width: 54,
+                    height: 30
+                })
+                .width,
+            54
+        );
+        assert_eq!(leaf_widths(&session), [54]);
+        session.lay_out_windows(ScreenSize {
+            width: 121,
+            height: 30,
+        });
+        assert_eq!(leaf_widths(&session), [40, 80]);
+        session.lay_out_windows(ScreenSize {
+            width: 241,
+            height: 30,
+        });
+        assert_eq!(leaf_widths(&session), [80, 160]);
+    }
+
+    #[test]
+    fn the_divider_does_not_drag_while_a_prompt_or_picker_is_open() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag-menu");
+        let (mut session, _) = wrapping_split(&fixture, 121);
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: 121,
+                });
+        session.frame.input.overlay = Overlay::Confirm(Confirmation::new(
+            ConfirmAction::OpenUrl("https://example.com".into()),
+            Instant::now(),
+        ));
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        assert!(session.frame.input.divider_drag.is_none());
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 75, 5));
+        assert!(!session.apply_divider_drag());
+        assert_eq!(leaf_widths(&session), [60, 60]);
+        // From M-x there is no divider to drag.
+        session.frame.input.overlay = Overlay::None;
+        assert_eq!(
+            session.run_window_command(ViewCommand::MouseDragVerticalLine),
+            WindowChange::None
+        );
+        assert_eq!(
+            echo(&session),
+            "Drag the divider between two windows with the mouse"
+        );
     }
 
     #[test]

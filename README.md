@@ -1020,7 +1020,12 @@ the window that opened them.
 | `C-x 1`, `x 1`   | Delete the other window                                    |
 
 A click in the other window selects it and lands there; the wheel scrolls the
-window under the pointer without selecting it. A window is at least 40 columns
+window under the pointer without selecting it. Dragging the divider between the
+windows with the left button (`core/mouse-drag-vertical-line`, bound to
+`<vertical-line> <down-mouse-1>`) resizes them, as in Emacs; the selected window
+stays selected, each window keeps its point, and the divider stops where either
+window would go below 40 columns. The new proportion is kept when the terminal
+is resized, and when the pair returns after a narrow frame. A window is at least 40 columns
 wide, so a pair needs 81 columns: on a narrower frame only the selected window
 shows, the other keeps its buffer and place, and the pair returns when the frame
 is wide enough again. `C-x 3` on a narrow frame, or with two windows already
@@ -1374,7 +1379,8 @@ Clicking beyond the text within a contents row moves point to its displayed
 end, as `C-e` does. Visible Org heading stars and TODO keywords accept point
 and cursor movement. Framing decoration leaves point unchanged.
 
-Clicking in the window that is not selected selects it first (see Windows).
+Clicking in the window that is not selected selects it first, and dragging the
+divider between two windows resizes them (see Windows).
 Clicking an Org, Markdown or source link follows it. In Org view, Alt-click
 opens a link externally. Clicking an `http` or `https` link opens the
 confirmation window (below).

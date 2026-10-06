@@ -216,6 +216,11 @@ wake. Tree-only views and viewport previews always answer with point.
   =Keymap= holds the focused window's state and parks the others by
   =WindowId=; a focus change to another window cancels the left window's
   prefix, parks its state and takes the entered window's, without allocating.
+  A chord is a key or a mouse event read as Emacs reads one: the screen area
+  as a prefix (=<vertical-line>=, =PointerArea=) and then the button
+  (=<down-mouse-1>=). =Keymap::mouse_command= looks a press up through the
+  active maps in =feed='s order, so a minibuffer map shadows the global
+  =<vertical-line> <down-mouse-1>= binding of =core/mouse-drag-vertical-line=.
 - =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
   keys of the buffer it was opened from first, then a heading per area.
@@ -256,7 +261,16 @@ wake. Tree-only views and viewport previews always answer with point.
   =SessionRuntime::draw_other_windows= paints each other visible window into
   its columns, sharing the selected window's frame rows
   (=FrameLayout::sharing_rows=), then the dividers; =FrameDisplay::others=
-  keeps their presented layouts for routing. A press in another window selects
+  keeps their presented layouts for routing. The divider column belongs to the
+  window on its left (=MouseTarget::VerticalLine=, hit by
+  =window::vertical_line_at= above the modelines); =SessionRuntime::divider_input=
+  sees every mouse event first. A press there runs the command the keymap
+  binds (=core/mouse-drag-vertical-line=) unless an overlay is open, and starts
+  =FrameInput::divider_drag=; drag motion only records the pointer column, and
+  =apply_divider_drag= moves the divider (=WindowTree::set_trailing_edge=, an
+  exact ratio clamped to both minima) and lays the windows out at most once per
+  drawn frame, after the pacing wait, before the loop fits the views; the
+  release applies the last column and ends the drag. A press in another window selects
   it through =SessionRuntime::select_window=, the one focus transition, and is
   replayed after the next presented frame so it lands through that window's
   cells; the wheel scrolls the window (or its tree) under the pointer without

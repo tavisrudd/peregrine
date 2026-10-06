@@ -6153,6 +6153,7 @@ fn run_core(
                 wheel_ramp,
                 wheel_window,
                 page_ramp,
+                divider_drag: None,
             },
             display: frame_state::FrameDisplay {
                 surface: screen,
@@ -6725,6 +6726,12 @@ fn run_core(
                     early_event = Some(key_input::read()?);
                 }
                 runtime.frame.display.timer.add_paced(pacing.elapsed());
+            }
+            // A divider drag moves the windows once per frame, to the
+            // pointer's latest column; the loop then fits both windows'
+            // views to their new columns before this frame is drawn.
+            if early_event.is_none() && runtime.apply_divider_drag() {
+                continue;
             }
             let companion_pending = companion_view(&mut runtime.navigation).tree_focused()
                 && companion_view(&mut runtime.navigation)
@@ -7834,6 +7841,9 @@ fn run_core(
         // the geometry of the completed frame. All handlers below read local
         // coordinates; the frame's menus retain their own target and origin.
         let mouse_target = if let Event::Mouse(mouse) = input {
+            if runtime.divider_input(mouse) {
+                continue;
+            }
             // A press in another window selects it, then lands there once
             // the frame showing it selected is presented.
             if (pending_source_open.is_some() || pending_visit.is_some())
