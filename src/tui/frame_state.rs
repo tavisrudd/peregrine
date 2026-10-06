@@ -234,6 +234,8 @@ impl SessionRuntime {
         };
         match mouse.kind {
             MouseEventKind::Down(_) => {
+                // The pointer is on the divider, over no link.
+                self.pointer_off_links();
                 // A picker or prompt keeps its window layout.
                 if !self.frame.input.overlay.is_none() {
                     return true;
@@ -261,7 +263,7 @@ impl SessionRuntime {
                 }
             }
             MouseEventKind::Moved => {
-                self.pointer_left();
+                self.pointer_off_links();
                 if self.frame.input.divider_hover.replace(line) != Some(line) {
                     self.frame.display.redraw = true;
                 }
@@ -501,6 +503,13 @@ impl SessionRuntime {
         } else {
             hover.clear_link_hover()
         };
+    }
+
+    /// The pointer is over no window's contents (a divider): no link in
+    /// any window stays hovered.
+    fn pointer_off_links(&mut self) {
+        self.pointer_left();
+        self.clear_other_hover();
     }
 
     /// End the link hover in the window other than the selected one that
@@ -2583,6 +2592,56 @@ mod tests {
             row: row as u16,
             modifiers: KeyModifiers::NONE,
         }
+    }
+
+    #[test]
+    fn a_divider_press_ends_link_hover_in_both_windows() {
+        use crossterm::event::MouseButton::Left;
+        let LinkSplit {
+            mut session,
+            selected,
+            other,
+            left,
+            right,
+            row,
+            _fixture,
+        } = link_split("hover-divider");
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: LINK_SPLIT_WIDTH,
+                });
+        let divider = session.frame.display.others[0].rects.total.x - 1;
+        // Hover the other window's link, then the selected window's.
+        session.other_window_input(moved(right, row));
+        assert!(parked_app(&mut session, other).hovered_link.is_some());
+        let body = session
+            .navigation
+            .app
+            .frame_layout()
+            .body_input(window::MouseTarget::Window(selected));
+        session
+            .navigation
+            .app
+            .update_hover_in(moved(left, row), body);
+        assert!(session.navigation.app.hovered_link.is_some());
+        // A press on the divider, with no motion before it, then a drag.
+        session.frame.display.redraw = false;
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), divider as u16, 5)));
+        assert!(session.frame.input.divider_drag.is_some());
+        assert!(session.frame.display.redraw);
+        assert!(session.navigation.app.hovered_link.is_none());
+        assert!(session.navigation.app.echo_message.is_none());
+        assert_eq!(session.frame.input.hover_window, None);
+        assert!(parked_app(&mut session, other).hovered_link.is_none());
+        session.divider_input(mouse(MouseEventKind::Drag(Left), divider as u16 + 4, 5));
+        session.divider_input(mouse(MouseEventKind::Up(Left), divider as u16 + 4, 5));
+        assert!(session.navigation.app.hovered_link.is_none());
+        assert_eq!(other_hover_echo(&session.navigation, &session.frame), None);
     }
 
     #[test]

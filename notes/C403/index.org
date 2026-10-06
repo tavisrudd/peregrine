@@ -71,3 +71,7 @@ Fix the four items in order, one commit each.
   takes its input. The confirmation window and the file information page
   cover the windows: there motion ends the hover in both windows instead of
   lighting links under them.
+- Divider press: a press on a divider (and motion over one) ends the hover
+  in both windows through =pointer_off_links=, so a press that arrives with
+  no motion before it, as from a quick pointer, leaves no link lit or echoed
+  after the drag.

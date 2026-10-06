@@ -289,7 +289,9 @@ wake. Tree-only views and viewport previews always answer with point.
   clears); =FrameInput::hover_window= names the window holding it, and
   the echo area shows its target (=other_hover_echo=) ahead of the selected
   view's message. =SessionRuntime::pointer_at=, run first on every mouse
-  event, ends that hover once the pointer is elsewhere, the wheel ends it, and
+  event, ends that hover once the pointer is elsewhere, the wheel ends it,
+  motion over or a press on a divider ends the hover in every window
+  (=pointer_off_links=), and
   =select_window= ends the hover in every window, so no link stays lit across
   a focus change. While an overlay takes the input, motion still reaches the
   hover: =other_window_input= handles motion before its menu guard, and
