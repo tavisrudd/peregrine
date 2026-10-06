@@ -723,6 +723,10 @@ mod tests {
         for command in Mode::FindFile.commands() {
             assert!(area.contains(command.doc()), "{command:?}");
         }
+        assert!(
+            area.contains("| M-1, M-2, M-3, M-4, M-o | core/find-file-child-directory — "),
+            "{area}"
+        );
     }
 
     #[test]

@@ -130,10 +130,17 @@ pub(crate) enum Command {
     InputDeleteBackward,
     InputDeleteForward,
     FindFileParentDirectory,
-    FindFileChildDirectory,
+    /// Move the root this many directories toward the selected file, as an
+    /// Emacs command takes a numeric argument: `M-o` and `M-1` one, `M-2`
+    /// to `M-4` more.
+    FindFileChildDirectory(u8),
     FindFileAnchorDirectory,
     FindFileToggleRoot,
     FindFileToggleHidden,
+    /// Step back (`C-<up>`) or forward (`C-<down>`) through the roots the
+    /// file picker searched from, as `[` and `]` step through buffers.
+    FindFilePreviousRoot,
+    FindFileNextRoot,
     /// `TAB`: cycle the visibility of the element at point, as Org does.
     OrgCycle,
     /// Context-sensitive Enter: prefer the link at point, then the first on the displayed line.
@@ -577,13 +584,19 @@ impl Keymap {
         let file = Scope::Minor(Mode::FindFile);
         map.bind_kbd_in(file, "C-l", Command::FindFileParentDirectory)
             .unwrap();
-        map.bind_kbd_in(file, "M-o", Command::FindFileChildDirectory)
-            .unwrap();
+        for (key, levels) in [("M-o", 1), ("M-1", 1), ("M-2", 2), ("M-3", 3), ("M-4", 4)] {
+            map.bind_kbd_in(file, key, Command::FindFileChildDirectory(levels))
+                .unwrap();
+        }
         map.bind_kbd_in(file, "C-o", Command::FindFileAnchorDirectory)
             .unwrap();
         map.bind_kbd_in(file, "M-.", Command::FindFileToggleRoot)
             .unwrap();
         map.bind_kbd_in(file, "M-h", Command::FindFileToggleHidden)
+            .unwrap();
+        map.bind_kbd_in(file, "C-<up>", Command::FindFilePreviousRoot)
+            .unwrap();
+        map.bind_kbd_in(file, "C-<down>", Command::FindFileNextRoot)
             .unwrap();
         let confirm = Scope::Minor(Mode::Confirm);
         map.bind_kbd_in(confirm, "y", Command::ConfirmYes).unwrap();
@@ -949,10 +962,12 @@ impl Command {
             Self::InputDeleteBackward => "delete backward",
             Self::InputDeleteForward => "delete forward",
             Self::FindFileParentDirectory => "parent directory",
-            Self::FindFileChildDirectory => "selected child directory",
+            Self::FindFileChildDirectory(_) => "selected child directory",
             Self::FindFileAnchorDirectory => "selected file directory",
             Self::FindFileToggleRoot => "toggle root",
             Self::FindFileToggleHidden => "toggle hidden files",
+            Self::FindFilePreviousRoot => "previous root",
+            Self::FindFileNextRoot => "next root",
             Self::OrgEnter => "follow link on line",
             Self::OrgCycle => "cycle visibility",
             Self::OrgShifttab => "cycle all",
@@ -1066,9 +1081,11 @@ impl Command {
             Self::InputDeleteBackward => "Delete the character before the cursor.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::FindFileParentDirectory => "Search from the parent directory.",
-            Self::FindFileChildDirectory => "Search one directory down, toward the selected file.",
+            Self::FindFileChildDirectory(_) => "Search one directory down, toward the selected file; M-2 to M-4 go that many levels down, stopping at the selected file's directory. The query and the selected file stay.",
             Self::FindFileAnchorDirectory => "Search again from the selected file's directory.",
             Self::FindFileToggleRoot => "Search from the directory this picker was opened in (or the start directory), or from the project root when already there.",
+            Self::FindFilePreviousRoot => "Search again from the directory this picker searched from before, with the query and selected file it was left with; at the oldest, wrap to the newest.",
+            Self::FindFileNextRoot => "Step forward through the directories this picker searched from, as the previous-root command steps back; at the newest, wrap to the oldest.",
             Self::FindFileToggleHidden => "List and match hidden files and folders, or hide them again, keeping the query and the selected file. A picker outside a project starts with them hidden.",
             Self::OrgCycle => "Cycle the heading or plain list item at point, as Org does: folded (its first line only), then children (its text and its child headings or sub-items, each folded), then subtree (everything); one without children toggles between folded and open. On a block's #+begin_ line or a drawer's :NAME: line, fold or open that element alone. In other text, move to the heading above.",
             Self::OrgShifttab => "Cycle the whole buffer (or the narrowed subtree), as Org does: overview (top-level headings), then contents (every heading, no text), then everything.",
@@ -1230,10 +1247,12 @@ impl Command {
         Self::InputDeleteBackward,
         Self::InputDeleteForward,
         Self::FindFileParentDirectory,
-        Self::FindFileChildDirectory,
+        Self::FindFileChildDirectory(1),
         Self::FindFileAnchorDirectory,
         Self::FindFileToggleRoot,
         Self::FindFileToggleHidden,
+        Self::FindFilePreviousRoot,
+        Self::FindFileNextRoot,
         Self::ConfirmYes,
         Self::ConfirmNo,
         Self::SurveyYes,
@@ -1363,10 +1382,12 @@ impl Command {
             Self::InputDeleteBackward => Id::in_mode(Mode::Minibuffer, "delete-backward-char"),
             Self::InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
             Self::FindFileParentDirectory => Id::in_mode(Mode::FindFile, "parent-directory"),
-            Self::FindFileChildDirectory => Id::in_mode(Mode::FindFile, "child-directory"),
+            Self::FindFileChildDirectory(_) => Id::in_mode(Mode::FindFile, "child-directory"),
             Self::FindFileAnchorDirectory => Id::in_mode(Mode::FindFile, "file-directory"),
             Self::FindFileToggleRoot => Id::in_mode(Mode::FindFile, "toggle-root"),
             Self::FindFileToggleHidden => Id::in_mode(Mode::FindFile, "toggle-hidden"),
+            Self::FindFilePreviousRoot => Id::in_mode(Mode::FindFile, "previous-root"),
+            Self::FindFileNextRoot => Id::in_mode(Mode::FindFile, "next-root"),
             Self::ConfirmYes => Id::in_mode(Mode::Confirm, "yes"),
             Self::ConfirmNo => Id::in_mode(Mode::Confirm, "no"),
             Self::SurveyMode => Id::global("survey-mode"),
@@ -1932,7 +1953,9 @@ mod tests {
                             .starts_with(&format!("{}-", mode.stem())),
                         "{command:?}"
                     );
-                    assert!(mode.commands().any(|listed| listed == command));
+                    assert!(mode
+                        .commands()
+                        .any(|listed| listed.is_same_command(command)));
                 } else {
                     assert!(id.mode.is_none(), "{keys}: {command:?}");
                 }
@@ -2132,6 +2155,24 @@ mod tests {
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT)),
             Resolution::Command(Command::FindFileAnchorDirectory)
+        );
+    }
+
+    /// `M-o` and `M-1` to `M-4` run the one child-directory command with
+    /// their count.
+    #[test]
+    fn find_file_digit_keys_count_child_directory_levels() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
+        for (key, levels) in [('o', 1), ('1', 1), ('2', 2), ('3', 3), ('4', 4)] {
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char(key), KeyModifiers::ALT)),
+                Resolution::Command(Command::FindFileChildDirectory(levels)),
+                "M-{key}"
+            );
+        }
+        assert!(
+            Command::FindFileChildDirectory(1).is_same_command(Command::FindFileChildDirectory(4))
         );
     }
 

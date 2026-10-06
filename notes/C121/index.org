@@ -62,6 +62,29 @@ Record each root change in the picker, add the two stepping commands in the
 file picker scope, and reuse the listing when stepping back to a root whose
 scan is still held.
 
+Delivered: =C-<up>= (=core/find-file-previous-root=) and =C-<down>=
+(=core/find-file-next-root=) step through the roots the picker searched from,
+named after =previous-buffer= and =next-buffer=. The ring is the buffer ring's
+own type: =VisitRing= in =src/tui/visit_ring.rs=, extracted from the window's
+=[= / =]= order (now =WindowBuffers=, a =VisitRing<FileMark, _>=) rather than
+copied, so both share one implementation of the semantics. Stepping wraps at
+both ends and keeps the order; any other root change puts the new root first
+and the one left after it, dropping older copies, as the buffer ring does.
+This follows the user's instruction to match the buffer ring, not the
+browser-style drop-forward history the grooming note proposed.
+
+All root changes (=C-l=, =M-o=, =M-1= to =M-4=, =C-o=, =M-.= and the two step
+commands) go through =FilePicker::change_root=, the only place that records
+history; each entry keeps the root, query, query cursor and selected file.
+
+Memory: at most 32 entries, each a directory, a query and a path; no entry
+holds a listing. A revisited root keeps the candidates the picker already
+holds under it, shows them at once and rescans (the rescan is needed anyway,
+since junk and hidden rules depend on the root). Its saved selection is
+applied when the scan lists that file, unless the selection moved first.
+Stepping while a large scan of =~= runs stays responsive: each step replaces
+(and so cancels) the running scan.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-b0d5-759b-bb60-2bf415481f27

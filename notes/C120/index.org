@@ -66,6 +66,26 @@ Give the child-directory command a level count, bind =M-1= to =M-4= to it
 with counts one to four (=M-o= stays as count one), and check which other
 pickers have a directory root.
 
+Delivered: =Command::FindFileChildDirectory(u8)= carries the count, as
+=FoldLevel(u8)= does; =M-o= and =M-1= bind count one, =M-2= to =M-4= the
+others, and =*help*= and =M-x= show one =core/find-file-child-directory= row.
+=FilePicker::selected_child_directory(levels)= takes up to that many
+directories of the selection's own directory below the root. Every root
+change now goes through one =change_root= that takes the target search (root,
+query, cursor, selection); the counted command keeps the query, as the gate
+asks, so =M-o= keeps it too, while =C-l=, =C-o= and =M-.= start an empty
+search as before.
+
+Other pickers: only =x f= and the directory launcher (both
+=PickerKind::ProjectFiles=, both in =core/find-file-mode=) have a directory
+root. =x b= has a root for labels only, and the mark, xref, theme and command
+pickers have none, so the keys reach every picker that has one through the one
+map scope.
+
+Numeric prefix: =M-1= to =M-4= are bound only in =core/find-file-mode=; a later
+=M-<digit>= numeric prefix ([[file:../C188/index.org][Emacs interactive options]])
+would conflict there, and would then supply this command's count.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-b0b1-726c-8d96-8900a5e4aea6
