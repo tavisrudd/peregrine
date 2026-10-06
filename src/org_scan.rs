@@ -846,6 +846,175 @@ fn opens_drawer(line: &str, rest: &str) -> bool {
         && rest.lines().any(|line| trimmed_is(line, ":end:"))
 }
 
+/// One survey question: a plain list item with a checkbox, as survey mode
+/// answers it. Byte ranges address the whole source text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SurveyQuestion {
+    /// The first byte of the item's bullet line.
+    pub(crate) start: usize,
+    /// The end of the item's own text, before its sub-items, blank lines and
+    /// trailing spaces: where an answer marker goes.
+    pub(crate) own_end: usize,
+    /// The checkbox, `[ ]`, `[X]`, `[x]` or `[-]`.
+    pub(crate) checkbox: std::ops::Range<usize>,
+    /// Whether the checkbox is ticked (`[X]` or `[x]`).
+    pub(crate) checked: bool,
+    /// The answer marker at the end of the item's own text, from the space
+    /// before its arrow to `own_end` (` → yes`).
+    pub(crate) answer: Option<std::ops::Range<usize>>,
+    /// The first byte of the heading whose section holds the item.
+    pub(crate) heading: Option<usize>,
+}
+
+/// A statistics cookie, `[n/m]` or `[n%]`, on a heading line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SurveyCookie {
+    /// The first byte of the heading line.
+    pub(crate) heading: usize,
+    /// The cookie, brackets included.
+    pub(crate) range: std::ops::Range<usize>,
+    pub(crate) percent: bool,
+}
+
+/// The survey questions and heading cookies of Org text, in order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SurveyFacts {
+    pub(crate) questions: Vec<SurveyQuestion>,
+    pub(crate) cookies: Vec<SurveyCookie>,
+}
+
+/// The arrow that starts every answer marker.
+pub(crate) const SURVEY_ARROW: &str = " → ";
+
+/// Whether the text before the first heading has `#+ov_survey: t`.
+pub(crate) fn survey_keyword(source: &str) -> bool {
+    for line in structure(source) {
+        match line.kind {
+            LineKind::Heading(_) => return false,
+            LineKind::Text => {
+                let text = line.text.trim();
+                if let Some(prefix) = text.get(..12) {
+                    if prefix.eq_ignore_ascii_case("#+ov_survey:") {
+                        return text[12..].trim() == "t";
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Every plain list item with a checkbox in `source`, at any depth, and the
+/// `[n/m]` or `[n%]` cookie of each heading line, by Org's list rules
+/// ([`ListItemArena`]).
+pub(crate) fn survey_facts(source: &str) -> SurveyFacts {
+    let mut facts = SurveyFacts::default();
+    let mut arena = ListItemArena::default();
+    let mut heading = None;
+    for line in structure(source) {
+        match line.kind {
+            LineKind::Heading(_) => {
+                heading = Some(line.offset);
+                if let Some(range) = statistics_cookie(line.text) {
+                    facts.cookies.push(SurveyCookie {
+                        heading: line.offset,
+                        percent: line.text[range.clone()].ends_with("%]"),
+                        range: line.offset + range.start..line.offset + range.end,
+                    });
+                }
+            }
+            LineKind::Text => {
+                let Some(indent) = list_item_indent(line.text) else {
+                    continue;
+                };
+                let Some(checkbox) = item_checkbox(&line.text[indent..]) else {
+                    continue;
+                };
+                let items = arena.scan(source, line.offset);
+                let Some(item) = items.first() else {
+                    continue;
+                };
+                let own_limit = items
+                    .get(1)
+                    .filter(|sub| sub.depth == 2)
+                    .map_or(item.end, |sub| sub.offset);
+                let own_end = line.offset + source[line.offset..own_limit].trim_end().len();
+                let last_line = source[..own_end].rfind('\n').map_or(0, |at| at + 1);
+                let checkbox =
+                    line.offset + indent + checkbox.start..line.offset + indent + checkbox.end;
+                facts.questions.push(SurveyQuestion {
+                    start: line.offset,
+                    own_end,
+                    checked: matches!(&source[checkbox.clone()], "[X]" | "[x]"),
+                    answer: answer_marker(&source[last_line.max(checkbox.end)..own_end])
+                        .map(|at| last_line.max(checkbox.end) + at..own_end),
+                    checkbox,
+                    heading,
+                });
+            }
+            _ => {}
+        }
+    }
+    facts
+}
+
+/// The checkbox right after a list item's bullet and its space, as a range
+/// of `item` (the line from its bullet).
+fn item_checkbox(item: &str) -> Option<std::ops::Range<usize>> {
+    let bullet = item.find(' ')? + 1;
+    let rest = &item[bullet..];
+    let boxed = ["[ ]", "[X]", "[x]", "[-]"]
+        .iter()
+        .any(|checkbox| rest.starts_with(checkbox));
+    let after = rest.as_bytes().get(3);
+    (boxed && matches!(after, None | Some(b' ' | b'\t'))).then_some(bullet..bullet + 3)
+}
+
+/// Where an answer marker starts in an item's last own line: the first
+/// arrow followed by `yes`, `no` or `other:` up to the line's end.
+fn answer_marker(line: &str) -> Option<usize> {
+    let mut from = 0;
+    while let Some(found) = line[from..].find(SURVEY_ARROW) {
+        let at = from + found;
+        let rest = &line[at + SURVEY_ARROW.len()..];
+        if rest == "yes" || rest == "no" || rest.starts_with("other:") {
+            return Some(at);
+        }
+        from = at + SURVEY_ARROW.len();
+    }
+    None
+}
+
+/// The first `[n/m]` or `[n%]` statistics cookie of a heading line, digits
+/// optional, as Org writes an empty one (`[/]`, `[%]`).
+fn statistics_cookie(line: &str) -> Option<std::ops::Range<usize>> {
+    let bytes = line.as_bytes();
+    let mut from = 0;
+    while let Some(found) = line[from..].find('[') {
+        let start = from + found;
+        let mut at = start + 1;
+        while bytes.get(at).is_some_and(u8::is_ascii_digit) {
+            at += 1;
+        }
+        match bytes.get(at) {
+            Some(b'%') if bytes.get(at + 1) == Some(&b']') => return Some(start..at + 2),
+            Some(b'/') => {
+                at += 1;
+                while bytes.get(at).is_some_and(u8::is_ascii_digit) {
+                    at += 1;
+                }
+                if bytes.get(at) == Some(&b']') {
+                    return Some(start..at + 1);
+                }
+            }
+            _ => {}
+        }
+        from = start + 1;
+    }
+    None
+}
+
 /// Whether the entry of a heading shows any text below its heading line:
 /// `entry` runs from the heading line to the next heading. Metadata such as
 /// keyword lines (`#+caption:`) and drawers only show when `show_drawers`,

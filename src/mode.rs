@@ -59,6 +59,7 @@ pub(crate) struct MajorMode {
     preparation: Option<&'static dyn runtime::Preparation>,
     query_blocks: Option<&'static dyn crate::query::QueryBlocks>,
     query_entries: Option<&'static dyn crate::query::QueryEntries>,
+    survey: Option<&'static dyn Survey>,
 }
 
 /// A mode's icon in the modeline and the file pickers.
@@ -89,6 +90,7 @@ impl MajorMode {
         preparation: None,
         query_blocks: None,
         query_entries: None,
+        survey: None,
     };
 
     /// The inherited factory is stateless; each interpretation owns its instance.
@@ -168,6 +170,12 @@ impl MajorMode {
     /// whose documents `org-cycle` works on.
     pub(crate) fn elements(&'static self) -> Option<&'static dyn Elements> {
         self.lineage().find_map(|mode| mode.elements)
+    }
+
+    /// The survey questions of the buffer's text, for modes whose list
+    /// items can carry checkboxes (`core/survey-mode`).
+    pub(crate) fn survey(&'static self) -> Option<&'static dyn Survey> {
+        self.lineage().find_map(|mode| mode.survey)
     }
 
     /// The symbol outline of the buffer's text, for modes that have one.
@@ -466,6 +474,31 @@ struct OrgElements;
 
 impl Elements for OrgElements {}
 
+/// A mode whose text holds survey questions: list items with a checkbox,
+/// grouped under headings with statistics cookies. The mode only says where
+/// they are; `core/survey-mode` answers them and writes the file. Markdown
+/// task lists use the same item syntax and can implement this later.
+pub(crate) trait Survey: Sync {
+    /// Whether the file asks for `core/survey-mode` when it opens.
+    fn enabled_on_open(&self, source: &str) -> bool;
+    /// The questions and heading cookies of `source`, the file as written.
+    fn facts(&self, source: &str) -> crate::org_scan::SurveyFacts;
+}
+
+/// Org's survey questions: plain list items with a checkbox, and the
+/// `#+ov_survey: t` keyword.
+struct OrgSurvey;
+
+impl Survey for OrgSurvey {
+    fn enabled_on_open(&self, source: &str) -> bool {
+        crate::org_scan::survey_keyword(source)
+    }
+
+    fn facts(&self, source: &str) -> crate::org_scan::SurveyFacts {
+        crate::org_scan::survey_facts(source)
+    }
+}
+
 /// Presentation questions for a mode's outline entries.
 pub(crate) trait OutlinePresentation: Sync {
     fn front_matter_label(&self) -> &'static str {
@@ -759,6 +792,7 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     preparation: Some(&crate::query::Preparation),
     query_blocks: Some(&crate::query::OrgQueries),
     query_entries: Some(&crate::query::OrgQueries),
+    survey: Some(&OrgSurvey),
     ..MajorMode::BASE
 };
 

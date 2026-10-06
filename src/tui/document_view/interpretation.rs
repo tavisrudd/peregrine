@@ -11,6 +11,8 @@ pub(in crate::tui) struct DocumentInterpretation {
     pub(in crate::tui) path_label: String,
     pub(in crate::tui) modified_label: Option<String>,
     pub(in crate::tui) title: Option<String>,
+    /// Whether the file asks for `core/survey-mode` when it opens.
+    pub(in crate::tui) survey_on_open: bool,
     pub(in crate::tui) shared: Arc<super::shared::SharedDocumentState>,
     pub(in crate::tui) marks: super::super::mark_ring::MarkRing<Mark>,
 }

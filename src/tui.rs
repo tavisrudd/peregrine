@@ -85,6 +85,9 @@ mod resize_events;
 mod search_ui;
 mod source_view;
 mod state_transfer;
+mod survey;
+mod text_prompt;
+use text_prompt::{Action as TextPromptAction, TextPrompt};
 mod theme_picker;
 mod visibility_dispatch;
 use crate::wake;
@@ -116,8 +119,8 @@ use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use input_orchestration::{
     active_minor_modes, apply_wheel_delta, cancels_pending_open, clears_buffer_echo, clears_echo,
     collect_scroll_burst, ignored_input, override_quits, poll_before_scroll_tail, refreshes_screen,
-    select_input_window, typeahead_input, window_minor_mode, window_motion, PageRamp, ScrollBurst,
-    TypeaheadInput, WheelRamp, MAX_TYPEAHEAD,
+    select_input_window, typeahead_input, window_minor_mode, window_motion,
+    with_buffer_minor_modes, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp, MAX_TYPEAHEAD,
 };
 use input_pace::{InputPace, Motion};
 use keymap::{
@@ -6053,7 +6056,8 @@ fn run_core(
                 Some((notice, Some(Instant::now() + Duration::from_secs(5))));
             runtime.frame.display.redraw = true;
         }
-        if freshness.notify {
+        // A survey answer's own write is not news: its reload follows.
+        if freshness.notify && !survey::landing_pending(&runtime.navigation) {
             let local_binding = runtime
                 .frame
                 .input
@@ -6078,6 +6082,14 @@ fn run_core(
                 Some((notice, Some(Instant::now() + Duration::from_secs(5))));
             runtime.frame.display.redraw = true;
         }
+        if pending_visit.is_none() && survey::reload_again(&mut runtime.navigation) {
+            survey::reload(
+                &mut runtime.navigation,
+                runtime.frame.display.requested,
+                &mut pending_visit,
+            );
+        }
+        survey::refresh_lighter(&mut runtime.navigation);
         if runtime.frame.input.deferred_event.is_none() {
             let (ran, key) = run_waiting_command(
                 &mut runtime.navigation,
@@ -6650,9 +6662,10 @@ fn run_core(
                     Overlay::FilePicker(picker) => picker.echo(),
                     Overlay::Xref(picker) => picker.error_message(),
                     Overlay::MarkPicker(picker) => picker.preview.error.as_deref(),
-                    Overlay::CommandPalette(_) | Overlay::ThemePicker(_) | Overlay::Confirm(_) => {
-                        None
-                    }
+                    Overlay::CommandPalette(_)
+                    | Overlay::ThemePicker(_)
+                    | Overlay::Confirm(_)
+                    | Overlay::TextPrompt(_) => None,
                     Overlay::None | Overlay::FileInfo(_) => runtime
                         .frame
                         .echo
@@ -7125,6 +7138,14 @@ fn run_core(
                                         &mut runtime.navigation,
                                         runtime.frame.display.requested,
                                     );
+                                    if let Some(command) =
+                                        survey::after_reload(&mut runtime.navigation)
+                                    {
+                                        runtime.frame.input.deferred_command = Some(command);
+                                        runtime.frame.input.deferred_event = Some(Event::Key(
+                                            KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+                                        ));
+                                    }
                                     runtime.frame.echo.notice = None;
                                 } else if let Some(service) = &mut runtime.frontend {
                                     service.visit_failed(
@@ -7778,14 +7799,17 @@ fn run_core(
             let response = confirmation.respond(&input, |key| {
                 runtime.frame.input.keymap.set_modes(
                     runtime.navigation.major_mode(),
-                    &active_minor_modes(
-                        &runtime.frame.selection,
-                        &runtime.frame.input.overlay,
-                        |window| {
-                            (window == runtime.frame.selection.selected())
-                                .then(|| window_minor_mode(&runtime.navigation))
-                                .flatten()
-                        },
+                    &with_buffer_minor_modes(
+                        active_minor_modes(
+                            &runtime.frame.selection,
+                            &runtime.frame.input.overlay,
+                            |window| {
+                                (window == runtime.frame.selection.selected())
+                                    .then(|| window_minor_mode(&runtime.navigation))
+                                    .flatten()
+                            },
+                        ),
+                        survey::active(&runtime.navigation),
                     ),
                     &[],
                 );
@@ -7866,14 +7890,17 @@ fn run_core(
         }
         runtime.frame.input.keymap.set_modes(
             runtime.navigation.major_mode(),
-            &active_minor_modes(
-                &runtime.frame.selection,
-                &runtime.frame.input.overlay,
-                |window| {
-                    (window == runtime.frame.selection.selected())
-                        .then(|| window_minor_mode(&runtime.navigation))
-                        .flatten()
-                },
+            &with_buffer_minor_modes(
+                active_minor_modes(
+                    &runtime.frame.selection,
+                    &runtime.frame.input.overlay,
+                    |window| {
+                        (window == runtime.frame.selection.selected())
+                            .then(|| window_minor_mode(&runtime.navigation))
+                            .flatten()
+                    },
+                ),
+                survey::active(&runtime.navigation),
             ),
             &[],
         );
@@ -7944,6 +7971,17 @@ fn run_core(
                             runtime.frame.display.requested.height,
                         );
                         runtime.frame.input.overlay = Overlay::CommandPalette(palette);
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(command) if command.is_survey() => {
+                        survey::dispatch(
+                            &mut runtime.navigation,
+                            &mut runtime.frame.input.overlay,
+                            command,
+                            runtime.frame.display.requested,
+                            &mut pending_visit,
+                        );
                         runtime.frame.display.redraw = true;
                         continue;
                     }
@@ -8651,6 +8689,36 @@ fn run_core(
             runtime.frame.display.redraw = true;
             continue;
         }
+        if let Some(mut prompt) = runtime.frame.input.overlay.take_text_prompt() {
+            if !matches!(input, Event::Key(_) | Event::Mouse(_)) {
+                runtime.frame.input.overlay = Overlay::TextPrompt(prompt);
+            } else {
+                match prompt.handle(&input) {
+                    TextPromptAction::Keep => {
+                        runtime.frame.input.overlay = Overlay::TextPrompt(prompt);
+                    }
+                    TextPromptAction::Cancel => TextPrompt::close(
+                        &mut runtime.navigation.app,
+                        &mut runtime.navigation.source_view,
+                    ),
+                    TextPromptAction::Accept(text) => {
+                        TextPrompt::close(
+                            &mut runtime.navigation.app,
+                            &mut runtime.navigation.source_view,
+                        );
+                        survey::prompt_accepted(
+                            &mut runtime.navigation,
+                            prompt.purpose,
+                            &text,
+                            runtime.frame.display.requested,
+                            &mut pending_visit,
+                        );
+                    }
+                }
+                runtime.frame.display.redraw = true;
+                continue;
+            }
+        }
         if let Some(mut palette) = runtime.frame.input.overlay.take_command_palette() {
             match palette.handle(
                 input,
@@ -8773,6 +8841,13 @@ fn run_core(
                     runtime
                         .navigation
                         .settle(visit, Return::ModeSwitch, &mut pending_visit);
+                }
+                // Survey commands go through the key dispatch, which checks
+                // the mode, as `M-x kill-buffer` does.
+                PaletteAction::Run(command) if command.is_survey() => {
+                    runtime.frame.input.deferred_command = Some(command);
+                    runtime.frame.input.deferred_event =
+                        Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
                 }
                 PaletteAction::Run(command) if command.identity().mode.is_some() => {
                     // A mode's own command, run from M-x outside the mode.
@@ -18767,12 +18842,13 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             ("src/main.rs", rust, 12),
         ] {
             assert_eq!(
-                kept.text(path, mode, columns, false),
+                kept.text(path, mode, columns, false, ""),
                 test_modeline(path, columns),
                 "{path} at {columns}"
             );
             // Unchanged, the next frame reuses the text.
-            let (text, count) = count_allocations(|| kept.text(path, mode, columns, false).len());
+            let (text, count) =
+                count_allocations(|| kept.text(path, mode, columns, false, "").len());
             assert_eq!(text, test_modeline(path, columns).len());
             assert_eq!(count, 0, "{path} at {columns}");
         }

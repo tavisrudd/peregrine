@@ -118,6 +118,8 @@ pub(super) struct App {
     pub(super) header: HeaderLine,
     /// The window's modeline, kept between frames.
     pub(super) modeline: ModelineCache,
+    /// The `core/survey-mode` lighter the modeline shows after the mode name.
+    pub(super) survey_lighter: super::survey::Lighter,
     pub(super) cursor: usize,
     pub(super) current_line_highlight: CurrentLineHighlight,
     /// Persistent canonical source point; cursor is only its projection hint.
@@ -300,6 +302,11 @@ impl App {
         let literals = document.literals().clone();
         let major_mode = document.mode();
         let modified = resource.modified;
+        let survey_on_open = major_mode.survey().is_some_and(|survey| {
+            resource
+                .text()
+                .is_ok_and(|text| survey.enabled_on_open(text))
+        });
         let mut app = Self {
             frame_id: window::FrameId(0),
             window_id: window::WindowId(0),
@@ -315,6 +322,7 @@ impl App {
                     format_modified_label(local, Local::now())
                 }),
                 title: document_title(&source),
+                survey_on_open,
                 shared: shared::SharedDocumentState::new(folded.clone(), show_drawers),
                 marks: super::mark_ring::MarkRing::default(),
             },
@@ -380,6 +388,7 @@ impl App {
             prefetch_direction: 1,
             prefetch_cursor: 0,
             code_hold_since: None,
+            survey_lighter: Default::default(),
         };
         app.reflow(width, height);
         app

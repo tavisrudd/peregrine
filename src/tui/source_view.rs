@@ -4917,6 +4917,7 @@ impl SourceView {
             self.buffer.major_mode,
             rect.width,
             self.resource.stale(),
+            "",
         );
         canvas.region(rect).text(0, 0, footer, rect.width);
     }

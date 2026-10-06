@@ -186,6 +186,7 @@ pub(super) fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
         buffer.modeline_mode(),
         columns,
         buffer.modeline_stale(),
+        "",
     );
     output
 }
@@ -193,14 +194,17 @@ pub(super) fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
 /// Writes the modeline of the buffer at `path` in `mode` to `output`.
 #[cfg(test)]
 fn write_modeline(output: &mut String, path: &str, mode: &'static MajorMode, columns: usize) {
-    write_modeline_with_status(output, path, mode, columns, false);
+    write_modeline_with_status(output, path, mode, columns, false, "");
 }
+/// `minor` is the lighters of the buffer's minor modes, written after the
+/// major mode's name when they fit, as Emacs writes `(Org Survey 3/10)`.
 fn write_modeline_with_status(
     output: &mut String,
     path: &str,
     mode: &'static MajorMode,
     columns: usize,
     stale: bool,
+    minor: &str,
 ) {
     let (path, padding) = modeline_parts_with_status(path, mode, columns, stale);
     let status_cells =
@@ -212,16 +216,20 @@ fn write_modeline_with_status(
     };
     let padding = padding.saturating_sub(status_cells);
     let label = mode.label;
-    let (fill, open, label, close) =
-        if let Some(fill) = ResponsivePolicy::modeline_name(padding, visible_width(label)) {
-            (fill, "(", label, ") ")
+    let space = if minor.is_empty() { "" } else { " " };
+    let named = visible_width(label) + space.len() + visible_width(minor);
+    let (fill, open, label, space, minor, close) =
+        if let Some(fill) = ResponsivePolicy::modeline_name(padding, named) {
+            (fill, "(", label, space, minor, ") ")
+        } else if let Some(fill) = ResponsivePolicy::modeline_name(padding, visible_width(label)) {
+            (fill, "(", label, "", "", ") ")
         } else {
-            (padding, "", "", "")
+            (padding, "", "", "", "", "")
         };
     let _ = std::fmt::Write::write_fmt(
         output,
         format_args!(
-            "{}{path}{status}\x1b[0m{}{}{:fill$}{open}{label}{close}\x1b[0m",
+            "{}{path}{status}\x1b[0m{}{}{:fill$}{open}{label}{space}{minor}{close}\x1b[0m",
             faces::MODELINE_BAR.ansi,
             faces::MODELINE_BAR.ansi,
             faces::MODELINE_DIRECTORY.ansi,
@@ -240,6 +248,8 @@ pub(super) struct ModelineCache {
     /// The path label, major mode, width and theme generation `text` was
     /// written for.
     path: String,
+    /// The minor-mode lighters `text` was written with.
+    minor: String,
     key: Option<(&'static MajorMode, usize, u64, bool)>,
     text: String,
 }
@@ -252,6 +262,7 @@ impl ModelineCache {
         mode: &'static MajorMode,
         columns: usize,
         stale: bool,
+        minor: &str,
     ) -> &str {
         let generation = faces::generation();
         let current = self.key.is_some_and(|(shown, width, theme, old_stale)| {
@@ -259,12 +270,15 @@ impl ModelineCache {
                 && width == columns
                 && theme == generation
                 && old_stale == stale
-        }) && self.path == path;
+        }) && self.path == path
+            && self.minor == minor;
         if !current {
             self.text.clear();
-            write_modeline_with_status(&mut self.text, path, mode, columns, stale);
+            write_modeline_with_status(&mut self.text, path, mode, columns, stale, minor);
             self.path.clear();
             self.path.push_str(path);
+            self.minor.clear();
+            self.minor.push_str(minor);
             self.key = Some((mode, columns, generation, stale));
         }
         &self.text
@@ -356,14 +370,14 @@ mod tests {
                     }
                 }
                 let mut cache = ModelineCache::default();
-                cache.text(buffer.modeline_path(), mode, columns, false);
+                cache.text(buffer.modeline_path(), mode, columns, false, "");
                 assert_eq!(
-                    cache.text(buffer.modeline_path(), mode, columns, true),
+                    cache.text(buffer.modeline_path(), mode, columns, true, ""),
                     output
                 );
                 let (_, count) = crate::alloc_count::count_allocations(|| {
                     cache
-                        .text(buffer.modeline_path(), mode, columns, true)
+                        .text(buffer.modeline_path(), mode, columns, true, "")
                         .len()
                 });
                 assert_eq!(count, 0);
@@ -371,10 +385,25 @@ mod tests {
                     buffer.modeline_path(),
                     mode,
                     columns,
-                    false
+                    false,
+                    ""
                 ))
                 .contains("(stale)"));
             }
         }
+    }
+
+    #[test]
+    fn minor_mode_lighters_follow_the_mode_name_when_they_fit() {
+        let mode = &crate::mode::ORG_MODE;
+        let mut cache = ModelineCache::default();
+        let wide =
+            super::super::strip_ansi(cache.text("notes.org", mode, 100, false, "Survey 3/10"));
+        assert!(wide.ends_with("(Org Survey 3/10) "), "{wide}");
+        let narrow =
+            super::super::strip_ansi(cache.text("notes.org", mode, 24, false, "Survey 3/10"));
+        assert!(narrow.ends_with("(Org) "), "{narrow}");
+        let plain = super::super::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
+        assert!(plain.ends_with("(Org) "), "{plain}");
     }
 }

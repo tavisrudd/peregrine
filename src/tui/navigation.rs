@@ -587,6 +587,8 @@ pub(super) struct Navigation {
     /// The data version each generated buffer (shown or buried) was last
     /// generated at, by path (see [`Generator::version`]).
     generated_at: HashMap<PathBuf, u64>,
+    /// `core/survey-mode` toggles by buffer and a write's pending landing.
+    pub(super) survey: super::survey::SurveyState,
 }
 
 impl std::ops::Deref for Navigation {
@@ -945,6 +947,7 @@ impl Navigation {
             buffers: BufferList::default(),
             mode_views: BufferList::default(),
             generated_at: HashMap::new(),
+            survey: Default::default(),
         };
         if nav.selected_id.is_some() {
             nav.attach_window(

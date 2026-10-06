@@ -196,6 +196,12 @@ const AREAS: &[Area] = &[
         mode: Some(Mode::Confirm),
     },
     Area {
+        title: "Survey mode",
+        intro: "core/survey-mode answers the checkbox list items of an Org buffer and writes each answer to the file at once: the checkbox is ticked, → yes, → no or → other: TEXT ends the item's text and the heading's [n/m] or [n%] cookie is updated. A file with #+ov_survey: t starts in it; M-x core/survey-mode toggles it. The modeline shows Survey with the answered and total questions. Links work as usual.",
+        commands: &[Command::SurveyMode],
+        mode: Some(Mode::Survey),
+    },
+    Area {
         title: "Other",
         intro: "Commands without a key of their own run from M-x by name.",
         commands: &[

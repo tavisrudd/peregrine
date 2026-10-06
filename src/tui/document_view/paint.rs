@@ -295,6 +295,7 @@ impl App {
             self.buffer.major_mode,
             rect.width,
             self.buffer.document.resource().stale(),
+            self.survey_lighter.text.as_deref().unwrap_or(""),
         );
         canvas.region(rect).text(0, 0, status, rect.width);
         Ok(())

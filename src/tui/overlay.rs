@@ -14,6 +14,7 @@ use super::{
     mark_picker::MarkPicker,
     navigation::Navigation,
     preview::Preview,
+    text_prompt::TextPrompt,
     theme_picker::{Purpose as ThemePurpose, ThemePicker},
     window::FrameLayout,
     xref::XrefPicker,
@@ -50,6 +51,9 @@ pub(super) enum Overlay {
     /// A yes-or-no question in the confirmation window
     /// (`core/confirm-mode`), such as whether to open a web link.
     Confirm(Confirmation),
+    /// A line of text read in the minibuffer, such as a survey's other
+    /// answer.
+    TextPrompt(TextPrompt),
 }
 
 impl Overlay {
@@ -67,6 +71,7 @@ impl Overlay {
                 | Self::CommandPalette(_)
                 | Self::Xref(_)
                 | Self::ThemePicker(_)
+                | Self::TextPrompt(_)
         )
     }
 
@@ -83,6 +88,7 @@ impl Overlay {
             }),
             Self::MarkPicker(_) => Some(KeyMode::MarkSearch),
             Self::Confirm(_) => Some(KeyMode::Confirm),
+            Self::TextPrompt(_) => Some(KeyMode::Minibuffer),
             Self::None | Self::FileInfo(_) => None,
         }
     }
@@ -109,6 +115,10 @@ impl Overlay {
                 confirmation.draw(frame, screen);
                 Ok(())
             }
+            Self::TextPrompt(prompt) => {
+                prompt.draw(frame, layout);
+                Ok(())
+            }
             Self::None | Self::FileInfo(_) => Ok(()),
         }
     }
@@ -119,6 +129,16 @@ impl Overlay {
         match self {
             Self::Confirm(confirmation) => Some(confirmation.due()),
             _ => None,
+        }
+    }
+
+    pub(super) fn take_text_prompt(&mut self) -> Option<TextPrompt> {
+        match std::mem::take(self) {
+            Self::TextPrompt(prompt) => Some(prompt),
+            other => {
+                *self = other;
+                None
+            }
         }
     }
 

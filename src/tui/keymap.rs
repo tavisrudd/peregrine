@@ -184,6 +184,14 @@ pub(crate) enum Command {
     OrgCycleKeywordMarkers,
     ConfirmYes,
     ConfirmNo,
+    /// Toggle `core/survey-mode` in the buffer on screen.
+    SurveyMode,
+    SurveyYes,
+    SurveyNo,
+    SurveyOther,
+    SurveyClear,
+    SurveyNextUnanswered,
+    SurveyPreviousUnanswered,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -210,6 +218,8 @@ pub(crate) enum Mode {
     Minibuffer,
     /// The confirmation window's yes-or-no question.
     Confirm,
+    /// Answering the survey questions of an Org buffer (`core/survey-mode`).
+    Survey,
     Custom(u32),
 }
 
@@ -230,6 +240,7 @@ impl Mode {
             Self::ThemePicker => "theme-picker-mode",
             Self::Minibuffer => "minibuffer-mode",
             Self::Confirm => "confirm-mode",
+            Self::Survey => "survey-mode",
             Self::Custom(_) => "custom-mode",
         })
     }
@@ -571,6 +582,17 @@ impl Keymap {
         map.bind_kbd_in(confirm, "y", Command::ConfirmYes).unwrap();
         for key in ["n", "q", "ESC", "C-g"] {
             map.bind_kbd_in(confirm, key, Command::ConfirmNo).unwrap();
+        }
+        let survey = Scope::Minor(Mode::Survey);
+        for (key, command) in [
+            ("y", Command::SurveyYes),
+            ("n", Command::SurveyNo),
+            ("o", Command::SurveyOther),
+            ("u", Command::SurveyClear),
+            ("N", Command::SurveyNextUnanswered),
+            ("P", Command::SurveyPreviousUnanswered),
+        ] {
+            map.bind_kbd_in(survey, key, command).unwrap();
         }
         // Each major mode's own map, from its descriptor; a buffer's mode
         // and its parents are active, innermost first. Window keys resolve
@@ -964,6 +986,13 @@ impl Command {
             Self::OutlineToggleIds => "tree IDs",
             Self::ConfirmYes => "yes",
             Self::ConfirmNo => "no",
+            Self::SurveyMode => "survey mode",
+            Self::SurveyYes => "answer yes",
+            Self::SurveyNo => "answer no",
+            Self::SurveyOther => "answer other",
+            Self::SurveyClear => "clear answer",
+            Self::SurveyNextUnanswered => "next unanswered",
+            Self::SurveyPreviousUnanswered => "previous unanswered",
         }
     }
 
@@ -1071,6 +1100,13 @@ impl Command {
             Self::OrgCycleKeywordMarkers => "Cycle how headings show their TODO keyword, in every buffer of the session: the keyword alone, its marker beside it (☐ TODO, ◧ STARTED, ⧗ WAITING, ☑ DONE, ☒ CANCELLED), or the marker instead of it. A file's own #+TODO: words take the TODO or DONE marker by their side of the |.",
             Self::ConfirmYes => "Answer yes: do what the confirmation window asks about, such as opening the link in the browser.",
             Self::ConfirmNo => "Answer no and close the confirmation window; with no answer it says no by itself after 5 seconds.",
+            Self::SurveyMode => "Toggle core/survey-mode in this Org buffer: answer the checkbox list items with y, n or o, written to the file at once. A file with #+ov_survey: t turns it on when it opens.",
+            Self::SurveyYes => "Answer yes to the question at point: tick its checkbox, end its text with → yes, update the heading's cookie, save the file and move to the next unanswered question.",
+            Self::SurveyNo => "Answer no to the question at point, written as → no; otherwise as core/survey-yes.",
+            Self::SurveyOther => "Answer the question at point with your own text, read in the minibuffer (prefilled with an earlier other answer) and written as → other: TEXT.",
+            Self::SurveyClear => "Clear the answer of the question at point: untick its checkbox, remove its marker and save the file.",
+            Self::SurveyNextUnanswered => "Move point to the next question without an answer.",
+            Self::SurveyPreviousUnanswered => "Move point to the previous question without an answer.",
         }
     }
 
@@ -1116,6 +1152,7 @@ impl Command {
         Self::OrgToggleLevelNumbers,
         Self::OrgCycleKeywordMarkers,
         Self::OutlineToggleIds,
+        Self::SurveyMode,
         Self::IsearchReverse,
         Self::ForwardChar,
         Self::BackwardChar,
@@ -1183,6 +1220,12 @@ impl Command {
         Self::FindFileToggleRoot,
         Self::ConfirmYes,
         Self::ConfirmNo,
+        Self::SurveyYes,
+        Self::SurveyNo,
+        Self::SurveyOther,
+        Self::SurveyClear,
+        Self::SurveyNextUnanswered,
+        Self::SurveyPreviousUnanswered,
         Self::SelectionStart,
         Self::SelectionEnd,
     ];
@@ -1307,10 +1350,31 @@ impl Command {
             Self::FindFileToggleRoot => Id::in_mode(Mode::FindFile, "toggle-root"),
             Self::ConfirmYes => Id::in_mode(Mode::Confirm, "yes"),
             Self::ConfirmNo => Id::in_mode(Mode::Confirm, "no"),
+            Self::SurveyMode => Id::global("survey-mode"),
+            Self::SurveyYes => Id::in_mode(Mode::Survey, "yes"),
+            Self::SurveyNo => Id::in_mode(Mode::Survey, "no"),
+            Self::SurveyOther => Id::in_mode(Mode::Survey, "other"),
+            Self::SurveyClear => Id::in_mode(Mode::Survey, "clear"),
+            Self::SurveyNextUnanswered => Id::in_mode(Mode::Survey, "next-unanswered"),
+            Self::SurveyPreviousUnanswered => Id::in_mode(Mode::Survey, "previous-unanswered"),
         }
     }
 
     /// Focus and visibility actions owned by the shared companion interface.
+    /// The commands of `core/survey-mode`, and the command that toggles it.
+    pub(super) fn is_survey(self) -> bool {
+        matches!(
+            self,
+            Self::SurveyMode
+                | Self::SurveyYes
+                | Self::SurveyNo
+                | Self::SurveyOther
+                | Self::SurveyClear
+                | Self::SurveyNextUnanswered
+                | Self::SurveyPreviousUnanswered
+        )
+    }
+
     pub(super) fn companion_action(self) -> bool {
         matches!(
             self,
