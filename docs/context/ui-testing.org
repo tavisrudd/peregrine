@@ -142,4 +142,8 @@ click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal lin
   =click= and =hover= count characters, so text after a wide character (CJK,
   some emoji) on the same row lands one column early per wide character.
 - =scripts/pane-shot=: tmux pane to PNG with default colours and full glyphs
-  (=pane-shot SOCKET PANE OUT.png=); the recipe above uses it.
+  (=pane-shot SOCKET PANE OUT.png=); the recipe above uses it. It places every
+  non-ASCII grapheme cluster on the cell grid with the width tmux gives it, so
+  borders on rows with emoji, ZWJ families and CJK line up with
+  =capture-pane= text. The font's glyph advance is assumed to be DejaVu Sans
+  Mono's; set =PANE_SHOT_ADVANCE= (em) with =PANE_SHOT_FONT= for another font.
