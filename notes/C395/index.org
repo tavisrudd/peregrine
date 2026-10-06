@@ -34,6 +34,20 @@ on the modeline row takes the left window's modeline background (active or
 inactive face), so the modeline row reads as one continuous bar split only
 by the faces. Check the same at the outline tree companion's border.
 
+Added by the user the same day: dim the inactive window. Two parts.
+- Inactive modeline: the =mode-line-inactive= face from C380 exists, laid
+  over the modeline of every window but the selected one, but only the
+  built-in theme defines it, so the user's themes fall back to a neutral grey.
+  Give it a clearly distinct default and make sure each bundled theme sets
+  it, so an inactive modeline is recognisable in every theme.
+- Inactive window background: a new theme face (Emacs packages call this
+  "auto-dim other buffers"), whose background is laid over the whole body of
+  every window but the selected one, header and modeline excluded, so the
+  selected window stands out. Its default is a slightly darker background
+  than the frame's; text faces keep their foregrounds. It must also cover
+  blank cells and the space past line ends, and apply to the tree companion
+  of an inactive window. With one window it never applies.
+
 The user's screenshot is not in the repository; reproduce with =C-x 3= on an
 Org file at desktop width. and gate
 :PROPERTIES:
@@ -47,7 +61,10 @@ Allowed paths: the shared window chrome and divider paint
 it or rebase onto it. Gate: a composition test asserting the modeline row's
 cells from the left window's first column through the divider column carry
 the modeline face, for active and inactive windows and with a tree
-companion; a real-terminal check with opened screenshots at 120 and 210
+companion; a composition test that every body cell of the inactive window
+(including blank ones) carries the dim background and none of the selected
+window's do; an allocation check that the dim patch adds no per-frame
+allocation; README face table entries; a real-terminal check with opened screenshots at 120 and 210
 columns.
 
 * TODO Modeline background reaches the window divider
