@@ -1653,18 +1653,27 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#B] Wrong tests
+*** DONE [#B] Wrong tests
 :PROPERTIES:
 :ID: org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
-- Current disposition (2026-10-04): the synthetic open-notice test and duplicate
-  search-helper assertion are removed. The vacuous title-prefix assertion is
-  removed while breadcrumb geometry and click coverage remain. Existing echo
-  painting, input policy and shared helper tests retain meaningful coverage.
-  The candidate-click test now verifies painted rows. Git preview now checks
-  delta output before source highlighting, with plain fallback when delta is
-  absent. Remaining historical test claims still require individual review.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:08] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+- Current disposition (2026-10-05): all six original claims below were checked
+  against the current tests. The candidate click asserts the selected match is
+  the row actually painted; the source-comment link test checks label text,
+  byte target and tab-expanded hit columns, then proves the original comment
+  color resumes after the link. The open-notice test and vacuous title-prefix
+  assertion are gone. The Git preview test exercises the real Git show path,
+  checks summary and file rows, and verifies delta's ANSI output before source
+  highlighting (or plain fallback when delta is absent). No
+  =restore_comment_color= test remains; its synthetic-row proof is replaced by
+  the source-comment styling assertions. The original bullets remain as review
+  history; their current dispositions are recorded here.
 
 - =mouse_wheel_scrolls_and_candidate_click_selects= asserts the off-by-one
   click row (see [[id:org:01a0eb90-b18e-7a95-9911-afa6a0a929c0][the search click finding]]).
@@ -1679,11 +1688,27 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Test suite]].
 - Card: [[file-rev:c132d5e:notes/C11/index.org][C11 Test suite]].
 
-*** TODO [#B] Coverage gaps
+*** DONE [#B] Coverage gaps
 :PROPERTIES:
 :ID: org:01a0eb90-b1aa-7e71-8562-86f7170a9504
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:08] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+- Current disposition (2026-10-05): the event routes listed below now run
+  through the real viewer in a private PTY at 100 and 54 columns. The check
+  covers =q= and =x q= with successful exits, link navigation and =b= return,
+  Alt-click dispatch, =x b= acceptance (verified by the active buffer's
+  modeline), message-log routing, named tree dispatch and resize while the tree
+  is focused and after returning to contents. The old source-Escape expectation
+  predates the shared buffer commands; =q= closes a source buffer and =b=
+  returns to its mark, as documented in the current README. The separate
+  editor-construction, CLI, source-fixture, renderer and scroll-color checks
+  cover the remaining inventory. The PTY check complements those tests rather
+  than claiming to exercise every listed subsystem.
 - =run_core= has no direct tests, so =q=, =x q=, Esc from a source view,
   Alt-click, picker RET, =b=, buffer switching, message routing, focus and
   resize handling are untested.
@@ -1709,7 +1734,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   drawing and shifted metadata assertions. Git preview fixtures clean up on
   failure, and setup commands isolate global/system configuration. Missing delta
   preserves plain fallback coverage. Other tool-dependent tests and palette
-  coupling retain their existing owners and gates.
+  coupling retain their existing owners and gates. The stale picker test name
+  is corrected, and directory-ID tests skip when =rg= is unavailable while
+  =FixtureDir= cleans up on panic. C11's brittle-test scope is complete; the
+  raw palette assertions remain open in [[file:../C202/index.org][C202]], so this finding stays TODO.
 
 - Many assertions compare raw truecolour escape strings, and production code
   repeats the same literals without named constants, so a palette change

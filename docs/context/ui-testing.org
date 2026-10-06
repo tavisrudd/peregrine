@@ -31,6 +31,18 @@ scripts/pane-shot ov-check "$PANE" "$SCRATCH/phone.png"
 $T kill-server                             # always stop the private server
 #+end_src
 
+The PTY event check drives the real event loop and checks buffer switching,
+source return, external-link dispatch, picker acceptance, message-log routing,
+tree focus and resize at widths 100 and 54. It needs Python with =pyte=:
+
+#+begin_src sh
+python3 scripts/core_event_check.py --binary target/debug/org-view
+#+end_src
+
+The event check asserts on completed terminal frames. It complements the
+manual screenshot review above; it does not replace visual review for a UI
+change.
+
 - A retained binary (=~/.cache/org-view/bin/org-view-<rev>=) is not named
   =ov= or =org-view=, so the CLI does not pick the viewer by program name:
   pass =--tui= (for example =org-view-<rev> --tui README.md=). Its =*help*=

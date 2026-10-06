@@ -24,6 +24,11 @@
 :ID:       org:01a0eba6-c53e-7922-bb4c-c5c3b7322a83
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
+The misleading assertions, durable title fixture and Git preview isolation
+were fixed on main before this continuation. Direct event-loop dispatch
+coverage passes at desktop and phone widths. The scoped test cleanup is
+reviewed and integrated; palette-dependent assertions remain with C202.
+
 
 This card carries one step of the remediation plan in [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][the C1 code review]]:
 [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Test suite]]. Each task below is one review finding; its full
@@ -32,17 +37,17 @@ finding.
 
 - Correct the tests that lock in bugs, and delete or rename tests that cannot
   fail.
-- Extract testable functions from =run_core= (file switching, message
-  routing, editor command construction) and cover them.
+- Cover the event-loop routes directly through a real terminal; test shared
+  helpers at their existing seams where a pure unit test gives clearer proof.
 - Assert on stripped text or named face constants instead of raw escape
   strings.
 - Add the missing fixtures and make tool-dependent tests skip cleanly.
 - Every fix in the steps above should add its regression test in the same
   commit.
 
-Palette-coupled assertions are owned by [[file:notes/C202/index.org][C202]].
+Palette-coupled assertions are owned by [[file:../C202/index.org][C202]].
 Reconcile each linked C1 assertion with the current tests before changing it;
-this card still owns vacuous assertions, coverage gaps and other brittleness.
+this card owns the remaining dispatch gaps and test reliability findings.
 
 * Scope and gate
 :PROPERTIES:
@@ -52,10 +57,11 @@ this card still owns vacuous assertions, coverage gaps and other brittleness.
 
 - Allowed paths: the code named by the linked findings, their tests, and the
   docs they affect. Other work goes to a new card.
-- Gate: every task below is =DONE=. For each, the finding is fixed with a
-  regression test (or recorded as won't-fix with a reason), and the finding
-  heading in the C1 report is moved to =DONE= with
-  =c todo FILE ID DONE=. The checks below pass.
+- Gate: every C11-owned task below is =DONE=. A finding with an explicitly
+  owned residual portion in another card may keep its C1 heading open; record
+  the transfer and owner in both cards rather than claiming the full finding
+  is resolved. The C11 portion must have its regression proof, and the checks
+  below pass.
 - Close with =c set C11 done --note ...= naming the commits.
 
 #+begin_src sh
@@ -72,10 +78,15 @@ observed caller provenance.
 c todo notes/C1/report--code-review-2026-09-28.org org:FINDING-ID DONE
 #+end_src
 
-* TODO [#B] Wrong tests
+* DONE [#B] Wrong tests
 :PROPERTIES:
 :ID:       org:01a0eba6-c549-7433-b4bc-211169f86ad4
 :ADDED:    [2026-09-28 Mon 22:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 
 Finding: [[id:org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96][Wrong tests]]
@@ -96,32 +107,69 @@ echo painting/input policy, shared search helper and breadcrumb hit tests retain
 the meaningful coverage. This is a test-only cleanup; it does not change runtime
 behavior or replace the remaining wrong-test findings.
 
-Keep the corrected painted-candidate click test. Tool execution proof for Git
-commit views and the document-coupled ADR smoke fixture need separate review;
-leave their requirements open. The first slice is bounded to the named test
-blocks in [[file-rev:6099fae5:src/tui.rs][viewer tests]].
+The painted-candidate click, source-comment link styling, and Git preview
+assertions now test the behavior they name. The comment-color test compares
+stripped full-row text and verifies syntax color resumes after the link. The
+durable title fixture covers the original phone-width failure. These are
+test-only corrections and do not change runtime behavior.
 
 The misleading navigation-notice test and duplicate helper test are removed;
 the breadcrumb test retains its geometry and actual hit assertions. Existing
 echo painting, command-clearing and shared search tests supply the retained
-coverage. Full workspace checks pass. Runtime behavior is unchanged. The
-remaining tool-execution and fixture-durability findings stay open.
+coverage. The Git preview test now checks actual Git output and delta styling,
+and the source-comment test proves hit columns and color restoration. Runtime
+behavior is unchanged.
 
-* TODO [#B] Coverage gaps
+* DONE [#B] Coverage gaps
 :PROPERTIES:
 :ID:       org:01a0eba6-c54e-7495-b484-11d6c463bf46
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
 
 Finding: [[id:org:01a0eb90-b1aa-7e71-8562-86f7170a9504][Coverage gaps]]
 
-* TODO [#C] Brittle tests
+The existing targeted tests cover editor fallback, JSON controls, source
+symbol resolution, TOML arrays, tree resizing, folded zoom, key-release
+filtering, CLI output policies and source-target fixtures. The scroll harness
+also records time until syntax colors arrive. These checks do not establish
+actual =run_core= dispatch for navigation, picker acceptance, message routing,
+focus and resize. The PTY harness exercises those routes through the viewer.
+
+The private-PTY check passed at 100 and 54 columns. It verifies successful
+exit for =q= and =x q=, link navigation and return, Alt-click dispatch,
+=x b= acceptance by the active buffer modeline, message-log routing, named
+tree commands and resize with the tree focused and with contents focused. The
+historical source-Escape assertion is superseded by the current buffer commands:
+=q= closes a source buffer and =b= returns to its mark. Workspace tests and
+all-target clippy passed with Rust 1.93.1, the toolchain used by the retained
+release baseline; the host-default 1.99 clippy run reports unrelated new
+warnings and is not claimed as green; that follow-up belongs to
+[[file:../C356/index.org][the current-toolchain warnings card]]. The combined patch preserves runtime behavior.
+
+* DONE [#C] Brittle tests
 :PROPERTIES:
 :ID:       org:01a0eba6-c553-7ec2-9c03-841fc29809d4
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
 
 Finding: [[id:org:01a0eb90-b1ab-750c-9905-dcf0de731b1d][Brittle tests]]
+
+Palette-coupled assertions remain with C202. The duplicate search assertion
+and document-coupled ADR smoke test are gone; the phone fixture and Git
+preview setup are covered above. This slice corrects the remaining stale
+picker-test name and makes directory-ID tests tolerate a missing =rg= while
+using automatic fixture cleanup. The raw palette assertions remain open under
+[[file:../C202/index.org][C202]]; this finding stays open in the C1 report until that owner finishes.
 
 ** DONE Durable fixtures and Git preview assertions
 :PROPERTIES:

@@ -387,6 +387,13 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    fn rg_available() -> bool {
+        std::process::Command::new("rg")
+            .arg("--version")
+            .output()
+            .is_ok_and(|output| output.status.success())
+    }
+
     #[test]
     fn relative_input_paths_become_absolute() {
         use crate::test_fixtures::{fixture, FixtureDir};
@@ -394,6 +401,9 @@ mod tests {
         let bare = resolve_input_path(Path::new("x.org"), None).unwrap().path;
         assert_eq!(bare, cwd.join("x.org"));
         assert_eq!(bare.parent(), Some(cwd.as_path()));
+        if !rg_available() {
+            return;
+        }
         let dir = FixtureDir::new(&[fixture!("tests/fixtures/lookup/nested/match.org")]);
         // A relative path from the working directory to the fixtures, so the
         // test runs from any directory, not only the checkout.
@@ -412,6 +422,9 @@ mod tests {
 
     #[test]
     fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
+        if !rg_available() {
+            return;
+        }
         use crate::test_fixtures::{fixture, FixtureDir};
         let dir = FixtureDir::new(&[
             fixture!("tests/fixtures/lookup/other.org"),
@@ -452,8 +465,11 @@ mod tests {
 
     #[test]
     fn directory_lookup_searches_hidden_ignored_and_uppercase_files() {
-        let root = std::env::temp_dir().join(format!("ov-id-lookup-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        if !rg_available() {
+            return;
+        }
+        let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+        let root = fixture.path().join("lookup");
         fs::create_dir_all(root.join(".hidden")).unwrap();
         fs::write(root.join(".ignore"), "ignored.org\n").unwrap();
         let entry = |id: &str| format!("* Entry\n:PROPERTIES:\n:ID: {id}\n:END:\n");
@@ -476,7 +492,6 @@ mod tests {
         assert!(lookup("org:hidden").unwrap().ends_with(".hidden/note.org"));
         assert!(lookup("org:upper").unwrap().ends_with("NOTE.ORG"));
         assert!(lookup("org:twice").unwrap().ends_with("a.org"));
-        fs::remove_dir_all(root).unwrap();
     }
 
     fn entry(id: &str) -> Vec<u8> {

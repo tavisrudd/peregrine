@@ -20,6 +20,10 @@
 :ADDED:    [2026-09-30 Wed 00:50]
 :END:
 
+This card owns the palette-dependent portion of the
+[[id:org:01a0eb90-b1ab-750c-9905-dcf0de731b1d][brittle-test finding]]. The other reliability fixes and real event-loop coverage
+are delivered by [[file:../C11/index.org][the test-suite cleanup]]. Keep the finding open until the palette gate below passes.
+
 User 2026-09-30, while tuning the default heading look: "those tests feel
 brittle". Each change to a default face or bullet broke several tests
 that assert literal SGR sequences or glyphs: for example

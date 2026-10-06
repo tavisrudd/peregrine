@@ -1568,7 +1568,7 @@ mod tests {
     }
 
     #[test]
-    fn marked_buffers_hide_messages_and_deduplicate_files() {
+    fn marked_buffers_deduplicate_files_and_filter_by_query() {
         let unique = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()

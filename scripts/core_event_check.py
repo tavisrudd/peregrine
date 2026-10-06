@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Exercise core key and mouse routes through a real org-view terminal.
+
+Run with Python that has `pyte` installed:
+
+    python3 scripts/core_event_check.py --binary target/debug/org-view
+
+Each observation comes from a completed DEC synchronized frame. The harness
+keeps a private home and logging opener stubs, and stops every viewer on exit.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import pty
+import select
+import shlex
+import signal
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+
+try:
+    import pyte
+except ImportError as error:  # give a useful failure without the optional dependency
+    raise SystemExit("core_event_check.py needs pyte; install pyte in this Python environment") from error
+
+
+FRAME_END = b"\x1b[?2026l"
+WIDTHS = (100, 54)
+HEIGHT = 30
+
+
+class Viewer:
+    """One viewer session whose screen advances only at completed frames."""
+
+    def __init__(self, binary: Path, files: list[Path], width: int, root: Path):
+        self.width = width
+        self.height = HEIGHT
+        self.root = root
+        self.master, slave = pty.openpty()
+        self._set_size(slave, width, self.height)
+
+        def attach_terminal() -> None:
+            os.setsid()
+            fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+
+        self.open_log = root / "open.log"
+        stub_dir = root / "bin"
+        stub_dir.mkdir(exist_ok=True)
+        for name in ("xdg-open", "emacsclient"):
+            stub = stub_dir / name
+            stub.write_text(
+                "#!/bin/sh\nprintf '%s %s\\n' "
+                + shlex.quote(name)
+                + " \"$*\" >> "
+                + shlex.quote(str(self.open_log))
+                + "\n"
+            )
+            stub.chmod(0o755)
+
+        env = {
+            **os.environ,
+            "HOME": str(Path(tempfile.mkdtemp(prefix="viewer-", dir=root)) / "home"),
+            "XDG_CONFIG_HOME": str(Path(tempfile.mkdtemp(prefix="config-", dir=root))),
+            "PATH": f"{stub_dir}:{os.environ.get('PATH', '')}",
+            "TERM": "xterm-256color",
+            "OV_EDITOR": "",
+            "FZFX_EDITOR": "",
+            "EDITOR": "",
+            "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE": "",
+        }
+        Path(env["HOME"]).mkdir(exist_ok=True)
+        Path(env["XDG_CONFIG_HOME"]).mkdir(exist_ok=True)
+        self.process = subprocess.Popen(
+            [str(binary), "--tui", *(str(path) for path in files)],
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            env=env,
+            preexec_fn=attach_terminal,
+        )
+        os.close(slave)
+        self.screen = pyte.Screen(width, self.height)
+        self.stream = pyte.ByteStream(self.screen)
+        self.pending = bytearray()
+        self.frames = 0
+
+    @staticmethod
+    def _set_size(fd: int, width: int, height: int) -> None:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
+
+    def rows(self) -> list[str]:
+        return [line.rstrip() for line in self.screen.display]
+
+    def text(self) -> str:
+        return "\n".join(self.rows())
+
+    def _read_frame(self, deadline: float) -> bool:
+        while time.monotonic() < deadline:
+            end = self.pending.find(FRAME_END)
+            if end >= 0:
+                end += len(FRAME_END)
+                frame = bytes(self.pending[:end])
+                del self.pending[:end]
+                self.stream.feed(frame)
+                self.frames += 1
+                return True
+            remaining = deadline - time.monotonic()
+            if not select.select([self.master], [], [], min(remaining, 0.1))[0]:
+                if self.process.poll() is not None:
+                    return False
+                continue
+            try:
+                data = os.read(self.master, 1 << 16)
+            except OSError:
+                return False
+            if not data:
+                return False
+            self.pending.extend(data)
+        return False
+
+    def wait_for(self, predicate, description: str, timeout: float = 8.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if predicate(self.text()):
+                return
+            if not self._read_frame(deadline):
+                break
+        raise AssertionError(
+            f"width {self.width}: timed out waiting for {description}; "
+            f"process={self.process.poll()} frames={self.frames}\n{self.text()}"
+        )
+
+    def wait_text(self, text: str, timeout: float = 8.0) -> None:
+        self.wait_for(lambda screen: text in screen, repr(text), timeout)
+
+    def wait_file_call(self, name: str, timeout: float = 5.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.open_log.exists() and name in self.open_log.read_text():
+                return
+            self._read_frame(min(deadline, time.monotonic() + 0.1))
+        logged = self.open_log.read_text() if self.open_log.exists() else "<no opener call>"
+        raise AssertionError(f"width {self.width}: {name} was not called: {logged}")
+
+    def send(self, data: bytes) -> None:
+        os.write(self.master, data)
+
+    def execute(self, name: str) -> None:
+        self.send(b"\x1bx" + name.encode() + b"\r")
+
+    def click(self, text: str, button: int = 0) -> None:
+        self.wait_text(text)
+        for row, line in enumerate(self.rows(), 1):
+            column = line.find(text)
+            if column >= 0:
+                at = f"{column + 1};{row}".encode()
+                self.send(b"\x1b[<" + str(button).encode() + b";" + at + b"M")
+                self.send(b"\x1b[<" + str(button).encode() + b";" + at + b"m")
+                return
+        raise AssertionError(
+            f"width {self.width}: click target disappeared: {text!r}\n{self.text()}"
+        )
+
+    def resize(self, width: int, layout_check) -> None:
+        before = self.frames
+        self.width = width
+        self._set_size(self.master, width, self.height)
+        os.kill(self.process.pid, signal.SIGWINCH)
+        self.screen.resize(self.height, width)
+        self.wait_for(
+            lambda screen: self.frames > before and layout_check(screen),
+            f"resize to width {width}",
+        )
+
+    def close(self) -> None:
+        try:
+            os.killpg(self.process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            self.process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            self.process.wait()
+        else:
+            # The leader may exit before a helper in its private session does.
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        os.close(self.master)
+
+    def __enter__(self) -> Viewer:
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
+
+
+def fixture(root: Path) -> tuple[Path, Path, Path]:
+    alpha = root / "alpha.org"
+    beta = root / "beta.org"
+    source = root / "source.rs"
+    alpha.write_text(
+        "#+TITLE: Alpha document\n"
+        "* Alpha heading\n"
+        "\n"
+        "[[file:beta.org::*Beta heading][Beta file link]]\n\n"
+        "[[file:source.rs][Source file link]]\n\n"
+        "[[file:beta.org][External editor link]]\n\n"
+        "alpha body marker\n"
+        "\n"
+        "Resize start "
+        + "word " * 7
+        + "RESIZE_TAIL\n"
+        + "filler line\n" * 40
+        + "* "
+        + "x" * 24
+        + "TREE_WIDE\n"
+    )
+    beta.write_text("* Beta heading\nbeta body marker\n")
+    source.write_text("fn source_marker() { println!(\"source marker\"); }\n")
+    return alpha, beta, source
+
+
+def expected_tree_layout(screen: str, width: int) -> bool:
+    if width == 54:
+        return "TREE_WIDE" in screen and "│" not in screen
+    return "│" in screen and "Title: Alpha document" in screen
+
+
+def resize_line_is_wrapped(screen: str, width: int) -> bool:
+    rows = screen.splitlines()
+    start = next((index for index, row in enumerate(rows) if "Resize start" in row), None)
+    tail = next((index for index, row in enumerate(rows) if "RESIZE_TAIL" in row), None)
+    if start is None or tail is None:
+        return False
+    return (start != tail) == (width == 54)
+
+
+def active_document(screen: str, path: Path, marker: str) -> bool:
+    rows = screen.splitlines()
+    return (
+        marker in screen
+        and any(path.name in row and "(Org)" in row for row in rows)
+        and "Buffers:" not in screen
+    )
+
+
+def run_checks(binary: Path, width: int) -> None:
+    with tempfile.TemporaryDirectory(prefix="ov-core-events-") as tmp:
+        root = Path(tmp)
+        alpha, beta, source = fixture(root)
+
+        # File links, b/back history, event notices in *log*, and the opener stub.
+        with Viewer(binary, [alpha, beta], width, root) as view:
+            view.wait_text("Alpha heading")
+            view.click("Beta file link")
+            view.wait_text("beta body marker")
+            view.send(b"b")
+            view.wait_text("Alpha heading")
+            view.click("External editor link", button=8)
+            view.wait_file_call("emacsclient")
+            view.send(b"gl")
+            view.wait_text("Opening file:beta.org externally")
+            view.wait_text("Following")
+
+        # q returns from a source link; Enter in x b accepts a buffer.
+        with Viewer(binary, [alpha, beta], width, root) as view:
+            view.wait_text("Alpha heading")
+            view.click("Source file link")
+            view.wait_text("source_marker")
+            view.send(b"q")
+            view.wait_text("Alpha heading")
+            view.send(b"xb")
+            view.wait_text("beta.org")
+            view.send(b"beta")
+            view.wait_text("Buffers: beta")
+            view.wait_text("beta body marker")
+            view.send(b"\r")
+            view.wait_for(
+                lambda screen: active_document(screen, beta, "beta body marker"),
+                "accepted beta buffer and modeline",
+            )
+
+        # Named-command dispatch opens the tree and focuses it when narrow.
+        with Viewer(binary, [alpha], width, root) as view:
+            view.wait_text("Alpha heading")
+            before = view.frames
+            view.execute("toggle-tree")
+            view.wait_for(lambda _screen: view.frames > before, "tree open command")
+            view.wait_text("Outline")
+            if width == 100:
+                before = view.frames
+                view.execute("toggle-tree")
+                view.wait_for(lambda _screen: view.frames > before, "tree focus command")
+                view.wait_text("Outline")
+            tree_width = 54 if width == 100 else 100
+            view.resize(
+                tree_width,
+                lambda screen: "Outline" in screen
+                and expected_tree_layout(screen, tree_width),
+            )
+            view.wait_text("Outline")
+            view.send(b"q")
+            view.wait_for(
+                lambda screen: "Outline" not in screen,
+                "tree hide and contents focus",
+            )
+            view.wait_text("Alpha heading")
+            view.resize(width, lambda screen: resize_line_is_wrapped(screen, width))
+            view.wait_for(
+                lambda screen: resize_line_is_wrapped(screen, width),
+                "width-specific contents wrapping",
+            )
+
+        # q and x q both terminate the viewer from the initial document.
+        for quit_key in (b"q", b"xq"):
+            with Viewer(binary, [alpha], width, root) as view:
+                view.wait_text("Alpha heading")
+                view.send(quit_key)
+                deadline = time.monotonic() + 5
+                while view.process.poll() is None and time.monotonic() < deadline:
+                    view._read_frame(min(deadline, time.monotonic() + 0.1))
+                if view.process.poll() is None:
+                    raise AssertionError(f"width {width}: {quit_key!r} did not quit")
+                if view.process.returncode != 0:
+                    raise AssertionError(
+                        f"width {width}: {quit_key!r} exited with "
+                        f"status {view.process.returncode};\n{view.text()}"
+                    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--binary", type=Path, default=Path("target/debug/org-view")
+    )
+    parser.add_argument("--width", type=int, choices=WIDTHS, action="append")
+    args = parser.parse_args()
+    binary = args.binary.resolve()
+    if not binary.is_file():
+        raise SystemExit(f"viewer binary does not exist: {binary}")
+    for width in args.width or list(WIDTHS):
+        run_checks(binary, width)
+        print(f"core event routes passed at width {width}")
+
+
+if __name__ == "__main__":
+    main()
