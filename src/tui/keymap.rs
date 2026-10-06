@@ -504,8 +504,6 @@ impl Keymap {
     }
 
     /// A deleted window's parked state goes with it.
-    // The window commands call this from the commit that adds them.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn forget_window(&mut self, window: WindowId) {
         self.parked.retain(|(parked, _)| *parked != window);
     }
@@ -1490,19 +1488,7 @@ impl Command {
         }
     }
 
-    /// Focus and visibility actions owned by the shared companion interface.
     /// The commands of `core/survey-mode`, and the command that toggles it.
-    /// `C-x 3`, `C-x o`, `C-x 0` and `C-x 1`: commands on the frame's windows.
-    pub(super) fn is_window_command(self) -> bool {
-        matches!(
-            self,
-            Self::SplitWindowRight
-                | Self::OtherWindow
-                | Self::DeleteWindow
-                | Self::DeleteOtherWindows
-        )
-    }
-
     pub(super) fn is_survey(self) -> bool {
         matches!(
             self,
@@ -1516,10 +1502,22 @@ impl Command {
         )
     }
 
+    /// Focus and visibility actions owned by the shared companion interface.
     pub(super) fn companion_action(self) -> bool {
         matches!(
             self,
             Self::ToggleTree | Self::CancelTree | Self::AcceptTree | Self::HideTree
+        )
+    }
+
+    /// `C-x 3`, `C-x o`, `C-x 0` and `C-x 1`: commands on the frame's windows.
+    pub(super) fn is_window_command(self) -> bool {
+        matches!(
+            self,
+            Self::SplitWindowRight
+                | Self::OtherWindow
+                | Self::DeleteWindow
+                | Self::DeleteOtherWindows
         )
     }
 
