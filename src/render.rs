@@ -1919,9 +1919,10 @@ impl ParagraphLayout {
     }
 
     /// The indent of body text under a heading at `level`: its depth plus
-    /// one, and none in plain rows.
+    /// one. Text before the first heading (level zero) and plain rows have
+    /// none, as in Emacs's `org-indent-mode`.
     fn body_indent(self, level: usize) -> usize {
-        if self.decorations.is_plain() {
+        if level == 0 || self.decorations.is_plain() {
             0
         } else {
             level + 1

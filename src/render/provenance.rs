@@ -1964,19 +1964,19 @@ mod tests {
             };
             output.index_rows();
             output.bind_positions(&document, 0);
-            // Terminal body text at depth zero has one layout indent.
+            // Text before the first heading starts at column zero.
             // The hidden opener displays at the first painted source glyph.
-            assert!(output.plain_row(0).starts_with(" Lead marked"));
+            assert!(output.plain_row(0).starts_with("Lead marked"));
             let marker = document
                 .position(source.find('*').unwrap(), Affinity::Before)
                 .unwrap();
             assert_eq!(
                 output.display_boundary_for_position(&document, 0, &marker),
-                Some((0, 6))
+                Some((0, 5))
             );
             assert_eq!(
                 output
-                    .position_at_plain_byte(&document, 0, 0, 6)
+                    .position_at_plain_byte(&document, 0, 0, 5)
                     .unwrap()
                     .byte(),
                 marker.byte() + 1
@@ -1997,7 +1997,7 @@ mod tests {
                 for _ in 0..100 {
                     assert_eq!(
                         output.display_boundary_for_position(&document, 0, &marker),
-                        Some((0, 6))
+                        Some((0, 5))
                     );
                 }
             });

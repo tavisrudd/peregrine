@@ -6024,7 +6024,7 @@ mod tests {
             if width == 16 {
                 let rendered = crate::tui::strip_ansi(&output.text);
                 assert!(rendered.contains("界 1. item"), "{rendered:?}");
-                assert!(rendered.contains("界 2) item"), "{rendered:?}");
+                assert!(rendered.contains("previous 界 2)"), "{rendered:?}");
                 assert!(rendered.contains("– List begins"), "{rendered:?}");
             }
         }
@@ -6670,6 +6670,41 @@ mod tests {
                 (a.start_row, a.end_row, a.start_byte, a.end_byte, a.indent),
                 (b.start_row, b.end_row, b.start_byte, b.end_byte, b.indent)
             );
+        }
+    }
+
+    #[test]
+    fn text_before_the_first_heading_starts_at_column_zero_on_both_paths() {
+        let source = "#+title: Notes\n\nPreamble paragraph.\n\n- first item\n- second item\n\n| a | b |\n|---+---|\n| 1 | 2 |\n\n#+begin_quote\nquoted\n#+end_quote\n\n* Heading\nBody under heading.\n";
+        let folds = Folds::new();
+        let request = input(source, 40, false, &folds);
+        assert_full_parity(request);
+        let mut fused = RenderOutput::default();
+        Renderer::default().render(&request, &mut fused);
+        assert!(fused.fallback.is_none());
+        let reference = render_reference(&request);
+        // The table keeps its two-column gutter, where wrapped rows draw
+        // their sigil; the block box and the list start at column zero.
+        let expected = concat!(
+            "Preamble paragraph.\n",
+            "\n",
+            "– first item\n",
+            "– second item\n",
+            "\n",
+            "  │ a │ b │\n",
+            "  ├───┼───┤\n",
+            "  │ 1 │ 2 │\n",
+            "\n",
+            "╭─ quote ──────────────────────────────╮\n",
+            "│ quoted                               │\n",
+            "╰──────────────────────────────────────╯\n",
+            "\n",
+            "● Heading\n",
+            "  Body under heading.\n",
+        );
+        for text in [&fused.text, &reference.text] {
+            let shown = crate::tui::strip_ansi(text);
+            assert_eq!(shown, expected);
         }
     }
 
