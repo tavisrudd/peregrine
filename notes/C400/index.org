@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C400
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-06: with a real cursor, isearch should land point on the match itself and step through several matches on one line, highlighting the selected one
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a1133f-b5c6-7279-b797-e2d569f8bf1d
+:ADDED: [2026-10-06 Tue 15:05]
+:END:
+#+title: C400 — Isearch steps through matches and lands point on them
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1133f-b5c6-7279-b797-e2d4a8bd4b23
+:ADDED: [2026-10-06 Tue 15:05]
+:END:
+
+Isearch predates the real cursor ([[file:../C307/index.org][source positions and the viewport cursor]]).
+Its selection is a line: the match list holds line numbers
+(=src/tui/search_ui.rs= partitions =matches= by line), =C-s= / =C-r= move
+between lines, and landing puts point on the line, not on the match. A line
+with several matches is one stop, and every match on it is painted the same.
+
+Wanted, as in Emacs's isearch:
+- Each match is its own stop. =C-s= / =C-r= move to the next or previous match
+  in reading order, including another match on the same line.
+- The selected match uses the =isearch= face; every other visible match keeps
+  =lazy-highlight=.
+- Point follows the selected match while searching, and stays there on
+  =RET=: at the end of the match after a forward search and at its start after
+  a backward one, as Emacs leaves it. =C-g= restores the original point.
+- The match count and position in the prompt or modeline count matches, not
+  lines.
+- Works in Org and Markdown documents (matches found in displayed text, so
+  hidden markup, links and wrapped rows must map to source positions through
+  the producer correspondence from C307, with the display boundary rules
+  already used by the cursor) and in source views; tree search keeps its row
+  semantics.
+- A match inside folded or narrowed-away content opens as it does today
+  (=decision-isearch-landing-unfold=), then point lands on the match. and gate
+:PROPERTIES:
+:ID: org:01a1133f-b5c6-7279-b797-e2d3cfdf7cd0
+:ADDED: [2026-10-06 Tue 15:05]
+:END:
+
+Allowed paths are set when refined; expect the search UI, the search
+state and its transfer across reloads (=document_view/search_transfer.rs=),
+the match painting shared by documents and source views, and cursor
+landing. The match representation must stay bounded for large files (no
+per-match allocation on the hot path; counts may be lazy as today).
+
+Gate: tests for several matches on one line in each direction, wrap-around,
+the selected-match face versus the others, point on =RET= and =C-g=,
+matches across markup and wrapped rows, the count, and a large file without a
+regression (measurement recipe); README isearch section; a real-terminal
+check in Org, Markdown and a source file, including two windows.
+
+* TODO Isearch steps through matches and lands point on them
+:PROPERTIES:
+:ID: org:01a1133f-b5c6-7279-b797-e2d23614b465
+:ADDED: [2026-10-06 Tue 15:05]
+:END:
+
+Refine the match representation and position mapping, then implement per-match stepping, the selected-match face and landing.
