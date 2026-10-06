@@ -1,0 +1,183 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C380
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-06: true Emacs windows, two side by side first, different buffers, Emacs key bindings
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a111ed-e537-7092-9347-42ab6be691f7
+:ADDED: [2026-10-06 Tue 08:56]
+:END:
+#+title: C380 — Two live side-by-side windows
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a111ed-e537-7092-9347-42aae6c70c26
+:ADDED: [2026-10-06 Tue 08:56]
+:END:
+
+The user wants real Emacs windows in the live viewer, starting with two side
+by side, each showing a different buffer, with Emacs's window commands and
+key bindings. These are content windows, not companion panes like the
+outline tree. The decision is recorded as =decision-live-windows= under the
+user decisions of the [[file-rev:60625a21:docs/window-and-position-plan-2026-09-28.org][window and position plan]], which supersedes the
+"not supported yet" part of [[file-rev:60625a21:docs/window-and-position-plan-2026-09-28.org::decision-window-ops][decision-window-ops]].
+
+The model is already designed and partly built; this card is the first time
+it reaches the screen.
+
+- The plan's [[file-rev:60625a21:docs/window-and-position-plan-2026-09-28.org][Frame, buffer, and window ownership]] section is the target:
+  =Frame= holds a root split node and a selected window, =Window= holds
+  buffer, point, viewport, search and keymap state, buffers are shared.
+- [[file-rev:60625a21:src/tui/window_model_spike.rs][window_model_spike]] (test only)
+  implements nested splits, exact-ratio resize, cached subtree minima and
+  transient-prefix clearing on split and focus change. Carry its split tree
+  and layout walk into the live frame rather than writing a second one.
+- [[file-rev:60625a21:src/tui/window.rs][window.rs]] has live =FrameId=,
+  =WindowId=, =WindowRef=, =Frame::select_window= and =FocusTarget= (C251), but
+  =FrameLayout= describes exactly one contents window plus the optional tree
+  companion, and =draw_windows= hard-codes =WindowId(1)= as the tree.
+- [[file-rev:60625a21:src/tui/navigation/windows.rs][navigation/windows.rs]]
+  (C306) already keeps =attached_windows= keyed by =WindowRef=, each with its
+  own =WindowState=, history and view, and =AttachedWindow::clone_view= makes a
+  window-local view over a shared document. Only the primary window is
+  attached outside tests; =Navigation= still derefs to one =primary= window
+  and holds the displayed =app= / =source_view=.
+- [[file-rev:60625a21:src/tui/frame_state.rs][frame_state.rs]]: one =Keymap=
+  per frame holds bindings, active scopes and the pending prefix together.
+  The plan's spike review lists this as an open High finding that must be
+  fixed before live splits.
+
+Open spike-review findings this card must close for two windows: the shared
+=Keymap= (per-window activation and prefix), plain-index =WindowRef= handles
+(deletion needs generational handles and generation-tagged jobs before
+=delete-window= lands), menus that capture their origin window, one focus
+transition API, and themed active/inactive modelines checked in a real
+terminal.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a111ed-e537-7092-9347-42a9a939bf3d
+:ADDED: [2026-10-06 Tue 08:56]
+:END:
+
+In scope: horizontal (side-by-side) splitting of the selected window, moving
+between windows, deleting windows, each window showing its own buffer, point,
+viewport, zoom, header and modeline, and one frame minibuffer and echo area
+at the bottom. Mouse clicks and the wheel act on the window under the
+pointer; keys act on the selected window.
+
+Commands and default bindings, as in Emacs, each a named =core/= command with
+a doc string, listed by =M-x= and =*help*=. Bind the =x= prefix forms too,
+following the existing =x b= / =C-x b= pairing.
+
+| Command                     | Keys    |
+|-----------------------------+---------|
+| =split-window-right=        | =C-x 3= |
+| =other-window=              | =C-x o= |
+| =delete-window=             | =C-x 0= |
+| =delete-other-windows=      | =C-x 1= |
+
+Out of scope: =split-window-below=, nested splits, resize keys and divider
+dragging, multiple frames, and same-buffer fold independence (indirect
+buffers). Those follow on their own cards.
+
+Behaviour to match Emacs:
+- =C-x 3= keeps the original window selected; the new window shows the same
+  buffer at the same point and viewport, without duplicating parse or syntax
+  data. =C-x o=, then =C-x b= or =C-x C-f= switches only that window.
+- Find-file, buffer switching, links, history (=q=, =b=, =[=, =]=), search,
+  marks and pickers act on the selected window; a picker or search started in
+  one window previews and lands in that window even if focus moves.
+- Each window keeps its own position after the other window scrolls,
+  switches buffer or is deleted.
+- The summoned outline tree stays a companion of the selected window; how it
+  shares width with two content windows is decided in the design task.
+- When the frame is too narrow for both windows, show the selected window
+  alone and keep the other window's state; restore the pair when it fits.
+  =C-x 3= reports insufficient width instead of creating an invisible window.
+
+Gate:
+- Allowed paths are set in the design task before code changes.
+- Code checks pass; regression tests cover split, other-window, delete,
+  delete-other-windows, independent buffers and points, origin-captured
+  pickers, prefix clearing on focus change, narrow-width suspension and
+  restore, and stale-handle rejection after delete.
+- Control and candidate release comparison per the measurement recipe; the
+  one-window path shows no regression, and two-window redraw, split and
+  scrolling stay within the frame budget at phone and desktop sizes.
+- A real-terminal session at desktop and phone width, by screen text and
+  opened screenshots: two different buffers side by side, active and inactive
+  modelines, mouse and wheel in each, minibuffer and pickers across the full
+  width, tree summoned with two windows.
+- README, =*help*=, =AGENTS.md= (the "No window operations" line), the plan's
+  migration sequence and spike findings, and the drawing-and-input and
+  navigation context docs describe the result.
+
+* TODO Design route
+:PROPERTIES:
+:ID: org:01a111ee-dc91-7657-b4e6-714788c24130
+:ADDED: [2026-10-06 Tue 08:57]
+:END:
+Read the plan sections linked above, the spike, and the drawing-and-input,
+navigation-and-pickers and background-work context docs. Decide and record
+here before code:
+- How the frame owns the split tree and selected window, and how =Navigation=
+  addresses a non-primary window (make every window an attached window, or
+  swap the selected window's view into the primary slot), with the cost of
+  each for the hot input and draw paths.
+- How the shared =Keymap= splits into shared definitions and per-window
+  activation and prefix state.
+- Generational =WindowId= handles and how render and preparation jobs carry
+  the window and its generation.
+- The tree companion rule with two windows, and the narrow-width rule.
+- Allowed paths and the commit sequence for the tasks below.
+Ask the user about any rule this card does not settle.
+
+* TODO Frame split tree and multi-leaf layout
+:PROPERTIES:
+:ID: org:01a111ee-dc91-7657-b4e6-7146dd611c52
+:ADDED: [2026-10-06 Tue 08:57]
+:END:
+Generalize =FrameLayout= from one window plus companion to the leaves of the
+frame's split tree, reusing the spike's tree and layout walk. Compose every
+leaf rectangle (header, body, modeline) before painting; the presenter diff
+stays the only terminal writer. Layout cost depends on visible windows only.
+
+* TODO Per-window keymap state and focus
+:PROPERTIES:
+:ID: org:01a111ee-dc91-7657-b4e6-7145a5e495dd
+:ADDED: [2026-10-06 Tue 08:57]
+:END:
+Separate binding definitions from each window's active scopes and pending
+prefix. One focus transition API clears the prefix and which-key. Active and
+inactive modelines and headers use theme faces.
+
+* TODO Window commands and bindings
+:PROPERTIES:
+:ID: org:01a111ee-dc91-7657-b4e6-71446e208c29
+:ADDED: [2026-10-06 Tue 08:57]
+:END:
+Add the four commands and their bindings with doc strings and =*help*=
+areas. Make delete safe for late jobs and saved references.
+
+* TODO Window-targeted input and pickers
+:PROPERTIES:
+:ID: org:01a111ee-dc91-7657-b4e6-71430cdba4f7
+:ADDED: [2026-10-06 Tue 08:57]
+:END:
+Mouse and wheel route to the window under the pointer. Pickers, isearch,
+heading search, marks, xref and link following capture their origin
+=WindowRef= and land there.
+
+* TODO Verification and docs
+:PROPERTIES:
+:ID: org:01a111ee-dc91-7657-b4e6-7142017bd961
+:ADDED: [2026-10-06 Tue 08:57]
+:END:
+Real-terminal check and performance comparison per the gate; update every doc
+named in the gate.

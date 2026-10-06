@@ -231,7 +231,7 @@ Zoom is per window, including when two windows display the same buffer.
   than preceding it.
 - <<decision-window-ops>> Window operations (split, delete, resize, other-window) are not supported
   yet. Resize keys and mouse divider gestures are decided when window
-  operations land.
+  operations land. Superseded for live windows by [[decision-live-windows]].
 - <<decision-frames>> Multiple frames come later, but keep =FrameId= and frame-local state
   explicit in the plan and the model now, so adding frames does not reshape
   window or buffer identity.
@@ -702,6 +702,11 @@ Zoom is per window, including when two windows display the same buffer.
   starts at column zero, as in Emacs's =org-indent-mode=; body text under a
   heading keeps its indent. Tables there keep their two-column gutter, where
   wrapped rows draw their =↳= mark (user decision 2026-10-05, card C48).
+- <<decision-live-windows>> Live content windows start now, superseding the
+  "not supported yet" part of [[decision-window-ops]]: true Emacs windows (not
+  companion panes like the tree), first two side by side, each able to show a
+  different buffer, with Emacs's window commands and key bindings. Vertical
+  splits, nesting and resize follow (user decision 2026-10-06, card C380).
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies

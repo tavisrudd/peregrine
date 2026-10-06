@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C381
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Follow-up of C380 (user request 2026-10-06): split-window-below, nesting, resize keys and divider dragging
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a111ee-f259-7750-8658-09e1089a6c44
+:ADDED: [2026-10-06 Tue 08:57]
+:END:
+#+title: C381 — Vertical and nested window splits with resize
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a111ee-f259-7750-8658-09e0042f9dc3
+:ADDED: [2026-10-06 Tue 08:57]
+:END:
+
+Builds on [[file:../C380/index.org][the two side-by-side windows card]], which
+delivers the live split tree, per-window keymap state and the window commands
+for one horizontal split. This card adds the rest of the Emacs window tree
+from the plan's user direction: =split-window-below= (=C-x 2=), nested
+splits in either orientation, and resizing (=C-x ^=, =C-x {=, =C-x }=,
+=C-x -=, =C-x +=, and divider dragging with the mouse). The test-only
+=window_model_spike= already covers nested splits, exact-ratio resize and
+recursive minimum sizes; reuse its layout rather than writing another.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a111ee-f259-7750-8658-09dfa0fa559c
+:ADDED: [2026-10-06 Tue 08:57]
+:END:
+
+Starts after C380 lands. Resize keys and mouse divider gestures are a user
+decision still open under =decision-window-ops= in the window plan; confirm
+the bindings with the user before implementing them. Gate as on C380:
+regression tests for nesting, resize at minimum sizes and narrow-width
+suspension, a real-terminal check at desktop and phone width, and a release
+comparison of split and resize latency.
+
+* TODO Vertical and nested window splits with resize
+:PROPERTIES:
+:ID: org:01a111ee-f259-7750-8658-09de164c2d11
+:ADDED: [2026-10-06 Tue 08:57]
+:END:
+
+Refine after C380's design task records the live split tree and command
+shape; then split this into tasks for =split-window-below=, nesting, resize
+commands and divider dragging.
