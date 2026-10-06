@@ -107,22 +107,40 @@ pub(super) struct Frame {
     /// Each window's dragged tree width; a window absent here uses the
     /// default companion width.
     tree_shares: Vec<(WindowId, TreeShare)>,
+    /// The width a window keeps beside another (`[windows] min-width`).
+    min_columns: usize,
 }
 
-/// A content window's minimum width beside another, and its header, body
-/// and modeline rows (window plan, =decision-window-min-width=).
-pub(super) const MIN_WINDOW_COLUMNS: usize = 40;
+/// A content window's default minimum width beside another, as Emacs's
+/// `window-min-width`; the `[windows] min-width` setting changes it (window
+/// plan, =decision-window-min-width=).
+pub(super) const DEFAULT_MIN_WINDOW_COLUMNS: usize = 10;
+/// The least the setting may be: header, modeline and echo stay drawable.
+pub(super) const MIN_WINDOW_COLUMNS_FLOOR: usize = 4;
+/// A content window's header, body and modeline rows.
 pub(super) const MIN_WINDOW_ROWS: usize = HEADER_ROWS + 2;
 
 impl Frame {
+    #[cfg(test)]
     pub(super) fn new(id: FrameId, selected: WindowId) -> Self {
+        Self::with_min_columns(id, selected, DEFAULT_MIN_WINDOW_COLUMNS)
+    }
+
+    /// A frame whose windows keep at least `min_columns` beside another.
+    pub(super) fn with_min_columns(id: FrameId, selected: WindowId, min_columns: usize) -> Self {
         Self {
             id,
             selected,
             focus: FocusTarget::Window(selected),
-            windows: WindowTree::new(selected, (MIN_WINDOW_COLUMNS, MIN_WINDOW_ROWS)),
+            windows: WindowTree::new(selected, (min_columns, MIN_WINDOW_ROWS)),
             tree_shares: Vec::with_capacity(4),
+            min_columns,
         }
+    }
+
+    /// The narrowest a window may be beside another.
+    pub(super) fn min_columns(&self) -> usize {
+        self.min_columns
     }
 
     /// The tree width a divider drag gave `window`, if any.

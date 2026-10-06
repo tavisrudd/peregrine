@@ -1200,7 +1200,7 @@ impl Command {
             Self::OtherWindow => "Select the next window; on a frame too narrow for both, it fills the frame.",
             Self::DeleteWindow => "Delete the selected window and select the one left; its buffer stays loaded.",
             Self::DeleteOtherWindows => "Delete every other window, keeping the selected one.",
-            Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least 40 columns wide; the selected window stays selected.",
+            Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `[windows] min-width`); the selected window stays selected.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",

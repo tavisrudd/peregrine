@@ -93,6 +93,9 @@ pub(in crate::tui) struct ResponsivePolicy;
 
 /// A tree companion beside its contents is at least this wide.
 const MIN_TREE_COLUMNS: usize = 28;
+/// The contents a summoned tree leaves beside it. The tree's own rule: the
+/// window minimum setting does not change it.
+const MIN_CONTENTS_COLUMNS: usize = 40;
 
 impl ResponsivePolicy {
     pub(in crate::tui) fn candidate_rows(height: usize, capacity: CandidateCapacity) -> usize {
@@ -174,7 +177,7 @@ impl ResponsivePolicy {
     /// Beside its contents the summoned tree takes 30 percent of the window,
     /// 28 to 48 columns, or the width a divider drag chose (`share`), kept
     /// between the tree's 28 columns and a contents of at least
-    /// [`super::MIN_WINDOW_COLUMNS`] (window plan, decision-tree-border-drag).
+    /// [`MIN_CONTENTS_COLUMNS`] (window plan, decision-tree-border-drag).
     pub(in crate::tui) fn companion_layout(
         width: usize,
         body_rows: usize,
@@ -203,7 +206,7 @@ impl ResponsivePolicy {
     /// a window `width` columns wide.
     pub(in crate::tui) fn tree_columns(width: usize, columns: usize) -> usize {
         let widest = width
-            .saturating_sub(1 + super::MIN_WINDOW_COLUMNS)
+            .saturating_sub(1 + MIN_CONTENTS_COLUMNS)
             .max(MIN_TREE_COLUMNS);
         columns.clamp(MIN_TREE_COLUMNS, widest)
     }

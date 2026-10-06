@@ -1,7 +1,7 @@
 //! The structured log on disk: every `ERROR` and `PERF` entry of `*log*`
 //! as one JSON record per line, for tracing regressions across sessions and
 //! builds. Off unless `config.toml` in the configuration directory says
-//! `[log] enabled = true`.
+//! `[log] enabled = true` (see [`super::config`]).
 //!
 //! [`MessageLog`](super::message_log::MessageLog) is the one producer: its
 //! entry type carries every kind, so each producer logs once, to `*log*`,
@@ -30,8 +30,6 @@ use std::thread::JoinHandle;
 pub(super) const SIZE_CAP: u64 = 4 * 1024 * 1024;
 /// Records waiting for the writer; a full queue drops and counts.
 const QUEUE_LIMIT: usize = 256;
-/// The `config.toml` table of the setting.
-const TABLE: &str = "log";
 const FILE_NAME: &str = "org-view.jsonl";
 
 /// The build that wrote a record, embedded by `build.rs`.
@@ -42,95 +40,6 @@ fn build() -> Value {
         "profile": env!("OV_BUILD_PROFILE"),
         "version": env!("CARGO_PKG_VERSION"),
     })
-}
-
-/// What `config.toml` says about the disk log.
-#[derive(Debug, Default, PartialEq)]
-pub(super) struct Setting {
-    /// The directory to write to, when the log is on.
-    pub(super) dir: Option<PathBuf>,
-    /// Problems found reading the file, for `*log*`.
-    pub(super) problems: Vec<String>,
-}
-
-/// Reads the setting from `config.toml` beside the faces file. A missing
-/// file is no problem and leaves the log off.
-pub(super) fn load_setting() -> Setting {
-    let Some(path) = super::faces::config_dir().map(|dir| dir.join("config.toml")) else {
-        return Setting::default();
-    };
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Setting::default(),
-        Err(error) => {
-            return Setting {
-                dir: None,
-                problems: vec![format!(
-                    "{}: could not read: {error}",
-                    crate::paths::display_home_path(&path)
-                )],
-            }
-        }
-    };
-    let mut setting = parse_setting(&text, state_dir().as_deref());
-    let shown = crate::paths::display_home_path(&path);
-    for problem in &mut setting.problems {
-        *problem = format!("{shown}: {problem}");
-    }
-    setting
-}
-
-/// `$XDG_STATE_HOME/org-view` or `~/.local/state/org-view`.
-fn state_dir() -> Option<PathBuf> {
-    let state = std::env::var_os("XDG_STATE_HOME")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|home| Path::new(&home).join(".local").join("state"))
-        })?;
-    Some(state.join("org-view"))
-}
-
-/// The setting in the text of `config.toml`: `[log] enabled = true`.
-fn parse_setting(text: &str, state: Option<&Path>) -> Setting {
-    let mut setting = Setting::default();
-    let table: toml::Table = match text.parse() {
-        Ok(table) => table,
-        Err(error) => {
-            setting.problems.push(format!("invalid TOML: {error}"));
-            return setting;
-        }
-    };
-    for (key, value) in &table {
-        if key != TABLE {
-            setting
-                .problems
-                .push(format!("{key}: unknown table (expected log)"));
-            continue;
-        }
-        let Some(log) = value.as_table() else {
-            setting.problems.push("log: expected a table".to_owned());
-            continue;
-        };
-        for (key, value) in log {
-            match (key.as_str(), value.as_bool()) {
-                ("enabled", Some(true)) => setting.dir = state.map(Path::to_path_buf),
-                ("enabled", Some(false)) => {}
-                ("enabled", None) => setting
-                    .problems
-                    .push("log.enabled: expected true or false".to_owned()),
-                _ => setting
-                    .problems
-                    .push(format!("log.{key}: unknown key (expected enabled)")),
-            }
-        }
-    }
-    if setting.dir.is_none() && table.contains_key(TABLE) && state.is_none() {
-        setting
-            .problems
-            .push("log: no state directory (set XDG_STATE_HOME or HOME)".to_owned());
-    }
-    setting
 }
 
 /// Where the viewer is when an entry is logged: kept current by the event
@@ -407,25 +316,6 @@ mod tests {
         let mode = crate::mode::mode_for(Path::new("a.org"));
         log.set_disk_context(Path::new("/n/a.org"), mode, (100, 30));
         log
-    }
-
-    #[test]
-    fn the_setting_is_off_unless_config_turns_it_on() {
-        let state = Path::new("/s/org-view");
-        for text in ["", "[log]\n", "[log]\nenabled = false\n"] {
-            assert_eq!(
-                parse_setting(text, Some(state)),
-                Setting::default(),
-                "{text}"
-            );
-        }
-        let on = parse_setting("[log]\nenabled = true\n", Some(state));
-        assert_eq!(on.dir.as_deref(), Some(state));
-        assert!(on.problems.is_empty());
-        let bad = parse_setting("[log]\nenabled = 1\nverbose = true\n[x]\n", Some(state));
-        assert_eq!(bad.dir, None);
-        assert_eq!(bad.problems.len(), 3, "{:?}", bad.problems);
-        assert_eq!(parse_setting("[log\n", None).problems.len(), 1);
     }
 
     #[test]

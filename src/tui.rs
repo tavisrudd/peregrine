@@ -36,6 +36,7 @@ mod buffer_store;
 mod canvas;
 mod cell_map;
 mod command_palette;
+mod config;
 mod confirm;
 mod current_line;
 mod cursor_dispatch;
@@ -6063,7 +6064,12 @@ fn run_core(
     );
     let file_monitor = file_monitor::FileMonitor::default();
     let mouse_layout = nav.app.frame_layout();
-    let input_frame = window::Frame::new(mouse_layout.frame, mouse_layout.window);
+    let config = config::load();
+    let input_frame = window::Frame::with_min_columns(
+        mouse_layout.frame,
+        mouse_layout.window,
+        config.window_min_width,
+    );
     let mut pending_initial_source = initial_source_job;
     let mut startup_buffers: Option<navigation::StartupBuffers> = None;
     let mut extra_files = Some(extra_files);
@@ -6093,11 +6099,10 @@ fn run_core(
     };
     let keymap = Keymap::document_defaults();
     let mut messages = MessageLog::default();
-    let disk_setting = disk_log::load_setting();
-    if let Some(dir) = disk_setting.dir {
+    if let Some(dir) = config.log_dir {
         messages.enable_disk_log(disk_log::DiskLog::start(dir));
     }
-    for problem in disk_setting.problems {
+    for problem in config.problems {
         messages.push_warning(format!("Config: {problem}"));
     }
     if launch_from_directory {
@@ -9934,8 +9939,8 @@ mod tests {
         for (stored, requested, width, allowed) in [
             (4, 30, 12, false),
             (5, 4, 12, true),
-            (6, 30, 11, false),
-            (5, 30, 13, true),
+            (6, 30, 3, false),
+            (5, 30, 4, true),
         ] {
             let mut app = App::new("* Boundary\nbody\n", Path::new("boundary.org"), 40, stored);
             let layout = FrameLayout::single(
@@ -9952,7 +9957,7 @@ mod tests {
             let mut canvas = Canvas::new(40, 32);
             app.draw_leaf(&mut canvas, layout, Instant::now()).unwrap();
             assert_eq!(
-                canvas.row_text(0).starts_with("Terminal"),
+                canvas.row_text(0).starts_with("Ter"),
                 !allowed,
                 "stored={stored}, requested={requested}, width={width}"
             );

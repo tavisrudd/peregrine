@@ -1024,7 +1024,7 @@ window under the pointer without selecting it. Dragging the divider between the
 windows with the left button (`core/mouse-drag-vertical-line`, bound to
 `<vertical-line> <down-mouse-1>`) resizes them, as in Emacs; the selected window
 stays selected, each window keeps its point, and the divider stops where either
-window would go below 40 columns. The divider shows the
+window would go below the minimum width (see below). The divider shows the
 `vertical-border-highlight` face while the pointer is on it or drags it. The new
 proportion is kept when the terminal is resized, and when the pair returns after
 a narrow frame. The divider beside a summoned outline tree drags the same way;
@@ -1035,9 +1035,21 @@ its old rows in the `window-ghost` face and the divider in
 `vertical-border-ghost`, and the real rows replace them as soon as they are
 ready.
 
-A window is at least 40 columns wide, so a pair needs 81 columns: on a narrower
-frame only the selected window shows, the other keeps its buffer and place, and
-the pair returns when the frame is wide enough again. `C-x 3` on a narrow frame,
+A window is at least 10 columns wide beside another, as Emacs's
+`window-min-width`, so a pair needs 21 columns and a 54-column phone can split:
+on a narrower frame only the selected window shows, the other keeps its buffer
+and place, and the pair returns when the frame is wide enough again. The
+minimum is a setting in `config.toml` (the file described under The log on
+disk):
+
+```toml
+[windows]
+min-width = 10
+```
+
+It governs the divider drag, whether `C-x 3` can split, and when a narrow frame
+shows one window. A value below 4, or not a whole number, is reported once in
+`*log*` and the default applies. It is read at start-up. `C-x 3` on a narrow frame,
 or with two windows already open, says why it does nothing. In a split, `q` on a
 window's last buffer deletes that window, as Emacs's `quit-window` does; it ends
 the viewer only when one window remains. Killing a buffer that the other window

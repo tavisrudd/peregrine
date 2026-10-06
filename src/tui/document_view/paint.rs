@@ -30,7 +30,7 @@ impl App {
         if !window::ResponsivePolicy::allows_display(
             window::DisplayRequirement {
                 minimum_frame_rows: 5,
-                minimum_body_cells: 12,
+                minimum_body_cells: window::MIN_WINDOW_COLUMNS_FLOOR,
             },
             rows,
             cols,
