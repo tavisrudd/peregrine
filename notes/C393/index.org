@@ -157,3 +157,8 @@ replaced that.
   ghost would apply to them by setting the same flag in the resize path, but a
   resize also changes the frame's height and the presenter's surface, which
   this decision did not cover.
+  The ghost covers a waiting window's contents only; its tree keeps its
+  colours. A screenshot that showed the selected window barely ghosted was
+  the screenshot script dropping colours tmux carries across lines (fixed in
+  =scripts/pane-shot=); the terminal itself showed every cell in the ghost
+  face.

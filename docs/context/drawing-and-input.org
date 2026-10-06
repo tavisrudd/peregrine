@@ -582,7 +582,8 @@ wake. Tree-only views and viewport previews always answer with point.
 - After a divider drag moves the windows (=FrameDisplay::ghost=), a window
   that waits for rows at its new width is not held: it paints its old rows
   into its new rectangle, clipped or with blank columns, and
-  =SessionRuntime::paint_ghosts= lays =window-ghost= over its bodies and
+  =SessionRuntime::paint_ghosts= lays =window-ghost= over its contents body
+  (a summoned tree beside them keeps its colours) and
   =vertical-border-ghost= over the dragged divider, once for every view, until
   the rows land (=ghosting=). Ghost frames record no presented positions, so
   a click waits for the real rows; the loop polls the other windows' stages

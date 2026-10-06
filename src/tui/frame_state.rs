@@ -510,9 +510,10 @@ impl SessionRuntime {
         pending
     }
 
-    /// Lay the ghost face over each window that waits for its rows: its old
-    /// rows, already painted into its new rectangle, clipped or with blank
-    /// columns, show dimmed until the reflow lands.
+    /// Lay the ghost face over the contents of each window that waits for
+    /// its rows: its old rows, already painted into its new rectangle,
+    /// clipped or with blank columns, show in the ghost face until the
+    /// reflow lands. A summoned tree beside them is not reflowing.
     fn paint_ghosts(&mut self, layout: window::FrameLayout) {
         let selected = self.selected_geometry_pending();
         let style = canvas::Patch::face(&faces::WINDOW_GHOST);
@@ -533,17 +534,11 @@ impl SessionRuntime {
                 }
                 placed
             };
-            for body in [
-                Some(placed.rects.body),
-                placed.companion.map(|tree| tree.body),
-            ]
-            .into_iter()
-            .flatten()
-            {
-                let mut region = self.frame.display.canvas.region(body);
-                for row in 0..body.height {
-                    region.patch(row, 0, body.width, style);
-                }
+            // Only the contents reflow; a tree beside them keeps its rows.
+            let body = placed.rects.body;
+            let mut region = self.frame.display.canvas.region(body);
+            for row in 0..body.height {
+                region.patch(row, 0, body.width, style);
             }
         }
     }
@@ -1573,6 +1568,38 @@ mod tests {
         session.divider_input(mouse(MouseEventKind::Drag(Left), 50, 5));
         assert!(session.apply_divider_drag());
         assert_eq!(tree_width(&session), Some(50));
+        // The contents wait for rows at their new width as a ghost; the tree
+        // beside them is not reflowing and keeps its colours.
+        refit(&mut session);
+        session.frame.display.canvas = Canvas::new(241, 30);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 241,
+            });
+        session.frame.display.ghost = true;
+        session.draw_other_windows(layout).unwrap();
+        let canvas = &session.frame.display.canvas;
+        let ghost = Some(faces::WINDOW_GHOST.fg.unwrap());
+        let tree = layout.companion.unwrap().body;
+        let contents = layout.rects.body;
+        assert_eq!(
+            canvas
+                .palette
+                .rgb_of(canvas.row(contents.y)[contents.x + 1].fg),
+            ghost,
+            "the contents are a ghost"
+        );
+        assert!((tree.y..tree.y + tree.height).all(|y| {
+            canvas.row(y)[tree.x..tree.x + tree.width]
+                .iter()
+                .all(|cell| canvas.palette.rgb_of(cell.fg) != ghost)
+        }));
+        session.frame.display.ghost = false;
+        session.frame.display.presented = layout;
         assert_eq!(leaf_widths(&session), [120, 120], "only the tree moved");
         // The tree keeps 28 columns and the contents 40.
         session.divider_input(mouse(MouseEventKind::Drag(Left), 110, 5));
@@ -1644,8 +1671,8 @@ mod tests {
         session.frame.display.presented = layout_of(&session);
         session.frame.display.canvas = Canvas::new(121, 30);
         let ghost = faces::WINDOW_GHOST.fg.unwrap();
-        // The foreground of a body cell in each window, as the frame paints.
-        let paint = |session: &mut SessionRuntime| {
+        // Compose a frame as the loop does.
+        let draw = |session: &mut SessionRuntime| {
             let layout = layout_of(session);
             session.frame.display.canvas.begin_frame(121, 30);
             session
@@ -1654,20 +1681,44 @@ mod tests {
                 .draw_in(&mut session.frame.display.canvas, layout)
                 .unwrap();
             session.draw_other_windows(layout).unwrap();
-            let right = session.frame.display.leaves[1].1.x;
+        };
+        // How many cells of both windows' bodies carry the ghost colour, of
+        // how many: a style check on the composed cells, not escape codes.
+        let ghost_cells = |session: &SessionRuntime| {
             let canvas = &session.frame.display.canvas;
-            let row = layout.rects.body.y + 1;
-            (
-                canvas
-                    .palette
-                    .rgb_of(canvas.row(row)[layout.rects.body.x + 2].fg),
-                canvas.palette.rgb_of(canvas.row(row)[right + 3].fg),
-            )
+            let bodies = [
+                layout_of(session).rects.body,
+                session.frame.display.others[0].rects.body,
+            ];
+            let (mut ghosted, mut total) = (0, 0);
+            for body in bodies {
+                for y in body.y..body.y + body.height {
+                    for cell in &canvas.row(y)[body.x..body.x + body.width] {
+                        total += 1;
+                        ghosted += usize::from(canvas.palette.rgb_of(cell.fg) == Some(ghost));
+                    }
+                }
+            }
+            (ghosted, total)
+        };
+        // Present the composed frame; the rows the presenter wrote.
+        let mut presenter = ScreenPresenter::default();
+        let mut present = |session: &mut SessionRuntime| {
+            presenter
+                .present(&mut Vec::new(), &mut session.frame.display.canvas)
+                .unwrap();
+            presenter.last_written().rows
         };
         assert!(!session.ghosting());
-        let (left, right) = paint(&mut session);
-        assert_ne!(left, Some(ghost));
-        assert_ne!(right, Some(ghost));
+        draw(&mut session);
+        assert_eq!(ghost_cells(&session).0, 0);
+        present(&mut session);
+        draw(&mut session);
+        assert_eq!(
+            present(&mut session),
+            0,
+            "an unchanged frame writes nothing"
+        );
         session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
         session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 5));
         assert!(session.apply_divider_drag());
@@ -1680,10 +1731,18 @@ mod tests {
             &mut session.navigation.stage_rx,
         );
         // Both windows wait for rows at their new widths: the frame is not
-        // held, and their old rows show in the ghost face.
+        // held, and every cell of their old rows shows in the ghost colour,
+        // links and blank columns included, and reaches the terminal.
         assert!(session.ghosting());
-        assert_eq!(paint(&mut session), (Some(ghost), Some(ghost)));
-        let (_, allocations) = crate::alloc_count::count_allocations(|| paint(&mut session));
+        draw(&mut session);
+        let (ghosted, total) = ghost_cells(&session);
+        assert_eq!(ghosted, total, "every body cell of a waiting window");
+        let body_rows = layout_of(&session).rects.body.height;
+        assert!(
+            present(&mut session) >= body_rows,
+            "the ghost rows are written"
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| draw(&mut session));
         assert_eq!(allocations, 0, "a ghost frame allocates nothing");
         let deadline = Instant::now() + Duration::from_secs(30);
         while session.navigation.app.reflow_pending() {
@@ -1700,9 +1759,9 @@ mod tests {
         land_other_window(&mut session);
         session.divider_input(mouse(MouseEventKind::Up(Left), 70, 5));
         assert!(!session.ghosting(), "the ghost ends when the rows land");
-        let (left, right) = paint(&mut session);
-        assert_ne!(left, Some(ghost));
-        assert_ne!(right, Some(ghost));
+        draw(&mut session);
+        assert_eq!(ghost_cells(&session).0, 0, "no ghost once the rows land");
+        assert!(present(&mut session) >= body_rows);
     }
 
     #[test]
