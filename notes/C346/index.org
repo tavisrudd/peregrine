@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C346
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   C341 read-only review: source --zoom omits the final physical line without a trailing newline
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a50-ff6c-7d09-82b6-0614fd3dbc94
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 21:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → DONE [2026-10-05 Mon 17:52]
+  Note: 1fcda2b3
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:END:
+#+title: C346 — Preserve unterminated final lines in source zoom
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10a50-ff6b-7ad4-9fa2-1d07edb117e4
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Source --zoom uses newline count plus one as an exclusive end. An unterminated final symbol loses its last physical line; a one-line function can print nothing.
+
+Origin: user-requested whole-codebase review, confirmed by static inspection.
+Reproduce against current main before changing behavior; the review is not runtime proof.
+
+- [[id:org:01a10a45-adfd-79cb-8410-73e45ae09686][Review finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a50-ff6a-7fd1-ada2-28ff5bda63ee
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Allowed paths: src/cli.rs, source CLI integration tests, CLI/source context when behavior descriptions need correction, and this card.
+
+Gate: One-line and multiline final symbols print complete source content with and without a final newline. Preserve normal source jump and zoom ranges, and use the existing physical-line model instead of a duplicate parser.
+
+* DONE Preserve unterminated final lines in source zoom
+:PROPERTIES:
+:ID: org:01a10a50-ff69-73ac-8cf7-5c114bbc372f
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:52] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:END:
+
+Verify the trigger and existing shared contract, implement the bounded repair,
+and add meaningful regression coverage. Preserve existing ownership, snapshot
+identity and cancellation. Update affected context and complete the repository
+checks; rendering/input changes also require their affected comparison and
+terminal acceptance. Keep design decisions and practical limits here.
