@@ -2595,6 +2595,16 @@ mod tests {
     }
 
     #[test]
+    fn a_document_view_clears_its_link_and_header_hover() {
+        let LinkSplit {
+            mut session,
+            _fixture,
+            ..
+        } = link_split("hover-clear");
+        super::super::buffer::check_clear_link_hover(&mut session.navigation.app);
+    }
+
+    #[test]
     fn a_divider_press_ends_link_hover_in_both_windows() {
         use crossterm::event::MouseButton::Left;
         let LinkSplit {

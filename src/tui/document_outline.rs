@@ -379,20 +379,12 @@ impl buffer::LinkHover for App {
         }
         self.update_hover_in(mouse, layout.body_input(target))
     }
-    fn clear_link_hover(&mut self) -> bool {
-        if !self.hovering_link() {
-            return false;
+    fn hover_state(&mut self) -> buffer::HoverState<'_> {
+        buffer::HoverState {
+            link: &mut self.hovered_link,
+            header: &mut self.header,
+            echo: &mut self.echo_message,
         }
-        self.hovered_link = None;
-        self.header.set_hover(None);
-        if self
-            .echo_message
-            .as_ref()
-            .is_some_and(|echo| echo.kind() == message_log::EchoKind::Transient)
-        {
-            self.echo_message = None;
-        }
-        true
     }
     fn link_hover_echo(&self) -> Option<&str> {
         self.hovered_link.and(self.echo_message.as_deref())

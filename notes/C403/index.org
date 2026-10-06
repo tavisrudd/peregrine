@@ -75,3 +75,8 @@ Fix the four items in order, one commit each.
   in both windows through =pointer_off_links=, so a press that arrives with
   no motion before it, as from a quick pointer, leaves no link lit or echoed
   after the drag.
+- One implementation: =LinkHover::clear_link_hover= is a default method over
+  =HoverState= (the hovered link, the header and the echo message), which
+  each view lends; the two copies are gone. The source view's selected-window
+  mouse path and =hover_link= map the pointer to body-local link columns
+  through one helper, =link_pointer=.
