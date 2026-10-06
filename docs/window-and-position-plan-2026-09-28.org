@@ -694,6 +694,9 @@ Zoom is per window, including when two windows display the same buffer.
   stay plain text; only explicit links and backticked paths to existing
   files link. The README says so in one sentence (user decision 2026-10-05,
   card C77).
+- <<decision-preamble-indent>> Text before the first heading of an Org file
+  starts at column zero, as in Emacs's =org-indent-mode=; body text under a
+  heading keeps its indent (user decision 2026-10-05, card C48).
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies
