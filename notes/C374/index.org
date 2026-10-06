@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C374
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-reported bug, 2026-10-05: in the survey file the cursor is unavailable and arrow keys do nothing until clicking content
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :ID: org:01a10f56-e1a7-70ea-a580-0e24f139e49b
 :ADDED: [2026-10-05 Mon 20:51]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 21:03]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C374 — No cursor until click in files with a title
 #+date: 2026-10-05
