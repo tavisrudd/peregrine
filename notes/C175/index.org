@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C175
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C171 agent 2026-09-29: pane-shot splits ZWJ emoji and shifts borders on emoji rows; tmux text is correct
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f07f-b473-7bdd-96c0-0d6e58bb64ad
 :ADDED:    [2026-09-29 Tue 21:08]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-06 Tue 07:30]
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
 #+title: C175 — pane-shot draws emoji rows too wide
 #+date: 2026-09-29
