@@ -1208,6 +1208,123 @@ mod tests {
         assert_eq!(leaf_widths(&session), [80, 160]);
     }
 
+    /// What a divider drag costs: opens `OV_DRAG_FILE` in two side-by-side
+    /// windows at `OV_DRAG_COLS` (default 210) by 50 rows, then drags the
+    /// divider `OV_DRAG_STEPS` columns (default 30), one layout per step as
+    /// one drawn frame each would, and reports the UI-thread time of each
+    /// step and how long both windows' rows take to land after the last.
+    /// `OV_DRAG_FILE=FILE cargo test --release divider_drag_harness --
+    /// --ignored --nocapture`.
+    #[test]
+    #[ignore = "manual divider drag benchmark"]
+    fn divider_drag_harness() {
+        use crossterm::event::MouseButton::Left;
+        let path = std::env::var_os("OV_DRAG_FILE").expect("OV_DRAG_FILE names a file");
+        let number = |name: &str, default: usize| {
+            std::env::var(name)
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(default)
+        };
+        let (width, steps) = (number("OV_DRAG_COLS", 210), number("OV_DRAG_STEPS", 30));
+        let path = PathBuf::from(path).canonicalize().unwrap();
+        let fixture = Fixture::new("drag-harness");
+        let mut session = session(&fixture, width);
+        let size = ScreenSize { width, height: 50 };
+        session.frame.display.surface = size;
+        // A harness input, not a mode decision: `.org` files open as Org,
+        // every other file in a source view.
+        let source = path.extension().is_none_or(|extension| extension != "org");
+        let next = if source {
+            let link = FileLink {
+                path: path.clone(),
+                revision: None,
+                line: None,
+                search: None,
+            };
+            navigation::Buffer::Source(Box::new(SourceView::open(&link, width, 50).unwrap()))
+        } else {
+            let raw = fs::read_to_string(&path).unwrap();
+            let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+            let app = App::from_document(&document, &path, width, 50);
+            navigation::Buffer::Document(Box::new(navigation::DocumentBuffer::new(app, document)))
+        };
+        session
+            .navigation
+            .switch_buffer((path.clone(), None), next, navigation::Leave::BACK);
+        session.lay_out_windows(size);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        let settle = |session: &mut SessionRuntime| {
+            let started = Instant::now();
+            loop {
+                let requested = session.frame.display.requested;
+                fit_active_view(
+                    requested,
+                    &mut session.navigation.app,
+                    session.navigation.source_view.as_mut(),
+                    &mut session.navigation.stage_rx,
+                );
+                preparation::advance_stage(
+                    &mut session.navigation.stage_rx,
+                    &mut session.navigation.app,
+                );
+                session.poll_other_window_geometry();
+                let selected = session
+                    .navigation
+                    .source_view
+                    .as_ref()
+                    .map_or(session.navigation.app.reflow_pending(), |view| {
+                        buffer::StyledRows::geometry_pending(view)
+                    });
+                if !selected && !session.other_window_geometry_pending() {
+                    return started.elapsed();
+                }
+                std::thread::sleep(Duration::from_micros(200));
+            }
+        };
+        settle(&mut session);
+        let layout = session.navigation.source_view.as_ref().map_or_else(
+            || session.navigation.app.frame_layout(),
+            SourceView::frame_layout,
+        );
+        session.frame.display.presented = layout.placed(window::Placement {
+            x: 0,
+            frame_width: width,
+        });
+        let start = session.frame.display.dividers[0].x;
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), start as u16, 5)));
+        let mut times = Vec::with_capacity(steps);
+        let mut layouts = 0;
+        for step in 1..=steps {
+            let started = Instant::now();
+            session.divider_input(mouse(MouseEventKind::Drag(Left), (start + step) as u16, 5));
+            layouts += usize::from(session.apply_divider_drag());
+            let requested = session.frame.display.requested;
+            fit_active_view(
+                requested,
+                &mut session.navigation.app,
+                session.navigation.source_view.as_mut(),
+                &mut session.navigation.stage_rx,
+            );
+            preparation::advance_stage(
+                &mut session.navigation.stage_rx,
+                &mut session.navigation.app,
+            );
+            session.poll_other_window_geometry();
+            times.push(started.elapsed());
+        }
+        session.divider_input(mouse(MouseEventKind::Up(Left), (start + steps) as u16, 5));
+        let landed = settle(&mut session);
+        times.sort();
+        eprintln!(
+            "file={} cols={width} steps={steps} layouts={layouts} widths={:?} step_ui p50={:?} max={:?} rows_landed_after={landed:?}",
+            path.display(),
+            leaf_widths(&session),
+            times[times.len() / 2],
+            times[times.len() - 1],
+        );
+    }
+
     #[test]
     fn the_divider_is_highlighted_while_hovered_and_dragged() {
         use crossterm::event::MouseButton::Left;

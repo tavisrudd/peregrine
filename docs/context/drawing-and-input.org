@@ -374,7 +374,7 @@ wake. Tree-only views and viewport previews always answer with point.
   viewport. The frame resolves these bindings before ordinary window focus
   dispatch. A pending contents-only visit uses the existing acceptance hold;
   synchronization lands it and records the origin without giving tree focus.
-  Divider hits are inert; wheel bursts cannot cross window rectangles.
+  Companion divider hits are inert; wheel bursts cannot cross window rectangles.
   The layout reserves the frame panel and echo area,
   then returns header/body/modeline and prompt/candidate rectangles without
   allocation. Document/tree bodies keep their existing one-row minimum;
@@ -561,6 +561,19 @@ wake. Tree-only views and viewport previews always answer with point.
   =core/outline-show-entry= and =core/toggle-fold= commands;
   the latter resolves to its folding action independently of the =RET= binding.
 
+- A divider drag costs the UI thread well under a tenth of a millisecond per
+  step: the tree's ratio, the window layout and starting or retrying each
+  document window's background stage (=divider_drag_harness=, release, 210
+  columns). The reflow itself stays off the UI thread; a synchronous one would
+  cost about 12 ms per window on a 235 KB Org file with source blocks and
+  tables, and over 90 ms on a 2.35 MB one. The frame is held while either
+  window waits for rows at its new width, as on a terminal resize, so on a
+  document of a few megabytes the divider shows its new place only when the
+  pointer pauses long enough for a reflow to land (about 0.2 s); on a 235 KB
+  document it follows the pointer. Painting the retained rows clipped during
+  a drag instead of holding is an open question for the user (C393).
+- Divider dragging covers the divider between content windows; the outline
+  tree companion's divider stays inert, pending the user's answer (C393).
 
 - Every frame is timed against the budgets in =performance.org=, =FRAME_BUDGET= (8 ms) and
   =STARTUP_BUDGET= (16 ms, launch to first paint) in
