@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C375
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C32 review, 2026-10-05: with hide-emphasis-markers = false, Markdown emphasis shows Org markers (/it/, *bold*, +s+) instead of the typed Markdown delimiters
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10f6d-ca45-7718-921b-fbd6d8315589
+:ADDED: [2026-10-05 Mon 21:16]
+:END:
+#+title: C375 — Show Markdown delimiters when emphasis markers are shown
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10f6d-ca45-7718-921b-fbd53fec2315
+:ADDED: [2026-10-05 Mon 21:16]
+:END:
+
+Since [[file:../C32/index.org][C32]], Markdown emphasis is projected into Org
+markers so the renderer can style it (=*em*= becomes =/em/=, =**strong**=
+becomes =*strong*=, =~~strike~~= becomes =+strike+=). Themes hide emphasis
+markers by default, so nothing shows. A theme with =hide-emphasis-markers =
+false= shows the Org markers instead of the Markdown delimiters the file
+contains, which is Org syntax leaking into a Markdown view.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10f6d-ca45-7718-921b-fbd4e024b566
+:ADDED: [2026-10-05 Mon 21:16]
+:END:
+
+Shown markers in a Markdown buffer display the typed Markdown delimiters,
+styled as before. Keep one projection; carry the original delimiter text as
+data (for example a literal span for the marker) rather than a second pass.
+Gate: with markers shown, =*em*=, =_em_=, =**b**=, =__b__=, =~~s~~= and
+=***both***= display as typed with the right styles; with markers hidden,
+output is unchanged; regression tests on exact text and styles.
+
+* TODO Show Markdown delimiters when emphasis markers are shown
+:PROPERTIES:
+:ID: org:01a10f6d-ca45-7718-921b-fbd3a77eddab
+:ADDED: [2026-10-05 Mon 21:16]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

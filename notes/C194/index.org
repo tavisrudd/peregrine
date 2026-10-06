@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C194
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C189 agent 2026-09-29: an unindented Markdown continuation line stays visible when its item folds
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 20:48]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state STARTED → DONE [2026-10-05 Mon 21:16]
+  Note: 79237dba
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
@@ -46,10 +50,15 @@ C200 did for fenced blocks in items.
 - Gate: a lazy continuation line folds with its item in Markdown (Org
   keeps its own indentation rule); a test.
 
-* TODO Lazy continuation
+* DONE Lazy continuation
 :PROPERTIES:
 :ID:       org:01a0f0f9-6720-7570-aa2e-78dbd9efd6d0
 :ADDED:    [2026-09-29 Tue 23:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 21:16] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Treat Markdown lazy continuation lines as part of the item.

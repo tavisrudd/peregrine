@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C32
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   Remediation work 2026-09-28/29: Markdown text that should stay literal is interpreted
 :CREATED_BY: opus-5.5-medium
@@ -19,6 +19,10 @@
   Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state TODO → STARTED [2026-10-05 Mon 20:48]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state STARTED → DONE [2026-10-05 Mon 21:16]
+  Note: c00cc5fe
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
@@ -121,10 +125,15 @@ A lone prose line such as =| x |= must not become an Org table. Decide
 what makes a Markdown table (for example a delimiter row) and add a
 regression test.
 
-* TODO Markdown emphasis styles
+* DONE Markdown emphasis styles
 :PROPERTIES:
 :ID:       org:01a0ec40-efef-768b-b229-41c536e1d398
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 21:16] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 A QA pass on 2026-09-29 found that Markdown emphasis maps to the wrong Org
