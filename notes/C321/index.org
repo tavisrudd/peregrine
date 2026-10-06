@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C321
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C305 checks observed default rustc 1.99 while retained controls use 1.93.1; new baseline lints failed clippy
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0ffbf-9a72-7e55-a185-f7ddfc0cbe00
 :ADDED: [2026-10-02 Fri 20:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 20:48]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C321 — Define reproducible Rust check toolchain
 #+date: 2026-10-02

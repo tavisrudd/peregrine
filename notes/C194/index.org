@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C194
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C189 agent 2026-09-29: an unindented Markdown continuation line stays visible when its item folds
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f0f9-670e-7d56-b4c8-4a6a1b5557f5
 :ADDED:    [2026-09-29 Tue 23:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 20:48]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C194 — Markdown lazy continuation lines in folded items
 #+date: 2026-09-29
