@@ -118,7 +118,7 @@ impl App {
         let local_folds = folded.window(first_byte..last_byte);
         let mut rendered = render_view_with_source_highlighting(
             &self.source[first_byte..last_byte],
-            self.rendered_width.saturating_sub(1).max(20),
+            window::render_width(self.rendered_width),
             true,
             &local_folds,
             show_drawers,
@@ -130,7 +130,7 @@ impl App {
         if let Some(row) = org_title_row(
             self,
             self.source_byte_base == 0 && first_byte == 0,
-            self.rendered_width.saturating_sub(1).max(20),
+            window::render_width(self.rendered_width),
         ) {
             prepend_org_title_row(&mut rendered, &row);
         }
@@ -162,7 +162,7 @@ impl App {
             code_blocks: rendered.code_blocks,
             source_start: first_byte,
             source_end: last_byte,
-            render_width: self.rendered_width.saturating_sub(1).max(20),
+            render_width: window::render_width(self.rendered_width),
             cursor: selected,
             top,
             wheel_scrolled: false,
@@ -443,7 +443,7 @@ impl App {
             .rects
             .body
             .width;
-        let render_width = body_width.saturating_sub(1).max(20);
+        let render_width = window::render_width(body_width);
         self.rendered_width = body_width;
         self.rendered_height = height;
         let anchor_line = self.search().and_then(|search| {

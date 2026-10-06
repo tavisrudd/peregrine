@@ -90,6 +90,11 @@ impl WindowTree {
         self.slots.iter().filter(|slot| slot.node.is_some()).count()
     }
 
+    /// The columns a window keeps beside another.
+    pub(in crate::tui) fn leaf_columns(&self) -> usize {
+        self.leaf_minimum.0
+    }
+
     /// The minimum (columns, rows) of the whole tree.
     #[cfg_attr(not(test), allow(dead_code))] // used by the tests and the spike
     pub(in crate::tui) fn root_minimum(&self) -> (usize, usize) {
@@ -487,6 +492,33 @@ impl WindowTree {
         *first_numer = size;
         *first_denom = NonZeroUsize::new(available).expect("a visible split has positive span");
         true
+    }
+
+    /// Give every split a share proportional to the windows on each side, so
+    /// equal windows get equal space, as Emacs's `balance-windows`. Windows
+    /// and their buffers are untouched.
+    pub(in crate::tui) fn balance(&mut self) {
+        self.balance_node(self.root);
+    }
+
+    /// Balances the subtree at `node`; returns its leaf count.
+    fn balance_node(&mut self, node: usize) -> usize {
+        let Node::Split { first, second, .. } = self.nodes[node] else {
+            return 1;
+        };
+        let first_leaves = self.balance_node(first);
+        let second_leaves = self.balance_node(second);
+        let total = first_leaves + second_leaves;
+        if let Node::Split {
+            first_numer,
+            first_denom,
+            ..
+        } = &mut self.nodes[node]
+        {
+            *first_numer = first_leaves;
+            *first_denom = NonZeroUsize::new(total).expect("a split has two leaves");
+        }
+        total
     }
 
     /// Visible leaf rectangles in tree order, with dividers between columns.

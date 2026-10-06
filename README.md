@@ -1032,13 +1032,14 @@ matches and link hover keep their own, and text keeps its colours.
 | `C-x o`, `x o`   | Select the other window                                    |
 | `C-x 0`, `x 0`   | Delete the selected window; its buffer stays loaded        |
 | `C-x 1`, `x 1`   | Delete the other window                                    |
+| `C-x +`, `x +`   | Balance the windows: equal widths, default tree widths     |
 
 A click in the other window selects it and lands there; the wheel scrolls the
 window under the pointer without selecting it. Dragging the divider between the
 windows with the left button (`core/mouse-drag-vertical-line`, bound to
 `<vertical-line> <down-mouse-1>`) resizes them, as in Emacs; the selected window
 stays selected, each window keeps its point, and the divider stops where either
-window would go below 40 columns. The divider shows the
+window would go below the minimum width (see below). The divider shows the
 `vertical-border-highlight` face while the pointer is on it or drags it. The new
 proportion is kept when the terminal is resized, and when the pair returns after
 a narrow frame. The divider beside a summoned outline tree drags the same way;
@@ -1048,10 +1049,27 @@ window lays its rows out again for its new width in the background, a drag shows
 its old rows clipped into its new place, in their own colours, and the real rows
 replace them as soon as they are ready.
 
-A window is at least 40 columns wide, so a pair needs 81 columns: on a narrower
-frame only the selected window shows, the other keeps its buffer and place, and
-the pair returns when the frame is wide enough again. `C-x 3` on a narrow frame,
-or with two windows already open, says why it does nothing. In a split, `q` on a
+`C-x +` (`core/balance-windows`) gives the windows equal widths and every
+window's outline tree its default width again, as Emacs's `balance-windows`; each
+window keeps its point and the selected window stays selected. With one window it
+says so in the echo area.
+
+A window is at least 10 columns wide beside another, as Emacs's
+`window-min-width`, so a pair needs 21 columns and a 54-column phone can split:
+on a narrower frame only the selected window shows, the other keeps its buffer
+and place, and the pair returns when the frame is wide enough again. The
+minimum is the setting `windows.min-width` in `config.toml` (the file described
+under The log on disk):
+
+```toml
+[windows]
+min-width = 10
+```
+
+It governs the divider drag, whether `C-x 3` can split, and when a narrow frame
+shows one window. A `windows.min-width` below 4, or not a whole number, is
+reported once in `*log*` and the default applies. It is read at start-up. `C-x 3`
+on a narrow frame, or with two windows already open, says why it does nothing. In a split, `q` on a
 window's last buffer deletes that window, as Emacs's `quit-window` does; it ends
 the viewer only when one window remains. Killing a buffer that the other window
 also shows moves that window to the buffer the killing window shows next.

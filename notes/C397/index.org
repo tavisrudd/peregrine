@@ -78,6 +78,13 @@ on Org, Markdown and source buffers.
 
 Replace the constant with the setting, update the dependent thresholds and tests, and document it.
 
+Decisions (user, 2026-10-06): the outline tree's contents minimum (40 columns
+beside a summoned tree) does not follow the setting and keeps its own rule.
+The setting is always called by its qualified name, =windows.min-width=, in
+user-facing text, warnings, doc strings and docs (the TOML key stays
+=min-width= under =[windows]=), because a future settings API will address
+settings by qualified name; the Rust field is =windows_min_width=.
+
 * TODO Balance windows
 :PROPERTIES:
 :ID: org:01a11337-7068-7000-bb00-96dbe4f72186

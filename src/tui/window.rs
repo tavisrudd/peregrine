@@ -109,20 +109,43 @@ pub(super) struct Frame {
     tree_shares: Vec<(WindowId, TreeShare)>,
 }
 
-/// A content window's minimum width beside another, and its header, body
-/// and modeline rows (window plan, =decision-window-min-width=).
-pub(super) const MIN_WINDOW_COLUMNS: usize = 40;
+/// A content window's default minimum width beside another, as Emacs's
+/// `window-min-width`; the `windows.min-width` setting changes it (window
+/// plan, =decision-window-min-width=).
+pub(super) const DEFAULT_MIN_WINDOW_COLUMNS: usize = 10;
+/// The least the setting may be: header, modeline and echo stay drawable.
+pub(super) const MIN_WINDOW_COLUMNS_FLOOR: usize = 4;
+
+/// The width Org and Markdown rows lay out to in a window `columns` wide:
+/// one column is left for the cursor and scroll mark, and the renderer's
+/// least is one below the window floor, so text wraps instead of being
+/// clipped in a narrow window. Every layout call reads it here.
+pub(super) fn render_width(columns: usize) -> usize {
+    columns.saturating_sub(1).max(MIN_WINDOW_COLUMNS_FLOOR - 1)
+}
+/// A content window's header, body and modeline rows.
 pub(super) const MIN_WINDOW_ROWS: usize = HEADER_ROWS + 2;
 
 impl Frame {
+    #[cfg(test)]
     pub(super) fn new(id: FrameId, selected: WindowId) -> Self {
+        Self::with_min_columns(id, selected, DEFAULT_MIN_WINDOW_COLUMNS)
+    }
+
+    /// A frame whose windows keep at least `min_columns` beside another.
+    pub(super) fn with_min_columns(id: FrameId, selected: WindowId, min_columns: usize) -> Self {
         Self {
             id,
             selected,
             focus: FocusTarget::Window(selected),
-            windows: WindowTree::new(selected, (MIN_WINDOW_COLUMNS, MIN_WINDOW_ROWS)),
+            windows: WindowTree::new(selected, (min_columns, MIN_WINDOW_ROWS)),
             tree_shares: Vec::with_capacity(4),
         }
+    }
+
+    /// The narrowest a window may be beside another.
+    pub(super) fn min_columns(&self) -> usize {
+        self.windows.leaf_columns()
     }
 
     /// The tree width a divider drag gave `window`, if any.
@@ -169,6 +192,13 @@ impl Frame {
     ) -> bool {
         self.windows
             .set_trailing_edge(root, window, Axis::Columns, column)
+    }
+
+    /// Equal splits and every window's tree at its default width, keeping
+    /// the selection and each window's place (`core/balance-windows`).
+    pub(super) fn balance_windows(&mut self) {
+        self.windows.balance();
+        self.tree_shares.clear();
     }
 
     /// Delete a window other than the selected one.

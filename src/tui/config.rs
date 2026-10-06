@@ -1,0 +1,204 @@
+//! `config.toml` in the configuration directory, read once at start-up:
+//! the `[log]` table (the disk log, see [`super::disk_log`]) and the
+//! `[windows]` table (the window minimum width). A missing file is no
+//! problem and leaves every default; each problem found is reported once in
+//! `*log*` and its setting keeps the default.
+
+use super::window::{DEFAULT_MIN_WINDOW_COLUMNS, MIN_WINDOW_COLUMNS_FLOOR};
+use std::path::{Path, PathBuf};
+
+const LOG_TABLE: &str = "log";
+const WINDOWS_TABLE: &str = "windows";
+
+/// What `config.toml` says.
+#[derive(Debug, PartialEq)]
+pub(super) struct Config {
+    /// The directory the disk log writes to, when the log is on.
+    pub(super) log_dir: Option<PathBuf>,
+    /// A content window's minimum width in columns (`windows.min-width`).
+    pub(super) windows_min_width: usize,
+    /// Problems found reading the file, for `*log*`.
+    pub(super) problems: Vec<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            log_dir: None,
+            windows_min_width: DEFAULT_MIN_WINDOW_COLUMNS,
+            problems: Vec::new(),
+        }
+    }
+}
+
+/// Reads `config.toml` beside the faces file.
+pub(super) fn load() -> Config {
+    let Some(path) = super::faces::config_dir().map(|dir| dir.join("config.toml")) else {
+        return Config::default();
+    };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Config::default(),
+        Err(error) => {
+            return Config {
+                problems: vec![format!(
+                    "{}: could not read: {error}",
+                    crate::paths::display_home_path(&path)
+                )],
+                ..Config::default()
+            }
+        }
+    };
+    let mut config = parse(&text, state_dir().as_deref());
+    let shown = crate::paths::display_home_path(&path);
+    for problem in &mut config.problems {
+        *problem = format!("{shown}: {problem}");
+    }
+    config
+}
+
+/// `$XDG_STATE_HOME/org-view` or `~/.local/state/org-view`.
+fn state_dir() -> Option<PathBuf> {
+    let state = std::env::var_os("XDG_STATE_HOME")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| Path::new(&home).join(".local").join("state"))
+        })?;
+    Some(state.join("org-view"))
+}
+
+/// The settings in the text of `config.toml`.
+fn parse(text: &str, state: Option<&Path>) -> Config {
+    let mut config = Config::default();
+    let table: toml::Table = match text.parse() {
+        Ok(table) => table,
+        Err(error) => {
+            config.problems.push(format!("invalid TOML: {error}"));
+            return config;
+        }
+    };
+    for (key, value) in &table {
+        let Some(section) = value.as_table() else {
+            if matches!(key.as_str(), LOG_TABLE | WINDOWS_TABLE) {
+                config.problems.push(format!("{key}: expected a table"));
+            } else {
+                config
+                    .problems
+                    .push(format!("{key}: unknown table (expected log or windows)"));
+            }
+            continue;
+        };
+        match key.as_str() {
+            LOG_TABLE => parse_log(section, state, &mut config),
+            WINDOWS_TABLE => parse_windows(section, &mut config),
+            _ => config
+                .problems
+                .push(format!("{key}: unknown table (expected log or windows)")),
+        }
+    }
+    if config.log_dir.is_none() && table.contains_key(LOG_TABLE) && state.is_none() {
+        config
+            .problems
+            .push("log: no state directory (set XDG_STATE_HOME or HOME)".to_owned());
+    }
+    config
+}
+
+/// `[log] enabled = true`.
+fn parse_log(log: &toml::Table, state: Option<&Path>, config: &mut Config) {
+    for (key, value) in log {
+        match (key.as_str(), value.as_bool()) {
+            ("enabled", Some(true)) => config.log_dir = state.map(Path::to_path_buf),
+            ("enabled", Some(false)) => {}
+            ("enabled", None) => config
+                .problems
+                .push("log.enabled: expected true or false".to_owned()),
+            _ => config
+                .problems
+                .push(format!("log.{key}: unknown key (expected enabled)")),
+        }
+    }
+}
+
+/// `[windows] min-width = 10`.
+fn parse_windows(windows: &toml::Table, config: &mut Config) {
+    for (key, value) in windows {
+        if key != "min-width" {
+            config.problems.push(format!(
+                "windows.{key}: unknown key (expected windows.min-width)"
+            ));
+            continue;
+        }
+        match value.as_integer().map(usize::try_from) {
+            Some(Ok(width)) if width >= MIN_WINDOW_COLUMNS_FLOOR => {
+                config.windows_min_width = width;
+            }
+            _ => config.problems.push(format!(
+                "windows.min-width: expected a whole number of at least \
+                 {MIN_WINDOW_COLUMNS_FLOOR}; using {DEFAULT_MIN_WINDOW_COLUMNS}"
+            )),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_is_off_unless_config_turns_it_on() {
+        let state = Path::new("/s/org-view");
+        for text in ["", "[log]\n", "[log]\nenabled = false\n"] {
+            assert_eq!(parse(text, Some(state)), Config::default(), "{text}");
+        }
+        let on = parse("[log]\nenabled = true\n", Some(state));
+        assert_eq!(on.log_dir.as_deref(), Some(state));
+        assert!(on.problems.is_empty());
+        let bad = parse("[log]\nenabled = 1\nverbose = true\n[x]\n", Some(state));
+        assert_eq!(bad.log_dir, None);
+        assert_eq!(bad.problems.len(), 3, "{:?}", bad.problems);
+        assert_eq!(parse("[log\n", None).problems.len(), 1);
+    }
+
+    #[test]
+    fn the_window_minimum_defaults_and_reads_the_setting() {
+        assert_eq!(parse("", None).windows_min_width, 10);
+        let set = parse("[windows]\nmin-width = 24\n", None);
+        assert_eq!(set.windows_min_width, 24);
+        assert!(set.problems.is_empty());
+        let floor = parse("[windows]\nmin-width = 4\n", None);
+        assert_eq!(floor.windows_min_width, 4);
+        assert!(floor.problems.is_empty());
+    }
+
+    #[test]
+    fn a_bad_window_minimum_falls_back_with_one_warning() {
+        for text in [
+            "[windows]\nmin-width = 3\n",
+            "[windows]\nmin-width = -5\n",
+            "[windows]\nmin-width = \"wide\"\n",
+            "[windows]\nmin-width = 12.5\n",
+        ] {
+            let config = parse(text, None);
+            assert_eq!(config.windows_min_width, 10, "{text}");
+            assert_eq!(config.problems.len(), 1, "{text}: {:?}", config.problems);
+        }
+        let unknown = parse("[windows]\nmax-width = 90\n", None);
+        assert_eq!(unknown.windows_min_width, 10);
+        assert_eq!(unknown.problems.len(), 1);
+        assert_eq!(parse("windows = 3\n", None).problems.len(), 1);
+    }
+
+    #[test]
+    fn both_tables_read_together() {
+        let state = Path::new("/s/org-view");
+        let both = parse(
+            "[log]\nenabled = true\n[windows]\nmin-width = 30\n",
+            Some(state),
+        );
+        assert_eq!(both.log_dir.as_deref(), Some(state));
+        assert_eq!(both.windows_min_width, 30);
+        assert!(both.problems.is_empty());
+    }
+}

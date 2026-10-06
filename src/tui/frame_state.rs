@@ -736,7 +736,7 @@ impl SessionRuntime {
         true
     }
 
-    /// `C-x 3`, `C-x o`, `C-x 0` and `C-x 1`.
+    /// `C-x 3`, `C-x o`, `C-x 0`, `C-x 1` and `C-x +`.
     pub(super) fn run_window_command(&mut self, command: ViewCommand) -> WindowChange {
         let selected = self.frame.selection.selected();
         let changed = match command {
@@ -746,6 +746,17 @@ impl SessionRuntime {
                 next.is_some_and(|next| self.select_window(next))
             }
             ViewCommand::DeleteWindow => self.delete_selected_window(false),
+            ViewCommand::BalanceWindows => {
+                if self.frame.selection.windows().len() < 2 {
+                    self.navigation
+                        .echo("Only one window; nothing to balance".to_owned());
+                    false
+                } else {
+                    self.frame.selection.balance_windows();
+                    self.lay_out_windows(self.frame.display.surface);
+                    true
+                }
+            }
             ViewCommand::MouseDragVerticalLine => {
                 // From `M-x` or a key there is no divider to drag.
                 self.navigation
@@ -785,7 +796,7 @@ impl SessionRuntime {
                 .echo("Only two windows side by side for now".to_owned());
             return false;
         }
-        if surface.width < 2 * window::MIN_WINDOW_COLUMNS + 1 {
+        if surface.width < 2 * self.frame.selection.min_columns() + 1 {
             self.navigation
                 .echo("Window too narrow to split".to_owned());
             return false;
@@ -848,7 +859,15 @@ mod tests {
     use std::fs;
     use window::{FrameId, WindowId};
 
+    /// Frames in most tests use a 40-column window minimum, a configured
+    /// value, so their geometry stays round; the default has its own tests.
+    const TEST_MINIMUM: usize = 40;
+
     fn frame(id: usize, width: usize) -> FrameRuntime {
+        frame_with_minimum(id, width, TEST_MINIMUM)
+    }
+
+    fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
         let screen = ScreenSize { width, height: 12 };
         let layout = window::FrameLayout::in_rect(
             FrameId(id),
@@ -868,7 +887,7 @@ mod tests {
         let mut keymap = Keymap::document_defaults();
         keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         FrameRuntime {
-            selection: window::Frame::new(FrameId(id), WindowId::FIRST),
+            selection: window::Frame::with_min_columns(FrameId(id), WindowId::FIRST, minimum),
             input: FrameInput {
                 overlay: Overlay::None,
                 keymap,
@@ -960,10 +979,14 @@ mod tests {
     }
 
     fn session(fixture: &Fixture, width: usize) -> SessionRuntime {
+        session_with_minimum(fixture, width, TEST_MINIMUM)
+    }
+
+    fn session_with_minimum(fixture: &Fixture, width: usize, minimum: usize) -> SessionRuntime {
         let document = fixture.document("a.org", width);
         let mut navigation = Navigation::new(document.app, None, false, fixture.path("a.org"));
         navigation.switched_source = document.source;
-        let mut frame = frame(0, width);
+        let mut frame = frame_with_minimum(0, width, minimum);
         frame.display.requested.height = 30;
         frame.display.surface = ScreenSize { width, height: 30 };
         let mut session = SessionRuntime {
@@ -1153,6 +1176,212 @@ mod tests {
 
     /// A two-window session on a file whose paragraphs wrap, so a change of
     /// window width changes its rows.
+    /// Composes the frame as the loop does: the selected window, then the
+    /// others.
+    fn compose(session: &mut SessionRuntime, width: usize) {
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: width,
+            });
+        session.frame.display.presented = layout;
+        session.frame.display.canvas.begin_frame(width, 30);
+        session
+            .navigation
+            .app
+            .draw_in(&mut session.frame.display.canvas, layout)
+            .unwrap();
+        session.draw_other_windows(layout).unwrap();
+    }
+
+    #[test]
+    fn the_default_minimum_lets_a_phone_split_and_a_pair_fit_in_21_columns() {
+        let fixture = Fixture::new("default-minimum");
+        let mut session = session_with_minimum(&fixture, 54, window::DEFAULT_MIN_WINDOW_COLUMNS);
+        assert_eq!(session.frame.selection.min_columns(), 10);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        assert_eq!(
+            session.frame.selection.windows().len(),
+            2,
+            "54 columns split"
+        );
+        assert_eq!(leaf_widths(&session).len(), 2);
+        // 21 columns is two windows of 10 and the divider; 20 shows one.
+        session.lay_out_windows(ScreenSize {
+            width: 21,
+            height: 30,
+        });
+        assert_eq!(leaf_widths(&session), [10, 10]);
+        session.lay_out_windows(ScreenSize {
+            width: 20,
+            height: 30,
+        });
+        assert_eq!(leaf_widths(&session), [20], "the pair hides");
+        session.lay_out_windows(ScreenSize {
+            width: 21,
+            height: 30,
+        });
+        assert_eq!(leaf_widths(&session), [10, 10], "and returns");
+        // A frame that cannot hold two windows refuses the split.
+        let mut small = session_with_minimum(&fixture, 20, window::DEFAULT_MIN_WINDOW_COLUMNS);
+        small.run_window_command(ViewCommand::SplitWindowRight);
+        assert_eq!(echo(&small), "Window too narrow to split");
+        assert_eq!(small.frame.selection.windows().len(), 1);
+    }
+
+    #[test]
+    fn a_configured_minimum_governs_split_clamp_and_hide() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("configured-minimum");
+        let mut tight = session_with_minimum(&fixture, 31, 15);
+        tight.run_window_command(ViewCommand::SplitWindowRight);
+        assert_eq!(
+            tight.frame.selection.windows().len(),
+            2,
+            "2 * 15 + 1 fits 31"
+        );
+        let mut refused = session_with_minimum(&fixture, 30, 15);
+        refused.lay_out_windows(ScreenSize {
+            width: 30,
+            height: 30,
+        });
+        refused.run_window_command(ViewCommand::SplitWindowRight);
+        assert_eq!(echo(&refused), "Window too narrow to split");
+        let mut session = session_with_minimum(&fixture, 101, 15);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        assert_eq!(leaf_widths(&session), [50, 50]);
+        session.divider_input(mouse(MouseEventKind::Down(Left), 50, 5));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 99, 9));
+        session.apply_divider_drag();
+        assert_eq!(leaf_widths(&session), [85, 15]);
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 0, 9));
+        session.apply_divider_drag();
+        assert_eq!(leaf_widths(&session), [15, 85]);
+        session.lay_out_windows(ScreenSize {
+            width: 30,
+            height: 30,
+        });
+        assert_eq!(
+            leaf_widths(&session),
+            [30],
+            "below 2 * 15 + 1 one window shows"
+        );
+    }
+
+    #[test]
+    fn the_divider_stops_at_the_default_minimum() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag-default");
+        let mut session = session_with_minimum(&fixture, 100, window::DEFAULT_MIN_WINDOW_COLUMNS);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        session.divider_input(mouse(MouseEventKind::Down(Left), 49, 5));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 99, 9));
+        session.apply_divider_drag();
+        assert_eq!(leaf_widths(&session), [89, 10]);
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 0, 9));
+        session.apply_divider_drag();
+        assert_eq!(leaf_widths(&session), [10, 89]);
+    }
+
+    #[test]
+    fn two_windows_compose_at_the_minimum_and_at_21_columns() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("compose-minimum");
+        for width in [21usize, 54, 100] {
+            let mut session =
+                session_with_minimum(&fixture, width, window::DEFAULT_MIN_WINDOW_COLUMNS);
+            session.frame.display.canvas = Canvas::new(width, 30);
+            session.run_window_command(ViewCommand::SplitWindowRight);
+            refit(&mut session);
+            land_other_window(&mut session);
+            if width > 21 {
+                let divider = session.frame.display.dividers[0].x;
+                session.divider_input(mouse(MouseEventKind::Down(Left), divider as u16, 5));
+                session.divider_input(mouse(MouseEventKind::Drag(Left), 0, 9));
+                session.apply_divider_drag();
+                assert_eq!(leaf_widths(&session)[0], 10, "dragged to the minimum");
+                refit(&mut session);
+                land_other_window(&mut session);
+            }
+            assert_eq!(session.frame.display.leaves.len(), 2, "{width}");
+            // The echo area, the header and each modeline truncate in 10
+            // columns without underflow, with a message showing too.
+            session
+                .navigation
+                .echo("A long message that cannot fit".to_owned());
+            compose(&mut session, width);
+            for (id, rect) in session.frame.display.leaves.clone() {
+                let canvas = &session.frame.display.canvas;
+                let mut scratch = [0u8; 4];
+                let text: String = (rect.y..rect.y + rect.height)
+                    .flat_map(|y| canvas.row(y)[rect.x..rect.x + rect.width].iter())
+                    .filter_map(|cell| canvas.glyph(cell, &mut scratch).map(str::to_owned))
+                    .collect();
+                assert!(
+                    text.contains("Alpha"),
+                    "window {id:?} at {width} columns drew no document: {text:?}"
+                );
+            }
+            // The presenter writes the narrow frame without panicking.
+            let mut presenter = ScreenPresenter::default();
+            presenter
+                .present(&mut Vec::new(), &mut session.frame.display.canvas)
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn balance_windows_equalizes_after_a_drag_and_a_resize_and_keeps_places() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("balance");
+        let (mut session, second) = wrapping_split(&fixture, 121);
+        let first = session.frame.selection.selected();
+        session.navigation.app.cursor = 7;
+        let share = window::TreeShare::new(40, 120).unwrap();
+        assert!(session.frame.selection.set_tree_share(second, share));
+        session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 80, 9));
+        session.divider_input(mouse(MouseEventKind::Up(Left), 80, 9));
+        assert_eq!(leaf_widths(&session), [80, 40]);
+        session.run_window_command(ViewCommand::BalanceWindows);
+        assert_eq!(leaf_widths(&session), [60, 60]);
+        assert_eq!(session.frame.selection.selected(), first);
+        assert_eq!(session.navigation.app.cursor, 7, "point is kept");
+        assert_eq!(session.frame.selection.tree_share(second), None);
+        // The balance is a ratio: it holds when the terminal grows.
+        session.lay_out_windows(ScreenSize {
+            width: 201,
+            height: 30,
+        });
+        assert_eq!(leaf_widths(&session), [100, 100]);
+        // After a resize that skewed a dragged pair, it balances again.
+        session.divider_input(mouse(MouseEventKind::Down(Left), 100, 5));
+        session.divider_input(mouse(MouseEventKind::Up(Left), 150, 9));
+        session.lay_out_windows(ScreenSize {
+            width: 121,
+            height: 30,
+        });
+        // 150 of 200 columns is 90 of 120, held to 80 by the 40-column minimum.
+        assert_eq!(leaf_widths(&session), [80, 40]);
+        session.run_window_command(ViewCommand::BalanceWindows);
+        assert_eq!(leaf_widths(&session), [60, 60]);
+    }
+
+    #[test]
+    fn balance_windows_with_one_window_says_so() {
+        let fixture = Fixture::new("balance-one");
+        let mut session = session(&fixture, 100);
+        assert_eq!(
+            session.run_window_command(ViewCommand::BalanceWindows),
+            WindowChange::None
+        );
+        assert_eq!(echo(&session), "Only one window; nothing to balance");
+        assert_eq!(leaf_widths(&session), [100]);
+    }
+
     fn wrapping_split(fixture: &Fixture, width: usize) -> (SessionRuntime, WindowId) {
         let mut text = String::new();
         for heading in 0..60 {

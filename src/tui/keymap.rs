@@ -122,6 +122,8 @@ pub(crate) enum Command {
     DeleteWindow,
     /// Keep only the selected window.
     DeleteOtherWindows,
+    /// Give the windows equal widths.
+    BalanceWindows,
     /// Resize side-by-side windows by dragging the divider between them.
     MouseDragVerticalLine,
     ShowLog,
@@ -583,6 +585,7 @@ impl Keymap {
             ("o", Command::OtherWindow),
             ("0", Command::DeleteWindow),
             ("1", Command::DeleteOtherWindows),
+            ("+", Command::BalanceWindows),
         ] {
             map.bind_kbd(&format!("C-x {key}"), command).unwrap();
             map.bind_kbd(&format!("x {key}"), command).unwrap();
@@ -1078,6 +1081,7 @@ impl Command {
             Self::OtherWindow => "other window",
             Self::DeleteWindow => "delete window",
             Self::DeleteOtherWindows => "only this window",
+            Self::BalanceWindows => "balance windows",
             Self::MouseDragVerticalLine => "drag divider",
             Self::ShowLog => "messages",
             Self::FileInfo => "file info",
@@ -1202,7 +1206,8 @@ impl Command {
             Self::OtherWindow => "Select the next window; on a frame too narrow for both, it fills the frame.",
             Self::DeleteWindow => "Delete the selected window and select the one left; its buffer stays loaded.",
             Self::DeleteOtherWindows => "Delete every other window, keeping the selected one.",
-            Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least 40 columns wide; the selected window stays selected.",
+            Self::BalanceWindows => "Give the windows equal widths and every window's outline tree its default width, keeping each window's point and the selected window; with one window it says so.",
+            Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",
@@ -1322,6 +1327,7 @@ impl Command {
         Self::OtherWindow,
         Self::DeleteWindow,
         Self::DeleteOtherWindows,
+        Self::BalanceWindows,
         Self::MouseDragVerticalLine,
         Self::ShowLog,
         Self::Help,
@@ -1481,6 +1487,7 @@ impl Command {
             Self::OtherWindow => Id::global("other-window"),
             Self::DeleteWindow => Id::global("delete-window"),
             Self::DeleteOtherWindows => Id::global("delete-other-windows"),
+            Self::BalanceWindows => Id::global("balance-windows"),
             Self::MouseDragVerticalLine => Id::global("mouse-drag-vertical-line"),
             Self::ShowLog => Id::global("messages"),
             Self::Help => Id::global("describe-bindings"),
@@ -1605,7 +1612,7 @@ impl Command {
         )
     }
 
-    /// `C-x 3`, `C-x o`, `C-x 0`, `C-x 1` and the divider drag: commands on
+    /// `C-x 3`, `C-x o`, `C-x 0`, `C-x 1`, `C-x +` and the divider drag: commands on
     /// the frame's windows.
     pub(super) fn is_window_command(self) -> bool {
         matches!(
@@ -1614,6 +1621,7 @@ impl Command {
                 | Self::OtherWindow
                 | Self::DeleteWindow
                 | Self::DeleteOtherWindows
+                | Self::BalanceWindows
                 | Self::MouseDragVerticalLine
         )
     }
@@ -2779,6 +2787,29 @@ mod tests {
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT)),
             Resolution::Unbound
+        );
+    }
+
+    #[test]
+    fn balance_windows_is_bound_on_both_window_prefixes() {
+        for binding in ["x +", "C-x +"] {
+            let mut map = Keymap::document_defaults();
+            map.set_modes(&ORG_MODE, &[], &[]);
+            let keys = kbd(binding).unwrap();
+            for key in &keys[..keys.len() - 1] {
+                assert_eq!(map.feed(key.key_event()), Resolution::Prefix);
+            }
+            assert_eq!(
+                map.feed(keys.last().unwrap().key_event()),
+                Resolution::Command(Command::BalanceWindows),
+                "{binding}"
+            );
+        }
+        assert_eq!(
+            Command::BalanceWindows
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/balance-windows"
         );
     }
 

@@ -36,6 +36,7 @@ mod buffer_store;
 mod canvas;
 mod cell_map;
 mod command_palette;
+mod config;
 mod confirm;
 mod current_line;
 mod cursor_dispatch;
@@ -1569,7 +1570,7 @@ impl App {
             self.highlighted_code[index] = Some(CodeHighlightCache::new(
                 &self.source,
                 block,
-                self.rendered_width.saturating_sub(1).max(20),
+                window::render_width(self.rendered_width),
             ));
         }
         self.highlighted_code[index]
@@ -6063,7 +6064,12 @@ fn run_core(
     );
     let file_monitor = file_monitor::FileMonitor::default();
     let mouse_layout = nav.app.frame_layout();
-    let input_frame = window::Frame::new(mouse_layout.frame, mouse_layout.window);
+    let config = config::load();
+    let input_frame = window::Frame::with_min_columns(
+        mouse_layout.frame,
+        mouse_layout.window,
+        config.windows_min_width,
+    );
     let mut pending_initial_source = initial_source_job;
     let mut startup_buffers: Option<navigation::StartupBuffers> = None;
     let mut extra_files = Some(extra_files);
@@ -6093,11 +6099,10 @@ fn run_core(
     };
     let keymap = Keymap::document_defaults();
     let mut messages = MessageLog::default();
-    let disk_setting = disk_log::load_setting();
-    if let Some(dir) = disk_setting.dir {
+    if let Some(dir) = config.log_dir {
         messages.enable_disk_log(disk_log::DiskLog::start(dir));
     }
-    for problem in disk_setting.problems {
+    for problem in config.problems {
         messages.push_warning(format!("Config: {problem}"));
     }
     if launch_from_directory {
@@ -10072,8 +10077,8 @@ mod tests {
         for (stored, requested, width, allowed) in [
             (4, 30, 12, false),
             (5, 4, 12, true),
-            (6, 30, 11, false),
-            (5, 30, 13, true),
+            (6, 30, 3, false),
+            (5, 30, 4, true),
         ] {
             let mut app = App::new("* Boundary\nbody\n", Path::new("boundary.org"), 40, stored);
             let layout = FrameLayout::single(
@@ -10090,7 +10095,7 @@ mod tests {
             let mut canvas = Canvas::new(40, 32);
             app.draw_leaf(&mut canvas, layout, Instant::now()).unwrap();
             assert_eq!(
-                canvas.row_text(0).starts_with("Terminal"),
+                canvas.row_text(0).starts_with("Ter"),
                 !allowed,
                 "stored={stored}, requested={requested}, width={width}"
             );
@@ -11708,7 +11713,7 @@ mod tests {
             let row = plain_rows(&app)[0].trim_end().to_owned();
             assert!(row.starts_with("Title: Long title"), "{row}");
             assert!(row.ends_with('…'), "{row}");
-            assert!(super::label_width(&row) <= width.saturating_sub(1).max(20));
+            assert!(super::label_width(&row) <= super::window::render_width(width));
         }
     }
 
@@ -17744,6 +17749,35 @@ mod tests {
         assert_eq!(app.cursor, origin);
         assert_eq!(app.folded, folded);
         assert!(app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::ALT)));
+    }
+
+    #[test]
+    fn documents_render_at_window_widths_below_the_old_floor() {
+        let org = "#+TITLE: Narrow\n* TODO Heading with several words\nA paragraph of words that wraps.\n\
+                   - item one that is long\n  - nested item two that is long\n\
+                   | a | long header |\n|---+---|\n| 1 | a long cell value |\n\
+                   #+begin_src rust\nfn main() { println!(\"a long line\"); }\n#+end_src\n";
+        let markdown = "# Heading with several words\n\nA paragraph of words that wraps.\n\n\
+                        - item one that is long\n  - nested item two that is long\n\n\
+                        | a | long header |\n|---|---|\n| 1 | a long cell value |\n\n\
+                        ```rust\nfn main() { println!(\"a long line\"); }\n```\n";
+        for (source, path) in [(org, "n.org"), (markdown, "n.md")] {
+            for width in 3..=9usize {
+                let mut app = App::new(source, Path::new(path), width, 20);
+                let mut canvas = Canvas::new(width, 20);
+                app.draw(&mut canvas).unwrap();
+                for row in canvas.text_rows() {
+                    assert!(
+                        super::visible_width(&row) <= width,
+                        "{path} at {width}: {row:?}"
+                    );
+                }
+                for ch in ['j', 'j', 'j', 'G'] {
+                    app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+                    app.draw(&mut canvas).unwrap();
+                }
+            }
+        }
     }
 
     #[test]

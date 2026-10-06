@@ -545,7 +545,7 @@ pub(super) fn build_tree_outline(
         crate::render::ParagraphLayout::for_tree(decorations).with_keyword_markers(keyword_markers);
     let rendered = crate::render::render_view_with_source_highlighting(
         &headings_only,
-        width.saturating_sub(1).max(20),
+        window::render_width(width),
         true,
         &Folds::new(),
         true,

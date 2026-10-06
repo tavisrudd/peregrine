@@ -676,6 +676,12 @@ inputs count toward the query byte budget.
 
 The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 5 (no allocation or formatting on the warm path) and 6 (untrusted terminal controls replaced once on load) in =performance.org=.
 
+Every Org and Markdown layout width in a window comes from =window::render_width=
+(the window's columns less one, never below the window floor less one), so text
+wraps in a window as narrow as the =windows.min-width= setting allows instead of
+being clipped. The mark picker preview and the =delta= diff keep their own
+20-column floor.
+
 Provider print titles may use the immutable resource name. Query authority
 validation follows literal-block filtering: literal query examples need no
 original context. Generated native query blocks require an original context;
