@@ -358,6 +358,12 @@ geometry alone does not establish old painted candidate or buffer identity.
   tree state is retained for acceptance or cancellation. Fresh source
   previews defer their outline worker until acceptance, and preview drawing
   prepares no companion tree rows.
+  The preview crops the prepared text to the mark's section. =preview_start=
+  and =preview_end= in =src/tui/mark_picker.rs= extend that crop over whole
+  neighbouring sections, both reading the prepared document's cached heading list
+  (=structure().headings=): backward
+  until half a window of lines precedes the mark (at most four window heights
+  back, else the section start), forward until the window fills.
 
 Multiple CLI files use =navigation::StartupBuffers=. After the first usable
 frame, a worker resolves and deduplicates extra paths, then the window reserves

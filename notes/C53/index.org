@@ -74,6 +74,27 @@ maps need the same canonical owner and final section base; a range change must
 not leave a map bound to the provisional zero base. Coordinate that adapter
 with the source-position work rather than adding another preview mapping path.
 
+** Outcome
+
+Reproduced on current code in a fresh external preview: a mark within a few
+lines of its heading, and a mark at the end of the file, showed no text above
+the section heading (the preamble, or the end of the previous section), with
+blank rows left in the window. A far mark, a preamble mark and a source block
+inside the section were already fine, because their section crop supplies the
+rows above.
+
+=preview_start= now walks back over whole sections, never to an arbitrary line,
+to the nearest heading or the file start that leaves half a window of lines
+before the mark. It reaches back at most four window heights of lines; past
+that the crop keeps the mark's own section start. =preview_start= and
+=preview_end= read the prepared document's cached heading list, and the source
+bases and position maps are bound after the start is final. Markdown goes
+through the same prepared projection. Source-file mark previews take a
+different path and were not checked.
+
+Preview preparation adds no scan: the heading list is the prepared document's cached
+structure.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f05-0755-763d-93d8-fef39fe619d3
