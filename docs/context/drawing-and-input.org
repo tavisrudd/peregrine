@@ -112,7 +112,11 @@ reuse their existing arenas without allocation.
   marks are captured once; each window retains its own presentation state.
   Viewport anchors preserve scrolling independently of point and fall back to
   its captured screen offset when an anchor disappears. Leading title rows
-  retain their position without inventing a source location. Highlight capture
+  retain their position without inventing a source location. A new window's
+  point starts on the first row below them (=start_below_leading_rows=), since a
+  point on a row with no source authority has no proven cell: the cursor would be
+  hidden and character and row movement refused. A command can still put point
+  on the title row, and that case stays hidden (recorded debt). Highlight capture
   observes movement since the last draw before carrying the existing state.
   Its shared tree-search capture retains direction, input position, selected
   node and independent cancellation selection/top through immutable anchors.

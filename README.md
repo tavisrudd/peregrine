@@ -549,7 +549,9 @@ An interactive Org view shows the document's `#+TITLE` as a `Title:` row above
 the contents, with links shown by their labels and inline markup rendered as in
 the body. A title wider than the screen ends in `…`. The row is left out when
 the first heading already contains the title, ignoring case, and when the view
-starts partway into the file.
+starts partway into the file. A newly opened view puts the cursor on the first row
+below the title, which has source text the cursor can move through; the title row
+itself has none.
 
 ### Help
 

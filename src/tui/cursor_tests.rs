@@ -453,6 +453,39 @@ fn whitespace_and_empty_rows_have_proved_keyboard_stops() {
 }
 
 #[test]
+fn new_window_point_starts_below_the_title_row_so_the_cursor_shows_and_moves() {
+    for text in [
+        "#+title: T\n\nIntro text.\n\n* H\nBody.\n",
+        "#+title: T\n* H\nBody.\n",
+    ] {
+        let first = text.find("Intro").or_else(|| text.find("* H")).unwrap();
+        let mut nav = document(text, "cursor.org", 80);
+        // The title row exists but is not where point starts.
+        let (canvas, witness) = present(&mut nav, 80);
+        assert!(nav.app.view.plain_row(0).starts_with("Title:"));
+        let (column, row) = canvas.cursor().expect("cursor is visible below the title");
+        assert!(row > nav.app.top, "cursor sits below the title row");
+        let hit = canvas.cursor_point().expect("cursor has a source point");
+        assert_eq!(hit.byte, first);
+        let state = CursorState {
+            target: canvas.positions.cell_for_hit(&witness, hit).unwrap(),
+            goal_column: None,
+        };
+        assert_eq!((state.target.column, state.target.row), (column, row));
+        let down = step(&canvas, &witness, state, CursorCommand::NextRow);
+        assert!(down.target.row > row, "first Down moves off the first row");
+    }
+}
+
+#[test]
+fn files_without_a_title_keep_point_on_the_first_row() {
+    let mut nav = document("* H\nBody.\n", "cursor.org", 80);
+    let (canvas, _) = present(&mut nav, 80);
+    assert_eq!(nav.app.cursor, 0);
+    assert_eq!(canvas.cursor_point().map(|hit| hit.byte), Some(0));
+}
+
+#[test]
 fn document_hide_reveal_restores_content_without_adding_marks() {
     let text = "* Heading\ninside content\n* Other\nother content\n";
     let mut nav = document(text, "visibility.org", 80);

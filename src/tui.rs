@@ -11306,6 +11306,9 @@ mod tests {
         let path = Path::new("x.org");
         let mut app = App::new(&source, path, 80, 22);
         assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
+        // A new window starts below the title; a command can still put point on it.
+        assert_eq!(app.cursor, 1);
+        app.set_point_row(0);
         let preview = app
             .prepare_viewport_preview(false, &Default::default(), None)
             .unwrap();
@@ -12335,7 +12338,7 @@ mod tests {
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.modified_label = Some("09-26 12:00".to_owned());
         app.enter_tree();
-        assert_eq!(app.position_indicator(), "1/3");
+        assert_eq!(app.position_indicator(), "2/3");
         let line = strip_ansi(&app.modeline(80));
         assert!(line.contains("x.org"));
         assert!(!line.contains("line "));

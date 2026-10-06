@@ -391,6 +391,20 @@ impl App {
             survey_lighter: Default::default(),
         };
         app.reflow(width, height);
+        app.start_below_leading_rows();
         app
+    }
+
+    /// A new window's point starts on the first row that has source
+    /// authority. The leading rows (the title row) map to no source line, so
+    /// point on one has no proven cell: the cursor is hidden and character
+    /// and row movement refuse to start. The title stays visible above.
+    /// Later commands may still put point on the title row deliberately.
+    fn start_below_leading_rows(&mut self) {
+        let leading = self.leading_rows();
+        if self.cursor < leading && leading < self.view.row_count() {
+            self.set_point_row(leading);
+            self.keep_point_visible();
+        }
     }
 }
