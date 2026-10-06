@@ -282,6 +282,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-05 Mon 21:23] [[file:../C321/index.org][C321]] — 0e44f0d6
 - [2026-10-05 Mon 21:31] [[file:../C374/index.org][C374]] — be649075 ddd54ac9 
 - [2026-10-05 Mon 22:04] [[file:../C202/index.org][C202]] — dfc708fe; took over from the Sol session
+- [2026-10-05 Mon 22:07] [[file:../C358/index.org][C358]] — da24f166
+- [2026-10-05 Mon 22:07] [[file:../C85/index.org][C85]] — f7e60063
 * meta
 :PROPERTIES:
 :LANE:     org-view

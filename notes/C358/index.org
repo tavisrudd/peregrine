@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C358
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C307 at the user's request, 2026-10-05; open finding of the C307 horizontal-motion review (measured frame-budget violation)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 21:41]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state STARTED → DONE [2026-10-05 Mon 22:07]
+  Note: da24f166
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
@@ -55,10 +59,15 @@ real-terminal check on a large generated file). Remove or retarget the stale
 =word_motion_scan_harness= and any test-only helper that no longer mirrors
 production. Update the review's finding row with the result.
 
-* TODO Bound word-motion scans
+* DONE Bound word-motion scans
 :PROPERTIES:
 :ID: org:01a10ea5-6560-7772-84c1-571e711072b0
 :ADDED: [2026-10-05 Mon 17:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 22:07] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Confirm the per-frame bound on the viewport-cell path, then retire the stale

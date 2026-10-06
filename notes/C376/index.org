@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C376
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C358 agent discovery, 2026-10-05: resizing to 54 columns right after a burst of C-Right on a 2 MB single-word file echoed 'Cursor movement is unavailable for this content.'; not reproduced on fresh starts
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10f9c-5750-7037-843b-0edf0b85f573
+:ADDED: [2026-10-05 Mon 22:07]
+:END:
+#+title: C376 — Cursor unavailable after resize during a word-motion burst
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10f9c-5750-7037-843b-0ede786e473c
+:ADDED: [2026-10-05 Mon 22:07]
+:END:
+
+Seen once by the agent working on [[file:../C358/index.org][C358]]: open a 2 MB file
+holding one word at 100 columns, press =C-Right= many times, then resize to 54
+columns. The echo area showed "Cursor movement is unavailable for this content."
+It did not reproduce when each width started fresh. Likely a resize arriving
+while a word-motion continuation is pending, so the continuation's witness no
+longer matches the new layout.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10f9c-5750-7037-843b-0edda6e174e4
+:ADDED: [2026-10-05 Mon 22:07]
+:END:
+
+Reproduce on a private tmux server. If it reproduces, a resize should either
+drop the pending continuation cleanly or re-anchor it to the new layout, with
+no error echo and the cursor still on its source byte. Gate: regression test
+for a resize during a pending continuation; terminal check at 100 and 54
+columns. If it does not reproduce after a careful attempt, close with the
+attempt recorded.
+
+* TODO Cursor unavailable after resize during a word-motion burst
+:PROPERTIES:
+:ID: org:01a10f9c-5750-7037-843b-0edcdae8569b
+:ADDED: [2026-10-05 Mon 22:07]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
