@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C391
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-06: persistent ~/.local/state kill ring of 200 entries with context, an ov clips subcommand, C390 links stored there, M-w selection copy to follow
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a1126c-33e4-7444-8ba6-023bc1c2d04b
+:ADDED: [2026-10-06 Tue 11:14]
+:END:
+#+title: C391 — Persistent kill ring and ov clips
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1126c-33e4-7444-8ba6-023aa8bf07ce
+:ADDED: [2026-10-06 Tue 11:14]
+:END:
+
+The user wants an Emacs-style kill ring that survives restarts and is shared
+by every viewer process, plus a CLI to read it back. Everything the viewer
+copies goes into it: the links from [[file:../C390/index.org][store-link on c]] now, and region copies
+with =M-w= next ([[file:../C392/index.org][M-w region copy]]). The viewer never edits files, so the
+ring is a history to browse and re-copy rather than a yank source.
+
+Storage:
+- =$XDG_STATE_HOME/org-view/kill-ring.jsonl=, else
+  =~/.local/state/org-view/kill-ring.jsonl=, the directory the =*log*= disk
+  log already uses (=disk_log::state_dir=; share that helper instead of
+  copying it). File mode 0600: copied text can be sensitive.
+- At most 200 entries, newest last. One JSON object per line, appended; when
+  the file passes the limit, rewrite the newest 200 to a temporary file and
+  rename it over the old one, under an advisory lock so concurrent viewers
+  and =ov clips= never lose or tear an entry.
+- An entry equal to the newest one is not stored again (Emacs's
+  =kill-do-not-save-duplicates=).
+- Writes run off the UI thread through =WorkerJob=; a failed write shows an
+  echo error and never blocks input.
+
+Entry context:
+
+| Field    | Meaning                                                                         |
+|----------+---------------------------------------------------------------------------------|
+| =ts=     | Copy time, RFC 3339 with offset                                                 |
+| =kind=   | =link= (store-link) or =region= (=M-w=), extensible                             |
+| =text=   | What was put on the clipboard                                                   |
+| =raw=    | Optional source bytes when =text= came from a formatted view (Org markup)       |
+| =file=   | Absolute path of a file-backed buffer, with =revision= for a pinned buffer      |
+| =buffer= | Buffer name when not file backed (=*log*=, =*help*=)                            |
+| =mode=   | Qualified major mode name (=core/org-mode=)                                     |
+| =pos=    | Line, and heading text and =ID= when known                                      |
+
+=ov clips=:
+- On a non-TTY stdout, prints entries newest first, one per block with its
+  context line. =ov clips N= prints only entry N's text (=--raw= for the raw
+  form when present), so scripts can pipe it.
+- On a TTY, opens the shared picker over the ring (orderless matching,
+  preview of the full entry and its context); =RET= copies the entry through
+  the same OSC 52 path as store-link and echoes what was copied, with a key
+  to copy the raw form instead.
+- Inside the viewer the same picker is a named command; =M-y= is the
+  proposed binding (Emacs 28's =yank-from-kill-ring= behaves this way when
+  there is no previous yank). Confirm with the user.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1126c-33e4-7444-8ba6-023959c573f6
+:ADDED: [2026-10-06 Tue 11:14]
+:END:
+
+Allowed paths are set when the card is refined, after C390 lands: the
+store-link copy path becomes the ring's first producer through one shared
+=kill-new=-style function that takes the text and its context, writes the
+clipboard and appends to the ring. Gate: tests for append, trim at 200,
+duplicate suppression, concurrent appends from two processes, malformed or
+truncated lines skipped with a warning, raw/plain selection, the =ov clips=
+output forms; a real-terminal check of the picker at desktop and phone
+width with the copied text read back from tmux; README (subcommand, key,
+state file) and context docs.
+
+* TODO Persistent kill ring and ov clips
+:PROPERTIES:
+:ID: org:01a1126c-33e4-7444-8ba6-023863695b67
+:ADDED: [2026-10-06 Tue 11:14]
+:END:
+
+Refine after C390 merges; confirm the =M-y= binding with the user, then implement
+the store, the shared kill function, =ov clips= and the in-viewer picker.

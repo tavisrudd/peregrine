@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C392
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-06 (with the kill ring card): M-w selection copying after the persistent kill ring lands
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a1126c-342c-71ce-bd82-d2ec86836ebe
+:ADDED: [2026-10-06 Tue 11:14]
+:END:
+#+title: C392 — Copy the selected region with M-w
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1126c-342c-71ce-bd82-d2ebd290d2ee
+:ADDED: [2026-10-06 Tue 11:14]
+:END:
+
+The user plans Emacs region copying after the [[file:../C391/index.org][persistent kill ring]]: set the
+mark, move point, =M-w= (=kill-ring-save=) copies the region to the
+clipboard through OSC 52 and appends it to the kill ring with its context,
+including the raw source bytes when the region was drawn from formatted Org
+or Markdown. It builds on window point and saved positions (C307, C357) and
+needs a visible region face.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1126c-342c-71ce-bd82-d2eaf7d4b715
+:ADDED: [2026-10-06 Tue 11:14]
+:END:
+
+Scope and gate are set with the user when this card is refined.
+
+* TODO Copy the selected region with M-w
+:PROPERTIES:
+:ID: org:01a1126c-342c-71ce-bd82-d2e971829442
+:ADDED: [2026-10-06 Tue 11:14]
+:END:
+
+Refine with the user after C391.
