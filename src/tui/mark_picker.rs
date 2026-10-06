@@ -632,14 +632,26 @@ pub(super) fn preview_mark_with_runtime(
         &InitialTarget::Jump(JumpTarget::Line(saved.mark.source_line)),
     )
     .unwrap_or(source);
-    let start = section.as_ptr() as usize - source.as_ptr() as usize;
-    let newlines = |text: &str| text.bytes().filter(|byte| *byte == b'\n').count();
-    let line_base = newlines(&source[..start]);
+    let section_start = section.as_ptr() as usize - source.as_ptr() as usize;
+    let facts = source.facts();
+    let headings = heading_offsets(source);
+    let line_of = |offset: usize| facts.source_line_offsets.partition_point(|&o| o <= offset);
+    let start = preview_start(
+        &headings,
+        &line_of,
+        section_start,
+        saved.mark.source_line,
+        height,
+    );
+    let line_base = line_of(start).saturating_sub(1);
     let end = preview_end(
-        source,
-        start + section.len(),
-        line_base + newlines(section) + 1,
-        saved.mark.source_line + 2 * height,
+        &headings,
+        source.len(),
+        section_start + section.len(),
+        facts
+            .source_line_offsets
+            .get((saved.mark.source_line + 2 * height).saturating_sub(1))
+            .copied(),
     );
     let mut app = App::from_document_with_runtime(
         &source.section(start..end),
@@ -666,21 +678,78 @@ pub(super) fn preview_mark_with_runtime(
     app
 }
 
-/// Where a mark preview's text ends: the end of the mark's section, which
-/// starts line `line`, or, when that is before line `fill_line`, the first
-/// heading at or after that line, so a short section is followed by the
-/// text after it rather than blank rows. Scans only the lines up to that
-/// heading.
-fn preview_end(source: &str, section_end: usize, mut line: usize, fill_line: usize) -> usize {
-    let mut offset = section_end;
-    for text in source[section_end..].split_inclusive('\n') {
-        if line >= fill_line && crate::org_scan::heading_level(text).is_some() {
+/// Offsets of every heading line of `source`, in order. The one place a
+/// mark preview finds section boundaries, for both ends of its crop.
+fn heading_offsets(source: &str) -> Vec<usize> {
+    crate::org_scan::lines(source)
+        .filter_map(|line| match line.kind {
+            crate::org_scan::LineKind::Heading(_) => Some(line.offset),
+            _ => None,
+        })
+        .collect()
+}
+
+/// How many lines a mark preview may reach back, in window heights, for text
+/// above the marked line. A previous section further back than this is
+/// not included: the crop then starts at the mark's own section.
+const PREVIEW_BACK_HEIGHTS: usize = 4;
+
+/// Where a mark preview's text starts. The window wants about half its
+/// height above the marked line, and a section crop starting at the mark's
+/// heading (`section_start`) cannot supply it when the mark is near that
+/// heading. This walks back over whole sections, never to an arbitrary line,
+/// to the nearest heading (or the file start) that leaves at least
+/// `height / 2 + 1` lines before the mark. When that start is more than
+/// `PREVIEW_BACK_HEIGHTS * height` lines before the mark, the section start
+/// is kept. `line_of` gives the 1-based line of an offset.
+fn preview_start(
+    headings: &[usize],
+    line_of: &dyn Fn(usize) -> usize,
+    section_start: usize,
+    mark_line: usize,
+    height: usize,
+) -> usize {
+    let need = height / 2 + 1;
+    let cap = PREVIEW_BACK_HEIGHTS * height;
+    let above = |offset: usize| mark_line.saturating_sub(line_of(offset));
+    if above(section_start) >= need {
+        return section_start;
+    }
+    let earlier = headings.partition_point(|&offset| offset < section_start);
+    let candidates = headings[..earlier].iter().rev().copied().chain(
+        // The file start, when text precedes the first heading.
+        (headings.first() != Some(&0) && section_start > 0).then_some(0),
+    );
+    for offset in candidates {
+        if above(offset) > cap {
+            break;
+        }
+        if above(offset) >= need || offset == 0 {
             return offset;
         }
-        offset += text.len();
-        line += 1;
     }
-    source.len()
+    section_start
+}
+
+/// Where a mark preview's text ends: the end of the mark's section, or, when
+/// that is before the start of line `fill_line_offset`, the first heading at
+/// or after that line, so a short section is followed by the text after it
+/// rather than blank rows. `None` (a line past the end) fills to the end.
+fn preview_end(
+    headings: &[usize],
+    source_len: usize,
+    section_end: usize,
+    fill_line_offset: Option<usize>,
+) -> usize {
+    let Some(fill) = fill_line_offset else {
+        return source_len;
+    };
+    // A section that already reaches the fill line ends where it does.
+    if section_end >= fill {
+        return section_end;
+    }
+    let next = headings.partition_point(|&offset| offset < fill);
+    headings.get(next).copied().unwrap_or(source_len)
 }
 
 #[cfg(test)]
@@ -1284,6 +1353,86 @@ mod tests {
                 screen_offset: 0,
             },
         }
+    }
+
+    use super::preview_mark;
+    use crate::tui::motion::PointMotion;
+    use crate::tui::{strip_ansi, OutlineDocument};
+
+    fn mark_at_line(line: usize) -> FileMark {
+        let mut saved = mark_in("/tmp/preview.org");
+        saved.mark.source_line = line;
+        saved
+    }
+
+    fn preview_rows(text: &str, line: usize, height: usize) -> (App, Vec<String>) {
+        let source = OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            text,
+            std::path::Path::new("/tmp/preview.org"),
+        );
+        let app = preview_mark(&mark_at_line(line), &source, 60, height, 6);
+        let top = usize::try_from(app.window_rows().top.max(0)).unwrap();
+        let rows = app
+            .rows()
+            .iter()
+            .skip(top)
+            .take(height)
+            .map(|row| strip_ansi(row))
+            .collect();
+        (app, rows)
+    }
+
+    #[test]
+    fn mark_preview_includes_the_text_above_a_mark_near_its_heading() {
+        let text = "Preamble one\nPreamble two\n\n* First\nfirst body\nMARK here\nmore\n\n\
+                    * Second\nsecond body\n\n* Last\ntail\nMARKEOF\n";
+        let line = |needle: &str| text.lines().position(|l| l.contains(needle)).unwrap() + 1;
+        let (app, rows) = preview_rows(text, line("MARK here"), 24);
+        assert!(rows.iter().any(|r| r.contains("MARK here")), "{rows:?}");
+        assert!(rows.iter().any(|r| r.contains("Preamble")), "{rows:?}");
+        // The crop starts at the file start; both bases follow its final start.
+        assert_eq!(app.source_byte_base, 0);
+        assert_eq!(app.source_line_base, 0);
+        // At the end of the file the previous section fills the rows above.
+        let (app, rows) = preview_rows(text, line("MARKEOF"), 12);
+        assert!(rows.iter().any(|r| r.contains("MARKEOF")), "{rows:?}");
+        assert!(rows.iter().any(|r| r.contains("MARKEOF")), "{rows:?}");
+        let prepared: Vec<String> = app.rows().iter().map(|row| strip_ansi(row)).collect();
+        assert!(
+            prepared.iter().any(|r| r.contains("first body")),
+            "{prepared:?}"
+        );
+        assert!(
+            !prepared.iter().any(|r| r.contains("Preamble")),
+            "{prepared:?}"
+        );
+        // Only "* First" leaves the half window of lines before the mark.
+        assert_eq!(app.source_line_base, line("* First") - 1);
+        assert_eq!(app.source_byte_base, text.find("* First").unwrap());
+    }
+
+    #[test]
+    fn mark_preview_does_not_reach_back_past_the_bound() {
+        let mut text = String::from("* Huge\n");
+        for index in 0..200 {
+            text.push_str(&format!("huge line {index}\n\n"));
+        }
+        text.push_str("* Near\nNEARMARK\n");
+        let line = text.lines().position(|l| l.contains("NEARMARK")).unwrap() + 1;
+        let (app, rows) = preview_rows(&text, line, 12);
+        assert!(rows.iter().any(|r| r.contains("NEARMARK")), "{rows:?}");
+        // The nearest previous heading is further back than the bound allows.
+        assert_eq!(app.source_byte_base, text.find("* Near").unwrap());
+        assert!(!rows.iter().any(|r| r.contains("huge line")), "{rows:?}");
+    }
+
+    #[test]
+    fn mark_preview_in_the_preamble_keeps_the_whole_document() {
+        let text = "Pre one\nPRE two\n\n* First\nbody\n";
+        let (app, rows) = preview_rows(text, 2, 12);
+        assert!(rows.iter().any(|r| r.contains("Pre one")), "{rows:?}");
+        assert_eq!(app.source_byte_base, 0);
     }
 
     #[test]
