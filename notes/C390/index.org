@@ -39,9 +39,8 @@ Link choice, best first, following Emacs (=org-store-link= and
   entry at point; the description is the heading text without TODO keyword,
   priority, tags or statistics cookies.
 - =PATH= is abbreviated the way Emacs abbreviates it (=~/= for the home
-  directory), absolute otherwise. Whether to prefer a repo-relative path or
-  this repo's =file-rev:= form is a question for the user before
-  implementation.
+  directory), absolute otherwise (user approved the card as written,
+  2026-10-06).
 - For a source line, the search text is the line with leading and trailing
   whitespace trimmed, as Emacs stores it; an empty line falls back to the
   nearest non-empty line above, then to a plain =file:PATH=.
@@ -51,7 +50,8 @@ Link choice, best first, following Emacs (=org-store-link= and
 
 Clipboard: write =ESC ] 52 ; c ; BASE64 BEL= through the presenter (the only
 terminal writer), never mid-frame. Inside tmux this needs =set-clipboard on=
-(or passthrough); document that in the README. Cap the payload size
+(or passthrough); document that in the README. The user's tmux has
+=set-clipboard on=, so the real-terminal check can paste from tmux. Cap the payload size
 conservatively and report an echo error rather than sending an oversize
 sequence.
 
@@ -77,5 +77,5 @@ and phone width; README and context docs updated.
 :ADDED: [2026-10-06 Tue 11:04]
 :END:
 
-Settle the path form and revision-pinned link with the user, then implement
+Settle the revision-pinned link form with the user, then implement
 the command, the OSC 52 writer and the bindings.
