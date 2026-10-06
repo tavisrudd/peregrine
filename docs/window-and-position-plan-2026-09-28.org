@@ -709,8 +709,7 @@ Zoom is per window, including when two windows display the same buffer.
   companion panes like the tree), first two side by side, each able to show a
   different buffer, with Emacs's window commands and key bindings. Vertical
   splits, nesting and resize follow (user decision 2026-10-06, card C380).
-- <<decision-window-min-width>> The anchor now names the setting. A content
-  window's minimum width beside another is the =[windows] min-width= setting of
+- <<decision-window-min-width>> A content window's minimum width beside another is the =[windows] min-width= setting of
   =config.toml=, default 10 columns as in Emacs's =window-min-width=, never below
   4, read at start-up. One value governs the divider drag clamp, whether =C-x 3=
   can split (two minimums and the divider: 21 columns by default) and when a
