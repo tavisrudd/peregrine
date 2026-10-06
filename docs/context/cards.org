@@ -15,8 +15,9 @@ route and acceptance) go at the end of the card under one =* COMMENT grooming=
 heading, dated in its first line. The card body changes only when the user
 accepts a recommendation.
 
-Parking a card tags its file =#+filetags: :parked:= and leaves its TODO state
-unchanged; WAITING is for a card blocked on a user decision or an external
+Parking a card (=c park <ID>=, undone by =c unpark <ID>=) tags its file
+=#+filetags: :parked:= and leaves its TODO state unchanged; =c next= lists parked
+cards in their own group; WAITING is for a card blocked on a user decision or an external
 dependency. A parked card leaves the forward sequence until its tag is removed.
 
 * Card commands
