@@ -1570,7 +1570,7 @@ impl App {
             self.highlighted_code[index] = Some(CodeHighlightCache::new(
                 &self.source,
                 block,
-                self.rendered_width.saturating_sub(1).max(20),
+                window::render_width(self.rendered_width),
             ));
         }
         self.highlighted_code[index]
@@ -11575,7 +11575,7 @@ mod tests {
             let row = plain_rows(&app)[0].trim_end().to_owned();
             assert!(row.starts_with("Title: Long title"), "{row}");
             assert!(row.ends_with('…'), "{row}");
-            assert!(super::label_width(&row) <= width.saturating_sub(1).max(20));
+            assert!(super::label_width(&row) <= super::window::render_width(width));
         }
     }
 
@@ -17611,6 +17611,35 @@ mod tests {
         assert_eq!(app.cursor, origin);
         assert_eq!(app.folded, folded);
         assert!(app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::ALT)));
+    }
+
+    #[test]
+    fn documents_render_at_window_widths_below_the_old_floor() {
+        let org = "#+TITLE: Narrow\n* TODO Heading with several words\nA paragraph of words that wraps.\n\
+                   - item one that is long\n  - nested item two that is long\n\
+                   | a | long header |\n|---+---|\n| 1 | a long cell value |\n\
+                   #+begin_src rust\nfn main() { println!(\"a long line\"); }\n#+end_src\n";
+        let markdown = "# Heading with several words\n\nA paragraph of words that wraps.\n\n\
+                        - item one that is long\n  - nested item two that is long\n\n\
+                        | a | long header |\n|---|---|\n| 1 | a long cell value |\n\n\
+                        ```rust\nfn main() { println!(\"a long line\"); }\n```\n";
+        for (source, path) in [(org, "n.org"), (markdown, "n.md")] {
+            for width in 3..=9usize {
+                let mut app = App::new(source, Path::new(path), width, 20);
+                let mut canvas = Canvas::new(width, 20);
+                app.draw(&mut canvas).unwrap();
+                for row in canvas.text_rows() {
+                    assert!(
+                        super::visible_width(&row) <= width,
+                        "{path} at {width}: {row:?}"
+                    );
+                }
+                for ch in ['j', 'j', 'j', 'G'] {
+                    app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+                    app.draw(&mut canvas).unwrap();
+                }
+            }
+        }
     }
 
     #[test]

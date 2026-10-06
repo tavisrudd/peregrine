@@ -1473,3 +1473,51 @@ fn retained_keyboard_stop_reveals_its_content_after_continuation_scrolling() {
         .is_some());
     assert!(canvas.cursor().is_some());
 }
+
+#[test]
+fn a_ten_column_window_wraps_its_text_and_keeps_the_cursor_visible() {
+    for (text, path) in [
+        (
+            "* Heading\nalpha beta gamma delta epsilon zeta\n",
+            "narrow.org",
+        ),
+        (
+            "# Heading\n\nalpha beta gamma delta epsilon zeta\n",
+            "narrow.md",
+        ),
+    ] {
+        let mut nav = document(text, path, 10);
+        let mut plain = Canvas::new(10, 30);
+        let layout = nav.app.frame_layout();
+        nav.app.draw_in(&mut plain, layout).unwrap();
+        let shown = plain.text_rows().join("\n");
+        let (canvas, witness) = present(&mut nav, 10);
+        for word in ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"] {
+            assert!(shown.contains(word), "{path}: {word} clipped:\n{shown}");
+        }
+        let start = at(&canvas, &witness, text.find("alpha").unwrap());
+        let mut state = start;
+        // Row ends on every wrapped row stay inside the 10 columns.
+        for _ in 0..6 {
+            // A command with nowhere to go (already at the row's end) stays.
+            for command in [CursorCommand::RowEnd, CursorCommand::NextRow] {
+                if let Outcome::Moved { stop, goal } =
+                    move_cursor(&canvas.positions, &witness, &state, command, None)
+                {
+                    state = CursorState {
+                        target: stop.target,
+                        goal_column: goal,
+                    };
+                }
+                assert!(state.target.column < 10, "{path}: {command:?}");
+            }
+        }
+        nav.app.put_cell_point(VisualPoint {
+            witness,
+            target: state.target,
+            goal_column: state.goal_column,
+        });
+        let (canvas, _) = present(&mut nav, 10);
+        assert!(canvas.cursor().is_some(), "{path}: cursor not shown");
+    }
+}

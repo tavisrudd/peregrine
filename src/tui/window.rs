@@ -117,6 +117,14 @@ pub(super) struct Frame {
 pub(super) const DEFAULT_MIN_WINDOW_COLUMNS: usize = 10;
 /// The least the setting may be: header, modeline and echo stay drawable.
 pub(super) const MIN_WINDOW_COLUMNS_FLOOR: usize = 4;
+
+/// The width Org and Markdown rows lay out to in a window `columns` wide:
+/// one column is left for the cursor and scroll mark, and the renderer's
+/// least is one below the window floor, so text wraps instead of being
+/// clipped in a narrow window. Every layout call reads it here.
+pub(super) fn render_width(columns: usize) -> usize {
+    columns.saturating_sub(1).max(MIN_WINDOW_COLUMNS_FLOOR - 1)
+}
 /// A content window's header, body and modeline rows.
 pub(super) const MIN_WINDOW_ROWS: usize = HEADER_ROWS + 2;
 

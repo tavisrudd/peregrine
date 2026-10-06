@@ -14,7 +14,7 @@ impl App {
         if self.full_plain_lines.is_empty() {
             self.full_view = crate::render::render_view_with_source_highlighting(
                 &self.source,
-                self.rendered_width.saturating_sub(1).max(20),
+                crate::tui::window::render_width(self.rendered_width),
                 false,
                 &Folds::new(),
                 self.show_drawers,

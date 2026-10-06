@@ -46,7 +46,7 @@ fn apply(nav: &mut Navigation, column: Option<usize>) {
     nav.app.buffer.shared.set_fill_column(next);
     nav.app.refresh_buffer_state();
     let shown = nav.app.paragraph_layout.fill_column();
-    let width = nav.app.rendered_width.saturating_sub(1).max(20);
+    let width = super::window::render_width(nav.app.rendered_width);
     let mut message = format!("Fill column {shown}");
     match column {
         None => message.push_str(" (the mode's)"),
