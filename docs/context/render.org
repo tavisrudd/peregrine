@@ -678,7 +678,7 @@ The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 
 
 Every Org and Markdown layout width in a window comes from =window::render_width=
 (the window's columns less one, never below the window floor less one), so text
-wraps in a window as narrow as the =[windows] min-width= setting allows instead of
+wraps in a window as narrow as the =windows.min-width= setting allows instead of
 being clipped. The mark picker preview and the =delta= diff keep their own
 20-column floor.
 

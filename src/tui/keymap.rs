@@ -1205,7 +1205,7 @@ impl Command {
             Self::DeleteWindow => "Delete the selected window and select the one left; its buffer stays loaded.",
             Self::DeleteOtherWindows => "Delete every other window, keeping the selected one.",
             Self::BalanceWindows => "Give the windows equal widths and every window's outline tree its default width, keeping each window's point and the selected window; with one window it says so.",
-            Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `[windows] min-width`); the selected window stays selected.",
+            Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",

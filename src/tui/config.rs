@@ -15,8 +15,8 @@ const WINDOWS_TABLE: &str = "windows";
 pub(super) struct Config {
     /// The directory the disk log writes to, when the log is on.
     pub(super) log_dir: Option<PathBuf>,
-    /// A content window's minimum width in columns (`[windows] min-width`).
-    pub(super) window_min_width: usize,
+    /// A content window's minimum width in columns (`windows.min-width`).
+    pub(super) windows_min_width: usize,
     /// Problems found reading the file, for `*log*`.
     pub(super) problems: Vec<String>,
 }
@@ -25,7 +25,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             log_dir: None,
-            window_min_width: DEFAULT_MIN_WINDOW_COLUMNS,
+            windows_min_width: DEFAULT_MIN_WINDOW_COLUMNS,
             problems: Vec::new(),
         }
     }
@@ -125,14 +125,14 @@ fn parse_log(log: &toml::Table, state: Option<&Path>, config: &mut Config) {
 fn parse_windows(windows: &toml::Table, config: &mut Config) {
     for (key, value) in windows {
         if key != "min-width" {
-            config
-                .problems
-                .push(format!("windows.{key}: unknown key (expected min-width)"));
+            config.problems.push(format!(
+                "windows.{key}: unknown key (expected windows.min-width)"
+            ));
             continue;
         }
         match value.as_integer().map(usize::try_from) {
             Some(Ok(width)) if width >= MIN_WINDOW_COLUMNS_FLOOR => {
-                config.window_min_width = width;
+                config.windows_min_width = width;
             }
             _ => config.problems.push(format!(
                 "windows.min-width: expected a whole number of at least \
@@ -163,12 +163,12 @@ mod tests {
 
     #[test]
     fn the_window_minimum_defaults_and_reads_the_setting() {
-        assert_eq!(parse("", None).window_min_width, 10);
+        assert_eq!(parse("", None).windows_min_width, 10);
         let set = parse("[windows]\nmin-width = 24\n", None);
-        assert_eq!(set.window_min_width, 24);
+        assert_eq!(set.windows_min_width, 24);
         assert!(set.problems.is_empty());
         let floor = parse("[windows]\nmin-width = 4\n", None);
-        assert_eq!(floor.window_min_width, 4);
+        assert_eq!(floor.windows_min_width, 4);
         assert!(floor.problems.is_empty());
     }
 
@@ -181,11 +181,11 @@ mod tests {
             "[windows]\nmin-width = 12.5\n",
         ] {
             let config = parse(text, None);
-            assert_eq!(config.window_min_width, 10, "{text}");
+            assert_eq!(config.windows_min_width, 10, "{text}");
             assert_eq!(config.problems.len(), 1, "{text}: {:?}", config.problems);
         }
         let unknown = parse("[windows]\nmax-width = 90\n", None);
-        assert_eq!(unknown.window_min_width, 10);
+        assert_eq!(unknown.windows_min_width, 10);
         assert_eq!(unknown.problems.len(), 1);
         assert_eq!(parse("windows = 3\n", None).problems.len(), 1);
     }
@@ -198,7 +198,7 @@ mod tests {
             Some(state),
         );
         assert_eq!(both.log_dir.as_deref(), Some(state));
-        assert_eq!(both.window_min_width, 30);
+        assert_eq!(both.windows_min_width, 30);
         assert!(both.problems.is_empty());
     }
 }

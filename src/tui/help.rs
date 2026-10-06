@@ -163,7 +163,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Windows",
-        intro: "Two windows side by side, each with its own buffer, point and outline tree; keys act on the selected window, the mouse on the window under it. A frame too narrow for two windows of the minimum width (10 columns by default, set by `[windows] min-width` in `config.toml`) shows the selected one alone and keeps the other.",
+        intro: "Two windows side by side, each with its own buffer, point and outline tree; keys act on the selected window, the mouse on the window under it. A frame too narrow for two windows of the minimum width (10 columns by default, set by `windows.min-width` in `config.toml`) shows the selected one alone and keeps the other.",
         commands: &[
             Command::SplitWindowRight,
             Command::OtherWindow,

@@ -1045,8 +1045,8 @@ A window is at least 10 columns wide beside another, as Emacs's
 `window-min-width`, so a pair needs 21 columns and a 54-column phone can split:
 on a narrower frame only the selected window shows, the other keeps its buffer
 and place, and the pair returns when the frame is wide enough again. The
-minimum is a setting in `config.toml` (the file described under The log on
-disk):
+minimum is the setting `windows.min-width` in `config.toml` (the file described
+under The log on disk):
 
 ```toml
 [windows]
@@ -1054,9 +1054,9 @@ min-width = 10
 ```
 
 It governs the divider drag, whether `C-x 3` can split, and when a narrow frame
-shows one window. A value below 4, or not a whole number, is reported once in
-`*log*` and the default applies. It is read at start-up. `C-x 3` on a narrow frame,
-or with two windows already open, says why it does nothing. In a split, `q` on a
+shows one window. A `windows.min-width` below 4, or not a whole number, is
+reported once in `*log*` and the default applies. It is read at start-up. `C-x 3`
+on a narrow frame, or with two windows already open, says why it does nothing. In a split, `q` on a
 window's last buffer deletes that window, as Emacs's `quit-window` does; it ends
 the viewer only when one window remains. Killing a buffer that the other window
 also shows moves that window to the buffer the killing window shows next.

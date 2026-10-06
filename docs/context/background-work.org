@@ -174,7 +174,7 @@ projection receiver -> provenance check -> compact window capture
 - =src/tui/disk_log.rs=: the optional JSON Lines log of =*log*='s error and =PERF= entries
   (=config.toml= =[log]=), fed from =MessageLog=, written by a named thread.
 - =src/tui/config.rs=: the one reader of =config.toml= at start-up (=[log]=, and
-  =[windows] min-width=); problems become =*log*= warnings and the setting keeps
+  =windows.min-width=); problems become =*log*= warnings and the setting keeps
   its default. New settings add a table or key there, never a second reader.
 
 Initial disk opens, CLI source output and fresh file-mark previews capture bytes

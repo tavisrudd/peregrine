@@ -110,7 +110,7 @@ pub(super) struct Frame {
 }
 
 /// A content window's default minimum width beside another, as Emacs's
-/// `window-min-width`; the `[windows] min-width` setting changes it (window
+/// `window-min-width`; the `windows.min-width` setting changes it (window
 /// plan, =decision-window-min-width=).
 pub(super) const DEFAULT_MIN_WINDOW_COLUMNS: usize = 10;
 /// The least the setting may be: header, modeline and echo stay drawable.

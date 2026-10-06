@@ -6068,7 +6068,7 @@ fn run_core(
     let input_frame = window::Frame::with_min_columns(
         mouse_layout.frame,
         mouse_layout.window,
-        config.window_min_width,
+        config.windows_min_width,
     );
     let mut pending_initial_source = initial_source_job;
     let mut startup_buffers: Option<navigation::StartupBuffers> = None;
