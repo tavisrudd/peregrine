@@ -401,6 +401,9 @@ inputs count toward the query byte budget.
   and =element_at= and =list_items=, the element on a line and a plain list item's
   extent and sub-items, which Org and Markdown answer through the =Elements=
   capability for =TAB= (=org-cycle=); the renderer hides folded items by =list_items=.
+  =survey_facts= and =survey_keyword= find the checkbox items, their answer
+  markers and heading cookies, and =#+ov_survey: t=, for the =Survey= capability
+  of =core/survey-mode= (see the navigation and pickers doc).
 - =src/folds.rs=: =Folds=, a buffer's fold state, keyed by the offset of an element's
   first line: per heading a subtree fold or a body fold (heading and child headings
   shown, its own text hidden), per item a subtree fold, per block or drawer a block or

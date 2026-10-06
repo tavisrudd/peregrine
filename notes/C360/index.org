@@ -92,3 +92,21 @@ checks clean.
 :END:
 
 Build the minor mode, commands and the shared write path to the scope above.
+
+Delivered on branch =c360-survey=; awaiting review before merge.
+
+- Design: a =Survey= capability on the major mode (Org implements it through
+  =org_scan::survey_facts=) reports questions, markers and cookies; the edit,
+  guarded write and landing live once in =src/tui/survey.rs=. The other answer
+  is read by a generic one-line minibuffer prompt (=src/tui/text_prompt.rs=).
+- Activation: =#+ov_survey: t= in the preamble, or =M-x core/survey-mode=,
+  kept per =BufferId= so a toggle survives reload and =q= back from a link.
+- Reload and position: the write is followed by the existing reload; the
+  landing then moves point by line to the next unanswered question. Input
+  cancels a reload in flight, so the loop reissues it and queues survey keys
+  typed meanwhile.
+- Limits: files must show their text as written (no =#+include=); motion typed
+  during the brief reload is overridden by the landing; a refused write's echo
+  can be replaced by the file monitor's "File changed on disk" notice (the
+  refusal still leaves the file untouched); cookies count every checkbox item
+  in the heading's own section; Markdown task lists are not wired.

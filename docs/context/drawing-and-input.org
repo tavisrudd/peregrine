@@ -374,7 +374,9 @@ reuse their existing arenas without allocation.
   =ModelineCache= and modeline filename hit testing. App and SourceView retain
   their cache fields and expose resource freshness through the data trait.
   Cache keys include stale status; responsive fitting reserves =(stale)= after
-  the filename before the optional mode label. Filename hits exclude the suffix. The event loop tests filename clicks with the last-presented
+  the filename before the optional mode label. Minor-mode lighters (today the
+  survey's =Survey 3/51=) follow the mode name inside its parentheses when they
+  fit, and are part of the cache key. Filename hits exclude the suffix. The event loop tests filename clicks with the last-presented
   shared modeline width, matching both painters rather than the narrower beside
   contents allocation. Its current path/mode lookup is not a snapshot of the
   previously painted buffer identity (C255/C306). Unicode label fitting stays

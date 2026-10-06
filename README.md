@@ -1,7 +1,8 @@
 # org-view
 
 `org-view` (`ov`) is a read-only terminal viewer for Org, Markdown, and source
-files. Org and Markdown share folding, an outline tree, incremental text search,
+files; its one exception is survey mode, which writes answers back to the
+surveyed file. Org and Markdown share folding, an outline tree, incremental text search,
 and heading search. Source files use bat colors and a tree-sitter imenu outline.
 
 ## Install
@@ -1262,6 +1263,52 @@ quits. The echo area reports the outcome.
 |------------------------|--------------------|--------------------------------|
 | `y`                    | `core/confirm-yes` | Answer yes: open the link      |
 | `n`, `q`, `ESC`, `C-g` | `core/confirm-no`  | Answer no and close the window |
+
+### Survey mode
+
+`core/survey-mode` answers a batch of questions in an Org file and writes each
+answer to the file as it is given. A question is a plain list item with a
+checkbox, usually carrying links to explore; the questions are grouped under
+headings that may have an `[n/m]` or `[n%]` statistics cookie. A file whose
+preamble has `#+ov_survey: t` starts in the mode; `M-x core/survey-mode`
+toggles it in any Org buffer. The modeline shows `(Org Survey 3/51)`: the
+answered and total questions.
+
+```org
+#+ov_survey: t
+* Closes [1/2]
+- [ ] C123: close as delivered? [[file:../C123/index.org][card]]
+- [X] C59: park? [[file:../C59/index.org][card]] → other: keep only code-block styles
+```
+
+The keys act on the question at point (the item containing point, else the
+next item on its line). An answer ticks the checkbox, ends the item's own last
+text line (before any nested list) with `→ yes`, `→ no` or `→ other: TEXT`,
+replaces an earlier answer and updates the heading's cookie, which counts the
+checkbox items of that heading's own section. The file is then reloaded and
+point moves to the next unanswered question. Keys typed while that reload runs
+are kept and run after it.
+
+A write is refused, with a message, when the file on disk no longer matches
+the buffer; `C-l` reloads it first. The new text goes to a temporary file in
+the same directory, with the original's permissions, and replaces the file by
+rename. Only local files whose shown text is the file as written (no
+`#+include`) can be surveyed. Links work as usual, and `q` returns to the
+survey with point and folds kept. These keys shadow the global ones only while
+the mode is on, and not while a search, picker, prompt or the tree has the
+input.
+
+| Key | Command                            | Action                                                   |
+|-----|------------------------------------|----------------------------------------------------------|
+| `y` | `core/survey-yes`                  | Answer yes                                               |
+| `n` | `core/survey-no`                   | Answer no                                                |
+| `o` | `core/survey-other`                | Answer with text read in the minibuffer (prefilled)      |
+| `u` | `core/survey-clear`                | Clear the answer: `[ ]` again and no marker              |
+| `N` | `core/survey-next-unanswered`      | Move to the next question without an answer              |
+| `P` | `core/survey-previous-unanswered`  | Move to the previous question without an answer          |
+
+In the `o` minibuffer, `RET` saves the text (one line), `ESC` or `C-g`
+cancels, and the minibuffer editing keys work as in every prompt.
 
 ### Echo area and log
 
