@@ -8160,8 +8160,14 @@ mod tests {
             let shown = plain_org_rows(source).text;
             let mut in_block = false;
             let mut in_drawer = false;
+            let mut commented = false;
             for line in source.lines() {
                 let trimmed = line.trim_start().to_ascii_lowercase();
+                if line.starts_with('*') {
+                    let title = line.trim_start_matches('*').trim_start();
+                    // A COMMENT subtree and a lane file's meta heading are not shown.
+                    commented = title.starts_with("COMMENT ") || title == "meta";
+                }
                 if trimmed.starts_with("#+begin_") {
                     in_block = true;
                 } else if trimmed.starts_with("#+end_") {
@@ -8174,9 +8180,11 @@ mod tests {
                 {
                     in_drawer = true;
                 }
-                // Text in a drawer, a block or in code markup is not shown as an object.
+                // Text in a drawer, a block, a hidden subtree or in code markup
+                // is not shown as an object.
                 if in_block
                     || in_drawer
+                    || commented
                     || line.contains(['=', '~', '`', '\\'])
                     || trimmed.starts_with('#')
                 {
