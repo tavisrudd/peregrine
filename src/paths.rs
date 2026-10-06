@@ -30,11 +30,15 @@ pub(crate) const JUNK_EXTENSIONS: &[&str] = &[
 ];
 
 /// Shared discovery policy for file pickers and read-only property queries.
-pub(crate) fn file_listing_command(root: &Path, no_ignore: bool) -> Command {
+/// `hidden` lists dot files and folders too.
+pub(crate) fn file_listing_command(root: &Path, no_ignore: bool, hidden: bool) -> Command {
     let mut command = Command::new("rg");
     command
-        .args(["--no-config", "--files", "--null", "--hidden"])
+        .args(["--no-config", "--files", "--null"])
         .current_dir(root);
+    if hidden {
+        command.arg("--hidden");
+    }
     if no_ignore {
         command.args(["--no-ignore", "-L"]);
     }

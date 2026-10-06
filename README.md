@@ -1017,6 +1017,12 @@ to show the full label and query.
 `x f` or `C-x C-f` opens a project file picker. Recently viewed files appear first; `rg`
 fills in the other project files in the background, honoring Git ignore rules.
 
+Dot files and dot folders are listed inside a project (a `.git` at or above the picker's
+root) and left out elsewhere, such as a scan of `~` or `/usr`, where they would be most of
+the list; the prompt then ends in `hidden off`. `M-h` lists and matches them, or hides them
+again, keeping the query and the selected file. Moving the root (`C-l`, `M-o`, `M-.`)
+applies the project rule to the new root, unless `M-h` was pressed in this picker.
+
 A project-root `.fzfxinclude` can list additional ignored files or directories
 to include, one path per line; blank lines and `#` comments are skipped. A scan
 that reaches its deadline, or an include scan that fails, keeps the files found
@@ -1044,6 +1050,7 @@ Type [search terms](#searching) to filter paths. These keys work in the picker, 
 | `M-o`                  | Move one directory toward the selected file (`find-file-child-directory`)                                                       |
 | `C-o`                  | Start a new search in the selected file's directory (`find-file-file-directory`)                                                |
 | `M-.`                  | Search from the directory `x f` was opened in, or the start directory; again, from the project root (`find-file-toggle-root`)   |
+| `M-h`                  | List and match hidden files and folders, or hide them again (`find-file-toggle-hidden`)                                         |
 
 #### Preview
 

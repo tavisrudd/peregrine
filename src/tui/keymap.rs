@@ -133,6 +133,7 @@ pub(crate) enum Command {
     FindFileChildDirectory,
     FindFileAnchorDirectory,
     FindFileToggleRoot,
+    FindFileToggleHidden,
     /// `TAB`: cycle the visibility of the element at point, as Org does.
     OrgCycle,
     /// Context-sensitive Enter: prefer the link at point, then the first on the displayed line.
@@ -578,6 +579,8 @@ impl Keymap {
             .unwrap();
         map.bind_kbd_in(file, "M-.", Command::FindFileToggleRoot)
             .unwrap();
+        map.bind_kbd_in(file, "M-h", Command::FindFileToggleHidden)
+            .unwrap();
         let confirm = Scope::Minor(Mode::Confirm);
         map.bind_kbd_in(confirm, "y", Command::ConfirmYes).unwrap();
         for key in ["n", "q", "ESC", "C-g"] {
@@ -945,6 +948,7 @@ impl Command {
             Self::FindFileChildDirectory => "selected child directory",
             Self::FindFileAnchorDirectory => "selected file directory",
             Self::FindFileToggleRoot => "toggle root",
+            Self::FindFileToggleHidden => "toggle hidden files",
             Self::OrgEnter => "follow link on line",
             Self::OrgCycle => "cycle visibility",
             Self::OrgShifttab => "cycle all",
@@ -1059,6 +1063,7 @@ impl Command {
             Self::FindFileChildDirectory => "Search one directory down, toward the selected file.",
             Self::FindFileAnchorDirectory => "Search again from the selected file's directory.",
             Self::FindFileToggleRoot => "Search from the directory this picker was opened in (or the start directory), or from the project root when already there.",
+            Self::FindFileToggleHidden => "List and match hidden files and folders, or hide them again, keeping the query and the selected file. A picker outside a project starts with them hidden.",
             Self::OrgCycle => "Cycle the heading or plain list item at point, as Org does: folded (its first line only), then children (its text and its child headings or sub-items, each folded), then subtree (everything); one without children toggles between folded and open. On a block's #+begin_ line or a drawer's :NAME: line, fold or open that element alone. In other text, move to the heading above.",
             Self::OrgShifttab => "Cycle the whole buffer (or the narrowed subtree), as Org does: overview (top-level headings), then contents (every heading, no text), then everything.",
             Self::NextItem => "Move to the next list item, or else the next heading.",
@@ -1218,6 +1223,7 @@ impl Command {
         Self::FindFileChildDirectory,
         Self::FindFileAnchorDirectory,
         Self::FindFileToggleRoot,
+        Self::FindFileToggleHidden,
         Self::ConfirmYes,
         Self::ConfirmNo,
         Self::SurveyYes,
@@ -1348,6 +1354,7 @@ impl Command {
             Self::FindFileChildDirectory => Id::in_mode(Mode::FindFile, "child-directory"),
             Self::FindFileAnchorDirectory => Id::in_mode(Mode::FindFile, "file-directory"),
             Self::FindFileToggleRoot => Id::in_mode(Mode::FindFile, "toggle-root"),
+            Self::FindFileToggleHidden => Id::in_mode(Mode::FindFile, "toggle-hidden"),
             Self::ConfirmYes => Id::in_mode(Mode::Confirm, "yes"),
             Self::ConfirmNo => Id::in_mode(Mode::Confirm, "no"),
             Self::SurveyMode => Id::global("survey-mode"),

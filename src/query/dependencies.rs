@@ -29,7 +29,7 @@ pub(super) fn stamp(permit: &WorkerPermit, path: &Path) -> Result<Stamp, String>
     })
 }
 pub(super) fn scan(permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut command = crate::paths::file_listing_command(root, false);
+    let mut command = crate::paths::file_listing_command(root, false, true);
     let mut bytes = Vec::new();
     let mut file_count = 0;
     let output = permit

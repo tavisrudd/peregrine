@@ -79,6 +79,12 @@ pub(super) struct FilePicker {
     pub(super) query: String,
     pub(super) input_cursor: usize,
     scan_job: Option<WorkerJob<ScanResult>>,
+    /// Whether the listing includes hidden files and folders: by default
+    /// only for a root inside a project, where dot files are part of it.
+    show_hidden: bool,
+    /// The user's `M-h` choice, which a new root keeps; without one each
+    /// root decides for itself.
+    hidden_choice: Option<bool>,
     /// The selection's preview in the window.
     pub(super) preview: Preview,
     /// Why the last project scan may be incomplete, or why `M-.` stayed put.
@@ -133,6 +139,7 @@ impl FilePicker {
                         false
                     }
                 },
+                ViewCommand::FindFileToggleHidden => self.toggle_hidden(),
                 _ => false,
             };
             if changed {
@@ -287,11 +294,8 @@ impl FilePicker {
             }
         }
         let matches = (0..candidates.len()).collect();
-        let scan_root = root.clone();
-        let scan_job =
-            WorkerJob::spawn_with_deadline("Project scan", SCAN_DEADLINE, move |permit| {
-                scan_project(permit, &scan_root)
-            });
+        let show_hidden = hidden_by_default(&root);
+        let scan_job = spawn_scan(&root, show_hidden);
         let labels = candidates
             .iter()
             .map(|path| candidate_label(&root, path))
@@ -308,6 +312,8 @@ impl FilePicker {
             query: String::new(),
             input_cursor: 0,
             scan_job: Some(scan_job),
+            show_hidden,
+            hidden_choice: None,
             preview: Preview::new(PreviewOptions::FIND_FILE, origin),
             scan_notice: None,
         }
@@ -351,6 +357,8 @@ impl FilePicker {
             query: String::new(),
             input_cursor: 0,
             scan_job: None,
+            show_hidden: true,
+            hidden_choice: None,
             preview: Preview::new(PreviewOptions::BUFFERS, origin),
             scan_notice: None,
         }
@@ -523,23 +531,47 @@ impl FilePicker {
         }
         let selected_path = self.selected_path().map(Path::to_owned);
         self.root = root;
-        self.candidates.retain(|path| path.starts_with(&self.root));
-        self.labels = self
-            .candidates
-            .iter()
-            .map(|path| candidate_label(&self.root, path))
-            .collect();
+        self.show_hidden = self
+            .hidden_choice
+            .unwrap_or_else(|| hidden_by_default(&self.root));
+        self.drop_stale_candidates();
         self.query.clear();
         self.input_cursor = 0;
         self.scan_notice = None;
         self.preview.pending_accept = false;
         self.refilter(selected_path.as_deref());
-        let scan_root = self.root.clone();
-        self.scan_job = Some(WorkerJob::spawn_with_deadline(
-            "Project scan",
-            SCAN_DEADLINE,
-            move |permit| scan_project(permit, &scan_root),
-        ));
+        self.scan_job = Some(spawn_scan(&self.root, self.show_hidden));
+        true
+    }
+
+    /// Keeps the candidates under the root, and without hidden ones while
+    /// those are off, and recomputes their labels.
+    fn drop_stale_candidates(&mut self) {
+        let (root, show_hidden) = (&self.root, self.show_hidden);
+        self.candidates.retain(|path| {
+            path.strip_prefix(root)
+                .is_ok_and(|relative| show_hidden || !is_hidden(relative))
+        });
+        self.labels = self
+            .candidates
+            .iter()
+            .map(|path| candidate_label(&self.root, path))
+            .collect();
+    }
+
+    /// Lists and matches hidden files and folders, or stops, and scans
+    /// again; the query and the selected file stay.
+    pub(super) fn toggle_hidden(&mut self) -> bool {
+        if !matches!(self.kind, PickerKind::ProjectFiles) {
+            return false;
+        }
+        self.show_hidden = !self.show_hidden;
+        self.hidden_choice = Some(self.show_hidden);
+        let selected_path = self.selected_path().map(Path::to_owned);
+        self.drop_stale_candidates();
+        self.scan_notice = None;
+        self.refilter(selected_path.as_deref());
+        self.scan_job = Some(spawn_scan(&self.root, self.show_hidden));
         true
     }
 
@@ -575,6 +607,15 @@ impl FilePicker {
     /// The prompt's scope: the root directory's name at phone width, a
     /// compacted path otherwise.
     fn scope_label(&self, width: usize) -> String {
+        let scope = self.root_label(width);
+        if self.show_hidden || !self.is_project_files() {
+            scope
+        } else {
+            format!("{scope} hidden off")
+        }
+    }
+
+    fn root_label(&self, width: usize) -> String {
         match (self.kind, ResponsivePolicy::location_scope(width)) {
             (PickerKind::ProjectFiles, LocationScope::Basename) => {
                 let name = self.root.file_name().unwrap_or_default().to_string_lossy();
@@ -752,7 +793,30 @@ struct ScanResult {
     notice: Option<String>,
 }
 
-fn scan_project(permit: &WorkerPermit, root: &Path) -> Result<ScanResult, String> {
+/// Whether a root lists hidden files without being asked: inside a project
+/// (a `.git` at or above it, or a controller's root) they are part of it.
+fn hidden_by_default(root: &Path) -> bool {
+    crate::frontend::uri(root).is_some() || project_root(&root.join("_")).is_some()
+}
+
+/// Whether a path relative to the root passes through a dot file or folder.
+fn is_hidden(relative: &Path) -> bool {
+    relative.components().any(|part| {
+        part.as_os_str()
+            .as_encoded_bytes()
+            .first()
+            .is_some_and(|byte| *byte == b'.')
+    })
+}
+
+fn spawn_scan(root: &Path, hidden: bool) -> WorkerJob<ScanResult> {
+    let scan_root = root.to_owned();
+    WorkerJob::spawn_with_deadline("Project scan", SCAN_DEADLINE, move |permit| {
+        scan_project(permit, &scan_root, hidden)
+    })
+}
+
+fn scan_project(permit: &WorkerPermit, root: &Path, hidden: bool) -> Result<ScanResult, String> {
     if let Some(uri) = crate::frontend::uri(root) {
         let client = crate::frontend::active().ok_or("controller disconnected")?;
         return client
@@ -763,11 +827,11 @@ fn scan_project(permit: &WorkerPermit, root: &Path) -> Result<ScanResult, String
             })
             .map_err(|error| error.to_string());
     }
-    let (mut files, timed_out) = rg_files(permit, root, &[], false)?;
+    let (mut files, timed_out) = rg_files(permit, root, &[], false, hidden)?;
     let mut notice = timed_out.then(|| "Project scan timed out; the list is partial".to_owned());
     let include_file = root.join(".fzfxinclude");
     if notice.is_none() && include_file.is_file() {
-        match include_listing(permit, root, &include_file) {
+        match include_listing(permit, root, &include_file, hidden) {
             Ok((included, false)) => files.extend(included),
             Ok((included, true)) => {
                 files.extend(included);
@@ -788,6 +852,7 @@ fn include_listing(
     permit: &WorkerPermit,
     root: &Path,
     include_file: &Path,
+    hidden: bool,
 ) -> Result<(Vec<PathBuf>, bool), String> {
     let source = std::fs::read_to_string(include_file).map_err(|error| {
         format!(
@@ -812,7 +877,7 @@ fn include_listing(
     if include_paths.is_empty() {
         return Ok((Vec::new(), false));
     }
-    rg_files(permit, root, &include_paths, true)
+    rg_files(permit, root, &include_paths, true, hidden)
 }
 
 /// Lists files under `root` with `rg`. The flag is true when the run hit its
@@ -822,8 +887,9 @@ fn rg_files(
     root: &Path,
     paths: &[PathBuf],
     no_ignore: bool,
+    hidden: bool,
 ) -> Result<(Vec<PathBuf>, bool), String> {
-    let mut command = crate::paths::file_listing_command(root, no_ignore);
+    let mut command = crate::paths::file_listing_command(root, no_ignore, hidden);
     if !paths.is_empty() {
         command.arg("--").args(paths);
     }
@@ -1638,11 +1704,11 @@ mod tests {
     #[test]
     fn narrow_prompt_sanitizes_the_root_directory_name() {
         let picker = FilePicker::from_directory(Path::new("/tmp/ev\x1b[31mRED"), test_origin());
-        assert_eq!(picker.scope_label(54), "Find file (ev?[31mRED)");
-        assert!(!picker.scope_label(100).contains('\x1b'));
-        assert_eq!(picker.scope_label(63), picker.scope_label(54));
-        assert!(!picker.scope_label(64).contains("Find file ("));
-        assert_eq!(picker.scope_label(64), picker.scope_label(65));
+        assert_eq!(picker.root_label(54), "Find file (ev?[31mRED)");
+        assert!(!picker.root_label(100).contains('\x1b'));
+        assert_eq!(picker.root_label(63), picker.root_label(54));
+        assert!(!picker.root_label(64).contains("Find file ("));
+        assert_eq!(picker.root_label(64), picker.root_label(65));
     }
 
     #[test]
@@ -1983,6 +2049,160 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// A directory outside any project: a hidden folder with a file, a
+    /// hidden file, and visible files, one under a visible folder.
+    fn hidden_fixture(name: &str, git: bool) -> PathBuf {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-{name}-{unique}"));
+        fs::create_dir_all(root.join(".secret")).unwrap();
+        fs::create_dir_all(root.join("sub")).unwrap();
+        if git {
+            fs::create_dir_all(root.join(".git")).unwrap();
+        }
+        fs::write(root.join(".secret/vault.org"), "* Vault\n").unwrap();
+        fs::write(root.join(".dotfile.org"), "* Dot\n").unwrap();
+        fs::write(root.join("open.org"), "* Open\n").unwrap();
+        fs::write(root.join("sub/plain.org"), "* Plain\n").unwrap();
+        root
+    }
+
+    fn finish_scan(picker: &mut FilePicker) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !picker.poll_scan() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    fn listed(picker: &FilePicker) -> Vec<String> {
+        let mut names: Vec<String> = picker
+            .candidates
+            .iter()
+            .map(|path| {
+                path.strip_prefix(&picker.root)
+                    .unwrap()
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn outside_a_project_the_scan_omits_hidden_files_and_the_prompt_says_so() {
+        let root = hidden_fixture("hidden-off", false);
+        let mut picker = FilePicker::from_directory(&root, test_origin());
+        finish_scan(&mut picker);
+        assert_eq!(listed(&picker), ["open.org", "sub/plain.org"]);
+        for width in [100, 54] {
+            assert!(
+                picker.scope_label(width).ends_with("hidden off"),
+                "{}",
+                picker.scope_label(width)
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn inside_a_project_hidden_files_stay_listed() {
+        let root = hidden_fixture("hidden-project", true);
+        let mut picker = FilePicker::from_directory(&root, test_origin());
+        finish_scan(&mut picker);
+        assert_eq!(
+            listed(&picker),
+            [
+                ".dotfile.org",
+                ".secret/vault.org",
+                "open.org",
+                "sub/plain.org"
+            ]
+        );
+        assert!(!picker.scope_label(100).contains("hidden"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn toggling_hidden_rescans_both_ways_and_keeps_the_query_and_selection() {
+        let root = hidden_fixture("hidden-toggle", false);
+        let mut picker = FilePicker::from_directory(&root, test_origin());
+        finish_scan(&mut picker);
+        picker.query = "org".to_owned();
+        picker.input_cursor = 3;
+        picker.refresh();
+        let kept = root.join("sub/plain.org");
+        let position = picker
+            .matches
+            .iter()
+            .position(|index| picker.candidates[*index] == kept)
+            .unwrap();
+        picker.selected = position;
+        assert!(picker.toggle_hidden());
+        finish_scan(&mut picker);
+        assert_eq!(listed(&picker).len(), 4, "{:?}", listed(&picker));
+        assert!(!picker.scope_label(100).contains("hidden off"));
+        assert_eq!(picker.query, "org");
+        assert_eq!(picker.selected_path(), Some(kept.as_path()));
+        // Hidden files are matched too, not only listed.
+        picker.query = "vault".to_owned();
+        picker.refresh();
+        assert_eq!(
+            picker.selected_path(),
+            Some(root.join(".secret/vault.org").as_path())
+        );
+        picker.query = "org".to_owned();
+        picker.refilter(Some(&kept));
+        assert!(picker.toggle_hidden());
+        // The hidden entries go at once, before the rescan lands.
+        assert_eq!(listed(&picker), ["open.org", "sub/plain.org"]);
+        finish_scan(&mut picker);
+        assert_eq!(listed(&picker), ["open.org", "sub/plain.org"]);
+        assert_eq!(picker.query, "org");
+        assert_eq!(picker.selected_path(), Some(kept.as_path()));
+        assert!(picker.scope_label(54).ends_with("hidden off"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_new_root_decides_hidden_again_unless_the_user_chose() {
+        let outer = hidden_fixture("hidden-root", false);
+        let project = outer.join("proj");
+        fs::create_dir_all(project.join(".git")).unwrap();
+        fs::create_dir_all(project.join(".hid")).unwrap();
+        fs::write(project.join(".hid/h.org"), "* H\n").unwrap();
+        let mut picker = FilePicker::from_directory(&outer, test_origin());
+        assert!(!picker.show_hidden);
+        assert!(picker.change_root(project.clone()));
+        assert!(picker.show_hidden);
+        finish_scan(&mut picker);
+        assert!(listed(&picker).contains(&".hid/h.org".to_owned()));
+        assert!(picker.change_root(outer.clone()));
+        assert!(!picker.show_hidden);
+        // An explicit choice sticks across roots.
+        assert!(picker.toggle_hidden());
+        assert!(picker.show_hidden);
+        assert!(picker.change_root(project));
+        assert!(picker.show_hidden);
+        assert!(picker.toggle_hidden());
+        assert!(picker.change_root(outer.clone()));
+        assert!(!picker.show_hidden);
+        fs::remove_dir_all(outer).unwrap();
+    }
+
+    #[test]
+    fn hidden_means_a_dot_name_anywhere_in_the_relative_path() {
+        for hidden in [".a", "x/.b/c", "x/.c"] {
+            assert!(super::is_hidden(Path::new(hidden)), "{hidden}");
+        }
+        for shown in ["a", "x/b.org", "a.b/c"] {
+            assert!(!super::is_hidden(Path::new(shown)), "{shown}");
+        }
+    }
+
     #[test]
     fn a_project_scan_lists_no_binary_files() {
         let root = std::env::temp_dir().join(format!("ov-binary-scan-{}", std::process::id()));
@@ -1996,7 +2216,7 @@ mod tests {
         ] {
             fs::write(root.join(name), bytes).unwrap();
         }
-        let scan = super::scan_project(&super::WorkerPermit::for_test(), &root).unwrap();
+        let scan = super::scan_project(&super::WorkerPermit::for_test(), &root, true).unwrap();
         let names: Vec<_> = scan
             .files
             .iter()
@@ -2038,7 +2258,7 @@ mod tests {
         let job = super::WorkerJob::spawn_with_deadline(
             "Project scan",
             std::time::Duration::ZERO,
-            move |permit| super::scan_project(permit, &scan_root),
+            move |permit| super::scan_project(permit, &scan_root, true),
         );
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let result = loop {

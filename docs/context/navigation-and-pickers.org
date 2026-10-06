@@ -169,8 +169,9 @@ geometry alone does not establish old painted candidate or buffer identity.
 
 - =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.
   =file_listing_command= supplies the shared file-picker/query discovery policy:
-  hidden files are included, standard ignore rules remain enabled unless requested
-  otherwise, and known generated directories and compiled extensions are excluded.
+  hidden files are included only when the caller asks (the file picker asks for a
+  root inside a project, or when the user toggled =M-h=; the query path always
+  does), standard ignore rules remain enabled unless requested otherwise, and known generated directories and compiled extensions are excluded.
   =file_link_target= and =resolve_link_path= in =src/tui.rs= share file-link
   resolution for document and source links. Every current path candidate is
   tried before any historical existence probe. A current file clears the

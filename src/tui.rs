@@ -8143,7 +8143,8 @@ fn run_core(
                         command @ (ViewCommand::FindFileParentDirectory
                         | ViewCommand::FindFileChildDirectory
                         | ViewCommand::FindFileAnchorDirectory
-                        | ViewCommand::FindFileToggleRoot),
+                        | ViewCommand::FindFileToggleRoot
+                        | ViewCommand::FindFileToggleHidden),
                     ) => picker_command = Some(command),
                     KeyResolution::Command(ViewCommand::EditInEditor) => {
                         let mut location = file_location(
