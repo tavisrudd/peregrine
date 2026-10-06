@@ -335,7 +335,10 @@ inputs count toward the query byte budget.
   =CodeHighlightCache=; =src/render/table.rs=: table layout and rows. Its shared
   =table_cells= iterator treats pipes inside projected literal spans as cell text
   in both width measurement and row painting; it allocates nothing and searches
-  only the current row's markup. Markdown's projection protects escaped pipes in
+  only the current row's markup. It also skips =LiteralKind::Protected= spans (kind
+  =LITERAL_PROTECTED=): the projection marks each =|= of a Markdown link destination in
+  a table row, so the link stays one cell; the span hides no object and is never drawn,
+  and =LiteralView::overlaps= ignores it. Markdown's projection protects escaped pipes in
   prose and code cells, retaining typed backslashes for plain output and dropping
   their table escape in viewer output. A trailing literal pipe needs a separate
   structural closing border, which the projection adds using literal offsets.

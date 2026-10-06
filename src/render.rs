@@ -122,6 +122,10 @@ const LITERAL_ESCAPED: SyntaxKind = SyntaxKind::MACROS;
 /// renderer draws the text between the spans it holds rather than skipping
 /// over it.
 const LITERAL_TEXT: SyntaxKind = SyntaxKind::COOKIE;
+/// A pipe a projection keeps inside a table cell's link destination
+/// (`LiteralKind::Protected`). Only the table splitter reads it; it hides
+/// no object and is never drawn.
+const LITERAL_PROTECTED: SyntaxKind = SyntaxKind::LINE_BREAK;
 
 /// The inline objects of one document and how their markers show.
 #[derive(Clone, Copy)]
@@ -2734,6 +2738,7 @@ fn add_literal_spans(
         }
         LiteralKind::Escaped => LITERAL_ESCAPED,
         LiteralKind::Text => LITERAL_TEXT,
+        LiteralKind::Protected => LITERAL_PROTECTED,
     };
     let overlaps = |start: usize, end: usize| literals.overlaps(start, end);
     inline.retain(|&(start, end, kind)| {
@@ -11147,6 +11152,22 @@ mod tests {
         let rows = markdown_rows("Before.\n\n| x |\n\n| a | b |\n|---|---|\n| 1 | 2 |\n");
         assert!(rows.iter().any(|row| row == "| x |"), "{rows:#?}");
         assert!(rows.iter().any(|row| row == "│ a │ b │"), "{rows:#?}");
+    }
+
+    #[test]
+    fn markdown_table_link_destination_pipes_stay_in_one_cell() {
+        let source = "| Link | Meaning |\n| --- | --- |\n\
+                      | [jump](https://example.invalid/a\\|b) | destination |\n\
+                      | [one](https://example.invalid/x) [two](https://example.invalid/c\\|d) | next |\n";
+        assert_eq!(
+            markdown_rows(source),
+            [
+                "│ Link    │ Meaning     │",
+                "├─────────┼─────────────┤",
+                "│ jump    │ destination │",
+                "│ one two │ next        │",
+            ]
+        );
     }
 
     const MARKER: crate::tui::faces::FaceId = super::ORG_MARKER_COLOR;

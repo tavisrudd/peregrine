@@ -40,7 +40,10 @@ fn table_cells<'a>(
         .filter(|span| {
             matches!(
                 span.2,
-                super::LITERAL_CODE | super::LITERAL_ESCAPED | super::LITERAL_TEXT
+                super::LITERAL_CODE
+                    | super::LITERAL_ESCAPED
+                    | super::LITERAL_TEXT
+                    | super::LITERAL_PROTECTED
             )
         })
         .peekable();

@@ -41,6 +41,10 @@ pub(crate) enum LiteralKind {
     /// `~`, `_`, `*`) that Markdown leaves as text, and the delimiters of
     /// emphasis that Org cannot express.
     Text,
+    /// A `|` inside a Markdown link destination in a table row. It is no
+    /// cell boundary, and the link around it stays a link: it hides no
+    /// object and shows nothing of its own.
+    Protected,
 }
 
 /// How a projection treats Markdown backslash escapes (`\*`).
@@ -128,14 +132,16 @@ impl<'a> LiteralView<'a> {
         self.spans.len()
     }
 
-    /// Whether any literal span meets the viewed text's `start..end`.
+    /// Whether any literal span meets the viewed text's `start..end`. A
+    /// protected pipe is no literal text and never counts.
     pub(crate) fn overlaps(&self, start: usize, end: usize) -> bool {
         let index = self
             .spans
             .partition_point(|span| span.end <= start + self.base);
-        self.spans
-            .get(index)
-            .is_some_and(|span| span.start < end + self.base)
+        self.spans[index..]
+            .iter()
+            .take_while(|span| span.start < end + self.base)
+            .any(|span| span.kind != LiteralKind::Protected)
     }
 
     /// The spans wholly inside the viewed text's `range`, sorted, by
@@ -896,6 +902,9 @@ struct Edit<'a> {
     end: usize,
     text: Option<Cow<'a, str>>,
     literal: Option<LiteralKind>,
+    /// A range of `text` whose `|` characters are not table cell
+    /// boundaries: each becomes a one-byte `LiteralKind::Protected` span.
+    protect_pipes: Option<Range<usize>>,
 }
 
 /// A Markdown emphasis element between its start and end events. Its
@@ -1130,6 +1139,7 @@ fn markdown_projection(
                     end: at + 1,
                     text: (style == Escapes::Dropped).then(|| Cow::Borrowed(&source[at..at + 1])),
                     literal: Some(LiteralKind::Escaped),
+                    protect_pipes: None,
                 });
             }
             // Emphasis becomes the Org markers the renderer styles, where
@@ -1175,6 +1185,7 @@ fn markdown_projection(
                             end: to,
                             text: translate.then_some(Cow::Borrowed(element.marker)),
                             literal: (!translate).then_some(LiteralKind::Text),
+                            protect_pipes: None,
                         });
                     }
                 }
@@ -1194,6 +1205,7 @@ fn markdown_projection(
                             end: at + 1,
                             text: None,
                             literal: Some(LiteralKind::Text),
+                            protect_pipes: None,
                         });
                     }
                 }
@@ -1459,6 +1471,7 @@ fn markdown_projection(
                         open: u16::try_from(open_here).unwrap_or(u16::MAX),
                         close: u16::try_from(close_here).unwrap_or(u16::MAX),
                     }),
+                    protect_pipes: None,
                 });
             }
             from = starts.get(line + 1).copied().unwrap_or(end).max(from);
@@ -1474,10 +1487,16 @@ fn markdown_projection(
         .filter(|(start, end, _, _)| !source[*start..*end].contains('\n'));
     edits.extend(links.map(|(start, end, destination, label)| {
         // A target of only dots names no file worth opening: keep the label as text.
+        let mut protect_pipes = None;
         let text = if is_dot_path(&destination) {
             label
         } else {
             let target = markdown_link_target(&destination, &heading_targets);
+            // In a table the target's pipes stay inside the link: they are
+            // part of the destination, not cell boundaries.
+            if kinds.get(line_at(start)) == Some(&LineKind::Table) && target.contains('|') {
+                protect_pipes = Some(2..2 + target.len());
+            }
             format!("[[{target}][{label}]]")
         };
         Edit {
@@ -1486,6 +1505,7 @@ fn markdown_projection(
             end,
             text: Some(Cow::Owned(text)),
             literal: None,
+            protect_pipes,
         }
     }));
     if !edits.is_sorted_by_key(|edit| edit.start) {
@@ -1524,6 +1544,7 @@ fn markdown_projection(
             end,
             text,
             literal,
+            protect_pipes,
         }) = edit
         {
             let from = start - line_start;
@@ -1550,6 +1571,13 @@ fn markdown_projection(
                 };
                 if let Some(kind) = literal {
                     line_literals.push((line_index, at, end_at, kind));
+                }
+                if let Some(range) = protect_pipes {
+                    let target = &rewritten[at + range.start..at + range.end];
+                    line_literals.extend(target.match_indices('|').map(|(pipe, _)| {
+                        let pipe = at + range.start + pipe;
+                        (line_index, pipe, pipe + 1, LiteralKind::Protected)
+                    }));
                 }
                 cursor = to;
             }
@@ -2463,6 +2491,25 @@ mod tests {
                 assert!(!text[span.start..span.end].contains('\n'));
             }
         }
+    }
+
+    #[test]
+    fn table_link_destination_pipes_are_protected_without_being_literal() {
+        let source = "| A | B |\n|---|---|\n| [x](https://e.invalid/a\\|b) | c |\n";
+        for style in [Escapes::Typed, Escapes::Dropped] {
+            let (text, spans) = super::markdown_projection(source, None, style);
+            let pieces: Vec<_> = spans
+                .iter()
+                .map(|span| (&text[span.start..span.end], span.kind))
+                .collect();
+            assert_eq!(pieces, [("|", LiteralKind::Protected)], "{text}");
+            assert!(text.contains("[[https://e.invalid/a|b][x]]"), "{text}");
+        }
+        let literals =
+            super::Literals::new(super::markdown_projection(source, None, Escapes::Dropped).1);
+        assert!(!literals
+            .view(0..source.len() + 8)
+            .overlaps(0, source.len() + 8));
     }
 
     #[test]
