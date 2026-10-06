@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C174
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C170 examples agent 2026-09-29: examples/markdown/literals.md at 54 columns
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 20:10]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state STARTED → DONE [2026-10-05 Mon 20:44]
+  Note: e7a4f9aa
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
@@ -42,10 +46,15 @@ prefix (=>= or the quote bar), so they read as plain paragraph text.
   prefix; a test at a narrow width; tmux screenshot at 54 columns, looked
   at.
 
-* TODO Quote prefix on wrapped rows
+* DONE Quote prefix on wrapped rows
 :PROPERTIES:
 :ID:       org:01a0f07e-5b92-7220-959e-177f8dd83c94
 :ADDED:    [2026-09-29 Tue 21:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 20:44] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Find where the quote prefix is dropped on continuation rows and keep it.
