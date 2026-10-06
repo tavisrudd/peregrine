@@ -614,7 +614,7 @@ pub(super) fn check_presented_panel_mouse(
         let old_rows = ResponsivePolicy::candidate_rows(old_height, purpose);
         let layout = FrameLayout::in_rect(
             super::window::FrameId(7),
-            super::window::WindowId(0),
+            super::window::WindowId::FIRST,
             Rect {
                 x: 5,
                 y: 7,
@@ -681,7 +681,7 @@ pub(super) fn check_resolved_panel_draw(
                 let (x, y) = if shifted { (5, 7) } else { (0, 0) };
                 let layout = FrameLayout::in_rect(
                     super::window::FrameId(7),
-                    super::window::WindowId(0),
+                    super::window::WindowId::FIRST,
                     Rect {
                         x,
                         y,

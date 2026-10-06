@@ -238,6 +238,13 @@ wake. Tree-only views and viewport previews always answer with point.
   measured fitting and full-frame adapters delegate to its private fitting
   child. =window/input_region.rs= exposes clipped eligibility and original
   mapping origin from the same presented allocation.
+- =src/tui/window/tree.rs=: the frame's split tree and generational window
+  arena, carried from the spike. =WindowTree= splits, deletes (collapsing the
+  parent onto the surviving sibling, which keeps its IDs) and walks the visible
+  leaves with cached subtree minima; a split that cannot fit shows only the
+  selected window's subtree. Deleting a window bumps its slot's generation, so
+  a stale =WindowId= is rejected rather than naming a new window. Warm layout
+  reuses caller buffers and allocates nothing.
 - [[file-rev:829d995:src/tui/window.rs][window.rs]]: =FrameId=, =WindowId=, =WindowRects= and the
   responsive =FrameLayout=. =Frame= retains its selected =WindowId= and
   =FocusTarget= separately from geometry and buffer navigation. Input dispatch

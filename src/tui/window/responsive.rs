@@ -66,7 +66,7 @@ impl LayoutRequest {
     ) -> Self {
         Self {
             frame: FrameId(0),
-            window: WindowId(0),
+            window: WindowId::FIRST,
             surface: Rect {
                 x: 0,
                 y: 0,
@@ -323,7 +323,7 @@ mod tests {
         use super::super::MouseTarget;
         use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 
-        for window in [WindowId(0), WindowId(11)] {
+        for window in [WindowId::FIRST, WindowId::at(11)] {
             for (width, companion, focus) in [
                 (54, true, None),
                 (54, true, Some(true)),
@@ -378,7 +378,7 @@ mod tests {
         use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
         let layout = ResponsivePolicy::resolve(LayoutRequest {
             frame: FrameId(7),
-            window: WindowId(11),
+            window: WindowId::at(11),
             surface: Rect {
                 x: 5,
                 y: 7,
@@ -422,10 +422,10 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         };
         for (column, row, target, local_column, local_row) in [
-            (7, 9, MouseTarget::Companion(WindowId(11)), 2, 2),
-            (37, 9, MouseTarget::Window(WindowId(11)), 1, 2),
-            (34, 9, MouseTarget::Companion(WindowId(11)), 29, 2),
-            (36, 9, MouseTarget::Window(WindowId(11)), 0, 2),
+            (7, 9, MouseTarget::Companion(WindowId::at(11)), 2, 2),
+            (37, 9, MouseTarget::Window(WindowId::at(11)), 1, 2),
+            (34, 9, MouseTarget::Companion(WindowId::at(11)), 29, 2),
+            (36, 9, MouseTarget::Window(WindowId::at(11)), 0, 2),
             (7, 21, MouseTarget::Frame(FrameId(7)), 2, 14),
             (5, 23, MouseTarget::Frame(FrameId(7)), 0, 16),
         ] {

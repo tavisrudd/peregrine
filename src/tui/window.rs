@@ -18,18 +18,57 @@ mod input_region;
 pub(super) use input_region::InputRegion;
 
 mod responsive;
+mod tree;
 pub(super) use responsive::{
     BodyMinimum, CandidateCapacity, DisplayRequirement, IconLabelRequest, LayoutRequest,
     LocationScope, MarkContextRequest, MarkLocationBudgetRequest, MarkLocationFitRequest,
     MeasuredItems, ModalLayout, ModalRequest, PanelSpace, QueryPromptRequest, ResponsivePolicy,
     RightNoticeDecision, RightNoticeRequest,
 };
+pub(super) use tree::{Axis, WindowTree};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(super) struct FrameId(pub usize);
 
+/// A generational handle from the frame's window arena: deleting a window
+/// bumps its slot's generation, so a stale handle never names a new window.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-pub(super) struct WindowId(pub usize);
+pub(super) struct WindowId {
+    slot: u32,
+    generation: u32,
+}
+
+impl WindowId {
+    /// The first window of a frame.
+    pub(super) const FIRST: Self = Self::new(0, 0);
+
+    pub(super) const fn new(slot: usize, generation: u32) -> Self {
+        Self {
+            slot: slot as u32,
+            generation,
+        }
+    }
+
+    /// A first-generation handle for a slot, for fixtures that need distinct
+    /// windows without an arena.
+    #[cfg(test)]
+    pub(super) const fn at(slot: usize) -> Self {
+        Self::new(slot, 0)
+    }
+
+    pub(super) fn slot(self) -> usize {
+        self.slot as usize
+    }
+
+    pub(super) fn generation(self) -> u32 {
+        self.generation
+    }
+
+    /// The external form, which names the generation as `BufferId::wire` does.
+    pub(super) fn wire(self) -> String {
+        format!("w{}:{}", self.slot, self.generation)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(super) struct WindowRef {
@@ -39,7 +78,7 @@ pub(super) struct WindowRef {
 impl WindowRef {
     pub(super) const PRIMARY: Self = Self {
         frame: FrameId(0),
-        window: WindowId(0),
+        window: WindowId::FIRST,
     };
 }
 
@@ -64,7 +103,13 @@ pub(super) struct Frame {
     id: FrameId,
     selected: WindowId,
     focus: FocusTarget,
+    windows: WindowTree,
 }
+
+/// A content window's minimum width beside another, and its header, body
+/// and modeline rows (window plan, =decision-window-min-width=).
+pub(super) const MIN_WINDOW_COLUMNS: usize = 40;
+pub(super) const MIN_WINDOW_ROWS: usize = HEADER_ROWS + 2;
 
 impl Frame {
     pub(super) fn new(id: FrameId, selected: WindowId) -> Self {
@@ -72,7 +117,15 @@ impl Frame {
             id,
             selected,
             focus: FocusTarget::Window(selected),
+            windows: WindowTree::new(selected, (MIN_WINDOW_COLUMNS, MIN_WINDOW_ROWS)),
         }
+    }
+
+    /// Split the selected window; the original stays selected.
+    // The live window commands use this from the commit that binds them.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) fn split_selected(&mut self, axis: Axis) -> Option<WindowId> {
+        self.windows.split(self.selected, axis)
     }
 
     pub(super) fn id(&self) -> FrameId {
@@ -88,7 +141,11 @@ impl Frame {
     }
 
     /// The caller clears transient input state when this returns true.
+    /// A handle that names no live window of this frame changes nothing.
     pub(super) fn focus(&mut self, focus: FocusTarget) -> bool {
+        if !self.windows.contains(focus.window()) {
+            return false;
+        }
         self.selected = focus.window();
         if self.focus == focus {
             return false;
@@ -782,7 +839,7 @@ mod tests {
     fn presented_input_queries_preserve_shift_and_clipped_mapping_origin() {
         let mut layout = FrameLayout::in_rect(
             FrameId(9),
-            WindowId(2),
+            WindowId::at(2),
             Rect {
                 x: 4,
                 y: 8,
@@ -801,12 +858,14 @@ mod tests {
             width: 4,
             height: 3,
         };
-        let body = layout.body_input(MouseTarget::Window(WindowId(2))).unwrap();
+        let body = layout
+            .body_input(MouseTarget::Window(WindowId::at(2)))
+            .unwrap();
         assert_eq!(body.origin, (0, 1));
         assert_eq!(body.content_offset(3, 3), Some((3, 2)));
         assert_eq!(body.content_offset(7, 3), None);
         assert!(layout
-            .header_input(MouseTarget::Window(WindowId(2)))
+            .header_input(MouseTarget::Window(WindowId::at(2)))
             .unwrap()
             .content_offset(3, 3)
             .is_none());
@@ -815,7 +874,7 @@ mod tests {
             .is_none());
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..20 {
-                std::hint::black_box(layout.body_input(MouseTarget::Window(WindowId(2))));
+                std::hint::black_box(layout.body_input(MouseTarget::Window(WindowId::at(2))));
             }
         });
         assert_eq!(allocations, 0);
@@ -825,7 +884,7 @@ mod tests {
     fn frame_panel_is_surface_local_beside_contents_and_conversion_is_free() {
         let layout = ResponsivePolicy::resolve(LayoutRequest {
             frame: FrameId(8),
-            window: WindowId(0),
+            window: WindowId::FIRST,
             surface: Rect {
                 x: 5,
                 y: 7,
@@ -961,18 +1020,18 @@ mod tests {
         );
         assert_eq!(
             layout.route_mouse(mouse(29, 21)).unwrap().target,
-            MouseTarget::Companion(WindowId(0))
+            MouseTarget::Companion(WindowId::FIRST)
         );
         assert!(layout.route_mouse(mouse(30, 21)).is_none());
         let contents = layout.route_mouse(mouse(31, 1)).unwrap();
-        assert_eq!(contents.target, MouseTarget::Window(WindowId(0)));
+        assert_eq!(contents.target, MouseTarget::Window(WindowId::FIRST));
         assert_eq!((contents.event.column, contents.event.row), (0, 1));
         for row in 22..30 {
             let routed = layout.route_mouse(mouse(0, row)).unwrap();
             assert_eq!(
                 routed.target,
                 if row == 22 {
-                    MouseTarget::Window(WindowId(0))
+                    MouseTarget::Window(WindowId::FIRST)
                 } else {
                     MouseTarget::Frame(FrameId(0))
                 }
@@ -996,7 +1055,7 @@ mod tests {
     fn mouse_routing_uses_target_origins_and_half_open_bounds() {
         let layout = FrameLayout::in_rect(
             FrameId(3),
-            WindowId(7),
+            WindowId::at(7),
             Rect {
                 x: 12,
                 y: 4,
@@ -1015,9 +1074,9 @@ mod tests {
             MouseEventKind::ScrollDown,
         ] {
             for (row, target) in [
-                (4, MouseTarget::Window(WindowId(7))),
-                (5, MouseTarget::Window(WindowId(7))),
-                (26, MouseTarget::Window(WindowId(7))),
+                (4, MouseTarget::Window(WindowId::at(7))),
+                (5, MouseTarget::Window(WindowId::at(7))),
+                (26, MouseTarget::Window(WindowId::at(7))),
                 (27, MouseTarget::Frame(FrameId(3))),
                 (28, MouseTarget::Frame(FrameId(3))),
                 (29, MouseTarget::Frame(FrameId(3))),
@@ -1128,7 +1187,7 @@ mod tests {
     fn layout_keeps_frame_identity_and_nonzero_origin() {
         let layout = FrameLayout::in_rect(
             FrameId(3),
-            WindowId(7),
+            WindowId::at(7),
             Rect {
                 x: 12,
                 y: 4,
@@ -1141,7 +1200,7 @@ mod tests {
             },
             1,
         );
-        assert_eq!((layout.frame, layout.window), (FrameId(3), WindowId(7)));
+        assert_eq!((layout.frame, layout.window), (FrameId(3), WindowId::at(7)));
         assert_eq!(
             (
                 layout.rects.body.x,
@@ -1186,7 +1245,7 @@ mod tests {
     fn native_fallback_body_is_addressed_clipped_and_allocation_free() {
         let layout = ResponsivePolicy::resolve(LayoutRequest {
             frame: FrameId(8),
-            window: WindowId(0),
+            window: WindowId::FIRST,
             surface: Rect {
                 x: 5,
                 y: 7,
@@ -1200,11 +1259,11 @@ mod tests {
         });
         assert!(layout.panel_input(MouseTarget::Frame(FrameId(8))));
         assert!(!layout.panel_input(MouseTarget::Frame(FrameId(9))));
-        assert!(!layout.panel_input(MouseTarget::Window(WindowId(0))));
+        assert!(!layout.panel_input(MouseTarget::Window(WindowId::FIRST)));
         for (target, rects) in [
-            (MouseTarget::Window(WindowId(0)), layout.rects),
+            (MouseTarget::Window(WindowId::FIRST), layout.rects),
             (
-                MouseTarget::Companion(WindowId(0)),
+                MouseTarget::Companion(WindowId::FIRST),
                 layout.companion.unwrap(),
             ),
         ] {
@@ -1220,7 +1279,7 @@ mod tests {
             .mouse_body(MouseTarget::Frame(layout.frame))
             .is_none());
         assert!(layout
-            .mouse_body(MouseTarget::Window(WindowId(99)))
+            .mouse_body(MouseTarget::Window(WindowId::at(99)))
             .is_none());
         for height in 0..=4 {
             let tiny = ResponsivePolicy::resolve(LayoutRequest {
@@ -1247,7 +1306,7 @@ mod tests {
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                std::hint::black_box(layout.mouse_body(MouseTarget::Window(WindowId(0))));
+                std::hint::black_box(layout.mouse_body(MouseTarget::Window(WindowId::FIRST)));
                 std::hint::black_box(layout.panel_input(MouseTarget::Frame(layout.frame)));
             }
         });

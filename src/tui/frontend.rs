@@ -54,14 +54,14 @@ impl Service {
             json!({"id":id.wire(),"uri":crate::frontend::label(&key.0).unwrap_or_else(|| format!("file:{}", key.0.display())),"revision":key.1,"version":nav.store.resource_data(id).and_then(|resource|resource.version.as_deref().map(str::to_owned))})
         }).collect();
         json!({"session":self.session,"connection":self.client.epoch,"frames":[{"id":format!("f{}",frame.id().0),
-            "windows":[{"id":format!("w{}",frame.selected().0),"buffer":selected,
+            "windows":[{"id":frame.selected().wire(),"buffer":selected,
                 "position":{"line":nav.location().mark.source_line,"tree":nav.source_view.as_ref().map_or(nav.app.tree_focused(), |view| view.tree_focused())}}]}],"buffers":buffers})
     }
     pub fn valid(&self, target: &Target, nav: &Navigation, frame: &window::Frame) -> bool {
         target.session == self.session
             && target.connection == self.client.epoch
             && target.frame == format!("f{}", frame.id().0)
-            && target.window == format!("w{}", frame.selected().0)
+            && target.window == frame.selected().wire()
             && target
                 .buffer
                 .as_ref()
@@ -135,7 +135,7 @@ mod tests {
         let path = PathBuf::from("session-test.org");
         let app = App::new("* A\n", &path, 100, 30);
         let mut nav = Navigation::new(app, None, false, path);
-        let frame = window::Frame::new(window::FrameId(0), window::WindowId(0));
+        let frame = window::Frame::new(window::FrameId(0), window::WindowId::FIRST);
         let snapshot = service.snapshot(&nav, &frame);
         let target = Target {
             session: snapshot["session"].as_str().unwrap().into(),

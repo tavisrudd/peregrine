@@ -3286,11 +3286,11 @@ mod tests {
         use crate::tui::window::WindowId;
         let files = Files::new("attached-folds");
         let nav = navigation_at(&files.a);
-        let mut wide = nav.document_window(WindowId(2), 100, 30, None).unwrap();
-        let mut phone = nav.document_window(WindowId(3), 54, 12, None).unwrap();
+        let mut wide = nav.document_window(WindowId::at(2), 100, 30, None).unwrap();
+        let mut phone = nav.document_window(WindowId::at(3), 54, 12, None).unwrap();
         assert_eq!(wide.runtime, phone.runtime);
-        assert_eq!(wide.frame_layout().window, WindowId(2));
-        assert_eq!(phone.frame_layout().window, WindowId(3));
+        assert_eq!(wide.frame_layout().window, WindowId::at(2));
+        assert_eq!(phone.frame_layout().window, WindowId::at(3));
         let beta = nav.app.source.find("* Beta").unwrap();
         wide.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Beta".into())))
             .unwrap();
@@ -3343,10 +3343,10 @@ mod tests {
         let files = Files::new("attached-stale-edits");
         let nav = navigation_at(&files.a);
         let mut first = nav
-            .document_window(super::super::window::WindowId(2), 100, 30, None)
+            .document_window(super::super::window::WindowId::at(2), 100, 30, None)
             .unwrap();
         let mut stale = nav
-            .document_window(super::super::window::WindowId(3), 54, 12, None)
+            .document_window(super::super::window::WindowId::at(3), 54, 12, None)
             .unwrap();
         let beta = nav.app.source.find("* Beta").unwrap();
         first.folded.insert(0);
@@ -3369,11 +3369,11 @@ mod tests {
         let nav = navigation_at(&files.a);
         let beta = nav.app.source.find("* Beta").unwrap();
         let mut whole = nav
-            .document_window(super::super::window::WindowId(2), 100, 30, None)
+            .document_window(super::super::window::WindowId::at(2), 100, 30, None)
             .unwrap();
         let mut partial = nav
             .document_window(
-                super::super::window::WindowId(3),
+                super::super::window::WindowId::at(3),
                 54,
                 12,
                 Some(beta..nav.app.source.len()),
@@ -3415,10 +3415,10 @@ mod tests {
         let nav = navigation_at(&files.a);
         let beta = nav.app.source.find("* Beta").unwrap();
         let mut whole = nav
-            .document_window(super::super::window::WindowId(2), 100, 30, None)
+            .document_window(super::super::window::WindowId::at(2), 100, 30, None)
             .unwrap();
         let mut partial = nav
-            .document_window(super::super::window::WindowId(3), 54, 12, Some(0..beta))
+            .document_window(super::super::window::WindowId::at(3), 54, 12, Some(0..beta))
             .unwrap();
         assert!(whole.folded.contains(&beta));
         whole.folded.remove(&beta);
@@ -3448,7 +3448,7 @@ mod tests {
         assert!(!nav.app.buffer.shares_authorities(&independent.buffer));
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let peer = nav.attached_window_mut(reference).unwrap();
@@ -3536,7 +3536,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.app.folded.insert(0);
         nav.app.reflow(100, 30);
@@ -3571,7 +3571,7 @@ mod tests {
         nav.app.reflow(100, 30);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         nav.app.start_search(1);
@@ -3614,7 +3614,7 @@ mod tests {
         nav.app.reflow(100, 30);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         nav.app.start_search(1);
@@ -3653,7 +3653,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let mut planned = nav.app.folded.clone();
@@ -3691,7 +3691,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let mut folded = nav.app.folded.clone();
@@ -3739,7 +3739,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let window = nav.attached_window_mut(reference).unwrap();
@@ -3772,7 +3772,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let buffer = nav.selected_id;
@@ -3805,7 +3805,7 @@ mod tests {
             panic!("mode rebind must change the actual view")
         };
         assert_eq!(view.buffer.major_mode, &crate::mode::FUNDAMENTAL_MODE);
-        assert_eq!(view.frame_layout().window, WindowId(2));
+        assert_eq!(view.frame_layout().window, WindowId::at(2));
         assert_eq!(view.panel_geometry().0, 54);
         let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
         finish_pending_visit(&mut nav, visit);
@@ -3814,7 +3814,7 @@ mod tests {
             panic!("return to the buffer's active Org mode")
         };
         assert_eq!(doc.app.buffer.major_mode, &crate::mode::ORG_MODE);
-        assert_eq!(doc.app.frame_layout().window, WindowId(2));
+        assert_eq!(doc.app.frame_layout().window, WindowId::at(2));
         assert_eq!(window.state.file_history.len(), 1);
     }
 
@@ -3824,7 +3824,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = super::super::window::WindowRef {
             frame: super::super::window::FrameId(0),
-            window: super::super::window::WindowId(2),
+            window: super::super::window::WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let old_view = Buffer::Document(Box::new(DocumentBuffer::new(
@@ -4677,7 +4677,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let peer = nav.attached_window_mut(reference).unwrap();
@@ -6755,7 +6755,7 @@ mod tests {
             assert!(source.folded.contains(&0));
             let reference = WindowRef {
                 frame: FrameId(0),
-                window: WindowId(2),
+                window: WindowId::at(2),
             };
             nav.attach_window(reference, 54, 12).unwrap();
             let (key, provider) = nav.take_shown().unwrap();

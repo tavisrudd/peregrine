@@ -10,7 +10,9 @@ are shared with the live single-window layout in
 [[file-rev:829d995:src/tui/window.rs][window.rs]] (C249).
 C251 adds live frame selection and window focus, with minor modes resolved
 from the focused window and prefix/which-key cancellation on transitions.
-The spike's split, minibuffer-focus and source-position operations remain test-only. User
+The spike's split tree now lives in production as =src/tui/window/tree.rs=,
+which the spike itself uses; its minibuffer-focus and source-position
+operations remain test-only. User
 direction: a real point within text; Emacs-style horizontal and vertical
 splits, including nesting and resizing; one header and modeline per window;
 one minibuffer/echo area at the bottom of the frame; and a separate viewport
@@ -938,8 +940,8 @@ axis; nested orthogonal splits keep their ratios. Minimum width/height is
 computed recursively for each subtree, so resizing a parent cannot silently
 collapse one of its visible descendants. Deletion collapses a sole
 remaining child, preserving that child's window ID and viewport. The test
-spike implements nested splitting and resizing, but not deletion or live
-commands yet.
+spike implements nested splitting and resizing; deletion lives in the
+production tree it now uses.
 
 Small-terminal behavior follows [[decision-tree-summoned]]: tree and contents
 share side-by-side space when the pair fits; otherwise display the focused
@@ -1321,7 +1323,7 @@ The adversarial tests cover tiny frames, prefix isolation, exact one-cell
 resizing, shared minibuffer hosting, and frame-bottom search panel placement.
 Run =cargo test --release window_model_spike=.
 
-The spike does not draw a terminal frame, implement deletion, handle all
+The spike does not draw a terminal frame, handle all
 Unicode grapheme behavior, or integrate any bindings. Its job is to falsify
 the data model cheaply before the live renderer is moved onto it.
 

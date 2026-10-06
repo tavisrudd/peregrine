@@ -9448,7 +9448,7 @@ mod tests {
 
         #[test]
         fn focus_change_cancels_prefix_and_both_which_key_states() {
-            let mut frame = Frame::new(FrameId(3), WindowId(7));
+            let mut frame = Frame::new(FrameId(3), WindowId::at(7));
             let mut keymap = Keymap::document_defaults();
             keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
             for visible in [false, true] {
@@ -9474,7 +9474,7 @@ mod tests {
                     assert!(due.is_some());
                     assert_eq!(shown, visible);
                 }
-                let next = WindowId(frame.selected().0 + 1);
+                let next = frame.split_selected(window::Axis::Columns).unwrap();
                 let (_, allocations) = crate::alloc_count::count_allocations(|| {
                     assert!(select_input_window(
                         &mut frame,
@@ -9501,13 +9501,15 @@ mod tests {
 
         #[test]
         fn minor_modes_follow_focused_window_and_overlay_precedes_them() {
-            let mut frame = Frame::new(FrameId(0), WindowId(0));
-            let modes = |id: WindowId| [Some(KeyMode::Tree), Some(KeyMode::Isearch)][id.0];
+            let mut frame = Frame::new(FrameId(0), WindowId::FIRST);
+            let second = frame.split_selected(window::Axis::Columns).unwrap();
+            let modes = |id: WindowId| [Some(KeyMode::Tree), Some(KeyMode::Isearch)][id.slot()];
             assert_eq!(
                 active_minor_modes(&frame, &Overlay::None, modes),
                 vec![KeyMode::Tree]
             );
-            assert!(frame.focus(window::FocusTarget::Window(WindowId(1))));
+            assert!(frame.focus(window::FocusTarget::Window(second)));
+            assert!(!frame.focus(window::FocusTarget::Window(WindowId::at(5))));
             assert_eq!(
                 active_minor_modes(&frame, &Overlay::None, modes),
                 vec![KeyMode::Minibuffer, KeyMode::Isearch]
@@ -9520,7 +9522,7 @@ mod tests {
                 active_minor_modes(&frame, &overlay, |_| panic!("overlay owns input")),
                 vec![KeyMode::Confirm]
             );
-            assert!(frame.focus(window::FocusTarget::Window(WindowId(0))));
+            assert!(frame.focus(window::FocusTarget::Window(WindowId::FIRST)));
             assert_eq!(
                 active_minor_modes(&frame, &Overlay::None, modes),
                 vec![KeyMode::Tree]
@@ -9795,7 +9797,7 @@ mod tests {
             }
             let layout = FrameLayout::in_rect(
                 FrameId(2),
-                WindowId(3),
+                WindowId::at(3),
                 canvas::Rect {
                     x: 7,
                     y: 3,
@@ -18014,7 +18016,7 @@ mod tests {
         );
         let layout = FrameLayout::in_rect(
             FrameId(2),
-            WindowId(3),
+            WindowId::at(3),
             super::canvas::Rect {
                 x: 7,
                 y: 3,
@@ -21860,7 +21862,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 assert_eq!(app.top, 1, "closed native state retains ordinary wheel");
                 // Identity mismatch never grants another frame's candidate allocation.
                 assert!(!layout.panel_input(MouseTarget::Frame(FrameId(99))));
-                assert!(!layout.panel_input(MouseTarget::Window(WindowId(0))));
+                assert!(!layout.panel_input(MouseTarget::Window(WindowId::FIRST)));
             }
         }
         let mut app = App::new(&source, Path::new("native-wheel.org"), 100, 12);

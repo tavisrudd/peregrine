@@ -62,7 +62,7 @@ mod tests {
         let screen = ScreenSize { width, height: 12 };
         let layout = window::FrameLayout::in_rect(
             FrameId(id),
-            WindowId(0),
+            WindowId::FIRST,
             canvas::Rect {
                 x: 0,
                 y: 0,
@@ -78,7 +78,7 @@ mod tests {
         let mut keymap = Keymap::document_defaults();
         keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         FrameRuntime {
-            selection: window::Frame::new(FrameId(id), WindowId(0)),
+            selection: window::Frame::new(FrameId(id), WindowId::FIRST),
             input: FrameInput {
                 overlay: Overlay::None,
                 keymap,
@@ -146,7 +146,7 @@ mod tests {
         assert!(!desktop.selection.owns(phone.display.presented));
         assert!(select_input_window(
             &mut desktop.selection,
-            window::MouseTarget::Companion(WindowId(0)),
+            window::MouseTarget::Companion(WindowId::FIRST),
             &mut desktop.input.keymap,
             &mut desktop.input.which_key_due,
             &mut desktop.input.which_key_visible
