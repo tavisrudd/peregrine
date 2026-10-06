@@ -6879,7 +6879,8 @@ mod tests {
             synthetic.as_str(),
             std::str::from_utf8(fixture!("notes/C46/report--source-row-cell-migration.org").1)
                 .unwrap(),
-            std::str::from_utf8(fixture!("notes/C209/index.org").1).unwrap(),
+            std::str::from_utf8(fixture!("tests/fixtures/render/fused-covered-card.org").1)
+                .unwrap(),
         ];
         for source in documents {
             for width in [100, 54, 30, 12] {
@@ -6900,7 +6901,8 @@ mod tests {
              | a | bb |\n|---+----|\n| long cell text | c |\n",
             std::str::from_utf8(fixture!("notes/C46/report--source-row-cell-migration.org").1)
                 .unwrap(),
-            std::str::from_utf8(fixture!("notes/C209/index.org").1).unwrap(),
+            std::str::from_utf8(fixture!("tests/fixtures/render/fused-covered-card.org").1)
+                .unwrap(),
         ];
         for source in documents {
             for width in [100, 54, 30, 12] {

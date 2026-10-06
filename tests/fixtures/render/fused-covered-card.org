@@ -1,0 +1,156 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C209
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C208 audit 2026-09-30: repeated scans and throwaway allocations left in the document render
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f2c5-cd55-7eb5-b279-8bb9932e82d3
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+#+title: C209 — Remaining render scans and copies
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f2c5-cd5c-727b-8161-dff550cce84e
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+
+A read-only audit after [[file-rev:43fb12d:notes/C208/index.org][C208]]
+(fused paragraph reflow) found more repeated scans and throwaway
+allocations between source text and =RenderOutput=. The TUI renders the
+whole document again on every fold, resize and theme change, so these cost
+on each such render, not only in =--print=. Costs below are estimates from
+reading; profile before fixing (callgrind with a line-table release build,
+as C208 did). Line numbers are as of 43fb12d.
+
+The fused renderer is integrated with reference fallback. Revalidate each
+listed cost on both paths and map migration costs to their canonical owners
+before changing code. Input sanitization, print assembly and Markdown
+projection copies remain independent candidates for measured work here.
+
+The fused Org renderer is src/render/fused.rs; reference fallback remains
+in src/render.rs. C218 owns outline parse removal, C219 revision facts,
+C220 full Org coverage, C59 typed output and C222 streamed reflow. Revalidate
+each listed cost on both paths. This card retains specifically measured
+reference-fallback scans, sanitization, Markdown projection copies and print
+assembly costs not already owned by those contracts.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f2c5-cd61-7065-bc23-214c23c5964b
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+
+- Allowed paths: =src/render.rs=, =src/render/table.rs=,
+  =src/render/code.rs=, =src/document.rs=, =src/input_safety.rs=, the
+  =--print= path in =src/cli.rs=, their tests, =performance.org=,
+  =docs/context/render.org=, =docs/context/file-info-and-external.org=.
+- Gate: each task below =DONE= or closed with a measured reason; output
+  byte-identical to the control unless a task says otherwise; allocation
+  regressions for new reused buffers; a =bench_ab.py= receipt per commit,
+  with an Org file holding slash paths and tables in the corpus.
+
+* TODO Second Org parse for italics
+:PROPERTIES:
+:ID:       org:01a0f2c6-1274-77cb-a3f2-946d6fd8171b
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+Under Org rules any italic span that hides markup (=/a *b/ c*=, a path
+such as =/home/*=) makes =visible_source_with_rules= parse the whole
+document again (=render.rs= 693-718, 902). =italic_hides_markup=
+(1038-1051) searches =source[end..]= for a blank line per italic node,
+quadratic in slash-heavy paragraphs. Take the paragraph end from the
+enclosing paragraph node; parse only the affected paragraphs again.
+
+* TODO Table cells rendered twice
+:PROPERTIES:
+:ID:       org:01a0f2c6-127a-7a63-9516-15a3e6599cd2
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+=table_layouts= (=table.rs= 163-181) runs =inline_text= on every cell to
+measure it and =render_table_row= (402) renders it again;
+=wrap_table_cell= (236-364) builds glyph, style and row vectors even for a
+cell that fits; per-row =format!= borders, padding =repeat=, a row
+=String= copied again (=render.rs= 3040-3060). Render each cell once into
+a cell arena, return fitting cells whole, write rows into the output.
+
+* TODO Per-line inline strings
+:PROPERTIES:
+:ID:       org:01a0f2c6-127e-7513-b78e-0716217981cc
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+The historical =org_text_with_display_math= cost now belongs to
+[[file-rev:289387c1:src/render.rs][org_text_with_display_math_mapped and its append-only fragment helper]].
+Fresh correspondence ownership does not eliminate its per-line strings.
+Revalidate the remaining cost alongside =render_range=; both historically build
+a =String= per line that is copied onward, then =Paragraph::append= copies
+it again; nested spans and links recurse with fresh strings and a
+=format!= of the parent style, rewalking all the line's spans. Write into
+a passed buffer (the paragraph's text), keep nested styles on a reused
+stack.
+
+* TODO Code block rows
+:PROPERTIES:
+:ID:       org:01a0f2c6-1283-7059-8664-5d95e5f3e939
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+Per block line: a =Vec<String>= result, an indent =repeat=,
+=literal_target_ranges= substring searches and a =Vec=, a per-character
+walk in =content= (=code.rs= 280-373), =format!= per row and per colour
+change. Fast path for ASCII, tab-free, fitting lines without link or
+target openers; write into the output.
+
+* TODO Markdown projection line copies
+:PROPERTIES:
+:ID:       org:01a0f2c6-1287-7e97-9cf0-6b6c9e5d00cd
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+=lines: Vec<String>= copies every source line (=document.rs= 465-469,
+1000-1016), then all are joined into =prepared=. Borrow unchanged lines;
+build =prepared= in one pass over the sorted edits. Check whether
+=markdown_code_file_target= (1103, 1109) stats files on the UI thread.
+
+* TODO Separate whole-document passes
+:PROPERTIES:
+:ID:       org:01a0f2c6-128b-71e6-ac67-56d2483094d3
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+=custom_id_labels= (=render.rs= 1242) and the table line scan
+(=table.rs= 214-231) could come from =scan_org='s walk;
+=visible_link_occurrences= (=tui.rs= 5647) and the heading lookups (1100,
+1985) parse the document again after the render built its structure.
+
+* TODO Input sanitising and UTF-8 checks
+:PROPERTIES:
+:ID:       org:01a0f2c6-128f-7024-bc84-29610338e3a7
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+=sanitize_text= classifies every byte with several branches and then
+revalidates UTF-8 from the start; =cli= validates the input three times
+(=cli.rs= 274-280). Prefilter for the first suspect byte; skip validation
+of text that is already a =str=.
+
+* TODO Print output copy
+:PROPERTIES:
+:ID:       org:01a0f2c6-1294-7834-9d21-9053535826ce
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+=render_document= copies the whole body into a =format!= to prefix the
+header (=render.rs= 3663-3690); =document_title= scans the whole document
+when there is no title. Write header and body separately; stop the title
+search at the first heading.
+
+* TODO Small per-node allocations
+:PROPERTIES:
+:ID:       org:01a0f2c6-1297-708e-a1e6-680799c87227
+:ADDED:    [2026-09-30 Wed 07:44]
+:END:
+Keyword nodes lowercased through =to_string= (878-883); heading titles
+copied per heading (3558); =" ".repeat(n) + &text= for structural lines
+(3564); =expand_tabs= per wrapped row; =text.trim().is_empty()= rescans
+(3438); =add_backtick_spans= re-sorts after =retain= (1180-1185).
