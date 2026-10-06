@@ -281,6 +281,17 @@ wake. Tree-only views and viewport previews always answer with point.
   replayed after the next presented frame so it lands through that window's
   cells; the wheel scrolls the window (or its tree) under the pointer without
   selecting it, through the same =wheel_pane= path as the selected window.
+  Link hover follows the pointer into any window, as Emacs's =mouse-face=
+  does: motion over another window clears the selected window's hover
+  (=pointer_left=) and asks that window's view to hover the link under the
+  pointer (=buffer::LinkHover=, which both views implement over the hover
+  update their own mouse paths use, and through which =pointer_window=
+  clears); =FrameInput::hover_window= names the window holding it, and
+  the echo area shows its target (=other_hover_echo=) ahead of the selected
+  view's message. =SessionRuntime::pointer_at=, run first on every mouse
+  event, ends that hover once the pointer is elsewhere, the wheel ends it, and
+  =select_window= ends the hover in every window, so no link stays lit across
+  a focus change.
   Only the selected window records presented positions and holds frames for
   styling; other windows poll their own highlighting after every poll of the
   selected window, and the loop then waits briefly for it, so they may show plain

@@ -324,6 +324,14 @@ impl Navigation {
 /// every other window is parked here and exchanged on selection.
 impl Navigation {
     /// A parked window's view, reconciled with its buffer's shared state.
+    /// A parked window's view, read without refreshing its buffer state.
+    pub(in crate::tui) fn parked_view(&self, reference: WindowRef) -> Option<&Buffer> {
+        self.attached_windows
+            .get(&reference)
+            .filter(|window| self.store.window_applicable(&window.attachment))
+            .map(|window| &window.view)
+    }
+
     pub(in crate::tui) fn parked_view_mut(&mut self, reference: WindowRef) -> Option<&mut Buffer> {
         self.attached_window_mut(reference)
             .ok()

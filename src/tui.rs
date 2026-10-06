@@ -6160,6 +6160,7 @@ fn run_core(
                 page_ramp,
                 divider_drag: None,
                 divider_hover: None,
+                hover_window: None,
             },
             display: frame_state::FrameDisplay {
                 surface: screen,
@@ -6879,6 +6880,9 @@ fn run_core(
                         .notice
                         .as_ref()
                         .map(|(message, _)| message.as_str())
+                        .or_else(|| {
+                            frame_state::other_hover_echo(&runtime.navigation, &runtime.frame)
+                        })
                         .or_else(|| {
                             runtime
                                 .navigation
@@ -7858,6 +7862,7 @@ fn run_core(
         // the geometry of the completed frame. All handlers below read local
         // coordinates; the frame's menus retain their own target and origin.
         let mouse_target = if let Event::Mouse(mouse) = input {
+            runtime.pointer_at(mouse);
             if runtime.divider_input(mouse) {
                 continue;
             }
