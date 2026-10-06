@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C399
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered during C395, 2026-10-06
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 15:42]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+- Card state STARTED → DONE [2026-10-06 Tue 16:21]
+  Note: Merged 602ed6f4; test only, no defect on main
   Agent: opus-5.5-medium
   Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
@@ -47,10 +51,15 @@ a band in every cell, and equals the row drawn after the rows land; a
 real-terminal drag at 120 and 210 columns, with two windows and with trees,
 checking the modeline row at every pointer step.
 
-* TODO Ghost frame modeline at the new window width
+* DONE Ghost frame modeline at the new window width
 :PROPERTIES:
 :ID: org:01a1133a-b9c9-752f-b6fc-bdd8359845d9
 :ADDED: [2026-10-06 Tue 14:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 16:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 
 Delivered as a regression test; no code change was needed. On =main= at

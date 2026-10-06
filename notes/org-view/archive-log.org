@@ -302,6 +302,9 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-06 Tue 15:16] [[file:../C395/index.org][C395]] — Merged 265056f6 (branch c395-chrome)
 - [2026-10-06 Tue 15:54] [[file:../C398/index.org][C398]] — Merged e0a477c0 (branch c398-c-l)
 - [2026-10-06 Tue 15:56] [[file:../C397/index.org][C397]] — Merged 5c26fc04 (branch c397-min-width)
+- [2026-10-06 Tue 16:21] [[file:../C386/index.org][C386]] — Merged 602ed6f4
+- [2026-10-06 Tue 16:21] [[file:../C399/index.org][C399]] — Merged 602ed6f4; test only, no defect on main
+- [2026-10-06 Tue 16:21] [[file:../C401/index.org][C401]] — Merged 602ed6f4; hover follow-ups on C403
 * meta
 :PROPERTIES:
 :LANE:     org-view

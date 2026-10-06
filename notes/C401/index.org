@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C401
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found in C395 review, 2026-10-06
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 15:42]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+- Card state STARTED → DONE [2026-10-06 Tue 16:21]
+  Note: Merged 602ed6f4; hover follow-ups on C403
   Agent: opus-5.5-medium
   Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
@@ -52,10 +56,15 @@ and that the motion path allocates nothing; a source-view test of the same
 hover in an unselected, shifted window; a real-terminal check at 120 and 210
 columns with opened screenshots.
 
-* TODO Link hover across windows
+* DONE Link hover across windows
 :PROPERTIES:
 :ID: org:01a11342-8507-71a3-bef1-ee9ae02a24e0
 :ADDED: [2026-10-06 Tue 15:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 16:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 
 Delivered. Hover works through one interface, =buffer::LinkHover=

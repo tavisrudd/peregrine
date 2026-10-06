@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C386
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered during C380 (two live windows), 2026-10-06
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 15:42]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+- Card state STARTED → DONE [2026-10-06 Tue 16:21]
+  Note: Merged 602ed6f4
   Agent: opus-5.5-medium
   Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
@@ -44,10 +48,15 @@ composition test from C395 asserts that the unselected window's tree row takes
 =hl-line-inactive= while the selected window's keeps =hl-line=; a real-terminal
 check at 120 and 210 columns with opened screenshots.
 
-* TODO Dim the tree selection in an unselected window
+* DONE Dim the tree selection in an unselected window
 :PROPERTIES:
 :ID: org:01a11262-95e7-74d8-abf6-2f08af423e85
 :ADDED: [2026-10-06 Tue 11:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 16:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 
 Delivered. =CurrentLineFrame::in_window= is the one rule for an unselected

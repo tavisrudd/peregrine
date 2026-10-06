@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C403
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found in the C401 review, 2026-10-06
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a11385-f306-7646-972d-4621ae4a4ef6
+:ADDED: [2026-10-06 Tue 16:21]
+:END:
+#+title: C403 — Link hover stays lit in edge cases
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11385-f306-7646-972d-4620929fdde7
+:ADDED: [2026-10-06 Tue 16:21]
+:END:
+
+Follow-ups from the review of [[file:../C401/index.org][link hover across windows]]:
+- A hover goes stale while a picker or confirmation is open: the overlay
+  guard in =frame_state.rs= (=other_window_input=) returns before pointer
+  motion is handled. Repro: select the right window, hover a link in the left
+  one, press =C-x b=, move onto plain text in the left window; the link stays
+  lit. Handle motion before the overlay guard (Emacs keeps =mouse-face= live
+  while the minibuffer is open), or at least clear the other window's hover.
+- The selected window's hover survives a divider press and drag
+  (=divider_input= never calls =pointer_left=). Repro: hover a link, drag the
+  divider; the link stays lit and echoed after release.
+- =SourceView::hover_link= copies the pointer-to-body-column conversion from
+  the =link_mouse= block; extract one helper used by both. The two
+  =clear_link_hover= implementations are near-identical; merge them.
+- Every motion event over a link rebuilds the echo string even when the
+  hovered link has not changed; rebuild it only when the link changes, and
+  extend the zero-allocation test to motion over a link. and gate
+:PROPERTIES:
+:ID: org:01a11385-f306-7646-972d-461f6704ae32
+:ADDED: [2026-10-06 Tue 16:21]
+:END:
+
+Gate: a regression test per item, zero-allocation motion over an unchanged link, and a real-terminal check of each repro.
+
+* TODO Link hover stays lit in edge cases
+:PROPERTIES:
+:ID: org:01a11385-f306-7646-972d-461e900d7938
+:ADDED: [2026-10-06 Tue 16:21]
+:END:
+
+Fix the four items in order, one commit each.
