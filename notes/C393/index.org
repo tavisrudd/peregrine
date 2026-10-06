@@ -135,16 +135,9 @@ A synchronous reflow of one window costs about 12 ms on the 235 KB file and
 relayout per frame would miss the 8 ms budget on both; the background stage
 route is required. In a real terminal with a pointer step every 30 to 50 ms,
 the divider follows every step on the 235 KB file and on =src/tui.rs=; on the
-2.35 MB file the frame is held until a reflow for the current width lands, so
-the divider moves only when the pointer pauses (it settles about 60 ms after
-the release).
-
-** Open questions
-
-- On multi-megabyte documents the frame holds during a continuous drag, as on
-  a terminal resize. Should a drag paint the retained rows clipped to the new
-  width meanwhile, accepting a frame whose rows were laid out for the old
-  width?
+2.35 MB file the frame was held until a reflow for the current width landed,
+so the divider moved only when the pointer paused; the ghost path below
+replaced that.
 
 ** User decisions
 
@@ -154,3 +147,13 @@ the release).
   (=decision-tree-border-drag= in the window plan, 2026-10-06). Delivered:
   =Frame= keeps each window's =TreeShare=, the layout policy applies it, and
   the document stage carries it.
+- During a drag, the divider follows the pointer in a ghost face and a window
+  waiting for its reflow shows its old rows in a ghost face instead of holding
+  the frame (=decision-drag-ghost=, 2026-10-06). Delivered in the shared frame
+  paint and hold path. On a generated 2 MB Org file at 210 columns (release
+  build, a pointer step every 30 to 50 ms) the divider moved on every step,
+  both windows showed ghost rows throughout, and the real rows replaced them
+  about 130 ms after the release. Terminal resizes keep holding the frame: the
+  ghost would apply to them by setting the same flag in the resize path, but a
+  resize also changes the frame's height and the presenter's surface, which
+  this decision did not cover.

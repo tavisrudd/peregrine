@@ -1029,7 +1029,11 @@ window would go below 40 columns. The divider shows the
 proportion is kept when the terminal is resized, and when the pair returns after
 a narrow frame. The divider beside a summoned outline tree drags the same way;
 the tree keeps at least 28 columns and the contents at least 40, and each window
-keeps its tree's width when the tree is hidden and summoned again.
+keeps its tree's width when the tree is hidden and summoned again. While a
+window lays its rows out again for its new width in the background, a drag shows
+its old rows in the `window-ghost` face and the divider in
+`vertical-border-ghost`, and the real rows replace them as soon as they are
+ready.
 
 A window is at least 40 columns wide, so a pair needs 81 columns: on a narrower
 frame only the selected window shows, the other keeps its buffer and place, and
@@ -1729,6 +1733,8 @@ buffer on screen again; `--print` follows it too.
 | `outline-id`                    | #60656f                 | A heading's ID beside it in the tree.                                 |
 | `vertical-border`               | #5a5a5a                 | Divider between a buffer's tree companion and contents.               |
 | `vertical-border-highlight`     | #54a6db bold            | The divider between two windows while hovered or dragged.             |
+| `vertical-border-ghost`         | #346080                 | A dragged divider while a window waits for rows at its new width.     |
+| `window-ghost`                  | #707076                 | Laid over a window's old rows until rows at its new width land.       |
 | `outline-symbol`                | #52aedf                 | Symbol names in a source outline and imenu.                            |
 | `outline-keyword`               | #c594c5                 | Declaration keywords in a source outline and imenu.                    |
 | `fold-marker`                   | #6e7076                 | The ellipsis after a folded definition's first line.                  |

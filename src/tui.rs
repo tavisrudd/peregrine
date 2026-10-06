@@ -6169,6 +6169,7 @@ fn run_core(
                 last_frame,
                 timer: frame_timer,
                 redraw,
+                ghost: false,
             },
             echo: frame_state::FrameEcho {
                 last_path: last_echo_path,
@@ -6747,7 +6748,11 @@ fn run_core(
             let geometry_pending = (runtime.navigation.source_view.is_none()
                 && runtime.navigation.app.reflow_pending())
                 || runtime.other_window_geometry_pending();
+            // After a divider drag, a window waiting for its rows shows its
+            // old rows as a ghost rather than holding the frame.
+            let ghosting = runtime.ghosting();
             let window_held = early_event.is_none()
+                && !ghosting
                 && (geometry_pending
                     || companion_pending
                     || hold_window_frame(
@@ -6795,7 +6800,11 @@ fn run_core(
                     .display
                     .canvas
                     .begin_frame(screen_width, screen_height);
-                if !menu_active {
+                if ghosting {
+                    // Ghost rows are not the window's projection: a click
+                    // waits for the real rows.
+                    runtime.frame.display.canvas.positions.buffer = None;
+                } else if !menu_active {
                     runtime.frame.display.canvas.positions.buffer = runtime
                         .navigation
                         .displayed_identity
@@ -7579,7 +7588,7 @@ fn run_core(
                 continue;
             }
             if !deadline_frame
-                && runtime.other_windows_waiting()
+                && (runtime.other_windows_waiting() || runtime.other_window_geometry_pending())
                 && !key_input::poll(Duration::from_millis(16))?
             {
                 continue;

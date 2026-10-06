@@ -578,12 +578,18 @@ wake. Tree-only views and viewport previews always answer with point.
   the idle other-window polls and pointer motion at zero allocations. The
   reflow itself stays off the UI thread; a synchronous one would
   cost about 12 ms per window on a 235 KB Org file with source blocks and
-  tables, and over 90 ms on a 2.35 MB one. The frame is held while either
-  window waits for rows at its new width, as on a terminal resize, so on a
-  document of a few megabytes the divider shows its new place only when the
-  pointer pauses long enough for a reflow to land (about 0.2 s); on a 235 KB
-  document it follows the pointer. Painting the retained rows clipped during
-  a drag instead of holding is an open question for the user (C393).
+  tables, and over 90 ms on a 2.35 MB one.
+- After a divider drag moves the windows (=FrameDisplay::ghost=), a window
+  that waits for rows at its new width is not held: it paints its old rows
+  into its new rectangle, clipped or with blank columns, and
+  =SessionRuntime::paint_ghosts= lays =window-ghost= over its bodies and
+  =vertical-border-ghost= over the dragged divider, once for every view, until
+  the rows land (=ghosting=). Ghost frames record no presented positions, so
+  a click waits for the real rows; the loop polls the other windows' stages
+  every 16 ms while they wait. On a 2 MB Org file at 210 columns the divider
+  follows each pointer step and the real rows replace the ghost about 0.1 s
+  after the release. A terminal resize still holds the frame until the rows
+  land (decision-drag-ghost in the window plan).
 
 - Every frame is timed against the budgets in =performance.org=, =FRAME_BUDGET= (8 ms) and
   =STARTUP_BUDGET= (16 ms, launch to first paint) in

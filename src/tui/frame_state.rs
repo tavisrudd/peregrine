@@ -67,6 +67,10 @@ pub(super) struct FrameDisplay {
     pub last_frame: Option<Instant>,
     pub timer: FrameTimer,
     pub redraw: bool,
+    /// A divider drag moved the windows and one still waits for rows laid
+    /// out for its new width: frames show its old rows as a ghost instead of
+    /// being held (window plan, decision-drag-ghost).
+    pub ghost: bool,
 }
 pub(super) struct FrameEcho {
     pub last_path: Option<PathBuf>,
@@ -297,6 +301,7 @@ impl SessionRuntime {
         if !moved {
             return false;
         }
+        self.frame.display.ghost = true;
         self.lay_out_windows(surface);
         self.frame.display.canvas.positions.failed();
         self.frame.display.redraw = true;
@@ -486,6 +491,63 @@ impl SessionRuntime {
         })
     }
 
+    /// Whether the selected window waits for rows laid out for its size.
+    fn selected_geometry_pending(&self) -> bool {
+        self.navigation.source_view.as_ref().map_or_else(
+            || self.navigation.app.reflow_pending(),
+            buffer::StyledRows::geometry_pending,
+        )
+    }
+
+    /// Whether this frame shows ghosts: a divider drag moved the windows and
+    /// one of them still waits for its rows. The ghost ends when they land.
+    pub(super) fn ghosting(&mut self) -> bool {
+        if !self.frame.display.ghost {
+            return false;
+        }
+        let pending = self.selected_geometry_pending() || self.other_window_geometry_pending();
+        self.frame.display.ghost = pending;
+        pending
+    }
+
+    /// Lay the ghost face over each window that waits for its rows: its old
+    /// rows, already painted into its new rectangle, clipped or with blank
+    /// columns, show dimmed until the reflow lands.
+    fn paint_ghosts(&mut self, layout: window::FrameLayout) {
+        let selected = self.selected_geometry_pending();
+        let style = canvas::Patch::face(&faces::WINDOW_GHOST);
+        for index in 0..=self.frame.display.others.len() {
+            let placed = if index == 0 {
+                if !selected {
+                    continue;
+                }
+                layout
+            } else {
+                let placed = self.frame.display.others[index - 1];
+                let pending = self
+                    .navigation
+                    .parked_view_mut(self.reference(placed.window))
+                    .is_some_and(|view| view.geometry_pending());
+                if !pending {
+                    continue;
+                }
+                placed
+            };
+            for body in [
+                Some(placed.rects.body),
+                placed.companion.map(|tree| tree.body),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let mut region = self.frame.display.canvas.region(body);
+                for row in 0..body.height {
+                    region.patch(row, 0, body.width, style);
+                }
+            }
+        }
+    }
+
     /// Whether another visible window still waits for background styling.
     pub(super) fn other_windows_waiting(&mut self) -> bool {
         let selected = self.frame.selection.selected();
@@ -564,10 +626,12 @@ impl SessionRuntime {
                 y: layout.rects.total.y,
                 ..self.frame.display.dividers[index]
             };
-            let style = canvas::Patch::face(if hot == Some(divider.x) {
-                &faces::VERTICAL_BORDER_HIGHLIGHT
-            } else {
+            let style = canvas::Patch::face(if hot != Some(divider.x) {
                 &faces::VERTICAL_BORDER
+            } else if self.frame.display.ghost {
+                &faces::VERTICAL_BORDER_GHOST
+            } else {
+                &faces::VERTICAL_BORDER_HIGHLIGHT
             });
             let mut region = self.frame.display.canvas.region(divider);
             for row in 0..divider.height {
@@ -582,12 +646,19 @@ impl SessionRuntime {
                 .find(|placed| placed.window == hot)
                 .and_then(|placed| placed.divider);
             if let Some(divider) = divider {
-                let style = canvas::Patch::face(&faces::VERTICAL_BORDER_HIGHLIGHT);
+                let style = canvas::Patch::face(if self.frame.display.ghost {
+                    &faces::VERTICAL_BORDER_GHOST
+                } else {
+                    &faces::VERTICAL_BORDER_HIGHLIGHT
+                });
                 let mut region = self.frame.display.canvas.region(divider);
                 for row in 0..divider.height {
                     region.patch(row, 0, 1, style);
                 }
             }
+        }
+        if self.frame.display.ghost {
+            self.paint_ghosts(layout);
         }
         Ok(())
     }
@@ -856,6 +927,7 @@ mod tests {
                 last_frame: None,
                 timer: FrameTimer::default(),
                 redraw: false,
+                ghost: false,
             },
             echo: FrameEcho {
                 last_path: None,
@@ -1555,6 +1627,85 @@ mod tests {
     }
 
     #[test]
+    fn a_drag_shows_waiting_windows_as_ghosts_until_their_rows_land() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag-ghost");
+        let (mut session, _) = wrapping_split(&fixture, 121);
+        let layout_of = |session: &SessionRuntime| {
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: 121,
+                })
+        };
+        session.frame.display.presented = layout_of(&session);
+        session.frame.display.canvas = Canvas::new(121, 30);
+        let ghost = faces::WINDOW_GHOST.fg.unwrap();
+        // The foreground of a body cell in each window, as the frame paints.
+        let paint = |session: &mut SessionRuntime| {
+            let layout = layout_of(session);
+            session.frame.display.canvas.begin_frame(121, 30);
+            session
+                .navigation
+                .app
+                .draw_in(&mut session.frame.display.canvas, layout)
+                .unwrap();
+            session.draw_other_windows(layout).unwrap();
+            let right = session.frame.display.leaves[1].1.x;
+            let canvas = &session.frame.display.canvas;
+            let row = layout.rects.body.y + 1;
+            (
+                canvas
+                    .palette
+                    .rgb_of(canvas.row(row)[layout.rects.body.x + 2].fg),
+                canvas.palette.rgb_of(canvas.row(row)[right + 3].fg),
+            )
+        };
+        assert!(!session.ghosting());
+        let (left, right) = paint(&mut session);
+        assert_ne!(left, Some(ghost));
+        assert_ne!(right, Some(ghost));
+        session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 5));
+        assert!(session.apply_divider_drag());
+        // The loop then fits the selected view, which starts its stage.
+        let requested = session.frame.display.requested;
+        fit_active_view(
+            requested,
+            &mut session.navigation.app,
+            None,
+            &mut session.navigation.stage_rx,
+        );
+        // Both windows wait for rows at their new widths: the frame is not
+        // held, and their old rows show in the ghost face.
+        assert!(session.ghosting());
+        assert_eq!(paint(&mut session), (Some(ghost), Some(ghost)));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| paint(&mut session));
+        assert_eq!(allocations, 0, "a ghost frame allocates nothing");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while session.navigation.app.reflow_pending() {
+            assert!(
+                Instant::now() < deadline,
+                "the selected reflow never landed"
+            );
+            preparation::advance_stage(
+                &mut session.navigation.stage_rx,
+                &mut session.navigation.app,
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        land_other_window(&mut session);
+        session.divider_input(mouse(MouseEventKind::Up(Left), 70, 5));
+        assert!(!session.ghosting(), "the ghost ends when the rows land");
+        let (left, right) = paint(&mut session);
+        assert_ne!(left, Some(ghost));
+        assert_ne!(right, Some(ghost));
+    }
+
+    #[test]
     fn a_press_on_the_divider_runs_whatever_its_binding_names() {
         use crossterm::event::MouseButton::{Left, Right};
         let fixture = Fixture::new("drag-binding");
@@ -1627,6 +1778,14 @@ mod tests {
         session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
         session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 5));
         session.apply_divider_drag();
+        assert!(session.ghosting());
+        assert_eq!(
+            divider(&mut session, 70),
+            faces::VERTICAL_BORDER_GHOST.fg,
+            "a ghost while the other window waits for its rows"
+        );
+        land_other_window(&mut session);
+        session.frame.display.ghost = false;
         assert_eq!(divider(&mut session, 70), hot, "highlighted while dragged");
         session.divider_input(mouse(MouseEventKind::Up(Left), 70, 5));
         assert_eq!(divider(&mut session, 70), plain);
