@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C379
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Agent finding from C180
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
+:ID: org:01a111d4-e0eb-74ef-8e53-de6d650d89e1
+:ADDED: [2026-10-06 Tue 08:28]
+:END:
+#+title: C379 — Wrapped source rows skip comment links
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a111d4-e0eb-74ef-8e53-de6c02e78e90
+:ADDED: [2026-10-06 Tue 08:28]
+:END:
+
+Wrapped source rows skip comment links
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a111d4-e0eb-74ef-8e53-de6bcb745d88
+:ADDED: [2026-10-06 Tue 08:28]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Wrapped source rows skip comment links
+:PROPERTIES:
+:ID: org:01a111d4-e0eb-74ef-8e53-de6a689e5aac
+:ADDED: [2026-10-06 Tue 08:28]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

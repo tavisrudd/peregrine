@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C180
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C66 agent 2026-09-29: rows with comment links use bat's ANSI cache or plain text, never the typed-syntax path
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 07:57]
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
+- Card state STARTED → DONE [2026-10-06 Tue 08:28]
+  Note: d327b086
   Agent: opus-5.5-medium
   Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
@@ -41,10 +45,15 @@ should compose with typed syntax spans like any other row.
 - Gate: a linked row drawn from typed syntax keeps its syntax colours and
   its link label; a test; =bench_ab.py= scroll harness no regression.
 
-* TODO Typed syntax on linked rows
+* DONE Typed syntax on linked rows
 :PROPERTIES:
 :ID:       org:01a0f09e-948c-7a5d-b096-77f116748214
 :ADDED:    [2026-09-29 Tue 21:41]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 08:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
 
 Apply the link spans over typed syntax runs.
