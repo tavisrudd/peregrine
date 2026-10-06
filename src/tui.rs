@@ -9781,6 +9781,72 @@ mod tests {
     }
 
     #[test]
+    fn the_dim_background_mixes_into_blocks_and_leaves_other_backgrounds() {
+        use super::current_line::{cell_background, CurrentLine};
+        use super::faces;
+        use super::visible_width;
+        use super::window::Placement;
+        let raw = "* Root\nSee [[https://example.com][a link]] here.\n\
+                   #+begin_src sh\necho one\n#+end_src\n\nbody\n";
+        let mut app = App::new(raw, Path::new("dim.org"), 50, 12);
+        app.current_line_frame();
+        app.set_point_row(0);
+        let mut canvas = Canvas::new(101, 12);
+        let mut layout = app.frame_layout().placed(Placement {
+            x: 51,
+            frame_width: 101,
+        });
+        layout.active = false;
+        let rows = |app: &mut App| -> Vec<String> {
+            let mut plain = Canvas::new(101, 12);
+            app.draw_in(&mut plain, layout).unwrap();
+            (0..12).map(|y| plain.row_text(y)).collect()
+        };
+        let text = rows(&mut app);
+        let body = layout.rects.body;
+        let find = |needle: &str| {
+            (body.y..body.y + body.height)
+                .find_map(|y| {
+                    text[y]
+                        .find(needle)
+                        .map(|byte| (y, body.x + visible_width(&text[y][body.x..byte])))
+                })
+                .unwrap_or_else(|| panic!("{needle} in {text:#?}"))
+        };
+        let (link_y, link_x) = find("a link");
+        let (block_y, block_x) = find("echo one");
+        app.hovered_link = Some((
+            app.top + link_y - body.y,
+            link_x - body.x,
+            link_x - body.x + 6,
+        ));
+        app.draw_in(&mut canvas, layout).unwrap();
+        let dim = faces::AUTO_DIM.bg.unwrap();
+        let block = faces::ORG_BLOCK.bg.unwrap();
+        let halfway: [u8; 3] =
+            std::array::from_fn(|i| ((u16::from(block[i]) + u16::from(dim[i])) / 2) as u8);
+        assert_eq!(cell_background(&canvas, block_y, block_x), Some(halfway));
+        assert_eq!(
+            cell_background(&canvas, link_y, link_x),
+            faces::LINK_HOVER.bg,
+            "the hovered link keeps its background"
+        );
+        let blank_y = body.y + body.height - 1;
+        for x in body.x..body.x + body.width {
+            assert_eq!(cell_background(&canvas, blank_y, x), Some(dim), "{x}");
+        }
+        // The text keeps its foreground.
+        let mut active = Canvas::new(101, 12);
+        layout.active = true;
+        app.draw_in(&mut active, layout).unwrap();
+        let foreground = |canvas: &Canvas| canvas.palette.rgb_of(canvas.row(link_y)[link_x].fg);
+        assert!(foreground(&active).is_some());
+        assert_eq!(foreground(&active), foreground(&canvas));
+        assert_ne!(cell_background(&active, blank_y, body.x), Some(dim));
+        assert_eq!(cell_background(&active, block_y, block_x), Some(block));
+    }
+
+    #[test]
     fn header_preview_and_tree_handlers_consume_supplied_allocations() {
         use super::window::{FrameLayout, MouseTarget, PanelRequest};
         let raw = format!("* Root\n** Child\n{}", "body\n".repeat(40));

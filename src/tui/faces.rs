@@ -337,7 +337,9 @@ faces! {
     /// The mode line band; segments set their own foreground.
     MODELINE_BAR "mode-line" = bg(34, 34, 34);
     /// Laid over the mode line of every window but the selected one.
-    MODELINE_INACTIVE "mode-line-inactive" = attrs(Face::DIM).bg(26, 26, 26);
+    MODELINE_INACTIVE "mode-line-inactive" = fg(118, 118, 118).bg(22, 22, 22);
+    /// The body background of every window but the selected one.
+    AUTO_DIM "auto-dim-other-buffers" = bg(12, 12, 12);
     /// The directory in the mode line.
     MODELINE_DIRECTORY "mode-line-directory" = fg(160, 160, 160);
     /// The file name in the mode line.

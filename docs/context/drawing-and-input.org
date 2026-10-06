@@ -305,6 +305,18 @@ wake. Tree-only views and viewport previews always answer with point.
   modeline row =draw_other_windows= paints the divider column with the band
   of the window on its left (=mode-line=, plus =mode-line-inactive= when that
   window is not selected), so the modelines meet with no gap, as in Emacs.
+  Last, =draw_windows= dims every window but the selected one (=dim_body=):
+  over its body, its tree's body and the tree border below the header row,
+  =CanvasRegion::remap_backgrounds= gives cells on the default background the
+  =auto-dim-other-buffers= background and cells on the =org-block= background
+  the colour halfway between the two; every other background (current line,
+  search matches, link hover, pulse) and every foreground stays. Headers and
+  modelines keep their bands, one window never dims, and a theme that sets
+  no background for the face turns it off. The remap compares each cell's
+  colour ID against at most four IDs looked up once per region, so it adds
+  no allocation to a warm frame
+  (=only_the_unselected_window_body_and_tree_take_the_dim_background= and
+  =warm_two_window_composition_does_not_allocate=).
 - =src/tui/window/tree.rs=: the frame's split tree and generational window
   arena, carried from the spike. =WindowTree= splits, deletes (collapsing the
   parent onto the surviving sibling, which keeps its IDs) and walks the visible

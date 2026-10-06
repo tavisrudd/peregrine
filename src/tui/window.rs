@@ -714,7 +714,50 @@ pub(super) fn draw_windows(
             region.patch(row, 0, 1, style);
         }
     }
+    if !layout.active {
+        dim_body(canvas, layout);
+    }
     Ok(())
+}
+
+/// Lay `auto-dim-other-buffers` over the body of a window that is not
+/// selected, its tree and the border between them; its header and modeline
+/// keep their bands. The face's background replaces the default one, so
+/// blank cells and the space past line ends dim too. A source block's
+/// background mixes halfway toward it, so the block still reads as a panel
+/// but darkens with the window. Every other background (the inactive current
+/// line, search matches, link hover, the landing pulse) keeps its own colour,
+/// and every foreground stays. A theme that sets no background for the face
+/// dims nothing.
+fn dim_body(canvas: &mut Canvas, layout: FrameLayout) {
+    let Some(dim) = faces::AUTO_DIM.bg else {
+        return;
+    };
+    let block = faces::ORG_BLOCK.bg;
+    let remaps = [
+        (None, dim),
+        (block, block.map_or(dim, |block| mix_halfway(block, dim))),
+    ];
+    let border = layout.divider.map(|divider| Rect {
+        y: divider.y + HEADER_ROWS,
+        height: divider.height.saturating_sub(HEADER_ROWS),
+        ..divider
+    });
+    for rect in [
+        Some(layout.rects.body),
+        layout.companion.map(|tree| tree.body),
+        border,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        canvas.region(rect).remap_backgrounds(&remaps);
+    }
+}
+
+/// The colour halfway between `from` and `to`.
+fn mix_halfway(from: [u8; 3], to: [u8; 3]) -> [u8; 3] {
+    std::array::from_fn(|channel| ((u16::from(from[channel]) + u16::from(to[channel])) / 2) as u8)
 }
 
 fn draw_companion_header(canvas: &mut Canvas, rect: Rect, selected: bool) {

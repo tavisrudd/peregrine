@@ -2342,6 +2342,108 @@ mod tests {
     }
 
     #[test]
+    fn only_the_unselected_window_body_and_tree_take_the_dim_background() {
+        use super::super::current_line::cell_background;
+        let fixture = Fixture::new("dim");
+        let width = 210;
+        let mut session = session(&fixture, width);
+        let dim = faces::AUTO_DIM.bg;
+        assert!(dim.is_some());
+        // One window never dims.
+        let layout = draw_frame(&mut session, width);
+        let canvas = &session.frame.display.canvas;
+        for y in 0..30 {
+            for x in 0..width {
+                assert_ne!(cell_background(canvas, y, x), dim, "one window: {x},{y}");
+            }
+        }
+        assert!(layout.active);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        for tree in [false, true] {
+            if tree {
+                // Summon the tree in both windows.
+                for _ in 0..2 {
+                    window::companion_command(
+                        companion_view(&mut session.navigation),
+                        ViewCommand::ToggleTree,
+                    );
+                    session.run_window_command(ViewCommand::OtherWindow);
+                    refit(&mut session);
+                }
+            }
+            for _ in 0..2 {
+                let layout = draw_frame(&mut session, width);
+                let other = session.frame.display.others[0];
+                let canvas = &session.frame.display.canvas;
+                let inactive_line = faces::SELECTED_LINE_INACTIVE.bg;
+                // Every body cell of the other window, blank or not, its tree
+                // and the border beside it, is dim; its current line keeps
+                // the inactive current-line face, and the tree's selected row
+                // the current-line face the tree always draws it with.
+                let tree_left = other.companion.map(|tree| tree.body.x);
+                assert_eq!(tree_left.is_some(), tree);
+                let mut dimmed = 0;
+                for y in other.rects.body.y..other.rects.body.y + other.rects.body.height {
+                    let left = tree_left.unwrap_or(other.rects.body.x);
+                    for x in left..other.rects.body.x + other.rects.body.width {
+                        let background = cell_background(canvas, y, x);
+                        if background != dim {
+                            let line = if x < other.rects.body.x {
+                                faces::SELECTED_LINE.bg
+                            } else {
+                                inactive_line
+                            };
+                            assert_eq!(background, line, "{x},{y}: {}", canvas.row_text(y));
+                        } else {
+                            dimmed += 1;
+                        }
+                    }
+                }
+                assert!(dimmed > other.rects.body.width * (other.rects.body.height - 1));
+                // Its header and modeline keep their bands.
+                for y in [other.rects.header.y, other.rects.modeline.y] {
+                    assert_ne!(cell_background(canvas, y, other.rects.body.x + 1), dim);
+                }
+                // The selected window shows nothing dim, header to modeline,
+                // tree included.
+                let left = layout
+                    .companion
+                    .map_or(layout.rects.total.x, |tree| tree.total.x);
+                for y in layout.rects.total.y..=layout.rects.modeline.y {
+                    for x in left..layout.rects.total.x + layout.rects.total.width {
+                        assert_ne!(cell_background(canvas, y, x), dim, "selected: {x},{y}");
+                    }
+                }
+                session.run_window_command(ViewCommand::OtherWindow);
+                refit(&mut session);
+            }
+        }
+        // A warm frame lays the dim background over both trees' windows
+        // without allocating.
+        let layout = draw_frame(&mut session, width);
+        let draw = |session: &mut SessionRuntime| {
+            session.frame.display.canvas.begin_frame(width, 30);
+            session
+                .navigation
+                .app
+                .draw_in(&mut session.frame.display.canvas, layout)
+                .unwrap();
+            session.draw_other_windows(layout).unwrap();
+        };
+        for _ in 0..3 {
+            draw(&mut session);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| draw(&mut session));
+        assert_eq!(allocations, 0);
+        let tree = session.frame.display.others[0].companion.unwrap().body;
+        assert_eq!(
+            cell_background(&session.frame.display.canvas, tree.y + 4, tree.x + 2),
+            dim
+        );
+    }
+
+    #[test]
     fn the_modeline_band_runs_from_each_window_through_the_divider() {
         use super::super::current_line::cell_background;
         let fixture = Fixture::new("band");
