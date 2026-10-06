@@ -1,0 +1,128 @@
+#+title: Backlog survey, 2026-10-05
+#+ov_survey: t
+
+Answer y, n or o on each item. Each item links the cards involved; the cards
+hold the full reasoning from the grooming pass on 2026-10-05.
+
+* Close as already delivered [0/4]
+:PROPERTIES:
+:ID: org:01a10ec9-c127-74cf-8fc8-686e9aa465a1
+:ADDED: [2026-10-05 Mon 18:17]
+:END:
+
+Each card's work is already on main.
+
+- [ ] Close [[file:../C123/index.org][C123]], echo messages vanishing on the log? Fixed by [[file:../C47/index.org][C47]] (commit fe53be68) with a regression test; rechecked on the current build.
+- [ ] Close [[file:../C108/index.org][C108]], mark previews of generated buffers? Delivered by [[file:../C134/index.org][C134]]; the leftover idea (reuse buried buffers for previews) has small gain.
+- [ ] Close [[file:../C225/index.org][C225]], toggling Org IDs in the tree? Does not reproduce; the "stray star" is the intended dimmed leading star.
+- [ ] Close [[file:../C252/index.org][C252]], native frontend? All implementation tasks are done; move its later namespace and WASM design heading to [[file:../C49/index.org][C49]].
+
+* Cancel as not worth the cost [0/6]
+:PROPERTIES:
+:ID: org:01a10ec9-c127-74cf-8fc8-686db729fb16
+:ADDED: [2026-10-05 Mon 18:17]
+:END:
+
+No user report or measurement supports the work.
+
+- [ ] Cancel [[file:../C106/index.org][C106]], cancellable document renders? Your flicker was fixed by [[file:../C95/index.org][C95]]; a render takes about 0.8 ms, so cancelling one midway saves almost nothing and adds a poll to the hottest code.
+- [ ] Cancel [[file:../C223/index.org][C223]], SIMD source index? An earlier experiment ([[file:../C210/index.org][C210]]) found vector search slower here, and nothing visible depends on it.
+- [ ] Cancel [[file:../C292/index.org][C292]], code-block highlight polling? A code-reading observation with no measurement; the poll costs microseconds.
+- [ ] Cancel [[file:../C322/index.org][C322]], one benchmark maximum? A single unreproduced outlier with p95 unchanged.
+- [ ] Cancel [[file:../C338/index.org][C338]], relative search roots in the decoder? No caller reaches it. Answer other to keep it as a one-line fix in a small-fix batch.
+- [ ] Cancel [[file:../C192/index.org][C192]], flaky test evidence? The fix is in place and it has not flaked since; only 200 validation runs remain.
+
+* Merges [0/9]
+:PROPERTIES:
+:ID: org:01a10ec9-c127-74cf-8fc8-686cba4e8def
+:ADDED: [2026-10-05 Mon 18:17]
+:END:
+
+The second card absorbs the first; the absorbing card already carries the merged acceptance cases.
+
+- [ ] Merge [[file:../C164/index.org][C164]] (remaining dispatch and help gaps) into [[file:../C141/index.org][C141]] (keys outside the keymap)? What remains, M-x replaying keys, only goes away on C141's route.
+- [ ] Merge [[file:../C285/index.org][C285]] (zoom extent bugs) into [[file:../C331/index.org][C331]] (your zoom request)? Same printing code in the command-line tool.
+- [ ] Merge [[file:../C298/index.org][C298]] into [[file:../C355/index.org][C355]]? Both change the one-line deploy target.
+- [ ] Merge [[file:../C356/index.org][C356]] (current-toolchain warnings) into [[file:../C321/index.org][C321]] (pin the toolchain)? Pinning one version and fixing its lints is one change. Answer other to pick a version other than the host's 1.99.
+- [ ] Merge [[file:../C309/index.org][C309]] into [[file:../C311/index.org][C311]]? Both are staged-input observations from the agent frame observer.
+- [ ] Merge [[file:../C176/index.org][C176]] into [[file:../C169/index.org][C169]]? One fold state for source views; also covers f 0–f 5 not working in the source body.
+- [ ] Merge [[file:../C226/index.org][C226]] into [[file:../C172/index.org][C172]]? Only a duplicated label format remains, on the same draw sites.
+- [ ] Merge [[file:../C209/index.org][C209]] into [[file:../C34/index.org][C34]]? An unmeasured audit whose tasks become C34's candidate list.
+- [ ] Merge [[file:../C166/index.org][C166]] into the [[file:../C255/index.org][C255]] completion design's first implementation cards?
+
+* Park the renderer migration chain [0/7]
+:PROPERTIES:
+:ID: org:01a10ec9-c127-74cf-8fc8-686bb4c66ccc
+:ADDED: [2026-10-05 Mon 18:17]
+:END:
+
+Agent-proposed architecture. Everything it would cover renders correctly today through the existing renderer, and no measurement points at it. Parking empties the queue's architecture route, leaving your requests and real bugs.
+
+- [ ] Park [[file:../C218/index.org][C218]], moving outline consumers onto the fused renderer's records? No observed defect; it is third on the current core route.
+- [ ] Park [[file:../C219/index.org][C219]], source-fact caches, and move its row-correspondence task to [[file:../C359/index.org][C359]]? That task is the same map promotion that failed the cost gate.
+- [ ] Park [[file:../C220/index.org][C220]], complete fused Org coverage? Depends on C218 and C219.
+- [ ] Park [[file:../C221/index.org][C221]], fused Markdown and retiring the orgize parser? Markdown renders correctly today; answer other if retiring orgize matters to you.
+- [ ] Park [[file:../C222/index.org][C222]], streaming words into reflow? No profile shows the intermediate scan matters.
+- [ ] Park [[file:../C237/index.org][C237]], relayout only changed folds? Large fold changes are already staged off the UI thread.
+- [ ] Narrow [[file:../C59/index.org][C59]], typed style runs, to code-block styles for [[file:../C197/index.org][C197]] (syntax colours as faces)? Answer no to park it entirely instead.
+
+* Other parks [0/8]
+:PROPERTIES:
+:ID: org:01a10ec9-c127-74cf-8fc8-686afd531ade
+:ADDED: [2026-10-05 Mon 18:17]
+:END:
+
+Real but small, or unconfirmed; each card states when to resume.
+
+- [ ] Park [[file:../C63/index.org][C63]], cancelled source revisit? Point and viewport already return; only folds and zoom are lost.
+- [ ] Park [[file:../C290/index.org][C290]] together with [[file:../C232/index.org][C232]], stored outline ancestry? About 15 MB saved on an 11 MB file, no user report.
+- [ ] Park [[file:../C291/index.org][C291]], cancelling obsolete outline parses? [[file:../C261/index.org][C261]] fixed the visible part.
+- [ ] Park [[file:../C311/index.org][C311]] (with C309 merged)? Intermittent observer captures; no user report of a wrong landing.
+- [ ] Park [[file:../C334/index.org][C334]], a few ms of picker p95 against an old control? Parity against the preceding commit.
+- [ ] Split [[file:../C49/index.org][C49]]: a second bounded code review as a new card now, and park the extension design study?
+- [ ] Keep only the benchmark-instructions fix on [[file:../C34/index.org][C34]] and fold its profiling into the C209 list? Printing is about seven times faster than when it was written.
+- [ ] Split mouse-as-commands out of [[file:../C141/index.org][C141]] into a parked card, keeping the key-binding part?
+
+* Your design decisions [0/7]
+:PROPERTIES:
+:ID: org:01a10ec9-c127-74cf-8fc8-68695345f81f
+:ADDED: [2026-10-05 Mon 18:17]
+:END:
+
+Each card holds the full options.
+
+- [ ] [[file:../C340/index.org][C340]], empty header line: sticky header that covers the top row when it appears, so text never moves (yes), or Emacs-style shifting by one row (no)?
+- [ ] [[file:../C319/index.org][C319]], link-preview companion: a toggled minor mode with a named command (yes), or always on in Org buffers (no)? Delivered in three slices: wide right side, hover, phone bottom.
+- [ ] [[file:../C337/index.org][C337]], revision-pinned directory links: open Find File on the working-tree directory if it exists, else echo that it exists only at that revision? No historical directory browser.
+- [ ] [[file:../C336/index.org][C336]], ov fix-org-links: adopt the proposed contract (tracked .org files, three repair kinds, one line per link, exit codes 0/1/2)?
+- [ ] [[file:../C241/index.org][C241]], Enter after incremental search: keep only the landing match unfolded, as Emacs does?
+- [ ] [[file:../C48/index.org][C48]], text before the first heading: is a one-column indent fine (then cancel the card)?
+- [ ] [[file:../C77/index.org][C77]], bare relative paths in Markdown prose: keep them plain, with one README sentence?
+
+* Queue order [0/2]
+:PROPERTIES:
+:ID: org:01a10ec9-c127-74cf-8fc8-68686d3db7be
+:ADDED: [2026-10-05 Mon 18:17]
+:END:
+
+Proposed next work after the decisions above.
+
+- [ ] Put real bugs first: [[file:../C282/index.org][C282]] (nested JSON crashes the viewer), [[file:../C321/index.org][C321]] (pinned toolchain; make test is red on the host default), [[file:../C355/index.org][C355]] (deploy job cap), [[file:../C357/index.org][C357]] (saved positions), [[file:../C32/index.org][C32]] (Org markup leaking into Markdown, /usr/local/ italic), [[file:../C174/index.org][C174]] and [[file:../C194/index.org][C194]] (Markdown quotes and lists), [[file:../C312/index.org][C312]] (table pipes), then [[file:../C85/index.org][C85]] (header anchor)?
+- [ ] Hand the small independent fixes to Sonnet sub-agents in groups (file picker [[file:../C118/index.org][C118]] [[file:../C120/index.org][C120]] [[file:../C121/index.org][C121]] [[file:../C111/index.org][C111]]; layout [[file:../C22/index.org][C22]] [[file:../C18/index.org][C18]]; previews [[file:../C83/index.org][C83]] [[file:../C53/index.org][C53]]; [[file:../C207/index.org][C207]] [[file:../C175/index.org][C175]] [[file:../C180/index.org][C180]])?
+
+* Proposed new cards [0/8]
+:PROPERTIES:
+:ID: org:01a10ec9-c127-74cf-8fc8-68678358a90f
+:ADDED: [2026-10-05 Mon 18:17]
+:END:
+
+None created yet.
+
+- [ ] Create a card: move code-block highlighting threads onto WorkerJob?
+- [ ] Create a card: merge the two copies of the fold/unfold-children command?
+- [ ] Create a card: one syntax set shared by documents and source views (or fold into [[file:../C197/index.org][C197]])?
+- [ ] Create a card: a stage-completion barrier for the frame observer, to confirm or close C309, C311 and C352 quickly?
+- [ ] Create a card: verify whether the tree disappears after resizing below side-by-side width?
+- [ ] Create a card: fix docs/context/org-links.org to prescribe file:../C<ID>/index.org for card links, which c resolves from inside a card?
+- [ ] Create a card: the two-space glitch after the wrap sigil on Org quote rows?
+- [ ] Create a card: clean up stale retain-*.lock files in the worktrees cache?
