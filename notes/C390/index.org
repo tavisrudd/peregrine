@@ -94,12 +94,14 @@ and phone width; README and context docs updated.
 Settle the revision-pinned link form with the user, then implement
 the command, the OSC 52 writer and the bindings.
 
-Revision-pinned link form (coordinator default, 2026-10-06; the user may
-override it): a buffer showing a file at a revision copies
+Revision-pinned link form (coordinator default, confirmed by the user
+2026-10-06): a buffer showing a file at a revision copies
 =file-rev:REV:PATH=, with the same =::search= suffix as the =file:= form.
 ov follows =file-rev:= by opening the current file when one resolves and the
 revision only otherwise; a pinned buffer exists only when the current file is
-missing, so the link reopens that revision.
+missing, so the link reopens that revision. Opening the current version is
+intentional: the revision is only a fallback for a file that no longer
+exists.
 
 Delivered: =core/store-link= on =c= (global map; the tree and every major
 mode inherit it, pickers and the confirmation window take the key as their
