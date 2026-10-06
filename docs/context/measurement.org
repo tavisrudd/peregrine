@@ -25,6 +25,11 @@ support code.
   repository, taken when =build.rs= runs (a change under =src/=), for the render
   parity test.
   =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
+- =rust-toolchain.toml= pins the compiler (1.99.0) for every build, test and retained
+  binary, so both arms of a comparison use one rustc by default. Never compare arms
+  built by different compilers (the Nix package's rustc included) as evidence for a
+  change; records made before the pin name rustc 1.93.1 and stay valid only against
+  their own controls.
 - =scripts/guarded-cargo=: runs cargo under the host-wide build lock, =choom= and a job cap.
   Parallel worktrees use distinct cache targets for correctness builds, such as
   =CARGO_TARGET_DIR=$HOME/.cache/org-view/target-C306=. Serialization alone does

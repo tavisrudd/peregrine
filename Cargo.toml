@@ -13,8 +13,9 @@ default-members = [".", "crates/ov-render"]
 resolver = "2"
 
 [workspace.package]
-# The highest rust-version among locked dependencies (tree-sitter-language).
-rust-version = "1.90"
+# The oldest compiler the code needs: `Atomic::try_update` (1.95) replaces the
+# deprecated `fetch_update`. Locked dependencies need 1.90 (tree-sitter-language).
+rust-version = "1.95"
 
 [profile.release]
 codegen-units = 1

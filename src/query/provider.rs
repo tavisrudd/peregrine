@@ -431,7 +431,8 @@ impl Provider for Queries {
         if let Some(job) = state.job.as_ref() {
             if !self.context.current(job.ticket) {
                 state.job = None;
-            } else if let Some(result) = job.work.poll() {
+            } else {
+                let result = job.work.poll()?;
                 let ticket = job.ticket;
                 state.job = None;
                 match result {
@@ -469,8 +470,6 @@ impl Provider for Queries {
                         });
                     }
                 }
-            } else {
-                return None;
             }
         }
         let cache = cached.as_ref()?;

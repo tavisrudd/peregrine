@@ -1586,10 +1586,7 @@ pub(super) fn kbd(spec: &str) -> Result<Vec<KeyChord>, String> {
 fn parse_chord(token: &str) -> Result<KeyChord, String> {
     let mut rest = token;
     let mut modifiers = KeyModifiers::NONE;
-    loop {
-        let Some((prefix, tail)) = rest.split_once('-') else {
-            break;
-        };
+    while let Some((prefix, tail)) = rest.split_once('-') {
         let modifier = match prefix {
             "C" | "Ctrl" => KeyModifiers::CONTROL,
             "M" | "Meta" | "A" | "Alt" => KeyModifiers::ALT,

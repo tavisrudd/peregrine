@@ -2696,7 +2696,7 @@ fn italic_hides_markup(
             found
         }
     };
-    [b'*', b'_', b'+', b'=', b'~'].into_iter().any(|marker| {
+    (*b"*_+=~").into_iter().any(|marker| {
         inner.iter().filter(|byte| **byte == marker).count() % 2 == 1
             && bytes[end..paragraph_end].contains(&marker)
     })

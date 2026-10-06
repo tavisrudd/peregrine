@@ -150,12 +150,10 @@ pub(crate) fn file_link(path: &Path, spot: Option<FileSpot<'_>>, label: Option<&
         Some(FileSpot::Line(line)) => {
             let _ = write!(target, "::line:{line}");
         }
-        Some(FileSpot::Id(id)) => {
-            if link_safe(id) {
-                let _ = write!(target, "::id:{id}");
-            }
+        Some(FileSpot::Id(id)) if link_safe(id) => {
+            let _ = write!(target, "::id:{id}");
         }
-        None => {}
+        Some(FileSpot::Id(_)) | None => {}
     }
     OrgInline::Link { target, label }
 }

@@ -425,7 +425,8 @@ impl ViewportPreview {
         self.highlighted_code
             .iter_mut()
             .filter_map(Option::as_mut)
-            .fold(false, |changed, cache| cache.poll() || changed)
+            .map(|cache| cache.poll())
+            .fold(false, |changed, polled| changed | polled)
     }
 
     fn waiting_for_code_highlighting(&self) -> bool {
@@ -1383,7 +1384,7 @@ impl App {
                 }
             }
             InitialTarget::Jump(JumpTarget::Heading(query)) => {
-                let (depth, text) = heading_target(query).map_err(&invalid)?;
+                let (depth, text) = heading_target(query).map_err(invalid)?;
                 let matcher = Orderless::new(text);
                 let offset = self
                     .outline
@@ -1562,7 +1563,8 @@ impl App {
             .highlighted_code
             .iter_mut()
             .filter_map(Option::as_mut)
-            .fold(false, |changed, cache| cache.poll() || changed);
+            .map(|cache| cache.poll())
+            .fold(false, |changed, polled| changed | polled);
         let preview = self
             .viewport_preview
             .as_mut()
@@ -4335,7 +4337,7 @@ fn property_source_section<'a>(
 /// fast text path selects the same heading as the interactive outline.
 fn heading_source_section<'a>(source: &'a str, query: &str) -> io::Result<&'a str> {
     let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
-    let (depth, text) = heading_target(query).map_err(&invalid)?;
+    let (depth, text) = heading_target(query).map_err(invalid)?;
     let matcher = Orderless::new(text);
     let mut parents: Vec<(usize, std::borrow::Cow<'_, str>)> = Vec::new();
     let mut selected: Option<(usize, usize)> = None;

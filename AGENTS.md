@@ -278,6 +278,11 @@ scripts/guarded-cargo test --workspace      # default-members already covers ov-
 scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 ```
 
+The tracked `rust-toolchain.toml` pins Rust 1.99.0 with rustfmt and clippy, so plain
+`cargo` and `scripts/guarded-cargo` select it in every worktree; set no
+`RUSTUP_TOOLCHAIN` override. The Nix package builds with the rustc of the flake's
+locked nixpkgs, which can differ; it is not a performance arm.
+
 `make test` runs these three; `make build`, `make release` and `make deploy`
 (`scripts/deploy.sh`: `nix profile upgrade --cores 6 --max-jobs 1 org-view`
 under the same build lock; it refuses unless the profile entry is this

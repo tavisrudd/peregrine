@@ -191,7 +191,7 @@ impl Client {
         }
         let bytes = record.len();
         self.queued
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                 current
                     .checked_add(bytes)
                     .filter(|total| *total <= MAX_QUEUED_BYTES)
