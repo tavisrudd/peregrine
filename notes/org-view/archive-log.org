@@ -272,6 +272,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-05 Mon 19:34] [[file:../C226/index.org][C226]] — CANCELLED: Merged into C172 (backlog survey 2026-10-05)
 - [2026-10-05 Mon 19:34] [[file:../C209/index.org][C209]] — CANCELLED: Merged into C34 (backlog survey 2026-10-05)
 - [2026-10-05 Mon 19:34] [[file:../C166/index.org][C166]] — CANCELLED: Merged into C255 (backlog survey 2026-10-05)
+- [2026-10-05 Mon 20:13] [[file:../C355/index.org][C355]] — e2a92d66
 * meta
 :PROPERTIES:
 :LANE:     org-view
