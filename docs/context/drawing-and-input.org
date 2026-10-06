@@ -620,7 +620,10 @@ wake. Tree-only views and viewport previews always answer with point.
   that waits for rows at its new width is not held: it paints its old rows
   into its new rectangle, clipped or with blank columns, in their own faces,
   until the rows land (=ghosting=); the dragged divider keeps
-  =vertical-border-highlight=. Nothing changes colour when the real rows
+  =vertical-border-highlight=. Only the body rows wait: the views take their
+  new width when they are fitted (=record_resize=, =SourceView::resize=), before
+  the reflow starts, so the header and modeline of every ghost frame are laid
+  out and drawn at the new width, and the modeline bands meet at the divider. Nothing changes colour when the real rows
   replace the old ones, so the settle shows no flicker. Ghost frames record
   no presented positions, so a click waits for the real rows; the loop polls
   the other windows' stages every 16 ms while they wait. On a 2 MB Org file

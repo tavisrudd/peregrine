@@ -2004,9 +2004,21 @@ mod tests {
                 .unwrap();
             presenter.last_written().rows
         };
+        // The modeline row as composed: its text and each cell's background.
+        let modelines = |session: &SessionRuntime| {
+            let canvas = &session.frame.display.canvas;
+            let y = layout_of(session).rects.modeline.y;
+            (
+                canvas.row_text(y),
+                (0..121)
+                    .map(|x| canvas.palette.rgb_of(canvas.row(y)[x].bg))
+                    .collect::<Vec<_>>(),
+            )
+        };
         assert!(!session.ghosting());
         draw(&mut session);
         let before = bodies(&session);
+        let before_modelines = modelines(&session);
         present(&mut session);
         draw(&mut session);
         assert_eq!(
@@ -2031,6 +2043,15 @@ mod tests {
         assert!(session.ghosting());
         draw(&mut session);
         let ghost = bodies(&session);
+        // The modelines do not wait for the rows: a ghost frame draws each
+        // at its window's new width, as after the rows land (C399).
+        let ghost_modelines = modelines(&session);
+        assert_ne!(ghost_modelines, before_modelines);
+        assert!(
+            ghost_modelines.1.iter().all(|bg| bg.is_some()),
+            "the modeline bands meet: {:?}",
+            ghost_modelines.0
+        );
         for (window, (old, new)) in before.iter().zip(&ghost).enumerate() {
             assert_ne!(old[0].len(), new[0].len(), "window {window} changed width");
             for (y, (old, new)) in old.iter().zip(new).enumerate() {
@@ -2068,6 +2089,7 @@ mod tests {
         session.divider_input(mouse(MouseEventKind::Up(Left), 70, 5));
         assert!(!session.ghosting(), "the ghost ends when the rows land");
         draw(&mut session);
+        assert_eq!(modelines(&session), ghost_modelines);
         // The real rows replace the old ones: the wider left window fills
         // columns its old rows never reached, in the same faces.
         let landed = bodies(&session);

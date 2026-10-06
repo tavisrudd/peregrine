@@ -29,13 +29,23 @@ During a divider drag, a window waiting for its reflow shows its old rows
 in the new rectangle ([[file:../C393/index.org][divider drag]] ghost), but its modeline is still drawn at
 the old width until the reflow lands, so a few blank cells can show before
 the divider on the modeline row. The modeline does not depend on the reflow:
-draw it at the new width on every ghost frame. and gate
+draw it at the new width on every ghost frame.
+
+* Scope and gate
 :PROPERTIES:
 :ID: org:01a1133a-b9c9-752f-b6fc-bdd9f254954a
 :ADDED: [2026-10-06 Tue 14:59]
 :END:
 
-Allowed paths and gate are set when the card is refined.
+Allowed paths: the shared window chrome and ghost paint
+(=src/tui/window.rs=, =src/tui/frame_state.rs=), the views' modeline painters,
+their tests and the drawing-and-input context doc.
+
+Gate: the divider-drag ghost test asserts that a ghost frame's modeline row
+(text and every cell's background) differs from the one before the drag, has
+a band in every cell, and equals the row drawn after the rows land; a
+real-terminal drag at 120 and 210 columns, with two windows and with trees,
+checking the modeline row at every pointer step.
 
 * TODO Ghost frame modeline at the new window width
 :PROPERTIES:
@@ -43,4 +53,22 @@ Allowed paths and gate are set when the card is refined.
 :ADDED: [2026-10-06 Tue 14:59]
 :END:
 
-Refine before dispatch.
+Delivered as a regression test; no code change was needed. On =main= at
+bc306604 the modeline is already drawn at the new width on every ghost frame:
+both views take their new width when the drag fits them
+(=App::record_resize=, =SourceView::resize=), before the reflow starts, and
+the modeline is painted from the layout's modeline rectangle, so only the
+body rows wait for the reflow. A real-terminal drag at 120 columns (Org and
+Rust files) and at 210 columns (Org, both windows with trees), reading the
+modeline row's text and cell backgrounds at every pointer step, showed each
+window's =mode-line= band (active or inactive) running up to and through the
+divider with the mode name ending at the same offset from it as after the
+release. The gap the card describes matches what two fixes landed for C395
+the same day: the modeline band now spans the whole allocation and the
+divider column on the modeline row takes the band, and =scripts/pane-shot=
+had dropped trailing blanks that carry a background, which made a band look
+short in screenshots.
+
+The ghost test now pins this: the ghost frame's modeline row differs from the
+row before the drag, carries a band in every cell, and equals the row drawn
+once the rows land.
