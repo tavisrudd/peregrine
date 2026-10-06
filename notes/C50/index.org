@@ -31,26 +31,39 @@ treat the keyword as part of the title.
 Repro: a file with =#+TODO: NEXT | FIXED= and =* FIXED Crash=, then
 =org-view --zoom --jump 'heading:Crash' FILE=.
 
-This is an agent finding from [[file:../C31/index.org][custom-keyword jumps]];
-[[file:../C46/index.org][renderer consolidation]] has landed. The original
-section-rendering cause remains visible in source:
-[[file-rev:ee4afbed:src/document.rs][OutlineDocument::section]] retains canonical
-prepared identity but creates section-local facts, and
-[[file-rev:ee4afbed:src/render.rs][visible_source_with_rules]] obtains TODO
-configuration from only the text it parses. Existing jump tests prove target
-selection, not keyword styling or section outline classification.
+Origin: an agent finding from [[file:../C31/index.org][custom-keyword jumps]],
+a real user-visible defect. Reconfirmed on main at 7da1fe09 on 2026-10-05: the
+repro above shows =FIXED= in the title face, while the whole file renders it in
+the done face.
 
-The fused renderer independently loads keywords from its input in
-[[file-rev:ceb340bc:src/render/fused.rs][TodoWords::load]]. Fixing only the reference
-parser would leave the normal Org path wrong. The shared
-[[file-rev:ceb340bc:src/render.rs][RenderInput]] currently carries no canonical keyword
-context, and section-relative facts cannot supply declarations outside the slice.
+Cause on main: four readers parse =#+TODO= lines, each from the text it is
+given, so a section sees only its own slice.
 
-Use canonical immutable parser configuration shared by sections. Do not insert
-synthetic #+TODO lines into a slice: that would corrupt offsets and link origins.
-Do not put another mutable keyword authority on App or select Org behavior by
-file extension. This crosses renderer, outline and CLI preparation and needs
-Sol review before implementation.
+- [[file-rev:7da1fe09:src/render.rs][todo_keywords]] feeds
+  =visible_source_with_rules= (reference renderer) and the outline scan in
+  [[file-rev:7da1fe09:src/org_scan.rs][org_scan.rs]].
+- [[file-rev:7da1fe09:src/render.rs][todo_keywords_checked]] feeds the
+  canonical structure facts in
+  [[file-rev:7da1fe09:src/document/structure.rs][structure.rs]].
+- [[file-rev:7da1fe09:src/render/fused.rs][TodoWords::load]] rescans the input
+  in the fused renderer.
+- [[file-rev:7da1fe09:src/document.rs][OutlineDocument::section]] shares the
+  canonical =prepared= identity but builds fresh section facts, and
+  [[file-rev:7da1fe09:src/render.rs][RenderInput]] carries no keyword context.
+
+Implementation route: keep the whole file's keyword configuration with the
+canonical prepared facts (the structure pass already computes it), share it
+with every section of that document, and pass it to the renderer through
+=RenderInput= and to the outline scan as an argument. The fused =TodoWords=
+loads from that configuration instead of scanning; =todo_keywords= remains the
+one parser. Do not insert synthetic =#+TODO= lines into a slice (offsets and
+link origins would break), do not keep a second keyword authority on the
+window or App, and do not branch on file type. A query projection prepares its
+own configuration; its sections share it.
+
+[[file:../C218/index.org][Outline from the fused Org renderer]] also changes
+how the outline reads headings; land whichever comes first and rebase the
+other onto the shared configuration rather than adding a fifth reader.
 
 * Scope and gate
 :PROPERTIES:
@@ -58,21 +71,26 @@ Sol review before implementation.
 :ADDED:    [2026-09-29 Tue 08:41]
 :END:
 
-- Allowed paths: =print_zoomed_contents= and the zoom and large-file jump
-  setup in =src/tui.rs=, =visible_source= and =render_view*= in
-  =src/render.rs= and =src/render/fused.rs=, canonical parser configuration in
-  =src/document.rs= and its section facts,
-  existing [[file-rev:fa4587c:src/tui/document_view.rs][window construction]] and
-  [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection adapters]], their tests.
-- Modern route: shared parser context in
-  [[file-rev:ee4afbed:src/document.rs][document preparation]], renderer and outline
-  consumers, then the existing CLI/window section adapters. Review this broader
-  source scope before assignment; keep ownership and source mappings intact.
-- Gate:
-  - The task below is =DONE=, with a regression test for both the zoom and
-    the large-file jump paths.
-  - A tmux check on a private socket at 100 and 54 columns, with the screen
-    text read and a screenshot inspected.
+- Allowed paths: =todo_keywords= and =RenderInput= in =src/render.rs=,
+  =TodoWords= in =src/render/fused.rs=, canonical facts and =section= in
+  =src/document.rs= and =src/document/structure.rs=, the outline scan in
+  =src/org_scan.rs=, =print_zoomed_contents= and the zoom and large-file jump
+  setup in =src/tui.rs=, the
+  [[file-rev:7da1fe09:src/tui/document_view.rs][document window]] and
+  [[file-rev:7da1fe09:src/tui/document_view/projection.rs][projection adapters]]
+  where they construct sections, their tests, =docs/context/render.org=.
+- Acceptance:
+  - With =#+TODO: NEXT | FIXED= and =* FIXED Crash=, =--zoom --jump
+    heading:Crash= draws =FIXED= in the done face, and the zoomed outline and
+    heading search treat =Crash= as the title; the same for a heading jump that
+    opens a file over the large-file limit, and after a relayout.
+  - =#+SEQ_TODO=, =#+TYP_TODO=, fast-access suffixes (=NEXT(n)=) and a
+    declaration without a bar behave as on the whole file.
+  - Regression tests on the fused and reference paths and for the outline.
+  - Section construction and warm reflow do not rescan the whole file; a
+    =bench_ab.py= comparison and an allocation check for any new per-heading
+    loop.
+  - A tmux check at 100 and 54 columns with a screenshot inspected.
 
 * TODO Pass the file's keywords to zoomed sections
 :PROPERTIES:
@@ -88,8 +106,12 @@ include CLI pretty zoom, initial large-file jumps and a subsequent relayout.
 
 Keep the configuration with canonical prepared facts, separate from the
 section-relative line and block facts. Feed the same keyword classification to
-outline construction, the reference parser and the fused renderer; do not add a
-third keyword scanner or a window-owned copy. A newly prepared query projection
+outline construction, the reference parser and the fused renderer; do not add
+another keyword scanner or a window-owned copy. The large-file jump loads only
+the target section, so its configuration needs the file's declarations without
+the whole text: take them from the same streaming pass that finds the target,
+or bound the scan to the file header if that pass cannot see them, and record
+which on this card. A newly prepared query projection
 gets its own configuration, while sections of that projection share it.
 
 Section construction and warm reflow must not rescan the whole file for its

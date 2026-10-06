@@ -20,6 +20,15 @@
 :ADDED: [2026-10-04 Sun 02:18]
 :END:
 
+Proposed: park (WAITING), and absorb [[file:../C322/index.org][the picker
+frame-arrival tails]] if the user wants picker latency tracked at all. No user has
+reported a slow picker; the only evidence is benchmark deltas of a few milliseconds of
+p95 frame arrival, and the targeted comparison against the immediately preceding source
+(=150ebb0c=) found parity within A/A variation. Resume when the user notices picker lag
+on the phone, or when a later retained comparison repeats the regression; the first
+step would then be internal input-to-publication timestamps in the harness rather than
+more repeated runs.
+
 Phone file-picker latency is slower in one retained comparison against the
 original =c2b1ad9c= control. This is an agent-discovered performance finding,
 not a requested change to picker behavior. The candidate is committed

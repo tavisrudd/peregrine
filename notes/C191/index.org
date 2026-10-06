@@ -20,26 +20,33 @@
 :ADDED:    [2026-09-29 Tue 22:53]
 :END:
 
-Found by the C186 agent. On a large file, when the heading point lands
-on after a fold change (=App::landing_heading=) is above the staged
-preview's render window, =prepare_viewport_preview= builds no preview and
-the fallback moves point to that heading in the old, unfolded layout for
-one frame until the background render lands. Frame invariant 2 prefers
-holding the previous frame. Two ways out: keep the previous frame whole
-and carry the anchor to the stage separately (not through
-=self.cursor=), or render the preview from the landing heading on the
-top row. Also: near the end of a buffer, the preview keeps the old screen
-offset while the final view clamps its top so the window is full, so the
-rows differ between the two frames.
+Origin: agent-found defects (C186, C189). Each is a one-frame flash of a wrong
+layout on large files during a staged fold change; nothing is lost, and the
+final view is correct.
 
-From C189: a quick preview whose slice starts partway into a folded list
-item shows that item unfolded until the full render lands; the preview
-should apply item folds the way the final view does.
+A fold change on a large buffer is staged: =stage_planned_view_change= in
+[[file-rev:7da1fe09:src/tui/preparation.rs][preparation]] asks
+=prepare_viewport_preview= in
+[[file-rev:7da1fe09:src/tui/document_view/projection.rs][document projection and reflow]]
+for a quick slice and starts the background render. Three cases draw a frame
+that the final view does not match:
 
-Check landing above the preview slice, end-of-buffer viewport clamping and
-folded-list partial slices independently against the final staged layout.
-Current anchored preview preparation is the baseline; record frame-check
-evidence before closing any historical case.
+1. Landing above the slice. When the landing heading (=App::landing_heading=)
+   is above the preview's render window, no preview is built and
+   =select_line_for_stage= in
+   [[file-rev:7da1fe09:src/tui/document_view/search.rs][document search]] moves
+   point in the old, unfolded layout for one frame. Frame invariant 2 prefers
+   holding the previous frame.
+2. End of buffer. Near the end, the preview keeps the old screen offset while
+   the final view clamps its top so the window is full.
+3. Folded list items. A preview slice that starts inside a folded list item
+   shows that item unfolded until the full render lands.
+
+The code paths for all three are unchanged on main; reproduce each before
+fixing. [[file:../C311/index.org][Staged source-point divergence]] and
+[[file:../C309/index.org][staged title-row divergence]] investigate other
+staged-burst symptoms in the same files; compare notes before choosing a fix,
+but do not assume a common cause.
 
 * Scope and gate
 :PROPERTIES:
@@ -48,13 +55,18 @@ evidence before closing any historical case.
 :END:
 
 - Allowed paths: =prepare_viewport_preview= and =staged_fold_change= in
-  [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], =select_line_for_stage= in [[file-rev:5625c3d:src/tui/document_view/search.rs][document search]],
-  [[file-rev:87f6bde:src/tui/preparation.rs][stage_view_change request construction]],
-  =scripts/frame_check.py=,
-  tests.
-- Gate: no staged change draws an intermediate frame in the old layout;
-  the preview and the final view agree near the end of the buffer; the
-  frame checker covers both; =bench_ab.py= no regression.
+  =src/tui/document_view/projection.rs=, =select_line_for_stage= in
+  =src/tui/document_view/search.rs=, =stage_planned_view_change= in
+  =src/tui/preparation.rs=, =scripts/frame_check.py=, tests.
+- Route: for case 1, either hold the previous frame and carry the landing
+  anchor to the stage outside point, or build the preview from the landing
+  heading on the top row; pick the one that keeps a single code path. For case
+  2, apply the final view's top clamp when building the preview. For case 3,
+  apply item folds in the preview the way the final render does.
+- Gate: no staged change draws an intermediate frame in the old layout; the
+  preview and final view agree near the end of the buffer and on folded list
+  items; =scripts/frame_check.py= covers the three cases; =bench_ab.py= no
+  regression.
 
 * TODO One state per staged change
 :PROPERTIES:
@@ -62,4 +74,5 @@ evidence before closing any historical case.
 :ADDED:    [2026-09-29 Tue 22:53]
 :END:
 
-Hold the previous frame or render from the landing heading; fix the end-of-buffer offset.
+Reproduce the three cases with the frame checker, then fix each so the preview
+matches the final staged layout.

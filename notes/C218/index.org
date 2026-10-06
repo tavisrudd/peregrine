@@ -35,9 +35,16 @@ drawer projections, heading-ID lookup and headless tree output consume that owne
 Ordinary printed contents defer unused structure preparation.
 
 Remaining: raw heading/property jump consumers, reload outline matching and
-renderer lookup migration. The full card gate stays open while C307 saved
-positions and cursor work take priority. The mode supplies small structural
-answers; generic consumers retain their behavior.
+renderer lookup migration. These consumers work today; moving them onto the
+canonical records removes duplicate scans and keeps one source of outline
+truth, but no user-visible defect depends on it. The mode supplies small
+structural answers; generic consumers retain their behavior.
+
+Proposed disposition: park after [[file:../C357/index.org][exact saved
+positions]] unless a measured cost (for example
+[[file:../C102/index.org][large-file startup]]) or a jump or reload bug points
+here. Source positions are delivered (C307 is done); nothing here waits on
+[[file:../C359/index.org][bounded position maps]].
 
 The card originates in the agent-proposed
 [[id:org:01a0f309-fc0a-78b0-93f2-1cd29f598dfc][fused-renderer migration]]. The user's spike constraints were no
@@ -57,12 +64,9 @@ integrated its rows/link hits; both are complete. [[file:../C210/index.org][C210
 measurements are historical evidence, not a current acceptance ratio.
 
 [[file:../C306/index.org][Buffer/window owner separation]] is integrated.
-[[file:../C307/index.org][Source positions and producer maps]] owns the shared
-document and render boundaries. Its accepted prepared revision and producer-map
-boundary is sufficient for this card; persistent cursor commands are not a
-prerequisite. Take this card after the reviewed mapping slice, with ownership
-of the canonical facts seam. Preserve its mappings and leave C307's bounds and
-cursor gates open. Source records use the canonical
+[[file:../C307/index.org][Source positions and producer maps]] delivered the
+prepared revision and producer maps this card builds on. Preserve those
+mappings; this card owns the canonical facts seam. Source records use the canonical
 prepared revision, independent of raw resource identity and section-local
 =DocumentFacts=. Narrowing, metadata visibility and width-specific rows are
 projections over those records. Several windows share the records; folds stay

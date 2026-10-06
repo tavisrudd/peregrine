@@ -20,12 +20,23 @@
 :ADDED:    [2026-09-30 Wed 12:24]
 :END:
 
-After [[file-rev:cf7d679:notes/C44/index.org][C44]] parsed large sources in pieces, the peak for an 11 MB
-Rust file fell from 487 MB to 107 MB, but the symbol list itself still
-holds about 50 MB (181,755 entries). About 30 per cent of that is
-=qualified=, which repeats every ancestor's label in each symbol. It is
-built in =src/source_outline.rs= and =src/commit_outline.rs=, and the
-symbol picker matches over it.
+Origin: agent measurement after [[file-rev:cf7d679:notes/C44/index.org][C44]]
+(large sources parsed in pieces). No user report; it matters only for very
+large source files.
+
+C44 cut the peak for an 11 MB Rust file from 487 MB to 107 MB. The symbol list
+still holds about 50 MB (181,755 entries), about 30 per cent of it in
+=qualified=, which repeats every ancestor's label. On main,
+=Symbol= in [[file-rev:7da1fe09:src/source_outline.rs][source_outline]] still
+stores =qualified: String= and =qualified_spans: Vec<LabelSpan>= per symbol;
+=commit_outline.rs= builds the same field, and roughly two dozen production
+sites read =.qualified= (symbol picker, xref, tree, navigation, help, reload
+matching).
+
+Proposed disposition: park until a user-facing memory or startup problem on a
+large source file is measured, as with
+[[file:../C359/index.org][single bounded position maps]]. The change touches
+many readers for a saving that only very large files see.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,11 +44,16 @@ symbol picker matches over it.
 :ADDED:    [2026-09-30 Wed 12:24]
 :END:
 
-- Allowed paths: =src/source_outline.rs=, =src/commit_outline.rs=, the
-  symbol picker's matching, their tests.
-- Gate: the symbol list's memory measured before and after on the 11 MB
-  file; picker matches unchanged (a test over qualified queries); a
-  =bench_ab.py= receipt.
+- Allowed paths: =src/source_outline.rs= and its language modules,
+  =src/commit_outline.rs=, the readers of =Symbol::qualified= in =src/tui/=,
+  their tests.
+- Route: store a parent index per symbol and build the qualified text on
+  demand through one accessor (=qualified(&symbols, index)= writing into a
+  caller buffer); the symbol picker builds its match text once per open, not
+  per keystroke.
+- Gate: symbol list memory measured before and after on the 11 MB file; picker
+  matches and highlighted spans unchanged (a test over qualified queries);
+  =bench_ab.py= receipt for opening the file.
 
 * TODO Qualified names on demand
 :PROPERTIES:

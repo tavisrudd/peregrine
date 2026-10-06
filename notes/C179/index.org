@@ -20,15 +20,19 @@
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
 
-App::update_hover and SourceView::update_hover repeat link hover faces,
-target echo and clear-on-scroll behavior. Hover belongs to the window over a
-buffer link-hit capability; modes supply positions, while one shared owner
-maintains state and lifetime.
+Origin: agent-found duplicates (C66), under the AGENTS.md rule that window
+behaviours such as hover are written once over buffer interfaces. Hover and
+link following work in both views today; there is no user-visible defect.
 
-[[file:notes/C145/index.org][C145]] transfers its duplicate hover-state contract
-here. Document and source click activation also repeat web, ID, file and
-internal routing. Keep hover and activation as separate tasks using the same
-link-hit capability and named command dispatch.
+Hover exists twice, each a short function plus a =hovered_link: Option<(row,
+start, end)>= field: =App::update_hover_in= and its clear paths in
+[[file-rev:7da1fe09:src/tui.rs][src/tui.rs]], and =SourceView::update_hover=
+/ =clear_hover= in [[file-rev:7da1fe09:src/tui/source_view.rs][source_view]],
+which look up a =LinkHit= under the pointer, highlight it and echo its target
+transiently. Click activation also routes separately: documents go through
+=follow_document_link= / =follow_id_link= and sources through
+=follow_source_link= in [[file-rev:7da1fe09:src/tui/navigation.rs][navigation]],
+each choosing web, ID, file and internal handling.
 
 * Scope and gate
 :PROPERTIES:
@@ -36,17 +40,22 @@ link-hit capability and named command dispatch.
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
 
-Allowed paths: src/tui.rs, hovered-link fields in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
-hovered styling in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]], src/tui/source_view.rs, src/tui/buffer.rs,
-shared link activation/resolution helpers and focused tests; affected README
-and routed drawing/navigation/source documentation.
-
-Gate: one window hover state and update function over buffer link hits, used
-by document, source and generated buffers. Preserve target echo, scroll
-clearing and click refresh. Link activation has one route with explicit
-origin, search and landing options. Verify both providers with regression
-and desktop/phone terminal checks; retain performance/allocation evidence.
-Hover and activation land separately.
+- Allowed paths: the hover code and =hovered_link= fields above,
+  =src/tui/buffer.rs= (link-hit capability), hovered-link painting in
+  =src/tui/document_view/paint.rs= and =src/tui/source_view.rs=, link
+  activation in =src/tui/navigation.rs=, tests, affected README and context
+  docs.
+- Route: a buffer capability =link_hit_at(row, column) -> Option<LinkHit>=
+  (extend the existing =LineLinks= trait or add a sibling) answered by both
+  views from their visible link hits; one window-owned =HoverState= with
+  =update= and =clear_on_scroll= used by both. For activation, one function
+  takes a resolved link plus explicit origin and search options and chooses
+  the follow path; the views only resolve the hit.
+- Gate: hover highlight, target echo, clear on scroll and click refresh
+  unchanged in Org, Markdown, source and =*log*= buffers; web, ID, file and
+  internal links followed by click and Enter as today; tests; tmux check at
+  100 and 54 columns with logging =xdg-open= and =emacsclient= stubs. Hover and
+  activation land as separate commits.
 
 * TODO Merge the hover copies
 :PROPERTIES:
@@ -54,7 +63,7 @@ Hover and activation land separately.
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
 
-Write hover once against a link-hit trait and delete the copies.
+Write hover once against the link-hit capability and delete both copies.
 
 * TODO Shared link activation
 :PROPERTIES:
@@ -62,6 +71,5 @@ Write hover once against a link-hit trait and delete the copies.
 :ADDED: [2026-10-01 Thu 23:26]
 :END:
 
-Unify document and source click activation over the link-hit capability.
-Use explicit origin and source-search options with named command dispatch;
-verify web, ID, file and internal links through clicks and Enter where supported.
+Route document and source click activation through one function with explicit
+origin and search options.

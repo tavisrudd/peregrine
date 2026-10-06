@@ -20,17 +20,29 @@
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
 
-Since C95, =r= previews read the file from disk, so a mark set in a
-generated buffer such as =*log*= cannot be previewed. The preview should ask
-the buffer (through the buffer interface) for its text instead of assuming
-a file. Also decide with the user whether =r= should reuse buried buffers as
-=x b= does; C95 left it out because a cancelled preview would leave the
-buried buffer's point at the mark.
+Agent finding from the [[file:../C95/index.org][preview pipeline]] work: a mark
+set in a generated buffer such as =*log*= could not be previewed, because the
+preview read the file from disk.
 
-Same-buffer previews already use LandOnMark and save the existing viewport.
-The remaining generated-buffer/cross-buffer preview must address a buffer
-identity and provider, not read a synthetic path. Decide retained-buffer reuse
-separately and preserve cancel origin; do not create another preview controller.
+Current state on main (7da1fe09): the generated-buffer case is handled.
+The [[file:../C134/index.org][single mark picker]] sends a generated buffer's own
+text with the preview target (=own_text= in
+[[file-rev:7da1fe09:src/tui/mark_picker.rs][MarkPicker::target]]), and the
+loader ([[file-rev:7da1fe09:src/tui/navigation.rs][load_buffer]]) builds the
+preview from that projection instead of a path. =g m= in =*log*= therefore
+previews its marks. =r= deliberately leaves out marks in generated buffers
+(=MarkPicker::in_ring=), so no global-ring preview needs their text.
+
+One question remains open: whether =r= and =g m= should reuse a buried
+buffer for a mark preview, as =x f= and =x b= do for a start-of-file preview
+([[file-rev:7da1fe09:src/tui/preview.rs][Preview]] takes a buried buffer only
+for =Landing::Start=). C95 left it out because cancelling the preview would
+leave the buried buffer's point at the mark. Reuse would save one load per
+mark preview of an already open file; loads are a few milliseconds, so the gain
+is small and nobody has reported it.
+
+Recommendation: close as delivered by C134. The buried-reuse question is an
+agent proposal; reopen only if the user asks for it.
 
 * Scope and gate
 :PROPERTIES:
@@ -38,10 +50,12 @@ separately and preserve cancel origin; do not create another preview controller.
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
 
-- Allowed paths: =src/tui/preview.rs=, =src/tui/buffer.rs=, the mark
-  picker, tests.
-- Gate: marks in generated buffers preview; the buried-buffer choice is
-  recorded; tests.
+- Allowed paths, only for buried-buffer reuse if the user wants it:
+  [[file-rev:7da1fe09:src/tui/preview.rs][preview.rs]] (the buried branch of
+  the target lookup), tests.
+- Gate for that reuse: a mark preview of a buried buffer lands on the mark,
+  and =C-g= returns the buried buffer with its point, folds and viewport as
+  they were; regression test for cancel and for accept.
 
 * TODO Preview marks from any buffer
 :PROPERTIES:
@@ -49,4 +63,5 @@ separately and preserve cancel origin; do not create another preview controller.
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
 
-Take preview text from the buffer interface, not only from disk.
+Delivered by C134 for generated buffers. Remaining only if requested: reuse a
+buried buffer for mark previews, saving and restoring its point on cancel.

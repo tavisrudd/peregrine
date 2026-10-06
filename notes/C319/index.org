@@ -101,8 +101,14 @@ its origin window for pickers, and frame layout describes only contents and the
 outline companion. This card adds a preview destination and allocation; it does
 not introduce general splits or a general window tree. Coordinate the panel
 priority seam with menu placement without waiting for all completion features.
-Exact link offsets and origin maps are available; the full cursor gate on
-[[file:../C307/index.org][source positions]] is not a blanket prerequisite.
+Exact link offsets, origin maps and the focused-window cursor delivered by
+[[file:../C307/index.org][source positions]] (done) are available; nothing here depends
+on the remaining position work in C357 or C359.
+
+Proposed delivery order to keep the first slice small: (1) wide-frame right companion
+driven by the selected displayed row's first link only, passive, with the loading and
+failure labels; (2) hover precedence; (3) bottom placement on phone width with hiding
+under the minibuffer and menus. Each slice is usable on its own.
 
 * TODO Link-preview contract
 :PROPERTIES:

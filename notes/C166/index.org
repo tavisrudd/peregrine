@@ -20,10 +20,21 @@
 :ADDED:    [2026-09-29 Tue 19:52]
 :END:
 
-=ThemePicker= (=src/tui/theme_picker.rs=, C157) repeats the command
-palette's type-to-narrow list code: query, matches, viewport rows and the
-draw loop, reusing only the smaller pieces in =src/tui/search_ui.rs=. Two
-copies of one picker shape.
+Origin: agent-found duplicate (C157 report), recorded under the AGENTS.md rule
+that one behaviour has one implementation. No user-visible defect.
+
+[[file-rev:7da1fe09:src/tui/theme_picker.rs][ThemePicker]] and
+[[file-rev:7da1fe09:src/tui/command_palette.rs][CommandPalette]] each own the
+same type-to-narrow list: =entries=, =query=, =input_cursor=, =matches= and
+=selected= fields, a =refresh= that builds an =Orderless= matcher and filters,
+and a draw loop over the viewport rows. They already share the
+=SearchSelection= trait and input editing from
+[[file-rev:7da1fe09:src/tui/search_ui.rs][search_ui]]. The mark, file, xref and
+symbol pickers have the same shape with richer rows.
+
+[[file:../C255/index.org][The completion design]] will define the shared
+completion controller, maps and displays for every picker. Building a narrowing
+list here first and then reshaping it for that design would do the work twice.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,9 +44,14 @@ copies of one picker shape.
 
 - Allowed paths: =src/tui/theme_picker.rs=, =src/tui/command_palette.rs=,
   =src/tui/search_ui.rs=, tests.
-- Gate: one narrowing list type used by =M-x= and =load-theme= (and any
-  other plain list picker), with options where they differ; picker checks
-  per =notes/file-picker-regression-2026-09-28.md=; tests unchanged.
+- Route: a generic =NarrowingList<E>= in =search_ui= owning query, cursor,
+  matches, selection, refresh and row drawing, with a small trait the entry
+  type answers (candidate text, annotation, row cells). Both pickers hold one
+  and keep only their accept and preview behaviour. Shape it to the controller
+  that C255 specifies.
+- Gate: =M-x= and =load-theme= narrow, move, preview and accept as today
+  through the one list; existing picker tests unchanged; tmux check of both at
+  100 and 54 columns.
 
 * TODO Share the list
 :PROPERTIES:
@@ -43,4 +59,5 @@ copies of one picker shape.
 :ADDED:    [2026-09-29 Tue 19:52]
 :END:
 
-Factor the shared narrowing list and use it in both pickers.
+Factor the shared narrowing list and use it in both pickers, after the C255
+design fixes the controller shape.

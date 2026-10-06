@@ -20,9 +20,20 @@
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-A viewport preview whose window cuts a long Babel block in two renders
-that block as plain text with no code-block frame, so it cannot be coloured
-until the full render is adopted.
+Agent finding from QA and [[file:../C64/index.org][unstyled Babel flash]] work;
+no user report.
+
+A viewport preview is the bounded render that shows a fold or drawer change in
+a large file before the background whole-document render lands
+([[file-rev:7da1fe09:src/tui/document_view/projection.rs][prepare_viewport_preview]]).
+Its start is already block-aware: when the top row is inside a source block,
+the preview starts at that block (or its heading). Its end is not:
+=last_byte= is the line =anchor + 5 × viewport height + 100= lines down, cut
+without regard to blocks. A block that starts inside the preview but extends
+past that line is rendered from an unterminated =#+begin_= line, so it draws as
+plain text without the code-block frame and cannot be coloured until the full
+render is adopted. This shows on screen only when such a block starts within
+the visible rows, that is for blocks longer than about five screens.
 
 * Scope and gate
 :PROPERTIES:
@@ -30,11 +41,13 @@ until the full render is adopted.
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-- Allowed paths: the viewport preview in =src/tui.rs= and =src/tui/async_open.rs=,
-  bounded preview preparation in [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]],
-  the renderer entry, their tests.
-- Gate: the preview window extends to whole blocks (or renders a partial
-  block as a block); a regression test.
+- Allowed paths: =prepare_viewport_preview= in
+  =src/tui/document_view/projection.rs=, its tests.
+- Gate: a preview whose end falls inside a block either ends before that block
+  (block entirely below the visible rows) or extends to the block's end (block
+  starts on screen), so every block drawn in the preview has its frame; a
+  regression test for both cases; a tmux check of a fold toggle above a long
+  block at 100 and 54 columns.
 
 * TODO Whole blocks in previews
 :PROPERTIES:
@@ -42,4 +55,10 @@ until the full render is adopted.
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-Keep Babel blocks whole in viewport previews.
+Route: look up =last_byte= in =self.facts.source_blocks= with the same
+=partition_point= lookup used for =block_start=. If it falls inside a block,
+cut at the block's start when that start is below the last visible row,
+otherwise extend =last_byte= to the block's end (clamped to the narrowing).
+The extension is bounded by one block; if that block is larger than a fixed
+cap, keep the current cut and let the full render supply it. No renderer
+change is needed.

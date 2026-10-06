@@ -21,19 +21,30 @@
 :END:
 
 The user wants =--zoom= and =ov peek= to narrow to source-file targets as well
-as document headings. Source symbols and source-line positions should work
-through the same commands in both the terminal viewer and printed output.
+as document headings: a named symbol or a line, in the interactive viewer and in
+printed output, with the same result in both.
 
-Existing code already has source jump resolution, interactive symbol narrowing,
-and a source-output branch for =--zoom=. The interactive CLI source route does
-not pass the zoom request through to =run_source=. Inspect these paths before
-adding behavior; reuse the mode's symbol capability and shared narrowing rather
-than creating a separate peek implementation.
+Current behaviour on =7da1fe09=:
 
-- [[file-rev:c2b1ad9c:src/cli.rs][CLI target and output routing]].
-- [[file-rev:c2b1ad9c:src/tui/source_view.rs][Source landing and symbol narrowing]].
-- [[file-rev:c2b1ad9c:docs/context/source-view.org][Source-view context]].
-- [[file-rev:c2b1ad9c:docs/context/file-info-and-external.org][CLI context]].
+- Interactive: the source route in [[file-rev:7da1fe09:src/cli.rs][cli.rs]] calls
+  =tui::run_source(&file, initial_target, ...)= without the zoom flag, so
+  =ov peek SYMBOL file.rs= opens the whole file at the symbol instead of narrowing.
+  The viewer already narrows interactively through =SourceView::zoom_to= and
+  =widen_zoom= in [[file-rev:7da1fe09:src/tui/source_view.rs][source_view.rs]].
+- Printed (=--plain --zoom --jump=): a separate branch in =cli.rs= re-parses the
+  outline and computes its own extent, which is wrong in three ways (the
+  [[id:org:01a0f2f9-bbbe-76d6-bf1b-c5183bfaabe4][review finding]] on
+  [[file:notes/C285/index.org][the CLI extent card]], merged here): a line target picks
+  the last symbol starting at or before it even when the line lies outside that symbol;
+  the printed range runs to the next same-or-shallower symbol rather than the symbol's
+  own =end_line=, so trailing comments and code after a nested symbol's parent are
+  printed; =--tree --zoom= is not limited to the selected subtree.
+
+The fix is one selection-and-extent primitive over the mode's outline symbols
+(=Symbol::line=/=end_line= from =source_outline::parse=), used by both the printed
+branch and the viewer's startup narrowing. The source companion's
+following-node gap policy from [[file:notes/C263/index.org][C263]] is a different
+selection context and stays as it is.
 
 * Scope and gate
 :PROPERTIES:
@@ -41,22 +52,27 @@ than creating a separate peek implementation.
 :ADDED: [2026-10-03 Sat 22:16]
 :END:
 
-Allowed paths: CLI argument/target adapters, shared source target resolution and
-narrowing, source-view startup preparation, focused tests, README and routed
-context documents. Preserve the single mode loader and inherited capabilities.
-This card does not add a cursor or change the source-position model.
+Allowed paths: src/cli.rs, src/source_outline.rs, src/tui.rs (=run_source= and its
+startup), src/tui/source_view.rs, focused tests, README (Peek and =--zoom=) and
+docs/context/source-view.org and docs/context/file-info-and-external.org.
 
-Gate: =ov peek TARGET FILE= and =ov --zoom --jump TARGET FILE= have equivalent
-source-file behavior. Named symbols and line targets narrow to the appropriate
-symbol/subtree; desktop and phone viewer entry agree with printed output.
-Preserve original source positions for the modeline, marks and editor handoff.
-Widening restores the full buffer. Missing, ambiguous or unsupported targets
-produce a clear error rather than silently opening the full file.
+Gate:
 
-A source file remains required for non-ID targets. Source files do not acquire
-Org IDs; existing fileless Org-ID lookup remains its own target form. Define
-and document the behavior of line targets outside any symbol and modes without
-an outline before calling this complete.
+- =ov peek TARGET FILE= and =ov --zoom --jump TARGET FILE= agree for source files,
+  interactive and printed, at desktop and phone width.
+- A named or qualified symbol narrows to exactly its inclusive =line..end_line=;
+  =--tree --zoom= prints only that symbol's subtree.
+- A line target selects the innermost symbol that contains the line. A line inside
+  no symbol is an error naming the line (printed and interactive alike); it does
+  not silently open or print the full file.
+- Missing and ambiguous names keep their current resolver errors; a file whose mode
+  has no outline reports that source narrowing is unavailable.
+- Interactive narrowing keeps original line numbers in the modeline, marks and
+  editor handoff; widening restores the whole buffer.
+- Tests: a Rust fixture with =first()= on lines 1–3, a blank line, an outside
+  comment, then =second()=; a nested fixture with =inner()= inside =outer()= followed
+  by more =outer= body; EOF without a trailing newline; =--plain= and =--tree=
+  combinations; one non-Rust mode (TOML or Python).
 
 * TODO Source target narrowing
 :PROPERTIES:
@@ -64,9 +80,14 @@ an outline before calling this complete.
 :ADDED: [2026-10-03 Sat 22:16]
 :END:
 
-Unify source startup targeting with the existing mode symbol and narrowing
-interfaces. Verify named symbols, nested symbols, line targets, ambiguity,
-missing targets and no-outline files in printed and interactive modes. Include
-at least Rust and one other source mode; check phone and desktop layouts.
-Document examples and the fallback policy. Run the required code checks and
-one affected-path comparison if startup/preparation or projection cost changes.
+1. Add =source_outline::select(symbols, target) -> Result<usize, String>= (name or
+   containing line, innermost wins) and use the selected symbol's =end_line= as the
+   extent. Replace the =rposition= and next-sibling scan in the printed branch.
+2. Pass the zoom flag through =run_source= and apply the same selection at startup
+   via the existing =zoom_to=, so the viewer and printed output share one answer.
+3. Limit =--tree --zoom= to the selected subtree.
+4. Document both forms with a source example in README's Peek section; record the
+   no-containing-symbol error.
+
+Startup cost is unchanged apart from the outline the viewer already builds; no
+performance comparison is needed unless startup preparation changes.

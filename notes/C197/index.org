@@ -41,6 +41,18 @@ syntax faces from today's bat theme, so the default look stays. C59
 highlight queries (=@keyword=, =@string=) could later feed the same
 faces per language.
 
+Current state on main: the syntax theme per theme from C196 is in place.
+[[file-rev:7da1fe09:src/tui/source_view/typed_syntax.rs][Typed syntax runs]]
+already store compact =SyntaxRun= records with a per-chunk face index, but the
+face table there holds resolved colours keyed by bat style, not named faces,
+and only Rust (=typed_rows= in =src/mode.rs=) and printable-ASCII rows use it;
+other rows and Org source blocks (=src/render/code.rs=) still draw bat's ANSI
+output. The design should start from that run format: map each syntect scope
+to a named face instead of a colour, then extend typed rows to every mode and
+to source blocks. Doing this also fixes the colour half of
+[[file:../C165/index.org][fast theme preview]] for code and gives
+[[file:../C180/index.org][linked source rows]] one styling path.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f11b-1a8d-708f-905c-c005a8dbda1a

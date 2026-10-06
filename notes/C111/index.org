@@ -32,12 +32,30 @@ resident. The fix therefore has two parts: hand freed memory back to the
 system when the picker closes, and shrink the listing so there is far less
 to hand back.
 
-The measured issue is resident memory after deallocation, not a surviving
-listing owner. Separate allocator release from compact directory/name storage;
-measure before/open/closed RSS and specify an acceptable baseline tolerance.
-Preserve query parity, owner-drop checks, release-hook behavior and typing latency.
-The persistent-index discussion is deferred design context, not part of the
-current closeout gate; account for platform fallback and root-history retention.
+Current state on main (7da1fe09): unchanged. =FilePicker= in
+[[file-rev:7da1fe09:src/tui/file_picker.rs][file_picker.rs]] still holds
+=candidates: Vec<PathBuf>= (absolute paths), =labels: Vec<String>= and
+=matches: Vec<usize>=; =poll_scan= still clones every path into a =seen= set;
+nothing calls =malloc_trim=. The scan still passes =--hidden= everywhere
+([[file-rev:7da1fe09:src/paths.rs][file_listing_command]]), so on =~= most of
+the listing is dot folders; [[file:../C118/index.org][hidden folders outside
+projects]] removes most of it and should land first.
+
+Route, in three independent steps, cheapest first. Each step is useful alone,
+and the later ones are worth doing only if the earlier ones leave a problem:
+
+1. Release on close (small): call =malloc_trim(0)= off the frame path when the
+   picker closes. This alone returns RSS to near its baseline (see the
+   evidence below).
+2. Flat store (medium): raw relative names in one byte arena with =u32=
+   offsets, no =labels= for scanned entries, no =seen= clone. Cuts the open
+   footprint from about 300 to about 128 bytes per file.
+3. Directory tree (large): the user's direction below. Do it only if step 2
+   still leaves the open footprint or typing speed a problem on the user's
+   listing after C118.
+
+The persistent index (last section) is deferred design context, not part of
+this card's gate.
 
 * Scope and gate
 :PROPERTIES:
@@ -54,15 +72,17 @@ for a test gauge, and the docs that describe the picker and its memory
 ([[file-rev:f9eb153:performance.org][performance.org]], [[file-rev:f9eb153:AGENTS.md][AGENTS.md]] if a
 module is added).
 
-Gate: define the acceptable RSS baseline tolerance before measurements.
-Measure compact directory/name storage separately from allocator release,
-preserving candidate/query parity and typing latency. Platform fallback and
-retained root history must be bounded; persistent indexing is deferred.
-After =x f= on a large listing is closed (by =C-g= or by picking a
-file), resident memory returns near its level before the picker opened,
-measured with the repro below on a release build; and a regression test
-shows that the picker's owners drop the listing on close and that the
-release step runs.
+Gate for step 1: after =x f= on a large listing is closed (by =C-g= or by
+picking a file), resident memory on a release build is within 20 MB of its
+level before the picker opened, measured with the repro below; a regression
+test shows the picker's owners drop the listing on close and that the release
+hook runs. Typing latency and query results are unchanged.
+
+Gate for step 2: the same RSS check, plus query parity with the old store on a
+fixture tree, a =count_allocations= test showing =poll_scan= allocates nothing
+per file, and a control/candidate typing-latency comparison on a large listing.
+
+Step 3 needs its own measured case against step 2 before it starts.
 
 * TODO Release the listing when the picker closes
 :PROPERTIES:

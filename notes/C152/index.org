@@ -20,10 +20,20 @@
 :ADDED:    [2026-09-29 Tue 17:55]
 :END:
 
-The file picker (=src/tui/file_picker.rs=) draws its result rows with its
-own =begin_result= / =text_mapped= / =patch_chars= sequence instead of the
-shared =search_ui::draw_result=, so fixes to picker rows (such as C149's
-ellipsis) do not reach it. Found in the C149 report.
+Agent finding from the C149 report, under the AGENTS.md rule of one
+implementation per behaviour. Still current on =7da1fe09=: the file
+picker's row loop in [[file-rev:7da1fe09:src/tui/file_picker.rs][FilePicker::draw]]
+calls =begin_result=, draws the mode icon with =text_face=, then
+=text_mapped=, =patch_chars= and =end_result= itself, while the command
+palette and xref use [[file-rev:7da1fe09:src/tui/search_ui.rs][draw_result]]
+(=begin_result=, =text_mapped_elided=, =patch_chars=, =end_result=). The
+outline tree's search rows in [[file-rev:7da1fe09:src/tui/outline_tree.rs][outline_tree.rs]]
+have a third sequence with the current-line frame. Differences today: the
+file picker has an icon prefix with its own face, and uses =text_mapped=
+without the ellipsis because =compact_path_label= already shortens the path.
+
+No user-visible bug is known; the cost of leaving it is that a row fix
+lands in one picker only. Small and self-contained.
 
 * Scope and gate
 :PROPERTIES:
@@ -31,12 +41,21 @@ ellipsis) do not reach it. Found in the C149 report.
 :ADDED:    [2026-09-29 Tue 17:55]
 :END:
 
+- Route: give =draw_result= an options value (an optional prefix glyph
+  with its face, and whether to elide) instead of a second sequence; the
+  file picker passes its icon and its precomputed label. Match ranges stay
+  relative to the label. The outline tree's rows may stay separate (they
+  draw a styled outline row with the current-line frame, not a picker
+  result); say so in a comment if left.
 - Allowed paths: =src/tui/file_picker.rs=, =src/tui/search_ui.rs=,
-  =src/tui/canvas.rs=, tests.
-- Gate: every picker draws its rows through =draw_result= (with options for
-  the file picker's path shortening and highlights); picker checks per
-  =notes/file-picker-regression-2026-09-28.md=; a tmux check of =x f= at
-  100 and 54 columns.
+  =src/tui/command_palette.rs= and =src/tui/xref.rs= call sites, tests.
+- Gate:
+  - The file picker, command palette and xref rows all go through
+    =draw_result=; the file picker's rows are cell-for-cell the same as
+    before at 100, 54 and 30 columns (a canvas test comparing rows, icon
+    shown and hidden).
+  - Picker checks per =notes/file-picker-regression-2026-09-28.md=.
+  - A tmux check of =x f= at 100 and 54 columns.
 
 * TODO File picker rows through draw_result
 :PROPERTIES:

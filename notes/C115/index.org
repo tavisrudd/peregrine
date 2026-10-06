@@ -24,16 +24,27 @@ The user asks for =.tex= files to open in a TeX major mode: the source view
 with a tree-sitter LaTeX grammar for its outline (=\part=, =\chapter=,
 =\section= down to =\subparagraph=, and environments worth listing), so
 =t=, =M-t=, the header breadcrumb and fold commands work as in other source
-files. Not a rendered, Org-style view of the document. Today the mode
-loader (=mode_for= in =src/mode.rs=) has no rule for =.tex=, so it opens in
-=fundamental-mode=, the plain source view, and no language descriptor
-carries a LaTeX grammar, so there is no outline. The mode is a new
-descriptor deriving from =prog-mode= with a =Grammar=, plus one loader
-rule.
+files. Not a rendered, Org-style view of the document.
 
-Per the architecture rules the mode answers only where its symbols are;
-the generic outline, header and movement code stays shared. [[file:notes/C98/index.org][C98]] is complete. Register the major mode in
-=src/mode.rs=; the loader owns file type rules.
+Current state on main (7da1fe09): the file type rules in
+[[file-rev:7da1fe09:src/mode.rs][mode.rs]] (the =Pattern::Extension= table
+read by =mode_for=) have no =.tex= rule, so it opens in =fundamental-mode=
+without an outline. [[file-rev:7da1fe09:src/latex.rs][latex.rs]] only renders
+math fragments inside Org and Markdown; it is unrelated.
+
+Each source mode is a =MajorMode= descriptor with =parent: Some(&PROG_MODE)=
+and =symbols: Some(&Grammar { language, outline, by_piece })=;
+=EMACS_LISP_MODE= with its outline walker in
+[[file-rev:7da1fe09:src/source_outline/elisp.rs][source_outline/elisp.rs]] is the
+closest model. The generic outline, header, folds and movement need nothing
+new: the mode only answers where its symbols are.
+
+Cost note for the user: a grammar crate adds a C build and a dependency. A
+LaTeX sectioning outline is regular enough that a small line scanner
+implementing the same =Symbols= trait would give the same outline without a
+grammar. The request names tree-sitter, so the route below uses a grammar;
+the scanner is the fallback if no grammar crate builds with the pinned
+=tree-sitter= 0.26.
 
 * Scope and gate
 :PROPERTIES:
@@ -41,14 +52,17 @@ the generic outline, header and movement code stays shared. [[file:notes/C98/ind
 :ADDED:    [2026-09-29 Tue 13:07]
 :END:
 
-- Allowed paths: =Cargo.toml= (a tree-sitter LaTeX grammar crate, such as
-  =codebook-tree-sitter-latex= or the =latex-lsp= grammar; pick one that
-  builds with the pinned =tree-sitter= version), =src/source_outline.rs=,
-  =src/mode.rs= mode and highlight registration, README, tests.
-- Gate: =--tree= on a sample =.tex= file lists its sectioning commands with
-  nesting by level; the TUI outline, header and folds work on it at 100 and
-  54 columns; a startup check shows no regression for other source files
-  (grammar loaded only for =.tex=).
+- Allowed paths: =Cargo.toml= and =Cargo.lock= (one LaTeX grammar crate that
+  builds with =tree-sitter= 0.26; check crates.io for a maintained one such as
+  the latex-lsp grammar), a new =src/source_outline/latex.rs= walker and its
+  re-export in =src/source_outline.rs=, the =TEX_MODE= descriptor and its
+  extension rules in =src/mode.rs=, README (file types), the source-view
+  context doc, tests.
+- Gate: =--tree= on a sample =.tex= file lists its sectioning commands nested
+  by level (a =\subsection= under its =\section=, a starred variant included);
+  the TUI outline, header and folds work on it at 100 and 54 columns; other
+  source files load as before (the grammar is only loaded for TeX buffers);
+  no highlighting is required in this card.
 
 * TODO LaTeX outline
 :PROPERTIES:
@@ -56,6 +70,7 @@ the generic outline, header and movement code stays shared. [[file:notes/C98/ind
 :ADDED:    [2026-09-29 Tue 13:07]
 :END:
 
-Choose the grammar crate, add the sectioning query to the outline, nest by
-section level, and register the TeX mode for =.tex=, =.sty=, =.cls= and
-=.ltx=.
+Choose the grammar crate, write the outline walker over its sectioning nodes,
+nest by section level (part, chapter, section, subsection, subsubsection,
+paragraph, subparagraph), and register =TEX_MODE= (=core/tex-mode=, deriving
+from =prog-mode=) for =.tex=, =.sty=, =.cls= and =.ltx=.

@@ -20,9 +20,15 @@
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Finding: [[id:org:01a0f2f9-bbbe-76d6-bf1b-c5183bfaabe4][C211 R4]].
-[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
-revision =aaa95a4=; its task notes record evidence and reproduction limits.
+Proposed for merge into [[file:notes/C331/index.org][source-file zoom and peek]],
+which now carries this card's defect description, implementation route and
+acceptance cases. Both cards change the same printed =--zoom= branch in =src/cli.rs=
+and need the same selection-and-extent primitive; doing them separately would touch
+that code twice. Close this card when C331 lands.
+
+Finding: [[id:org:01a0f2f9-bbbe-76d6-bf1b-c5183bfaabe4][C211 R4]] (agent-discovered).
+[[file:notes/C281/index.org][C281]] revalidated it against =aaa95a4=; it is unchanged
+on =7da1fe09=.
 
 * Scope and gate
 :PROPERTIES:

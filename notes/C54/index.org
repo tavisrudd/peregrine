@@ -20,14 +20,23 @@
 :ADDED:    [2026-09-29 Tue 09:33]
 :END:
 
-C51 made Org list items reflow, with three gaps left:
+Agent finding left over from [[file:../C51/index.org][Org list reflow]]. Org list
+items reflow across source line breaks, but three cases still print one row per
+source line (confirmed with =--print= on current main):
 
 - A line indented more than the bullet but less than the item text ends the
-  item; Org continues the item there.
-- An item's second paragraph (after a blank line) keeps one row per source
-  line.
-- Item text that resumes after a block, drawer or nested child item keeps one
-  row per source line.
+  item. Org continues the item there.
+- An item's second paragraph (after a blank line, at the item's text indent).
+- Item text that resumes after a block, drawer or nested child item.
+
+Both Org renderers carry the rule: the reference renderer's
+=list_continuation_indent= handling in
+[[file-rev:7da1fe09:src/render.rs][src/render.rs]] (the =list_continuation=
+test in the line loop) and the fused renderer's copy in
+[[file-rev:7da1fe09:src/render/fused.rs][src/render/fused.rs]]. The existing test
+=org_list_items_end_where_org_ends_them= pins the first gap as current behaviour
+(=" text indented less than the item"= under =- item one= stays a separate row) and
+must change with it.
 
 * Scope and gate
 :PROPERTIES:
@@ -35,11 +44,13 @@ C51 made Org list items reflow, with three gaps left:
 :ADDED:    [2026-09-29 Tue 09:33]
 :END:
 
-- Allowed paths: the paragraph and list reflow code in =src/render.rs=, its
-  tests, =README.md= if the rules are described there.
-- Gate: the task is =DONE= with a regression test; a tmux check at 100 and 54
-  columns; =--print= parity against a retained control, where every diff is
-  the intended change.
+- Allowed paths: the paragraph and list reflow code in =src/render.rs= and
+  =src/render/fused.rs=, their tests, =README.md= if it states the list rule,
+  =docs/context/render.org=.
+- Gate: the task is =DONE= with regression tests for each case in both
+  renderers (reference and fused output agree); a tmux check at 100 and 54
+  columns; =--print= parity against a retained control where every diff is
+  one of the three cases.
 
 * TODO Close the Org list reflow gaps
 :PROPERTIES:
@@ -47,4 +58,41 @@ C51 made Org list items reflow, with three gaps left:
 :ADDED:    [2026-09-29 Tue 09:33]
 :END:
 
-Reflow each of the three cases the way Org fills them.
+Route: track, per open item, the bullet column as well as the text column.
+
+1. A non-blank line indented past the bullet column continues the item; it
+   joins the item's current paragraph and wraps under the item text column.
+2. A blank line inside an item ends the paragraph but keeps the item open; the
+   next line indented past the bullet column starts a new paragraph that
+   reflows at the item text column.
+3. After a block, drawer or nested child closes, text indented past the
+   parent bullet column resumes a reflowing paragraph of the innermost item
+   whose bullet column it exceeds.
+
+Keep the existing exclusions (keyword lines, fixed-width =:= lines, rules,
+tables and hard breaks). Make the change once in the shared helper both
+renderers call where possible; otherwise mirror it exactly and add a
+reference/fused parity test over the fixture. New per-line state must not
+allocate on the warm reflow path.
+
+Fixture used for the confirmation:
+
+#+begin_example
+,* Lists
+- First item has some text that
+  continues on the second line here
+ a line indented more than bullet but less than text
+  more text.
+
+  Second paragraph of the item, line one
+  second paragraph line two
+  ,#+begin_example
+  block
+  ,#+end_example
+  resumed text after block line one
+  resumed text after block line two
+  - nested child
+  resumed after child one
+  resumed after child two
+- Second item
+#+end_example

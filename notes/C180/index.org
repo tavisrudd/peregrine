@@ -20,10 +20,18 @@
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
 
-Since C66, a source row with a comment link is drawn from bat's ANSI
-cache or plain text, never from the typed-syntax path, so while only
-typed syntax is ready a linked row shows plain. The link label display
-should compose with typed syntax spans like any other row.
+Origin: agent-found defect (C66). A minor colour glitch, visible only in modes
+with typed syntax rows (Rust today, =typed_rows= in
+[[file-rev:7da1fe09:src/mode.rs][the mode's Highlight]]).
+
+In [[file-rev:7da1fe09:src/tui/source_view.rs][source view drawing]], a row
+holding a comment link is drawn by =CommentLinks::style= over bat's ANSI line
+from the chunk cache, or over the raw text when that line is missing. It never
+uses the typed syntax rows (=typed_cache= with =paint_syntax=) that other rows
+prefer. When the highlight worker has published only typed rows for a chunk
+(the whole-file pass for Rust can do this), linked rows show plain while their
+neighbours are coloured. =CommentLinks::style= also builds a new =String= per
+linked row on every frame, against the no-allocation rule for the draw path.
 
 * Scope and gate
 :PROPERTIES:
@@ -31,10 +39,17 @@ should compose with typed syntax spans like any other row.
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
 
-- Allowed paths: =CommentLinks= and row building in
-  =src/tui/source_view.rs=, tests.
-- Gate: a linked row drawn from typed syntax keeps its syntax colours and
-  its link label; a test; =bench_ab.py= scroll harness no regression.
+- Allowed paths: =CommentLinks= and the row drawing in
+  =src/tui/source_view.rs=, =src/tui/source_view/typed_syntax.rs=, tests.
+- Route: when typed syntax is present, write the linked row from source bytes
+  with the link's hidden ranges skipped, paint the typed syntax runs shifted
+  through those hidden ranges, then patch the link face over the label spans.
+  Keep the existing bat-line path only when typed rows are absent. Reuse a
+  scratch buffer instead of allocating per row.
+- Gate: a linked row drawn from typed syntax keeps its syntax colours and its
+  link label, with hit columns unchanged; an allocation regression shows no
+  per-frame allocation for linked rows; =bench_ab.py= scroll harness no
+  regression; tmux screenshot of a Rust file with comment links.
 
 * TODO Typed syntax on linked rows
 :PROPERTIES:
@@ -42,4 +57,4 @@ should compose with typed syntax spans like any other row.
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
 
-Apply the link spans over typed syntax runs.
+Paint typed syntax runs on linked rows, mapped through the hidden link markup.

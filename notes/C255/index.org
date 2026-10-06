@@ -52,6 +52,15 @@ places the minibuffer outside the frame's content window tree and captures
 an origin window for preview and acceptance. Current panel positioning
 uses input above candidates; reverse display must become an explicit policy.
 
+Existing cards that record duplicated picker code feed this design rather than
+running ahead of it: [[file:../C166/index.org][one narrowing list]] (theme
+picker and =M-x=), [[file:../C152/index.org][one picker row drawing]] (file
+picker rows) and [[file:../C172/index.org][cached matchers]] (per-draw matcher
+builds). The design should say which of them become the first implementation
+steps. [[file:../C256/index.org][Adaptive menu windows]] implements placement
+on top of the design; the shared responsive frame policy it needs
+(C305) is done.
+
 ** Consult configuration reference
 :PROPERTIES:
 :ID:       org:01a0f500-0393-7905-a28f-78ee73280a19

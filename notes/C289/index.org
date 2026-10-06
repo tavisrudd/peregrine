@@ -20,9 +20,17 @@
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Finding: [[id:org:01a0f2f9-bbd4-7e16-a92f-dad05001f9cd][C211 R8]].
-[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
-revision =aaa95a4=; its task notes record evidence and reproduction limits.
+Agent-discovered defect from the
+[[id:org:01a0f2f9-bbd4-7e16-a92f-dad05001f9cd][performance and bug review]], revalidated
+by [[file:notes/C281/index.org][the finding reconciliation]]; unchanged on =7da1fe09=.
+
+Current behaviour: =toml= in [[file-rev:7da1fe09:src/source_outline/data.rs][data.rs]]
+finds each table's parent with =tables.iter().rposition(...)= over every earlier table,
+so a file with T tables whose paths have no proper prefix (for example the
+=[[package]]= entries of a =Cargo.lock=) costs T(T−1)/2 comparisons. The reconciliation
+measured 33 ms (debug, isolated, without parsing) at 8,000 flat tables; a typical
+=Cargo.lock= has a few hundred, well under a millisecond. The outline is built off the
+UI thread, so this is a cheap robustness fix rather than a visible slowdown.
 
 * Scope and gate
 :PROPERTIES:
@@ -30,12 +38,14 @@ revision =aaa95a4=; its task notes record evidence and reproduction limits.
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Allowed paths: src/source_outline/data.rs, focused source outline tests and routed source
-documentation.
+Allowed paths: src/source_outline/data.rs and its tests.
 
-Gate: Resolve proper-prefix parents through a path index rather than all previous tables. Preserve
-latest array-table ownership and descendant extents. Test many flat tables, skipped parents and
-interleaved arrays with bounded work and a retained comparison.
+Gate: outlines are identical to today for existing TOML tests plus new cases with
+skipped parents (=[a.b.c]= with no =[a.b]=), interleaved array tables
+(=[[a]]=, =[a.x]=, =[[a]]=, =[a.x]=) and a parent that is itself an array element.
+Parent lookup does work proportional to path depth, not table count (a comparison
+counter test over thousands of flat tables). The ancestor =end_line= extension is
+unchanged. No benchmark comparison is needed.
 
 
 * TODO Indexed table parents
@@ -43,3 +53,12 @@ interleaved arrays with bounded work and a retained comparison.
 :ID: org:01a0fd0a-0869-721e-821b-4e9ca9a5c4c9
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
+
+Keep a =HashMap<Vec<String>, usize>= (or a map keyed by the joined path) from each path
+to the position of its latest table in =tables=. For a new path, probe its proper
+prefixes from longest to shortest and take the first hit; a later table with the same
+path overwrites the entry, so array-table ownership stays with the latest element. This
+differs from today's "latest table with any proper prefix" only for valid orders such as
+=[a.b]=, =[a]=, =[a.b.c]=, where today's choice of =[a]= is wrong and =[a.b]= is the
+real parent; cover that order in a test. Lands after [[file:notes/C284/index.org][full navigation names]]
+in the same file.

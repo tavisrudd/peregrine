@@ -20,24 +20,27 @@
 :ADDED: [2026-10-02 Fri 15:24]
 :END:
 
-- Status: unresolved historical burst/sequential title-row visibility difference;
-  no deterministic failure or shared cause with the point-ordering case is established.
-- Current [[file:../C296/index.org][typed layout transfer]] preserves leading title rows
-  separately from source positions. A bounded titled Org stage check at 100 and 54
-  columns on =b2fe80fd= has complete-frame parity, but does not close this intermittent case.
-- Next: separate a leading-row viewport mismatch from a different source point or
-  unfinished stage before changing the shared adoption path.
-- [[file:../C307/index.org][Source-position work]] changes content coordinates,
-  while title visibility still needs an independent leading-row viewport anchor.
-  A more precise content point is not evidence that this observation is fixed.
+Proposed: park, merged with [[file:../C311/index.org][staged point bursts]] into one
+waiting investigation. Both are intermittent differences that an agent's frame
+observer saw between burst and sequential key schedules on retained historical
+binaries; no user has reported either, neither reproduces on demand, and the observer
+has no stage-completion barrier, so the captures may be mid-settle frames. Resume when
+a user sees a wrong title row or a wrong landing after fast input, or when the observer
+gains a completion barrier and a current build reproduces it.
 
-During [[file:../C302/index.org][chrome extraction]] acceptance, the retained clean control
-=c37174ea= reported a final burst/sequential difference on the [[file:../C1/index.org][C1 report]] at 100×30 and 54×30: body row 1 contained its =Title:= row after the burst, but was
-blank after sequential keys. The candidate probe did not reproduce it. This is not evidence
-that moving chrome fixed the problem; timing, observer setup and runtime state transfer are all
-unproved causes.
+Observation: during [[file:../C302/index.org][chrome extraction]] acceptance, the
+retained control =c37174ea= ended a burst replay of the
+[[file-rev:c37174ea:notes/C1/report--code-review-2026-09-28.org][C1 review report]] at
+100×30 and 54×30 with its =Title:= row on body row 1, while the sequential replay had a
+blank row there. The candidate did not reproduce it. A titled Org stage check at 100 and
+54 columns on =b2fe80fd= later had complete-frame parity. Cause (timing, observer setup
+or state transfer) is unknown.
 
-[[file:../C308/index.org][The reference-policy repair]] is separate from this runtime finding.
+Relevant code on =7da1fe09=: the
+[[file-rev:7da1fe09:src/tui/document_view/adoption.rs][document adoption adapter]] and
+[[file-rev:7da1fe09:src/tui/state_transfer.rs][typed point and viewport anchors]]. Leading
+rows such as the title have no source location; the viewport keeps a separate leading-row
+anchor and falls back to a point offset when the title disappears.
 
 * Scope and gate
 :PROPERTIES:
@@ -45,18 +48,15 @@ unproved causes.
 :ADDED: [2026-10-02 Fri 15:24]
 :END:
 
-First reduce the actual typed layout transfer and StageSlot installation with
-focused replay tests. Inspect scripts/frame_check.py only where classification
-requires observer support. Read the routed drawing, rendering, background and
-measurement contexts for the current staged title-row/adoption path. Runtime
-edits are limited to the confirmed staging/title-row defect after classification; no
-chrome/owner redesign. Read the current module map because safe extractions may move the path.
+Allowed paths: the staged adoption and state-transfer modules above, their tests,
+scripts/frame_check.py only for a stage-completion barrier, and
+docs/context/drawing-and-input.org and docs/context/measurement.org.
 
-Gate: classify the divergence with repeatable captured evidence. If it is an observer setup
-defect, correct the observer with a regression. If it is a viewer defect, preserve
-title-row/source mapping and staged key order with a regression, retained comparison and
-desktop/phone terminal/frame proof. Keep unreproduced uncertainty explicit; a candidate-only
-clean run is not a fix. No declared dependency on finishing the whole architecture migration.
+Gate: either a deterministic regression (same source point and leading-row viewport
+intent across a width change and stage retry, titled and untitled) that fails before a
+fix and passes after it, or a recorded statement that the case does not reproduce with a
+completion barrier, after which the card closes. A clean candidate run alone is not a
+fix. Do not fabricate a source position for title rows.
 
 * TODO Divergence classification
 :PROPERTIES:
@@ -64,69 +64,12 @@ clean run is not a fix. No declared dependency on finishing the whole architectu
 :ADDED: [2026-10-02 Fri 15:24]
 :END:
 
-Reconstruct the recorded initial state, final geometry and key sequence using the committed
-frame observer. Compare title visibility, source point, viewport top and asynchronous settling
-with and without a title. The current
-[[file-rev:d17e7ded:src/tui/document_view/adoption.rs][document adoption adapter]] uses
-[[file-rev:d17e7ded:src/tui/state_transfer.rs][typed point and viewport anchors]];
-leading rows intentionally have no source location. Keep the original title-versus-blank
-observation separate from a missing current-line face: the latter has a concrete
-movement-before-adoption correction in C296.
-
-The observation came from an agent acceptance replay, rather than a direct user
-bug report. Freeze the original
-[[file-rev:c37174ea:notes/C1/report--code-review-2026-09-28.org][review document]]
-and observer recipe before comparison. The current frame observer is an adjacent
-probe unless its document snapshot and key bytes match that historical run. The
-Markdown reproduction helper on the point-ordering card does not reproduce this
-title fixture.
-
-Use the same committed document revision and key bytes in both schedules. A reduction
-must record the leading-row identity, source mark, viewport anchor, requested/presented
-geometry and pending stage before and after adoption. If source marks differ, route the
-point/order evidence to [[file:../C311/index.org][staged point classification]] without
-assuming this card shares its cause. If the same source mark and viewport anchor produce
-different title visibility after explicit completion, keep the defect here. Stop with a
-classified owner and deterministic regression, or a concrete reproducibility limit.
-
-[[file:../C2/index.org][The original title-row mapping work]] and
-[[file:../C177/index.org][staged command replay]] provide prior requirements; preserve their
-gates rather than assuming either card fixes this new observation.
-
-** Delivery batches
-:PROPERTIES:
-:ID: org:01a1099f-e266-70a2-9cd9-1ea7dc380c3c
-:ADDED: [2026-10-04 Sun 18:13]
-:END:
-1. Classify with otherwise identical titled and untitled fixtures, frozen bytes
-   and the same
-   key sequence. Control producer and transfer completion separately. Record the
-   canonical prepared point, typed viewport anchor including Leading, title-row
-   identity, requested, adopted and presented geometry, and eligible revision.
-2. Correct only a confirmed leading-row restoration defect or observer assumption,
-   then add deterministic coverage and paired desktop/phone complete-frame checks.
-   If reproduction remains unavailable, record that limit and the inspected
-   boundary; do not infer a repair from another clean capture.
-
-** Acceptance boundaries
-:PROPERTIES:
-:ID: org:01a1099f-e265-7b3b-8914-2bac691cc626
-:ADDED: [2026-10-04 Sun 18:13]
-:END:
-
-A bounded transfer test should hold the canonical source point fixed while a
-Leading title-row viewport survives narrow/wide retries. Check title identity and
-viewport top separately from point. Then remove the title and verify the existing
-PointOffset fallback. No fabricated title source position belongs in the fix.
-The same eligible source point and retained leading-row viewport intent preserve
-title visibility through width changes and stage retries. When the title genuinely
-disappears, use the existing PointOffset fallback instead of fabricating a source
-position for a title row. Leading rows, including titles, remain unmapped in the shared cell
-map; modes without titles acquire no new title requirement.
-
-Compare only after staged work and queued input are drained and the eligible layout is actually
-presented. A different canonical point belongs to the linked point-ordering card.
-A missing current-line face alone belongs to the already delivered movement
-eligibility correction, not this title gate. Investigation is independent of the
-shared source facts and reusable layout prerequisites, while edits to their shared files still require
-coordination.
+1. Write a unit test over the real =StageSlot= that holds a canonical point fixed while a
+   leading-row viewport survives narrow→wide→narrow retries, then the same without a
+   title (expect the point-offset fallback). If it passes, the runtime path is sound for
+   that sequence.
+2. Only if a user-visible symptom or a barrier-backed replay reproduces the difference,
+   record leading-row identity, source mark, viewport anchor, geometry and pending stage
+   before and after adoption. A different source mark belongs to
+   [[file:../C311/index.org][staged point bursts]].
+3. Correct only a confirmed leading-row restoration defect or observer assumption.

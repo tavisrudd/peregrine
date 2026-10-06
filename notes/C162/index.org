@@ -20,19 +20,26 @@
 :ADDED:    [2026-09-29 Tue 19:11]
 :END:
 
-While a picker is open, echo messages set with =nav.echo= are not drawn,
-so messages such as C136's "No match" on Enter may never show. C159 used
-the picker's own notice line for its =M-.= messages for this reason. Two
-places for one kind of message.
+Agent finding from the C159 report. Current state on =7da1fe09=: the echo
+line is chosen in [[file-rev:7da1fe09:src/tui.rs][run_core]] by a =match=
+on the open overlay. The file picker shows its preview error or scan notice
+(=FilePicker::echo=), xref its =error_message=, the mark picker its
+preview error, and the command palette, theme picker and confirmation show
+nothing of their own; every overlay then falls back to the frame notice.
+The buffer's echo message (=Navigation::echo=, stored on the window's
+buffer) is never shown while an overlay is open.
 
+User-visible effect today is small. In =x f= and =x b=, Enter with no match
+calls =nav.echo("No match")=, which is not drawn, but the empty result list
+already shows a "No match" row (checked at 100 columns); =r= with no marks
+opens no picker. The C157 note about the mode line under =load-theme= rows
+at 54 columns did not reproduce: at 54 columns the theme picker fills the
+screen. Panel placement belongs to [[file:../C256/index.org][C256]];
+generated-log refresh was [[file:../C123/index.org][C123]].
 
-From the C157 report: at 54 columns the mode line was drawn below the
-picker rows rather than above them in =load-theme=; check whether every
-picker does this and make the layout one rule.
-
-Keep one frame message owner while completion is active. Frame panel
-placement is governed by C256; generated-log refresh lifetime remains C123.
-A placement option must not copy message state into every picker.
+The defect worth fixing is structural: four picker-specific message sources
+and a per-overlay =match= in the frame loop, against the AGENTS.md rule of
+one implementation per behaviour and no repeated matching on a kind.
 
 * Scope and gate
 :PROPERTIES:
@@ -40,12 +47,21 @@ A placement option must not copy message state into every picker.
 :ADDED:    [2026-09-29 Tue 19:11]
 :END:
 
-- Allowed paths: the echo area drawing in =src/tui.rs=, the picker notice
-  line in =src/tui/search_ui.rs= and the pickers, tests.
-- Gate: one place for messages while a picker is open (either the echo
-  area stays visible under the panel, or every =nav.echo= call routes to
-  the picker's notice line), used by every picker; "No match" visible in
-  =x f=, =x b= and =r=; a test; tmux check.
+- Route: one overlay capability, a =message()= method with a default of
+  none, that each picker implements from its own state; the frame's echo
+  line is then the overlay message, else the frame notice, else the
+  buffer's echo message, with no per-overlay =match= in =run_core=. Keep
+  message state where it is; do not copy it into every picker.
+- Allowed paths: the echo composition in =run_core= in =src/tui.rs=,
+  =src/tui/overlay.rs=, the picker message accessors in
+  =src/tui/file_picker.rs=, =src/tui/xref.rs= and =src/tui/mark_picker.rs=,
+  tests.
+- Gate:
+  - The echo composition has no per-overlay =match=; a test shows a
+    buffer echo message set while =x f= is open on the echo line, and a
+    picker preview error taking precedence over it.
+  - A tmux check of =x f=, =x b=, =M-.= and =M-x load-theme= at 100 and
+    54 columns.
 
 * TODO One message line under pickers
 :PROPERTIES:
@@ -53,4 +69,5 @@ A placement option must not copy message state into every picker.
 :ADDED:    [2026-09-29 Tue 19:11]
 :END:
 
-Show echo messages while a picker is open, in one place.
+Replace the per-overlay echo =match= with one overlay message capability
+and one fallback order.

@@ -20,15 +20,40 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-Org and Markdown links already show their labels in the terminal and colored
-print output; plain output preserves typed targets. Verify that baseline
-before implementing the remaining inline-target display toggle. Hover must
-continue to expose the target.
+Origin: a user request from the pre-card backlog (=docs/backlog.org=, now
+retained in [[file-rev:7da1fe09:notes/C316/report--legacy-feature-records.org][the legacy feature records]]):
+show link labels by default, keep target details on mouseover, and add a
+=links-show-targets= minor mode, reachable through =M-x= and =x l= in Org and
+Markdown buffers, that shows the targets inline.
 
-Add a qualified named minor-mode command, available through M-x and x l, that
-shows target details inline in pretty views. Keep the setting with the buffer
-and implement it through the shared rendering settings interface. The completed
-[[file:notes/C24/index.org][C24]] raw fundamental view remains a separate choice.
+Current behaviour on main: the first two parts are delivered. A bracket link
+draws only its label in the viewer and =--pretty=, hovering it echoes the
+target as a transient echo (README "Web links"; tests
+=anchor_sigils_hover_with_their_own_targets= and
+=a_hover_echo_in_an_org_buffer_is_transient_and_stays_out_of_the_log= in
+=src/tui.rs=), and =--plain= keeps =[[target][label]]= as typed. The raw view
+(=M-r=, [[file:../C24/index.org][the fundamental-mode toggle]]) shows the whole
+source. Only the inline-target toggle is missing; =x l= is unbound.
+
+Implementation route:
+
+- Add a link-target display option to the renderer's shared settings,
+  [[file-rev:7da1fe09:src/render.rs][ParagraphLayout]] (beside =HeadingDisplay=),
+  read by both the fused pass ([[file-rev:7da1fe09:src/render/fused.rs][fused.rs]])
+  and the reference renderer. With it on, a link with a description draws as
+  its label followed by its target in a faint face, for example
+  =label ‹https://x›=; a link without a description is unchanged.
+- The setting belongs to the buffer, as a buffer-local minor mode in Emacs:
+  keep it with the retained buffer and apply it to the window's
+  =paragraph_layout= ([[file-rev:7da1fe09:src/tui/document_view.rs][document window]])
+  when the buffer is fitted, the way the heading display commands restyle
+  ([[file-rev:7da1fe09:src/tui.rs][run_heading_display_command]]), but per
+  buffer rather than per session. Share the buffer-local layout override with
+  [[file:../C22/index.org][the buffer-local fill column]]; whichever card lands
+  first adds it.
+- One named command in the document modes' map, bound to =x l=, with a doc
+  string and a =*help*= area. Follow the naming rule in =AGENTS.md=
+  (=<ns>/<mode>-<cmd>=, or a minor mode's own name).
 
 * Scope and gate
 :PROPERTIES:
@@ -36,28 +61,25 @@ and implement it through the shared rendering settings interface. The completed
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: shared link rendering in [[file-rev:4259954:src/render.rs][render.rs]],
-  mode settings in [[file-rev:4259954:src/mode.rs][mode.rs]], and buffer settings in
-  [[file-rev:4259954:src/tui/buffer.rs][buffer.rs]], the command and binding in [[file-rev:4172609:src/tui/keymap.rs][keymap.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and generated =*help*=). Other work goes to a new card.
-- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
-- No dependency on another new card. [[file:notes/C24/index.org][C24 Raw and pretty views]] provides the completed raw view that shows the full link source; keep the
-  minor mode a pretty-view setting so the two do not overlap.
-- Gate: every task below is =DONE=, and each has:
-  - a regression test;
-  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
-    =tmux capture-pane= screen quoted under the task at 100 and at 54
-    columns;
-  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
-    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
-    input or drawing.
-- The checks below pass. Close with =c set C18 done --note ...= naming the
-  commits.
-
-#+begin_src sh
-cargo fmt --check
-scripts/guarded-cargo test --workspace
-scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
-#+end_src
+- Allowed paths: link drawing and =ParagraphLayout= in =src/render.rs= and
+  =src/render/fused.rs=, retained buffer state in
+  [[file-rev:7da1fe09:src/tui/buffer.rs][buffer.rs]], the window layout in
+  =src/tui/document_view.rs=, the command, binding and doc string in
+  [[file-rev:7da1fe09:src/tui/keymap.rs][keymap.rs]] and =src/tui/help.rs=, their
+  tests, README and =docs/context/render.org=.
+- Acceptance:
+  - =x l= in an Org buffer and in a Markdown buffer shows each described
+    link's target after its label, and pressing it again hides them; =M-x=
+    and =*help*= list the command.
+  - The setting stays with the buffer: another buffer of the same mode keeps
+    labels only, and returning to the first buffer (=[=, =q=) keeps its
+    setting.
+  - Link hits stay on the label: clicking and hovering the label still
+    follow and echo the target; the shown target text is not a second hit.
+  - =--pretty= and =--plain= output are unchanged.
+  - A tmux check at 100 and 54 columns, screen text read and a screenshot
+    inspected, and a =bench_ab.py= comparison showing no cost with the mode
+    off.
 
 * TODO Label and hover baseline validation
 :PROPERTIES:
@@ -65,9 +87,10 @@ scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-Verify existing label-only terminal/colored output and hover details.
-Preserve regressions that distinguish that output from plain source targets;
-only change this baseline if a current failure demonstrates a remaining defect.
+Verified on main at 7da1fe09: labels only in the viewer and =--pretty=,
+targets echoed on hover, =--plain= as typed, with existing regression tests.
+Nothing remains here beyond keeping those tests passing; this task can close
+with the card.
 
 * TODO links-show-targets minor mode
 :PROPERTIES:
@@ -75,6 +98,8 @@ only change this baseline if a current failure demonstrates a remaining defect.
 :ADDED:    [2026-09-28 Mon 23:00]
 :END:
 
-Add the qualified =core/links-show-targets= command, bind =x l= in Org and Markdown
-buffers, and list it in generated =*help*= and [[file-rev:4172609:README.md][README.md]]. Add a test that toggling it
-shows the targets inline and keeps click targets on the label.
+Add the buffer-local display option and its named command, bind =x l= in
+the Org and Markdown maps, and document it in generated =*help*= and
+[[file-rev:7da1fe09:README.md][README.md]] (Links section). Regression tests:
+toggling shows targets inline in both modes; another buffer is unaffected;
+link hits stay on the label.

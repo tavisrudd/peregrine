@@ -36,7 +36,8 @@ this implementation to finish every completion feature.
 Choose the binding/side policy before runtime work, and preserve frame-local
 origin, query, selection, preview and cancellation through resize.
 
-Implement placement through [[file:../C305/index.org][the shared responsive policy]];
+Implement placement through [[file:../C305/index.org][the shared responsive policy]]
+(delivered; =ResponsivePolicy= in [[file-rev:7da1fe09:src/tui/window.rs][frame layout]]);
 this feature's binding/vertical-side decision and origin/query/selection/preview/
 cancel gates remain here. Safe extraction and policy consolidation do not add
 vertical placement automatically. Matching and preview do not own rectangles.
@@ -47,7 +48,11 @@ vertical placement automatically. Matching and preview do not own rectangles.
 :ADDED:    [2026-09-30 Wed 19:10]
 :END:
 
-Define the binding and vertical-side policy before implementation. Extend
+Define the binding and vertical-side policy before implementation; that
+choice is the user's, so ask with a concrete proposal (for example a key in
+the menu's minor map that moves it to a side column when the frame is wide
+enough) before writing code. Start after the C255 design names the menu
+controller this extends. Extend
 frame layout, overlay/menu placement requests, the shared panel painter,
 minor-mode commands, help and tests. Keep the echo area frame-bottom.
 

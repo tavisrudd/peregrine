@@ -29,14 +29,19 @@ Three concepts, each with one job: the mode (where a command is bound;
 forms its name), the owning namespace (identity; built-ins are the
 explicit =core= namespace), and groups: collections that never touch the name,
 many to many, so one command can be in several and regrouping never breaks
-a name. =*help*= today lays out commands by a hard-coded area per command
-(=src/tui/help.rs=, test =every_bound_command_has_an_area=); those areas
-become the first groups, as data. Membership is declared with each command,
+a name. Today's help areas become the first groups, as data. Membership is declared with each command,
 beside its doc string. User-defined groups are not in scope.
 
-Built-in command/mode identities use the explicit core namespace after C163.
-Groups remain independent many-to-many metadata and must not change names.
-Generate help sections from those groups rather than another area table.
+Current state on =7da1fe09=: names are done (C159, C161, C163). =*help*=
+still lays out commands by the hard-coded =AREAS= table in
+[[file-rev:7da1fe09:src/tui/help.rs][help.rs]], each area a title, an
+intro, a command list and an optional minor mode whose commands it adds;
+the test =every_bound_command_has_an_area= guards coverage. Doc strings live
+in [[file-rev:7da1fe09:src/tui/keymap.rs][Command::doc]].
+
+Value: a user request, but low urgency. Today's =*help*= output is already
+complete; the change is about where group membership is declared and about
+listing one command under several headings. Small to medium.
 
 * Scope and gate
 :PROPERTIES:
@@ -44,10 +49,15 @@ Generate help sections from those groups rather than another area table.
 :ADDED:    [2026-09-29 Tue 19:06]
 :END:
 
-- C159/C163 naming work is complete; preserve qualified identities.
+- Route: a static =Group= descriptor (name, title, intro) per current
+  area; =Command::groups(self) -> &'static [&'static Group]= beside
+  =Command::doc=, and a minor mode's commands join that mode's group
+  through the mode, not per command. =*help*= iterates the groups in a
+  fixed order and lists each member; the =AREAS= table goes away. Groups
+  never appear in names or key bindings.
 - Allowed paths: =src/tui/keymap.rs= (command metadata), =src/tui/help.rs=,
-  =src/tui/command_palette.rs= (filtering by group, if it fits),
-  =README.md=, tests.
+  =README.md= (help section), tests. Group filtering in the command palette
+  is out of scope.
 - Gate: every built-in command declares its groups; =*help*= sections come
   from the groups, a command in several groups listed in each; the old
   area layout reproduced or improved; a test that every bound command is in

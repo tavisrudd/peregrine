@@ -36,8 +36,10 @@ expressions, =e= the event), plus the =*=, =@= and =^= prefixes.
 org-view's commands are a Rust =Command= enum in =src/tui/keymap.rs=
 with a name, a doc string and bindings; arguments today are carried in
 variants (=FoldLevel(u8)=) or read by a picker the command opens. There
-is no prefix argument (=C-u=, =M-<digit>=), no region, and no general way
-for =M-x= to prompt for a command's arguments.
+is no prefix argument (=M-<digit>=; =C-u= is bound only in the minibuffer,
+to kill the input), no region, and no general way for =M-x= to prompt for a
+command's arguments. The relevant code is
+[[file-rev:7da1fe09:src/tui/keymap.rs][the Command enum and keymaps]].
 
 * Scope and gate
 :PROPERTIES:

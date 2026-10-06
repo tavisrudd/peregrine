@@ -23,9 +23,25 @@
 The user asks for a new Org paragraph wrapping rule: never break a line
 inside an Org timestamp such as =[2026-09-29 Tue]=, =[2026-09-29 Tue 13:00]=
 or =<2026-09-29 Tue>=; the break goes before the timestamp or after its
-closing bracket. Paragraph wrapping is word by word in =wrap_rows= in
-=src/render.rs=, over the =words= iterator, which splits at every space, so
-a timestamp's date, day name and time are separate words today.
+closing bracket.
+
+Current behaviour on main (7da1fe09), confirmed with the debug binary: a
+paragraph containing =[2026-09-29 Tue 13:00]= wraps as =…stamp [2026-09-29= /
+=Tue 13:00] lands…= at =--width 70=, and as =[2026-09-29 Tue= / =13:00]= at
+=--width 75=:
+
+#+begin_src sh
+printf '* Head\nSome words that pad this line out so far that the stamp [2026-09-29 Tue 13:00] lands across the row edge here and <2026-09-30 Wed +1w> too.\n' > ts.org
+target/debug/org-view --print --pretty --width 75 ts.org
+#+end_src
+
+Reflow is word by word in =Wrapper::wrap_into= in
+[[file-rev:7da1fe09:src/render.rs][render.rs]], over the =words= iterator, which
+splits at every separator except no-break spaces. =wrap_into= already keeps
+one word group together: with =KEEP_NUMBERED_MARKERS= it looks ahead and moves
+a numbered marker with its preceding word. The fused renderer already finds a
+timestamp's exact extent with =timestamp_end= in
+[[file-rev:7da1fe09:src/render/fused.rs][fused.rs]].
 
 * Scope and gate
 :PROPERTIES:
@@ -33,13 +49,17 @@ a timestamp's date, day name and time are separate words today.
 :ADDED:    [2026-09-29 Tue 13:00]
 :END:
 
-- Allowed paths: =wrap_rows= and =words= in =src/render.rs=, their tests,
-  README if it describes wrapping.
-- Gate: active and inactive timestamps, with and without a time, a repeater
-  or a range, are never split across rows at 100 and 54 columns; a timestamp
-  wider than the row still wraps rather than overflowing; the row-to-source
-  line mapping (=row_words=) stays correct; a regression test for each form
-  and a tmux check at phone width.
+- Allowed paths: =Wrapper::wrap_into= and =words= in
+  [[file-rev:7da1fe09:src/render.rs][render.rs]], =timestamp_end= in
+  [[file-rev:7da1fe09:src/render/fused.rs][fused.rs]] (visibility only), their
+  tests, README if it describes wrapping.
+- Gate: active and inactive timestamps, with and without a time, a repeater,
+  a delay or a range (=<a>--<b>=), are never split across rows at any width in
+  a regression test that sweeps widths 40 to 100; a timestamp wider than the
+  row still wraps rather than overflowing; source-row provenance stays correct
+  (existing provenance tests pass, plus one across a moved timestamp); an
+  allocation check shows the rule adds no per-word allocation; a tmux check at
+  100 and 54 columns.
 
 * TODO Keep timestamps on one row
 :PROPERTIES:
@@ -47,6 +67,11 @@ a timestamp's date, day name and time are separate words today.
 :ADDED:    [2026-09-29 Tue 13:00]
 :END:
 
-Treat a timestamp as one unbreakable unit when wrapping: likely by letting
-=words= yield it as one word, so the row width and word counts stay
-consistent. Check emphasis and link spans around a timestamp.
+Treat a timestamp as one unbreakable group in =wrap_into=, in the same way as
+the numbered-marker lookahead: when a word's visible text starts with =[= or
+=<= followed by a date, find the timestamp's end with the shared
+=timestamp_end= (skipping a leading style escape), and break before the group
+when the whole group does not fit the rest of the row. Do not rewrite bytes
+(no inserted no-break spaces): that would change copied text and source
+offsets. One detector, shared with the fused renderer; no second timestamp
+grammar. Check emphasis and link spans around a timestamp.

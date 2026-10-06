@@ -20,12 +20,21 @@
 :ADDED:    [2026-09-29 Tue 21:08]
 :END:
 
-Found by the C171 agent: =scripts/pane-shot= renders a joined (ZWJ)
-family emoji as separate glyphs, and on rows with emoji it shifts the
-right border or pushes it past the edge, while tmux's own screen text is
-aligned. Screenshots then cannot confirm border alignment on emoji rows,
-which the width cards (C67, C171) need. Fixtures from that run:
-=notes/C67/index.org= opened at 54 and 100 columns.
+Origin: agent-found tooling defect (C171). It affects only screenshot evidence
+for agents, not the viewer.
+
+Reproduces on main: an example block holding a FE0F heart, a ZWJ family
+(👨‍👩‍👧), CJK (漢字) and a skin-tone thumb (👍🏽), opened at 60 columns.
+=capture-pane= text keeps the right border in one column on every row, but the
+PNG from [[file-rev:7da1fe09:scripts/pane-shot][pane-shot]] draws the family
+as three glyphs, pushes that row's border two cells right, pulls the CJK row's
+border one cell left and splits the skin-tone emoji into a fallback glyph and a
+box. The heart row is aligned.
+
+=pane-shot= passes the captured text to =freeze=, which lays out each line as
+an SVG text run in DejaVu Sans Mono; glyph advances then come from font
+fallback, not from terminal cell widths. Screenshots therefore cannot confirm
+border alignment on emoji rows.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,10 +42,17 @@ which the width cards (C67, C171) need. Fixtures from that run:
 :ADDED:    [2026-09-29 Tue 21:08]
 :END:
 
-- Allowed paths: =scripts/pane-shot= and what it calls.
-- Gate: a pane with FE0F hearts, a ZWJ family, CJK and a skin-tone emoji
-  inside a framed block renders with the border in the same column on
-  every row, matching =capture-pane= text; screenshot looked at.
+- Allowed paths: =scripts/pane-shot=, =docs/context/ui-testing.org=.
+- Route: lay the text out by cells instead of by font advance: split each
+  captured line into graphemes, assign each its tmux cell width (as tmux does,
+  so ZWJ sequences and modifiers take the width tmux gave them), and emit SVG
+  text with an explicit x position per grapheme (or per run of single-width
+  text), keeping the existing SGR colour fixes. Alternatively render through a
+  headless terminal emulator if one is available in nixpkgs; choose the
+  smaller change.
+- Gate: the fixture above renders with the border in the same column on every
+  row, matching =capture-pane= text; the existing screenshots (plain text,
+  styled spans, =ᵢ=, =↳=) look unchanged; screenshot looked at.
 
 * TODO Cell-accurate emoji rows
 :PROPERTIES:
@@ -44,5 +60,4 @@ which the width cards (C67, C171) need. Fixtures from that run:
 :ADDED:    [2026-09-29 Tue 21:08]
 :END:
 
-Find whether the font, freeze's width table or the SGR rewrite causes
-the shift, and make each terminal cell one screenshot cell.
+Place each grapheme at its terminal cell column in the SVG.

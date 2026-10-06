@@ -20,18 +20,24 @@
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
 
-This is an agent finding from [[file:../C41/index.org][history QA]]. Fresh
-[[file-rev:ee4afbed:src/tui/mark_picker.rs][preview_mark_with_runtime]] crops its
-prepared text at the containing heading, then lands on the mark. It can exclude
-preceding context when the mark is near a section's start. A mark far inside a
-long section still has that section's earlier text available, so the original
-explanation is not sufficient for that case.
+Agent finding from [[file:../C41/index.org][history QA]]; no user report.
 
-Two old assumptions have changed: a mark before the first heading falls back
-to the whole document, and same-buffer marks use in-place shared preview rather
-than this cropped loader. Reproduce fresh external previews separately from
-same-buffer and retained-buffer previews. Coordinate placement/resize with
-[[file:../C52/index.org][mark-menu edge cases]] without duplicating its fix.
+A fresh mark preview (the mark's file is neither shown nor retained) is built on
+a worker by [[file-rev:7da1fe09:src/tui/navigation.rs][the preview landing stage]],
+which calls [[file-rev:7da1fe09:src/tui/mark_picker.rs][preview_mark_with_runtime]].
+That function crops the prepared text to start at the heading of the mark's
+section (=zoom_source_section=), extends the end with =preview_end=, then lands
+with =place_jump=, which wants the mark in the middle of the window. Because the
+crop starts at the section heading, a mark on the first lines of a section cannot
+have the previous section's text above it: the preview shows the heading on the
+top row and the mark near the top, while accepting the mark lands it mid-window
+with that text above. Preview and landing therefore disagree. A mark deep inside
+a long section already has enough text above it; a mark before the first heading
+uses the whole document. Same-buffer and retained-buffer marks use the in-place
+shared preview and are not affected.
+
+This is a small cosmetic mismatch, read from source; confirm it in a terminal
+before changing code.
 
 * Scope and gate
 :PROPERTIES:
@@ -39,10 +45,13 @@ same-buffer and retained-buffer previews. Coordinate placement/resize with
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
 
-- Allowed paths: =preview_mark= and =preview_end= in =src/tui/mark_picker.rs=,
-  their tests.
-- Gate: the preview shows the marked line with context above it; a
-  regression test; a tmux check at 100 and 54 columns.
+- Allowed paths: =preview_mark_with_runtime= and =preview_end= in
+  [[file-rev:7da1fe09:src/tui/mark_picker.rs][src/tui/mark_picker.rs]], their tests,
+  =docs/context/navigation-and-pickers.org= if it describes the crop.
+- Gate: a fresh preview of a mark on the second line of a section shows the
+  same rows the accepted landing shows (text of the previous section above the
+  heading); a regression test comparing preview and full-view top rows; a tmux
+  check at 100 and 54 columns.
 
 * TODO Context above the marked line
 :PROPERTIES:
@@ -50,21 +59,21 @@ same-buffer and retained-buffer previews. Coordinate placement/resize with
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
 
-First demonstrate missing preceding context in a fresh preview with a mark
-near a heading boundary. Cover a long section, preamble, EOF and a source block
-crossing the proposed crop. If current landing already supplies the expected
-context, record the reproduction limit rather than changing crop policy.
+Route: move the crop start back from the section heading to an earlier heading
+boundary so at least half a window (=height= source lines) precedes the mark,
+scanning backward over at most a bounded number of lines (a few window heights);
+fall back to the current start when no earlier heading is within that bound.
+Starting at a heading keeps the parser out of unfinished elements, so no
+per-mode placement is needed. Keep =source_byte_base=, =source_line_base= and
+=bind_positions= set from the new start, and keep the existing whole-document
+fallback when =pop_mark= fails.
 
-A confirmed fix should use the shared preview/window landing behavior. Adjust
-only its worker-prepared source range; keep canonical prepared identity,
-source bases, literal spans and origins intact. Do not begin parsing inside an
-unfinished Org element or create per-mode placement. Check desktop and phone
-context plus acceptance/cancellation; an expanded crop must remain bounded by
-actual viewport needs. Review the crop strategy before a Luna assignment.
+Acceptance cases:
 
-The [[file:../C307/index.org][source-position work]] also covers fresh preview
-mapping: [[file-rev:03745b21:src/tui/mark_picker.rs][preview_mark_with_runtime]]
-assigns section bases after constructing its rendered App. Exact copied-position
-maps need the same canonical owner and final section base; a range change must
-not leave a map bound to the provisional zero base. Coordinate that adapter
-with the source-position work rather than adding another preview mapping path.
+| Mark position                         | Expected preview                                     |
+|---------------------------------------+------------------------------------------------------|
+| Second line of a section              | Previous section's tail above the heading, as landed |
+| Deep inside a long section            | Unchanged                                            |
+| Before the first heading              | Unchanged (whole document)                           |
+| First section of the file             | Starts at the file start                             |
+| Previous section is a long src block  | Block drawn whole or crop starts at its heading      |

@@ -20,18 +20,34 @@
 :ADDED:    [2026-09-29 Tue 10:07]
 :END:
 
-This agent finding was discovered during [[file:../C57/index.org][styled first-frame work]].
-The source path still transfers a retained provider into
-[[file-rev:d0bc2cd6:src/tui/async_open.rs][resume_buried_source]]. Cancellation
-drops its worker-owned result; [[file-rev:d0bc2cd6:src/tui/navigation.rs][restore_return]]
-restores the history or mark entry, but not the consumed provider. The physical
-view and folds can therefore be lost even though the navigation location
-survives. This is a source finding; deterministic reproduction remains required.
+Agent finding from [[file:../C57/index.org][styled first-frame work]]; no user
+report.
 
-The provider is a noncloneable lease under
-[[file:../C306/index.org][buffer ownership]]. Do not clone it, resurrect a disposed
-runtime or send UI registry callbacks from a worker. C296's document geometry
-slot does not repair source resume cancellation.
+Revisiting a buried source buffer (history, mark ring, =[= / =]= buffer steps)
+hands its provider to a worker job,
+[[file-rev:7da1fe09:src/tui/async_open.rs][resume_buried_source]], which waits for
+the first viewport's highlighting. In =run_core=
+([[file-rev:7da1fe09:src/tui.rs][src/tui.rs]], the =pending_visit= block) any key
+or mouse event while that job is pending drops it and calls
+[[file-rev:7da1fe09:src/tui/navigation.rs][restore_return]], which restores the
+history or mark entry but not the provider. The buried view is therefore
+discarded, and the next visit reopens the file from disk at the saved mark.
+
+Observed on main (debug binary, two source files, repeated =]= immediately
+followed by =j=): the visit was cancelled each time, and the later revisit
+showed the same point and viewport, because the reopen lands on the saved mark.
+What is lost is state the mark does not carry: folds, zoom and the retained
+provider's identity. No user has reported it.
+
+The provider is a noncloneable lease
+([[file:../C306/index.org][buffer ownership]]); do not clone it or revive a
+disposed runtime. [[file:../C92/index.org][Buried symbol links]] and
+[[file:../C345/index.org][retained snapshot validation]] defer this race to this card.
+
+Cost concern: the previous route (drop-guard receipts, capacity accounting,
+attempt-state rollback) is large for state a user rarely builds in a buried
+source view. Ask the user whether to park this card or take the bounded route
+below.
 
 * Scope and gate
 :PROPERTIES:
@@ -39,10 +55,17 @@ slot does not repair source resume cancellation.
 :ADDED:    [2026-09-29 Tue 10:07]
 :END:
 
-- Allowed paths: the buried source view resume in =src/tui/navigation.rs=
-  and =src/tui/async_open.rs=, their tests.
-- Gate: a cancelled resume keeps the buried view and its folds; a regression
-  test; a tmux check.
+- Allowed paths: =resume_buried_source= in =src/tui/async_open.rs=, the visit
+  resume and =validate_return= / =bury_returned= in =src/tui/navigation.rs=, the
+  =pending_visit= cancel and poll sites in =run_core= (=src/tui.rs=), their
+  tests, =docs/context/navigation-and-pickers.org=. The generic =WorkerJob= is
+  unchanged.
+- Gate: a resume cancelled before or after its worker finishes returns the
+  same provider to the buried set with its folds; a revisit shows that provider
+  (same identity), not a disk reopen; a killed or evicted provider is disposed,
+  never revived; idle polling allocates nothing. Deterministic tests for
+  cancel-before-ready and cancel-after-completion; a tmux check at 100 and 54
+  columns with a folded buried source view and rapid =]= steps.
 
 * TODO Keep the buried view on cancel
 :PROPERTIES:
@@ -50,68 +73,23 @@ slot does not repair source resume cancellation.
 :ADDED:    [2026-09-29 Tue 10:07]
 :END:
 
-A viewer-owned return receipt is the preferred bounded route for review.
-[[file-rev:eadefcc7:src/worker.rs][WorkerJob]] drops queued results with its
-receiver and ignores send failure. Returning the view only in an error result
-therefore cannot recover a completed but unpolled resume. Keep the generic
-worker primitive unchanged; do not join a cancelled thread on UI.
+Bounded route for review:
 
-- Extend the existing checked-out envelope with a drop-return receipt;
-  Navigation retains that receipt for the outstanding owned resume. Construct
-  its recovery guard before handing the closure to thread launch. The guard
-  owns the provider exclusively while preparing it, then places
-  it into the receipt before sending a readiness signal. Guard destruction
-  returns it on cancellation, unwinding or failed thread launch. The signal
-  never owns the sole recoverable payload.
-- Cancellation drops the job and restores the history/mark location immediately,
-  but keeps the receipt until the worker relinquishes the provider. The worker
-  may publish a result and wake input; only UI validates and changes registry
-  disposition. Slot locks protect short take/return operations and are never
-  held across readiness waits; UI polling must not block on them.
-- Drain a cancelled receipt through the existing
-  [[file-rev:eadefcc7:src/tui/navigation.rs][validate_return and bury_returned route]].
-  Accept only the same live resource/runtime. A killed, replaced or explicitly
-  evicted provider is disposed, never revived. A return cannot select a window,
-  consume history again or install a late landing.
-- Charge recovering receipts to the existing retained-buffer bound, including
-  workers that have not stopped. A repeated visit waits for the same receipt
-  rather than opening a duplicate provider. Decide the full-capacity behavior
-  before implementation; no unbounded recovery queue or separate scheduler.
+1. On cancel, do not drop the resume job. Move it to a single "returning"
+   slot on =Navigation= (one per resource key) and signal cancellation
+   through its permit.
+2. In =resume_buried_source=, a cancelled wait returns =Ok(view)= instead of
+   =Err=, so the worker always hands the provider back; the wait itself is
+   the only work it skips.
+3. The UI polls the returning slot with the other pending jobs (no blocking,
+   no lock held across waits) and buries the result through the existing
+   =validate_return= and =bury_returned= route, accepting it only for the
+   same live resource and runtime. It never selects a window, consumes
+   history, changes point or echoes.
+4. A revisit of a key whose provider is still returning waits for that
+   slot rather than opening a duplicate.
 
-Capture the retained window before =aim_at_link= or =restore_external_mark=.
-Put its provisional preparation into nonpublishing mode before these target
-changes. Recovery restores point, viewport, zoom and companion through the
-existing source layout contract and discards only this attempt's fold delta.
-A completed result cancelled before polling also needs that rollback. If rollback
-requires row rebuilding, defer it to the next ordinary resume worker rather
-than doing it in receipt polling; retain an explicit restoration intent.
-=bury_returned= currently calls =commit_worker_view=; entering that helper with
-an attempted landing's local folds would publish them after cancellation.
-Preserve peer edits rather than assigning an old whole fold snapshot.
-
-Deterministic gates cover cancellation before readiness and after completion
-but before polling, deadline/launch failure, repeated cancellation, capacity
-and eviction, and a surviving managed peer. Revisit must retain the original
-provider identity, immutable bytes and saved window state. Check desktop and
-phone frames remain whole during cancel/revisit; new idle receipt polling must
-allocate nothing. Any recovery restoration or row preparation runs on a worker.
-
-This route needs scope review before a Luna assignment: the existing allowed
-paths omit the two run_core cancellation/poll sites in
-[[file-rev:eadefcc7:src/tui.rs][src/tui.rs]] and the same-resource restoration adapter
-in [[file-rev:eadefcc7:src/tui/source_view/reload.rs][source reload state]]. Reuse
-that adapter's layout/conditional-undo owners; do not create another state
-restoration list. Expanding generic WorkerJob or redesigning retention is outside
-this card.
-
-Read-only refinement confirms this is a buried source revisit/resume defect,
-not explicit C-l reload. Explicit reload retains the installed provider behind
-its own guarded transaction. Mark-ring resume can also reveal ancestors before
-worker handoff, so recovery must undo only that attempt's fold changes.
-
-This remains inactive for a dedicated ownership assignment. The safe scope
-includes exclusive-provider recovery, bounded receipts, cancellation races and
-attempt-state rollback; it is not an independent small patch alongside source
-position work. A reopen-on-cancel shortcut would lose identity and folds.
-Current code confirms the loss path; deterministic cancellation reproduction
-is still required before implementation acceptance.
+Fold reveals made before handoff (=restore_external_mark= on the mark-ring
+route) stay applied when the result is buried; Emacs keeps such reveals too.
+Confirm this with the reviewer rather than adding rollback. Provider loss on
+thread-launch failure or worker panic stays out of scope.

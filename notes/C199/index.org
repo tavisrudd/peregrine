@@ -21,8 +21,10 @@
 :END:
 
 User 2026-09-30: themes could control visual settings beyond faces, such
-as Org bullet symbols and other display settings. C196 makes the first
-one, =syntax-theme=; this card generalizes it: a theme is a sparse set of
+as Org bullet symbols and other display settings. Themes already carry
+two settings in =ThemeSettings=
+([[file-rev:7da1fe09:src/tui/faces.rs][faces]]): =syntax-theme= (C196) and
+=hide-emphasis-markers= (C205). This card generalizes them: a theme is a sparse set of
 faces plus display settings, composited through the same stack (base,
 overlays, the file's own section), so =load-theme= previews bullets and
 glyphs live like colours.
@@ -63,7 +65,6 @@ design review before moving more glyphs into one setting table.
 - Allowed paths: =src/tui/faces.rs= (or a new settings module beside
   it), =src/render.rs= glyph sites, =src/tui/theme_picker.rs=,
   =README.md=, tests.
-- Starts after C196 (which adds the first theme setting).
 - Gate: a design note first for the user (the setting list, the file
   syntax, how a setting that changes widths reflows); then themes set
   them through the one stack with live preview; a guard test that no

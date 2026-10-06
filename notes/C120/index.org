@@ -22,21 +22,24 @@
 
 The user asks for =M-1=, =M-2=, =M-3= and =M-4= in the pickers to move the
 picker's root one to four directory levels down toward the selected match,
-like =M-o= but deeper. In =x f=, =M-o= (=FindFileChildDirectory=, bound in
-the file picker scope in =src/tui/keymap.rs=, implemented by
-=selected_child_directory= in =src/tui/file_picker.rs=) moves the root one
-directory toward the selected file, and =C-l= moves it to the parent. With
-the new keys, =M-1= is the same as =M-o=; a count deeper than the selected
-file's directory stops at that directory.
+like =M-o= but deeper. =M-1= is the same as =M-o=; a count deeper than the
+selected file's directory stops at that directory.
 
-Build it as one command with the count as an option (as Emacs commands
-take a numeric argument), not four copies. No digit keys are bound today.
-In Emacs =M-1= to =M-9= are digit arguments; if a numeric prefix is wanted
-later, these bindings are the place it would conflict.
+Current state on main (7da1fe09): unchanged. =M-o= is
+=Command::FindFileChildDirectory= (=core/find-file-child-directory=), bound in
+=find-file-mode= in [[file-rev:7da1fe09:src/tui/keymap.rs][keymap.rs]] and
+implemented by =FilePicker::selected_child_directory= in
+[[file-rev:7da1fe09:src/tui/file_picker.rs][file_picker.rs]], which takes the
+first component of the selection's path relative to the root and calls
+=change_root=. Only =x f= (=PickerKind::ProjectFiles=, which also serves the
+directory launcher) has a directory root; no other picker needs these keys.
+No =M-<digit>= key is bound today.
 
-Use one counted directory command; numeric-prefix semantics are studied by
-C188. Preserve query and candidate identity across rescans and document the
-interaction before binding digits in the shared completion maps.
+Build one command with the count as data, as =Command::FoldLevel(u8)= does for
+=f 0= to =f 5=: one name, one doc string, several bindings. In Emacs =M-1= to
+=M-9= are digit arguments; [[file:../C188/index.org][Emacs interactive options]]
+studies numeric prefixes. If a numeric prefix arrives later, these
+=find-file-mode= bindings are where it would conflict; note that on C188.
 
 * Scope and gate
 :PROPERTIES:
@@ -44,12 +47,14 @@ interaction before binding digits in the shared completion maps.
 :ADDED:    [2026-09-29 Tue 13:53]
 :END:
 
-- Allowed paths: =src/tui/file_picker.rs=, =src/tui/keymap.rs=, the help generator in =src/tui/help.rs=, =README.md=, tests.
+- Allowed paths: [[file-rev:7da1fe09:src/tui/file_picker.rs][file_picker.rs]],
+  [[file-rev:7da1fe09:src/tui/keymap.rs][keymap.rs]], =src/tui/help.rs=, README
+  (the =x f= key table), tests.
 - Gate: =M-1= to =M-4= in =x f= move the root that many levels toward the
-  selected file, stopping at its directory; the query and the selection's
-  file are kept; any other picker that shows paths with a root gets the
-  same keys through the same command; README and generated =*help*= list them; tests
-  for each count and for the stop; a tmux check at 100 and 54 columns.
+  selected file, stopping at its directory; =M-o= behaves as before; the
+  selected file stays selected; =M-x= and =*help*= show one command with its
+  bindings; tests for each count and for the stop; a tmux check at 100 and 54
+  columns.
 
 * TODO Root down by a count
 :PROPERTIES:
@@ -57,6 +62,8 @@ interaction before binding digits in the shared completion maps.
 :ADDED:    [2026-09-29 Tue 13:53]
 :END:
 
-Give the child-directory command a level count, bind =M-1= to =M-4= to it
-with counts one to four (=M-o= stays as count one), and check which other
-pickers have a directory root.
+Change =Command::FindFileChildDirectory= to carry a level count
+(=FindFileChildDirectory(u8)=), keep its name and make its doc say "the key's
+count"; =selected_child_directory(levels)= takes up to =levels= components of
+the selection's relative directory. Bind =M-o= and =M-1= to count one and
+=M-2= to =M-4= to counts two to four.

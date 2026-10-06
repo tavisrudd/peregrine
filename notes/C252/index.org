@@ -28,9 +28,15 @@
 #+TODO: TODO STARTED WAITING | DONE
 
 * Context
-Delivered: the native controller adapter and shared provider refresh. Remaining
-work is extension design with the architecture review; it does not block card
-filesystem use.
+Delivered: the native controller adapter and shared provider refresh; every
+implementation task is DONE. The only open heading is the later design of
+injected command namespaces and a WASM host, which is not scheduled and is
+already referenced by [[file:../C49/index.org][the full review and architecture
+plan]].
+
+Proposed disposition: close this card as delivered and move that design
+heading to C49 (or to a new parked card), so a WAITING card does not stand for
+finished work.
 
 :PROPERTIES:
 :ID:       org:01a0f485-54cc-7c3f-b0ba-0568ffb1e42e

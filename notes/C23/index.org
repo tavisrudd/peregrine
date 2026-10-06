@@ -20,12 +20,38 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-The original anchor-backlink request is tracked on this card.
+Origin: a user request from the pre-card backlog (recorded in
+[[file-rev:7da1fe09:notes/C316/report--legacy-feature-records.org][the legacy feature records]]):
+the compact bookmark sigil for =<<anchor>>= and =\label{anchor}= shows its
+target on hover; clicking it should open a selectable list of the links to
+that anchor in the current document, with source line context and navigation
+back to the anchor.
 
-The compact bookmark sigil for =<<anchor>>= and =\label{anchor}= shows its
-target on hover. Clicking it should open a selectable list of the links to
-that anchor in the current document, each with its source line as context,
-and a way to navigate back to the anchor.
+Current behaviour on main: the sigil (🏳) is a link hit whose target is the
+anchor itself (=#name=, test =anchor_sigils_hover_with_their_own_targets= in
+[[file-rev:7da1fe09:src/tui.rs][tui.rs]]); hovering echoes =#name=, and
+clicking follows that target, landing on the anchor it is already on. No
+backlink lookup exists.
+
+Implementation route:
+
+- A named command, =core/org-anchor-backlinks= or similar per the naming rule
+  in =AGENTS.md=, acting on the anchor at point or under the mouse. The sigil
+  click is bound to it in the document modes' mouse map instead of following
+  its own target; keyboard users reach it through =M-x= on the anchor line.
+- The lookup asks the buffer's prepared text for links whose target resolves
+  to the anchor (=[[name]]= and =[[#name]]=; Markdown
+  =[x](#name)= through its projection), using the same link-target resolution
+  the follow path uses ([[file-rev:7da1fe09:src/tui/navigation.rs][link_target]]),
+  not a second link parser. It runs off the UI thread for large buffers.
+- Results open in an existing location picker rather than a new one: the
+  candidate shape (path, line, snippet) of
+  [[file-rev:7da1fe09:src/tui/xref.rs][XrefPicker]] fits, with the preview of
+  [[file-rev:7da1fe09:src/tui/mark_picker.rs][the mark picker]]. Keep picker
+  rows on the shared drawing that [[file:../C152/index.org][one picker row drawing]]
+  consolidates.
+- Accepting a candidate pushes a mark at the anchor first, so =b= returns to
+  it, as =M-.= does. No backlinks echoes "No links to NAME".
 
 * Scope and gate
 :PROPERTIES:
@@ -33,27 +59,21 @@ and a way to navigate back to the anchor.
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: anchor sigil handling in [[file-rev:4172609:src/tui.rs][tui.rs]], link lookup in [[file-rev:4172609:src/tui/xref.rs][xref.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and generated =*help*=). Other work goes to a new card.
-- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
-- No dependency on another new card. The list should use the same
-  selection menu as the mark menu, whose mouse row mapping is fixed by
-  [[file-rev:4172609:notes/C5/index.org][C5 Navigation state]].
-- Gate: every task below is =DONE=, and each has:
-  - a regression test;
-  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
-    =tmux capture-pane= screen quoted under the task at 100 and at 54
-    columns;
-  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
-    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
-    input or drawing.
-- The checks below pass. Close with =c set C23 done --note ...= naming the
-  commits.
-
-#+begin_src sh
-cargo fmt --check
-scripts/guarded-cargo test --workspace
-scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
-#+end_src
+- Allowed paths: anchor and link resolution in =src/tui/navigation.rs= and
+  =src/tui.rs=, the picker reuse in =src/tui/xref.rs= or
+  =src/tui/mark_picker.rs=, the command and mouse binding in
+  =src/tui/keymap.rs= and =src/tui/help.rs=, their tests, README (Links
+  section) and =docs/context/navigation-and-pickers.org=.
+- Acceptance:
+  - Clicking the sigil of =<<target>>= in an Org file with three links to it
+    lists the three with their lines; =RET= lands on the chosen link and =b=
+    returns to the anchor.
+  - The same for a =\label{eq:x}= anchor referenced by =[[eq:x]]= or
+    =[[#eq:x]]=, and for a Markdown heading anchor if its sigil exists.
+  - An anchor with no links echoes a message and opens nothing.
+  - Hover still echoes the anchor's name.
+  - A tmux check at 100 and 54 columns with screen text read and a
+    screenshot inspected.
 
 * TODO Backlink lookup
 :PROPERTIES:
@@ -61,9 +81,10 @@ scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-Find the links to an anchor in the current document, returning source
-lines. Add unit tests for Org =<<anchor>>= and LaTeX =\label{...}=
-targets.
+Find the links to an anchor in the current buffer through the shared
+link-target resolution, returning source lines and snippets. Unit tests for
+Org =<<anchor>>= and LaTeX =\label{...}= targets, including a link inside a
+code span that must not count.
 
 * TODO Backlink menu on sigil click
 :PROPERTIES:
@@ -71,6 +92,6 @@ targets.
 :ADDED:    [2026-09-28 Mon 23:00]
 :END:
 
-Open a selectable backlink list when the sigil is clicked, jump to the
-chosen link, and offer a way back to the anchor. Add a regression test
-for the click-to-list-to-jump path.
+Bind the sigil click to the backlink command, open the list in the reused
+location picker, jump to the chosen link and push a mark at the anchor first.
+Regression test for the click, list, jump and =b= back path.

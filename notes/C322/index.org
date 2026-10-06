@@ -20,8 +20,19 @@
 :ADDED: [2026-10-02 Fri 23:10]
 :END:
 
-[[file:../C305/index.org][The responsive-policy work]] recorded an adverse retained picker
-comparison while correcting two modeline mouse-click width arguments.
+Proposed: cancel, with the user's agreement. This is a benchmark observation, not a
+reported slowdown: one round's maximum frame-arrival time in the picker harness, after
+a change that never ran in that workload (a modeline mouse branch). Aggregate p95 stayed
+at about 27 ms, the same as the baseline, and no later comparison has repeated the
+tail. Classifying it needs new harness instrumentation (internal input and
+publication timestamps) whose cost is out of proportion to a single unreproduced
+maximum. If phone picker latency is a concern, [[file:../C334/index.org][the phone
+picker preview latency card]] covers the same path; both could be replaced by one
+instrumentation card if the user wants picker latency tracked.
+
+Agent observation: [[file:../C305/index.org][the responsive-policy work]] recorded an
+adverse retained picker comparison while correcting two modeline mouse-click width
+arguments.
 
 The candidate measured maximum is 47.974599 ms at desktop width and
 104.967179 ms at phone width, versus same-build baseline maxima of 27.955874 and 27.737458 ms. This baseline

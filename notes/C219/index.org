@@ -29,11 +29,24 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Reusable producer-row capture is on main. The source-query indexes and validated
-consumer interface are test-only: their additive production build failed the
-preparation-cost gate. [[file:../C307/index.org][C307]] must promote the interface together with
-old-map removal and measure the single representation. Broader source, conversion
-and style caches remain open; the query prototype does not complete this card.
+Origin: agent proposal (the fused-renderer migration spike, widened by an agent
+review). No user report depends on it.
+
+State on main: reusable producer-row capture is in production. The source-query
+indexes and validated consumer interface exist only in tests: their additive
+production build failed the preparation-cost gate. Promoting them together with
+removal of the old maps is exactly the parked
+[[file:../C359/index.org][single bounded position maps]] work, so the
+"Reusable row correspondence" task below now waits on C359 and should move
+there if that card resumes. Source positions themselves are delivered (C307
+is done) and saved positions are on [[file:../C357/index.org][C357]].
+
+What remains for this card alone is the "Source facts, layout and style caches"
+task: resize without a source rescan and colour-only restyle without layout.
+Its user-visible effect is speed of resize and theme swaps on very large files;
+resize is already staged off the UI thread, and the theme-swap lag has a
+cheaper route on [[file:../C165/index.org][fast theme preview]]. Proposed
+disposition: stay parked until a measured need, with no other card waiting on it.
 
 
 A document resize currently scans source again, and =App::restyle= calls
@@ -84,9 +97,8 @@ keeping source-only cursor correspondence separate from styling values. Reusable
 layout now captures admitted structured and reference producer rows; global
 query migration and bounded capture remain open.
 Its full cursor gate is not a prerequisite for canonical facts. The source-fact
-and reusable-layout batches here supply C307's viewport-bounded correspondence
-without another full render on ordinary scrolling. Keep both cards open until
-their individual gates pass.
+and reusable-layout batches here would supply C359's viewport-bounded
+correspondence without another full render on ordinary scrolling.
 
 [[file:../C220/index.org][Remaining fused Org coverage]] needs revision-owned resolved entity
 glyphs and LaTeX fragment projections. Orgize's entity table is private; its
@@ -137,7 +149,7 @@ supported and reference-fallback input, unsupported text hidden then revealed,
 highlight policy changes, canonical replacement without host replacement, two
 windows at different widths, narrowing and parked interpretation reuse. No
 new parsing, formatting, I/O or allocation enters warm input/poll/draw loops.
-Preserve C307's exact prepared source byte, affinity and presented-map validity through
+Preserve the delivered point's exact prepared source byte, affinity and presented-map validity through
 cache hits and misses; a color-only restyle retains geometry and source runs.
 
 * Cache ownership
@@ -167,24 +179,21 @@ rediscover their grammar. Classification and layout counters prove that boundary
 independently rather than inferring it from a faster benchmark.
 
 #+begin_example
-Accepted canonical preparation -> C307 producer classification
-  -> C219 reusable row-layout seam -> C307 bounded maps and cursor
+Accepted canonical preparation -> producer classification (delivered, C307)
+  -> C219 reusable row-layout seam -> C359 bounded maps (parked)
      -> C218 remaining structural consumers
      -> C59 typed style protocol
         -> C219 broader conversion caches and color-only restyle
            -> C220 remaining coverage
 #+end_example
 
-Saved-position and cursor implementation may start on C307's accepted maps
-before this card closes. Prioritize the narrow reusable row-layout seam needed
-for C307 storage acceptance; entity/math caches and typed styling are separate
-gates, not prerequisites for beginning character motion.
+The cursor is delivered on the current maps and saved positions (C357) do not
+need this card. Entity/math caches and typed styling are separate gates.
 
 The row-layout batches below must expose reusable layout and compact source-run access
-that C307 can consume without another whole-document render on ordinary scroll.
-C307 still owns viewport/margin map bounds, transformed correspondence, saved
-positions and cursor commands. C219 does not close those gates or duplicate its
-cell-mapping pipeline. Preserve the admitted paragraph whitespace operations
+that C359 can consume without another whole-document render on ordinary scroll.
+C359 owns viewport/margin map bounds; C357 owns saved positions. C219 does not
+close those gates or duplicate the cell-mapping pipeline. Preserve the admitted paragraph whitespace operations
 through wrapping and section placement; a painted join space must retain its
 source anchor, while a space removed by wrapping grants no painted cell.
 Reuse classified layout composition and transformed placements for normalized
@@ -219,7 +228,7 @@ Existing [[file-rev:aba12e21:src/render/table.rs][table writers]] and
 [[file-rev:cd0a6a94:src/render/code.rs][block writers]] are also allowed for producer integration.
 Keep
 viewport capture, cursor consumers and final storage removal on
-[[file:../C307/index.org][C307]].
+[[file:../C359/index.org][C359]].
 
 Deliver the seam in two coherent batches:
 
@@ -237,7 +246,7 @@ Deliver the seam in two coherent batches:
    Preserve global nearest-visible lookup rather than substituting the nearest
    point in the current viewport.
 
-C307 then switches painting to bounded row-window replay into existing reusable
+C359 then switches painting to bounded row-window replay into existing reusable
 capture scratch. Bound the decoded visible byte window as well as row count:
 a single unwrapped row can contain arbitrarily many spans. Remove full producer
 provenance and expanded position maps only after every point, restoration, Enter
@@ -360,7 +369,7 @@ and costs 4.50% and 4.90% more. The instruction null stays within 0.04%.
 Initial mapped peak RSS increases from 14.5–14.7 MiB to 18.2–18.4 MiB on the first
 fixture, and from 19.6–19.8 MiB to 20.8–21.1 MiB on fallback. These are temporary dual
 storage costs, accepted for complete row capture; no speedup is claimed. Check
-aggregate memory again when C307 removes the expanded maps. Drawer correctness
+aggregate memory again when C359 removes the expanded maps. Drawer correctness
 is covered by the replay matrix; this cost corpus keeps drawers hidden.
 
 Comparison completed at 13:40 PDT on 2026-10-05, within the active hourly
@@ -453,7 +462,7 @@ reflow using 7.10% more user instructions at width 100 and 6.66% more at width
 medians stay within 0.054%; the largest individual null deviation is 0.122%.
 Peak RSS rises from about 12.2–13.2 MiB to 13.3–14.3 MiB across the two cases
 and widths. Decorated output matches the control exactly. This is accepted
-temporary cold dual-storage cost, not a speedup or a viewport bound; C307 must
+temporary cold dual-storage cost, not a speedup or a viewport bound; C359 must
 remeasure aggregate cost after removing expanded maps.
 
 Comparison completed at 14:18 PDT on 2026-10-05, within the hourly active-work
@@ -514,7 +523,7 @@ individual A/A null deviation is 0.0063%; decorated output matches exactly.
 Initial peak RSS rises from 12.1 MiB to 14.4 MiB for literal blocks and from
 12.8–13.0 MiB to 14.2–14.5 MiB for labels and tables. This is an accepted temporary
 preparation and memory cost of the source-authority bridge, not an improvement.
-C307 must compare aggregate cost after removing the expanded maps.
+C359 must compare aggregate cost after removing the expanded maps.
 
 Comparison completed at 14:42 PDT on 2026-10-05; the preceding comparison was
 at 14:18 PDT. Reproduce using the retained mapped relayout method above, widths
@@ -552,7 +561,7 @@ Build source-to-row, affinity and nearest-visible lookup over the admitted
 leases and placement directory. Keep one window layout owner and refer into
 its existing records; do not duplicate another correspondence stream. Prove
 offscreen lookup, hidden-point restoration, replacement endpoints, reordered
-tables and section bases against current queries. C307 consumes this seam and
+tables and section bases against current queries. C359 consumes this seam and
 owns bounded viewport materialization and production-map removal.
 
 Keep the public validated interface on RenderOutput. Layout resolves global
@@ -571,7 +580,7 @@ Window Layout: placements -> admitted row directory
                    |
 RenderOutput: revision + section base + layout generation
                    |
-RowIndex: raw/plain geometry -> bounded C307 cell capture
+RowIndex: raw/plain geometry -> bounded C359 cell capture
 #+end_example
 
 Each query reference identifies a placement occurrence as well as its canonical
@@ -582,7 +591,7 @@ numbers. Reuse RowIndex's scalar lookup buffers and plain-segment geometry,
 with operation authority remaining in Layout and immutable conversions.
 
 Build occurrence indexes and validated consumer queries in test-only batches.
-Promote global consumers together with C307 map removal after differential parity
+Promote global consumers together with C359 map removal after differential parity
 and an accepted aggregate preparation-cost comparison. Keep existing RenderOutput
 query signatures. Bind each final raw row using its
 exact range including the emitted newline; RowIndex stores content ranges that
@@ -611,7 +620,7 @@ Build indexes after final trim, title insertion and row indexing. Publish them
 with the exact source revision, section base and staged layout generation;
 scrolling alone retains them. Reject stale generations before lookup. Reflow,
 folds and changed projections invalidate them. Cold enumeration and sorting
-remain document-proportional and require cancellation review on C307.
+remain document-proportional and require cancellation review on C359.
 
 The storage estimate is about 4 MB per 100,000 full runs. Current occurrence
 references contain four machine words: 3.2 MB per 100,000 occurrences on this
@@ -644,7 +653,7 @@ bases and title insertion. Stale revision, section and generation bindings rejec
 lookup. Warm index rebuilding and lookup allocate nothing. Existing production
 maps remain the production authority. Promotion of the validated RenderOutput
 interface must accompany map removal and an accepted aggregate cost comparison;
-cooperative cancellation remains C307 work.
+cooperative cancellation remains C359 work.
 
 
 The unconditional production index build is rejected. Against control =67110d74=,
@@ -658,7 +667,7 @@ they are not a production improvement or a viewport-memory bound.
 
 The accepted boundary retains the index and binding prototype only in test builds.
 Ordinary builds do not construct or retain it. The next shadow batch verifies the
-consumer interface; C307 must promote that interface together with removal of old
+consumer interface; C359 must promote that interface together with removal of old
 correspondence maps, then measure the combined result before production admission.
 
 Comparison completed at 15:22 PDT on 2026-10-05, after the preceding comparison at
@@ -690,7 +699,7 @@ A temporary streaming audit compares canonical occurrence proof with producer
 proof without another retained run arena. Hidden ranges, empty copied anchors and
 replacement boundaries must match exactly; copied subdivisions must preserve
 source slope and extent. Overlapping source intervals remain unsupported because
-partition shape can change the current source-order selection. C307 must replace
+partition shape can change the current source-order selection. C359 must replace
 this legacy-dependent audit with producer-owned coverage before removing the maps.
 
 Canonical source boundaries use the full raw row directory before row-local
@@ -736,7 +745,6 @@ through a revision handle; avoid an ownership cycle. Tag worker envelopes and
 window projections at the boundary instead.
 
 The color-only styling gate depends on C59's shared typed style protocol.
-Deliver source facts and reusable layout first, finish C307 against that layout,
-then take C59 and finish this card's styling gate before C220. Do not claim
-this card complete from source caching alone or expand it into all typed-output,
+Deliver source facts first, then take C59 and finish this card's styling gate
+before C220. Do not claim this card complete from source caching alone or expand it into all typed-output,
 theme scheduling and render-cancellation work.

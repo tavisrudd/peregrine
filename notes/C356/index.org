@@ -20,7 +20,14 @@
 :ADDED: [2026-10-05 Mon 16:45]
 :END:
 
-Keep the warnings gate clean on the current host Rust toolchain
+Proposed for merge into [[file:../C321/index.org][the reproducible Rust toolchain]],
+which now carries this card's gate: pin one toolchain in =rust-toolchain.toml= and make
+warnings-denied clippy pass on it. Fixing warnings for "the current host toolchain"
+without a pin repeats whenever rustup updates. Close this card when C321 lands.
+
+Agent-discovered during C11 validation: the host default rustc 1.99.0 reports clippy
+warnings in existing runtime code on =main=, so =make test= fails without
+=RUSTUP_TOOLCHAIN=1.93.1=.
 
 * Scope and gate
 :PROPERTIES:

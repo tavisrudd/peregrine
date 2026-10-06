@@ -20,9 +20,24 @@
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Finding: [[id:org:01a0f2f9-bbaf-7e2a-8fba-7b25d56122b1][C211 R1]].
-[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
-revision =aaa95a4=; its task notes record evidence and reproduction limits.
+Origin: agent-found crash, finding [[id:org:01a0f2f9-bbaf-7e2a-8fba-7b25d56122b1][C211 R1]],
+revalidated by [[file:../C281/index.org][C281]]. A real user-visible defect:
+opening a small valid file kills the whole viewer.
+
+Reproduced on main (=7da1fe09=, debug build): a file holding
+=python3 -c "print('['*4000+'{}'+']'*4000)"= (8 KB) opened with =--tui= exits
+with status 134, printing =thread 'ov-source-outline' has overflowed its
+stack= and =fatal runtime error: stack overflow, aborting=. =--tree= survives
+because it runs on the main thread's larger stack.
+
+Cause: =json_children= in
+[[file-rev:7da1fe09:src/source_outline/data.rs][source_outline/data]] recurses
+once per nested object or array on the outline worker's default stack. A stack
+overflow aborts the process, so =catch_unwind= cannot contain it, and a larger
+fixed stack only moves the failure depth. Each level also clones its parent's
+=qualified= name, so deep input costs quadratic memory; that ancestry storage is
+[[file:../C290/index.org][C290]]'s and [[file:../C232/index.org][C232]]'s
+concern, not a prerequisite here.
 
 * Scope and gate
 :PROPERTIES:
@@ -30,17 +45,26 @@ revision =aaa95a4=; its task notes record evidence and reproduction limits.
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Allowed paths: src/source_outline/data.rs, src/source_outline.rs, focused subprocess tests and
-routed source/background documentation.
-
-Gate: Replace recursive JSON container walking with bounded explicit traversal. Deep valid arrays
-and objects must survive on the actual WorkerJob stack and yield a usable outline or explicit
-bounded fallback. Test in a subprocess; catch_unwind and larger fixed stacks do not meet the gate.
-Coordinate ancestry storage with [[file:notes/C290/index.org][the residual R9 owner]]; do not copy full ancestry into heap frames.
-
+- Allowed paths: =src/source_outline/data.rs=, =src/source_outline.rs=, a
+  subprocess test, =docs/context/source-view.org=.
+- Route: replace the recursion with an explicit heap stack of (node, depth,
+  parent symbol index, child cursor), visiting children in the same order so
+  the outline is unchanged. Stop listing entries below a fixed outline depth
+  (for example 256) and leave one marker entry, so neither stack nor the
+  qualified-name cost grows without bound. Do not copy whole ancestry into each
+  frame. Two other walkers recurse (TOML =table_path= over =dotted_key=
+  nodes, Elisp =visit= over nested =progn=), but a 20,000-segment TOML table
+  key and 5,000 nested =progn= forms ran 8 s on main without crashing; leave
+  them unless a reproduction appears.
+- Gate: the viewer survives the 4000-deep array and an equally deep object in a
+  subprocess test that uses the real worker thread, showing a usable outline or
+  the bounded marker; outlines of ordinary JSON files unchanged (existing
+  tests); tmux check opening the deep file at 100 and 54 columns.
 
 * TODO Iterative JSON traversal
 :PROPERTIES:
 :ID: org:01a0fd09-fe6a-7158-a893-99376bdcf99b
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
+
+Replace the recursive walk with an explicit stack and a depth bound.

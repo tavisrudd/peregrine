@@ -20,6 +20,13 @@
 :ADDED:    [2026-09-30 Wed 13:21]
 :END:
 
+Origin: agent proposal (fused-renderer migration). Large fold changes are
+already staged off the UI thread with a quick viewport preview, so the cost is
+background CPU and time to the final layout, not a frozen frame. Proposed
+disposition: park until a user-visible delay on a large folded file is
+measured. If resumed, ask the user whether to drop the C222 and C223
+predecessors: subtree splicing does not need streamed words or a SIMD index.
+
 A change to the set of unfolded headings currently relays out the whole document. Isearch can
 trigger that work on every query change. [[file:../C43/index.org][C43]] moved relayout
 preparation to a background stage; this card reduces the work itself by rendering only changed

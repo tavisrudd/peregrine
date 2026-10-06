@@ -20,10 +20,19 @@
 :ADDED:    [2026-09-29 Tue 12:06]
 :END:
 
-The C90 frame log reported a 55.4 ms startup against the 16 ms first-paint
-budget (=decision-startup= in the window plan) when opening a 2.3 MB
-synthetic Org file. Find where the time goes and meet the budget, or show
-what the first viewport needs that cannot fit.
+Agent measurement against a user requirement. The user's startup decision
+([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org::decision-startup][decision-startup]],
+also invariant 7 in [[file-rev:7da1fe09:performance.org][performance.org]]) asks
+for the first frame within 16 ms of launch. On 2026-09-29 the
+[[file:../C90/index.org][frame budget outlier log]] reported a 55.4 ms startup
+when opening a 2.3 MB synthetic Org file. Much of the open, preparation and
+render path has changed since, so that figure is stale; the first step is a
+fresh measurement on a release build.
+
+The frame log (=STARTUP_BUDGET= in
+[[file-rev:7da1fe09:src/tui/frame_timing.rs][frame_timing]]) records an
+over-budget startup in =*log*= with its phases. Over-budget frames, not normal
+ones, are logged, so a quiet log on a large file already shows the budget is met.
 
 * Scope and gate
 :PROPERTIES:
@@ -31,14 +40,16 @@ what the first viewport needs that cannot fit.
 :ADDED:    [2026-09-29 Tue 12:06]
 :END:
 
-- Allowed paths: startup and first paint in =src/cli.rs=, =src/tui.rs=,
-  construction in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]], first document paint in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
-  [[file-rev:87f6bde:src/tui/preparation.rs][view-update spawning and fitting]],
-  =src/tui/async_open.rs=, the renderer entry, =performance.org=, =docs/context/background-work.org=.
-- Gate: a startup breakdown recorded under the task (system calls and
-  phases); first paint within budget on the 2.3 MB file and the repo's
-  largest files, or the remaining gap explained; =bench_ab.py= startup
-  comparison.
+- Allowed paths: startup and first paint in =src/cli.rs= and =src/tui.rs=,
+  =src/tui/document_view.rs= and =src/tui/document_view/paint.rs=,
+  =src/tui/preparation.rs=, =src/tui/async_open.rs=, the renderer entry,
+  =performance.org=, =docs/context/file-info-and-external.org=,
+  =docs/context/background-work.org=.
+- Gate: a startup breakdown (phases and system call counts) recorded under the
+  task for the 2.3 MB synthetic Org file and the repository's largest Org,
+  Markdown and source files on a release build; first paint within 16 ms for
+  each, or the remaining gap explained by what the first viewport needs; a
+  =bench_ab.py= startup comparison for any code change.
 
 * TODO First paint within budget
 :PROPERTIES:
@@ -46,4 +57,14 @@ what the first viewport needs that cannot fit.
 :ADDED:    [2026-09-29 Tue 12:06]
 :END:
 
-Measure the startup phases on a large file and cut them to the budget.
+1. Measure first: build release, open each file in a private tmux pane at 100
+   and 54 columns, and read =*log*= for a startup outlier. Count system calls on
+   the startup path (=strace -c -f=). If every file is within budget, record the
+   figures here and close the card.
+2. Otherwise attribute the time to phases (read, prepare, first-viewport render,
+   first paint) and move work that the first viewport does not need off the
+   path before the first frame, per invariant 7: render only the viewport's
+   section first and finish the rest on a worker. Do not start on bounded
+   position maps ([[file:../C359/index.org][C359]], parked) unless this
+   breakdown shows map construction is the cost; then ask the user before
+   resuming that card.

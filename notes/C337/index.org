@@ -21,12 +21,21 @@
 :END:
 
 The user requested directory link targets to open Find File rooted at the target
-directory. Use the existing generic link resolution and Find File behavior.
-Directory destinations should not produce an error intended for unreadable files.
+directory.
 
-Read the navigation and picker, source view, file information and external, and
-UI testing context documents before implementation. Inspect performance rules
-because following links and opening the picker touch input and background work.
+Current behaviour on =7da1fe09=: following a link whose resolved working-tree path is a
+directory echoes =target is a directory: PATH= from =directory_link_error= in
+[[file-rev:7da1fe09:src/tui.rs][tui.rs]]. Two places return it: =follow_source_link= in
+[[file-rev:7da1fe09:src/tui/navigation.rs][navigation.rs]] (before any open starts) and
+=file_link_bytes= in =tui.rs= (the document-follow read path). Find File already has a
+directory entry point, =FilePicker::from_directory= in
+[[file-rev:7da1fe09:src/tui/file_picker.rs][file_picker.rs]], used when =ov DIR= starts
+the viewer; =M-.= in that picker toggles to the project root.
+
+Decision for revision-pinned targets (proposed; the request does not cover them): a
+=file-rev:= link opens the working-tree copy first, so if the directory exists in the
+working tree it opens Find File there; a directory that exists only at the pinned
+revision echoes =directory exists only at REV: PATH=. No historical directory browser.
 
 * Scope and gate
 :PROPERTIES:
@@ -34,18 +43,17 @@ because following links and opening the picker touch input and background work.
 :ADDED: [2026-10-04 Sun 08:17]
 :END:
 
-Allowed paths: shared link dispatch and resolution, existing Find File directory
-entry points, focused tests, README and relevant context documents.
+Allowed paths: src/tui/navigation.rs and src/tui.rs at the two directory checks and the
+link-follow result type, src/tui/overlay.rs and src/tui/file_picker.rs only to open the
+existing directory picker, their tests, README (links section) and
+docs/context/navigation-and-pickers.org.
 
-Gate: activating a link whose resolved target is an existing directory opens
-Find File at that directory, with normal selection, preview and cancellation
-behavior. File links keep their existing behavior. Missing or inaccessible
-directories produce a useful message. Verify relative, absolute and home-relative
-targets and both desktop and phone layouts.
-
-Refinement must explicitly decide how revision-pinned directory targets behave
-when the directory exists only in Git. Do not invent a historical directory
-browser as part of this small change.
+Gate: activating a directory link (Enter or click) in Org, Markdown and source buffers
+opens Find File rooted at that directory, with normal selection, preview, =C-g=
+cancellation back to the origin buffer and point, and =M-.= to the project root. File
+links are unchanged. Missing directories keep the "does not exist" message; an
+unreadable directory shows the picker's existing scan notice. Relative, absolute and
+=~/= targets work. Checked in a real terminal at desktop and phone width.
 
 * TODO Directory link navigation
 :PROPERTIES:
@@ -53,6 +61,9 @@ browser as part of this small change.
 :ADDED: [2026-10-04 Sun 08:17]
 :END:
 
-Route resolved directory destinations through the existing Find File entry
-point. Keep the behavior shared across Org, Markdown and source buffers, and
-verify return navigation and cancellation around the opened picker.
+Replace the directory error in the shared follow path with a follow outcome that asks
+the controller to open =FilePicker::from_directory(path, origin)= as the active overlay,
+through the same overlay installation the Find File command uses. The check happens once,
+before any buffer open starts, so both the source and document follow paths share it and
+no mode branches on it. No new key binding is needed; the existing link-follow commands
+reach it.

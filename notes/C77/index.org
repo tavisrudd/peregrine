@@ -20,11 +20,19 @@
 :ADDED:    [2026-09-29 Tue 10:42]
 :END:
 
-In Markdown, explicit links and backticked paths to existing files are
-followable, but bare relative paths in prose such as =./x.md= are plain
-text. This may be intended; it is not documented. Decide with the user, then
-document it or link such paths (existing files only, never dot-only text,
-per C74).
+Agent question from [[file:../C74/index.org][dot-only link handling]]; it needs a
+user decision, not code.
+
+Current behaviour on main (checked with =--print=): in Markdown, explicit links
+and backticked paths to existing files become links; a bare relative path in
+prose such as =./x.md= stays plain text. In Org, bare paths and backticked paths
+both stay plain. The Markdown paragraph of the
+[[file-rev:7da1fe09:README.md][README]] ("Org and Markdown rendering", Markdown subsection) mentions backticked
+paths only in the dot-only exception, and says nothing about bare paths.
+
+Recommendation for the user: keep bare prose paths plain (Emacs's Org and
+Markdown modes do not link them either) and state the rule in the README. Linking
+them would add a file-existence check per candidate token during projection.
 
 * Scope and gate
 :PROPERTIES:
@@ -32,9 +40,12 @@ per C74).
 :ADDED:    [2026-09-29 Tue 10:42]
 :END:
 
-- Allowed paths: Markdown projection in =src/document.rs=, =README.md=, tests.
-- Gate: the user's decision is recorded; the README states the rule; if
-  linking, a regression test and a tmux check.
+- Allowed paths: =README.md=; only if the user wants linking, the Markdown
+  projection in =src/document.rs= and its tests.
+- Gate: the user's decision recorded under the task; the README states which
+  Markdown path forms link (explicit links, backticked paths to existing files)
+  and that bare prose paths do not; if linking is chosen, a regression test and
+  a tmux check.
 
 * TODO Decide and document bare paths
 :PROPERTIES:
@@ -42,4 +53,8 @@ per C74).
 :ADDED:    [2026-09-29 Tue 10:42]
 :END:
 
-Ask the user whether bare relative paths in Markdown prose should link.
+Ask the user whether bare relative paths in Markdown prose should link. If not
+(recommended), add one sentence to the README's Markdown subsection, next to the dot-only rule.
+If yes, link only tokens that start with =./=, =../= or contain a =/= and resolve to
+an existing file, never dot-only text, with the existence check done during
+worker projection.

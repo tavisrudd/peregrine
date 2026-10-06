@@ -20,29 +20,31 @@
 :ADDED:    [2026-09-29 Tue 10:55]
 :END:
 
-The Org header shows the selected heading's breadcrumb, not that of the
-section at the top row, so while scrolling it is often empty although the
-top row belongs to a section. Emacs-style breadcrumbs (and the source view's
-header, C19) follow the top of the window.
+User request (direction given 2026-09-29, twice). The header breadcrumb follows
+point. The user asked: "When mouse scrolling quickly down or paging down, let's
+make it behave like emacs but when we stop scrolling it should follow point."
+Reading: while the window scrolls fast (a wheel run or paging), the header shows
+the section enclosing the window's top row, as Emacs's =org-sticky-header= does;
+once fast scrolling ends, it follows point again. Movement without scrolling
+always follows point. Earlier direction the same day: scrolling up leaves point
+on the bottom row, so there the header must show the top row's section, not
+point's.
 
-User direction 2026-09-29: when scrolling down, the current-line marker sits
-on the top viewport row, so the header already shows that row's section;
-keep it. When scrolling up, the marker sits on the bottom row; there the
-header should show the top row's section, not the marker's. Movement
-without scrolling keeps the header on the marker's section. Also find why
-the header was seen empty while the top row was inside a section.
+Current code is ready for this. The header is one shared minor mode,
+[[file-rev:7da1fe09:src/tui/header_line.rs][HeaderLine]], with an explicit
+=HeaderAnchor= enum that has only =Point=; =HeaderLine::anchor= always returns it.
+The window's input pace already tells the header until when it scrolls fast
+(=note_pace=, =fast_until=), and the header already holds a shrinking breadcrumb
+during fast scrolling ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org::decision-header-hold][header hold decision]],
+which names this card as the second anchor). Each buffer answers =header_entry=
+through the =HeaderOutline= trait: =App= in
+[[file-rev:7da1fe09:src/tui.rs][src/tui.rs]] and =SourceView= in
+[[file-rev:7da1fe09:src/tui/source_view.rs][src/tui/source_view.rs]]; both ignore
+the anchor today.
 
-Refined the same day: "When mouse scrolling quickly down or paging down,
-let's make it behave like emacs but when we stop scrolling it should follow
-point." Reading: during a fast wheel run or paging down, the header shows
-the top row's section, as Emacs's =org-sticky-header= does (it follows the
-window start); once scrolling stops (the scroll burst's cooldown ends), the
-header follows point again. Confirm the reading with the user before
-building if anything is unclear.
-
-The task covers the complete recorded policy: fast scrolling/paging follows
-window start, cooldown restores point, and ordinary movement follows point.
-Use the shared header owner and an explicit anchor policy, not per-view drawing.
+The earlier report of an empty header while the top row was inside a section
+predates the header hold ([[file:../C117/index.org][header minor mode]]); check
+whether it still occurs before treating it as a separate defect.
 
 * Scope and gate
 :PROPERTIES:
@@ -50,11 +52,16 @@ Use the shared header owner and an explicit anchor policy, not per-view drawing.
 :ADDED:    [2026-09-29 Tue 10:55]
 :END:
 
-- Allowed paths: the header breadcrumb in =src/tui.rs=, its tests.
-- Gate: the rule above recorded in the window plan's user decisions;
-  regression tests for scrolling up, a fast wheel run and paging down, the
-  return to point when scrolling stops, and moving without scrolling; no empty header while the top row is in a section; a tmux
-  check while scrolling both ways at 100 and 54 columns.
+- Allowed paths: =src/tui/header_line.rs=, the =HeaderOutline= implementations
+  in =src/tui.rs= and =src/tui/source_view.rs=, the pace hand-off in =run_core=
+  if needed, their tests, =docs/window-and-position-plan-2026-09-28.org=
+  (=decision-header-hold= status), =docs/context/drawing-and-input.org=,
+  =README.md= if it describes the header.
+- Gate: the rule recorded in the window plan's header decision; unit tests for
+  a fast wheel run down, a fast run up, paging down, the return to point when
+  fast scrolling ends (via =due=/=expire=, no extra wakeups), and point movement
+  without scrolling; the same behaviour in an Org, a Markdown and a source
+  buffer; a tmux check scrolling both ways at 100 and 54 columns.
 
 * TODO Scroll-burst header anchor and cooldown
 :PROPERTIES:
@@ -62,6 +69,18 @@ Use the shared header owner and an explicit anchor policy, not per-view drawing.
 :ADDED:    [2026-09-29 Tue 10:55]
 :END:
 
-Apply the recorded fast-wheel/paging window-start policy, restore point
-after cooldown, preserve ordinary point movement, and verify the empty-header
-case independently.
+Route:
+
+1. Add =HeaderAnchor::WindowStart=. =HeaderLine::anchor= returns it while
+   =fast_until= is in the future, otherwise =Point=. A single page motion counts
+   as fast if the pace tracker already marks it; if it does not, mark paging
+   in the pace tracker rather than in the header.
+2. Implement the anchor in each =HeaderOutline=: the entry enclosing the window's
+   top row (document: the source line of =top=; source view: the top line's
+   enclosing symbol), reusing the lookup used for point. No per-mode branching
+   in the header.
+3. Make =due= include the end of fast scrolling even without a hold, so the
+   header returns to point on the next wake after the burst ends.
+
+Then reproduce the old empty-header report on a document whose top row is in
+a section while point is above any heading; record the result here.

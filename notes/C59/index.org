@@ -20,23 +20,36 @@
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
 
-Document rows still cross a styled-string bridge: Renderer in
-[[file-rev:4259954:src/render.rs][src/render.rs]] and the fused Org renderer in
-[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]] emit styled text, and the row
-index/canvas recover styles and hit spans from it. [[file:notes/C217/index.org][C217]] already makes
-the render output the owner of row boundaries and drawn link metadata.
+Agent architecture proposal from the [[file:../C46/index.org][renderer consolidation]]
+review and the [[file:../C210/index.org][migration spike]]. No user-visible
+defect is attached and no measurement shows ANSI parsing as a cost.
 
-Source highlighting already supplies typed syntax runs from its highlight worker in
-[[file-rev:4259954:src/tui/source_view/highlight.rs][src/tui/source_view/highlight.rs]]. Inventory
-the remaining source ANSI adapters rather than implementing a second source highlighting protocol.
-The unfinished work is typed document output, reference-fallback rows and document code-block
-highlighting in [[file-rev:4259954:src/render/code.rs][src/render/code.rs]], consumed by the shared
-canvas in [[file-rev:4259954:src/tui/canvas.rs][src/tui/canvas.rs]].
+Current state on main: the Org renderers in
+[[file-rev:7da1fe09:src/render.rs][src/render.rs]] and
+[[file-rev:7da1fe09:src/render/fused.rs][src/render/fused.rs]], and document
+code-block highlighting in [[file-rev:7da1fe09:src/render/code.rs][src/render/code.rs]]
+(=CodeHighlightCache= rows are ANSI strings), emit styled strings. The canvas
+in [[file-rev:7da1fe09:src/tui/canvas.rs][src/tui/canvas.rs]] recovers styles by
+parsing SGR sequences (=sgr_params=, =apply_sgr=). Rows and link hits already
+come from the render pass ([[file:../C217/index.org][C217]], done). Source views
+already supply typed syntax runs
+([[file-rev:7da1fe09:src/tui/source_view/typed_syntax.rs][typed_syntax]]).
+The [[file-rev:7da1fe09:crates/ov-render/src/overlay.rs][PaintPlan]] and
+[[file-rev:7da1fe09:crates/ov-render/src/theme.rs][ThemePalette]] types in
+=crates/ov-render= still have no caller outside that crate.
 
-Use one typed text/style/hit representation for these providers. [[file:notes/C222/index.org][C222]]
-owns streaming inline words into reflow; coordinate the style representation with that card.
-PaintPlan and ThemePalette in [[file-rev:4259954:crates/ov-render][crates/ov-render]] still need a
-runtime caller or removal from the unused runtime interface.
+Value to the user comes through [[file:../C197/index.org][syntax colours as
+faces]] (a user request): code-block rows must carry face ids rather than
+finished colours so a theme swap restyles code without re-highlighting. That
+needs typed runs for document code blocks; it does not need the whole document
+renderer converted. [[file:../C219/index.org][C219]] (WAITING) gates its styling
+batch on this card, and [[file:../C222/index.org][C222]] reuses its run type.
+
+Cost concern: converting every document row producer and the canvas consumer
+is large, touches the hottest draw path, and changes no visible behaviour.
+Before activating, ask the user whether to (a) narrow this card to the code-block
+runs C197 needs, or (b) park it until a measurement shows SGR parsing costs a
+frame budget.
 
 * Scope and gate
 :PROPERTIES:
@@ -44,17 +57,17 @@ runtime caller or removal from the unused runtime interface.
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
 
-- Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]] and its submodules, the source highlight
-  adapters, [[file-rev:4259954:src/tui/canvas.rs][src/tui/canvas.rs]], [[file-rev:4259954:crates/ov-render][crates/ov-render]], the render ADR,
-  [[file-rev:4259954:performance.org][performance.org]] and affected rendering/drawing/source context docs.
-- [[file:notes/C46/index.org][C46]] and [[file:notes/C217/index.org][C217]] are complete; reuse their canvas and render-owned row data.
-- Gate: document renderer, fallback and code-block rows emit typed style runs;
-  canvas painting and row/hit indexing consume them without parsing ANSI for
-  rendered document rows. Reuse existing typed source syntax runs. --print
-  plain and colored output remain unchanged. The retained bench_ab.py
-  comparison with source_scroll_harness shows no regression; new per-row or
-  per-frame loops get allocation checks. Unused ov-render runtime APIs acquire
-  callers or are removed.
+- Allowed paths: =src/render.rs= and its submodules, the source highlight
+  adapters, =src/tui/canvas.rs=, =crates/ov-render=, the render ADR,
+  =performance.org=, and the render, drawing and source-view context docs.
+- Gate (narrowed route a): document code-block rows carry typed runs (text,
+  face id, hit) that the canvas paints without parsing SGR; the same run type as
+  source views' typed syntax; =--print= plain and coloured output unchanged;
+  =bench_ab.py= with =source_scroll_harness= shows no regression; new per-row
+  loops get allocation checks.
+- Gate (full route): additionally Org paragraph, heading and fallback rows emit
+  typed runs, ANSI is serialized only at the print boundary, and unused
+  =ov-render= runtime APIs gain callers or are removed.
 
 * TODO Renderer emits style runs
 :PROPERTIES:
@@ -62,6 +75,12 @@ runtime caller or removal from the unused runtime interface.
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
 
-Define the shared typed-run interface in the render ADR, inventory its existing source provider and
-remaining document/fallback/code-block adapters, then move the document renderer and canvas consumer
-onto it. Serialize ANSI at the print-output boundary while preserving its current output policies.
+Wait for the user's choice between the narrowed and full routes (see Context).
+
+Route: define one run type (byte range, face id, optional hit) in the render
+ADR, reusing the source view's typed syntax run rather than adding a second
+protocol. Have =CodeHighlightCache= store runs instead of ANSI rows; the canvas
+paints runs directly and keeps its SGR path only for producers not yet
+converted. For the full route, convert the reference and fused Org renderers
+next, then serialize ANSI for =--print= from runs. Retain a control binary and
+compare per =docs/context/measurement.org= before landing each step.

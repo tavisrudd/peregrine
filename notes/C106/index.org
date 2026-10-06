@@ -20,10 +20,31 @@
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
 
-The preview pipeline (C95) cancels a load at its next check, but a
-document render is one bounded batch (64 KiB, or a mark's section), so a
-superseded render still runs to its end. The user asked for render batches
-that can be cancelled so the latest choice wins.
+The user's direction, given with the [[file:../C95/index.org][preview flicker report]],
+was to cap preview updates at 60 frames a second and make render batches
+cancellable "so the latest choice wins". C95 delivered the user-visible part:
+the one preview pipeline in [[file-rev:7da1fe09:src/tui/preview.rs][preview.rs]]
+runs loads on a latest-wins worker, paces publishing to the frame interval, and
+after input stops never publishes a preview older than the landed selection.
+
+What remains is CPU spent on a superseded render. The loader
+([[file-rev:7da1fe09:src/tui/navigation.rs][load_buffer]]) checks the permit
+between stages, and structural preparation polls
+=WorkerPermit::current()= ([[file-rev:7da1fe09:src/document.rs][OutlineDocument::prepare_structure]]),
+but the render itself (=render_view*= in [[file-rev:7da1fe09:src/render.rs][render.rs]])
+runs to its end. A start-of-file preview renders at most =PREVIEW_BYTES=
+(64 KiB); a mark preview renders the mark's section.
+
+Measured cost on 2026-10-05 with the deployed release binary
+(=org-view --bench=, plain style, width 100): a 64 KiB Org prefix renders in
+about 0.8 ms and a 105 KB design document in about 1.25 ms. A superseded render
+therefore delays the next load by about a millisecond, well under one frame.
+Cooperative cancellation inside the renderer would add a polling path to the
+hottest code for no visible gain.
+
+Recommendation: cancel, with the user's agreement (the request was the user's,
+the symptom behind it is fixed). Reopen only if a profile shows a preview
+render over one frame interval, for example a single huge section.
 
 * Scope and gate
 :PROPERTIES:
@@ -31,11 +52,15 @@ that can be cancelled so the latest choice wins.
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
 
-- Allowed paths: the renderer entry in =src/render.rs=, the preview and
-  open jobs in =src/tui/async_open.rs= and =src/tui/preview.rs=, tests.
-- Gate: a document render polls cancellation between chunks and stops for a
-  superseded preview; output unchanged (=--print= parity); =bench_ab.py=
-  shows no regression.
+- Allowed paths, if reopened: the render entry (=render_view*=) in
+  [[file-rev:7da1fe09:src/render.rs][render.rs]], =load_buffer= in
+  [[file-rev:7da1fe09:src/tui/navigation.rs][navigation.rs]], tests.
+- Entry condition: a measured preview render longer than one frame interval
+  (16 ms) on a realistic file.
+- Gate: the render polls the worker permit between bounded chunks (top-level
+  sections) and stops for a superseded preview; =--print= output is unchanged;
+  a retained control/candidate comparison per =docs/context/measurement.org=
+  shows no regression on the normal render path.
 
 * TODO Chunked cancellable renders
 :PROPERTIES:
@@ -43,4 +68,6 @@ that can be cancelled so the latest choice wins.
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
 
-Split document renders into chunks that poll the cancel token.
+Poll the existing worker permit between top-level sections of a render; reuse
+=WorkerPermit::current()= as structural preparation does, adding no new
+cancellation mechanism.

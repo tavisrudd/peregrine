@@ -20,12 +20,22 @@
 :ADDED:    [2026-09-30 Wed 10:28]
 :END:
 
-In the running viewer, =M-x outline-toggle-ids= echoes "Tree IDs on" but
-the tree shows no IDs, on the installed build and on main, even on a plain
-file with no hidden headings. =--tree= prints the IDs, and the unit test
-passes only because it calls =fit_active_view= by hand. The same tree
-screenshot showed a row drawn as =*● Child=, a stray star before the
-bullet. Found during the [[file-rev:ccef8f4:notes/C214/index.org][C214]] tmux check.
+Origin: agent tmux check during [[file-rev:ccef8f4:notes/C214/index.org][C214]]:
+=M-x outline-toggle-ids= echoed "Tree IDs on" but the tree showed no IDs, and
+a tree row was drawn as =*● Child=.
+
+Rechecked on main (=7da1fe09=, debug build) on a small Org file with an =ID=
+property, on a private tmux server: with the tree shown, the toggle adds
+=[abc-1]= beside the heading at once; toggling with the tree hidden and then
+pressing =t= shows the IDs too; the tree at 54 columns shows them. The toggle
+defect no longer reproduces; no commit names this card, so the fix came with
+later tree or fitting work.
+
+The =*= before =●= on level-2 rows is intentional: the leading stars are
+drawn in the =org-hide= face (as Emacs's =org-hide-leading-stars=), which is
+nearly the background colour; screenshots and =capture-pane= text show it.
+
+Proposed disposition: close as obsolete.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,12 +43,9 @@ bullet. Found during the [[file-rev:ccef8f4:notes/C214/index.org][C214]] tmux ch
 :ADDED:    [2026-09-30 Wed 10:28]
 :END:
 
-- Allowed paths: tree painting in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
-  parent tree adapters and =outline-toggle-ids= in =src/tui.rs=,
-  [[file-rev:87f6bde:src/tui/preparation.rs][fit_active_view]] geometry fitting, and their tests.
-- Gate: IDs appear in the tree after the toggle, in tmux at 100 and 54
-  columns; the star before the bullet explained and fixed or carded; a
-  test that drives the toggle the way the event loop does.
+- Gate for closing: the recheck above. If the user still sees missing IDs,
+  record the exact file, width and key sequence here and reopen with a test
+  that drives the toggle through the event loop.
 
 * TODO Reproduce and fix the toggle
 :PROPERTIES:
@@ -46,4 +53,4 @@ bullet. Found during the [[file-rev:ccef8f4:notes/C214/index.org][C214]] tmux ch
 :ADDED:    [2026-09-30 Wed 10:28]
 :END:
 
-Reproduce in tmux on a small Org file with IDs; find why the toggle's redraw drops them.
+Rechecked on main; nothing left to fix.

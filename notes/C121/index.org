@@ -21,23 +21,25 @@
 :END:
 
 The user asks that, while a picker is open, it keep a ring of the
-directories its root has visited, and that =C-<up>= and =C-<down>= step
-back and forward through that ring. In =x f= the root changes with =C-l=
-(parent directory), =M-o= (one level toward the selection), =C-o= (a new
-search in the selected file's directory), and, after C120, =M-1= to =M-4=.
-Each change pushes the directory it left; stepping moves through the ring
-without pushing, as =[= and =]= step through buffers, and a new root change
-after stepping back drops the forward part or reorders as the buffer ring
-does (decide by matching that behaviour).
+directories its root has visited, and that =C-<up>= and =C-<down>= step back
+and forward through that ring.
 
-The ring lives as long as the picker is open. Keep each visited root's
-query and selection with its ring entry, so stepping back restores them.
-C120 adds callers and may follow the same history abstraction. No
-=C-<up>= or =C-<down>= binding exists today.
+Current state on main (7da1fe09): no history exists. In =x f= the root
+changes with =C-l= (parent), =M-o= (one level toward the selection), =C-o=
+(the selected file's directory) and =M-.= (toggle between the start directory
+and the project root), and, after [[file:../C120/index.org][picker root down
+several levels]], =M-1= to =M-4=. All of them end in =FilePicker::change_root=
+in [[file-rev:7da1fe09:src/tui/file_picker.rs][file_picker.rs]], which clears
+the query, keeps candidates under the new root and starts a new scan. That one
+function is the place to record history, so this card does not depend on
+C120. No =C-<up>= or =C-<down>= binding exists in =find-file-mode=.
 
-Bound cached listings and history memory explicitly with C111. C120 adds
-callers but does not define the history abstraction; earlier implementation
-is possible if all existing root-changing commands use that abstraction.
+Behaviour to match: each root change pushes the root it left with its query
+and selected file; stepping restores them without pushing; a new root change
+after stepping back drops the forward entries, as a browser history does. The
+ring lives as long as the picker is open. Do not keep listings per entry:
+stepping back rescans, so memory stays bounded by the current listing
+([[file:../C111/index.org][large file listing memory]]).
 
 * Scope and gate
 :PROPERTIES:
@@ -45,12 +47,15 @@ is possible if all existing root-changing commands use that abstraction.
 :ADDED:    [2026-09-29 Tue 13:55]
 :END:
 
-- Allowed paths: =src/tui/file_picker.rs=, =src/tui/keymap.rs=, the help generator in =src/tui/help.rs=, =README.md=, tests.
-- Gate: every root change in =x f= records the previous directory; =C-<up>=
-  and =C-<down>= step back and forward, restoring each root's query and
-  selection, stopping or wrapping at the ends as the buffer ring does;
-  README and generated =*help*= list the keys; tests for the ring; a tmux check at 100
-  and 54 columns, including the rescan staying responsive while stepping.
+- Allowed paths: [[file-rev:7da1fe09:src/tui/file_picker.rs][file_picker.rs]],
+  [[file-rev:7da1fe09:src/tui/keymap.rs][keymap.rs]], =src/tui/help.rs=, README
+  (the =x f= key table), tests.
+- Gate: every root change in =x f= records the previous root with its query
+  and selection; =C-<up>= and =C-<down>= step back and forward, restoring
+  them, and behave at the ends as =[= and =]= do in the buffer ring; a root
+  change after stepping back drops the forward entries; README and =*help*=
+  list both commands; tests for the ring; a tmux check at 100 and 54 columns
+  with typing responsive during the rescan.
 
 * TODO Root history ring
 :PROPERTIES:
@@ -58,6 +63,8 @@ is possible if all existing root-changing commands use that abstraction.
 :ADDED:    [2026-09-29 Tue 13:55]
 :END:
 
-Record each root change in the picker, add the two stepping commands in the
-file picker scope, and reuse the listing when stepping back to a root whose
-scan is still held.
+Record each root change in =change_root= (a =Vec= of root, query and selected
+path plus an index), add =core/find-file-root-back= and
+=core/find-file-root-forward= bound to =C-<up>= and =C-<down>= in
+=find-file-mode=, and restore the query and selection after the rescan lands
+(=refilter= already keeps a selected path).

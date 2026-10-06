@@ -20,13 +20,28 @@
 :ADDED:    [2026-09-29 Tue 12:34]
 :END:
 
-crossterm 0.29 watches the tty and its SIGWINCH pipe with edge-triggered
-epoll; when input and a SIGWINCH arrive in the same poll it returns the
-input and never reads the signal pipe, so the resize is lost until the next
-signal. C103 worked around it with its own flag (=src/tui/resize_events.rs=);
-strace evidence and the tmux two-client repro are in the C103 notes.
-Draft an upstream issue (minimal repro, strace excerpt, suggested fix) for
-the user to review and post; posting is the user's call.
+Agent finding from the [[file:../C103/index.org][focus resize fix]]. crossterm
+0.29 registers the tty and its SIGWINCH pipe with mio, whose epoll registration
+is edge-triggered. In =UnixInternalEventSource::try_read=
+(=src/event/source/unix/mio.rs= in crossterm 0.29.0), the loop over the ready
+events returns as soon as the =TTY_TOKEN= arm parses one input event, so a
+=SIGNAL_TOKEN= readiness in the same batch is never handled. Edge triggering
+does not report it again, so the resize is lost until the next signal. tmux
+causes this when it moves a window to another client: the resize arrives
+together with that client's focus event or key.
+
+org-view works around it with its own SIGWINCH flag and size checks
+([[file-rev:7da1fe09:src/tui/resize_events.rs][WinchFlag]], doc comment at the
+top of the module). The C103 strace capture was not committed; the source
+reading above is enough for the issue, and the tmux two-client repro can be
+rebuilt from that description.
+
+The work is a draft upstream issue for the user to review and post: a minimal
+repro (a tiny crossterm program reading events while a second tmux client
+attaches), the code path above, and a suggested fix (drain every ready token
+before returning, or queue the resize as a pending internal event). Check
+crossterm's current release and issue tracker first; if it is already fixed
+upstream, the card becomes "upgrade crossterm and remove the workaround".
 
 * Scope and gate
 :PROPERTIES:
@@ -35,8 +50,9 @@ the user to review and post; posting is the user's call.
 :END:
 
 - Allowed paths: this card only (the draft lives under the task).
-- Gate: a draft the user has reviewed; once crossterm fixes it, remove the
-  workaround in a new card.
+- Gate: the draft is under the task and the user has reviewed it. Posting is
+  the user's call. Removing =WinchFlag= after an upstream fix is a separate
+  card.
 
 * TODO Draft the upstream issue
 :PROPERTIES:

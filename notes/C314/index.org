@@ -20,21 +20,26 @@
 :ADDED: [2026-10-02 Fri 18:38]
 :END:
 
-The first [[file:../C305/index.org][responsive-policy]] workspace run failed two unchanged
-[[file-rev:6084a33:src/render.rs][document header regressions]]. They expected absolute
-temporary paths at the start of the rendered preview. The actual differing preview bytes were
-not captured, so the cause remains unknown.
+Agent-observed intermittent test failure; it has not been seen in a user-facing run.
+Two workspace runs (during [[file:../C305/index.org][responsive policy]] and
+[[file:../C315/index.org][Peek integration]]) failed tests that pass in isolation:
 
-Both header-prefix regressions passed individually under a single test thread on the control
-and candidate. This narrows the observation but does not prove a parallel race, filesystem
-interference or a policy regression. The first failing debug executable was replaced by later
-builds, so a later release is not an exact copy of that failure.
+- =document_without_explicit_title_uses_path_only_in_header= and
+  =cli_header_uses_title_under_comment_meta_and_path= in
+  [[file-rev:7da1fe09:src/render.rs][render.rs]] expect the preview to start with
+  =/tmp/dentatle.org= and =/tmp/example.org=.
+- =file_free_peek_uses_git_root_and_existing_id_resolution= in
+  [[file-rev:7da1fe09:src/cli.rs][cli.rs]] expected =peek_search_root= of a fresh fixture
+  directory outside Git to be that directory, and got =/tmp=.
 
-[[file-rev:6084a33:src/paths.rs][display_path]] canonicalizes existing paths and checks
-ancestor project markers; the tests use fixed /tmp names. These are inspected dependencies to
-investigate, not a demonstrated cause. Initial read-only inspection found no current files,
-symlinks or project markers at those paths. [[file:../C11/index.org][Test brittleness]] remains
-a broader review gate; this card owns the concrete intermittent observation.
+Likely cause, not yet proved: all three depend on the host's =/tmp= not looking like a
+project root. =peek_search_root= returns the nearest ancestor with a =.git= entry, and
+=display_path= in [[file-rev:7da1fe09:src/paths.rs][paths.rs]] shows a path relative to
+the nearest ancestor with =.git= or with =notes/= plus =AGENTS.md=. A transient
+=/tmp/.git= (for example from another process on this shared host) explains every
+observed failure: the header would print =dentatle.org= instead of the absolute path,
+and the Peek fallback would return =/tmp=. No such marker exists now. The actual failing
+preview bytes were not captured.
 
 * Scope and gate
 :PROPERTIES:
@@ -42,17 +47,12 @@ a broader review gate; this card owns the concrete intermittent observation.
 :ADDED: [2026-10-02 Fri 18:38]
 :END:
 
-Allowed paths: the affected header tests in [[file-rev:6084a33:src/render.rs][renderer tests]],
-the Peek root-selection test in [[file-rev:022d9fd:src/cli.rs][CLI tests]], necessary
-test-fixture support, and the routed renderer/CLI/measurement context docs. Production
-path/header behavior changes require an independently demonstrated bug and a reviewed scope
-update. Preserve the original failures and command, source, executable, compiler and fixture
-provenance.
+Allowed paths: the three tests above, src/test_fixtures.rs if a helper is needed, and
+docs/context/measurement.org where it describes test fixtures. No production path or
+header behaviour changes.
 
-Gate: capture the actual differing preview and control the relevant inputs; identify a
-reproducible cause or explicitly bound remaining uncertainty. If a fixture or test isolation
-fix is justified, add a meaningful regression and pass formatting, guarded workspace tests and
-warnings-denied clippy. Never replace diagnosis with repeated full runs until one passes.
+Gate: the three tests no longer depend on the host's =/tmp= ancestry, and their
+assertions print the actual value on failure. Formatting, guarded workspace tests and warnings-denied clippy pass.
 
 * TODO Header failure classification
 :PROPERTIES:
@@ -60,15 +60,10 @@ warnings-denied clippy. Never replace diagnosis with repeated full runs until on
 :ADDED: [2026-10-02 Fri 18:38]
 :END:
 
-Inspect the unchanged assertions, header production and path-label dependencies. Capture
-observed preview bytes in a bounded controlled reproduction, compare retained baseline and
-candidate inputs, and record what differs before editing. Keep single-thread isolated passes
-distinct from full-workspace evidence.
-
-The [[file:../C315/index.org][Peek integration]] workspace run also failed the outside-Git
-fallback assertion in =file_free_peek_uses_git_root_and_existing_id_resolution=: the observed
-root was /tmp instead of its fresh fixture directory. The same two header-prefix tests failed
-in that run. A shared-ancestor marker is one hypothesis, not a demonstrated cause. Inspection
-found no current /tmp or / Git marker, and all inspected test marker creators use their own
-fixture roots. Its relevant ancestor lookups returned ENOENT for /tmp/.git and /.git. This
-bounds that observation only; the initial cause and actual failing header bytes remain unknown.
+1. Add the actual preview or root to each assertion message, so any further failure
+   records its bytes.
+2. Header tests: render a path inside a =FixtureDir= that holds its own =.git= marker and
+   assert the relative label, which cannot change with the host's =/tmp=.
+3. Peek test: make the outside-Git case compare against the nearest ancestor with
+   =.git= computed in the test, or skip that one assertion with a message when
+   =/tmp/.git= exists, rather than assuming the host has none.

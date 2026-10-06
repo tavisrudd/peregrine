@@ -25,10 +25,19 @@ JSON exposed a separate path-decoding defect. With a relative search root
 =project=, ripgrep reports =project/ordinary.rs=. The candidate decoder prepends
 =project= again, producing =project/project/ordinary.rs=.
 
-This is an agent finding. Verify whether current picker callers can supply a
-relative root before changing behavior; the reproduction is confirmed at the
-search/decoder boundary, while interactive reachability remains unproved.
-Keep this separate from generated-directory exclusion ordering.
+Proposed: cancel, with the user's agreement, or do it as a one-line fix in a batch of
+small changes. Reachability check on =7da1fe09=: the only caller, =XrefPicker::new= in
+[[file-rev:7da1fe09:src/tui/xref.rs][xref.rs]], canonicalizes the origin file and uses
+its project root or parent directory, which is absolute; the only relative fallback is
+=.=, for which ripgrep reports =./file.rs= and =root.join= yields =././file.rs=, which
+still names the right file. No user-visible path reaches the defect.
+
+If kept: ripgrep reports paths relative to its own working directory, not to the
+searched root, so =candidate_from_json= should resolve a relative =path.text= against
+the process working directory at spawn time (or leave it relative), never
+=root.join(path)=. One decoder unit test with root =project= covers it.
+
+Agent finding from [[file:../C283/index.org][the definition-exclusion fix]].
 
 * Scope and gate
 :PROPERTIES:
@@ -36,15 +45,11 @@ Keep this separate from generated-directory exclusion ordering.
 :ADDED: [2026-10-04 Sun 16:30]
 :END:
 
-Allowed paths: the search and candidate decoder in
-[[file-rev:0de1b718:src/tui/xref.rs][xref.rs]], focused tests and navigation context.
+Allowed paths: src/tui/xref.rs and its tests.
 
-Gate: actual searches with absolute and relative roots resolve candidates to the
-same physical files and retain their line/column targets. Preserve mode globs,
-worker deadlines, cancellation and notice behavior. Establish the ripgrep path
-contract without adding filesystem work to UI polling. If interactive callers
-already guarantee absolute roots, record that finding and assess whether the
-search helper still needs the stated relative-root contract.
+Gate: decoder tests with roots =project=, =.= and an absolute path resolve to the same
+files with their line and column targets; mode globs, deadlines and cancellation are
+unchanged.
 
 * TODO Relative-root candidate paths
 :PROPERTIES:
@@ -54,6 +59,6 @@ search helper still needs the stated relative-root contract.
 
 Cover =rg --json --glob=*.rs needle project= from a parent working directory:
 =path.text= is =project/ordinary.rs=, relative to ripgrep's working directory.
-The decoder must not prepend the searched root a second time. Check paths rather
-than only result filenames, and exercise the actual picker at desktop and phone
-widths if the public route accepts relative roots.
+The decoder must not prepend the searched root a second time. Check full paths rather
+than only result filenames. No terminal check is needed while the picker only passes
+absolute roots.

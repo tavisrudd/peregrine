@@ -20,10 +20,27 @@
 :ADDED:    [2026-09-29 Tue 19:57]
 :END:
 
-The source view keeps its own fold set keyed by symbol index, beside the
-document views' =Folds= (=src/folds.rs=, C151). Two fold implementations;
-AGENTS.md wants one behaviour, one implementation over the buffer
-interface (folds belong to the buffer).
+Origin: agent-found duplicate (C151 report), under the AGENTS.md rules that
+one behaviour has one implementation and folds belong to the buffer. No
+user-visible defect.
+
+Document buffers fold through
+[[file-rev:7da1fe09:src/folds.rs][Folds]], keyed by the byte offset of the
+folded element's first line. The source view keeps its own
+=folded: HashSet<usize>= keyed by outline symbol index on
+[[file-rev:7da1fe09:src/tui/source_view.rs][SourceView]], with its own
+toggle, children, depth and fold-marker code; =FoldSnapshot= in
+=src/tui/fold_state.rs= is implemented for both shapes so undo and edit
+merging work over either. Symbol indices are not stable across a reload that
+changes the outline, while byte offsets rebase through the existing worker
+line and origin maps.
+
+This card also takes the view-kind dispatch from
+[[file:../C176/index.org][source fold-depth dispatch]]:
+[[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][run_fold_depth]] branches
+on =nav.source_view= and each view calls the shared =fold_depth_plan= in
+=src/tui/outline_tree.rs= over its own fold set. Once both views hold =Folds=,
+one generic path can serve both.
 
 * Scope and gate
 :PROPERTIES:
@@ -31,11 +48,20 @@ interface (folds belong to the buffer).
 :ADDED:    [2026-09-29 Tue 19:57]
 :END:
 
-- Allowed paths: =src/folds.rs=, fold code in =src/tui/source_view.rs=,
-  =src/tui/buffer.rs=, tests.
-- Gate: source views fold through =Folds= keyed by the outline entry's
-  position, with the same toggle, markers where they apply, and
-  =M-<right>=/=M-<left>=; tests; tmux check.
+- Allowed paths: =src/folds.rs=, =src/tui/fold_state.rs=, fold code in
+  =src/tui/source_view.rs=, =src/tui/visibility_dispatch.rs=,
+  =src/tui/outline_tree.rs=, =src/tui/buffer.rs=, the prog-mode keymap in
+  =src/mode.rs=, =README.md=, tests.
+- Route: key source folds by the symbol's start byte in =Folds=; add a small
+  buffer outline capability (entries with depth and start byte) that both views
+  answer; write toggle, children and depth once over that capability and
+  =Folds=; remove the =HashSet<usize>= implementation of =FoldSnapshot=.
+- Gate: source views fold through =Folds=; the source fold keys keep
+  working (=M-<right>=, =M-<left>=, tree =f 0=–=f 5=, fold markers), and
+  =f 0=–=f 5= are also bound in the source body; =run_fold_depth= has no
+  view-kind branch; folds survive a reload that
+  inserts a symbol above them; tests; tmux check on a Rust file at 100 and 54
+  columns.
 
 * TODO Source folds through Folds
 :PROPERTIES:
@@ -43,4 +69,5 @@ interface (folds belong to the buffer).
 :ADDED:    [2026-09-29 Tue 19:57]
 :END:
 
-Move the source view's folds onto Folds.
+Move the source view's folds onto =Folds= and route fold depth through one
+generic path.

@@ -20,9 +20,28 @@
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Finding: [[id:org:01a0f2f9-bbd9-7042-9421-a605cfcaa817][C211 R9]].
-[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
-revision =aaa95a4=; its task notes record evidence and reproduction limits.
+Proposed: park together with [[file:notes/C232/index.org][qualified names on demand]],
+or merge into it. Both cards replace the same stored ancestry (a joined =qualified=
+string per entry) with a parent index and build the joined text on demand; C232 covers
+declaration and commit outlines, this card covers data outlines and the Org/Markdown
+document outline. One representation change for all outline producers is cheaper than
+two. No user has reported memory or startup trouble from outlines; resume when a
+measured case shows it.
+
+Agent-discovered from the
+[[id:org:01a0f2f9-bbd9-7042-9421-a605cfcaa817][performance and bug review]], revalidated
+by [[file:notes/C281/index.org][the finding reconciliation]]; unchanged on =7da1fe09=.
+
+Current behaviour:
+- Data outlines in [[file-rev:7da1fe09:src/source_outline/data.rs][data.rs]] store
+  each entry's =qualified= text as its parent's =qualified= plus its own label, so
+  storage grows with the square of nesting depth (3D² bytes in the reconciliation's
+  synthetic JSON; 12 MB at depth 2,000). Ordinary JSON is a few levels deep, where
+  this is negligible.
+- =OutlineItem= in
+  [[file-rev:7da1fe09:src/tui/document_outline.rs][document_outline.rs]] stores both a
+  joined =path= and a cloned =segments= list of every ancestor, though it also has
+  =parent=.
 
 * Scope and gate
 :PROPERTIES:
@@ -30,16 +49,16 @@ revision =aaa95a4=; its task notes record evidence and reproduction limits.
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Allowed paths: src/source_outline/data.rs, src/tui/document_outline.rs, shared outline/buffer
-interfaces, affected resolver/picker adapters, focused tests and routed source/navigation/render
-documentation.
+Allowed paths: src/source_outline/data.rs, src/tui/document_outline.rs, the outline
+consumers that read =qualified=, =path= or =segments= (resolver, symbol and heading
+pickers, header breadcrumb), their tests and docs/context/source-view.org and
+docs/context/navigation-and-pickers.org.
 
-Gate: Remove full ancestry copies in JSON/data outlines and Org/Markdown document outline segments
-and paths. Use parent indices and own text with shared access; preserve qualified resolver/filter
-behavior and bounded visible path assembly. Measure nested JSON field storage and document outline
-memory, startup and filtering. [[file:notes/C232/index.org][C232]] retains declaration/commit Symbol
-representation ownership; coordinate a common representation without widening that card.
-[[file:notes/C44/index.org][C44]] is completed and must not be reopened as an umbrella.
+Gate: entries keep only their own label and a parent index; qualified paths are
+assembled on demand into reused buffers. Resolver results, picker filtering and
+highlighting, and header breadcrumbs are unchanged. A before/after measurement of outline
+memory on a deep JSON file and a large Org document, plus a picker filtering comparison
+through =scripts/bench_ab.py=, shows no regression in filtering latency.
 
 
 * TODO Compact outline ancestry

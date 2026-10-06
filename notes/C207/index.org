@@ -20,13 +20,23 @@
 :ADDED:    [2026-09-30 Wed 01:21]
 :END:
 
-C206 added =mode::is_binary= (an extension list plus a NUL sniff for
-extensionless files) and filters =scan_project='s results with it. The
-older glob list of junk extensions passed to =rg= in =rg_files=
-(=src/tui/file_picker.rs=) still names part of the same set, so the rule
-lives in two places. Generate the =rg= globs from the one extension list
-(excluding them in =rg= saves walking them), or drop the globs if the
-filter alone is as fast.
+Origin: agent-found duplicate (C206). No user-visible defect.
+
+Two extension lists decide which files a listing hides:
+
+- =JUNK_EXTENSIONS= in [[file-rev:7da1fe09:src/paths.rs][paths]] (compiled
+  and cache artefacts such as =pyc=, =elc=, =o=, =so=, =class=, =beam=) feeds
+  the =rg -g '!**/*.ext'= globs of =file_listing_command=, used by the file
+  picker's =rg_files= and by query dependencies, and the file picker's
+  =known_junk= check.
+- =BINARY_EXTENSIONS= in [[file-rev:7da1fe09:src/mode.rs][mode]] (images,
+  media, archives, fonts, office files, objects) drives =mode::is_binary=,
+  which filters the project scan after =rg= returns, plus a NUL sniff for
+  extensionless files.
+
+They overlap (=so=, =o=, =a=, =dll=, =dylib=, =class=, =pyc=) and each has
+entries the other lacks. AGENTS.md wants file-type knowledge only in the
+mode-loading code.
 
 * Scope and gate
 :PROPERTIES:
@@ -34,10 +44,15 @@ filter alone is as fast.
 :ADDED:    [2026-09-30 Wed 01:21]
 :END:
 
-- Allowed paths: =src/mode.rs=, =rg_files= in =src/tui/file_picker.rs=,
-  tests.
-- Gate: one extension list feeds both; listing time on =~/src= unchanged
-  or better; tests.
+- Allowed paths: =src/mode.rs=, =src/paths.rs=, =known_junk= and =rg_files=
+  in =src/tui/file_picker.rs=, tests.
+- Route: keep one hidden-extension list in =mode.rs= (the union, split into
+  "binary" and "generated" only if a caller needs the difference) and generate
+  the =rg= globs from it in =file_listing_command=, so =rg= skips them while
+  walking; =is_binary= and =known_junk= read the same list.
+- Gate: one list feeds the globs, =is_binary= and =known_junk=; =x f= listing
+  time on =~/src= unchanged or better; picker contents unchanged apart from
+  the newly hidden extensions; tests.
 
 * TODO One list
 :PROPERTIES:
@@ -45,4 +60,4 @@ filter alone is as fast.
 :ADDED:    [2026-09-30 Wed 01:21]
 :END:
 
-Feed the rg globs from the is_binary extension list.
+Merge the two lists in =mode.rs= and feed the =rg= globs from it.

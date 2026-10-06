@@ -22,41 +22,63 @@
 The user wants an empty header line hidden. Reclaim its row for contents;
 clearing the header text while reserving a blank row does not meet the request.
 
-The shared [[file-rev:7f840a6a:src/tui/header_line.rs][header painter]] already detects an empty
-breadcrumb but leaves its row allocated. The
-[[file-rev:7f840a6a:src/tui/window.rs][frame layout]] owns header and body rectangles.
-Keep the visibility decision shared across major modes and resolved before
-layout and drawing, using the header's current display state.
+Current behaviour on =7da1fe09=: the shared
+[[file-rev:7da1fe09:src/tui/header_line.rs][header line]] paints an empty row (header
+background only) when its breadcrumb is empty, and the
+[[file-rev:7da1fe09:src/tui/window.rs][frame layout]] always allocates the header
+rectangle. With the default =Offscreen= visibility, =collect= drops every enclosing
+entry whose own row is on screen, so the header is empty whenever point's heading and
+its ancestors are visible: in the preamble, at top level, and often while reading near
+a heading. The fast-scroll hold (=HEADER_HOLD=) keeps a shrinking breadcrumb briefly so
+it does not flicker empty.
 
-Read [[file-rev:7f840a6a:docs/context/drawing-and-input.org][drawing and input]],
-[[file-rev:7f840a6a:performance.org][the performance rules]], and the terminal acceptance recipe.
-Coordinate with [[file:../C307/index.org][source positions and cursor work]] because changing
-the body origin invalidates presented cursor and mouse mappings.
+Because the header empties so often, hiding its row changes the body height during
+ordinary movement and scrolling. That needs a user decision before implementation:
+
+- Option A, sticky header (recommended): text never moves on screen. When the header
+  appears it covers the body's top row (the viewport top advances one row); when it
+  hides, the row below it is revealed (the viewport top retreats one row). Visibility is
+  decided on the full-height layout, so there is no feedback loop between header
+  visibility and which headings are on screen.
+- Option B, Emacs-style: the body origin moves down and up with the header, so all text
+  shifts by one row whenever the header appears or hides. Simple, but visibly jumpy
+  under scrolling, especially on a phone.
+
+The point and focused-window cursor delivered by [[file:../C307/index.org][source
+positions]] keep source anchors, so either option preserves point; the cursor and mouse
+maps must come from the same presented layout as the header.
 
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a10a06-d7b1-7171-9f92-0e7b424d169f
 :ADDED: [2026-10-04 Sun 20:06]
 :END:
-Allowed paths: shared header and frame-layout policy, document/source adapters
-that provide header state, focused regressions, README movement/header behavior,
-drawing and source context, and this card.
+Allowed paths: src/tui/header_line.rs, src/tui/window.rs and src/tui/window/ (frame
+layout), the shared window code that sets the viewport top, focused tests, README
+(header behaviour) and docs/context/drawing-and-input.org.
 
-Gate: an empty header occupies zero rows, while a nonempty header retains its
-normal appearance and interaction. Show and hide it when its current content
-changes, without changing source point or losing the viewport anchor. Header,
-body, cursor and mouse targets must belong to one presented layout. Preserve
-modeline, minibuffer, echo and companion allocations at desktop, phone and tiny
-sizes. Warm drawing must remain allocation-free.
+Gate (after the user picks an option): an empty header occupies zero rows on every
+major mode; a nonempty header looks and clicks as today. Showing or hiding it never
+moves point; under option A no text row changes screen position. Header, body, cursor
+and mouse hit regions come from one presented layout (a click on the first body row
+after the header hides lands on that row). The fast-scroll hold still prevents flicker.
+Modeline, minibuffer, echo and tree-companion allocations are unchanged at desktop,
+phone and tiny sizes. Warm drawing stays allocation-free. Checked in a real terminal at
+desktop and phone width while scrolling across headings.
+
+[[file:../C352/index.org][The narrow scroll header mismatch]] concerns the same header
+state and frame checker; resolve it first or together, since this card changes what the
+checker's empty-header reference means.
 
 * TODO Hide empty header lines
 :PROPERTIES:
 :ID: org:01a10a06-d7b0-709c-b33e-b544b3bd1e6b
 :ADDED: [2026-10-04 Sun 20:06]
 :END:
-Expose the shared header's resolved visibility before frame allocation and
-let the layout assign its row to contents when hidden. Clear stale header hit
-records and invalidate dependent geometry through the existing layout contract.
+Record the user's choice of option on this card first. Then resolve the header's
+visibility (=refresh= on the full-height layout) before frame allocation and let the
+layout assign its row to contents when hidden; under option A adjust the viewport top
+by one row in the same transaction. Clear stale header hit records when hidden.
 
 Verify empty and nonempty outlines, navigation across those states, buffer
 switching, tree focus, search panels and resize. Check screen text and opened
