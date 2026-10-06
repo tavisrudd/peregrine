@@ -6,7 +6,6 @@ use crate::input_safety;
 use crate::mode;
 use crate::paths::{display_home_path, resolve_input_path, Resolved};
 use crate::render::{install_worker_panic_hook, render, Decorations, FillColumns, FILL_COLUMNS};
-use crate::source_outline;
 use crate::tui;
 use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::Parser;
@@ -614,7 +613,8 @@ pub(crate) fn run() {
     }
     if mode.document().is_none() {
         if interactive {
-            if let Err(error) = tui::run_source(&file, initial_target, &args.files[1..]) {
+            if let Err(error) = tui::run_source(&file, initial_target, args.zoom, &args.files[1..])
+            {
                 eprintln!("org-view: {error}");
                 process::exit(1);
             }
@@ -660,53 +660,21 @@ pub(crate) fn run() {
         }
         let mut bytes = resource.bytes.to_vec();
         input_safety::sanitize_bytes(&mut bytes);
-        if args.tree {
-            let symbols = source_outline::parse(mode, &bytes);
-            let mut output = io::stdout().lock();
-            for symbol in symbols {
-                if let Err(error) = writeln!(output, "{}", symbol.tree_row()) {
-                    if error.kind() != io::ErrorKind::BrokenPipe {
+        if args.tree || args.zoom && style.to_stdout {
+            let jump = match &initial_target {
+                Some(tui::InitialTarget::Jump(jump)) => Some(jump),
+                Some(tui::InitialTarget::Search(_)) | None => None,
+            };
+            let output =
+                tui::print_source_outline(envelope.mode, &bytes, jump, args.tree, args.zoom)
+                    .unwrap_or_else(|error| {
                         eprintln!("org-view: {error}");
-                        process::exit(1);
-                    }
-                    break;
-                }
-            }
-        } else if args.zoom && style.to_stdout {
-            let symbols = source_outline::parse(mode, &bytes);
-            let selection = match initial_target.as_ref() {
-                Some(tui::InitialTarget::Jump(tui::JumpTarget::Heading(query))) => {
-                    source_outline::resolve_symbol(&symbols, &format!("heading:{query}"))
-                        .unwrap_or_else(|error| {
-                            eprintln!("org-view: {error}");
-                            process::exit(2)
-                        })
-                }
-                Some(tui::InitialTarget::Jump(tui::JumpTarget::Line(line))) => {
-                    symbols.iter().rposition(|symbol| symbol.line <= *line)
-                }
-                _ => None,
-            }
-            .unwrap_or_else(|| {
-                eprintln!("org-view: no source symbol matches --jump");
-                process::exit(2)
-            });
-            let current = &symbols[selection];
-            let end = symbols
-                .iter()
-                .skip(selection + 1)
-                .find(|symbol| symbol.depth <= current.depth)
-                .map_or(resource.line_starts.len() + 1, |symbol| symbol.line);
-            let mut output = io::stdout();
-            for (index, line) in bytes.split_inclusive(|byte| *byte == b'\n').enumerate() {
-                if index + 1 >= current.line && index + 1 < end {
-                    if let Err(error) = output.write_all(line) {
-                        if error.kind() != io::ErrorKind::BrokenPipe {
-                            eprintln!("org-view: {error}");
-                            process::exit(1);
-                        }
-                        break;
-                    }
+                        process::exit(2)
+                    });
+            if let Err(error) = io::stdout().write_all(&output) {
+                if error.kind() != io::ErrorKind::BrokenPipe {
+                    eprintln!("org-view: {error}");
+                    process::exit(1);
                 }
             }
         } else if style.decorations == Decorations::Plain || args.print && !args.pretty {

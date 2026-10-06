@@ -253,6 +253,23 @@ opens the viewer; when piped or redirected it prints plain output. `--print`,
 `--plain` and `--pretty` keep their usual meanings. Use `ov ./peek` or
 `ov -- peek` to open a file literally named `peek`.
 
+Peek and `--zoom` narrow a source file to one outline symbol, in the viewer and
+in printed output alike. A name selects a symbol as the outline names it
+(`outer/inner` for a nested one); a line selects the innermost symbol containing
+it. Either prints exactly that symbol's lines, and `--tree` with `--zoom` prints
+only its subtree:
+
+```sh
+ov peek outer/inner src/lib.rs --plain   # the nested function inner
+ov src/lib.rs --zoom --jump 42           # the innermost symbol around line 42
+ov peek 42 src/lib.rs --tree             # that symbol's subtree of the outline
+```
+
+A line inside no symbol (a blank line or comment between declarations, or the
+text before the first one) is an error that names the line, as a line before
+the first heading is in a document; the file does not open or print whole. A
+file whose type has no outline reports that source narrowing is unavailable.
+
 Only an Org ID target may omit the input: `ov peek id:org:example` searches from
 the nearest Git root above the current directory, including the current directory
 itself. Outside Git it searches below the current directory. An explicit directory

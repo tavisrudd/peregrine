@@ -1018,6 +1018,43 @@ impl super::outline_tree::PreambleEntry for Symbol {
     }
 }
 
+/// The symbol a `--zoom` target narrows to, for printed output and the
+/// viewer alike. A line selects the innermost symbol containing it
+/// ([`containing_entry`](super::outline_tree::containing_entry)); a name
+/// goes to the outline's resolver. Either way the extent is the symbol's own
+/// `line..=end_line`. The buffer preamble is not a symbol, so a line before
+/// the first one is outside every symbol, as a line before the first heading
+/// is in a document.
+pub(super) fn select_symbol(
+    mode: &'static MajorMode,
+    symbols: &Vec<Symbol>,
+    target: &super::JumpTarget,
+    total_lines: usize,
+) -> Result<usize, String> {
+    if mode.symbols().is_none() {
+        return Err("source narrowing is unavailable: this file type has no outline".to_owned());
+    }
+    let selected = match target {
+        super::JumpTarget::Line(line) => {
+            if *line > total_lines {
+                return Err(format!("raw line {line} is outside the file"));
+            }
+            super::outline_tree::containing_entry(symbols, *line)
+                .filter(|index| !symbols[*index].preamble)
+                .ok_or_else(|| format!("line {line} is inside no source symbol"))?
+        }
+        super::JumpTarget::Heading(name) => {
+            source_outline::resolve_symbol(symbols, &format!("heading:{name}"))?
+                .filter(|index| !symbols[*index].preamble)
+                .ok_or_else(|| format!("source symbol {name:?} not found"))?
+        }
+        super::JumpTarget::Id(_) | super::JumpTarget::Anchor(_) => {
+            return Err("source files support line and heading jump targets".to_owned())
+        }
+    };
+    Ok(selected)
+}
+
 #[derive(Clone)]
 struct PreparedOutline {
     symbols: Arc<Vec<Symbol>>,
@@ -2629,20 +2666,47 @@ impl SourceView {
     }
 
     fn zoom_to(&mut self, index: usize) {
-        if let Some(line) = self.buffer.outline.get(index).map(|symbol| symbol.line) {
+        if index < self.buffer.outline.len() {
             self.cursor_visibility.explicit_motion();
             self.visual_point = None;
             self.push_mark(self.current_mark());
-            self.point = line;
-            self.zoom = Some(index);
-            self.folded.retain(|folded| {
-                self.buffer
-                    .outline
-                    .get(*folded)
-                    .is_none_or(|symbol| line <= symbol.line || line > symbol.end_line)
-            });
-            self.rebuild_visibility(0);
+            self.narrow_to_symbol(index);
         }
+    }
+
+    /// Narrow to symbol `index` with point on its first line.
+    fn narrow_to_symbol(&mut self, index: usize) {
+        let line = self.buffer.outline[index].line;
+        self.point = line;
+        self.zoom = Some(index);
+        self.folded.retain(|folded| {
+            self.buffer
+                .outline
+                .get(*folded)
+                .is_none_or(|symbol| line <= symbol.line || line > symbol.end_line)
+        });
+        self.rebuild_visibility(0);
+    }
+
+    /// Narrow a newly opened view to the symbol `--zoom` names, waiting in
+    /// its worker for the outline. The selection is the printed one
+    /// ([`select_symbol`]); no mark is pushed, as the view has no earlier
+    /// position.
+    pub(super) fn zoom_to_target(
+        &mut self,
+        target: &super::JumpTarget,
+        permit: &WorkerPermit,
+    ) -> Result<(), String> {
+        self.wait_in_worker(permit, "source outline", |view| view.outline_ready)?;
+        let index = select_symbol(
+            self.buffer.major_mode,
+            &self.buffer.outline,
+            target,
+            self.buffer.total,
+        )?;
+        self.narrow_to_symbol(index);
+        self.request_visible();
+        Ok(())
     }
 
     fn widen_zoom(&mut self) {
@@ -3473,13 +3537,28 @@ impl SourceView {
     /// Waits on a worker until the first viewport is highlighted, stopping at
     /// the job's deadline or when the job is cancelled.
     pub(super) fn wait_for_first_viewport(&mut self, permit: &WorkerPermit) -> Result<(), String> {
-        while !self.first_viewport_ready() {
+        self.wait_in_worker(
+            permit,
+            "initial syntax rendering",
+            Self::first_viewport_ready,
+        )
+    }
+
+    /// Poll in a worker until `ready` holds, stopping at the job's deadline
+    /// or when the job is cancelled.
+    fn wait_in_worker(
+        &mut self,
+        permit: &WorkerPermit,
+        what: &str,
+        ready: impl Fn(&Self) -> bool,
+    ) -> Result<(), String> {
+        while !ready(self) {
             self.poll();
             if permit.cancelled() {
                 return Err("cancelled".to_owned());
             }
             if permit.deadline().is_some_and(|due| Instant::now() >= due) {
-                return Err("initial syntax rendering timed out".to_owned());
+                return Err(format!("{what} timed out"));
             }
             thread::sleep(Duration::from_millis(1));
         }
@@ -8806,6 +8885,69 @@ mod tests {
         };
         assert_eq!(SourceView::open(&link, 80, 24).unwrap().point, 2);
         std::fs::remove_file(path).unwrap();
+    }
+
+    /// The startup view `--zoom --jump TARGET` opens on `source`, or its
+    /// error.
+    fn open_zoomed(
+        name: &str,
+        extension: &str,
+        source: &str,
+        target: super::super::JumpTarget,
+    ) -> Result<SourceView, String> {
+        let path = std::env::temp_dir()
+            .join(format!("ov-zoom-{name}-{}", std::process::id()))
+            .with_extension(extension);
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let opened = super::super::async_open::prepare_initial_source(link, Some(target), 80, 24)
+            .wait_result();
+        std::fs::remove_file(path).unwrap();
+        opened
+    }
+
+    #[test]
+    fn startup_zoom_narrows_to_the_printed_selection() {
+        use super::super::JumpTarget;
+        let nested = "fn outer() {\n    fn inner() {\n        let x = 1;\n    }\n    let after_inner = 2;\n}\n\nfn tail() {}";
+        // A line in the outer body after the inner function narrows to the
+        // outer function's own lines, with original line numbers.
+        let mut view = open_zoomed("outer", "rs", nested, JumpTarget::Line(5)).unwrap();
+        let (point, _, _, zoom) = view.view_state();
+        assert_eq!((point, zoom), (1, Some(0)));
+        assert_eq!(view.visible.len, 6);
+        assert!(view.buffer.marks.snapshot().is_empty());
+        view.widen_zoom();
+        assert_eq!(view.visible.len, 8);
+        let view = open_zoomed("inner", "rs", nested, JumpTarget::Heading("inner".into())).unwrap();
+        assert_eq!(view.view_state().0, 2);
+        assert_eq!(view.visible.len, 3);
+        // A line in no symbol, the preamble included, is an error naming it.
+        let gap = "// preamble\n\nfn first() {\n}\n\n// OUTSIDE\nfn second() {}\n";
+        for line in [1, 5, 6] {
+            let error = open_zoomed("gap", "rs", gap, JumpTarget::Line(line))
+                .err()
+                .unwrap();
+            assert_eq!(error, format!("line {line} is inside no source symbol"));
+        }
+        let error = open_zoomed(
+            "python",
+            "py",
+            "x = 1\n",
+            JumpTarget::Heading("nope".into()),
+        )
+        .err()
+        .unwrap();
+        assert!(error.contains("\"nope\" not found"), "{error}");
+        let error = open_zoomed("text", "txt", "plain\n", JumpTarget::Line(1))
+            .err()
+            .unwrap();
+        assert!(error.contains("source narrowing is unavailable"), "{error}");
     }
 
     fn open_ready(
