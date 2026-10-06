@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C120
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: M-1 to M-4 in the pickers move 1 to 4 directory levels down toward the selected match, like M-o but deeper
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0eef1-b2ae-7d99-b7dd-e874f2321caa
 :ADDED:    [2026-09-29 Tue 13:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-06 Tue 07:26]
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
 #+title: C120 — Picker root down several levels
 #+date: 2026-09-29

@@ -80,7 +80,6 @@ Live status is managed by `c`. Clean up this list as work is done.
 
 One implementer per group; each card is its own commit.
 
-- [[file:../C120/index.org][C120]] — File picker group: picker root down several levels.
 - [[file:../C121/index.org][C121]] — File picker group: directory history in pickers.
 - [[file:../C111/index.org][C111]] — File picker group: large file listing memory, step 1 only.
 - [[file:../C53/index.org][C53]] — Preview group: mark preview misses text above the heading.
@@ -93,7 +92,6 @@ One implementer per group; each card is its own commit.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C331/index.org][C331]] — --zoom and ov peek for source-file targets (absorbs C285).
 - [[file:../C337/index.org][C337]] — Open directory links in Find File (decided).
 - [[file:../C336/index.org][C336]] — ov fix-org-links (decided contract).
 - [[file:../C241/index.org][C241]] — Isearch Enter unfolds only the landing match (decided).
