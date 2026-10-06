@@ -1,0 +1,39 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C389
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered during C380 (two live windows), 2026-10-06
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a11262-96ea-7601-b7d5-e6d76df8b1af
+:ADDED: [2026-10-06 Tue 11:03]
+:END:
+#+title: C389 — Retained release binaries exit at once when not named org-view
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11262-96ea-7601-b7d5-e6d643599c9e
+:ADDED: [2026-10-06 Tue 11:03]
+:END:
+
+Release binaries retained by =scripts/retain-bin.sh= as =org-view-<rev>= exit immediately with status 0 when run in tmux; the same binary via a symlink named =org-view= works. Probably the program-name alias dispatch treats an unknown name as a print alias. Fix the dispatch or the retained names so A/B interactive runs work.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11262-96ea-7601-b7d5-e6d542d51a7f
+:ADDED: [2026-10-06 Tue 11:03]
+:END:
+
+Allowed paths and gate are set when the card is refined.
+
+* TODO Retained release binaries exit at once when not named org-view
+:PROPERTIES:
+:ID: org:01a11262-96ea-7601-b7d5-e6d45ac13026
+:ADDED: [2026-10-06 Tue 11:03]
+:END:
+
+Refine before dispatch.

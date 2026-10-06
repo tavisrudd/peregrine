@@ -1,0 +1,39 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C385
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered during C380 (two live windows), 2026-10-06
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a11262-958e-7746-bbe3-eacc19b277a1
+:ADDED: [2026-10-06 Tue 11:03]
+:END:
+#+title: C385 — Reload and file-change notices for parked windows
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11262-958e-7746-bbe3-eacb2ccfdff3
+:ADDED: [2026-10-06 Tue 11:03]
+:END:
+
+A window that is not selected (parked in =attached_windows=) does not reload, change major mode or report file changes until it is selected. Emacs reverts and redisplays every window showing a changed buffer; a visible parked window should too.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11262-958e-7746-bbe3-eaca3edfe985
+:ADDED: [2026-10-06 Tue 11:03]
+:END:
+
+Allowed paths and gate are set when the card is refined.
+
+* TODO Reload and file-change notices for parked windows
+:PROPERTIES:
+:ID: org:01a11262-958e-7746-bbe3-eac967a0eb2e
+:ADDED: [2026-10-06 Tue 11:03]
+:END:
+
+Refine before dispatch.
