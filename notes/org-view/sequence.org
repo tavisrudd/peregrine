@@ -80,11 +80,9 @@ Live status is managed by `c`. Clean up this list as work is done.
 
 One implementer per group; each card is its own commit.
 
-- [[file:../C118/index.org][C118]] — File picker group: hidden folders in Find File.
 - [[file:../C120/index.org][C120]] — File picker group: picker root down several levels.
 - [[file:../C121/index.org][C121]] — File picker group: directory history in pickers.
 - [[file:../C111/index.org][C111]] — File picker group: large file listing memory, step 1 only.
-- [[file:../C22/index.org][C22]] — Layout group: buffer-local fill column.
 - [[file:../C18/index.org][C18]] — Layout group: inline link-target display toggle.
 - [[file:../C83/index.org][C83]] — Preview group: viewport preview splits long blocks.
 - [[file:../C53/index.org][C53]] — Preview group: mark preview misses text above the heading.
