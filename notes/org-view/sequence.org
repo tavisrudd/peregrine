@@ -84,7 +84,6 @@ One implementer per group; each card is its own commit.
 - [[file:../C121/index.org][C121]] — File picker group: directory history in pickers.
 - [[file:../C111/index.org][C111]] — File picker group: large file listing memory, step 1 only.
 - [[file:../C18/index.org][C18]] — Layout group: inline link-target display toggle.
-- [[file:../C83/index.org][C83]] — Preview group: viewport preview splits long blocks.
 - [[file:../C53/index.org][C53]] — Preview group: mark preview misses text above the heading.
 - [[file:../C207/index.org][C207]] — One binary-file rule for rg listing.
 - [[file:../C175/index.org][C175]] — pane-shot draws emoji rows too wide.

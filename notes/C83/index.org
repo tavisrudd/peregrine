@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C83
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   QA and C64 discoveries 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee4a-adc1-760b-8559-9ebf9c8f381a
 :ADDED:    [2026-09-29 Tue 10:51]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 22:07]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C83 — Viewport preview splits long blocks
 #+date: 2026-09-29
