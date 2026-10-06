@@ -7507,6 +7507,12 @@ fn run_core(
                 runtime.frame.display.redraw = true;
                 continue;
             }
+            if !deadline_frame
+                && runtime.other_windows_waiting()
+                && !key_input::poll(Duration::from_millis(16))?
+            {
+                continue;
+            }
             if let Some(view) = &mut runtime.navigation.source_view {
                 if view.poll() {
                     runtime.frame.display.redraw = true;

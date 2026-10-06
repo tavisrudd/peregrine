@@ -241,6 +241,14 @@ impl Buffer {
         }
     }
 
+    /// Whether background styling for the view is still on its way.
+    pub(super) fn waiting_background(&self) -> bool {
+        match self {
+            Buffer::Document(document) => document.app.waiting_for_code_highlighting(),
+            Buffer::Source(view) => view.waiting(),
+        }
+    }
+
     /// The view's point and viewport motion, for wheel input.
     pub(super) fn motion(&mut self) -> &mut dyn super::motion::PointMotion {
         match self {

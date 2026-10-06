@@ -217,6 +217,19 @@ impl SessionRuntime {
         changed
     }
 
+    /// Whether another visible window still waits for background styling.
+    pub(super) fn other_windows_waiting(&mut self) -> bool {
+        let selected = self.frame.selection.selected();
+        (0..self.frame.display.leaves.len()).any(|index| {
+            let (id, _) = self.frame.display.leaves[index];
+            id != selected
+                && self
+                    .navigation
+                    .parked_view_mut(self.reference(id))
+                    .is_some_and(|view| view.waiting_background())
+        })
+    }
+
     /// The selected window's first column on the surface.
     pub(super) fn selected_column(&self) -> usize {
         let selected = self.frame.selection.selected();
