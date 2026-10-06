@@ -38,6 +38,8 @@ pub(super) struct FrameInput {
     pub page_ramp: PageRamp,
     /// A divider drag in progress (`core/mouse-drag-vertical-line`).
     pub divider_drag: Option<DividerDrag>,
+    /// The window whose right-edge divider the pointer is on.
+    pub divider_hover: Option<window::WindowId>,
 }
 
 /// The window whose right edge is being dragged, and the pointer's latest
@@ -127,6 +129,25 @@ impl SessionRuntime {
         }
     }
 
+    /// Activate the maps of the focused window's major and minor modes, or
+    /// of the open overlay, before the keymap reads input.
+    pub(super) fn activate_key_modes(&mut self) {
+        let selected = self.frame.selection.selected();
+        let navigation = &self.navigation;
+        self.frame.input.keymap.set_modes(
+            navigation.major_mode(),
+            &with_buffer_minor_modes(
+                active_minor_modes(&self.frame.selection, &self.frame.input.overlay, |window| {
+                    (window == selected)
+                        .then(|| window_minor_mode(navigation))
+                        .flatten()
+                }),
+                survey::active(navigation),
+            ),
+            &[],
+        );
+    }
+
     /// Mouse input on the divider between two windows, or any mouse input
     /// while a divider is dragged. A press on the divider runs the command
     /// its keymap binds there (`<vertical-line> <down-mouse-1>`,
@@ -146,6 +167,8 @@ impl SessionRuntime {
                     drag.column = Some(column);
                     self.apply_divider_drag();
                     self.frame.input.divider_drag = None;
+                    self.frame.input.divider_hover = None;
+                    self.frame.display.redraw = true;
                     return true;
                 }
                 MouseEventKind::ScrollUp
@@ -157,6 +180,7 @@ impl SessionRuntime {
                 _ => {
                     self.apply_divider_drag();
                     self.frame.input.divider_drag = None;
+                    self.frame.display.redraw = true;
                 }
             }
         }
@@ -168,10 +192,14 @@ impl SessionRuntime {
             column,
             mouse.row as usize,
         ) else {
+            if self.frame.input.divider_hover.take().is_some() {
+                self.frame.display.redraw = true;
+            }
             return false;
         };
         match mouse.kind {
             MouseEventKind::Down(_) => {
+                self.activate_key_modes();
                 // A picker, prompt or confirmation keeps its window layout.
                 if self.frame.input.overlay.is_none()
                     && self
@@ -190,6 +218,9 @@ impl SessionRuntime {
             }
             MouseEventKind::Moved => {
                 self.pointer_left();
+                if self.frame.input.divider_hover.replace(window) != Some(window) {
+                    self.frame.display.redraw = true;
+                }
                 true
             }
             MouseEventKind::Up(_) | MouseEventKind::Drag(_) => true,
@@ -441,15 +472,34 @@ impl SessionRuntime {
             self.frame.display.others.push(placed);
         }
         self.frame.display.canvas.positions.buffer = positions;
-        // Dividers run down to the modelines, which meet as in Emacs.
+        // Dividers run down to the modelines, which meet as in Emacs. The
+        // one dragged, or else the one under the pointer, is highlighted.
         let bottom = layout.rects.modeline.y;
-        let style = canvas::Patch::face(&faces::VERTICAL_BORDER);
+        let hot = self
+            .frame
+            .input
+            .divider_drag
+            .map(|drag| drag.window)
+            .or(self.frame.input.divider_hover)
+            .and_then(|hot| {
+                self.frame
+                    .display
+                    .leaves
+                    .iter()
+                    .find(|(id, _)| *id == hot)
+                    .map(|(_, rect)| rect.x + rect.width)
+            });
         for index in 0..self.frame.display.dividers.len() {
             let divider = canvas::Rect {
                 height: bottom.saturating_sub(layout.rects.total.y),
                 y: layout.rects.total.y,
                 ..self.frame.display.dividers[index]
             };
+            let style = canvas::Patch::face(if hot == Some(divider.x) {
+                &faces::VERTICAL_BORDER_HIGHLIGHT
+            } else {
+                &faces::VERTICAL_BORDER
+            });
             let mut region = self.frame.display.canvas.region(divider);
             for row in 0..divider.height {
                 region.text(row, 0, "│", 1);
@@ -695,6 +745,7 @@ mod tests {
                 wheel_window: None,
                 page_ramp: PageRamp::default(),
                 divider_drag: None,
+                divider_hover: None,
             },
             display: FrameDisplay {
                 surface: screen,
@@ -1158,6 +1209,44 @@ mod tests {
     }
 
     #[test]
+    fn the_divider_is_highlighted_while_hovered_and_dragged() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag-face");
+        let (mut session, _) = wrapping_split(&fixture, 121);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 121,
+            });
+        session.frame.display.presented = layout;
+        session.frame.display.canvas = Canvas::new(121, 30);
+        let divider = |session: &mut SessionRuntime, x| {
+            session.frame.display.canvas.begin_frame(121, 30);
+            session.draw_other_windows(layout).unwrap();
+            let canvas = &session.frame.display.canvas;
+            assert_eq!(canvas.row_text(5).chars().nth(x), Some('│'));
+            canvas.palette.rgb_of(canvas.row(5)[x].fg)
+        };
+        let plain = divider(&mut session, 60);
+        session.frame.display.redraw = false;
+        assert!(session.divider_input(mouse(MouseEventKind::Moved, 60, 5)));
+        assert!(session.frame.display.redraw);
+        let hot = divider(&mut session, 60);
+        assert_ne!(hot, plain);
+        assert!(!session.divider_input(mouse(MouseEventKind::Moved, 20, 5)));
+        assert_eq!(divider(&mut session, 60), plain, "the pointer left it");
+        session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 5));
+        session.apply_divider_drag();
+        assert_eq!(divider(&mut session, 70), hot, "highlighted while dragged");
+        session.divider_input(mouse(MouseEventKind::Up(Left), 70, 5));
+        assert_eq!(divider(&mut session, 70), plain);
+    }
+
+    #[test]
     fn the_divider_does_not_drag_while_a_prompt_or_picker_is_open() {
         use crossterm::event::MouseButton::Left;
         let fixture = Fixture::new("drag-menu");
@@ -1190,6 +1279,14 @@ mod tests {
             echo(&session),
             "Drag the divider between two windows with the mouse"
         );
+        // Maps left active by the closed picker do not shadow the press.
+        session
+            .frame
+            .input
+            .keymap
+            .set_modes(&crate::mode::ORG_MODE, &[KeyMode::Minibuffer], &[]);
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        assert!(session.frame.input.divider_drag.is_some());
     }
 
     #[test]

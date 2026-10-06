@@ -1024,7 +1024,8 @@ window under the pointer without selecting it. Dragging the divider between the
 windows with the left button (`core/mouse-drag-vertical-line`, bound to
 `<vertical-line> <down-mouse-1>`) resizes them, as in Emacs; the selected window
 stays selected, each window keeps its point, and the divider stops where either
-window would go below 40 columns. The new proportion is kept when the terminal
+window would go below 40 columns. The divider shows the
+`vertical-border-highlight` face while the pointer is on it or drags it. The new proportion is kept when the terminal
 is resized, and when the pair returns after a narrow frame. A window is at least 40 columns
 wide, so a pair needs 81 columns: on a narrower frame only the selected window
 shows, the other keeps its buffer and place, and the pair returns when the frame
@@ -1723,6 +1724,7 @@ buffer on screen again; `--print` follows it too.
 | `outline-path`                  | #808080                 | Separators and the ellipsis of an outline path in heading search.     |
 | `outline-id`                    | #60656f                 | A heading's ID beside it in the tree.                                 |
 | `vertical-border`               | #5a5a5a                 | Divider between a buffer's tree companion and contents.               |
+| `vertical-border-highlight`     | #54a6db bold            | The divider between two windows while hovered or dragged.             |
 | `outline-symbol`                | #52aedf                 | Symbol names in a source outline and imenu.                            |
 | `outline-keyword`               | #c594c5                 | Declaration keywords in a source outline and imenu.                    |
 | `fold-marker`                   | #6e7076                 | The ellipsis after a folded definition's first line.                  |

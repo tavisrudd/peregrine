@@ -6154,6 +6154,7 @@ fn run_core(
                 wheel_window,
                 page_ramp,
                 divider_drag: None,
+                divider_hover: None,
             },
             display: frame_state::FrameDisplay {
                 surface: screen,
@@ -8106,22 +8107,7 @@ fn run_core(
                 }
             }
         }
-        runtime.frame.input.keymap.set_modes(
-            runtime.navigation.major_mode(),
-            &with_buffer_minor_modes(
-                active_minor_modes(
-                    &runtime.frame.selection,
-                    &runtime.frame.input.overlay,
-                    |window| {
-                        (window == runtime.frame.selection.selected())
-                            .then(|| window_minor_mode(&runtime.navigation))
-                            .flatten()
-                    },
-                ),
-                survey::active(&runtime.navigation),
-            ),
-            &[],
-        );
+        runtime.activate_key_modes();
         let mut picker_command = None;
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release {

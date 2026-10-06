@@ -270,7 +270,9 @@ wake. Tree-only views and viewport previews always answer with point.
   =apply_divider_drag= moves the divider (=WindowTree::set_trailing_edge=, an
   exact ratio clamped to both minima) and lays the windows out at most once per
   drawn frame, after the pacing wait, before the loop fits the views; the
-  release applies the last column and ends the drag. A press in another window selects
+  release applies the last column and ends the drag. =draw_other_windows= paints
+  the dragged divider, or else the hovered one (=FrameInput::divider_hover=), in
+  =vertical-border-highlight=. A press in another window selects
   it through =SessionRuntime::select_window=, the one focus transition, and is
   replayed after the next presented frame so it lands through that window's
   cells; the wheel scrolls the window (or its tree) under the pointer without
