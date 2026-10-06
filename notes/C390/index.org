@@ -84,3 +84,26 @@ and phone width; README and context docs updated.
 
 Settle the revision-pinned link form with the user, then implement
 the command, the OSC 52 writer and the bindings.
+
+Revision-pinned link form (coordinator default, 2026-10-06; the user may
+override it): a buffer showing a file at a revision copies
+=file-rev:REV:PATH=, with the same =::search= suffix as the =file:= form.
+ov follows =file-rev:= by opening the current file when one resolves and the
+revision only otherwise; a pinned buffer exists only when the current file is
+missing, so the link reopens that revision.
+
+Delivered: =core/store-link= on =c= (global map; the tree and every major
+mode inherit it, pickers and the confirmation window take the key as their
+own). The link is computed in =src/tui/store_link.rs= from =buffer::StorePoint=
+and the mode's =org_source=; the clipboard write goes through =kill::kill_new=,
+the one copy path the kill ring card (C391) extends. Following a =*Heading=
+link now compares headings without statistics cookies or extra spaces, as
+Emacs does, so a stored heading link with a cookie lands.
+
+Open limits:
+- Org link syntax has no escape that ov reads, so a heading with brackets in
+  its title falls back to the line form, and a line with brackets keeps its
+  longest bracket-free run.
+- The =*Heading= search text is the outline's plain title (markup and link
+  descriptions rendered). ov follows it; Emacs matches it only for headings
+  without markup.

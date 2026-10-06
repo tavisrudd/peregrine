@@ -86,6 +86,8 @@ pub(crate) enum Command {
     Start,
     End,
     EditInEditor,
+    /// Copy an Org link to point to the system clipboard.
+    StoreLink,
     Suspend,
     OpenProjectFile,
     OpenMarkedBuffer,
@@ -560,6 +562,7 @@ impl Keymap {
             map.bind_kbd(&format!("x {key}"), command).unwrap();
         }
         map.bind_kbd("x i", Command::FileInfo).unwrap();
+        map.bind_kbd("c", Command::StoreLink).unwrap();
         map.bind_kbd("M-x", Command::Execute).unwrap();
         map.bind_kbd("M-r", Command::ToggleFundamentalMode).unwrap();
         map.bind_kbd("?", Command::Help).unwrap();
@@ -997,6 +1000,7 @@ impl Command {
             Self::DeleteOtherWindows => "only this window",
             Self::ShowLog => "messages",
             Self::FileInfo => "file info",
+            Self::StoreLink => "store link",
             Self::Execute => "execute command",
             Self::FindDefinition => "find definition",
             Self::SearchHeadings => "headings",
@@ -1118,6 +1122,7 @@ impl Command {
             Self::DeleteOtherWindows => "Delete every other window, keeping the selected one.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
+            Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",
             Self::Execute => "Search for a command by name and run it (M-x).",
             Self::FindDefinition => "Find the definition of the symbol at point with a project search.",
             Self::SearchHeadings => "Search headings or symbols; in the search, clear it and return to where it started.",
@@ -1239,6 +1244,7 @@ impl Command {
         Self::NextBuffer,
         Self::Suspend,
         Self::FileInfo,
+        Self::StoreLink,
         Self::SearchHeadings,
         Self::IsearchForward,
         Self::ToggleTree,
@@ -1395,6 +1401,7 @@ impl Command {
             Self::NextBuffer => Id::global("next-buffer"),
             Self::Suspend => Id::global("suspend-frame"),
             Self::FileInfo => Id::global("file-info"),
+            Self::StoreLink => Id::global("store-link"),
             Self::SearchHeadings => Id::global("consult-outline"),
             Self::IsearchForward => Id::global("isearch-forward"),
             Self::ToggleTree => Id::global("toggle-tree"),

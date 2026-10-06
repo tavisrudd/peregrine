@@ -31,6 +31,50 @@ pub(super) fn pointer_shape_sequence(hand: bool, tmux: bool) -> &'static str {
     }
 }
 
+/// The largest OSC 52 payload, base64 encoded, the presenter sends. Some
+/// terminals and multiplexers drop longer sequences silently (tmux's limit
+/// is about 1 MiB, older xterm's 100 KB), so stay well below them.
+pub(super) const CLIPBOARD_LIMIT: usize = 64 * 1024;
+
+/// `text` as standard base64 with padding, for OSC 52.
+fn base64(text: &[u8]) -> Vec<u8> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::with_capacity(text.len().div_ceil(3) * 4);
+    for chunk in text.chunks(3) {
+        let bytes = [
+            chunk[0],
+            chunk.get(1).copied().unwrap_or(0),
+            chunk.get(2).copied().unwrap_or(0),
+        ];
+        let group = u32::from(bytes[0]) << 16 | u32::from(bytes[1]) << 8 | u32::from(bytes[2]);
+        for index in 0..4 {
+            if index <= chunk.len() {
+                out.push(ALPHABET[(group >> (18 - 6 * index) & 0x3f) as usize]);
+            } else {
+                out.push(b'=');
+            }
+        }
+    }
+    out
+}
+
+/// The OSC 52 sequence that sets the system clipboard to `text`:
+/// `ESC ] 52 ; c ; BASE64 BEL`, or `None` when the encoded text is longer
+/// than [`CLIPBOARD_LIMIT`]. Inside tmux the sequence goes to tmux itself,
+/// which sets its paste buffer and the outer terminal's clipboard when its
+/// `set-clipboard` option is `on`.
+pub(super) fn clipboard_sequence(text: &str) -> Option<Vec<u8>> {
+    let encoded = base64(text.as_bytes());
+    if encoded.len() > CLIPBOARD_LIMIT {
+        return None;
+    }
+    let mut sequence = Vec::with_capacity(encoded.len() + 8);
+    sequence.extend_from_slice(b"\x1b]52;c;");
+    sequence.extend_from_slice(&encoded);
+    sequence.push(b'\x07');
+    Some(sequence)
+}
+
 pub(super) struct TerminalGuard;
 
 impl Drop for TerminalGuard {
@@ -102,6 +146,23 @@ impl ScreenPresenter {
             )?;
         }
         Ok(())
+    }
+
+    /// Put `text` on the system clipboard with OSC 52, between frames.
+    /// `Ok(false)` when it is too long to send (see [`clipboard_sequence`]).
+    /// The terminal does not answer, so success means only that the
+    /// sequence was written.
+    pub(super) fn set_clipboard(
+        &mut self,
+        output: &mut impl Write,
+        text: &str,
+    ) -> io::Result<bool> {
+        let Some(sequence) = clipboard_sequence(text) else {
+            return Ok(false);
+        };
+        output.write_all(&sequence)?;
+        output.flush()?;
+        Ok(true)
     }
 
     /// Write the cells of `canvas` that differ from what the terminal shows,
@@ -334,6 +395,41 @@ pub(super) fn refresh_tmux_clients() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clipboard_sequence_is_osc_52_with_padded_base64() {
+        assert_eq!(base64(b""), b"");
+        assert_eq!(base64(b"f"), b"Zg==");
+        assert_eq!(base64(b"fo"), b"Zm8=");
+        assert_eq!(base64(b"foo"), b"Zm9v");
+        assert_eq!(base64(b"foob"), b"Zm9vYg==");
+        assert_eq!(base64("[[id:x][é]]".as_bytes()), b"W1tpZDp4XVvDqV1d");
+        assert_eq!(
+            clipboard_sequence("[[file:~/a.org]]").unwrap(),
+            b"\x1b]52;c;W1tmaWxlOn4vYS5vcmddXQ==\x07"
+        );
+        let mut output = Vec::new();
+        assert!(ScreenPresenter::default()
+            .set_clipboard(&mut output, "hi")
+            .unwrap());
+        assert_eq!(output, b"\x1b]52;c;aGk=\x07");
+    }
+
+    #[test]
+    fn clipboard_text_past_the_limit_is_not_sent() {
+        let fits = "x".repeat(CLIPBOARD_LIMIT / 4 * 3);
+        assert_eq!(
+            clipboard_sequence(&fits).unwrap().len(),
+            CLIPBOARD_LIMIT + 8
+        );
+        let long = "x".repeat(CLIPBOARD_LIMIT / 4 * 3 + 1);
+        assert!(clipboard_sequence(&long).is_none());
+        let mut output = Vec::new();
+        assert!(!ScreenPresenter::default()
+            .set_clipboard(&mut output, &long)
+            .unwrap());
+        assert!(output.is_empty());
+    }
 
     fn frame(rows: &[&str], width: usize, height: usize) -> Canvas {
         let mut canvas = Canvas::new(width, height);

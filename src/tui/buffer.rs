@@ -31,6 +31,32 @@ pub(super) trait LineLinks {
     }
 }
 
+/// Where point is in the file a buffer shows, for `core/store-link`: the
+/// file, its text as loaded, point's one-based line in that text and the
+/// outline heading containing point when the buffer has an outline.
+pub(super) struct PointPlace {
+    pub(super) path: std::path::PathBuf,
+    pub(super) resource: std::sync::Arc<crate::resource::ResourceData>,
+    pub(super) line: usize,
+    pub(super) heading: Option<PointHeading>,
+}
+
+/// The heading containing point: its title as the outline shows it
+/// (without TODO keyword, priority or tags) and its `ID` property.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct PointHeading {
+    pub(super) title: String,
+    pub(super) id: Option<String>,
+}
+
+/// Point's place in its file. A buffer that shows no file position, or
+/// one still being prepared, answers `None`.
+pub(super) trait StorePoint {
+    fn point_place(&self) -> Option<PointPlace> {
+        None
+    }
+}
+
 /// Rows on screen and their styling.
 pub(super) trait StyledRows {
     /// Geometry still being prepared cannot be drawn through a styling timeout.

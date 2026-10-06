@@ -1252,6 +1252,41 @@ missing local anchor, an empty file path, an unsupported link type or a malforme
 slash-delimited regular expression. Alt-click remains available for custom link
 types handled by the external editor.
 
+#### Storing links
+
+| Key | Command           | Action                                            |
+|-----|-------------------|---------------------------------------------------|
+| `c` | `core/store-link` | Copy an Org link to point to the system clipboard |
+
+`c` copies the best Org link to point, as Emacs's `org-store-link` does, and
+shows it in the echo area as `Stored: ...`. With the tree focused, the selected
+entry counts as point.
+
+| Point                                  | Link copied                                  |
+|----------------------------------------|----------------------------------------------|
+| Org heading (or its body) with an `ID` | `[[id:UUID][Heading text]]`                  |
+| Org heading without an `ID`            | `[[file:PATH::*Heading text][Heading text]]` |
+| Source file, or Org/Markdown text      | `[[file:PATH::LINE TEXT]]`                   |
+
+The heading text leaves out the TODO keyword, priority, tags and statistics
+cookies. The line text is point's line trimmed, without a leading `#` or `*`
+run; an empty line names the nearest non-empty line above it, and a file with
+none gets a plain `[[file:PATH]]`. Org links have no escape for brackets, so a
+heading with brackets in its text gets the line form, and a line with brackets
+keeps its longest part without them that still searches for text. A line that
+would read as another kind of search (a number, `line:`, `id:`, `<<target>>`
+or `/regexp/`) counts as empty. `PATH` is absolute, written from `~/` under
+the home directory. A buffer showing a file at a revision (opened from a
+`file-rev:` link to a file no longer present) copies `file-rev:REV:PATH`, which
+opens that revision again. Generated buffers such as `*log*` and `*help*`, and
+standard input, have no file to link to, and a file whose name holds control
+characters gets no link.
+
+The clipboard is reached through the terminal with OSC 52, so it works over SSH.
+Inside tmux, the server needs `set -g set-clipboard on`; tmux then also keeps
+the link as its newest paste buffer. A link longer than 64 KiB, base64 encoded,
+is not sent, and the echo area says so.
+
 #### Source links
 
 Source links can target declarations by hierarchy, for example

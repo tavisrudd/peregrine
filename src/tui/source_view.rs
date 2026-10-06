@@ -5314,6 +5314,27 @@ impl Narrowing for SourceView {
 /// whose entries are its rows.
 impl buffer::LineLinks for SourceView {}
 
+impl buffer::StorePoint for SourceView {
+    /// A source buffer has no headings: point's line only, or with the
+    /// tree focused the selected symbol's line, as accepting it would land.
+    fn point_place(&self) -> Option<buffer::PointPlace> {
+        let line = if self.tree_only() {
+            match self.tree_projection.node(self.tree.cursor) {
+                Some(node) => self.buffer.outline.get(node)?.line,
+                None => 1,
+            }
+        } else {
+            self.point
+        };
+        Some(buffer::PointPlace {
+            path: self.mark_key().0,
+            resource: self.buffer.resource.clone(),
+            line,
+            heading: None,
+        })
+    }
+}
+
 impl buffer::StyledRows for SourceView {
     fn geometry_pending(&self) -> bool {
         self.projection_job.is_some()
