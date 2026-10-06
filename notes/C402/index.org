@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C402
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found in C397 review, 2026-10-06
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a1136e-d440-740f-9df2-5ef2a39c625b
+:ADDED: [2026-10-06 Tue 15:56]
+:END:
+#+title: C402 — Tables narrower than their minimum width
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1136e-d440-740f-9df2-5ef1c756e4ac
+:ADDED: [2026-10-06 Tue 15:56]
+:END:
+
+With =windows.min-width= down to 10 ([[file:../C397/index.org][configurable window minimum]]), an Org or
+Markdown table in a window of 10 columns or less lays its second column out
+past the window's right edge; its text then wraps into rows that show only
+the wrap arrow and empty borders, and the cell content never appears. At 18
+columns the same table wraps correctly. Below a table's minimum width, clip
+the table at the window edge (as source lines are clipped) instead of
+wrapping cells into columns that cannot be shown. Repro: =| a | long header |=
+in a window dragged to 10 columns. and gate
+:PROPERTIES:
+:ID: org:01a1136e-d440-740f-9df2-5ef0a90d2745
+:ADDED: [2026-10-06 Tue 15:56]
+:END:
+
+Allowed paths and gate are set when the card is refined.
+
+* TODO Tables narrower than their minimum width
+:PROPERTIES:
+:ID: org:01a1136e-d440-740f-9df2-5eef76edb191
+:ADDED: [2026-10-06 Tue 15:56]
+:END:
+
+Refine before dispatch.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C397
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-06: let windows get narrower; configurable minimum, default 10 cells
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 14:56]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+- Card state STARTED → DONE [2026-10-06 Tue 15:56]
+  Note: Merged 5c26fc04 (branch c397-min-width)
   Agent: opus-5.5-medium
   Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
@@ -70,10 +74,15 @@ value, config parsing and fallback; a real-terminal check at 54, 100 and 210
 columns with opened screenshots, including a divider dragged to the minimum
 on Org, Markdown and source buffers.
 
-* TODO Configurable window minimum width, default 10
+* DONE Configurable window minimum width, default 10
 :PROPERTIES:
 :ID: org:01a11337-4857-75ff-bd92-333c28f96b25
 :ADDED: [2026-10-06 Tue 14:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 15:56] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 
 Replace the constant with the setting, update the dependent thresholds and tests, and document it.
@@ -85,10 +94,15 @@ user-facing text, warnings, doc strings and docs (the TOML key stays
 =min-width= under =[windows]=), because a future settings API will address
 settings by qualified name; the Rust field is =windows_min_width=.
 
-* TODO Balance windows
+* DONE Balance windows
 :PROPERTIES:
 :ID: org:01a11337-7068-7000-bb00-96dbe4f72186
 :ADDED: [2026-10-06 Tue 14:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 15:56] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 Add Emacs's =balance-windows= as =core/balance-windows= on =C-x += (and the
 =x += mirror), with a doc string and a =*help*= entry: it resets every split
