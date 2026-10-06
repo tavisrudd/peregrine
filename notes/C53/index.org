@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C53
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C41 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 07:51]
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
+- Card state STARTED → DONE [2026-10-06 Tue 08:20]
+  Note: 2e56a43b 9f2d35ef
   Agent: opus-5.5-medium
   Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
@@ -49,10 +53,15 @@ same-buffer and retained-buffer previews. Coordinate placement/resize with
 - Gate: the preview shows the marked line with context above it; a
   regression test; a tmux check at 100 and 54 columns.
 
-* TODO Context above the marked line
+* DONE Context above the marked line
 :PROPERTIES:
 :ID:       org:01a0edfc-e31b-718d-9406-9a982bbe98c7
 :ADDED:    [2026-09-29 Tue 09:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 08:20] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
 
 First demonstrate missing preceding context in a fresh preview with a mark
@@ -75,6 +84,10 @@ not leave a map bound to the provisional zero base. Coordinate that adapter
 with the source-position work rather than adding another preview mapping path.
 
 ** Outcome
+:PROPERTIES:
+:ID: org:01a111cd-b40c-71a2-a0a8-7c43dc9a8101
+:ADDED: [2026-10-06 Tue 08:20]
+:END:
 
 Reproduced on current code in a fresh external preview: a mark within a few
 lines of its heading, and a mark at the end of the file, showed no text above

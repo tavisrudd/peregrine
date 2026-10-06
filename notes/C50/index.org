@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C50
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C31 discovery 2026-09-29: zoomed and large-file jump sections render without the file's #+TODO lines
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 07:32]
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
+- Card state STARTED → DONE [2026-10-06 Tue 08:20]
+  Note: 0ba00343
   Agent: opus-5.5-medium
   Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
@@ -79,10 +83,15 @@ Sol review before implementation.
   - A tmux check on a private socket at 100 and 54 columns, with the screen
     text read and a screenshot inspected.
 
-* TODO Pass the file's keywords to zoomed sections
+* DONE Pass the file's keywords to zoomed sections
 :PROPERTIES:
 :ID:       org:01a0edd4-471d-7dfd-873e-1ce73f459250
 :ADDED:    [2026-09-29 Tue 08:41]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 08:20] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
 
 Prepare the whole file's keyword configuration once, then provide it to every

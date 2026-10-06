@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C378
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Agent finding from C50
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
+:ID: org:01a111cd-b4e3-71de-a0e9-dce69de75205
+:ADDED: [2026-10-06 Tue 08:20]
+:END:
+#+title: C378 — Mark picker fragments lose custom TODO keywords
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a111cd-b4e3-71de-a0e9-dce57669db31
+:ADDED: [2026-10-06 Tue 08:20]
+:END:
+
+Mark picker fragments lose custom TODO keywords
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a111cd-b4e3-71de-a0e9-dce40ba0f4e3
+:ADDED: [2026-10-06 Tue 08:20]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Mark picker fragments lose custom TODO keywords
+:PROPERTIES:
+:ID: org:01a111cd-b4e3-71de-a0e9-dce367fa3287
+:ADDED: [2026-10-06 Tue 08:20]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
