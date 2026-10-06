@@ -1014,12 +1014,8 @@ impl window::WindowPaint for App {
             boundary,
         })
     }
-    fn selected_window(&self) -> window::WindowId {
-        if self.tree_visible {
-            window::WindowId(1)
-        } else {
-            self.window_id
-        }
+    fn companion_focused(&self) -> bool {
+        self.tree_visible
     }
     fn paint_leaf(
         &mut self,
@@ -2857,9 +2853,7 @@ impl App {
         let layout = self.frame_layout();
         let target = layout
             .route_mouse(mouse)
-            .map_or(window::MouseTarget::Window(layout.window), |routed| {
-                routed.target
-            });
+            .map_or(layout.leaf_target(), |routed| routed.target);
         self.mouse_in(mouse, layout, target)
     }
 
@@ -6239,12 +6233,15 @@ fn run_core(
             runtime.frame.input.deferred_event = runtime.frame.input.typeahead.pop_front();
         }
         companion_view(&mut runtime.navigation).pointer_window(None);
-        let focused = window::WindowId(usize::from(
-            companion_view(&mut runtime.navigation).tree_focused(),
-        ));
+        let window = runtime.frame.selection.selected();
+        let focused = if companion_view(&mut runtime.navigation).tree_focused() {
+            window::MouseTarget::Companion(window)
+        } else {
+            window::MouseTarget::Window(window)
+        };
         select_input_window(
             &mut runtime.frame.selection,
-            window::MouseTarget::Window(focused),
+            focused,
             &mut runtime.frame.input.keymap,
             &mut runtime.frame.input.which_key_due,
             &mut runtime.frame.input.which_key_visible,
@@ -6416,7 +6413,7 @@ fn run_core(
                     .frame
                     .input
                     .wheel_window
-                    .map(|window| window == window::WindowId(1)),
+                    .map(|target| matches!(target, window::MouseTarget::Companion(_))),
             );
             apply_wheel_delta(&mut runtime.navigation, amount);
             window::synchronize_companion(companion_view(&mut runtime.navigation));
@@ -7770,7 +7767,7 @@ fn run_core(
                 .frame
                 .selection
                 .owns(runtime.frame.display.presented));
-            if routed.target == window::MouseTarget::Window(window::WindowId(0))
+            if matches!(routed.target, window::MouseTarget::Window(_))
                 && runtime
                     .frame
                     .display
@@ -7791,7 +7788,7 @@ fn run_core(
                     }
                 }
             }
-            if routed.target == window::MouseTarget::Window(window::WindowId(1))
+            if matches!(routed.target, window::MouseTarget::Companion(_))
                 && !runtime.frame.input.overlay.is_menu()
             {
                 if let Some(binding) = window::inactive_companion_mouse_in(
@@ -7802,7 +7799,7 @@ fn run_core(
                     let target = if binding.command == ViewCommand::ToggleTree {
                         routed.target
                     } else {
-                        window::MouseTarget::Window(window::WindowId(0))
+                        window::MouseTarget::Window(runtime.frame.display.presented.window)
                     };
                     select_input_window(
                         &mut runtime.frame.selection,
@@ -7838,27 +7835,21 @@ fn run_core(
             }
             if wheel_direction(mouse.kind).is_some() {
                 let target = match routed.target {
-                    window::MouseTarget::Window(window) => Some(window),
-                    _ => None,
+                    window::MouseTarget::Frame(_) => None,
+                    target => Some(target),
                 };
                 if runtime.frame.input.wheel_window != target {
                     runtime.frame.input.wheel_ramp = WheelRamp::default();
                     runtime.frame.input.wheel_window = target;
                 }
             }
-            if !runtime.frame.input.overlay.is_menu() {
-                if let window::MouseTarget::Window(target) = routed.target {
-                    let tree = target == window::WindowId(1);
-                    if matches!(mouse.kind, MouseEventKind::Down(_)) {
-                        window::focus_companion(
-                            companion_view(&mut runtime.navigation),
-                            tree,
-                            false,
-                        );
-                    }
-                    runtime.frame.display.redraw |=
-                        companion_view(&mut runtime.navigation).pointer_window(Some(tree));
+            if !runtime.frame.input.overlay.is_menu() && routed.target.focus().is_some() {
+                let tree = matches!(routed.target, window::MouseTarget::Companion(_));
+                if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                    window::focus_companion(companion_view(&mut runtime.navigation), tree, false);
                 }
+                runtime.frame.display.redraw |=
+                    companion_view(&mut runtime.navigation).pointer_window(Some(tree));
             }
             input = Event::Mouse(local);
             Some(routed.target)
@@ -7973,10 +7964,7 @@ fn run_core(
         }
         if let Event::Mouse(mouse) = input {
             if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                && mouse_target
-                    == Some(window::MouseTarget::Window(
-                        runtime.frame.display.presented.window,
-                    ))
+                && mouse_target == Some(runtime.frame.display.presented.leaf_target())
                 && !runtime.frame.input.overlay.is_menu()
             {
                 let modeline_row = runtime.frame.display.presented.rects.modeline.y
@@ -9519,7 +9507,7 @@ mod tests {
                 active_minor_modes(&frame, &Overlay::None, modes),
                 vec![KeyMode::Tree]
             );
-            assert!(frame.select_window(WindowId(1)));
+            assert!(frame.focus(window::FocusTarget::Window(WindowId(1))));
             assert_eq!(
                 active_minor_modes(&frame, &Overlay::None, modes),
                 vec![KeyMode::Minibuffer, KeyMode::Isearch]
@@ -9532,7 +9520,7 @@ mod tests {
                 active_minor_modes(&frame, &overlay, |_| panic!("overlay owns input")),
                 vec![KeyMode::Confirm]
             );
-            assert!(frame.select_window(WindowId(0)));
+            assert!(frame.focus(window::FocusTarget::Window(WindowId(0))));
             assert_eq!(
                 active_minor_modes(&frame, &Overlay::None, modes),
                 vec![KeyMode::Tree]
@@ -10870,7 +10858,7 @@ mod tests {
             };
             for column in [0, span - 1] {
                 let routed = layout.route_mouse(click(column, rect.y)).unwrap();
-                assert_eq!(routed.target, MouseTarget::Window(layout.window));
+                assert_eq!(routed.target, layout.leaf_target());
                 assert_eq!(routed.event.column as usize, column);
                 assert!(super::modeline_filename_hit(
                     buffer,
@@ -10931,7 +10919,7 @@ mod tests {
             }
             if let Some(tree) = layout.companion {
                 let other = layout.route_mouse(click(0, tree.header.y)).unwrap();
-                assert_eq!(other.target, MouseTarget::Window(window::WindowId(1)));
+                assert_eq!(other.target, MouseTarget::Companion(layout.window));
                 assert_ne!(other.target, MouseTarget::Window(layout.window));
             }
             if let Some(divider) = layout.divider {
@@ -15245,10 +15233,7 @@ mod tests {
                     }
                 }
                 app.pointer_window(Some(false));
-                assert_eq!(
-                    super::window::WindowPaint::selected_window(&app),
-                    window::WindowId(1)
-                );
+                assert!(super::window::WindowPaint::companion_focused(&app));
                 // Painting runs after pointer dispatch restores keyboard targeting.
                 app.pointer_window(None);
                 frame.begin_frame(width, 30);

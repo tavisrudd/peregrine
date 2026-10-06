@@ -43,9 +43,19 @@ impl WindowRef {
     };
 }
 
+/// Keyboard focus: a content window, or the outline companion it owns.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum FocusTarget {
     Window(WindowId),
+    Companion(WindowId),
+}
+
+impl FocusTarget {
+    pub(super) fn window(self) -> WindowId {
+        match self {
+            Self::Window(window) | Self::Companion(window) => window,
+        }
+    }
 }
 
 /// Selection is retained by the frame independently of its geometry and
@@ -74,15 +84,12 @@ impl Frame {
     }
 
     pub(super) fn focused<T>(&self, modes: impl FnOnce(WindowId) -> T) -> T {
-        match self.focus {
-            FocusTarget::Window(window) => modes(window),
-        }
+        modes(self.focus.window())
     }
 
     /// The caller clears transient input state when this returns true.
-    pub(super) fn select_window(&mut self, window: WindowId) -> bool {
-        let focus = FocusTarget::Window(window);
-        self.selected = window;
+    pub(super) fn focus(&mut self, focus: FocusTarget) -> bool {
+        self.selected = focus.window();
         if self.focus == focus {
             return false;
         }
@@ -95,10 +102,22 @@ impl Frame {
     }
 }
 
+/// A content window, the outline companion owned by a window, or the frame.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum MouseTarget {
     Window(WindowId),
+    Companion(WindowId),
     Frame(FrameId),
+}
+
+impl MouseTarget {
+    pub(super) fn focus(self) -> Option<FocusTarget> {
+        match self {
+            Self::Window(window) => Some(FocusTarget::Window(window)),
+            Self::Companion(window) => Some(FocusTarget::Companion(window)),
+            Self::Frame(_) => None,
+        }
+    }
 }
 
 /// Coordinates belong to the target's allocation, with the window header
@@ -196,10 +215,22 @@ impl FrameLayout {
                 .is_some_and(|col| col < candidates.width)
     }
 
+    /// The target of the leaf's main rectangles: the whole-window tree is
+    /// addressed as its owner's companion.
+    pub(super) fn leaf_target(self) -> MouseTarget {
+        if self.tree {
+            MouseTarget::Companion(self.window)
+        } else {
+            MouseTarget::Window(self.window)
+        }
+    }
+
     fn addressed_window(self, target: MouseTarget) -> Option<WindowRects> {
         match target {
             MouseTarget::Window(id) if id == self.window => Some(self.rects),
-            MouseTarget::Window(WindowId(1)) => self.companion,
+            MouseTarget::Companion(id) if id == self.window => {
+                self.companion.or(self.tree.then_some(self.rects))
+            }
             _ => None,
         }
     }
@@ -244,25 +275,25 @@ impl FrameLayout {
         {
             MouseTarget::Frame(self.frame)
         } else if contains(self.rects.modeline) {
-            MouseTarget::Window(self.window)
+            self.leaf_target()
         } else if self.divider.is_some_and(contains) {
             return None;
         } else if self.companion.is_some_and(|tree| contains(tree.total)) {
-            MouseTarget::Window(WindowId(1))
+            MouseTarget::Companion(self.window)
         } else if contains(self.rects.total) {
-            MouseTarget::Window(self.window)
+            self.leaf_target()
         } else {
             MouseTarget::Frame(self.frame)
         };
         let origin = match target {
-            MouseTarget::Window(WindowId(1)) if self.companion.is_some() => {
-                self.companion.unwrap().total
+            MouseTarget::Companion(_) if self.companion.is_some() => self.companion.unwrap().total,
+            MouseTarget::Window(_) | MouseTarget::Companion(_) if contains(self.rects.modeline) => {
+                Rect {
+                    y: self.rects.total.y,
+                    ..self.rects.modeline
+                }
             }
-            MouseTarget::Window(_) if contains(self.rects.modeline) => Rect {
-                y: self.rects.total.y,
-                ..self.rects.modeline
-            },
-            MouseTarget::Window(_) => self.rects.total,
+            MouseTarget::Window(_) | MouseTarget::Companion(_) => self.rects.total,
             MouseTarget::Frame(_) => surface,
         };
         Some(RoutedMouse {
@@ -300,9 +331,6 @@ impl FrameLayout {
     pub(super) fn focused(mut self, tree: bool) -> Self {
         if self.companion.is_none() {
             self.tree = tree;
-            if tree {
-                self.window = WindowId(1);
-            }
         }
         self
     }
@@ -340,7 +368,8 @@ pub(super) trait WindowPaint {
     ) {
     }
 
-    fn selected_window(&self) -> WindowId;
+    /// Whether keyboard focus is in this window's outline companion.
+    fn companion_focused(&self) -> bool;
     /// The focused window's proven point, in the current frame allocation.
     /// Leading rows, stale geometry and unsupported correspondence stay hidden.
     fn projected_cursor(
@@ -365,13 +394,12 @@ pub(super) fn draw_windows(
     now: Instant,
 ) -> io::Result<()> {
     view.reconcile_cursor(layout, canvas.positions.buffer);
-    let selected = view.selected_window();
+    let companion_focused = view.companion_focused();
     canvas.request_cursor(view.projected_cursor(layout, canvas.positions.buffer));
     if let Some(tree) = layout.companion {
         view.paint_leaf(
             canvas,
             FrameLayout {
-                window: WindowId(1),
                 rects: tree,
                 companion: None,
                 divider: None,
@@ -380,11 +408,11 @@ pub(super) fn draw_windows(
             },
             now,
         )?;
-        draw_companion_header(canvas, tree.header, selected == WindowId(1));
+        draw_companion_header(canvas, tree.header, companion_focused);
     }
     view.paint_leaf(canvas, layout, now)?;
     if layout.tree {
-        draw_companion_header(canvas, layout.rects.header, selected == WindowId(1));
+        draw_companion_header(canvas, layout.rects.header, companion_focused);
     }
     if let Some(divider) = layout.divider {
         let mut region = canvas.region(divider);
@@ -933,7 +961,7 @@ mod tests {
         );
         assert_eq!(
             layout.route_mouse(mouse(29, 21)).unwrap().target,
-            MouseTarget::Window(WindowId(1))
+            MouseTarget::Companion(WindowId(0))
         );
         assert!(layout.route_mouse(mouse(30, 21)).is_none());
         let contents = layout.route_mouse(mouse(31, 1)).unwrap();
@@ -1173,11 +1201,14 @@ mod tests {
         assert!(layout.panel_input(MouseTarget::Frame(FrameId(8))));
         assert!(!layout.panel_input(MouseTarget::Frame(FrameId(9))));
         assert!(!layout.panel_input(MouseTarget::Window(WindowId(0))));
-        for (id, rects) in [
-            (WindowId(0), layout.rects),
-            (WindowId(1), layout.companion.unwrap()),
+        for (target, rects) in [
+            (MouseTarget::Window(WindowId(0)), layout.rects),
+            (
+                MouseTarget::Companion(WindowId(0)),
+                layout.companion.unwrap(),
+            ),
         ] {
-            let body = layout.mouse_body(MouseTarget::Window(id)).unwrap();
+            let body = layout.mouse_body(target).unwrap();
             assert_eq!(body.x, rects.body.x - rects.total.x);
             assert_eq!(body.y, rects.body.y - rects.total.y);
             assert_eq!(

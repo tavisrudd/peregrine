@@ -272,10 +272,10 @@ pub(super) fn select_input_window(
     which_key_due: &mut Option<Instant>,
     which_key_visible: &mut bool,
 ) -> bool {
-    let window::MouseTarget::Window(window) = target else {
+    let Some(focus) = target.focus() else {
         return false;
     };
-    if !frame.select_window(window) {
+    if !frame.focus(focus) {
         return false;
     }
     keymap.cancel();

@@ -27,7 +27,7 @@ pub(super) struct FrameInput {
     pub pending_cursor: Option<super::cursor_dispatch::Pending>,
     pub burst: usize,
     pub wheel_ramp: WheelRamp,
-    pub wheel_window: Option<window::WindowId>,
+    pub wheel_window: Option<window::MouseTarget>,
     pub page_ramp: PageRamp,
 }
 pub(super) struct FrameDisplay {
@@ -146,7 +146,7 @@ mod tests {
         assert!(!desktop.selection.owns(phone.display.presented));
         assert!(select_input_window(
             &mut desktop.selection,
-            window::MouseTarget::Window(WindowId(1)),
+            window::MouseTarget::Companion(WindowId(0)),
             &mut desktop.input.keymap,
             &mut desktop.input.which_key_due,
             &mut desktop.input.which_key_visible

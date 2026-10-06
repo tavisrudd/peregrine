@@ -5529,12 +5529,8 @@ impl super::window::WindowPaint for SourceView {
             },
         })
     }
-    fn selected_window(&self) -> super::window::WindowId {
-        if self.tree_visible {
-            super::window::WindowId(1)
-        } else {
-            self.window_id
-        }
+    fn companion_focused(&self) -> bool {
+        self.tree_visible
     }
     fn paint_leaf(
         &mut self,
@@ -6651,10 +6647,7 @@ mod tests {
                 }
             }
             view.pointer_window(Some(false));
-            assert_eq!(
-                super::super::window::WindowPaint::selected_window(&view),
-                window::WindowId(1)
-            );
+            assert!(super::super::window::WindowPaint::companion_focused(&view));
             // Painting runs after pointer dispatch restores keyboard targeting.
             view.pointer_window(None);
             frame.begin_frame(width, 30);
