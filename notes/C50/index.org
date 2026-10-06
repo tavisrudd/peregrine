@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C50
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C31 discovery 2026-09-29: zoomed and large-file jump sections render without the file's #+TODO lines
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0edd4-470a-73af-8ca9-242cc778e93a
 :ADDED:    [2026-09-29 Tue 08:41]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-06 Tue 07:32]
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
 #+title: C50 — Zoomed sections lose custom TODO keywords
 #+date: 2026-09-29
@@ -117,3 +122,5 @@ Acceptance:
 - A tmux check at 100 and 54 columns with an inspected screenshot.
 
 Allowed paths: =todo_keywords= and =RenderInput= in =src/render.rs=, =TodoWords= in =src/render/fused.rs=, canonical facts and =section= in =src/document.rs= and =src/document/structure.rs=, the outline scan in =src/org_scan.rs=, =print_zoomed_contents= and the zoom and large-file jump setup in =src/tui.rs=, the [[file-rev:7da1fe09:src/tui/document_view.rs][document window]] and [[file-rev:7da1fe09:src/tui/document_view/projection.rs][projection adapters]] where they construct sections, their tests, =docs/context/render.org=.
+
+- Grouping (user, 2026-10-06) :: belongs with [[file:../C331/index.org][source-target narrowing]]: both define one narrowing contract, a zoomed view as the whole buffer's facts restricted to one entry's extent. Worked after C331 on the same branch.
