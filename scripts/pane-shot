@@ -153,7 +153,8 @@ def mask_text(text):
     return "".join(pieces), queue
 
 
-TEXT_EL = re.compile(r'(<text x="([0-9.]+)px"[^>]*>)(.*?)(</text>)', re.S)
+# Freeze writes an empty row as a self-closing <text/>, which must not match.
+TEXT_EL = re.compile(r'(<text x="([0-9.]+)px"[^>]*(?<!/)>)(.*?)(</text>)', re.S)
 TSPAN = re.compile(r"<tspan\b[^>]*?/>|(<tspan\b[^>]*?)>(.*?)</tspan>", re.S)
 TOKEN = re.compile(r"&[a-z#0-9]+;|.", re.S)
 
