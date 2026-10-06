@@ -156,6 +156,18 @@ impl SessionRuntime {
     /// ends the drag. True when the input was used here.
     pub(super) fn divider_input(&mut self, mouse: MouseEvent) -> bool {
         let column = mouse.column as usize;
+        // The confirmation window and the file information panel cover the
+        // frame: the divider is not there, and they take the input.
+        if matches!(
+            self.frame.input.overlay,
+            Overlay::Confirm(_) | Overlay::FileInfo(_)
+        ) {
+            self.frame.input.divider_drag = None;
+            if self.frame.input.divider_hover.take().is_some() {
+                self.frame.display.redraw = true;
+            }
+            return false;
+        }
         if let Some(drag) = self.frame.input.divider_drag.as_mut() {
             match mouse.kind {
                 MouseEventKind::Drag(MouseButton::Left) => {
@@ -1381,7 +1393,20 @@ mod tests {
             ConfirmAction::OpenUrl("https://example.com".into()),
             Instant::now(),
         ));
-        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        // The confirmation window covers the divider and takes the press.
+        assert!(!session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        assert!(session.frame.input.divider_drag.is_none());
+        assert!(!session.divider_input(mouse(MouseEventKind::Moved, 60, 5)));
+        assert!(session.frame.input.divider_hover.is_none());
+        // A drag under way ends when the confirmation window opens.
+        session.frame.input.overlay = Overlay::None;
+        session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
+        assert!(session.frame.input.divider_drag.is_some());
+        session.frame.input.overlay = Overlay::Confirm(Confirmation::new(
+            ConfirmAction::OpenUrl("https://example.com".into()),
+            Instant::now(),
+        ));
+        assert!(!session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
         assert!(session.frame.input.divider_drag.is_none());
         session.divider_input(mouse(MouseEventKind::Drag(Left), 75, 5));
         assert!(!session.apply_divider_drag());
