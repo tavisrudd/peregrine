@@ -2899,6 +2899,17 @@ impl SourceView {
     fn update_hover(&mut self, mouse: crossterm::event::MouseEvent) {
         let hit = self.link_hit_at(mouse);
         let hovered = hit.map(|hit| (hit.row, hit.start, hit.end));
+        // Motion over the link already hovered and echoed builds no echo
+        // text.
+        if hovered.is_some()
+            && hovered == self.hovered_link
+            && self
+                .echo_message
+                .as_ref()
+                .is_some_and(|echo| echo.kind() == EchoKind::Transient)
+        {
+            return;
+        }
         let target = hit.map(|hit| Echo::transient(hit.target.clone()));
         if hovered.is_some() || self.hovered_link.is_some() {
             self.echo_message = target;
@@ -10946,6 +10957,16 @@ mod tests {
             super::super::current_line::cell_background(&canvas, 1, 61 + 9),
             faces::LINK_HOVER.bg
         );
+        // Motion along the hovered link changes nothing and allocates
+        // nothing.
+        let along = [routed(9), routed(10), routed(11)];
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for at in along {
+                assert!(!view.hover_link(at.event, layout, at.target));
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(view.link_hover_echo(), Some("file:o.org"));
         let off = routed(14);
         assert!(view.hover_link(off.event, layout, off.target));
         assert_eq!(view.link_hover_echo(), None);

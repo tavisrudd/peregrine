@@ -80,3 +80,9 @@ Fix the four items in order, one commit each.
   each view lends; the two copies are gone. The source view's selected-window
   mouse path and =hover_link= map the pointer to body-local link columns
   through one helper, =link_pointer=.
+- Echo text: both views' hover updates return early when the link under the
+  pointer is the one already hovered and its target is still echoed, so
+  motion along a link builds no echo string; the document view finds the
+  drawn link without reading its target (=link_span_at_in=). Motion over an
+  unchanged link, in either window and in a source view, is pinned at zero
+  allocations.

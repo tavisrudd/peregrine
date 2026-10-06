@@ -2595,6 +2595,59 @@ mod tests {
     }
 
     #[test]
+    fn motion_over_an_unchanged_hovered_link_does_not_allocate() {
+        let LinkSplit {
+            mut session,
+            selected,
+            other,
+            left,
+            right,
+            row,
+            _fixture,
+        } = link_split("hover-alloc");
+        // Along the other window's link: hovered once, then unchanged.
+        session.other_window_input(moved(right, row));
+        let along_other = |session: &mut SessionRuntime| {
+            for column in [right, right + 1, right + 2] {
+                session.pointer_at(moved(column, row));
+                std::hint::black_box(session.other_window_input(moved(column, row)));
+            }
+        };
+        along_other(&mut session);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| along_other(&mut session));
+        assert_eq!(allocations, 0);
+        assert!(parked_app(&mut session, other).hovered_link.is_some());
+        // Along the selected window's link, through its own hover update.
+        let body = session
+            .navigation
+            .app
+            .frame_layout()
+            .body_input(window::MouseTarget::Window(selected));
+        assert!(session
+            .navigation
+            .app
+            .update_hover_in(moved(left, row), body));
+        let along_selected = |session: &mut SessionRuntime| {
+            for column in [left, left + 1, left + 2] {
+                std::hint::black_box(
+                    session
+                        .navigation
+                        .app
+                        .update_hover_in(moved(column, row), body),
+                );
+            }
+        };
+        along_selected(&mut session);
+        let (_, allocations) =
+            crate::alloc_count::count_allocations(|| along_selected(&mut session));
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            session.navigation.app.echo_message.as_deref(),
+            Some("https://example.com/x")
+        );
+    }
+
+    #[test]
     fn a_document_view_clears_its_link_and_header_hover() {
         let LinkSplit {
             mut session,

@@ -288,7 +288,9 @@ wake. Tree-only views and viewport previews always answer with point.
   update their own mouse paths use, and through which =pointer_window=
   clears; clearing is one default method over the =HoverState= each view
   lends, and the source view maps the pointer to link columns with one
-  helper, =link_pointer=, in both paths); =FrameInput::hover_window= names the window holding it, and
+  helper, =link_pointer=, in both paths; motion over the link already
+  hovered and echoed returns before building the echo text, so it allocates
+  nothing); =FrameInput::hover_window= names the window holding it, and
   the echo area shows its target (=other_hover_echo=) ahead of the selected
   view's message. =SessionRuntime::pointer_at=, run first on every mouse
   event, ends that hover once the pointer is elsewhere, the wheel ends it,

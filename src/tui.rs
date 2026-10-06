@@ -3063,9 +3063,20 @@ impl App {
     /// highlighted and its target echoed. Motion and clicks both call it.
     /// Returns true when the highlight or the echo changed.
     fn update_hover_in(&mut self, mouse: MouseEvent, body: Option<window::InputRegion>) -> bool {
-        let hit = self.link_hit_at_in(mouse, body);
-        let hovered = hit.as_ref().map(|hit| (hit.row, hit.start, hit.end));
-        let next = hit.as_ref().map(|hit| Echo::transient(hit.target.clone()));
+        let span = self.link_span_at_in(mouse, body);
+        let hovered = span.map(|hit| (hit.row, hit.start, hit.end));
+        // Motion over the link already hovered and echoed changes nothing,
+        // and builds no echo text.
+        if hovered.is_some()
+            && hovered == self.hovered_link
+            && self
+                .echo_message
+                .as_ref()
+                .is_some_and(|echo| echo.kind() == EchoKind::Transient)
+        {
+            return false;
+        }
+        let next = span.map(|hit| Echo::transient(self.link_hit(hit).target));
         let changed = self.echo_message != next || self.hovered_link != hovered;
         self.echo_message = next;
         self.hovered_link = hovered;
@@ -3085,13 +3096,22 @@ impl App {
         mouse: MouseEvent,
         body: Option<window::InputRegion>,
     ) -> Option<LinkHit> {
+        self.link_span_at_in(mouse, body)
+            .map(|hit| self.link_hit(hit))
+    }
+
+    /// The drawn link under the pointer, without reading its target.
+    fn link_span_at_in(
+        &self,
+        mouse: MouseEvent,
+        body: Option<window::InputRegion>,
+    ) -> Option<&crate::render::RowLink> {
         let (col, offset) = body?.content_offset(mouse.column as usize, mouse.row as usize)?;
         let row = self.top + offset;
         self.view
             .links_on(row)
             .iter()
             .find(|hit| col >= hit.start && col < hit.end)
-            .map(|hit| self.link_hit(hit))
     }
 
     #[cfg(test)]
