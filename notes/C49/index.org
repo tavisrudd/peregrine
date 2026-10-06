@@ -192,3 +192,11 @@ Applied to the card body on 2026-10-05 after the backlog survey.
 - Origin :: user request.
 - Current status :: partly done. [[file:../C299/index.org][The architectural review]] delivered the current and target domain model, ownership contracts, glossary and migration plan ([[file-rev:7da1fe09:notes/C299/report--target-architecture.org][target architecture]], [[file-rev:7da1fe09:notes/C299/report--migration-plan.org][migration plan]]). Two pieces remain, both user-requested but neither blocking any user-visible feature: a complete correctness review of main like the C1 review (bounded: a few sessions of read-only review plus findings carded), and the future-design study (configuration registry, introspection, immutable data tradeoffs, the WebAssembly extension language and ABI, a compiled startup image and a startup measurement).
 - Corrections :: the startup measurement overlaps [[file:../C102/index.org][startup over budget on large files]]. The predecessors named in the card are done: the ANSI retirement (C46), the test suite (C11), docs currency (C13) and the major mode object (C98).
+
+User note 2026-10-06 (from C397): settings get qualified names in the
+configuration registry, as commands do (=decision-mode-names=). The first
+user setting, =[windows] min-width= in =config.toml=, is called
+=windows.min-width= everywhere user-facing; when the registry, a settings
+API and the extension language are settled, settings keep a namespaced
+identity (for example =core/windows.min-width= or the language's
+equivalent) rather than bare names like =min-width=.
