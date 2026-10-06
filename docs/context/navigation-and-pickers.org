@@ -99,7 +99,7 @@ geometry alone does not establish old painted candidate or buffer identity.
   and runtime acceptance, including the separate Markdown observer limit.
 - =src/mode.rs=: =MajorMode=, the static major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and
-  =mode_for=, the mode loader: the file type rules, the only code that names file types; also =is_binary=, the one rule every file listing uses to hide binary files.
+  =mode_for=, the mode loader: the file type rules, the only code that names file types; also =HIDDEN_EXTENSIONS=, the one extension list (images, media, archives, objects, compiled artefacts; case-insensitive) behind the =rg= globs of =file_listing_command=, the picker's =known_junk= and =is_binary=, the one rule every file listing uses to hide binary files.
   =toggled_mode= selects fundamental mode or the file’s standard mode for the
   shared toggle command.
   =OutlinePresentation= supplies the buffer outline's preamble label (Front Matter

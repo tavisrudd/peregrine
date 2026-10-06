@@ -25,9 +25,6 @@ pub(crate) const JUNK_DIRECTORIES: &[&str] = &[
     "target",
     ".next",
 ];
-pub(crate) const JUNK_EXTENSIONS: &[&str] = &[
-    "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam",
-];
 
 /// Shared discovery policy for file pickers and read-only property queries.
 /// `hidden` lists dot files and folders too.
@@ -45,9 +42,12 @@ pub(crate) fn file_listing_command(root: &Path, no_ignore: bool, hidden: bool) -
     for directory in JUNK_DIRECTORIES {
         command.arg("-g").arg(format!("!**/{directory}/**"));
     }
-    for extension in JUNK_EXTENSIONS {
-        command.arg("-g").arg(format!("!**/*.{extension}"));
-    }
+    // One case-insensitive glob from the mode loader's list, so `rg` skips
+    // the files `mode::is_binary` would hide without walking them.
+    command.arg("--iglob").arg(format!(
+        "!**/*.{{{}}}",
+        crate::mode::HIDDEN_EXTENSIONS.join(",")
+    ));
     command
 }
 
@@ -390,6 +390,46 @@ mod tests {
     use crate::tui::{InitialTarget, JumpTarget};
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn listing_globs_come_from_the_mode_loaders_extension_list() {
+        let command = super::file_listing_command(Path::new("."), false);
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let at = args.iter().position(|arg| arg == "--iglob").unwrap();
+        let glob = &args[at + 1];
+        assert_eq!(
+            glob,
+            &format!("!**/*.{{{}}}", crate::mode::HIDDEN_EXTENSIONS.join(","))
+        );
+        assert_eq!(args.iter().filter(|arg| *arg == "--iglob").count(), 1);
+    }
+
+    #[test]
+    fn rg_listing_skips_hidden_extensions_in_any_case() {
+        if !rg_available() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("ov-hidden-ext-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        for name in [
+            "keep.txt", "keep.svg", "a.png", "b.PYC", "c.elc", "d.beam", "e.Zip",
+        ] {
+            fs::write(root.join(name), "x").unwrap();
+        }
+        let output = super::file_listing_command(&root, false).output().unwrap();
+        let mut listed: Vec<_> = output
+            .stdout
+            .split(|byte| *byte == 0)
+            .filter(|name| !name.is_empty())
+            .map(|name| String::from_utf8_lossy(name).into_owned())
+            .collect();
+        listed.sort();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(listed, ["keep.svg", "keep.txt"]);
+    }
 
     fn rg_available() -> bool {
         std::process::Command::new("rg")

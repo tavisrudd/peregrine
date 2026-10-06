@@ -26,9 +26,9 @@ use unicode_width::UnicodeWidthChar;
 
 /// The whole project scan, both `rg` runs together, stops at this deadline.
 const SCAN_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
-use crate::paths::{JUNK_DIRECTORIES, JUNK_EXTENSIONS};
+use crate::paths::JUNK_DIRECTORIES;
 
-/// Whether `path` names a generated or cache file. Callers pass the path
+/// Whether `path` names a generated or cache file, or has a hidden extension. Callers pass the path
 /// relative to the picker root, so a root inside a directory named like a
 /// cache (such as `…/target/proj`) still lists its files.
 fn known_junk(path: &Path) -> bool {
@@ -38,7 +38,7 @@ fn known_junk(path: &Path) -> bool {
             .any(|directory| part.as_os_str() == *directory)
     }) || path
         .extension()
-        .is_some_and(|extension| JUNK_EXTENSIONS.iter().any(|junk| extension == *junk))
+        .is_some_and(crate::mode::is_hidden_extension)
 }
 
 #[derive(Clone, Copy)]
@@ -1376,6 +1376,25 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.match_count(), 2, "no annotation to match");
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn picker_junk_check_and_mode_binary_rule_read_one_extension_list() {
+        for extension in crate::mode::HIDDEN_EXTENSIONS {
+            for name in [
+                format!("x.{extension}"),
+                format!("x.{}", extension.to_uppercase()),
+            ] {
+                assert!(super::known_junk(Path::new(&name)), "{name}");
+                assert!(crate::mode::is_binary(Path::new(&name)), "{name}");
+            }
+        }
+        // Formerly only in the picker's own list, and only in lower case.
+        for name in ["a.beam", "a.ELC", "a.Pyo"] {
+            assert!(super::known_junk(Path::new(name)), "{name}");
+        }
+        assert!(!super::known_junk(Path::new("a.svg")));
+        assert!(!super::known_junk(Path::new("a.rs")));
     }
 
     #[test]

@@ -1371,18 +1371,31 @@ pub(crate) fn stdin_path(directory: &Path, mode: &MajorMode) -> PathBuf {
     })
 }
 
-/// Extensions of files the viewer cannot show, matched case-insensitively.
-/// `svg` is text and stays.
-const BINARY_EXTENSIONS: &[&str] = &[
+/// The one list of extensions a file listing hides, matched
+/// case-insensitively: files the viewer cannot show (images, media,
+/// archives, fonts, office files, objects) and compiled or cache artefacts
+/// (`pyc`, `elc`, `beam`). `svg` is text and stays. The `rg` globs of
+/// [`crate::paths::file_listing_command`], the picker's junk check and
+/// [`is_binary`] all read it.
+pub(crate) const HIDDEN_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "psd", "heic", "avif", "mp3",
     "wav", "flac", "ogg", "m4a", "mp4", "mkv", "mov", "avi", "webm", "gz", "tgz", "bz2", "xz",
     "zst", "lz4", "zip", "7z", "rar", "tar", "jar", "war", "ttf", "otf", "woff", "woff2", "eot",
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "exe", "dll", "so", "dylib", "a",
-    "o", "obj", "class", "pyc", "wasm", "bin", "dat", "db", "sqlite", "sqlite3", "iso", "dmg",
+    "o", "obj", "class", "pyc", "pyo", "elc", "beam", "wasm", "bin", "dat", "db", "sqlite",
+    "sqlite3", "iso", "dmg",
 ];
 
-/// The one rule every file listing uses to hide binary files: a known binary
-/// extension, or, for a file with no extension, a leading sample the viewer
+/// Whether `extension` is in [`HIDDEN_EXTENSIONS`].
+pub(crate) fn is_hidden_extension(extension: &std::ffi::OsStr) -> bool {
+    HIDDEN_EXTENSIONS
+        .iter()
+        .any(|hidden| extension.eq_ignore_ascii_case(hidden))
+}
+
+/// The one rule every file listing uses to hide binary files: a hidden
+/// extension ([`HIDDEN_EXTENSIONS`]), or, for a file with no extension, a
+/// leading sample the viewer
 /// itself would refuse ([`crate::input_safety::looks_binary`]). A file with any other
 /// extension counts as text: sniffing those too cost about 1.5 s warm and
 /// 27 s cold over 130 000 files, against 30 ms for the extensionless ones.
@@ -1390,9 +1403,7 @@ const BINARY_EXTENSIONS: &[&str] = &[
 pub(crate) fn is_binary(path: &Path) -> bool {
     match path.extension() {
         None => sniffed_binary(path),
-        Some(extension) => BINARY_EXTENSIONS
-            .iter()
-            .any(|binary| extension.eq_ignore_ascii_case(binary)),
+        Some(extension) => is_hidden_extension(extension),
     }
 }
 
@@ -1465,10 +1476,12 @@ mod tests {
             std::fs::write(&path, bytes).unwrap();
             path
         };
-        for name in ["a.png", "b.PNG", "c.Gz", "d.tar", "e.PdF", "f.wasm"] {
+        for name in [
+            "a.png", "b.PNG", "c.Gz", "d.tar", "e.PdF", "f.wasm", "g.beam", "h.ELC",
+        ] {
             assert!(is_binary(&write(name, b"plain text")), "{name}");
         }
-        for name in ["g.svg", "h.rs", "i.weird", "j.org", "Makefile"] {
+        for name in ["k.svg", "l.rs", "i.weird", "j.org", "Makefile"] {
             assert!(!is_binary(&write(name, b"text\n")), "{name}");
         }
         assert!(is_binary(&write("blob", b"ab\0cd")));
