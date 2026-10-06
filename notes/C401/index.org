@@ -31,13 +31,26 @@ Two link-hover gaps with [[file:../C380/index.org][two live windows]]:
 - Hovering a link in the unselected window highlights nothing and shows no
   URL. Emacs applies =mouse-face= in any window under the pointer.
 Make hover follow the window under the pointer through the shared hover
-path, and clear it on every focus change. and gate
+path, and clear it on every focus change.
+
+* Scope and gate
 :PROPERTIES:
 :ID: org:01a11342-8507-71a3-bef1-ee9b172ca687
 :ADDED: [2026-10-06 Tue 15:08]
 :END:
 
-Allowed paths and gate are set when the card is refined.
+Allowed paths: the frame's mouse routing and echo line (=src/tui/frame_state.rs=,
+the mouse and echo parts of the event loop in =src/tui.rs=), the view hover
+code (=src/tui/document_outline.rs=, =src/tui/source_view.rs=), a hover trait
+in =src/tui/buffer.rs=, the parked-window accessors in =src/tui/navigation.rs=
+and =src/tui/navigation/windows.rs=, README and the context docs.
+
+Gate: a session test that hovering a link in the unselected window highlights
+it there and echoes its target, that moving back to the selected window or
+selecting another window (=C-x o=, a click) ends the hover in every window,
+and that the motion path allocates nothing; a source-view test of the same
+hover in an unselected, shifted window; a real-terminal check at 120 and 210
+columns with opened screenshots.
 
 * TODO Link hover across windows
 :PROPERTIES:
@@ -45,4 +58,19 @@ Allowed paths and gate are set when the card is refined.
 :ADDED: [2026-10-06 Tue 15:08]
 :END:
 
-Refine before dispatch.
+Delivered. Hover works through one interface, =buffer::LinkHover=
+(=hover_link=, =clear_link_hover=, =link_hover_echo=), which the document
+and source views implement over the hover updates their own mouse paths
+already use; =pointer_window= now clears through it. Motion over the other
+window clears the selected window's hover and hovers the link under the
+pointer in that window's view; the frame records the window
+(=FrameInput::hover_window=) and the echo area shows its target ahead of the
+selected view's message. =SessionRuntime::pointer_at= runs first on every
+mouse event and ends that hover once the pointer is elsewhere; the wheel ends
+it too, and =select_window=, the one focus transition, ends the hover in both
+windows, so =C-x o=, =C-x 0= and a click leave no link lit. The dim of the
+unselected window keeps the =link-hover= background, so the hovered link
+reads the same in either window.
+
+Header-line hover (breadcrumb segments) still applies to the selected window
+only; an unselected window's header does not react to the pointer.

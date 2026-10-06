@@ -254,7 +254,7 @@ geometry alone does not establish old painted candidate or buffer identity.
 - =src/tui/preview.rs=: the one preview pipeline of every picker (=x f=, =x b=, =*log*=,
   =r=, =g m=), with per-picker knobs in =PreviewOptions=; =src/tui/buffer.rs=: the small traits
   a view implements for it (styled rows, picker panel, fit, landing on a mark,
-  highlighting). The shared loader that picks a view for a file is =navigation::load_buffer=;
+  highlighting), and =LinkHover=, the link under the pointer in any window. The shared loader that picks a view for a file is =navigation::load_buffer=;
   =load_preview= adapts a picker request to it.
   Candidate capacity comes from the frame's =ResponsivePolicy=, with distinct
   half-frame and fixed-maximum request purposes. Query, selection, preview

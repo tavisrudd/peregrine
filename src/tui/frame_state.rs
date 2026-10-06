@@ -40,6 +40,9 @@ pub(super) struct FrameInput {
     pub divider_drag: Option<DividerDrag>,
     /// The divider the pointer is on: `VerticalLine` or `CompanionLine`.
     pub divider_hover: Option<window::MouseTarget>,
+    /// The window other than the selected one whose link the pointer
+    /// hovers; the echo area shows that link's target.
+    pub hover_window: Option<window::WindowId>,
 }
 
 /// The divider being dragged (`VerticalLine`, a window's right edge, or
@@ -85,6 +88,21 @@ pub(super) struct FrameEcho {
     pub position: String,
     pub mtime: String,
     pub line: String,
+}
+
+/// The target of the link the pointer hovers in a window other than the
+/// selected one, which the echo area shows as for the selected window.
+pub(super) fn other_hover_echo<'a>(
+    navigation: &'a Navigation,
+    frame: &FrameRuntime,
+) -> Option<&'a str> {
+    let window = frame.input.hover_window?;
+    navigation
+        .parked_view(window::WindowRef {
+            frame: frame.selection.id(),
+            window,
+        })
+        .and_then(navigation::Buffer::link_hover_echo)
 }
 
 /// Mouse input over a window other than the selected one.
@@ -395,12 +413,26 @@ impl SessionRuntime {
                 Instant::now(),
             );
             let tree = matches!(routed.target, window::MouseTarget::Companion(_));
+            // The text moves under the pointer: the hover ends.
+            self.clear_other_hover();
             self.scroll_other_window(other.window, Some(tree), amount);
             return OtherWindowInput::Consumed;
         }
         if mouse.kind == MouseEventKind::Moved {
-            // The pointer left the selected window: its hover ends there.
+            // The pointer left the selected window: its hover ends there,
+            // and the window under the pointer hovers its own links, as
+            // Emacs's `mouse-face` does in any window.
             self.pointer_left();
+            if self.frame.input.hover_window != Some(other.window) {
+                self.clear_other_hover();
+            }
+            let reference = self.reference(other.window);
+            if let Some(view) = self.navigation.parked_view_mut(reference) {
+                let hover = view.link_hover();
+                self.frame.display.redraw |= hover.hover_link(routed.event, other, routed.target);
+                self.frame.input.hover_window =
+                    hover.link_hover_echo().is_some().then_some(other.window);
+            }
             return OtherWindowInput::Consumed;
         }
         if !matches!(mouse.kind, MouseEventKind::Down(_)) {
@@ -426,6 +458,36 @@ impl SessionRuntime {
         let view = companion_view(&mut self.navigation);
         self.frame.display.redraw |= view.pointer_window(Some(true));
         view.pointer_window(None);
+    }
+
+    /// The pointer moved to `mouse`: a link hovered in another window ends
+    /// once the pointer is no longer over that window.
+    pub(super) fn pointer_at(&mut self, mouse: MouseEvent) {
+        let Some(window) = self.frame.input.hover_window else {
+            return;
+        };
+        let (column, row) = (mouse.column as usize, mouse.row as usize);
+        if !self
+            .frame
+            .display
+            .others
+            .iter()
+            .any(|other| other.window == window && other.window_contains(column, row))
+        {
+            self.clear_other_hover();
+        }
+    }
+
+    /// End the link hover in the window other than the selected one that
+    /// holds it, and its echoed target.
+    fn clear_other_hover(&mut self) {
+        let Some(window) = self.frame.input.hover_window.take() else {
+            return;
+        };
+        let reference = self.reference(window);
+        if let Some(view) = self.navigation.parked_view_mut(reference) {
+            self.frame.display.redraw |= view.link_hover().clear_link_hover();
+        }
     }
 
     /// Scroll a window other than the selected one by `amount` wheel rows,
@@ -718,6 +780,10 @@ impl SessionRuntime {
         {
             return false;
         }
+        // Focus moves: no link stays hovered, in the window focus leaves or
+        // the one it enters, until the pointer moves again.
+        self.pointer_left();
+        self.clear_other_hover();
         if !self.navigation.select_parked(self.reference(target)) {
             return false;
         }
@@ -905,6 +971,7 @@ mod tests {
                 page_ramp: PageRamp::default(),
                 divider_drag: None,
                 divider_hover: None,
+                hover_window: None,
             },
             display: FrameDisplay {
                 surface: screen,
@@ -979,12 +1046,16 @@ mod tests {
     }
 
     fn session(fixture: &Fixture, width: usize) -> SessionRuntime {
-        session_with_minimum(fixture, width, TEST_MINIMUM)
+        session_on(fixture, "a.org", width, TEST_MINIMUM)
     }
 
     fn session_with_minimum(fixture: &Fixture, width: usize, minimum: usize) -> SessionRuntime {
-        let document = fixture.document("a.org", width);
-        let mut navigation = Navigation::new(document.app, None, false, fixture.path("a.org"));
+        session_on(fixture, "a.org", width, minimum)
+    }
+
+    fn session_on(fixture: &Fixture, file: &str, width: usize, minimum: usize) -> SessionRuntime {
+        let document = fixture.document(file, width);
+        let mut navigation = Navigation::new(document.app, None, false, fixture.path(file));
         navigation.switched_source = document.source;
         let mut frame = frame_with_minimum(0, width, minimum);
         frame.display.requested.height = 30;
@@ -1933,9 +2004,21 @@ mod tests {
                 .unwrap();
             presenter.last_written().rows
         };
+        // The modeline row as composed: its text and each cell's background.
+        let modelines = |session: &SessionRuntime| {
+            let canvas = &session.frame.display.canvas;
+            let y = layout_of(session).rects.modeline.y;
+            (
+                canvas.row_text(y),
+                (0..121)
+                    .map(|x| canvas.palette.rgb_of(canvas.row(y)[x].bg))
+                    .collect::<Vec<_>>(),
+            )
+        };
         assert!(!session.ghosting());
         draw(&mut session);
         let before = bodies(&session);
+        let before_modelines = modelines(&session);
         present(&mut session);
         draw(&mut session);
         assert_eq!(
@@ -1960,6 +2043,15 @@ mod tests {
         assert!(session.ghosting());
         draw(&mut session);
         let ghost = bodies(&session);
+        // The modelines do not wait for the rows: a ghost frame draws each
+        // at its window's new width, as after the rows land (C399).
+        let ghost_modelines = modelines(&session);
+        assert_ne!(ghost_modelines, before_modelines);
+        assert!(
+            ghost_modelines.1.iter().all(|bg| bg.is_some()),
+            "the modeline bands meet: {:?}",
+            ghost_modelines.0
+        );
         for (window, (old, new)) in before.iter().zip(&ghost).enumerate() {
             assert_ne!(old[0].len(), new[0].len(), "window {window} changed width");
             for (y, (old, new)) in old.iter().zip(new).enumerate() {
@@ -1997,6 +2089,7 @@ mod tests {
         session.divider_input(mouse(MouseEventKind::Up(Left), 70, 5));
         assert!(!session.ghosting(), "the ghost ends when the rows land");
         draw(&mut session);
+        assert_eq!(modelines(&session), ghost_modelines);
         // The real rows replace the old ones: the wider left window fills
         // columns its old rows never reached, in the same faces.
         let landed = bodies(&session);
@@ -2405,6 +2498,112 @@ mod tests {
     }
 
     #[test]
+    fn link_hover_follows_the_pointer_into_any_window_and_ends_on_focus_change() {
+        use super::super::current_line::cell_background;
+        let fixture = Fixture::new("hover-any");
+        let mut text = String::from("* Links\nSee [[https://example.com/x][the site]] here.\n");
+        for line in 0..40 {
+            text.push_str(&format!("* Filler {line}\nText {line}\n"));
+        }
+        fs::write(fixture.path("links.org"), text).unwrap();
+        let width = 120;
+        let mut session = session_on(&fixture, "links.org", width, TEST_MINIMUM);
+        let selected = session.frame.selection.selected();
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let other = session.frame.selection.windows().next(selected).unwrap();
+        let moved = |column: usize, row: usize| MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: column as u16,
+            row: row as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        // The link's cells in each window, as drawn.
+        let link_at = |session: &SessionRuntime, from: usize| {
+            let canvas = &session.frame.display.canvas;
+            (0..30)
+                .find_map(|y| {
+                    let text: Vec<char> = canvas.row_text(y).chars().collect();
+                    (from..text.len().saturating_sub(3))
+                        .find(|&x| text[x..x + 4].iter().collect::<String>() == "the ")
+                        .map(|x| (x, y))
+                })
+                .expect("the link is drawn")
+        };
+        let hover = faces::LINK_HOVER.bg;
+        draw_frame(&mut session, width);
+        let split = session.frame.display.others[0].rects.total.x;
+        let (left, row) = link_at(&session, 0);
+        let (right, _) = link_at(&session, split);
+        // Hover the selected window's link, as its own mouse path does.
+        let body = session
+            .navigation
+            .app
+            .frame_layout()
+            .body_input(window::MouseTarget::Window(selected));
+        assert!(session
+            .navigation
+            .app
+            .update_hover_in(moved(left, row), body));
+        // Onto the other window's link: the selected window's hover ends and
+        // the other window's link is highlighted and echoed.
+        session.frame.display.redraw = false;
+        session.pointer_at(moved(right, row));
+        assert!(matches!(
+            session.other_window_input(moved(right, row)),
+            OtherWindowInput::Consumed
+        ));
+        assert!(session.navigation.app.hovered_link.is_none());
+        assert!(session.frame.display.redraw);
+        assert_eq!(session.frame.input.hover_window, Some(other));
+        assert_eq!(
+            other_hover_echo(&session.navigation, &session.frame),
+            Some("https://example.com/x")
+        );
+        draw_frame(&mut session, width);
+        let canvas = &session.frame.display.canvas;
+        assert_eq!(cell_background(canvas, row, right), hover);
+        assert_ne!(cell_background(canvas, row, left), hover);
+        // Off the link, then back onto it, in the same window.
+        session.pointer_at(moved(right + 20, row + 3));
+        session.other_window_input(moved(right + 20, row + 3));
+        assert_eq!(other_hover_echo(&session.navigation, &session.frame), None);
+        session.pointer_at(moved(right, row));
+        session.other_window_input(moved(right, row));
+        assert!(other_hover_echo(&session.navigation, &session.frame).is_some());
+        // Back over the selected window: the other window's hover ends.
+        session.pointer_at(moved(left + 30, row + 3));
+        assert_eq!(session.frame.input.hover_window, None);
+        assert!(parked_app(&mut session, other).hovered_link.is_none());
+        // A focus change ends a hover in either window: hover the other
+        // window's link and the selected one's, then C-x o.
+        session.other_window_input(moved(right, row));
+        assert!(parked_app(&mut session, other).hovered_link.is_some());
+        session.navigation.app.hovered_link = Some((0, 0, 1));
+        assert!(session.select_window(other));
+        assert_eq!(session.frame.input.hover_window, None);
+        assert!(session.navigation.app.hovered_link.is_none());
+        assert!(parked_app(&mut session, selected).hovered_link.is_none());
+        draw_frame(&mut session, width);
+        let canvas = &session.frame.display.canvas;
+        for x in 0..width {
+            assert_ne!(cell_background(canvas, row, x), hover, "column {x}");
+        }
+        // Pointer motion across both windows, off their links, and the
+        // echo lookup each frame makes allocate nothing.
+        let warm = |session: &mut SessionRuntime| {
+            for column in [left + 30, right + 20, right + 25, left + 30] {
+                session.pointer_at(moved(column, row + 3));
+                std::hint::black_box(session.other_window_input(moved(column, row + 3)));
+                std::hint::black_box(other_hover_echo(&session.navigation, &session.frame));
+            }
+        };
+        warm(&mut session);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| warm(&mut session));
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
     fn moving_onto_the_other_window_ends_the_selected_window_hover() {
         let fixture = Fixture::new("hover");
         let mut session = session(&fixture, 101);
@@ -2607,29 +2806,37 @@ mod tests {
                 let canvas = &session.frame.display.canvas;
                 let inactive_line = faces::SELECTED_LINE_INACTIVE.bg;
                 // Every body cell of the other window, blank or not, its tree
-                // and the border beside it, is dim; its current line keeps
-                // the inactive current-line face, and the tree's selected row
-                // the current-line face the tree always draws it with.
+                // and the border beside it, is dim; its current line and the
+                // tree's selected row keep the inactive current-line face.
                 let tree_left = other.companion.map(|tree| tree.body.x);
                 assert_eq!(tree_left.is_some(), tree);
                 let mut dimmed = 0;
+                let mut tree_line = 0;
                 for y in other.rects.body.y..other.rects.body.y + other.rects.body.height {
                     let left = tree_left.unwrap_or(other.rects.body.x);
                     for x in left..other.rects.body.x + other.rects.body.width {
                         let background = cell_background(canvas, y, x);
                         if background != dim {
-                            let line = if x < other.rects.body.x {
-                                faces::SELECTED_LINE.bg
-                            } else {
-                                inactive_line
-                            };
-                            assert_eq!(background, line, "{x},{y}: {}", canvas.row_text(y));
+                            tree_line += usize::from(x < other.rects.body.x);
+                            assert_eq!(
+                                background,
+                                inactive_line,
+                                "{x},{y}: {}",
+                                canvas.row_text(y)
+                            );
                         } else {
                             dimmed += 1;
                         }
                     }
                 }
                 assert!(dimmed > other.rects.body.width * (other.rects.body.height - 1));
+                assert_eq!(tree_line > 0, tree, "the other tree's selected row");
+                // The selected window's tree keeps the active face.
+                if let Some(body) = layout.companion.map(|tree| tree.body) {
+                    assert!((body.y..body.y + body.height).any(|y| {
+                        cell_background(canvas, y, body.x) == faces::SELECTED_LINE.bg
+                    }));
+                }
                 // Its header and modeline keep their bands.
                 for y in [other.rects.header.y, other.rects.modeline.y] {
                     assert_ne!(cell_background(canvas, y, other.rects.body.x + 1), dim);

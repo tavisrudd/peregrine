@@ -158,19 +158,7 @@ impl window::CompanionView for App {
     }
     fn pointer_window(&mut self, tree: Option<bool>) -> bool {
         self.pointer_tree = tree;
-        let changed = tree == Some(true) && self.hovering_link();
-        if changed {
-            self.hovered_link = None;
-            self.header.set_hover(None);
-            if self
-                .echo_message
-                .as_ref()
-                .is_some_and(|echo| echo.kind() == message_log::EchoKind::Transient)
-            {
-                self.echo_message = None;
-            }
-        }
-        changed
+        tree == Some(true) && buffer::LinkHover::clear_link_hover(self)
     }
     fn can_summon(&mut self) -> bool {
         if self.outline.is_empty() {
@@ -372,6 +360,43 @@ pub(super) fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem
         parent_indices.push((level, result.len() - 1));
     }
     result
+}
+
+impl buffer::LinkHover for App {
+    fn hover_link(
+        &mut self,
+        mouse: MouseEvent,
+        layout: window::FrameLayout,
+        target: window::MouseTarget,
+    ) -> bool {
+        if self.tree_only()
+            || layout.tree
+            || self.viewport_preview.is_some()
+            || !matches!(target, window::MouseTarget::Window(_))
+            || layout.panel_input(target)
+        {
+            return self.clear_link_hover();
+        }
+        self.update_hover_in(mouse, layout.body_input(target))
+    }
+    fn clear_link_hover(&mut self) -> bool {
+        if !self.hovering_link() {
+            return false;
+        }
+        self.hovered_link = None;
+        self.header.set_hover(None);
+        if self
+            .echo_message
+            .as_ref()
+            .is_some_and(|echo| echo.kind() == message_log::EchoKind::Transient)
+        {
+            self.echo_message = None;
+        }
+        true
+    }
+    fn link_hover_echo(&self) -> Option<&str> {
+        self.hovered_link.and(self.echo_message.as_deref())
+    }
 }
 
 impl outline_tree::PreambleEntry for OutlineItem {

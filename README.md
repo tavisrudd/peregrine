@@ -1017,10 +1017,10 @@ twice. Keys act on the selected window. Pickers, prompts and the echo area
 span the whole frame and act on the window that opened them.
 
 The other window keeps its normal background; only its modeline changes, taking
-`mode-line-inactive`, and its current line takes `hl-line-inactive`. Dimming
-the whole other window, as Emacs's auto-dim-other-buffers does, is off by
-default. A theme or `faces.toml` turns it on by giving the
-`auto-dim-other-buffers` face a background, for example
+`mode-line-inactive`, and its current line and its outline tree's selected row
+take `hl-line-inactive`. Dimming the whole other window, as Emacs's
+auto-dim-other-buffers does, is off by default. A theme or `faces.toml` turns it
+on by giving the `auto-dim-other-buffers` face a background, for example
 `auto-dim-other-buffers = { bg = "#0c0c0c" }`: that colour then replaces the
 default background of the other window's body and tree, blank cells included.
 A source block's background mixes halfway toward it; the current line, search
@@ -1035,7 +1035,10 @@ matches and link hover keep their own, and text keeps its colours.
 | `C-x +`, `x +`   | Balance the windows: equal widths, default tree widths     |
 
 A click in the other window selects it and lands there; the wheel scrolls the
-window under the pointer without selecting it. Dragging the divider between the
+window under the pointer without selecting it. Hovering a link highlights it and
+echoes its target in whichever window it is in, as Emacs's `mouse-face` does;
+the hover ends when the pointer leaves the link and whenever another window is
+selected. Dragging the divider between the
 windows with the left button (`core/mouse-drag-vertical-line`, bound to
 `<vertical-line> <down-mouse-1>`) resizes them, as in Emacs; the selected window
 stays selected, each window keeps its point, and the divider stops where either
@@ -1746,7 +1749,7 @@ buffer on screen again; `--print` follows it too.
 | `file-picker-directory-far`     | #a3a3a3                 | The third directory of a file picker path.                            |
 | `file-picker-directory-distant` | #9a9a9a                 | Directories further out in a file picker path.                        |
 | `hl-line`                       | on #262626              | The current line's background.                                        |
-| `hl-line-inactive`              | on #1e1e1e              | The current line's background in every window but the selected one.   |
+| `hl-line-inactive`              | on #1e1e1e              | The current line and tree selection of every unselected window.       |
 | `link-hover`                    | on #403d39              | The background under a hovered link; the link keeps its foreground.   |
 | `lazy-highlight`                | #dfdfdf on #387aa7 bold | Search matches.                                                       |
 | `isearch`                       | #ffffff on #8b0000      | The current search match.                                             |

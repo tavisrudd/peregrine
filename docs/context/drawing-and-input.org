@@ -281,6 +281,17 @@ wake. Tree-only views and viewport previews always answer with point.
   replayed after the next presented frame so it lands through that window's
   cells; the wheel scrolls the window (or its tree) under the pointer without
   selecting it, through the same =wheel_pane= path as the selected window.
+  Link hover follows the pointer into any window, as Emacs's =mouse-face=
+  does: motion over another window clears the selected window's hover
+  (=pointer_left=) and asks that window's view to hover the link under the
+  pointer (=buffer::LinkHover=, which both views implement over the hover
+  update their own mouse paths use, and through which =pointer_window=
+  clears); =FrameInput::hover_window= names the window holding it, and
+  the echo area shows its target (=other_hover_echo=) ahead of the selected
+  view's message. =SessionRuntime::pointer_at=, run first on every mouse
+  event, ends that hover once the pointer is elsewhere, the wheel ends it, and
+  =select_window= ends the hover in every window, so no link stays lit across
+  a focus change.
   Only the selected window records presented positions and holds frames for
   styling; other windows poll their own highlighting after every poll of the
   selected window, and the loop then waits briefly for it, so they may show plain
@@ -297,8 +308,9 @@ wake. Tree-only views and viewport previews always answer with point.
   so one window is placed without change. =FrameLayout::active= marks the
   selected window: only it reconciles and requests the cursor, and
   =draw_windows= lays =mode-line-inactive= over every other window's mode
-  line, whose current line takes =hl-line-inactive=
-  (=CurrentLine::current_line_frame_in=). The mode line band spans the
+  line, whose current line and tree selection take =hl-line-inactive=
+  (=CurrentLineFrame::in_window=, which =CurrentLine::current_line_frame_in=
+  and the shared tree painter's =active= argument apply). The mode line band spans the
   window's whole allocation: =draw_windows= lays =mode-line= over the
   modeline row before the painter writes its text, whose label budget
   reserves the last column. Dividers stop above the modelines, and on the
@@ -362,7 +374,8 @@ wake. Tree-only views and viewport previews always answer with point.
   keyboard focus: =outline-selected-active= makes the selected text bold, while =outline-inactive= dims inactive tree text. Attribute
   patches use the clipped row canvas without a color transformation. Pointer targeting does not
   change this cue. Tree and paired contents use the normal selected-line
-  face regardless of focus; search still uses its search face. =CompanionView= supplies outline locations,
+  face regardless of keyboard focus, and the inactive one in an unselected
+  window; search still uses its search face. =CompanionView= supplies outline locations,
   marks and focus primitives; shared commands own selection synchronization,
   preview origins, accept and cancel. Fold commands from the tree run the
   existing contents operation while retaining companion keyboard focus.
@@ -607,7 +620,10 @@ wake. Tree-only views and viewport previews always answer with point.
   that waits for rows at its new width is not held: it paints its old rows
   into its new rectangle, clipped or with blank columns, in their own faces,
   until the rows land (=ghosting=); the dragged divider keeps
-  =vertical-border-highlight=. Nothing changes colour when the real rows
+  =vertical-border-highlight=. Only the body rows wait: the views take their
+  new width when they are fitted (=record_resize=, =SourceView::resize=), before
+  the reflow starts, so the header and modeline of every ghost frame are laid
+  out and drawn at the new width, and the modeline bands meet at the divider. Nothing changes colour when the real rows
   replace the old ones, so the settle shows no flicker. Ghost frames record
   no presented positions, so a click waits for the real rows; the loop polls
   the other windows' stages every 16 ms while they wait. On a 2 MB Org file

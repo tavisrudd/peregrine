@@ -19,6 +19,28 @@ pub(super) struct SelectedLink {
     /// Byte in the canonical prepared document, independent of displayed row.
     pub(super) prepared_offset: Option<usize>,
 }
+/// Link hover, Emacs's `mouse-face` and `help-echo`: the link under the
+/// pointer is highlighted and its target echoed, in whichever window the
+/// pointer is over, selected or not. The frame decides which window the
+/// pointer is in and clears the hover on every focus change; the view only
+/// finds the link under the pointer.
+pub(super) trait LinkHover {
+    /// Hover the link under `mouse`, routed to `target` in the window's
+    /// presented `layout` (window-local coordinates, as
+    /// `FrameLayout::route_mouse` gives them); nothing is hovered off its
+    /// contents body. True when the highlight or the echo changed.
+    fn hover_link(
+        &mut self,
+        mouse: crossterm::event::MouseEvent,
+        layout: super::window::FrameLayout,
+        target: super::window::MouseTarget,
+    ) -> bool;
+    /// Drop the hover and its echoed target; true when either was shown.
+    fn clear_link_hover(&mut self) -> bool;
+    /// The hovered link's target while it is echoed.
+    fn link_hover_echo(&self) -> Option<&str>;
+}
+
 pub(super) trait LineLinks {
     fn link_at_point(&self) -> Option<SelectedLink> {
         None

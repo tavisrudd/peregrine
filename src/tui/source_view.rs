@@ -4634,6 +4634,7 @@ impl SourceView {
                 },
                 tree_search,
                 self.tree_visible,
+                layout.active,
             );
             if let Some(search) = tree_search {
                 debug_assert_eq!(layout.panel.modeline.y, layout.rects.modeline.y);
@@ -5596,19 +5597,7 @@ impl super::window::CompanionView for SourceView {
     }
     fn pointer_window(&mut self, tree: Option<bool>) -> bool {
         self.pointer_tree = tree;
-        let changed = tree == Some(true) && self.hovering_link();
-        if changed {
-            self.clear_hover();
-            self.header.set_hover(None);
-            if self
-                .echo_message
-                .as_ref()
-                .is_some_and(|echo| echo.kind() == super::message_log::EchoKind::Transient)
-            {
-                self.echo_message = None;
-            }
-        }
-        changed
+        tree == Some(true) && buffer::LinkHover::clear_link_hover(self)
     }
     fn can_summon(&mut self) -> bool {
         if let Some(message) = self.tree_unavailable_message() {
@@ -5672,6 +5661,49 @@ impl super::window::CompanionView for SourceView {
             column: origin.source_column,
             screen_offset: origin.screen_offset,
         });
+    }
+}
+
+impl buffer::LinkHover for SourceView {
+    fn hover_link(&mut self, mouse: MouseEvent, layout: FrameLayout, target: MouseTarget) -> bool {
+        if self.tree_only()
+            || !matches!(target, MouseTarget::Window(_))
+            || layout.panel_input(target)
+        {
+            return self.clear_link_hover();
+        }
+        let before = self.hovered_link;
+        // Painted link columns are body-local; rows are window-local, as
+        // in the selected window's mouse path.
+        match layout
+            .body_input(target)
+            .and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize))
+        {
+            Some((column, _)) => self.update_hover(MouseEvent {
+                column: column as u16,
+                ..mouse
+            }),
+            None => self.clear_hover(),
+        }
+        before != self.hovered_link
+    }
+    fn clear_link_hover(&mut self) -> bool {
+        if !self.hovering_link() {
+            return false;
+        }
+        self.clear_hover();
+        self.header.set_hover(None);
+        if self
+            .echo_message
+            .as_ref()
+            .is_some_and(|echo| echo.kind() == EchoKind::Transient)
+        {
+            self.echo_message = None;
+        }
+        true
+    }
+    fn link_hover_echo(&self) -> Option<&str> {
+        self.hovered_link.and(self.echo_message())
     }
 }
 
@@ -6149,7 +6181,7 @@ mod tests {
         };
         for focused in [true, false] {
             let mut canvas = Canvas::new(80, 1);
-            tree.draw(&entries, &mut canvas, viewport, None, focused);
+            tree.draw(&entries, &mut canvas, viewport, None, focused, true);
             assert_eq!(
                 canvas.palette.rgb_of(canvas.row(0)[0].fg),
                 faces::OUTLINE_KEYWORD.get().fg
@@ -6175,7 +6207,14 @@ mod tests {
                     direction: 1,
                 };
                 canvas.begin_frame(80, 1);
-                tree.draw(&entries, &mut canvas, viewport, Some(&search), focused);
+                tree.draw(
+                    &entries,
+                    &mut canvas,
+                    viewport,
+                    Some(&search),
+                    focused,
+                    true,
+                );
                 assert_eq!(
                     canvas.palette.rgb_of(canvas.row(0)[at].fg),
                     faces::SEARCH_CURRENT_MATCH.get().fg
@@ -10881,6 +10920,50 @@ mod tests {
             (hits[0].start, hits[0].end),
             (start, start + "the label".len())
         );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn an_unselected_source_window_hovers_the_link_under_the_pointer() {
+        use super::buffer::LinkHover;
+        let raw = "// See [[file:o.org][label]] then x";
+        let (mut view, path) =
+            open_ready("other-hover", "rs", &format!("{raw}\nfn a() {{}}\n"), None);
+        // Placed as the right-hand window of a split, not selected.
+        let mut layout = view.frame_layout().placed(super::super::window::Placement {
+            x: 61,
+            frame_width: 61 + 80,
+        });
+        layout.active = false;
+        let mut canvas = Canvas::new(61 + 80, 24);
+        view.draw_in(&mut canvas, layout, Instant::now()).unwrap();
+        let routed = |column: usize| {
+            layout
+                .route_mouse(MouseEvent {
+                    kind: MouseEventKind::Moved,
+                    column: (61 + column) as u16,
+                    row: 1,
+                    modifiers: KeyModifiers::NONE,
+                })
+                .unwrap()
+        };
+        let on = routed(9);
+        assert!(view.hover_link(on.event, layout, on.target));
+        assert_eq!(view.hovered_link, Some((1, 7, 12)));
+        assert_eq!(view.link_hover_echo(), Some("file:o.org"));
+        // The highlight is drawn in the unselected window.
+        view.draw_in(&mut canvas, layout, Instant::now()).unwrap();
+        assert_eq!(
+            super::super::current_line::cell_background(&canvas, 1, 61 + 9),
+            faces::LINK_HOVER.bg
+        );
+        let off = routed(14);
+        assert!(view.hover_link(off.event, layout, off.target));
+        assert_eq!(view.link_hover_echo(), None);
+        assert!(view.hover_link(on.event, layout, on.target));
+        assert!(view.clear_link_hover());
+        assert_eq!((view.hovered_link, view.echo_message()), (None, None));
+        assert!(!view.clear_link_hover());
         std::fs::remove_file(path).unwrap();
     }
 

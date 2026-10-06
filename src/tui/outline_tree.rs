@@ -418,6 +418,9 @@ impl OutlineTree {
         };
         double
     }
+    /// Draw the visible rows. `focused` is keyboard focus in the tree;
+    /// `active` whether its window is the selected one, whose selected row
+    /// takes the current-line face, an unselected window's the inactive one.
     pub fn draw<E: TreeEntries>(
         &self,
         entries: &E,
@@ -425,6 +428,7 @@ impl OutlineTree {
         viewport: TreeViewport,
         search: Option<&TreeSearch>,
         focused: bool,
+        active: bool,
     ) {
         let TreeViewport {
             body_start,
@@ -434,7 +438,8 @@ impl OutlineTree {
         let matcher = search
             .filter(|s| !s.query.is_empty())
             .map(|s| Orderless::new(&s.query));
-        let line = CurrentLineFrame::always(CurrentLineOptions::TREE, search.is_some());
+        let line =
+            CurrentLineFrame::always(CurrentLineOptions::TREE, search.is_some()).in_window(active);
         let end = self.range_end.min(entries.entry_count());
         for row in self.top..(self.top + height).min(end) {
             let y = body_start + row - self.top;
@@ -837,7 +842,7 @@ mod tests {
                 width,
             };
             let mut selected_fg = None;
-            let mut paint = |focused| {
+            let mut paint = |focused, active| {
                 canvas.begin_frame(width + 2, 4);
                 tree.draw(
                     &Entries,
@@ -850,6 +855,7 @@ mod tests {
                     viewport,
                     None,
                     focused,
+                    active,
                 );
                 let selected = canvas.row(1)[1];
                 let other = canvas.row(2)[1];
@@ -858,16 +864,25 @@ mod tests {
                 assert_eq!(selected.attrs & Face::DIM != 0, !focused);
                 assert_eq!(other.attrs & Face::DIM != 0, !focused);
                 assert_eq!(other.attrs & (Face::BOLD | Face::UNDERLINE), 0);
-                assert_eq!(cell_background(&canvas, 1, 1), faces::SELECTED_LINE.bg);
+                // An unselected window's tree dims its selected row as the
+                // window's contents dim their current line.
+                let line = if active {
+                    faces::SELECTED_LINE.bg
+                } else {
+                    faces::SELECTED_LINE_INACTIVE.bg
+                };
+                assert_ne!(faces::SELECTED_LINE.bg, faces::SELECTED_LINE_INACTIVE.bg);
+                assert_eq!(cell_background(&canvas, 1, 1), line);
                 assert_eq!(*selected_fg.get_or_insert(selected.fg), selected.fg);
                 assert_eq!(canvas.row(1)[0].attrs, 0, "patch stays inside its pane");
                 assert_eq!(canvas.row(1)[width + 1].attrs, 0);
             };
-            paint(true);
-            paint(false);
+            paint(true, true);
+            paint(false, true);
+            paint(false, false);
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
-                for focused in [true, false, true, false] {
-                    paint(focused);
+                for (focused, active) in [(true, true), (false, true), (false, false)] {
+                    paint(focused, active);
                 }
             });
             assert_eq!(allocations, 0);

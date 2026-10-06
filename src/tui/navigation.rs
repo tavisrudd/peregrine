@@ -322,6 +322,23 @@ impl Buffer {
         }
     }
 
+    /// The view's link hover, for a window other than the selected one.
+    pub(super) fn link_hover(&mut self) -> &mut dyn super::buffer::LinkHover {
+        match self {
+            Buffer::Document(document) => &mut document.app,
+            Buffer::Source(view) => &mut **view,
+        }
+    }
+
+    /// The hovered link's echoed target, if the view hovers one.
+    pub(super) fn link_hover_echo(&self) -> Option<&str> {
+        use super::buffer::LinkHover;
+        match self {
+            Buffer::Document(document) => document.app.link_hover_echo(),
+            Buffer::Source(view) => view.link_hover_echo(),
+        }
+    }
+
     /// The view the buffer shows, through the interfaces every view shares.
     pub(super) fn view_mut(&mut self) -> &mut dyn PreviewView {
         match self {
