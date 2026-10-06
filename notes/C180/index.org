@@ -65,3 +65,16 @@ Refined route. When typed syntax is present, write the linked row from source by
 Acceptance: a linked row drawn from typed syntax keeps its syntax colours and its link label with hit columns unchanged; an allocation regression shows no per-frame allocation for linked rows; the =bench_ab.py= scroll harness shows no regression; a tmux screenshot of a Rust file with comment links.
 
 Allowed paths: =CommentLinks= and the row drawing in source_view.rs, =src/tui/source_view/typed_syntax.rs=, tests.
+
+Linked rows now take typed syntax runs, else bat's ANSI, else plain, like
+unlinked rows. The hidden bytes are dropped into a reused buffer, runs are
+remapped through the hidden ranges, and the link face is patched over the
+row's colours in one place. The drawn row no longer allocates per linked
+row. Scroll-harness comparison against the pre-change control with an A/A
+null (receipts of 2026-10-06, label c180-linked on a linked-comment copy of
+=src/tui.rs= and c180-tui on =src/tui.rs=): output parity ok, no
+=--print= change beyond noise (instruction ratio 0.996 to 1.002 against a
+null of 1.000 to 1.003), frame medians within 1 microsecond of the control
+(100x30 arrow p50 30 against 30, 54x30 wheel p50 26 against 26; on
+=src/tui.rs= 29 against 30 and 24.5 against 25), over-8ms rate unchanged.
+Signed sonnet-5.5-medium.

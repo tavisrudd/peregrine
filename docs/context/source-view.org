@@ -250,6 +250,12 @@ document facade. Resize continues to retain source caches and native owners.
   Acceptance restores normal chunk requests and the eligible full pass.
   Typed runs for the cell renderer come
   from the same regions, for every Rust row.
+  A row with comment links takes the same colour source as any row (typed
+  runs, else bat's ANSI, else plain). =CommentLinks::write_visible= drops the
+  hidden bytes into a reused buffer, typed runs are remapped through
+  =CommentLinks::shown_column=, and =CommentLinks::paint_links= patches the
+  link face over whatever colours the row has. The wrapped literal path does
+  not draw comment links.
   Rows are highlighted without wrapping, so the syntax cache and the full
   pass survive every resize.
   A source view frame whose rows on screen are not highlighted yet is held
