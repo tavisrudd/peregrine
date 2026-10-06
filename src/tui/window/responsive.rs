@@ -45,7 +45,7 @@ impl PanelSpace {
 pub(in crate::tui) struct BodyMinimum(pub usize);
 
 /// Geometry for the existing contents/outline pair, not an arbitrary window tree.
-/// The built-in outline companion keeps WindowId(1); state ownership is unchanged.
+/// The outline companion is addressed as a pane of its owning window.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::tui) struct LayoutRequest {
     pub frame: FrameId,
@@ -66,7 +66,7 @@ impl LayoutRequest {
     ) -> Self {
         Self {
             frame: FrameId(0),
-            window: WindowId(0),
+            window: WindowId::FIRST,
             surface: Rect {
                 x: 0,
                 y: 0,
@@ -213,6 +213,7 @@ impl ResponsivePolicy {
         FrameLayout {
             frame,
             window,
+            active: true,
             companion: None,
             divider: None,
             tree: false,
@@ -323,7 +324,7 @@ mod tests {
         use super::super::MouseTarget;
         use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 
-        for window in [WindowId(0), WindowId(11)] {
+        for window in [WindowId::FIRST, WindowId::at(11)] {
             for (width, companion, focus) in [
                 (54, true, None),
                 (54, true, Some(true)),
@@ -342,19 +343,20 @@ mod tests {
                 request.focus_tree = focus;
                 let layout = ResponsivePolicy::resolve(request);
                 let tree = width < 100 && companion && focus.unwrap_or(true);
-                let target = if tree { WindowId(1) } else { window };
+                let target = if tree {
+                    MouseTarget::Companion(window)
+                } else {
+                    MouseTarget::Window(window)
+                };
                 assert_eq!(layout.tree, tree);
-                assert_eq!(layout.window, target);
+                assert_eq!(layout.window, window);
                 let mouse = MouseEvent {
                     kind: MouseEventKind::ScrollDown,
                     column: layout.rects.body.x as u16 + 2,
                     row: layout.rects.body.y as u16 + 2,
                     modifiers: KeyModifiers::NONE,
                 };
-                assert_eq!(
-                    layout.route_mouse(mouse).unwrap().target,
-                    MouseTarget::Window(target)
-                );
+                assert_eq!(layout.route_mouse(mouse).unwrap().target, target);
                 if let Some(companion) = layout.companion {
                     assert_eq!(
                         layout
@@ -364,7 +366,7 @@ mod tests {
                             })
                             .unwrap()
                             .target,
-                        MouseTarget::Window(WindowId(1))
+                        MouseTarget::Companion(window)
                     );
                 }
             }
@@ -377,7 +379,7 @@ mod tests {
         use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
         let layout = ResponsivePolicy::resolve(LayoutRequest {
             frame: FrameId(7),
-            window: WindowId(11),
+            window: WindowId::at(11),
             surface: Rect {
                 x: 5,
                 y: 7,
@@ -421,10 +423,10 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         };
         for (column, row, target, local_column, local_row) in [
-            (7, 9, MouseTarget::Window(WindowId(1)), 2, 2),
-            (37, 9, MouseTarget::Window(WindowId(11)), 1, 2),
-            (34, 9, MouseTarget::Window(WindowId(1)), 29, 2),
-            (36, 9, MouseTarget::Window(WindowId(11)), 0, 2),
+            (7, 9, MouseTarget::Companion(WindowId::at(11)), 2, 2),
+            (37, 9, MouseTarget::Window(WindowId::at(11)), 1, 2),
+            (34, 9, MouseTarget::Companion(WindowId::at(11)), 29, 2),
+            (36, 9, MouseTarget::Window(WindowId::at(11)), 0, 2),
             (7, 21, MouseTarget::Frame(FrameId(7)), 2, 14),
             (5, 23, MouseTarget::Frame(FrameId(7)), 0, 16),
         ] {

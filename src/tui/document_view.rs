@@ -309,7 +309,7 @@ impl App {
         });
         let mut app = Self {
             frame_id: window::FrameId(0),
-            window_id: window::WindowId(0),
+            window_id: window::WindowId::FIRST,
             buffer: DocumentInterpretation {
                 runtime,
                 document: document.whole(),

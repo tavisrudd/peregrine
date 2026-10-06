@@ -163,10 +163,21 @@ pub(super) fn window_motion(nav: &mut Navigation) -> &mut dyn PointMotion {
     }
 }
 
-pub(super) fn apply_wheel_delta(nav: &mut Navigation, amount: isize) {
+/// A wheel burst for the pane under the pointer (`tree` true for a window's
+/// outline companion), keeping companion and contents in step. Every window,
+/// selected or not, scrolls through this one path.
+pub(super) fn wheel_pane(view: &mut dyn window::CompanionView, tree: Option<bool>, amount: isize) {
+    view.pointer_window(tree);
     if amount != 0 {
-        window_motion(nav).apply_scroll_burst(ScrollBurst::Wheel(amount.signum(), 0), amount);
+        // Over a shown companion the tree scrolls, as a wheel event over
+        // the selected window's tree does; otherwise the contents scroll.
+        match view.tree_motion().filter(|_| tree == Some(true)) {
+            Some(mut companion) => companion.scroll(amount),
+            None => view.apply_scroll_burst(ScrollBurst::Wheel(amount.signum(), 0), amount),
+        }
     }
+    window::synchronize_companion(view);
+    view.pointer_window(None);
 }
 
 pub(super) fn poll_before_scroll_tail(
@@ -272,13 +283,14 @@ pub(super) fn select_input_window(
     which_key_due: &mut Option<Instant>,
     which_key_visible: &mut bool,
 ) -> bool {
-    let window::MouseTarget::Window(window) = target else {
+    let Some(focus) = target.focus() else {
         return false;
     };
-    if !frame.select_window(window) {
+    let left = frame.selected();
+    if !frame.focus(focus) {
         return false;
     }
-    keymap.cancel();
+    keymap.select_window(left, frame.selected());
     *which_key_due = None;
     *which_key_visible = false;
     true

@@ -18,18 +18,57 @@ mod input_region;
 pub(super) use input_region::InputRegion;
 
 mod responsive;
+mod tree;
 pub(super) use responsive::{
     BodyMinimum, CandidateCapacity, DisplayRequirement, IconLabelRequest, LayoutRequest,
     LocationScope, MarkContextRequest, MarkLocationBudgetRequest, MarkLocationFitRequest,
     MeasuredItems, ModalLayout, ModalRequest, PanelSpace, QueryPromptRequest, ResponsivePolicy,
     RightNoticeDecision, RightNoticeRequest,
 };
+pub(super) use tree::{Axis, WindowTree};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(super) struct FrameId(pub usize);
 
+/// A generational handle from the frame's window arena: deleting a window
+/// bumps its slot's generation, so a stale handle never names a new window.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-pub(super) struct WindowId(pub usize);
+pub(super) struct WindowId {
+    slot: u32,
+    generation: u32,
+}
+
+impl WindowId {
+    /// The first window of a frame.
+    pub(super) const FIRST: Self = Self::new(0, 0);
+
+    pub(super) const fn new(slot: usize, generation: u32) -> Self {
+        Self {
+            slot: slot as u32,
+            generation,
+        }
+    }
+
+    /// A first-generation handle for a slot, for fixtures that need distinct
+    /// windows without an arena.
+    #[cfg(test)]
+    pub(super) const fn at(slot: usize) -> Self {
+        Self::new(slot, 0)
+    }
+
+    pub(super) fn slot(self) -> usize {
+        self.slot as usize
+    }
+
+    pub(super) fn generation(self) -> u32 {
+        self.generation
+    }
+
+    /// The external form, which names the generation as `BufferId::wire` does.
+    pub(super) fn wire(self) -> String {
+        format!("w{}:{}", self.slot, self.generation)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(super) struct WindowRef {
@@ -39,13 +78,23 @@ pub(super) struct WindowRef {
 impl WindowRef {
     pub(super) const PRIMARY: Self = Self {
         frame: FrameId(0),
-        window: WindowId(0),
+        window: WindowId::FIRST,
     };
 }
 
+/// Keyboard focus: a content window, or the outline companion it owns.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum FocusTarget {
     Window(WindowId),
+    Companion(WindowId),
+}
+
+impl FocusTarget {
+    pub(super) fn window(self) -> WindowId {
+        match self {
+            Self::Window(window) | Self::Companion(window) => window,
+        }
+    }
 }
 
 /// Selection is retained by the frame independently of its geometry and
@@ -54,7 +103,13 @@ pub(super) struct Frame {
     id: FrameId,
     selected: WindowId,
     focus: FocusTarget,
+    windows: WindowTree,
 }
+
+/// A content window's minimum width beside another, and its header, body
+/// and modeline rows (window plan, =decision-window-min-width=).
+pub(super) const MIN_WINDOW_COLUMNS: usize = 40;
+pub(super) const MIN_WINDOW_ROWS: usize = HEADER_ROWS + 2;
 
 impl Frame {
     pub(super) fn new(id: FrameId, selected: WindowId) -> Self {
@@ -62,7 +117,28 @@ impl Frame {
             id,
             selected,
             focus: FocusTarget::Window(selected),
+            windows: WindowTree::new(selected, (MIN_WINDOW_COLUMNS, MIN_WINDOW_ROWS)),
         }
+    }
+
+    /// Split the selected window; the original stays selected.
+    pub(super) fn split_selected(&mut self, axis: Axis) -> Option<WindowId> {
+        self.windows.split(self.selected, axis)
+    }
+
+    /// The frame's split tree of content windows.
+    pub(super) fn windows(&self) -> &WindowTree {
+        &self.windows
+    }
+
+    /// Delete a window other than the selected one.
+    pub(super) fn delete_window(&mut self, window: WindowId) -> bool {
+        window != self.selected && self.windows.delete(window)
+    }
+
+    /// Keep only the selected window.
+    pub(super) fn delete_other_windows(&mut self) -> bool {
+        self.windows.delete_others(self.selected)
     }
 
     pub(super) fn id(&self) -> FrameId {
@@ -74,15 +150,16 @@ impl Frame {
     }
 
     pub(super) fn focused<T>(&self, modes: impl FnOnce(WindowId) -> T) -> T {
-        match self.focus {
-            FocusTarget::Window(window) => modes(window),
-        }
+        modes(self.focus.window())
     }
 
     /// The caller clears transient input state when this returns true.
-    pub(super) fn select_window(&mut self, window: WindowId) -> bool {
-        let focus = FocusTarget::Window(window);
-        self.selected = window;
+    /// A handle that names no live window of this frame changes nothing.
+    pub(super) fn focus(&mut self, focus: FocusTarget) -> bool {
+        if !self.windows.contains(focus.window()) {
+            return false;
+        }
+        self.selected = focus.window();
         if self.focus == focus {
             return false;
         }
@@ -95,10 +172,22 @@ impl Frame {
     }
 }
 
+/// A content window, the outline companion owned by a window, or the frame.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum MouseTarget {
     Window(WindowId),
+    Companion(WindowId),
     Frame(FrameId),
+}
+
+impl MouseTarget {
+    pub(super) fn focus(self) -> Option<FocusTarget> {
+        match self {
+            Self::Window(window) => Some(FocusTarget::Window(window)),
+            Self::Companion(window) => Some(FocusTarget::Companion(window)),
+            Self::Frame(_) => None,
+        }
+    }
 }
 
 /// Coordinates belong to the target's allocation, with the window header
@@ -153,6 +242,9 @@ pub(super) struct PanelRects {
 pub(super) struct FrameLayout {
     pub frame: FrameId,
     pub window: WindowId,
+    /// Whether this is the selected window, which draws the active modeline,
+    /// the bright current line and the cursor.
+    pub active: bool,
     pub rects: WindowRects,
     pub panel: PanelRects,
     pub echo: Rect,
@@ -162,7 +254,104 @@ pub(super) struct FrameLayout {
     surface: Rect,
 }
 
+/// Where a window's own layout sits in its frame. A window lays itself out
+/// in its allocated width as if alone; placing it shifts its rectangles to
+/// its columns and widens the frame's prompt, candidate and echo rows to the
+/// whole frame. One window is placed at column zero across its own width,
+/// which changes nothing.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Placement {
+    pub x: usize,
+    pub frame_width: usize,
+}
+
 impl FrameLayout {
+    pub(super) fn placed(mut self, placement: Placement) -> Self {
+        let shift = |rect: &mut Rect| rect.x += placement.x;
+        for rect in [
+            &mut self.rects.total,
+            &mut self.rects.header,
+            &mut self.rects.body,
+            &mut self.rects.modeline,
+            &mut self.panel.modeline,
+        ] {
+            shift(rect);
+        }
+        if let Some(tree) = &mut self.companion {
+            for rect in [
+                &mut tree.total,
+                &mut tree.header,
+                &mut tree.body,
+                &mut tree.modeline,
+            ] {
+                shift(rect);
+            }
+        }
+        if let Some(divider) = &mut self.divider {
+            shift(divider);
+        }
+        for rect in [
+            &mut self.panel.prompt,
+            &mut self.panel.candidates,
+            &mut self.echo,
+            &mut self.surface,
+        ] {
+            rect.width = placement.frame_width;
+        }
+        self
+    }
+
+    /// Another window shares the selected window's frame rows: the same
+    /// header, body and modeline rows above the same prompt, candidate and
+    /// echo rows, whatever its own view would reserve.
+    pub(super) fn sharing_rows(mut self, selected: FrameLayout) -> Self {
+        let rows = |rect: &mut Rect, from: Rect| {
+            rect.y = from.y;
+            rect.height = from.height;
+        };
+        rows(&mut self.rects.total, selected.rects.total);
+        rows(&mut self.rects.header, selected.rects.header);
+        rows(&mut self.rects.body, selected.rects.body);
+        rows(&mut self.rects.modeline, selected.rects.modeline);
+        if let Some(tree) = &mut self.companion {
+            let height = selected.rects.modeline.y.saturating_sub(selected.surface.y);
+            tree.total.y = selected.surface.y;
+            tree.total.height = height;
+            tree.header.y = selected.surface.y;
+            tree.body.y = selected.surface.y + HEADER_ROWS;
+            tree.body.height = height.saturating_sub(HEADER_ROWS);
+            tree.modeline.y = selected.rects.modeline.y;
+            if let Some(divider) = &mut self.divider {
+                divider.y = selected.surface.y;
+                divider.height = height;
+            }
+        }
+        self.panel = PanelRects {
+            modeline: self.rects.modeline,
+            ..selected.panel
+        };
+        self.echo = selected.echo;
+        self.surface = selected.surface;
+        self
+    }
+
+    /// Whether a surface cell lies in this window's columns, from its header
+    /// row through its modeline, companion included.
+    pub(super) fn window_contains(self, column: usize, row: usize) -> bool {
+        let left = self
+            .companion
+            .map_or(self.rects.total.x, |tree| tree.total.x);
+        let right = self.rects.total.x + self.rects.total.width;
+        (left..right).contains(&column)
+            && (self.surface.y..=self.rects.modeline.y).contains(&row)
+            && self.rects.modeline.height != 0
+    }
+
+    /// The width of the frame this layout was placed in.
+    pub(super) fn surface_width(self) -> usize {
+        self.surface.width
+    }
+
     /// Panel coordinates for input already routed to this frame's surface.
     /// Drawing retains the absolute panel rectangles in this same snapshot.
     pub(super) fn frame_panel(self) -> PanelRects {
@@ -196,10 +385,22 @@ impl FrameLayout {
                 .is_some_and(|col| col < candidates.width)
     }
 
+    /// The target of the leaf's main rectangles: the whole-window tree is
+    /// addressed as its owner's companion.
+    pub(super) fn leaf_target(self) -> MouseTarget {
+        if self.tree {
+            MouseTarget::Companion(self.window)
+        } else {
+            MouseTarget::Window(self.window)
+        }
+    }
+
     fn addressed_window(self, target: MouseTarget) -> Option<WindowRects> {
         match target {
             MouseTarget::Window(id) if id == self.window => Some(self.rects),
-            MouseTarget::Window(WindowId(1)) => self.companion,
+            MouseTarget::Companion(id) if id == self.window => {
+                self.companion.or(self.tree.then_some(self.rects))
+            }
             _ => None,
         }
     }
@@ -244,25 +445,25 @@ impl FrameLayout {
         {
             MouseTarget::Frame(self.frame)
         } else if contains(self.rects.modeline) {
-            MouseTarget::Window(self.window)
+            self.leaf_target()
         } else if self.divider.is_some_and(contains) {
             return None;
         } else if self.companion.is_some_and(|tree| contains(tree.total)) {
-            MouseTarget::Window(WindowId(1))
+            MouseTarget::Companion(self.window)
         } else if contains(self.rects.total) {
-            MouseTarget::Window(self.window)
+            self.leaf_target()
         } else {
             MouseTarget::Frame(self.frame)
         };
         let origin = match target {
-            MouseTarget::Window(WindowId(1)) if self.companion.is_some() => {
-                self.companion.unwrap().total
+            MouseTarget::Companion(_) if self.companion.is_some() => self.companion.unwrap().total,
+            MouseTarget::Window(_) | MouseTarget::Companion(_) if contains(self.rects.modeline) => {
+                Rect {
+                    y: self.rects.total.y,
+                    ..self.rects.modeline
+                }
             }
-            MouseTarget::Window(_) if contains(self.rects.modeline) => Rect {
-                y: self.rects.total.y,
-                ..self.rects.modeline
-            },
-            MouseTarget::Window(_) => self.rects.total,
+            MouseTarget::Window(_) | MouseTarget::Companion(_) => self.rects.total,
             MouseTarget::Frame(_) => surface,
         };
         Some(RoutedMouse {
@@ -300,9 +501,6 @@ impl FrameLayout {
     pub(super) fn focused(mut self, tree: bool) -> Self {
         if self.companion.is_none() {
             self.tree = tree;
-            if tree {
-                self.window = WindowId(1);
-            }
         }
         self
     }
@@ -340,7 +538,8 @@ pub(super) trait WindowPaint {
     ) {
     }
 
-    fn selected_window(&self) -> WindowId;
+    /// Whether keyboard focus is in this window's outline companion.
+    fn companion_focused(&self) -> bool;
     /// The focused window's proven point, in the current frame allocation.
     /// Leading rows, stale geometry and unsupported correspondence stay hidden.
     fn projected_cursor(
@@ -364,14 +563,16 @@ pub(super) fn draw_windows(
     layout: FrameLayout,
     now: Instant,
 ) -> io::Result<()> {
-    view.reconcile_cursor(layout, canvas.positions.buffer);
-    let selected = view.selected_window();
-    canvas.request_cursor(view.projected_cursor(layout, canvas.positions.buffer));
+    let companion_focused = view.companion_focused();
+    if layout.active {
+        // Only the selected window owns the cursor and presented positions.
+        view.reconcile_cursor(layout, canvas.positions.buffer);
+        canvas.request_cursor(view.projected_cursor(layout, canvas.positions.buffer));
+    }
     if let Some(tree) = layout.companion {
         view.paint_leaf(
             canvas,
             FrameLayout {
-                window: WindowId(1),
                 rects: tree,
                 companion: None,
                 divider: None,
@@ -380,11 +581,20 @@ pub(super) fn draw_windows(
             },
             now,
         )?;
-        draw_companion_header(canvas, tree.header, selected == WindowId(1));
+        draw_companion_header(canvas, tree.header, companion_focused);
     }
     view.paint_leaf(canvas, layout, now)?;
     if layout.tree {
-        draw_companion_header(canvas, layout.rects.header, selected == WindowId(1));
+        draw_companion_header(canvas, layout.rects.header, companion_focused);
+    }
+    if !layout.active {
+        let modeline = layout.rects.modeline;
+        canvas.region(modeline).patch(
+            0,
+            0,
+            modeline.width,
+            super::canvas::Patch::face(&faces::MODELINE_INACTIVE),
+        );
     }
     if let Some(divider) = layout.divider {
         let mut region = canvas.region(divider);
@@ -751,10 +961,75 @@ mod tests {
     use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
 
     #[test]
+    fn placement_shifts_the_window_and_widens_only_the_frame_rows() {
+        let size = ScreenSize {
+            width: 50,
+            height: 20,
+        };
+        let alone = FrameLayout::single(
+            size,
+            PanelRequest {
+                active: true,
+                rows: 3,
+            },
+            1,
+        );
+        let same = alone.placed(Placement {
+            x: 0,
+            frame_width: 50,
+        });
+        assert_eq!(
+            format!("{same:?}"),
+            format!("{alone:?}"),
+            "one window is unchanged"
+        );
+        let right = alone.placed(Placement {
+            x: 51,
+            frame_width: 101,
+        });
+        for (placed, own) in [
+            (right.rects.total, alone.rects.total),
+            (right.rects.header, alone.rects.header),
+            (right.rects.body, alone.rects.body),
+            (right.rects.modeline, alone.rects.modeline),
+        ] {
+            assert_eq!(
+                placed,
+                Rect {
+                    x: own.x + 51,
+                    ..own
+                }
+            );
+        }
+        for (placed, own) in [
+            (right.panel.prompt, alone.panel.prompt),
+            (right.panel.candidates, alone.panel.candidates),
+            (right.echo, alone.echo),
+        ] {
+            assert_eq!(placed, Rect { width: 101, ..own });
+        }
+        let mouse = |column: u16, row: u16| MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        let body = right.route_mouse(mouse(53, 2)).unwrap();
+        assert_eq!(body.target, MouseTarget::Window(alone.window));
+        assert_eq!((body.event.column, body.event.row), (2, 2));
+        let echo = right.route_mouse(mouse(3, 19)).unwrap();
+        assert_eq!(echo.target, MouseTarget::Frame(alone.frame));
+        assert_eq!(
+            right.body_input(body.target).unwrap().content_offset(2, 2),
+            alone.body_input(body.target).unwrap().content_offset(2, 2)
+        );
+    }
+
+    #[test]
     fn presented_input_queries_preserve_shift_and_clipped_mapping_origin() {
         let mut layout = FrameLayout::in_rect(
             FrameId(9),
-            WindowId(2),
+            WindowId::at(2),
             Rect {
                 x: 4,
                 y: 8,
@@ -773,12 +1048,14 @@ mod tests {
             width: 4,
             height: 3,
         };
-        let body = layout.body_input(MouseTarget::Window(WindowId(2))).unwrap();
+        let body = layout
+            .body_input(MouseTarget::Window(WindowId::at(2)))
+            .unwrap();
         assert_eq!(body.origin, (0, 1));
         assert_eq!(body.content_offset(3, 3), Some((3, 2)));
         assert_eq!(body.content_offset(7, 3), None);
         assert!(layout
-            .header_input(MouseTarget::Window(WindowId(2)))
+            .header_input(MouseTarget::Window(WindowId::at(2)))
             .unwrap()
             .content_offset(3, 3)
             .is_none());
@@ -787,7 +1064,7 @@ mod tests {
             .is_none());
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..20 {
-                std::hint::black_box(layout.body_input(MouseTarget::Window(WindowId(2))));
+                std::hint::black_box(layout.body_input(MouseTarget::Window(WindowId::at(2))));
             }
         });
         assert_eq!(allocations, 0);
@@ -797,7 +1074,7 @@ mod tests {
     fn frame_panel_is_surface_local_beside_contents_and_conversion_is_free() {
         let layout = ResponsivePolicy::resolve(LayoutRequest {
             frame: FrameId(8),
-            window: WindowId(0),
+            window: WindowId::FIRST,
             surface: Rect {
                 x: 5,
                 y: 7,
@@ -933,18 +1210,18 @@ mod tests {
         );
         assert_eq!(
             layout.route_mouse(mouse(29, 21)).unwrap().target,
-            MouseTarget::Window(WindowId(1))
+            MouseTarget::Companion(WindowId::FIRST)
         );
         assert!(layout.route_mouse(mouse(30, 21)).is_none());
         let contents = layout.route_mouse(mouse(31, 1)).unwrap();
-        assert_eq!(contents.target, MouseTarget::Window(WindowId(0)));
+        assert_eq!(contents.target, MouseTarget::Window(WindowId::FIRST));
         assert_eq!((contents.event.column, contents.event.row), (0, 1));
         for row in 22..30 {
             let routed = layout.route_mouse(mouse(0, row)).unwrap();
             assert_eq!(
                 routed.target,
                 if row == 22 {
-                    MouseTarget::Window(WindowId(0))
+                    MouseTarget::Window(WindowId::FIRST)
                 } else {
                     MouseTarget::Frame(FrameId(0))
                 }
@@ -968,7 +1245,7 @@ mod tests {
     fn mouse_routing_uses_target_origins_and_half_open_bounds() {
         let layout = FrameLayout::in_rect(
             FrameId(3),
-            WindowId(7),
+            WindowId::at(7),
             Rect {
                 x: 12,
                 y: 4,
@@ -987,9 +1264,9 @@ mod tests {
             MouseEventKind::ScrollDown,
         ] {
             for (row, target) in [
-                (4, MouseTarget::Window(WindowId(7))),
-                (5, MouseTarget::Window(WindowId(7))),
-                (26, MouseTarget::Window(WindowId(7))),
+                (4, MouseTarget::Window(WindowId::at(7))),
+                (5, MouseTarget::Window(WindowId::at(7))),
+                (26, MouseTarget::Window(WindowId::at(7))),
                 (27, MouseTarget::Frame(FrameId(3))),
                 (28, MouseTarget::Frame(FrameId(3))),
                 (29, MouseTarget::Frame(FrameId(3))),
@@ -1100,7 +1377,7 @@ mod tests {
     fn layout_keeps_frame_identity_and_nonzero_origin() {
         let layout = FrameLayout::in_rect(
             FrameId(3),
-            WindowId(7),
+            WindowId::at(7),
             Rect {
                 x: 12,
                 y: 4,
@@ -1113,7 +1390,7 @@ mod tests {
             },
             1,
         );
-        assert_eq!((layout.frame, layout.window), (FrameId(3), WindowId(7)));
+        assert_eq!((layout.frame, layout.window), (FrameId(3), WindowId::at(7)));
         assert_eq!(
             (
                 layout.rects.body.x,
@@ -1158,7 +1435,7 @@ mod tests {
     fn native_fallback_body_is_addressed_clipped_and_allocation_free() {
         let layout = ResponsivePolicy::resolve(LayoutRequest {
             frame: FrameId(8),
-            window: WindowId(0),
+            window: WindowId::FIRST,
             surface: Rect {
                 x: 5,
                 y: 7,
@@ -1172,12 +1449,15 @@ mod tests {
         });
         assert!(layout.panel_input(MouseTarget::Frame(FrameId(8))));
         assert!(!layout.panel_input(MouseTarget::Frame(FrameId(9))));
-        assert!(!layout.panel_input(MouseTarget::Window(WindowId(0))));
-        for (id, rects) in [
-            (WindowId(0), layout.rects),
-            (WindowId(1), layout.companion.unwrap()),
+        assert!(!layout.panel_input(MouseTarget::Window(WindowId::FIRST)));
+        for (target, rects) in [
+            (MouseTarget::Window(WindowId::FIRST), layout.rects),
+            (
+                MouseTarget::Companion(WindowId::FIRST),
+                layout.companion.unwrap(),
+            ),
         ] {
-            let body = layout.mouse_body(MouseTarget::Window(id)).unwrap();
+            let body = layout.mouse_body(target).unwrap();
             assert_eq!(body.x, rects.body.x - rects.total.x);
             assert_eq!(body.y, rects.body.y - rects.total.y);
             assert_eq!(
@@ -1189,7 +1469,7 @@ mod tests {
             .mouse_body(MouseTarget::Frame(layout.frame))
             .is_none());
         assert!(layout
-            .mouse_body(MouseTarget::Window(WindowId(99)))
+            .mouse_body(MouseTarget::Window(WindowId::at(99)))
             .is_none());
         for height in 0..=4 {
             let tiny = ResponsivePolicy::resolve(LayoutRequest {
@@ -1216,7 +1496,7 @@ mod tests {
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                std::hint::black_box(layout.mouse_body(MouseTarget::Window(WindowId(0))));
+                std::hint::black_box(layout.mouse_body(MouseTarget::Window(WindowId::FIRST)));
                 std::hint::black_box(layout.panel_input(MouseTarget::Frame(layout.frame)));
             }
         });

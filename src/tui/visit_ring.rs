@@ -24,6 +24,15 @@ pub(super) struct VisitRing<T, const LIMIT: usize> {
     step: usize,
 }
 
+impl<T: Clone, const LIMIT: usize> Clone for VisitRing<T, LIMIT> {
+    fn clone(&self) -> Self {
+        Self {
+            entries: self.entries.clone(),
+            step: self.step,
+        }
+    }
+}
+
 impl<T, const LIMIT: usize> Default for VisitRing<T, LIMIT> {
     fn default() -> Self {
         Self {

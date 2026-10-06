@@ -212,6 +212,51 @@ impl Buffer {
         }
     }
 
+    /// The view's own layout, as if it were alone in its allocated width.
+    pub(super) fn frame_layout(&self) -> super::window::FrameLayout {
+        match self {
+            Buffer::Document(document) => document.app.frame_layout(),
+            Buffer::Source(view) => view.frame_layout(),
+        }
+    }
+
+    /// Paint the view in `layout`, a parked window's placed allocation.
+    pub(super) fn draw_in(
+        &mut self,
+        canvas: &mut super::canvas::Canvas,
+        layout: super::window::FrameLayout,
+    ) -> io::Result<()> {
+        match self {
+            Buffer::Document(document) => document.app.draw_in(canvas, layout),
+            Buffer::Source(view) => view.draw_in(canvas, layout, std::time::Instant::now()),
+        }
+    }
+
+    /// Collect finished background styling for a parked window; true when
+    /// its rows changed.
+    pub(super) fn poll_background(&mut self) -> bool {
+        match self {
+            Buffer::Document(document) => document.app.poll_code_highlighting(),
+            Buffer::Source(view) => view.poll(),
+        }
+    }
+
+    /// Whether background styling for the view is still on its way.
+    pub(super) fn waiting_background(&self) -> bool {
+        match self {
+            Buffer::Document(document) => document.app.waiting_for_code_highlighting(),
+            Buffer::Source(view) => view.waiting(),
+        }
+    }
+
+    /// The view with its outline companion, for wheel input.
+    pub(super) fn companion_view(&mut self) -> &mut dyn super::window::CompanionView {
+        match self {
+            Buffer::Document(document) => &mut document.app,
+            Buffer::Source(view) => &mut **view,
+        }
+    }
+
     /// The view the buffer shows, through the interfaces every view shares.
     pub(super) fn view_mut(&mut self) -> &mut dyn PreviewView {
         match self {
@@ -562,6 +607,8 @@ pub(super) struct DisplayedParts {
 pub(super) struct Navigation {
     pub(super) store: BufferStore,
     pub(super) primary: WindowState,
+    /// The window whose state the live fields hold: the selected window.
+    selected: super::window::WindowRef,
     attached_windows: HashMap<super::window::WindowRef, AttachedWindow>,
     pub(super) displayed_identity: Option<ProviderIdentity>,
     /// The document on screen, or an empty placeholder while a source file
@@ -941,6 +988,7 @@ impl Navigation {
                 selected_id,
                 ..WindowState::default()
             },
+            selected: super::window::WindowRef::PRIMARY,
             attached_windows: HashMap::new(),
             displayed_identity: Some(displayed_identity),
             app,
@@ -1348,6 +1396,13 @@ impl Navigation {
             }
         }
         (self.current_path, self.current_revision) = key;
+        // A view installed in the selected window takes that window's identity.
+        self.app.frame_id = self.selected.frame;
+        self.app.window_id = self.selected.window;
+        if let Some(view) = &mut self.source_view {
+            view.frame_id = self.selected.frame;
+            view.window_id = self.selected.window;
+        }
         self.mode_runtime().activate();
         self.displayed_identity = Some(identity);
         if let Some(ProviderIdentity::Returned(_)) = &self.displayed_identity {
@@ -2099,9 +2154,8 @@ impl Navigation {
                     Buffer::Source(source) => source.buffer.runtime.suspend(),
                 }
             }
+            // Windows that showed it stay; the next buffer shown adopts them.
             let _ = self.store.kill(id);
-            self.attached_windows
-                .retain(|_, window| window.state.selected_id != Some(id));
         }
         self.buffers.buried.retain(|entry| &entry.key != key);
         self.mode_views.buried.retain(|entry| &entry.key != key);
@@ -3286,11 +3340,11 @@ mod tests {
         use crate::tui::window::WindowId;
         let files = Files::new("attached-folds");
         let nav = navigation_at(&files.a);
-        let mut wide = nav.document_window(WindowId(2), 100, 30, None).unwrap();
-        let mut phone = nav.document_window(WindowId(3), 54, 12, None).unwrap();
+        let mut wide = nav.document_window(WindowId::at(2), 100, 30, None).unwrap();
+        let mut phone = nav.document_window(WindowId::at(3), 54, 12, None).unwrap();
         assert_eq!(wide.runtime, phone.runtime);
-        assert_eq!(wide.frame_layout().window, WindowId(2));
-        assert_eq!(phone.frame_layout().window, WindowId(3));
+        assert_eq!(wide.frame_layout().window, WindowId::at(2));
+        assert_eq!(phone.frame_layout().window, WindowId::at(3));
         let beta = nav.app.source.find("* Beta").unwrap();
         wide.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Beta".into())))
             .unwrap();
@@ -3343,10 +3397,10 @@ mod tests {
         let files = Files::new("attached-stale-edits");
         let nav = navigation_at(&files.a);
         let mut first = nav
-            .document_window(super::super::window::WindowId(2), 100, 30, None)
+            .document_window(super::super::window::WindowId::at(2), 100, 30, None)
             .unwrap();
         let mut stale = nav
-            .document_window(super::super::window::WindowId(3), 54, 12, None)
+            .document_window(super::super::window::WindowId::at(3), 54, 12, None)
             .unwrap();
         let beta = nav.app.source.find("* Beta").unwrap();
         first.folded.insert(0);
@@ -3369,11 +3423,11 @@ mod tests {
         let nav = navigation_at(&files.a);
         let beta = nav.app.source.find("* Beta").unwrap();
         let mut whole = nav
-            .document_window(super::super::window::WindowId(2), 100, 30, None)
+            .document_window(super::super::window::WindowId::at(2), 100, 30, None)
             .unwrap();
         let mut partial = nav
             .document_window(
-                super::super::window::WindowId(3),
+                super::super::window::WindowId::at(3),
                 54,
                 12,
                 Some(beta..nav.app.source.len()),
@@ -3415,10 +3469,10 @@ mod tests {
         let nav = navigation_at(&files.a);
         let beta = nav.app.source.find("* Beta").unwrap();
         let mut whole = nav
-            .document_window(super::super::window::WindowId(2), 100, 30, None)
+            .document_window(super::super::window::WindowId::at(2), 100, 30, None)
             .unwrap();
         let mut partial = nav
-            .document_window(super::super::window::WindowId(3), 54, 12, Some(0..beta))
+            .document_window(super::super::window::WindowId::at(3), 54, 12, Some(0..beta))
             .unwrap();
         assert!(whole.folded.contains(&beta));
         whole.folded.remove(&beta);
@@ -3448,7 +3502,7 @@ mod tests {
         assert!(!nav.app.buffer.shares_authorities(&independent.buffer));
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let peer = nav.attached_window_mut(reference).unwrap();
@@ -3536,7 +3590,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.app.folded.insert(0);
         nav.app.reflow(100, 30);
@@ -3571,7 +3625,7 @@ mod tests {
         nav.app.reflow(100, 30);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         nav.app.start_search(1);
@@ -3614,7 +3668,7 @@ mod tests {
         nav.app.reflow(100, 30);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         nav.app.start_search(1);
@@ -3653,7 +3707,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let mut planned = nav.app.folded.clone();
@@ -3691,7 +3745,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let mut folded = nav.app.folded.clone();
@@ -3739,7 +3793,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let window = nav.attached_window_mut(reference).unwrap();
@@ -3772,7 +3826,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let buffer = nav.selected_id;
@@ -3805,7 +3859,7 @@ mod tests {
             panic!("mode rebind must change the actual view")
         };
         assert_eq!(view.buffer.major_mode, &crate::mode::FUNDAMENTAL_MODE);
-        assert_eq!(view.frame_layout().window, WindowId(2));
+        assert_eq!(view.frame_layout().window, WindowId::at(2));
         assert_eq!(view.panel_geometry().0, 54);
         let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
         finish_pending_visit(&mut nav, visit);
@@ -3814,7 +3868,7 @@ mod tests {
             panic!("return to the buffer's active Org mode")
         };
         assert_eq!(doc.app.buffer.major_mode, &crate::mode::ORG_MODE);
-        assert_eq!(doc.app.frame_layout().window, WindowId(2));
+        assert_eq!(doc.app.frame_layout().window, WindowId::at(2));
         assert_eq!(window.state.file_history.len(), 1);
     }
 
@@ -3824,7 +3878,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = super::super::window::WindowRef {
             frame: super::super::window::FrameId(0),
-            window: super::super::window::WindowId(2),
+            window: super::super::window::WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let old_view = Buffer::Document(Box::new(DocumentBuffer::new(
@@ -4677,7 +4731,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let peer = nav.attached_window_mut(reference).unwrap();
@@ -6755,7 +6809,7 @@ mod tests {
             assert!(source.folded.contains(&0));
             let reference = WindowRef {
                 frame: FrameId(0),
-                window: WindowId(2),
+                window: WindowId::at(2),
             };
             nav.attach_window(reference, 54, 12).unwrap();
             let (key, provider) = nav.take_shown().unwrap();

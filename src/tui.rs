@@ -118,9 +118,9 @@ pub(crate) use frame_timing::LAUNCHED;
 use frame_timing::{FrameTimer, Trigger};
 use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use input_orchestration::{
-    active_minor_modes, apply_wheel_delta, cancels_pending_open, clears_buffer_echo, clears_echo,
+    active_minor_modes, cancels_pending_open, clears_buffer_echo, clears_echo,
     collect_scroll_burst, ignored_input, override_quits, poll_before_scroll_tail, refreshes_screen,
-    select_input_window, typeahead_input, window_minor_mode, window_motion,
+    select_input_window, typeahead_input, wheel_pane, window_minor_mode, window_motion,
     with_buffer_minor_modes, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp, MAX_TYPEAHEAD,
 };
 use input_pace::{InputPace, Motion};
@@ -1014,12 +1014,8 @@ impl window::WindowPaint for App {
             boundary,
         })
     }
-    fn selected_window(&self) -> window::WindowId {
-        if self.tree_visible {
-            window::WindowId(1)
-        } else {
-            self.window_id
-        }
+    fn companion_focused(&self) -> bool {
+        self.tree_visible
     }
     fn paint_leaf(
         &mut self,
@@ -2857,9 +2853,7 @@ impl App {
         let layout = self.frame_layout();
         let target = layout
             .route_mouse(mouse)
-            .map_or(window::MouseTarget::Window(layout.window), |routed| {
-                routed.target
-            });
+            .map_or(layout.leaf_target(), |routed| routed.target);
         self.mouse_in(mouse, layout, target)
     }
 
@@ -6136,6 +6130,8 @@ fn run_core(
                 which_key_visible,
                 typeahead,
                 deferred_event,
+                replay_after_present: None,
+                window_wait: None,
                 deferred_command,
                 pending_cursor: None,
                 burst: input_burst,
@@ -6144,7 +6140,12 @@ fn run_core(
                 page_ramp,
             },
             display: frame_state::FrameDisplay {
+                surface: screen,
                 requested: screen,
+                leaves: Vec::with_capacity(4),
+                dividers: Vec::with_capacity(2),
+                layout_stack: Vec::with_capacity(8),
+                others: Vec::with_capacity(2),
                 presented: mouse_layout,
                 canvas: frame,
                 presenter,
@@ -6218,6 +6219,17 @@ fn run_core(
             );
         }
         survey::refresh_lighter(&mut runtime.navigation);
+        if !runtime.navigation.staging()
+            && runtime
+                .navigation
+                .stage_wait
+                .is_some_and(ViewCommand::is_window_command)
+        {
+            // A window command waited for the stage; run it through the keys.
+            runtime.frame.input.deferred_command = runtime.navigation.stage_wait.take();
+            runtime.frame.input.deferred_event =
+                Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+        }
         if runtime.frame.input.deferred_event.is_none() {
             let (ran, key) = run_waiting_command(
                 &mut runtime.navigation,
@@ -6228,8 +6240,17 @@ fn run_core(
             runtime.frame.input.deferred_event = key;
             runtime.frame.display.redraw |= ran;
         }
+        if runtime.frame.input.window_wait.is_some()
+            && pending_source_open.is_none()
+            && pending_visit.is_none()
+            && !runtime.navigation.staging()
+            && runtime.frame.input.deferred_event.is_none()
+        {
+            runtime.release_window_wait();
+        }
         if pending_initial_source.is_none()
             && runtime.navigation.stage_wait.is_none()
+            && runtime.frame.input.window_wait.is_none()
             && runtime.frame.input.pending_cursor.is_none()
             && runtime.frame.input.deferred_event.is_none()
             && !companion_view(&mut runtime.navigation)
@@ -6239,12 +6260,15 @@ fn run_core(
             runtime.frame.input.deferred_event = runtime.frame.input.typeahead.pop_front();
         }
         companion_view(&mut runtime.navigation).pointer_window(None);
-        let focused = window::WindowId(usize::from(
-            companion_view(&mut runtime.navigation).tree_focused(),
-        ));
+        let window = runtime.frame.selection.selected();
+        let focused = if companion_view(&mut runtime.navigation).tree_focused() {
+            window::MouseTarget::Companion(window)
+        } else {
+            window::MouseTarget::Window(window)
+        };
         select_input_window(
             &mut runtime.frame.selection,
-            window::MouseTarget::Window(focused),
+            focused,
             &mut runtime.frame.input.keymap,
             &mut runtime.frame.input.which_key_due,
             &mut runtime.frame.input.which_key_visible,
@@ -6271,7 +6295,8 @@ fn run_core(
         if runtime.navigation.stage_rx.is_some()
             && (!input_ready
                 || runtime.frame.input.burst >= 32
-                || runtime.navigation.stage_wait.is_some())
+                || runtime.navigation.stage_wait.is_some()
+                || runtime.frame.input.window_wait.is_some())
         {
             runtime.frame.input.burst = 0;
             let stage = runtime.navigation.stage_rx.as_mut().unwrap();
@@ -6346,7 +6371,7 @@ fn run_core(
                         if !paths.is_empty() {
                             let message = navigation::startup_notice(
                                 &paths,
-                                runtime.frame.display.requested.width,
+                                runtime.frame.display.surface.width,
                             );
                             runtime.messages.push(message.clone());
                             runtime.messages.mark_echo_logged(&message);
@@ -6411,16 +6436,23 @@ fn run_core(
             .wheel_ramp
             .take_due(&mut runtime.navigation.pace, Instant::now())
         {
-            companion_view(&mut runtime.navigation).pointer_window(
-                runtime
-                    .frame
-                    .input
-                    .wheel_window
-                    .map(|window| window == window::WindowId(1)),
-            );
-            apply_wheel_delta(&mut runtime.navigation, amount);
-            window::synchronize_companion(companion_view(&mut runtime.navigation));
-            companion_view(&mut runtime.navigation).pointer_window(None);
+            let tree = runtime
+                .frame
+                .input
+                .wheel_window
+                .map(|target| matches!(target, window::MouseTarget::Companion(_)));
+            let other = runtime
+                .frame
+                .input
+                .wheel_window
+                .and_then(|target| target.focus())
+                .map(window::FocusTarget::window)
+                .filter(|window| *window != runtime.frame.selection.selected());
+            if let Some(other) = other {
+                runtime.scroll_other_window(other, tree, amount);
+                continue;
+            }
+            wheel_pane(companion_view(&mut runtime.navigation), tree, amount);
             runtime.frame.display.redraw = true;
         }
         if let Overlay::Confirm(confirmation) = &mut runtime.frame.input.overlay {
@@ -6489,8 +6521,8 @@ fn run_core(
                 &runtime.navigation.current_path,
                 runtime.navigation.major_mode(),
                 (
-                    runtime.frame.display.requested.width,
-                    runtime.frame.display.requested.height,
+                    runtime.frame.display.surface.width,
+                    runtime.frame.display.surface.height,
                 ),
             );
             runtime.messages.poll_disk_log();
@@ -6665,7 +6697,7 @@ fn run_core(
             let frame_deadline = runtime.frame.display.last_frame.map(|drawn| {
                 drawn
                     + paced_frame_interval(
-                        runtime.frame.display.requested.width,
+                        runtime.frame.display.surface.width,
                         &runtime.navigation.pace,
                         previewing,
                         Instant::now(),
@@ -6720,14 +6752,22 @@ fn run_core(
                 let ScreenSize {
                     width: screen_width,
                     height: screen_height,
-                } = runtime.frame.display.requested;
+                } = runtime.frame.display.surface;
                 let which_key = (!menu_active && runtime.frame.input.which_key_visible)
                     .then(|| runtime.frame.input.keymap.which_key(screen_width))
                     .flatten();
-                let layout = runtime.navigation.source_view.as_ref().map_or_else(
-                    || runtime.navigation.app.frame_layout(),
-                    SourceView::frame_layout,
-                );
+                let layout = runtime
+                    .navigation
+                    .source_view
+                    .as_ref()
+                    .map_or_else(
+                        || runtime.navigation.app.frame_layout(),
+                        SourceView::frame_layout,
+                    )
+                    .placed(window::Placement {
+                        x: runtime.selected_column(),
+                        frame_width: screen_width,
+                    });
                 runtime
                     .frame
                     .display
@@ -6742,6 +6782,8 @@ fn run_core(
                         .map(|runtime| runtime.buffer);
                 }
                 if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
+                    // The page covers every window.
+                    runtime.frame.display.others.clear();
                     runtime
                         .frame
                         .display
@@ -6761,9 +6803,10 @@ fn run_core(
                             .app
                             .draw_in(&mut runtime.frame.display.canvas, layout)?;
                     }
+                    runtime.draw_other_windows(layout)?;
                     runtime.frame.input.overlay.draw(
                         &mut runtime.frame.display.canvas,
-                        runtime.frame.display.requested,
+                        runtime.frame.display.surface,
                         layout,
                     )?;
                 }
@@ -6847,6 +6890,10 @@ fn run_core(
                     .presenter
                     .present(&mut output, &mut runtime.frame.display.canvas)?;
                 runtime.frame.display.presented = layout;
+                if runtime.frame.input.deferred_event.is_none() {
+                    runtime.frame.input.deferred_event =
+                        runtime.frame.input.replay_after_present.take();
+                }
                 if let Some(outlier) = runtime
                     .frame
                     .display
@@ -6858,7 +6905,7 @@ fn run_core(
                         outlier,
                         &runtime.navigation,
                         &runtime.frame.input.keymap,
-                        runtime.frame.display.requested,
+                        runtime.frame.display.surface,
                         runtime.frame.display.presenter.last_written(),
                     ));
                 }
@@ -7502,6 +7549,19 @@ fn run_core(
             {
                 continue;
             }
+            // The other window's styling comes after every poll of the
+            // selected window, so waiting for it never delays the selected
+            // window's own results.
+            if runtime.poll_other_windows() {
+                runtime.frame.display.redraw = true;
+                continue;
+            }
+            if !deadline_frame
+                && runtime.other_windows_waiting()
+                && !key_input::poll(Duration::from_millis(16))?
+            {
+                continue;
+            }
             if !deadline_frame
                 && matches!(&runtime.frame.input.overlay, Overlay::FilePicker(picker) if picker.waiting())
                 && !key_input::poll(Duration::from_millis(30))?
@@ -7617,7 +7677,7 @@ fn run_core(
             }
             match missed_resize(
                 &winch,
-                runtime.frame.display.requested,
+                runtime.frame.display.surface,
                 || key_input::poll(Duration::ZERO),
                 terminal::size,
             )? {
@@ -7627,8 +7687,8 @@ fn run_core(
         };
         if wake::is_wake(
             &input,
-            runtime.frame.display.requested.width,
-            runtime.frame.display.requested.height,
+            runtime.frame.display.surface.width,
+            runtime.frame.display.surface.height,
         ) {
             // The loop top already drained what the wake was for.
             runtime
@@ -7686,7 +7746,7 @@ fn run_core(
         let (resized, replay) = resize_on_size_change(
             input,
             checks_size,
-            runtime.frame.display.requested,
+            runtime.frame.display.surface,
             terminal::size,
         );
         input = resized;
@@ -7702,18 +7762,21 @@ fn run_core(
             if runtime
                 .navigation
                 .pace
-                .input(now, frame_interval(runtime.frame.display.requested.width))
+                .input(now, frame_interval(runtime.frame.display.surface.width))
             {
                 // The first input after a pause draws at once, even right
                 // after a background frame; only later inputs are paced.
                 runtime.frame.display.last_frame = None;
             }
         }
+        // The frame takes the terminal's size; the selected window's view
+        // takes its own allocation, so every resize path below fits it.
         if let Event::Resize(width, height) = input {
-            runtime.frame.display.requested = ScreenSize {
+            let size = runtime.lay_out_windows(ScreenSize {
                 width: width as usize,
                 height: height as usize,
-            };
+            });
+            input = Event::Resize(size.width as u16, size.height as u16);
         }
         if matches!(input, Event::Resize(..)) || focus_gained || manual_refresh {
             runtime.frame.display.presenter.invalidate();
@@ -7731,6 +7794,7 @@ fn run_core(
                 });
         if pending_initial_source.is_some()
             || runtime.navigation.stage_wait.is_some()
+            || runtime.frame.input.window_wait.is_some()
             || runtime.frame.input.pending_cursor.is_some() && !cursor_replay
             || companion_view(&mut runtime.navigation)
                 .companion()
@@ -7758,11 +7822,26 @@ fn run_core(
         // the geometry of the completed frame. All handlers below read local
         // coordinates; the frame's menus retain their own target and origin.
         let mouse_target = if let Event::Mouse(mouse) = input {
+            // A press in another window selects it, then lands there once
+            // the frame showing it selected is presented.
+            if (pending_source_open.is_some() || pending_visit.is_some())
+                && !runtime.frame.input.overlay.is_menu()
+                && runtime.presses_other_window(mouse)
+            {
+                runtime.frame.input.window_wait = Some(frame_state::WindowWait::Press(input));
+                continue;
+            }
+            match runtime.other_window_input(mouse) {
+                frame_state::OtherWindowInput::Consumed => continue,
+                frame_state::OtherWindowInput::Selected => {
+                    runtime.frame.display.redraw = true;
+                    continue;
+                }
+                frame_state::OtherWindowInput::NotOther => {}
+            }
             let Some(routed) = runtime.frame.display.presented.route_mouse(mouse) else {
                 if mouse.kind == MouseEventKind::Moved && !runtime.frame.input.overlay.is_menu() {
-                    runtime.frame.display.redraw |=
-                        companion_view(&mut runtime.navigation).pointer_window(Some(true));
-                    companion_view(&mut runtime.navigation).pointer_window(None);
+                    runtime.pointer_left();
                 }
                 continue;
             };
@@ -7770,7 +7849,7 @@ fn run_core(
                 .frame
                 .selection
                 .owns(runtime.frame.display.presented));
-            if routed.target == window::MouseTarget::Window(window::WindowId(0))
+            if matches!(routed.target, window::MouseTarget::Window(_))
                 && runtime
                     .frame
                     .display
@@ -7791,7 +7870,7 @@ fn run_core(
                     }
                 }
             }
-            if routed.target == window::MouseTarget::Window(window::WindowId(1))
+            if matches!(routed.target, window::MouseTarget::Companion(_))
                 && !runtime.frame.input.overlay.is_menu()
             {
                 if let Some(binding) = window::inactive_companion_mouse_in(
@@ -7802,7 +7881,7 @@ fn run_core(
                     let target = if binding.command == ViewCommand::ToggleTree {
                         routed.target
                     } else {
-                        window::MouseTarget::Window(window::WindowId(0))
+                        window::MouseTarget::Window(runtime.frame.display.presented.window)
                     };
                     select_input_window(
                         &mut runtime.frame.selection,
@@ -7832,33 +7911,25 @@ fn run_core(
                 && mouse.kind == MouseEventKind::Moved
                 && !runtime.frame.input.overlay.is_menu()
             {
-                runtime.frame.display.redraw |=
-                    companion_view(&mut runtime.navigation).pointer_window(Some(true));
-                companion_view(&mut runtime.navigation).pointer_window(None);
+                runtime.pointer_left();
             }
             if wheel_direction(mouse.kind).is_some() {
                 let target = match routed.target {
-                    window::MouseTarget::Window(window) => Some(window),
-                    _ => None,
+                    window::MouseTarget::Frame(_) => None,
+                    target => Some(target),
                 };
                 if runtime.frame.input.wheel_window != target {
                     runtime.frame.input.wheel_ramp = WheelRamp::default();
                     runtime.frame.input.wheel_window = target;
                 }
             }
-            if !runtime.frame.input.overlay.is_menu() {
-                if let window::MouseTarget::Window(target) = routed.target {
-                    let tree = target == window::WindowId(1);
-                    if matches!(mouse.kind, MouseEventKind::Down(_)) {
-                        window::focus_companion(
-                            companion_view(&mut runtime.navigation),
-                            tree,
-                            false,
-                        );
-                    }
-                    runtime.frame.display.redraw |=
-                        companion_view(&mut runtime.navigation).pointer_window(Some(tree));
+            if !runtime.frame.input.overlay.is_menu() && routed.target.focus().is_some() {
+                let tree = matches!(routed.target, window::MouseTarget::Companion(_));
+                if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                    window::focus_companion(companion_view(&mut runtime.navigation), tree, false);
                 }
+                runtime.frame.display.redraw |=
+                    companion_view(&mut runtime.navigation).pointer_window(Some(tree));
             }
             input = Event::Mouse(local);
             Some(routed.target)
@@ -7973,10 +8044,7 @@ fn run_core(
         }
         if let Event::Mouse(mouse) = input {
             if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                && mouse_target
-                    == Some(window::MouseTarget::Window(
-                        runtime.frame.display.presented.window,
-                    ))
+                && mouse_target == Some(runtime.frame.display.presented.leaf_target())
                 && !runtime.frame.input.overlay.is_menu()
             {
                 let modeline_row = runtime.frame.display.presented.rects.modeline.y
@@ -8053,6 +8121,23 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::Quit) => return Ok(()),
+                    KeyResolution::Command(command) if command.is_window_command() => {
+                        if pending_source_open.is_some() || pending_visit.is_some() {
+                            // The open lands in the window that asked for it.
+                            runtime.frame.input.window_wait =
+                                Some(frame_state::WindowWait::Command(command));
+                        } else if runtime.navigation.staging() {
+                            // The window's stage lands first; later input waits.
+                            runtime.navigation.stage_wait = Some(command);
+                        } else if runtime.run_window_command(command)
+                            == frame_state::WindowChange::Refit
+                        {
+                            runtime.frame.input.deferred_event =
+                                Some(runtime.frame.display.refit_event());
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(
                         command @ (ViewCommand::OpenProjectFile
                         | ViewCommand::OpenMarkedBuffer
@@ -8313,7 +8398,7 @@ fn run_core(
                             if terminal {
                                 resume_screen(
                                     &mut runtime.frame.display.presenter,
-                                    runtime.frame.display.requested,
+                                    runtime.frame.display.surface,
                                     &mut runtime.frame.input.deferred_event,
                                 );
                             }
@@ -8336,7 +8421,7 @@ fn run_core(
                                 .and_then(|stopped| stopped);
                         resume_screen(
                             &mut runtime.frame.display.presenter,
-                            runtime.frame.display.requested,
+                            runtime.frame.display.surface,
                             &mut runtime.frame.input.deferred_event,
                         );
                         if let Err(error) = stopped {
@@ -8394,6 +8479,18 @@ fn run_core(
                         command @ (ViewCommand::KillBuffer | ViewCommand::BuryBuffer),
                     ) => {
                         if pending_visit.is_some() {
+                            continue;
+                        }
+                        // In a split, `q` on a window's last buffer deletes
+                        // the window, as `quit-window` does.
+                        if command == ViewCommand::KillBuffer
+                            && runtime.frame.selection.windows().len() > 1
+                            && !runtime.navigation.has_kill_replacement()
+                        {
+                            if runtime.quit_window() == frame_state::WindowChange::Refit {
+                                runtime.frame.input.deferred_event =
+                                    Some(runtime.frame.display.refit_event());
+                            }
                             continue;
                         }
                         let visit = if command == ViewCommand::KillBuffer {
@@ -8995,7 +9092,9 @@ fn run_core(
                 }
                 // Survey commands go through the key dispatch, which checks
                 // the mode, as `M-x kill-buffer` does.
-                PaletteAction::Run(command) if command.is_survey() => {
+                PaletteAction::Run(command)
+                    if command.is_survey() || command.is_window_command() =>
+                {
                     runtime.frame.input.deferred_command = Some(command);
                     runtime.frame.input.deferred_event =
                         Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
@@ -9352,7 +9451,7 @@ fn run_core(
                     .navigation
                     .pace
                     .resize(Instant::now(), RESIZE_BURST_GAP);
-                let (width, height) = if fast {
+                let size = if fast {
                     let batch = coalesce_ready_resizes(
                         width,
                         height,
@@ -9360,14 +9459,17 @@ fn run_core(
                     )?;
                     // The burst may have absorbed a wake's resize.
                     wake::clear();
-                    (batch.width, batch.height)
+                    runtime.lay_out_windows(ScreenSize {
+                        width: batch.width as usize,
+                        height: batch.height as usize,
+                    })
                 } else {
-                    (width, height)
+                    ScreenSize {
+                        width: width as usize,
+                        height: height as usize,
+                    }
                 };
-                runtime.frame.display.requested = ScreenSize {
-                    width: width as usize,
-                    height: height as usize,
-                };
+                runtime.frame.display.requested = size;
                 runtime.navigation.app.record_resize(
                     runtime.frame.display.requested.width,
                     runtime.frame.display.requested.height,
@@ -9460,7 +9562,7 @@ mod tests {
 
         #[test]
         fn focus_change_cancels_prefix_and_both_which_key_states() {
-            let mut frame = Frame::new(FrameId(3), WindowId(7));
+            let mut frame = Frame::new(FrameId(3), WindowId::at(7));
             let mut keymap = Keymap::document_defaults();
             keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
             for visible in [false, true] {
@@ -9486,7 +9588,7 @@ mod tests {
                     assert!(due.is_some());
                     assert_eq!(shown, visible);
                 }
-                let next = WindowId(frame.selected().0 + 1);
+                let next = frame.split_selected(window::Axis::Columns).unwrap();
                 let (_, allocations) = crate::alloc_count::count_allocations(|| {
                     assert!(select_input_window(
                         &mut frame,
@@ -9513,13 +9615,15 @@ mod tests {
 
         #[test]
         fn minor_modes_follow_focused_window_and_overlay_precedes_them() {
-            let mut frame = Frame::new(FrameId(0), WindowId(0));
-            let modes = |id: WindowId| [Some(KeyMode::Tree), Some(KeyMode::Isearch)][id.0];
+            let mut frame = Frame::new(FrameId(0), WindowId::FIRST);
+            let second = frame.split_selected(window::Axis::Columns).unwrap();
+            let modes = |id: WindowId| [Some(KeyMode::Tree), Some(KeyMode::Isearch)][id.slot()];
             assert_eq!(
                 active_minor_modes(&frame, &Overlay::None, modes),
                 vec![KeyMode::Tree]
             );
-            assert!(frame.select_window(WindowId(1)));
+            assert!(frame.focus(window::FocusTarget::Window(second)));
+            assert!(!frame.focus(window::FocusTarget::Window(WindowId::at(5))));
             assert_eq!(
                 active_minor_modes(&frame, &Overlay::None, modes),
                 vec![KeyMode::Minibuffer, KeyMode::Isearch]
@@ -9532,7 +9636,7 @@ mod tests {
                 active_minor_modes(&frame, &overlay, |_| panic!("overlay owns input")),
                 vec![KeyMode::Confirm]
             );
-            assert!(frame.select_window(WindowId(0)));
+            assert!(frame.focus(window::FocusTarget::Window(WindowId::FIRST)));
             assert_eq!(
                 active_minor_modes(&frame, &Overlay::None, modes),
                 vec![KeyMode::Tree]
@@ -9593,6 +9697,45 @@ mod tests {
             window::inactive_companion_mouse_in(&app, MouseEvent { row: 6, ..click }, Some(body))
                 .unwrap();
         assert_eq!(outside.command, ViewCommand::ToggleTree);
+    }
+
+    #[test]
+    fn an_unselected_window_draws_an_inactive_modeline_and_current_line() {
+        use super::current_line::{cell_background, CurrentLine};
+        use super::faces;
+        use super::window::Placement;
+        let raw = format!("* Root\n{}", "body\n".repeat(20));
+        let mut app = App::new(&raw, Path::new("inactive.org"), 50, 12);
+        app.current_line_frame();
+        app.set_point_row(3);
+        let mut canvas = Canvas::new(101, 12);
+        for (active, x) in [(true, 0), (false, 51)] {
+            let mut layout = app.frame_layout().placed(Placement {
+                x,
+                frame_width: 101,
+            });
+            layout.active = active;
+            app.draw_in(&mut canvas, layout).unwrap();
+            let modeline = layout.rects.modeline;
+            assert_eq!(modeline.x, x);
+            let band = cell_background(&canvas, modeline.y, modeline.x + modeline.width - 1);
+            assert_eq!(
+                band == faces::MODELINE_INACTIVE.bg,
+                !active,
+                "active {active}"
+            );
+            let line = cell_background(
+                &canvas,
+                layout.rects.body.y + 3 - app.top,
+                layout.rects.body.x + 1,
+            );
+            let expected = if active {
+                faces::SELECTED_LINE.bg
+            } else {
+                faces::SELECTED_LINE_INACTIVE.bg
+            };
+            assert_eq!(line, expected, "active {active}");
+        }
     }
 
     #[test]
@@ -9807,7 +9950,7 @@ mod tests {
             }
             let layout = FrameLayout::in_rect(
                 FrameId(2),
-                WindowId(3),
+                WindowId::at(3),
                 canvas::Rect {
                     x: 7,
                     y: 3,
@@ -10870,7 +11013,7 @@ mod tests {
             };
             for column in [0, span - 1] {
                 let routed = layout.route_mouse(click(column, rect.y)).unwrap();
-                assert_eq!(routed.target, MouseTarget::Window(layout.window));
+                assert_eq!(routed.target, layout.leaf_target());
                 assert_eq!(routed.event.column as usize, column);
                 assert!(super::modeline_filename_hit(
                     buffer,
@@ -10931,7 +11074,7 @@ mod tests {
             }
             if let Some(tree) = layout.companion {
                 let other = layout.route_mouse(click(0, tree.header.y)).unwrap();
-                assert_eq!(other.target, MouseTarget::Window(window::WindowId(1)));
+                assert_eq!(other.target, MouseTarget::Companion(layout.window));
                 assert_ne!(other.target, MouseTarget::Window(layout.window));
             }
             if let Some(divider) = layout.divider {
@@ -15245,10 +15388,7 @@ mod tests {
                     }
                 }
                 app.pointer_window(Some(false));
-                assert_eq!(
-                    super::window::WindowPaint::selected_window(&app),
-                    window::WindowId(1)
-                );
+                assert!(super::window::WindowPaint::companion_focused(&app));
                 // Painting runs after pointer dispatch restores keyboard targeting.
                 app.pointer_window(None);
                 frame.begin_frame(width, 30);
@@ -18029,7 +18169,7 @@ mod tests {
         );
         let layout = FrameLayout::in_rect(
             FrameId(2),
-            WindowId(3),
+            WindowId::at(3),
             super::canvas::Rect {
                 x: 7,
                 y: 3,
@@ -21875,7 +22015,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 assert_eq!(app.top, 1, "closed native state retains ordinary wheel");
                 // Identity mismatch never grants another frame's candidate allocation.
                 assert!(!layout.panel_input(MouseTarget::Frame(FrameId(99))));
-                assert!(!layout.panel_input(MouseTarget::Window(WindowId(0))));
+                assert!(!layout.panel_input(MouseTarget::Window(WindowId::FIRST)));
             }
         }
         let mut app = App::new(&source, Path::new("native-wheel.org"), 100, 12);

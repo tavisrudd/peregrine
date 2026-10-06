@@ -4,7 +4,9 @@
 
 use crate::mode::MajorMode;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
+
+use super::window::WindowId;
 
 /// Text from CSI-u without alternate key codes is reported as an unshifted
 /// character plus Shift. Terminals that provide the shifted key code arrive
@@ -87,6 +89,14 @@ pub(crate) enum Command {
     Suspend,
     OpenProjectFile,
     OpenMarkedBuffer,
+    /// Split the selected window into two side by side.
+    SplitWindowRight,
+    /// Select the next window.
+    OtherWindow,
+    /// Delete the selected window.
+    DeleteWindow,
+    /// Keep only the selected window.
+    DeleteOtherWindows,
     ShowLog,
     FileInfo,
     Execute,
@@ -449,11 +459,54 @@ pub(super) enum Context {
     Custom(u32),
 }
 
+/// The binding trees of every scope: built once, then shared, immutable, by
+/// every window's [`Keymap`].
 #[derive(Default)]
-pub(crate) struct Keymap {
-    bindings: HashMap<Scope, KeyNode>,
+pub(crate) struct KeyBindings {
+    maps: HashMap<Scope, KeyNode>,
+}
+
+/// One window's active scope stack and pending prefix. Each window owns its
+/// own, so a prefix begun in one window never completes in another.
+#[derive(Default)]
+pub(crate) struct KeyState {
     active: Vec<Scope>,
     pending: Vec<KeyChord>,
+}
+
+/// A frame's key input: shared bindings, the focused window's key state,
+/// and the parked states of its other windows.
+#[derive(Default)]
+pub(crate) struct Keymap {
+    bindings: Arc<KeyBindings>,
+    state: KeyState,
+    parked: Vec<(WindowId, KeyState)>,
+}
+
+impl Keymap {
+    /// Focus moves from window `left` to window `entered`: park the focused
+    /// state under `left` and take `entered`'s own. The left window's
+    /// unfinished prefix is cancelled first, so it cannot complete in another
+    /// window or when the window is selected again.
+    pub(super) fn select_window(&mut self, left: WindowId, entered: WindowId) {
+        self.cancel();
+        if left == entered {
+            return;
+        }
+        let state = self
+            .parked
+            .iter()
+            .position(|(window, _)| *window == entered)
+            .map(|index| self.parked.swap_remove(index).1)
+            .unwrap_or_default();
+        let old = std::mem::replace(&mut self.state, state);
+        self.parked.push((left, old));
+    }
+
+    /// A deleted window's parked state goes with it.
+    pub(super) fn forget_window(&mut self, window: WindowId) {
+        self.parked.retain(|(parked, _)| *parked != window);
+    }
 }
 
 #[derive(Default)]
@@ -472,6 +525,8 @@ impl KeyNode {
 impl Keymap {
     pub(crate) fn document_defaults() -> Self {
         let mut map = Self::default();
+        // Room for a frame's parked windows, so focus changes never allocate.
+        map.parked.reserve(4);
         map.bind_kbd("q", Command::KillBuffer).unwrap();
         map.bind_kbd("x q", Command::Quit).unwrap();
         map.bind_kbd_in(Scope::Override, "M--", Command::Quit)
@@ -495,6 +550,15 @@ impl Keymap {
         map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("C-x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("<f7> m", Command::OpenMarkedBuffer).unwrap();
+        for (key, command) in [
+            ("3", Command::SplitWindowRight),
+            ("o", Command::OtherWindow),
+            ("0", Command::DeleteWindow),
+            ("1", Command::DeleteOtherWindows),
+        ] {
+            map.bind_kbd(&format!("C-x {key}"), command).unwrap();
+            map.bind_kbd(&format!("x {key}"), command).unwrap();
+        }
         map.bind_kbd("x i", Command::FileInfo).unwrap();
         map.bind_kbd("M-x", Command::Execute).unwrap();
         map.bind_kbd("M-r", Command::ToggleFundamentalMode).unwrap();
@@ -673,7 +737,7 @@ impl Keymap {
             }
         }
         let mut out = Vec::new();
-        if let Some(root) = self.bindings.get(&scope) {
+        if let Some(root) = self.bindings.maps.get(&scope) {
             walk(root, &mut Vec::new(), &mut out);
         }
         out.sort_by(|(left, _), (right, _)| key_order(left, right));
@@ -684,6 +748,7 @@ impl Keymap {
     pub(super) fn minor_modes(&self) -> Vec<Mode> {
         let mut modes: Vec<_> = self
             .bindings
+            .maps
             .keys()
             .filter_map(|scope| match scope {
                 Scope::Minor(mode) => Some(*mode),
@@ -697,6 +762,7 @@ impl Keymap {
     /// Look up one exact key in a map without changing prefix/input state.
     pub(super) fn command_in(&self, scope: Scope, key: KeyEvent) -> Option<Command> {
         self.bindings
+            .maps
             .get(&scope)?
             .children
             .get(&KeyChord::from(key))?
@@ -720,7 +786,9 @@ impl Keymap {
 
     pub(super) fn bind_in(&mut self, scope: Scope, keys: &[KeyChord], command: Command) {
         assert!(!keys.is_empty());
-        let mut node = self.bindings.entry(scope).or_default();
+        let bindings = Arc::get_mut(&mut self.bindings)
+            .expect("bindings are complete before a window shares them");
+        let mut node = bindings.maps.entry(scope).or_default();
         for key in keys {
             node = node.children.entry(*key).or_default();
         }
@@ -754,16 +822,16 @@ impl Keymap {
         active.extend(minors.iter().rev().copied().map(Scope::Minor));
         active.extend(major.lineage_names().map(Scope::Major));
         active.push(Scope::Global);
-        if self.active != active {
+        if self.state.active != active {
             self.cancel();
-            self.active = active;
+            self.state.active = active;
         }
     }
 
     /// The name of the innermost active mode: the most specific minor
     /// mode, else the major mode.
     pub(super) fn innermost_mode(&self) -> Option<Name> {
-        self.active.iter().find_map(|scope| match scope {
+        self.state.active.iter().find_map(|scope| match scope {
             Scope::Minor(mode) => Some(mode.name()),
             Scope::Major(name) => Some(*name),
             _ => None,
@@ -771,16 +839,17 @@ impl Keymap {
     }
 
     pub(super) fn cancel(&mut self) {
-        self.pending.clear();
+        self.state.pending.clear();
     }
 
     /// The which-key hint for the pending prefix, at most `width` columns:
     /// whole entries only, with a trailing `…` when some do not fit.
     pub(super) fn which_key(&self, width: usize) -> Option<String> {
-        if self.pending.is_empty() {
+        if self.state.pending.is_empty() {
             return None;
         }
         let prefix = self
+            .state
             .pending
             .iter()
             .copied()
@@ -788,11 +857,12 @@ impl Keymap {
             .collect::<Vec<_>>()
             .join(" ");
         let mut choices = Vec::new();
-        for scope in &self.active {
+        for scope in &self.state.active {
             if let Some(node) = self
                 .bindings
+                .maps
                 .get(scope)
-                .and_then(|root| root.at(&self.pending))
+                .and_then(|root| root.at(&self.state.pending))
             {
                 for (key, child) in &node.children {
                     let label = key.label();
@@ -844,6 +914,7 @@ impl Keymap {
     pub(super) fn override_command(&mut self, key: KeyEvent) -> Option<Command> {
         let command = self
             .bindings
+            .maps
             .get(&Scope::Override)?
             .children
             .get(&KeyChord::from(key))?
@@ -856,18 +927,19 @@ impl Keymap {
         if let Some(command) = self.override_command(key) {
             return Resolution::Command(command);
         }
-        let was_pending = !self.pending.is_empty();
-        self.pending.push(key.into());
-        let scopes = if self.active.is_empty() {
+        let was_pending = !self.state.pending.is_empty();
+        self.state.pending.push(key.into());
+        let scopes = if self.state.active.is_empty() {
             &[Scope::Global][..]
         } else {
-            &self.active
+            &self.state.active
         };
         for scope in scopes {
             if let Some(node) = self
                 .bindings
+                .maps
                 .get(scope)
-                .and_then(|root| root.at(&self.pending))
+                .and_then(|root| root.at(&self.state.pending))
             {
                 if let Some(command) = node.command {
                     self.cancel();
@@ -919,6 +991,10 @@ impl Command {
             Self::Suspend => "suspend",
             Self::OpenProjectFile => "project file",
             Self::OpenMarkedBuffer => "marked buffers",
+            Self::SplitWindowRight => "split right",
+            Self::OtherWindow => "other window",
+            Self::DeleteWindow => "delete window",
+            Self::DeleteOtherWindows => "only this window",
             Self::ShowLog => "messages",
             Self::FileInfo => "file info",
             Self::Execute => "execute command",
@@ -1036,6 +1112,10 @@ impl Command {
             Self::Suspend => "Suspend to the shell; fg resumes with a full redraw.",
             Self::OpenProjectFile => "Find a project file, with a live preview of the selection.",
             Self::OpenMarkedBuffer => "Switch among the files in the global mark ring.",
+            Self::SplitWindowRight => "Split the window into two side by side, showing the same buffer at the same point; the left one stays selected.",
+            Self::OtherWindow => "Select the next window; on a frame too narrow for both, it fills the frame.",
+            Self::DeleteWindow => "Delete the selected window and select the one left; its buffer stays loaded.",
+            Self::DeleteOtherWindows => "Delete every other window, keeping the selected one.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::Execute => "Search for a command by name and run it (M-x).",
@@ -1149,6 +1229,10 @@ impl Command {
         Self::FindDefinition,
         Self::OpenProjectFile,
         Self::OpenMarkedBuffer,
+        Self::SplitWindowRight,
+        Self::OtherWindow,
+        Self::DeleteWindow,
+        Self::DeleteOtherWindows,
         Self::ShowLog,
         Self::Help,
         Self::PreviousBuffer,
@@ -1301,6 +1385,10 @@ impl Command {
             Self::FindDefinition => Id::global("xref-find-definitions"),
             Self::OpenProjectFile => Id::global("find-project-file"),
             Self::OpenMarkedBuffer => Id::global("consult-buffers"),
+            Self::SplitWindowRight => Id::global("split-window-right"),
+            Self::OtherWindow => Id::global("other-window"),
+            Self::DeleteWindow => Id::global("delete-window"),
+            Self::DeleteOtherWindows => Id::global("delete-other-windows"),
             Self::ShowLog => Id::global("messages"),
             Self::Help => Id::global("describe-bindings"),
             Self::PreviousBuffer => Id::global("previous-buffer"),
@@ -1400,7 +1488,6 @@ impl Command {
         }
     }
 
-    /// Focus and visibility actions owned by the shared companion interface.
     /// The commands of `core/survey-mode`, and the command that toggles it.
     pub(super) fn is_survey(self) -> bool {
         matches!(
@@ -1415,10 +1502,22 @@ impl Command {
         )
     }
 
+    /// Focus and visibility actions owned by the shared companion interface.
     pub(super) fn companion_action(self) -> bool {
         matches!(
             self,
             Self::ToggleTree | Self::CancelTree | Self::AcceptTree | Self::HideTree
+        )
+    }
+
+    /// `C-x 3`, `C-x o`, `C-x 0` and `C-x 1`: commands on the frame's windows.
+    pub(super) fn is_window_command(self) -> bool {
+        matches!(
+            self,
+            Self::SplitWindowRight
+                | Self::OtherWindow
+                | Self::DeleteWindow
+                | Self::DeleteOtherWindows
         )
     }
 
@@ -1683,6 +1782,37 @@ mod tests {
     use super::*;
     use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
     use crate::tui::visible_width;
+
+    #[test]
+    fn windows_share_bindings_but_not_prefixes() {
+        use crate::tui::window::WindowId;
+        let (left, right) = (WindowId::at(0), WindowId::at(1));
+        let mut map = Keymap::document_defaults();
+        let x = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
+        map.set_modes(&crate::mode::ORG_MODE, &[Mode::Tree], &[]);
+        assert_eq!(map.feed(x), Resolution::Prefix);
+        map.select_window(left, right);
+        assert!(
+            map.which_key(100).is_none(),
+            "the entered window starts fresh"
+        );
+        assert!(map.state.active.is_empty());
+        map.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+        assert_eq!(map.feed(x), Resolution::Prefix);
+        map.select_window(right, left);
+        assert!(
+            map.which_key(100).is_none(),
+            "returning never revives a prefix"
+        );
+        assert_eq!(map.state.active.first(), Some(&Scope::Minor(Mode::Tree)));
+        map.select_window(left, right);
+        assert_eq!(
+            map.state.active.first(),
+            Some(&Scope::Major(crate::mode::ORG_MODE.name))
+        );
+        map.forget_window(left);
+        assert!(map.parked.is_empty());
+    }
 
     #[test]
     fn which_key_exact_fit_and_oversized_head_keep_existing_retention() {
@@ -2898,7 +3028,7 @@ mod tests {
                 );
             }
         }
-        assert!(map.which_key(54).unwrap().contains("b marked buffers"));
+        assert!(map.which_key(54).unwrap().contains(entries[0]));
     }
 
     #[test]

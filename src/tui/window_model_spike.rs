@@ -1,7 +1,7 @@
 //! Executable design spike for source positions and Emacs-style window layout.
 //! This is deliberately not wired into the live TUI yet.
 
-use std::{num::NonZeroUsize, ops::Range};
+use std::ops::Range;
 use unicode_width::UnicodeWidthChar;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -148,7 +148,7 @@ impl RowMap<'_> {
 }
 
 use super::canvas::Rect;
-use super::window::{FrameId, WindowId, WindowRects};
+use super::window::{Axis, FrameId, WindowId, WindowRects, WindowTree};
 
 /// A window ID is local to its frame; cross-frame commands use both IDs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -167,24 +167,6 @@ enum FocusTarget {
 enum ModelineStyle {
     Active,
     Inactive,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Axis {
-    Rows,
-    Columns,
-}
-
-#[derive(Clone, Copy, Debug)]
-enum Node {
-    Leaf(WindowId),
-    Split {
-        axis: Axis,
-        first_numer: usize,
-        first_denom: NonZeroUsize,
-        first: usize,
-        second: usize,
-    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -316,18 +298,18 @@ struct ViewportState {
 
 struct FrameModel {
     id: FrameId,
-    nodes: Vec<Node>,
-    /// Parallel, index-addressed tree metadata. Geometry reads minima directly.
-    parents: Vec<Option<usize>>,
-    minima: Vec<(usize, usize)>,
-    leaf_nodes: Vec<usize>,
+    /// The production split tree; this model adds only window state.
+    tree: WindowTree,
+    /// Window state by arena slot. The model never deletes windows.
     windows: Vec<WindowState>,
-    root: usize,
     selected: WindowId,
     width: usize,
     height: usize,
     minibuffer_rows: usize,
     minibuffer_keymaps: WindowKeymaps,
+    /// Reused layout buffers.
+    leaves: Vec<(WindowId, Rect)>,
+    dividers: Vec<Rect>,
 }
 
 impl FrameModel {
@@ -351,10 +333,7 @@ impl FrameModel {
         );
         Self {
             id,
-            nodes: vec![Node::Leaf(WindowId(0))],
-            parents: vec![None],
-            minima: vec![(Self::MIN_WIDTH, Self::MIN_HEIGHT)],
-            leaf_nodes: vec![0],
+            tree: WindowTree::new(WindowId::FIRST, (Self::MIN_WIDTH, Self::MIN_HEIGHT)),
             windows: vec![WindowState {
                 buffer,
                 point,
@@ -367,12 +346,13 @@ impl FrameModel {
                 keymaps: WindowKeymaps::default(),
                 previous_views: Vec::new(),
             }],
-            root: 0,
-            selected: WindowId(0),
+            selected: WindowId::FIRST,
             width,
             height,
             minibuffer_rows: 1,
             minibuffer_keymaps: WindowKeymaps::default(),
+            leaves: Vec::new(),
+            dividers: Vec::new(),
         }
     }
 
@@ -384,11 +364,7 @@ impl FrameModel {
     }
 
     fn select_window(&mut self, window: WindowId) -> bool {
-        if self
-            .leaf_nodes
-            .get(window.0)
-            .is_none_or(|&node| !matches!(self.nodes[node], Node::Leaf(id) if id == window))
-        {
+        if !self.tree.contains(window) {
             return false;
         }
         self.selected = window;
@@ -409,44 +385,16 @@ impl FrameModel {
         if !enough_space {
             return None;
         }
-        let leaf = self.leaf_nodes[self.selected.0];
-        let other = WindowId(self.windows.len());
-        let mut new_window = self.windows[self.selected.0].clone();
+        let other = self.tree.split(self.selected, axis)?;
+        assert_eq!(other.slot(), self.windows.len(), "the model never deletes");
+        let mut new_window = self.windows[self.selected.slot()].clone();
         new_window.keymaps.pending_prefix.clear();
-        self.windows[self.selected.0].keymaps.pending_prefix.clear();
+        self.windows[self.selected.slot()]
+            .keymaps
+            .pending_prefix
+            .clear();
         self.windows.push(new_window);
-        let first = self.nodes.len();
-        self.nodes.push(Node::Leaf(self.selected));
-        self.parents.push(Some(leaf));
-        self.minima.push((Self::MIN_WIDTH, Self::MIN_HEIGHT));
-        let second = self.nodes.len();
-        self.nodes.push(Node::Leaf(other));
-        self.parents.push(Some(leaf));
-        self.minima.push((Self::MIN_WIDTH, Self::MIN_HEIGHT));
-        self.leaf_nodes[self.selected.0] = first;
-        self.leaf_nodes.push(second);
-        self.nodes[leaf] = Node::Split {
-            axis,
-            first_numer: 1,
-            first_denom: NonZeroUsize::new(2).unwrap(),
-            first,
-            second,
-        };
-        self.refresh_minima_from(leaf);
         Some(other)
-    }
-
-    fn path_to(&self, window: WindowId, path: &mut Vec<usize>) -> bool {
-        let Some(&leaf) = self.leaf_nodes.get(window.0) else {
-            return false;
-        };
-        let mut node = Some(leaf);
-        while let Some(index) = node {
-            path.push(index);
-            node = self.parents[index];
-        }
-        path.reverse();
-        path.first() == Some(&self.root)
     }
 
     fn root_rect(&self) -> Rect {
@@ -458,161 +406,10 @@ impl FrameModel {
         }
     }
 
-    fn refresh_minima_from(&mut self, start: usize) {
-        let mut node = Some(start);
-        while let Some(index) = node {
-            let minimum = match self.nodes[index] {
-                Node::Leaf(_) => (Self::MIN_WIDTH, Self::MIN_HEIGHT),
-                Node::Split {
-                    axis: Axis::Rows,
-                    first,
-                    second,
-                    ..
-                } => {
-                    let (a_width, a_height) = self.minima[first];
-                    let (b_width, b_height) = self.minima[second];
-                    (a_width.max(b_width), a_height + b_height)
-                }
-                Node::Split {
-                    axis: Axis::Columns,
-                    first,
-                    second,
-                    ..
-                } => {
-                    let (a_width, a_height) = self.minima[first];
-                    let (b_width, b_height) = self.minima[second];
-                    (a_width + b_width + 1, a_height.max(b_height))
-                }
-            };
-            if self.minima[index] == minimum {
-                break;
-            }
-            self.minima[index] = minimum;
-            node = self.parents[index];
-        }
-    }
-
-    fn split_rects(&self, node: usize, rect: Rect) -> Option<(Rect, Rect)> {
-        let Node::Split {
-            axis,
-            first_numer,
-            first_denom,
-            first,
-            second,
-        } = self.nodes[node]
-        else {
-            return None;
-        };
-        let first_minimum = self.minima[first];
-        let second_minimum = self.minima[second];
-        let (available, first_minimum, second_minimum, separator) = match axis {
-            Axis::Rows => (rect.height, first_minimum.1, second_minimum.1, 0),
-            Axis::Columns => (rect.width, first_minimum.0, second_minimum.0, 1),
-        };
-        if available < first_minimum + second_minimum + separator {
-            return None;
-        }
-        let available = available - separator;
-        let first_size = ((available as u128 * first_numer as u128) / first_denom.get() as u128)
-            .min(available as u128) as usize;
-        let first_size = first_size.clamp(first_minimum, available - second_minimum);
-        let second_size = available - first_size;
-        Some(match axis {
-            Axis::Rows => (
-                Rect {
-                    height: first_size,
-                    ..rect
-                },
-                Rect {
-                    y: rect.y + first_size,
-                    height: second_size,
-                    ..rect
-                },
-            ),
-            Axis::Columns => (
-                Rect {
-                    width: first_size,
-                    ..rect
-                },
-                Rect {
-                    x: rect.x + first_size + separator,
-                    width: second_size,
-                    ..rect
-                },
-            ),
-        })
-    }
-
     /// Positive delta grows the selected pane against its nearest split on this axis.
     fn resize_selected(&mut self, axis: Axis, delta_cells: isize) -> bool {
-        let mut path = Vec::new();
-        if !self.path_to(self.selected, &mut path) {
-            return false;
-        }
-        let mut rect = self.root_rect();
-        let mut target = None;
-        for pair in path.windows(2) {
-            let Node::Split {
-                axis: current_axis,
-                first,
-                ..
-            } = self.nodes[pair[0]]
-            else {
-                return false;
-            };
-            if current_axis == axis {
-                target = Some((pair[0], rect, pair[1] == first));
-            }
-            let Some((a, b)) = self.split_rects(pair[0], rect) else {
-                return false;
-            };
-            rect = if pair[1] == first { a } else { b };
-        }
-        let Some((node, rect, selected_first)) = target else {
-            return false;
-        };
-        let Node::Split { first, second, .. } = self.nodes[node] else {
-            return false;
-        };
-        let separator = usize::from(axis == Axis::Columns);
-        let available = match axis {
-            Axis::Rows => rect.height,
-            Axis::Columns => rect.width,
-        }
-        .saturating_sub(separator);
-        let first_minimum = self.minima[first];
-        let second_minimum = self.minima[second];
-        let (first_minimum, second_minimum) = match axis {
-            Axis::Rows => (first_minimum.1, second_minimum.1),
-            Axis::Columns => (first_minimum.0, second_minimum.0),
-        };
-        let Some((first_rect, _)) = self.split_rects(node, rect) else {
-            return false;
-        };
-        let first_size = match axis {
-            Axis::Rows => first_rect.height,
-            Axis::Columns => first_rect.width,
-        };
-        let shift = if selected_first {
-            delta_cells
-        } else {
-            delta_cells.saturating_neg()
-        };
-        let new_first = (first_size as isize).saturating_add(shift).clamp(
-            first_minimum as isize,
-            (available - second_minimum) as isize,
-        ) as usize;
-        let Node::Split {
-            first_numer,
-            first_denom,
-            ..
-        } = &mut self.nodes[node]
-        else {
-            return false;
-        };
-        *first_numer = new_first;
-        *first_denom = NonZeroUsize::new(available).expect("a visible split has positive span");
-        true
+        self.tree
+            .resize(self.root_rect(), self.selected, axis, delta_cells)
     }
 
     fn minibuffer(&self) -> Rect {
@@ -662,80 +459,50 @@ impl FrameModel {
     }
 
     fn layout_into(
-        &self,
+        &mut self,
         visible: &mut Vec<(WindowId, WindowRects)>,
         stack: &mut Vec<(usize, Rect)>,
     ) {
+        let root = self.root_rect();
+        self.tree.layout_into(
+            root,
+            self.selected,
+            &mut self.leaves,
+            &mut self.dividers,
+            stack,
+        );
         visible.clear();
-        stack.clear();
-        if visible.capacity() < self.windows.len() {
-            visible.reserve(self.windows.len() - visible.capacity());
-        }
-        if stack.capacity() < self.nodes.len() {
-            stack.reserve(self.nodes.len() - stack.capacity());
-        }
-        stack.push((self.root, self.root_rect()));
-        while let Some((node, rect)) = stack.pop() {
-            match self.nodes[node] {
-                Node::Leaf(id) => {
-                    if rect.height == 0 || rect.width == 0 {
-                        continue;
-                    }
-                    let header_height = usize::from(rect.height >= 2);
-                    let modeline_height = usize::from(rect.height >= 3);
-                    visible.push((
-                        id,
-                        WindowRects {
-                            total: rect,
-                            header: Rect {
-                                height: header_height,
-                                ..rect
-                            },
-                            body: Rect {
-                                y: rect.y + header_height,
-                                height: rect.height - header_height - modeline_height,
-                                ..rect
-                            },
-                            modeline: Rect {
-                                y: rect.y + rect.height - modeline_height,
-                                height: modeline_height,
-                                ..rect
-                            },
-                        },
-                    ));
-                }
-                Node::Split { first, second, .. } => {
-                    if let Some((a, b)) = self.split_rects(node, rect) {
-                        stack.push((second, b));
-                        stack.push((first, a));
-                    } else {
-                        stack.push((self.selected_leaf_node(node), rect));
-                    }
-                }
-            }
-        }
+        visible.extend(self.leaves.iter().map(|&(id, rect)| {
+            let header_height = usize::from(rect.height >= 2);
+            let modeline_height = usize::from(rect.height >= 3);
+            (
+                id,
+                WindowRects {
+                    total: rect,
+                    header: Rect {
+                        height: header_height,
+                        ..rect
+                    },
+                    body: Rect {
+                        y: rect.y + header_height,
+                        height: rect.height - header_height - modeline_height,
+                        ..rect
+                    },
+                    modeline: Rect {
+                        y: rect.y + rect.height - modeline_height,
+                        height: modeline_height,
+                        ..rect
+                    },
+                },
+            )
+        }));
     }
 
-    fn layout(&self) -> Vec<(WindowId, WindowRects)> {
+    fn layout(&mut self) -> Vec<(WindowId, WindowRects)> {
         let mut visible = Vec::new();
         let mut stack = Vec::new();
         self.layout_into(&mut visible, &mut stack);
         visible
-    }
-
-    fn selected_leaf_node(&self, node: usize) -> usize {
-        let mut selected = Some(self.leaf_nodes[self.selected.0]);
-        while let Some(index) = selected {
-            if index == node {
-                return self.leaf_nodes[self.selected.0];
-            }
-            selected = self.parents[index];
-        }
-        let mut cursor = node;
-        while let Node::Split { first, .. } = self.nodes[cursor] {
-            cursor = first;
-        }
-        cursor
     }
 }
 
@@ -763,7 +530,7 @@ impl SessionModel {
             )],
             focus: FocusTarget::Window(WindowRef {
                 frame: FrameId(0),
-                window: WindowId(0),
+                window: WindowId::FIRST,
             }),
         }
     }
@@ -798,10 +565,10 @@ impl SessionModel {
     fn clear_old_prefix(&mut self) {
         match self.focus {
             FocusTarget::Window(reference) => self.frames[reference.frame.0].windows
-                [reference.window.0]
-                .keymaps
-                .pending_prefix
-                .clear(),
+                [reference.window.slot()]
+            .keymaps
+            .pending_prefix
+            .clear(),
             FocusTarget::Minibuffer { host, .. } => self.frames[host.0]
                 .minibuffer_keymaps
                 .pending_prefix
@@ -813,11 +580,7 @@ impl SessionModel {
         let Some(frame) = self.frames.get(reference.frame.0) else {
             return false;
         };
-        if !frame
-            .nodes
-            .iter()
-            .any(|node| matches!(node, Node::Leaf(id) if *id == reference.window))
-        {
+        if !frame.tree.contains(reference.window) {
             return false;
         }
         if self.focus != FocusTarget::Window(reference) {
@@ -861,7 +624,7 @@ impl SessionModel {
 
     fn window(&self, reference: WindowRef) -> Option<&WindowState> {
         let frame = self.frames.get(reference.frame.0)?;
-        frame.windows.get(reference.window.0)
+        frame.windows.get(reference.window.slot())
     }
 
     fn revisit_selected(&mut self, buffer: BufferId) -> bool {
@@ -870,14 +633,14 @@ impl SessionModel {
         }
         let frame_id = self.focused_frame();
         let frame = &mut self.frames[frame_id.0];
-        frame.windows[frame.selected.0].show_saved(buffer)
+        frame.windows[frame.selected.slot()].show_saved(buffer)
     }
 
     /// Bury affects only the selected window. Other windows may keep the buffer visible.
     fn bury_selected(&mut self) -> bool {
         let frame_id = self.focused_frame();
         let frame = &mut self.frames[frame_id.0];
-        let window = &mut frame.windows[frame.selected.0];
+        let window = &mut frame.windows[frame.selected.slot()];
         let buried = window.buffer;
         if buried == BufferId::LAUNCHER {
             return false;
@@ -970,21 +733,21 @@ mod tests {
         let mut frame = FrameModel::new(buffer, point, 101, 31);
         let lower = frame.split_selected(Axis::Rows).unwrap();
         let right = frame.split_selected(Axis::Columns).unwrap();
-        frame.windows[right.0].point.byte = 5;
-        frame.windows[lower.0].viewport.start.byte = 8;
-        frame.windows[right.0].goal_column = 9;
-        frame.windows[right.0].viewport.horizontal_offset = 3;
-        frame.windows[lower.0].viewport.zoom_root = Some(point);
+        frame.windows[right.slot()].point.byte = 5;
+        frame.windows[lower.slot()].viewport.start.byte = 8;
+        frame.windows[right.slot()].goal_column = 9;
+        frame.windows[right.slot()].viewport.horizontal_offset = 3;
+        frame.windows[lower.slot()].viewport.zoom_root = Some(point);
         assert_eq!(frame.windows[0].point.byte, 0);
-        assert_eq!(frame.windows[right.0].point.byte, 5);
-        assert_eq!(frame.windows[lower.0].viewport.start.byte, 8);
+        assert_eq!(frame.windows[right.slot()].point.byte, 5);
+        assert_eq!(frame.windows[lower.slot()].viewport.start.byte, 8);
         assert_eq!(frame.windows[0].viewport.start.byte, 0);
-        assert_eq!(frame.windows[right.0].buffer, frame.windows[0].buffer);
-        assert_eq!(frame.windows[right.0].goal_column, 9);
+        assert_eq!(frame.windows[right.slot()].buffer, frame.windows[0].buffer);
+        assert_eq!(frame.windows[right.slot()].goal_column, 9);
         assert_eq!(frame.windows[0].goal_column, 0);
-        assert_eq!(frame.windows[right.0].viewport.horizontal_offset, 3);
+        assert_eq!(frame.windows[right.slot()].viewport.horizontal_offset, 3);
         assert_eq!(frame.windows[0].viewport.horizontal_offset, 0);
-        assert_eq!(frame.windows[lower.0].viewport.zoom_root, Some(point));
+        assert_eq!(frame.windows[lower.slot()].viewport.zoom_root, Some(point));
         assert_eq!(frame.windows[0].viewport.zoom_root, None);
         let panes = frame.layout();
         assert_eq!(panes.len(), 3);
@@ -1002,7 +765,7 @@ mod tests {
             assert!(pane.modeline.y < frame.minibuffer().y);
         }
         assert_eq!(frame.minibuffer().y, 30);
-        assert_eq!(frame.selected, WindowId(0));
+        assert_eq!(frame.selected, WindowId::FIRST);
     }
 
     #[test]
@@ -1012,13 +775,13 @@ mod tests {
         let mut frame = FrameModel::new(buffer, point, 80, 24);
         let right = frame.split_selected(Axis::Columns).unwrap();
         frame.selected = right;
-        frame.windows[right.0].point.byte = 2;
+        frame.windows[right.slot()].point.byte = 2;
         frame.width = 20;
         assert_eq!(frame.layout().len(), 1);
         assert_eq!(frame.layout()[0].0, right);
         frame.width = 80;
         assert_eq!(frame.layout().len(), 2);
-        assert_eq!(frame.windows[right.0].point.byte, 2);
+        assert_eq!(frame.windows[right.slot()].point.byte, 2);
         frame.minibuffer_rows = 4;
         assert_eq!(frame.minibuffer().y, 20);
     }
@@ -1031,11 +794,19 @@ mod tests {
         frame.split_selected(Axis::Rows).unwrap();
         frame.split_selected(Axis::Columns).unwrap();
         let before = frame.layout();
-        let first = before.iter().find(|(id, _)| *id == WindowId(0)).unwrap().1;
+        let first = before
+            .iter()
+            .find(|(id, _)| *id == WindowId::FIRST)
+            .unwrap()
+            .1;
         assert!(frame.resize_selected(Axis::Rows, 3));
         assert!(frame.resize_selected(Axis::Columns, 5));
         let after = frame.layout();
-        let grown = after.iter().find(|(id, _)| *id == WindowId(0)).unwrap().1;
+        let grown = after
+            .iter()
+            .find(|(id, _)| *id == WindowId::FIRST)
+            .unwrap()
+            .1;
         assert!(grown.total.height >= first.total.height + 2);
         assert!(grown.total.width >= first.total.width + 4);
         assert!(after.iter().all(|(_, pane)| pane.body.height >= 1));
@@ -1052,64 +823,12 @@ mod tests {
         let mut frame = FrameModel::new(buffer, point, 80, 13);
         frame.split_selected(Axis::Rows).unwrap();
         frame.split_selected(Axis::Rows).unwrap();
-        assert_eq!(frame.minima[frame.root], (FrameModel::MIN_WIDTH, 9));
+        assert_eq!(frame.tree.root_minimum(), (FrameModel::MIN_WIDTH, 9));
         assert_eq!(frame.layout().len(), 3);
         assert!(frame.resize_selected(Axis::Rows, -100));
         let panes = frame.layout();
         assert_eq!(panes.len(), 3);
         assert!(panes.iter().all(|(_, pane)| pane.body.height >= 1));
-    }
-
-    #[test]
-    fn deep_nested_splits_update_cached_minima_and_layout_without_recursion() {
-        fn reference_minimum(frame: &FrameModel, node: usize) -> (usize, usize) {
-            match frame.nodes[node] {
-                Node::Leaf(_) => (FrameModel::MIN_WIDTH, FrameModel::MIN_HEIGHT),
-                Node::Split {
-                    axis,
-                    first,
-                    second,
-                    ..
-                } => {
-                    let a = reference_minimum(frame, first);
-                    let b = reference_minimum(frame, second);
-                    match axis {
-                        Axis::Rows => (a.0.max(b.0), a.1 + b.1),
-                        Axis::Columns => (a.0 + b.0 + 1, a.1.max(b.1)),
-                    }
-                }
-            }
-        }
-
-        let buffer = BufferId(1);
-        let mut frame = FrameModel::new(buffer, SourcePos::start(buffer), 1 << 20, 1 << 20);
-        for depth in 0..12 {
-            let axis = if depth % 2 == 0 {
-                Axis::Columns
-            } else {
-                Axis::Rows
-            };
-            let new_leaf = frame.split_selected(axis).unwrap();
-            frame.selected = new_leaf;
-            for node in 0..frame.nodes.len() {
-                assert_eq!(frame.minima[node], reference_minimum(&frame, node));
-            }
-            assert_eq!(frame.layout().len(), depth + 2);
-        }
-        let before = frame.minima.clone();
-        frame.width /= 2;
-        frame.height /= 2;
-        assert_eq!(frame.layout().len(), 13);
-        assert_eq!(
-            frame.minima, before,
-            "terminal resize changes geometry, not constraints"
-        );
-        assert!(frame.resize_selected(Axis::Columns, 1));
-        assert!(frame.resize_selected(Axis::Rows, -1));
-        assert_eq!(
-            frame.minima, before,
-            "divider resize changes ratios, not constraints"
-        );
     }
 
     #[test]
@@ -1164,7 +883,7 @@ mod tests {
         assert_eq!(session.selected_window().frame, FrameId(0));
         assert_eq!(
             session.frames[0].split_selected(Axis::Columns),
-            Some(WindowId(1))
+            Some(WindowId::at(1))
         );
         session.frames[0].minibuffer_rows = 3;
         session.frames[other.0].minibuffer_rows = 2;
@@ -1180,7 +899,7 @@ mod tests {
             selected,
             WindowRef {
                 frame: other,
-                window: WindowId(0)
+                window: WindowId::FIRST
             }
         );
         assert_eq!(session.window(selected).unwrap().point, later);
@@ -1189,7 +908,7 @@ mod tests {
             session
                 .window(WindowRef {
                     frame: FrameId(0),
-                    window: WindowId(0)
+                    window: WindowId::FIRST
                 })
                 .unwrap()
                 .point,
@@ -1221,10 +940,10 @@ mod tests {
         assert!(session.bury_selected());
         assert_eq!(session.frames[0].windows[0].buffer, second);
         assert_eq!(session.frames[0].windows[0].viewport.zoom_root, None);
-        assert_eq!(session.frames[0].windows[sibling.0].buffer, first);
+        assert_eq!(session.frames[0].windows[sibling.slot()].buffer, first);
         assert_eq!(session.frames[other_frame.0].windows[0].buffer, first);
         assert_eq!(
-            session.frames[0].windows[sibling.0].viewport.zoom_root,
+            session.frames[0].windows[sibling.slot()].viewport.zoom_root,
             None
         );
         assert!(session.open_buffers.contains(&first));
@@ -1240,7 +959,7 @@ mod tests {
         assert_eq!(session.frames[0].windows[0].keymaps.major, MapId(10));
         assert_eq!(session.frames[0].windows[0].keymaps.minors, vec![MapId(20)]);
         assert_eq!(
-            session.frames[0].windows[sibling.0].viewport.zoom_root,
+            session.frames[0].windows[sibling.slot()].viewport.zoom_root,
             None
         );
         assert!(session.bury_selected());
@@ -1249,7 +968,7 @@ mod tests {
         assert!(!session.open_buffers.contains(&first));
         assert_eq!(session.frames[0].windows[0].buffer, second);
         assert_eq!(
-            session.frames[0].windows[sibling.0].buffer,
+            session.frames[0].windows[sibling.slot()].buffer,
             BufferId::LAUNCHER
         );
         assert_eq!(session.frames[other_frame.0].windows[0].buffer, second);
@@ -1291,15 +1010,18 @@ mod tests {
             .is_empty());
         assert_eq!(session.frames[0].windows[0].keymaps.major, MapId(1));
         assert_eq!(session.frames[0].windows[0].keymaps.minors, vec![MapId(2)]);
-        assert_eq!(session.frames[0].windows[sibling.0].keymaps.major, MapId(0));
+        assert_eq!(
+            session.frames[0].windows[sibling.slot()].keymaps.major,
+            MapId(0)
+        );
 
-        session.frames[0].windows[sibling.0].keymaps.major = MapId(4);
-        session.frames[0].windows[sibling.0]
+        session.frames[0].windows[sibling.slot()].keymaps.major = MapId(4);
+        session.frames[0].windows[sibling.slot()]
             .keymaps
             .pending_prefix
             .push(u32::from('g'));
         assert!(session.select_frame(other_frame));
-        assert!(session.frames[0].windows[sibling.0]
+        assert!(session.frames[0].windows[sibling.slot()]
             .keymaps
             .pending_prefix
             .is_empty());
@@ -1307,7 +1029,10 @@ mod tests {
             session.frames[other_frame.0].windows[0].keymaps.major,
             MapId(0)
         );
-        assert_eq!(session.frames[0].windows[sibling.0].keymaps.major, MapId(4));
+        assert_eq!(
+            session.frames[0].windows[sibling.slot()].keymaps.major,
+            MapId(4)
+        );
         assert_eq!(
             session.frames[0].windows[0].keymaps.contextual,
             vec![MapId(3)]
@@ -1323,7 +1048,7 @@ mod tests {
         let other_frame = session.create_frame(buffer, point, 40, 16);
         let first = WindowRef {
             frame: FrameId(0),
-            window: WindowId(0),
+            window: WindowId::FIRST,
         };
         let second = WindowRef {
             frame: FrameId(0),
@@ -1331,7 +1056,7 @@ mod tests {
         };
         let elsewhere = WindowRef {
             frame: other_frame,
-            window: WindowId(0),
+            window: WindowId::FIRST,
         };
         assert_eq!(session.modeline_style(first), ModelineStyle::Active);
         assert_eq!(session.modeline_style(second), ModelineStyle::Inactive);
@@ -1341,7 +1066,7 @@ mod tests {
         assert_eq!(session.selected_window(), second);
         assert_eq!(session.modeline_style(first), ModelineStyle::Inactive);
         assert_eq!(session.modeline_style(second), ModelineStyle::Active);
-        session.frames[0].windows[sibling.0]
+        session.frames[0].windows[sibling.slot()]
             .keymaps
             .pending_prefix
             .push(u32::from('x'));
@@ -1355,7 +1080,7 @@ mod tests {
         );
         assert_eq!(session.selected_window(), second);
         assert_eq!(session.modeline_style(second), ModelineStyle::Inactive);
-        assert!(session.frames[0].windows[sibling.0]
+        assert!(session.frames[0].windows[sibling.slot()]
             .keymaps
             .pending_prefix
             .is_empty());
@@ -1402,7 +1127,10 @@ mod tests {
         let mut frame = FrameModel::new(first, point, 80, 24);
         frame.windows[0].keymaps.pending_prefix.push(u32::from('x'));
         let sibling = frame.split_selected(Axis::Columns).unwrap();
-        assert!(frame.windows[sibling.0].keymaps.pending_prefix.is_empty());
+        assert!(frame.windows[sibling.slot()]
+            .keymaps
+            .pending_prefix
+            .is_empty());
 
         frame.windows[0].show(second, SourcePos::start(second));
         assert!(frame.windows[0].show_saved(first));
@@ -1547,7 +1275,7 @@ mod tests {
         let buffer = BufferId(1);
         let point = SourcePos::start(buffer);
         let mut frame = FrameModel::new(buffer, point, 2048, 2048);
-        let mut current = vec![WindowId(0)];
+        let mut current = vec![WindowId::FIRST];
         let mut level = 0;
         while current.len() < leaves {
             let mut next = Vec::with_capacity(leaves.min(current.len() * 2));
@@ -1571,9 +1299,9 @@ mod tests {
             current = next;
             level += 1;
         }
-        frame.selected = WindowId(0);
+        frame.selected = WindowId::FIRST;
         let mut output = Vec::with_capacity(leaves);
-        let mut stack = Vec::with_capacity(frame.nodes.len());
+        let mut stack = Vec::new();
         frame.layout_into(&mut output, &mut stack);
         assert_eq!(output.len(), leaves);
         let reserved = output.capacity();

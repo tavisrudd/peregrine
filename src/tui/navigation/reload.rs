@@ -571,11 +571,11 @@ mod tests {
         let mut nav = file.nav();
         let old = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         let late = WindowRef {
             frame: FrameId(0),
-            window: WindowId(3),
+            window: WindowId::at(3),
         };
         nav.attach_window(old, 54, 12).unwrap();
         let captured = nav.attached_windows[&old].attachment.incarnation();
@@ -605,7 +605,7 @@ mod tests {
         let mut nav = file.nav();
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let peer = nav.attached_window_mut(reference).unwrap();
@@ -652,7 +652,7 @@ mod tests {
             let mut nav = file.nav();
             let reference = WindowRef {
                 frame: FrameId(0),
-                window: WindowId(2),
+                window: WindowId::at(2),
             };
             nav.attach_window(reference, 54, 12).unwrap();
             let resource = nav.store.resource_data(nav.selected_id.unwrap()).unwrap();
@@ -735,7 +735,7 @@ mod tests {
         );
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         fs::write(&file.path, "inserted\nold first\nfocused line\nlast line\n").unwrap();
@@ -774,7 +774,7 @@ mod tests {
         let mut nav = file.nav();
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let beta = nav
@@ -1250,7 +1250,7 @@ mod tests {
             assert!(!nav.app.folded.contains(&hidden));
             let reference = WindowRef {
                 frame: FrameId(0),
-                window: WindowId(4),
+                window: WindowId::at(4),
             };
             nav.attach_window(reference, 54, 12).unwrap();
             let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view
@@ -1448,7 +1448,7 @@ mod tests {
         nav.app.refresh_search();
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(8),
+            window: WindowId::at(8),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         fs::write(&member_path, member.replace("needle old", "needle updated")).unwrap();
@@ -1570,7 +1570,7 @@ mod tests {
         let runtime = nav.app.buffer.runtime.clone();
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         nav.app.select_line_for_stage(4);
@@ -1607,7 +1607,7 @@ mod tests {
         let (mut nav, fixture) = provider_nav(&file);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(7),
+            window: WindowId::at(7),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let ticket = fixture.generation();
@@ -1661,7 +1661,7 @@ mod tests {
         nav.attach_window(
             WindowRef {
                 frame: FrameId(0),
-                window: WindowId(8),
+                window: WindowId::at(8),
             },
             54,
             12,
@@ -1706,7 +1706,7 @@ mod tests {
         let (mut nav, fixture) = provider_nav(&file);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(8),
+            window: WindowId::at(8),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let owner = nav.app.buffer.runtime.clone();
@@ -1750,7 +1750,7 @@ mod tests {
         let (mut nav, fixture) = provider_nav(&file);
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(3),
+            window: WindowId::at(3),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let older = fixture.generation();

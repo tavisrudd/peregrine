@@ -982,7 +982,7 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             },
             layout,
-            super::super::window::MouseTarget::Window(super::super::window::WindowId(0)),
+            super::super::window::MouseTarget::Window(super::super::window::WindowId::FIRST),
             Some(super::super::motion::VisualPoint {
                 witness: witness.clone(),
                 target: CellTarget {
@@ -1047,7 +1047,9 @@ mod tests {
                         modifiers: KeyModifiers::NONE,
                     },
                     nav.app.frame_layout(),
-                    super::super::window::MouseTarget::Window(super::super::window::WindowId(0)),
+                    super::super::window::MouseTarget::Window(
+                        super::super::window::WindowId::FIRST,
+                    ),
                     Some(super::super::motion::VisualPoint {
                         witness: witness.clone(),
                         target: CellTarget {

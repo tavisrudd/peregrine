@@ -87,6 +87,19 @@ geometry alone does not establish old painted candidate or buffer identity.
   rebinding replaces only the attachment witness and keeps the surviving facade,
   including its zoom, search, tree and point. A fresh preparation is distinct even
   when it uses the same raw bytes.
+  Live windows (C380): the selected window's state is the live =Navigation=
+  fields; every other window is parked in =attached_windows= with its own
+  =WindowState= and facade. =Navigation::select_parked= exchanges them: on one
+  buffer the facades and states swap; on different buffers the selected window
+  parks as the owner of its provider (=AttachedWindow::owner=) and the target's
+  provider is installed through =show=, so a facade never moves between
+  windows. A parked owner hands its provider to the selected window when that
+  window switches to its buffer (=reuse_attached_buffer=). =split_window= clones
+  the selected facade's view and history; =delete_parked= buries a provider it
+  held, or kills its buffer for =q= in a split. Windows whose buffer was killed
+  adopt the next buffer shown, at their own remembered place in it. Exchange is
+  refused while the selected view waits for a stage; a parked window's reload,
+  mode updates and visible-file freshness wait until it is selected again.
   Generic visibility planning refreshes shared folds before depth/cycle/viewport
   queries. =fold_state.rs= merges real edits and undoes only preview-touched folds;
   cancellation preserves unrelated peer edits, including pending search stages.

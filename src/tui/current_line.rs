@@ -104,6 +104,19 @@ pub(super) trait CurrentLine {
         self.current_line_highlight()
             .frame(point, context, searching)
     }
+
+    /// This frame's highlight in a window that is `active` (selected) or not:
+    /// an unselected window shows its line in the dimmer inactive face.
+    fn current_line_frame_in(&mut self, active: bool) -> CurrentLineFrame {
+        let frame = self.current_line_frame();
+        if active {
+            frame
+        } else {
+            CurrentLineFrame {
+                background: frame.background.and(faces::SELECTED_LINE_INACTIVE.bg),
+            }
+        }
+    }
 }
 
 impl CurrentLineHighlight {

@@ -336,6 +336,8 @@ faces! {
     // Interface.
     /// The mode line band; segments set their own foreground.
     MODELINE_BAR "mode-line" = bg(34, 34, 34);
+    /// Laid over the mode line of every window but the selected one.
+    MODELINE_INACTIVE "mode-line-inactive" = attrs(Face::DIM).bg(26, 26, 26);
     /// The directory in the mode line.
     MODELINE_DIRECTORY "mode-line-directory" = fg(160, 160, 160);
     /// The file name in the mode line.
@@ -382,6 +384,8 @@ faces! {
     FILE_PICKER_DIRECTORY_DISTANT "file-picker-directory-distant" = fg(154, 154, 154);
     /// The current line's background.
     SELECTED_LINE "hl-line" = bg(38, 38, 38);
+    /// The current line's background in every window but the selected one.
+    SELECTED_LINE_INACTIVE "hl-line-inactive" = bg(30, 30, 30);
     /// The background under a hovered link; the link keeps its foreground.
     LINK_HOVER "link-hover" = bg(64, 61, 57);
     /// Search matches.

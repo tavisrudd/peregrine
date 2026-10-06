@@ -1859,7 +1859,7 @@ impl SourceView {
         let full_eligible = worker_setup.full_eligible;
         Self {
             frame_id: super::window::FrameId(0),
-            window_id: super::window::WindowId(0),
+            window_id: super::window::WindowId::FIRST,
             buffer,
             folded: HashSet::new(),
             fold_snapshot: HashSet::new(),
@@ -4570,7 +4570,7 @@ impl SourceView {
         self.project_rows(layout.rects.body.width);
         self.visible_links.clear();
         let point_row = self.visible_row();
-        let current_line = self.current_line_frame();
+        let current_line = self.current_line_frame_in(layout.active);
         let width = layout.rects.body.width;
         if !layout.tree {
             self.with_header(|header, view| header.draw(view, canvas, layout.rects.header, now));
@@ -5529,12 +5529,8 @@ impl super::window::WindowPaint for SourceView {
             },
         })
     }
-    fn selected_window(&self) -> super::window::WindowId {
-        if self.tree_visible {
-            super::window::WindowId(1)
-        } else {
-            self.window_id
-        }
+    fn companion_focused(&self) -> bool {
+        self.tree_visible
     }
     fn paint_leaf(
         &mut self,
@@ -6191,7 +6187,7 @@ mod tests {
         view.resize(40, 10);
         let layout = FrameLayout::in_rect(
             FrameId(2),
-            WindowId(3),
+            WindowId::at(3),
             canvas::Rect {
                 x: 7,
                 y: 3,
@@ -6651,10 +6647,7 @@ mod tests {
                 }
             }
             view.pointer_window(Some(false));
-            assert_eq!(
-                super::super::window::WindowPaint::selected_window(&view),
-                window::WindowId(1)
-            );
+            assert!(super::super::window::WindowPaint::companion_focused(&view));
             // Painting runs after pointer dispatch restores keyboard targeting.
             view.pointer_window(None);
             frame.begin_frame(width, 30);
@@ -6786,7 +6779,7 @@ mod tests {
                 let request = view.frame_layout().panel;
                 let mut layout = FrameLayout::in_rect(
                     FrameId(2),
-                    WindowId(3),
+                    WindowId::at(3),
                     canvas::Rect {
                         x: 7,
                         y: 3,
@@ -7427,7 +7420,7 @@ mod tests {
         let old_runtime = nav.primary.runtime.unwrap();
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let peer = nav.attached_window_mut(reference).unwrap();
@@ -7537,7 +7530,7 @@ mod tests {
         );
         let reference = WindowRef {
             frame: FrameId(0),
-            window: WindowId(2),
+            window: WindowId::at(2),
         };
         nav.attach_window(reference, 54, 12).unwrap();
         let peer = nav.attached_window_mut(reference).unwrap();
@@ -11657,7 +11650,7 @@ mod tests {
             true,
         );
         request.frame = FrameId(8);
-        request.window = WindowId(0);
+        request.window = WindowId::FIRST;
         request.surface.x = 5;
         request.surface.y = 7;
         let mut layout = ResponsivePolicy::resolve(request);
