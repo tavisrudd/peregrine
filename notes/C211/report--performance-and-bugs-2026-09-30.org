@@ -147,10 +147,15 @@ finding; R9 is related representation work, not a prerequisite for this fix.
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23bb-791f-bf39-1c442eeadbda][current evidence and ownership]];
 remaining work owned by [[file:notes/C284/index.org][C284]].
 
-* TODO R4 — P2: Source CLI narrowing
+* DONE R4 — P2: Source CLI narrowing
 :PROPERTIES:
 :ID:       org:01a0f2f9-bbbe-76d6-bf1b-c5183bfaabe4
 :ADDED:    [2026-09-30 Wed 08:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 07:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
 
 Location: [[file-rev:0559501:src/cli.rs][source print/tree branch]], lines 188–243;

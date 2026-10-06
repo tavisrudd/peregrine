@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C331
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: --zoom and ov peek should work for targets in source files as well as Org documents
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 07:26]
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
+- Card state STARTED → DONE [2026-10-06 Tue 07:51]
+  Note: 7f1fbda8
   Agent: opus-5.5-medium
   Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
@@ -91,10 +95,15 @@ Gate:
 A source file remains required for non-ID targets. Source files do not acquire
 Org IDs; existing fileless Org-ID lookup remains its own target form.
 
-* TODO Source target narrowing
+* DONE Source target narrowing
 :PROPERTIES:
 :ID: org:01a10557-f35b-7e64-85cc-ab26866b8d9e
 :ADDED: [2026-10-03 Sat 22:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 07:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
 
 Unify source startup targeting with the existing mode symbol and narrowing
