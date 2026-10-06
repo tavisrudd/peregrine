@@ -1359,6 +1359,43 @@ mod tests {
     }
 
     #[test]
+    fn idle_window_polls_and_pointer_motion_do_not_allocate() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("drag-alloc");
+        let (mut session, _) = wrapping_split(&fixture, 121);
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: 121,
+                });
+        land_other_window(&mut session);
+        let warm = |session: &mut SessionRuntime| {
+            std::hint::black_box(session.other_window_geometry_pending());
+            std::hint::black_box(session.poll_other_window_geometry());
+            // Motion over a window, over the divider and back, and a press
+            // and drag that are not on the divider.
+            for (kind, column) in [
+                (MouseEventKind::Moved, 20),
+                (MouseEventKind::Moved, 60),
+                (MouseEventKind::Moved, 60),
+                (MouseEventKind::Moved, 90),
+                (MouseEventKind::Down(Left), 20),
+                (MouseEventKind::Drag(Left), 25),
+                (MouseEventKind::Up(Left), 25),
+            ] {
+                std::hint::black_box(session.divider_input(mouse(kind, column, 5)));
+            }
+        };
+        warm(&mut session);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| warm(&mut session));
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
     fn a_press_on_the_divider_runs_whatever_its_binding_names() {
         use crossterm::event::MouseButton::{Left, Right};
         let fixture = Fixture::new("drag-binding");

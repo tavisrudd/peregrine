@@ -567,7 +567,10 @@ wake. Tree-only views and viewport previews always answer with point.
 - A divider drag costs the UI thread well under a tenth of a millisecond per
   step: the tree's ratio, the window layout and starting or retrying each
   document window's background stage (=divider_drag_harness=, release, 210
-  columns). The reflow itself stays off the UI thread; a synchronous one would
+  columns), and =dragging_the_trailing_edge_does_not_allocate= and
+  =idle_window_polls_and_pointer_motion_do_not_allocate= hold the edge move,
+  the idle other-window polls and pointer motion at zero allocations. The
+  reflow itself stays off the UI thread; a synchronous one would
   cost about 12 ms per window on a 235 KB Org file with source blocks and
   tables, and over 90 ms on a 2.35 MB one. The frame is held while either
   window waits for rows at its new width, as on a terminal resize, so on a

@@ -765,6 +765,25 @@ mod tests {
     }
 
     #[test]
+    fn dragging_the_trailing_edge_does_not_allocate() {
+        let first = WindowId::new(0, 0);
+        let mut tree = WindowTree::new(first, (40, 3));
+        let right = tree.split(first, Axis::Columns).unwrap();
+        tree.split(right, Axis::Rows).unwrap();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for column in [61, 70, 119, 0, 60, 60] {
+                std::hint::black_box(tree.set_trailing_edge(
+                    root(121, 30),
+                    first,
+                    Axis::Columns,
+                    column,
+                ));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
     fn deep_nested_splits_update_cached_minima_without_recursion() {
         fn reference_minimum(tree: &WindowTree, node: usize) -> (usize, usize) {
             match tree.nodes[node] {
