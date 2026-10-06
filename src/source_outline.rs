@@ -809,6 +809,96 @@ mod tests {
         }
     }
 
+    /// Runs `body` in a child process (this executable run again on `test`),
+    /// where a stack overflow aborts the child and fails the parent.
+    fn in_child_process(test: &str, body: impl FnOnce()) {
+        const CHILD: &str = "OV_OUTLINE_DEEP_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            body();
+            return;
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test, "--test-threads=1"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    /// The JSON outline of `source`, built on a real worker thread.
+    fn json_outline_on_worker(source: String) -> Vec<Symbol> {
+        crate::worker::WorkerJob::spawn("outline-test", move |_| {
+            Ok(super::parse(
+                crate::mode::mode_for(Path::new("deep.json")),
+                source.as_bytes(),
+            ))
+        })
+        .wait_result()
+        .unwrap()
+    }
+
+    #[test]
+    fn deeply_nested_json_arrays_survive_on_a_worker_stack() {
+        in_child_process(
+            "source_outline::tests::deeply_nested_json_arrays_survive_on_a_worker_stack",
+            || {
+                let depth = 4000;
+                let symbols = json_outline_on_worker(format!(
+                    "{}{{}}{}",
+                    "[".repeat(depth),
+                    "]".repeat(depth)
+                ));
+                assert_eq!(symbols[0].label, "[0]");
+                assert_eq!(symbols[0].depth, 0);
+                let marker = symbols.last().unwrap();
+                assert!(marker.label.contains("omitted"), "{}", marker.label);
+                assert_eq!(marker.depth, 256);
+                assert_eq!(symbols.len(), 257);
+                assert_eq!(
+                    symbols
+                        .iter()
+                        .filter(|s| s.label.contains("omitted"))
+                        .count(),
+                    1
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn deeply_nested_json_objects_survive_on_a_worker_stack() {
+        in_child_process(
+            "source_outline::tests::deeply_nested_json_objects_survive_on_a_worker_stack",
+            || {
+                let depth = 4000;
+                let symbols = json_outline_on_worker(format!(
+                    "{}{{}}{}",
+                    "{\"k\":".repeat(depth),
+                    "}".repeat(depth)
+                ));
+                assert_eq!(symbols[0].label, "k");
+                assert_eq!(symbols[255].depth, 255);
+                assert!(symbols.last().unwrap().label.contains("omitted"));
+                assert!(symbols.len() <= 257);
+            },
+        );
+    }
+
+    #[test]
+    fn json_nesting_at_the_depth_limit_has_no_marker() {
+        let source = format!("{}{}", "[".repeat(255) + "[]", "]".repeat(255));
+        let symbols = parse(Path::new("edge.json"), source.as_bytes());
+        assert_eq!(symbols.len(), 255);
+        assert!(symbols
+            .iter()
+            .all(|symbol| !symbol.label.contains("omitted")));
+    }
+
     #[test]
     fn json_outline_uses_container_paths_and_named_array_entries() {
         let source = br#"{

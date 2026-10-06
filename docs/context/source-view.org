@@ -306,6 +306,10 @@ document facade. Resize continues to retain source caches and native owners.
 - A declaration outline of a source over 256 KiB is parsed a piece at a time
   (=Grammar::by_piece=), so no tree of the whole file lives at once; the
   symbols themselves (owned strings per entry) remain the outline's memory.
+- The JSON outline walks containers with an explicit heap stack, so nesting costs
+  no worker thread stack (a stack overflow aborts the process). It lists at most 256
+  levels and ends the listing with one marker entry; the TOML and Elisp walkers still
+  recurse.
 
 * Invariants this area leans on
 :PROPERTIES:

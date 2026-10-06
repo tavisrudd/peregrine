@@ -98,16 +98,25 @@ fn object_name(node: Node<'_>, source: &[u8]) -> Option<String> {
     None
 }
 
-fn json_children(
-    node: Node<'_>,
-    source: &[u8],
-    depth: usize,
-    parent: &str,
-    result: &mut Vec<Symbol>,
-) {
+/// Deepest listed JSON nesting. Containers below it are summarised by one
+/// marker entry so neither the walk nor the qualified names grow with the
+/// input.
+const JSON_MAX_DEPTH: usize = 256;
+
+/// One listed container child: the node the entry spans, its entry, and the
+/// container whose children come next.
+struct JsonItem<'t> {
+    span: Node<'t>,
+    entry: Entry,
+    value: Node<'t>,
+}
+
+/// The container children of an object or array that the outline lists.
+fn json_items<'t>(node: Node<'t>, source: &[u8]) -> Vec<JsonItem<'t>> {
+    let mut items = Vec::new();
+    let mut cursor = node.walk();
     match node.kind() {
         "object" => {
-            let mut cursor = node.walk();
             for pair in node
                 .named_children(&mut cursor)
                 .filter(|child| child.kind() == "pair")
@@ -118,17 +127,17 @@ fn json_children(
                 ) else {
                     continue;
                 };
-                if !matches!(value.kind(), "object" | "array") {
-                    continue;
+                if matches!(value.kind(), "object" | "array") {
+                    let label = compact(&json_string(key, source));
+                    items.push(JsonItem {
+                        span: pair,
+                        entry: Entry::named(label),
+                        value,
+                    });
                 }
-                let label = compact(&json_string(key, source));
-                let index = push(result, pair, depth, Entry::named(label), parent);
-                let qualified = result[index].qualified.clone();
-                json_children(value, source, depth + 1, &qualified, result);
             }
         }
         "array" => {
-            let mut cursor = node.walk();
             for (number, value) in node.named_children(&mut cursor).enumerate() {
                 if !matches!(value.kind(), "object" | "array") {
                     continue;
@@ -142,19 +151,64 @@ fn json_children(
                     },
                     None => Entry::named(position),
                 };
-                let index = push(result, value, depth, entry, parent);
-                let qualified = result[index].qualified.clone();
-                json_children(value, source, depth + 1, &qualified, result);
+                items.push(JsonItem {
+                    span: value,
+                    entry,
+                    value,
+                });
             }
         }
         _ => {}
+    }
+    items
+}
+
+/// A container being listed: its remaining items, their depth and the symbol
+/// they nest under. Frames live on the heap, so nesting depth costs no thread
+/// stack, and each holds only its parent's index, not its ancestry.
+struct JsonFrame<'t> {
+    items: std::vec::IntoIter<JsonItem<'t>>,
+    depth: usize,
+    parent: Option<usize>,
+}
+
+fn json_outline(root: Node<'_>, source: &[u8], result: &mut Vec<Symbol>) {
+    let mut stack = vec![JsonFrame {
+        items: json_items(root, source).into_iter(),
+        depth: 0,
+        parent: None,
+    }];
+    let mut truncated = false;
+    while let Some(frame) = stack.last_mut() {
+        let (depth, parent) = (frame.depth, frame.parent);
+        let Some(item) = frame.items.next() else {
+            stack.pop();
+            continue;
+        };
+        let parent_name = parent.map_or(String::new(), |index| result[index].qualified.clone());
+        if depth >= JSON_MAX_DEPTH {
+            // One marker for the whole file, in place of everything deeper.
+            if !truncated {
+                truncated = true;
+                let entry =
+                    Entry::named(format!("… nesting beyond {JSON_MAX_DEPTH} levels omitted"));
+                push(result, item.span, depth, entry, &parent_name);
+            }
+            continue;
+        }
+        let index = push(result, item.span, depth, item.entry, &parent_name);
+        stack.push(JsonFrame {
+            items: json_items(item.value, source).into_iter(),
+            depth: depth + 1,
+            parent: Some(index),
+        });
     }
 }
 
 pub(crate) fn json(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     let mut result = Vec::new();
     if let Some(value) = root.named_child(0) {
-        json_children(value, source, 0, "", &mut result);
+        json_outline(value, source, &mut result);
     }
     result
 }
