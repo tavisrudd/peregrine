@@ -255,6 +255,7 @@ impl SessionRuntime {
                 })
                 .sharing_rows(layout);
             placed.active = false;
+            placed.window = id;
             view.draw_in(&mut self.frame.display.canvas, placed)?;
             self.frame.display.others.push(placed);
         }
@@ -646,14 +647,23 @@ mod tests {
         assert_ne!(session.navigation.app.cursor, 20);
         show(&mut session, &fixture, "b.org");
         assert_eq!(session.navigation.current_path, fixture.path("b.org"));
+        assert_eq!(
+            session.navigation.app.window_id, second,
+            "a newly opened view takes its window's identity"
+        );
         session.navigation.app.cursor = 7;
         session.run_window_command(ViewCommand::OtherWindow);
         assert_eq!(session.frame.selection.selected(), first);
         assert_eq!(session.navigation.current_path, fixture.path("a.org"));
         assert_eq!(session.navigation.app.cursor, 20);
+        assert_eq!(session.navigation.app.window_id, first);
         session.run_window_command(ViewCommand::OtherWindow);
         assert_eq!(session.navigation.current_path, fixture.path("b.org"));
         assert_eq!(session.navigation.app.cursor, 7);
+        assert_eq!(
+            session.navigation.app.window_id, second,
+            "the view installed on selection keeps its window's identity"
+        );
         // A third window waits for vertical and nested splits.
         assert_eq!(
             session.run_window_command(ViewCommand::SplitWindowRight),
@@ -914,6 +924,41 @@ mod tests {
             session.navigation.app.top, 0,
             "the selected window stays put"
         );
+    }
+
+    #[test]
+    fn a_press_leaves_a_window_whose_tree_has_focus() {
+        let fixture = Fixture::new("tree-press");
+        let mut session = session(&fixture, 160);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let origin = session.frame.selection.selected();
+        // A window narrower than the pair rule shows the summoned tree whole,
+        // with focus.
+        window::companion_command(&mut session.navigation.app, ViewCommand::ToggleTree);
+        assert!(window::CompanionView::tree_focused(&session.navigation.app));
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 160,
+            });
+        assert!(layout.tree);
+        session.frame.display.canvas = Canvas::new(160, 30);
+        session.draw_other_windows(layout).unwrap();
+        let press = MouseEvent {
+            kind: MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: 110,
+            row: 14,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(matches!(
+            session.other_window_input(press),
+            OtherWindowInput::Selected
+        ));
+        assert_ne!(session.frame.selection.selected(), origin);
     }
 
     #[test]

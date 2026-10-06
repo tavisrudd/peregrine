@@ -449,6 +449,8 @@ impl Navigation {
         let (identity, payload) = owned.split();
         let mut window = self.attached_windows.remove(&target).unwrap();
         let state = std::mem::replace(&mut self.primary, window.state);
+        // The target's view is installed as the selected window's.
+        self.selected = target;
         match (window.owner.take(), reused) {
             (Some(owner), _) => self.show(target_key, Provider::join(owner, window.view)),
             (None, Some(provider)) => {

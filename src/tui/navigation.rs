@@ -1388,6 +1388,13 @@ impl Navigation {
             }
         }
         (self.current_path, self.current_revision) = key;
+        // A view installed in the selected window takes that window's identity.
+        self.app.frame_id = self.selected.frame;
+        self.app.window_id = self.selected.window;
+        if let Some(view) = &mut self.source_view {
+            view.frame_id = self.selected.frame;
+            view.window_id = self.selected.window;
+        }
         self.mode_runtime().activate();
         self.displayed_identity = Some(identity);
         if let Some(ProviderIdentity::Returned(_)) = &self.displayed_identity {
