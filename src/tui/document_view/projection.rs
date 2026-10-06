@@ -573,6 +573,13 @@ impl App {
         }
     }
 
+    /// Whether the rows on hand were laid out for another body size, so the
+    /// view waits for the background stage that [`Self::record_resize`] began.
+    pub(in crate::tui) fn reflow_pending(&self) -> bool {
+        self.rendered_width != self.frame_layout().rects.body.width
+            || self.rendered_height != self.height
+    }
+
     pub(in crate::tui) fn record_resize(&mut self, width: usize, height: usize) {
         // Keep the last complete view until the background stage for this
         // geometry arrives. The old rows are clipped during presentation.

@@ -243,6 +243,38 @@ impl SessionRuntime {
         changed
     }
 
+    /// Collect finished reflows of the other visible windows; true when
+    /// rows changed.
+    pub(super) fn poll_other_window_geometry(&mut self) -> bool {
+        let selected = self.frame.selection.selected();
+        let mut changed = false;
+        for index in 0..self.frame.display.leaves.len() {
+            let (id, _) = self.frame.display.leaves[index];
+            if id == selected {
+                continue;
+            }
+            let reference = self.reference(id);
+            if let Some(view) = self.navigation.parked_view_mut(reference) {
+                changed |= view.poll_geometry();
+            }
+        }
+        changed
+    }
+
+    /// Whether another visible window still waits for rows laid out for its
+    /// allocation: the frame is held meanwhile, as for the selected window.
+    pub(super) fn other_window_geometry_pending(&mut self) -> bool {
+        let selected = self.frame.selection.selected();
+        (0..self.frame.display.leaves.len()).any(|index| {
+            let (id, _) = self.frame.display.leaves[index];
+            id != selected
+                && self
+                    .navigation
+                    .parked_view_mut(self.reference(id))
+                    .is_some_and(|view| view.geometry_pending())
+        })
+    }
+
     /// Whether another visible window still waits for background styling.
     pub(super) fn other_windows_waiting(&mut self) -> bool {
         let selected = self.frame.selection.selected();
@@ -352,10 +384,7 @@ impl SessionRuntime {
             }
             let reference = self.reference(id);
             if let Some(view) = self.navigation.parked_view_mut(reference) {
-                let view = view.view_mut();
-                if view.fitted() != (rect.width, surface.height) {
-                    view.fit(rect.width, surface.height);
-                }
+                view.fit_parked(rect.width, surface.height);
             }
         }
         self.frame.display.requested = ScreenSize {
@@ -811,6 +840,94 @@ mod tests {
         session.run_window_command(ViewCommand::DeleteOtherWindows);
         assert_eq!(session.frame.selection.windows().len(), 1);
         assert_eq!(session.frame.display.requested.width, 101);
+    }
+
+    /// A two-window session on a file whose paragraphs wrap, so a change of
+    /// window width changes its rows.
+    fn wrapping_split(fixture: &Fixture, width: usize) -> (SessionRuntime, WindowId) {
+        let mut text = String::new();
+        for heading in 0..60 {
+            text.push_str(&format!("* Heading {heading}\n"));
+            for word in 0..60 {
+                text.push_str(&format!("word{heading}x{word} "));
+            }
+            text.push_str("\n\n");
+        }
+        fs::write(fixture.path("c.org"), text).unwrap();
+        let mut session = session(fixture, width);
+        show(&mut session, fixture, "c.org");
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let first = session.frame.selection.selected();
+        let second = session.frame.selection.windows().next(first).unwrap();
+        (session, second)
+    }
+
+    fn parked_app(session: &mut SessionRuntime, window: WindowId) -> &mut App {
+        let reference = window::WindowRef {
+            frame: FrameId(0),
+            window,
+        };
+        match session.navigation.parked_view_mut(reference) {
+            Some(navigation::Buffer::Document(document)) => &mut document.app,
+            _ => panic!("the other window shows a document"),
+        }
+    }
+
+    /// Poll the other window's reflow the way the event loop does until it
+    /// lands.
+    fn land_other_window(session: &mut SessionRuntime) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while session.other_window_geometry_pending() {
+            assert!(Instant::now() < deadline, "the reflow never landed");
+            if !session.poll_other_window_geometry() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+
+    /// The source line of point, and of the window's first row.
+    fn place(app: &App) -> (Option<usize>, Option<usize>) {
+        (
+            app.view.source_lines[app.cursor],
+            app.view.source_lines[app.top],
+        )
+    }
+
+    #[test]
+    fn the_other_window_reflows_in_the_background_and_keeps_its_place() {
+        let fixture = Fixture::new("parked-fit");
+        let (mut session, second) = wrapping_split(&fixture, 161);
+        let app = parked_app(&mut session, second);
+        let old_width = app.rendered_width;
+        let row = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(120))
+            .unwrap();
+        app.set_point_row(row);
+        app.top = row.saturating_sub(3);
+        let before = place(app);
+        let rows = app.view.row_count();
+        session.lay_out_windows(ScreenSize {
+            width: 121,
+            height: 30,
+        });
+        let app = parked_app(&mut session, second);
+        assert_eq!((app.width, app.height), (60, 30));
+        assert_eq!(
+            app.rendered_width, old_width,
+            "the rows on hand stay until the background reflow lands"
+        );
+        assert_eq!(app.view.row_count(), rows);
+        assert!(session.other_window_geometry_pending(), "the frame waits");
+        land_other_window(&mut session);
+        let app = parked_app(&mut session, second);
+        assert_eq!(app.rendered_width, app.frame_layout().rects.body.width);
+        assert!(app.view.row_count() > rows, "narrower rows wrap more");
+        assert_eq!(place(app).0, before.0, "point stays on its line");
+        assert!(app.cursor >= app.top && app.cursor < app.top + 30);
     }
 
     #[test]

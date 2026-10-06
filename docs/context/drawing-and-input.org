@@ -246,7 +246,12 @@ wake. Tree-only views and viewport previews always answer with point.
 - Live windows: =FrameDisplay::surface= is the terminal and =requested= the
   selected window's allocation, which every view sizing reads; a resize event
   is rewritten to that allocation by =SessionRuntime::lay_out_windows=, which
-  also fits visible parked windows. Window commands that change the selected
+  also fits visible parked windows (=Buffer::fit_parked=). A parked document
+  keeps its rows and reflows through its own background stage, polled with
+  the selected window's by =preparation::advance_stage=; a parked source view
+  projects its rows, in the background when large. The frame is held while
+  any visible window waits for rows laid out for its allocation, as for the
+  selected window. Window commands that change the selected
   allocation replay a resize of the frame through the one resize path.
   =SessionRuntime::draw_other_windows= paints each other visible window into
   its columns, sharing the selected window's frame rows

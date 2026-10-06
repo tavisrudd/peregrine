@@ -103,11 +103,63 @@ pub(super) fn stage_planned_view_change(nav: &mut Navigation, plan: document_vie
 /// failed window projection and retain its last successful rendered rows.
 pub(super) fn failed_view_stage(nav: &mut Navigation) {
     nav.stage_rx = None;
-    nav.app.pending_view = None;
-    nav.app.viewport_preview = None;
-    nav.app.synchronize_buffer_state();
-    nav.app.loading = None;
-    nav.app.echo_message = Some("Could not finish loading this file".to_owned().into());
+    release_failed_stage(&mut nav.app);
+}
+
+/// [`failed_view_stage`] for any window's view.
+pub(super) fn release_failed_stage(app: &mut App) {
+    app.pending_view = None;
+    app.viewport_preview = None;
+    app.synchronize_buffer_state();
+    app.loading = None;
+    app.echo_message = Some("Could not finish loading this file".to_owned().into());
+}
+
+/// What one poll of a window's stage did ([`advance_stage`]).
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum StageStep {
+    Pending,
+    /// A ready projection was installed; `done` when the stage ended.
+    Installed {
+        done: bool,
+    },
+    /// A newer change superseded the stage, which ended.
+    Superseded,
+    /// The projection failed and the stage ended.
+    Failed,
+}
+
+/// Poll `slot` once: install a ready projection that is still current into
+/// `app`, and prepare one that a later change made stale again for the
+/// current geometry. The one stage poll of the selected window and of every
+/// other visible window.
+pub(super) fn advance_stage(slot: &mut Option<StageSlot>, app: &mut App) -> StageStep {
+    let Some(stage) = slot.as_mut() else {
+        return StageStep::Pending;
+    };
+    match stage.poll(app) {
+        StagePoll::Ready(prepared) => match prepared.install(app) {
+            Ok(done) => {
+                if done {
+                    *slot = None;
+                }
+                StageStep::Installed { done }
+            }
+            Err(prepared) => {
+                stage.retry(prepared, app);
+                StageStep::Pending
+            }
+        },
+        StagePoll::Superseded => {
+            *slot = None;
+            StageStep::Superseded
+        }
+        StagePoll::Failed => {
+            *slot = None;
+            StageStep::Failed
+        }
+        StagePoll::Pending => StageStep::Pending,
+    }
 }
 
 /// Start the stage a search key asked for, or drop the one it superseded

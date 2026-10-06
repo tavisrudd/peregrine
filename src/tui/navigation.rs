@@ -101,6 +101,14 @@ impl DocumentBuffer {
         }
     }
 
+    /// Start the background stage that lays the rows out for the view's
+    /// size, unless one is on its way or the rows already fit.
+    fn stage_reflow(&mut self) {
+        if self.app.reflow_pending() && self.app.loading.is_none() && self.stage_rx.is_none() {
+            self.stage_rx = Some(super::preparation::spawn_view_update(&self.app));
+        }
+    }
+
     /// A buffer whose `app` may hold only part of `source`, such as a mark
     /// preview. The whole document renders in the background.
     fn completed_in_background(
@@ -238,6 +246,63 @@ impl Buffer {
         match self {
             Buffer::Document(document) => document.app.poll_code_highlighting(),
             Buffer::Source(view) => view.poll(),
+        }
+    }
+
+    /// Fit a window other than the selected one to its allocation as the
+    /// selected window's resize path does: a document keeps its rows until a
+    /// background stage lays them out for the new size, and a source view
+    /// projects its rows, in the background when the file is large.
+    pub(super) fn fit_parked(&mut self, width: usize, height: usize) {
+        use super::buffer::Fit;
+        match self {
+            Buffer::Document(document) => {
+                if document.app.fitted() != (width, height) {
+                    document.app.record_resize(width, height);
+                }
+                document.stage_reflow();
+            }
+            Buffer::Source(view) => {
+                if view.fitted() != (width, height) {
+                    view.fit(width, height);
+                }
+            }
+        }
+    }
+
+    /// Whether the view waits for rows laid out for its allocation, so the
+    /// frame keeps its previous screen whole meanwhile.
+    pub(super) fn geometry_pending(&self) -> bool {
+        match self {
+            Buffer::Document(document) => {
+                document.stage_rx.is_some() && document.app.reflow_pending()
+            }
+            Buffer::Source(view) => super::buffer::StyledRows::geometry_pending(&**view),
+        }
+    }
+
+    /// Collect a finished reflow for a window other than the selected one;
+    /// true when its rows changed.
+    pub(super) fn poll_geometry(&mut self) -> bool {
+        use super::preparation::{advance_stage, release_failed_stage, StageStep};
+        match self {
+            Buffer::Document(document) => {
+                match advance_stage(&mut document.stage_rx, &mut document.app) {
+                    StageStep::Installed { .. } => true,
+                    StageStep::Failed => {
+                        release_failed_stage(&mut document.app);
+                        true
+                    }
+                    StageStep::Superseded => {
+                        document.stage_reflow();
+                        false
+                    }
+                    StageStep::Pending => false,
+                }
+            }
+            Buffer::Source(view) => {
+                super::buffer::StyledRows::geometry_pending(&**view) && view.poll()
+            }
         }
     }
 

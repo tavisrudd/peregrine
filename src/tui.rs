@@ -6314,34 +6314,32 @@ fn run_core(
                 || runtime.frame.input.window_wait.is_some())
         {
             runtime.frame.input.burst = 0;
-            let stage = runtime.navigation.stage_rx.as_mut().unwrap();
-            match stage.poll(&mut runtime.navigation.app) {
-                preparation::StagePoll::Ready(prepared) => {
-                    match prepared.install(&mut runtime.navigation.app) {
-                        Ok(done) => {
-                            if done {
-                                runtime.navigation.stage_rx = None;
-                                settle_fold_return(&mut runtime.navigation);
-                            }
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        Err(prepared) => stage.retry(prepared, &mut runtime.navigation.app),
+            match preparation::advance_stage(
+                &mut runtime.navigation.stage_rx,
+                &mut runtime.navigation.app,
+            ) {
+                preparation::StageStep::Installed { done } => {
+                    if done {
+                        settle_fold_return(&mut runtime.navigation);
                     }
-                }
-                preparation::StagePoll::Superseded => {
-                    runtime.navigation.stage_rx = None;
+                    runtime.frame.display.redraw = true;
                     continue;
                 }
-                preparation::StagePoll::Failed => {
+                preparation::StageStep::Superseded => continue,
+                preparation::StageStep::Failed => {
                     preparation::failed_view_stage(&mut runtime.navigation);
                     runtime.frame.display.redraw = true;
                     continue;
                 }
-                preparation::StagePoll::Pending => {}
+                preparation::StageStep::Pending => {}
             }
         } else if input_ready {
             runtime.frame.input.burst += 1;
+        }
+        // The other windows' reflows land here too, so a frame held for
+        // their geometry is released without waiting for input.
+        if runtime.poll_other_window_geometry() {
+            runtime.frame.display.redraw = true;
         }
         let diagnostics = runtime.navigation.source_view.as_ref().map_or_else(
             || runtime.navigation.app.buffer.document.claim_diagnostics(),
@@ -6736,10 +6734,9 @@ fn run_core(
                     || runtime.navigation.app.frame_layout().companion.is_some(),
                     |view| view.frame_layout().companion.is_some(),
                 );
-            let geometry_pending = runtime.navigation.source_view.is_none()
-                && (runtime.navigation.app.rendered_width
-                    != runtime.navigation.app.frame_layout().rects.body.width
-                    || runtime.navigation.app.rendered_height != runtime.navigation.app.height);
+            let geometry_pending = (runtime.navigation.source_view.is_none()
+                && runtime.navigation.app.reflow_pending())
+                || runtime.other_window_geometry_pending();
             let window_held = early_event.is_none()
                 && (geometry_pending
                     || companion_pending
