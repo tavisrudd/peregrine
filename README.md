@@ -444,11 +444,13 @@ point stays on its text. Each command says the new column; rows still never
 wrap wider than the window, so a column past the window width only changes
 the echo.
 
-| Key   | Command                     | Effect                                                  |
-|-------|-----------------------------|---------------------------------------------------------|
-| `F +` | `core/fill-column-wider`    | Fill 10 columns wider (at most 500)                     |
-| `F -` | `core/fill-column-narrower` | Fill 10 columns narrower (at least 20)                  |
-| `F 0` | `core/fill-column-reset`    | Back to the mode's column (80 or the command-line flag) |
+The commands have no key; run them with `M-x`:
+
+| Command                     | Effect                                                  |
+|-----------------------------|---------------------------------------------------------|
+| `core/fill-column-wider`    | Fill 10 columns wider (at most 500)                     |
+| `core/fill-column-narrower` | Fill 10 columns narrower (at least 20)                  |
+| `core/fill-column-reset`    | Back to the mode's column (80 or the command-line flag) |
 
 Org paragraph reflow keeps an incidental numbered marker such as `1.` with its
 preceding word when they fit, so a continuation does not look like a new list

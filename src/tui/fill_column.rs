@@ -150,16 +150,12 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_are_bound_in_document_modes_only() {
-        use crate::mode::{MARKDOWN_MODE, ORG_MODE, RUST_MODE};
+    fn the_commands_have_no_key_and_run_from_m_x_only() {
+        use crate::mode::{MARKDOWN_MODE, ORG_MODE};
         use crate::tui::keymap::{Keymap, Resolution};
         use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
         let mut map = Keymap::document_defaults();
-        for (mode, bound) in [
-            (&ORG_MODE, true),
-            (&MARKDOWN_MODE, true),
-            (&RUST_MODE, false),
-        ] {
+        for mode in [&ORG_MODE, &MARKDOWN_MODE] {
             map.set_modes(mode, &[], &[]);
             for (key, command) in [
                 ('+', Command::FillColumnWider),
@@ -168,7 +164,7 @@ mod tests {
             ] {
                 map.feed(KeyEvent::new(KeyCode::Char('F'), KeyModifiers::SHIFT));
                 let resolved = map.feed(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
-                assert_eq!(resolved == Resolution::Command(command), bound, "{key}");
+                assert_ne!(resolved, Resolution::Command(command), "F {key}");
             }
         }
     }
