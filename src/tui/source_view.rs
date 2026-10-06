@@ -479,10 +479,20 @@ impl CommentLinks {
     /// dropped and each shown link is painted in the link face, keeping
     /// every other cell and escape exactly as highlighted.
     fn style(&self, text: &str) -> String {
-        if self.is_empty() {
-            return text.to_owned();
-        }
         let mut output = String::with_capacity(text.len() + self.links.len() * 48);
+        self.write_visible(text, &mut output, true);
+        output
+    }
+
+    /// Append `text` to `output` without the hidden bytes, keeping its
+    /// escapes. With `link_face` each shown link is also painted in the link
+    /// face inside the string; the canvas draw path leaves that to
+    /// `paint_links`, over whatever colours the row has.
+    fn write_visible(&self, text: &str, output: &mut String, link_face: bool) {
+        if self.is_empty() {
+            output.push_str(text);
+            return;
+        }
         let mut state = canvas::SgrState::default();
         let mut at = 0;
         let mut hidden = self.hidden.iter().peekable();
@@ -513,7 +523,11 @@ impl CommentLinks {
             }
             while hidden.next_if(|range| range.end <= at).is_some() {}
             let visible = !hidden.peek().is_some_and(|range| range.contains(&at));
-            if visible && !inside && links.peek().is_some_and(|link| link.shown.contains(&at)) {
+            if visible
+                && link_face
+                && !inside
+                && links.peek().is_some_and(|link| link.shown.contains(&at))
+            {
                 output.push_str(faces::LINK.ansi); // links inside source comments
                 inside = true;
             }
@@ -526,7 +540,32 @@ impl CommentLinks {
             output.push_str("\x1b[0m");
             output.push_str(state.prefix());
         }
-        output
+    }
+
+    /// The display column of source byte `at`: the bytes before it that the
+    /// row does not draw are not counted. Source columns equal bytes only on
+    /// the printable-ASCII rows that have typed syntax runs.
+    fn shown_column(&self, at: usize) -> usize {
+        let hidden: usize = self
+            .hidden
+            .iter()
+            .take_while(|range| range.start < at)
+            .map(|range| range.end.min(at) - range.start)
+            .sum();
+        at - hidden
+    }
+
+    /// Paint each shown link in the link face over the colours already on
+    /// the row, whether they came from typed syntax or bat's ANSI text.
+    fn paint_links<C: canvas::RowCanvas>(&self, canvas: &mut C, row: usize) {
+        for link in &self.links {
+            canvas.patch(
+                row,
+                link.columns.start,
+                link.columns.end,
+                Patch::face(&faces::LINK),
+            );
+        }
     }
 }
 
@@ -1156,6 +1195,8 @@ pub(super) struct SourceView {
     pub(super) height: usize,
     link_landing: Option<SourceMark>,
     link_flash: Option<super::LinkPulse>,
+    /// Reused text of the linked row being drawn, so a warm frame allocates nothing for it.
+    link_text: String,
     landing_target: Option<String>,
     /// Point's line and the top row after a jump placed before the outline
     /// arrived: the jump is placed again, by its symbol's rows, once it
@@ -1836,6 +1877,7 @@ impl SourceView {
             height,
             link_landing: None,
             link_flash: None,
+            link_text: String::new(),
             landing_target,
             jump_awaiting_outline: None,
             external_picker_rows: picker.map(|picker| picker.rows),
@@ -4707,24 +4749,38 @@ impl SourceView {
                         },
                     )
                 } else {
-                    match (links, syntax, line) {
+                    let mut visible = std::mem::take(&mut self.link_text);
+                    let end = match (links, syntax, line) {
                         (Some(links), _, _) => {
+                            // The visible text over bat's colours, else the plain
+                            // source; typed runs and the link face are layered below.
                             let raw = self.source_line_text(line_number);
-                            let text =
-                                line.map_or(raw.trim_end_matches(['\r', '\n']), String::as_str);
-                            write(canvas, screen_row, 0, &links.style(text), width)
+                            let text = match (syntax, line) {
+                                (None, Some(line)) => line.as_str(),
+                                _ => raw.trim_end_matches(['\r', '\n']),
+                            };
+                            visible.clear();
+                            links.write_visible(text, &mut visible, false);
+                            let end = write(canvas, screen_row, 0, &visible, width);
+                            if let Some(syntax) = syntax {
+                                paint_syntax(canvas, screen_row, end, syntax, Some(links));
+                            }
+                            links.paint_links(canvas, screen_row);
+                            end
                         }
                         (None, Some(syntax), _) => {
                             let end =
                                 write(canvas, screen_row, 0, self.source_line_bytes(index), width);
-                            paint_syntax(canvas, screen_row, end, syntax);
+                            paint_syntax(canvas, screen_row, end, syntax, None);
                             end
                         }
                         (None, None, Some(line)) => write(canvas, screen_row, 0, line, width),
                         (None, None, None) => {
                             write(canvas, screen_row, 0, self.source_line_bytes(index), width)
                         }
-                    }
+                    };
+                    self.link_text = visible;
+                    end
                 };
                 let selected = self.top + row == point_row;
                 if let (Some(_), Some(matcher)) = (matched, &search_matcher) {
@@ -5041,10 +5097,18 @@ fn paint_syntax<C: canvas::RowCanvas>(
     row: usize,
     end: usize,
     syntax: SyntaxRow<'_>,
+    links: Option<&CommentLinks>,
 ) {
     for run in syntax.runs {
-        let from = run.start as usize;
-        let to = (run.end as usize).min(end);
+        // Runs are source bytes; a linked row draws fewer columns.
+        let (from, to) = match links {
+            Some(links) => (
+                links.shown_column(run.start as usize),
+                links.shown_column(run.end as usize),
+            ),
+            None => (run.start as usize, run.end as usize),
+        };
+        let to = to.min(end);
         if from >= to {
             continue;
         }
@@ -8068,7 +8132,7 @@ mod tests {
             .unwrap();
         let mut expected = Canvas::new(40, 1);
         let end = expected.text(0, 0, "let answer = 42;", 39);
-        paint_syntax(&mut expected, 0, end, row);
+        paint_syntax(&mut expected, 0, end, row, None);
         let mut frame = Canvas::new(40, 12);
         view.draw(&mut frame).unwrap();
         assert_eq!(frame.row_ansi(1), expected.row_ansi(0));
@@ -10743,6 +10807,58 @@ mod tests {
     }
 
     #[test]
+    fn linked_row_keeps_typed_syntax_while_only_typed_rows_are_ready() {
+        let raw = "fn a() {} // See [[file:o.org][the label]] end";
+        let (mut view, path) =
+            open_ready("label-typed", "rs", &format!("{raw}\nfn b() {{}}\n"), None);
+        view.wait_until("typed syntax chunk", |view| {
+            view.typed_cache.contains_key(&0)
+        });
+        // Only typed rows are ready: bat's ANSI rows are not.
+        view.cache.clear();
+        let mut frame = Canvas::new(80, 24);
+        view.draw(&mut frame).unwrap();
+        let rows = frame.text_rows();
+        let linked = rows
+            .iter()
+            .position(|row| row.starts_with("fn a() {} // See the label end"))
+            .unwrap();
+        assert!(!rows
+            .iter()
+            .any(|row| row.contains("[[") || row.contains("o.org")));
+        let plain = rows
+            .iter()
+            .position(|row| row.starts_with("fn b() {}"))
+            .unwrap();
+        // The keyword before the comment keeps its syntax colour.
+        let keyword = frame.row(linked)[0];
+        assert_ne!(keyword.fg, canvas::DEFAULT_COLOR);
+        assert_eq!(keyword.fg, frame.row(plain)[0].fg);
+        // The comment is coloured, and the label alone carries the link face.
+        let comment = frame.row(linked)["fn a() {} //".len() - 1];
+        assert_ne!(comment.fg, canvas::DEFAULT_COLOR);
+        frame.text_face(23, 0, "x", 1, &faces::LINK);
+        let link = frame.row(23)[0];
+        let start = "fn a() {} // See ".len();
+        for column in 0..rows[linked].trim_end().len() {
+            let cell = frame.row(linked)[column];
+            let on_label = (start..start + "the label".len()).contains(&column);
+            assert_eq!(
+                cell.fg == link.fg && cell.attrs == link.attrs,
+                on_label,
+                "column {column}"
+            );
+        }
+        // Hits cover the drawn label.
+        let hits: Vec<_> = view.comment_link_line(1).unwrap().hits(0, 0).collect();
+        assert_eq!(
+            (hits[0].start, hits[0].end),
+            (start, start + "the label".len())
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn a_click_on_a_link_label_maps_to_its_source_column() {
         let raw = "// See [[file:o.org][label]] then x";
         let links = CommentLinks::parse(raw, 0);
@@ -10850,6 +10966,45 @@ mod tests {
             count <= 4 + linked as u64 * 4,
             "linked row redraw allocations rose: {count}"
         );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn linked_rows_over_typed_syntax_redraw_without_a_drawn_row_allocation() {
+        let source: String = (0..40)
+            .map(|i| {
+                format!(
+                    "// See [[file:t{i}.org][topic {i}]] and https://x.org/{i}\nfn f{i}() {{}}\n"
+                )
+            })
+            .collect();
+        let (mut view, path) = open_ready("label-typed-alloc", "rs", &source, None);
+        view.wait_until("typed syntax chunk", |view| {
+            view.typed_cache.contains_key(&0)
+        });
+        let mut counts = Vec::new();
+        for bat_ready in [true, false] {
+            if !bat_ready {
+                view.cache.clear();
+            }
+            let mut frame = Canvas::new(80, 24);
+            view.draw(&mut frame).unwrap();
+            let ((), count) = crate::alloc_count::count_allocations(|| {
+                frame.begin_frame(80, 24);
+                view.draw(&mut frame).unwrap();
+            });
+            counts.push(count);
+        }
+        let linked = (view.visible_links.len() / 2) as u64;
+        assert!(linked >= 10, "fixture should fill the screen with links");
+        // Per linked row only one target per link hit remains: the drawn row
+        // is built in a reused buffer, with typed runs or bat's colours alike.
+        for count in counts {
+            assert!(
+                count <= 4 + linked * 2,
+                "linked row redraw allocations: {count}"
+            );
+        }
         std::fs::remove_file(path).unwrap();
     }
 

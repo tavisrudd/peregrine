@@ -325,7 +325,7 @@ mod tests {
         let typed = highlight_chunk(source, path, 1, 1).unwrap();
         let mut canvas = crate::tui::canvas::Canvas::new(80, 1);
         let end = canvas.text(0, 0, "let answer = 42;", 80);
-        super::super::paint_syntax(&mut canvas, 0, end, typed.row(0).unwrap());
+        super::super::paint_syntax(&mut canvas, 0, end, typed.row(0).unwrap(), None);
         let mut encoded = Vec::new();
         canvas.encode(&canvas.row(0)[..end], &mut None, &mut encoded);
         let rendered = &String::from_utf8(encoded).unwrap();
