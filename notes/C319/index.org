@@ -71,7 +71,7 @@ source, drawing/input, background-work, measurement and terminal-test context.
 Coordinate placement with [[file:../C256/index.org][menu placement]]; menu-specific
 bindings and completion semantics remain on their owning cards.
 
-User decision, 2026-10-05 ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org][window plan]]
+User decision, 2026-10-05 ([[file-rev:594ae78c:docs/window-and-position-plan-2026-09-28.org][window plan]]
 =decision-link-preview-mode=): the companion is a minor mode toggled by a
 named command, off by default, not always on in Org buffers (always-on would
 take half a wide screen whenever the selected row has a link). It is delivered

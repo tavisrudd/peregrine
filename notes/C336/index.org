@@ -30,7 +30,7 @@ Follow the [[file-rev:7298f706:docs/context/org-links.org][link rules]]. Preserv
 valid historical pins, and distinguish real links from placeholders and
 intentional negative test fixtures.
 
-User decision, 2026-10-05 ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org][window plan]]
+User decision, 2026-10-05 ([[file-rev:594ae78c:docs/window-and-position-plan-2026-09-28.org][window plan]]
 =decision-fix-org-links=): adopt this contract.
 
 - Usage is =ov fix-org-links [--dry-run] [PATH...]=. Without paths, every

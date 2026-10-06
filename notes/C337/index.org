@@ -28,7 +28,7 @@ Read the navigation and picker, source view, file information and external, and
 UI testing context documents before implementation. Inspect performance rules
 because following links and opening the picker touch input and background work.
 
-User decision, 2026-10-05 ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org][window plan]]
+User decision, 2026-10-05 ([[file-rev:594ae78c:docs/window-and-position-plan-2026-09-28.org][window plan]]
 =decision-directory-links=): a revision-pinned (=file-rev:=) directory link
 opens Find File on the working-tree directory when it exists; when the
 directory exists only at the pinned revision, it echoes

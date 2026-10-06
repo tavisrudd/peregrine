@@ -54,7 +54,7 @@ requirement established by the original defect. [[file:../C296/index.org][Shared
 conditional fold undo and search cancellation state across publication; do not
 replace that with wholesale origin-fold assignment.
 
-User decision, 2026-10-05 ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org][window plan]]
+User decision, 2026-10-05 ([[file-rev:594ae78c:docs/window-and-position-plan-2026-09-28.org][window plan]]
 =decision-isearch-landing-unfold=): Enter after incremental search keeps only
 the landing match's context unfolded, as Emacs does (isearch with
 =search-invisible= set to =open= keeps open only the text holding point on

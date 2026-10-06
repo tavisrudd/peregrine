@@ -26,7 +26,7 @@ text. This may be intended; it is not documented. Decide with the user, then
 document it or link such paths (existing files only, never dot-only text,
 per C74).
 
-User decision, 2026-10-05 ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org][window plan]]
+User decision, 2026-10-05 ([[file-rev:594ae78c:docs/window-and-position-plan-2026-09-28.org][window plan]]
 =decision-markdown-bare-paths=): bare relative paths in Markdown prose stay
 plain text, as in Emacs's Org and Markdown modes. The README gets one sentence
 in the Markdown subsection of "Org and Markdown rendering", next to the

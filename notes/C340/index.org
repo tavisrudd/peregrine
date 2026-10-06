@@ -33,7 +33,7 @@ Read [[file-rev:7f840a6a:docs/context/drawing-and-input.org][drawing and input]]
 Coordinate with [[file:../C307/index.org][source positions and cursor work]] because changing
 the body origin invalidates presented cursor and mouse mappings.
 
-User decision, 2026-10-05 ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org][window plan]]
+User decision, 2026-10-05 ([[file-rev:594ae78c:docs/window-and-position-plan-2026-09-28.org][window plan]]
 =decision-sticky-header=): a sticky header that covers the body's top row when
 it appears, so text never moves on screen; not Emacs-style shifting of the
 body by one row. When the header appears the viewport top advances one row;
