@@ -40,11 +40,19 @@ Follow-ups from the review of [[file:../C401/index.org][link hover across window
   =clear_link_hover= implementations are near-identical; merge them.
 - Every motion event over a link rebuilds the echo string even when the
   hovered link has not changed; rebuild it only when the link changes, and
-  extend the zero-allocation test to motion over a link. and gate
+  extend the zero-allocation test to motion over a link.
+
+* Scope and gate
 :PROPERTIES:
 :ID: org:01a11385-f306-7646-972d-461f6704ae32
 :ADDED: [2026-10-06 Tue 16:21]
 :END:
+
+Allowed paths: the frame's mouse routing (=src/tui/frame_state.rs= and the
+mouse part of the event loop in =src/tui.rs=), the view hover code
+(=src/tui.rs= document hover, =src/tui/document_outline.rs=,
+=src/tui/source_view.rs=), the hover trait in =src/tui/buffer.rs=, their
+tests, README and the drawing-and-input context doc.
 
 Gate: a regression test per item, zero-allocation motion over an unchanged link, and a real-terminal check of each repro.
 
@@ -55,3 +63,11 @@ Gate: a regression test per item, zero-allocation motion over an unchanged link,
 :END:
 
 Fix the four items in order, one commit each.
+
+- Stale hover under an overlay: motion over the other window is handled
+  before its menu guard, so under a picker or prompt the link under the
+  pointer hovers and the hover ends off it, as in Emacs. The selected window
+  gets the same through =SessionRuntime::overlay_motion=, since the picker
+  takes its input. The confirmation window and the file information page
+  cover the windows: there motion ends the hover in both windows instead of
+  lighting links under them.

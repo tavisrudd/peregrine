@@ -4791,6 +4791,14 @@ fn companion_view(nav: &mut Navigation) -> &mut dyn window::CompanionView {
     }
 }
 
+/// The selected window's link hover.
+fn selected_link_hover(nav: &mut Navigation) -> &mut dyn buffer::LinkHover {
+    match &mut nav.source_view {
+        Some(view) => view,
+        None => &mut nav.app,
+    }
+}
+
 fn run_companion_command(
     nav: &mut Navigation,
     startup: &OutlineDocument,
@@ -7893,6 +7901,7 @@ fn run_core(
                 .frame
                 .selection
                 .owns(runtime.frame.display.presented));
+            runtime.overlay_motion(routed);
             if matches!(routed.target, window::MouseTarget::Window(_))
                 && runtime
                     .frame

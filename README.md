@@ -1038,7 +1038,8 @@ A click in the other window selects it and lands there; the wheel scrolls the
 window under the pointer without selecting it. Hovering a link highlights it and
 echoes its target in whichever window it is in, as Emacs's `mouse-face` does;
 the hover ends when the pointer leaves the link and whenever another window is
-selected. Dragging the divider between the
+selected. Hover stays live while a picker or prompt is open, and ends while a
+confirmation window is. Dragging the divider between the
 windows with the left button (`core/mouse-drag-vertical-line`, bound to
 `<vertical-line> <down-mouse-1>`) resizes them, as in Emacs; the selected window
 stays selected, each window keeps its point, and the divider stops where either

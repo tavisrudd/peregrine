@@ -291,7 +291,12 @@ wake. Tree-only views and viewport previews always answer with point.
   view's message. =SessionRuntime::pointer_at=, run first on every mouse
   event, ends that hover once the pointer is elsewhere, the wheel ends it, and
   =select_window= ends the hover in every window, so no link stays lit across
-  a focus change.
+  a focus change. While an overlay takes the input, motion still reaches the
+  hover: =other_window_input= handles motion before its menu guard, and
+  =SessionRuntime::overlay_motion= hovers the selected window's links under a
+  picker or prompt (Emacs keeps =mouse-face= live while the minibuffer is
+  open); under the confirmation window or the file information page both
+  end the hover instead.
   Only the selected window records presented positions and holds frames for
   styling; other windows poll their own highlighting after every poll of the
   selected window, and the loop then waits briefly for it, so they may show plain
