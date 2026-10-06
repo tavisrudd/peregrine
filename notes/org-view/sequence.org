@@ -81,7 +81,6 @@ Live status is managed by `c`. Clean up this list as work is done.
 One implementer per group; each card is its own commit.
 
 - [[file:../C111/index.org][C111]] — File picker group: large file listing memory, step 1 only.
-- [[file:../C53/index.org][C53]] — Preview group: mark preview misses text above the heading.
 - [[file:../C180/index.org][C180]] — Linked source rows skip typed syntax.
 
 ** 3. User requests and decided designs
