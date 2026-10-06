@@ -243,6 +243,14 @@ wake. Tree-only views and viewport previews always answer with point.
   measured fitting and full-frame adapters delegate to its private fitting
   child. =window/input_region.rs= exposes clipped eligibility and original
   mapping origin from the same presented allocation.
+- Window placement: each window lays itself out in its own allocated width
+  as if alone; =FrameLayout::placed= then shifts its rectangles to its columns
+  and widens the frame's prompt, candidate and echo rows to the whole frame,
+  so one window is placed without change. =FrameLayout::active= marks the
+  selected window: only it reconciles and requests the cursor, and
+  =draw_windows= lays =mode-line-inactive= over every other window's mode
+  line, whose current line takes =hl-line-inactive=
+  (=CurrentLine::current_line_frame_in=).
 - =src/tui/window/tree.rs=: the frame's split tree and generational window
   arena, carried from the spike. =WindowTree= splits, deletes (collapsing the
   parent onto the surviving sibling, which keeps its IDs) and walks the visible

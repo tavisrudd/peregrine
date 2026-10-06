@@ -229,6 +229,9 @@ pub(super) struct PanelRects {
 pub(super) struct FrameLayout {
     pub frame: FrameId,
     pub window: WindowId,
+    /// Whether this is the selected window, which draws the active modeline,
+    /// the bright current line and the cursor.
+    pub active: bool,
     pub rects: WindowRects,
     pub panel: PanelRects,
     pub echo: Rect,
@@ -238,7 +241,53 @@ pub(super) struct FrameLayout {
     surface: Rect,
 }
 
+/// Where a window's own layout sits in its frame. A window lays itself out
+/// in its allocated width as if alone; placing it shifts its rectangles to
+/// its columns and widens the frame's prompt, candidate and echo rows to the
+/// whole frame. One window is placed at column zero across its own width,
+/// which changes nothing.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Placement {
+    pub x: usize,
+    pub frame_width: usize,
+}
+
 impl FrameLayout {
+    pub(super) fn placed(mut self, placement: Placement) -> Self {
+        let shift = |rect: &mut Rect| rect.x += placement.x;
+        for rect in [
+            &mut self.rects.total,
+            &mut self.rects.header,
+            &mut self.rects.body,
+            &mut self.rects.modeline,
+            &mut self.panel.modeline,
+        ] {
+            shift(rect);
+        }
+        if let Some(tree) = &mut self.companion {
+            for rect in [
+                &mut tree.total,
+                &mut tree.header,
+                &mut tree.body,
+                &mut tree.modeline,
+            ] {
+                shift(rect);
+            }
+        }
+        if let Some(divider) = &mut self.divider {
+            shift(divider);
+        }
+        for rect in [
+            &mut self.panel.prompt,
+            &mut self.panel.candidates,
+            &mut self.echo,
+            &mut self.surface,
+        ] {
+            rect.width = placement.frame_width;
+        }
+        self
+    }
+
     /// Panel coordinates for input already routed to this frame's surface.
     /// Drawing retains the absolute panel rectangles in this same snapshot.
     pub(super) fn frame_panel(self) -> PanelRects {
@@ -450,9 +499,12 @@ pub(super) fn draw_windows(
     layout: FrameLayout,
     now: Instant,
 ) -> io::Result<()> {
-    view.reconcile_cursor(layout, canvas.positions.buffer);
     let companion_focused = view.companion_focused();
-    canvas.request_cursor(view.projected_cursor(layout, canvas.positions.buffer));
+    if layout.active {
+        // Only the selected window owns the cursor and presented positions.
+        view.reconcile_cursor(layout, canvas.positions.buffer);
+        canvas.request_cursor(view.projected_cursor(layout, canvas.positions.buffer));
+    }
     if let Some(tree) = layout.companion {
         view.paint_leaf(
             canvas,
@@ -470,6 +522,15 @@ pub(super) fn draw_windows(
     view.paint_leaf(canvas, layout, now)?;
     if layout.tree {
         draw_companion_header(canvas, layout.rects.header, companion_focused);
+    }
+    if !layout.active {
+        let modeline = layout.rects.modeline;
+        canvas.region(modeline).patch(
+            0,
+            0,
+            modeline.width,
+            super::canvas::Patch::face(&faces::MODELINE_INACTIVE),
+        );
     }
     if let Some(divider) = layout.divider {
         let mut region = canvas.region(divider);
@@ -834,6 +895,71 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
 mod tests {
     use super::*;
     use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
+
+    #[test]
+    fn placement_shifts_the_window_and_widens_only_the_frame_rows() {
+        let size = ScreenSize {
+            width: 50,
+            height: 20,
+        };
+        let alone = FrameLayout::single(
+            size,
+            PanelRequest {
+                active: true,
+                rows: 3,
+            },
+            1,
+        );
+        let same = alone.placed(Placement {
+            x: 0,
+            frame_width: 50,
+        });
+        assert_eq!(
+            format!("{same:?}"),
+            format!("{alone:?}"),
+            "one window is unchanged"
+        );
+        let right = alone.placed(Placement {
+            x: 51,
+            frame_width: 101,
+        });
+        for (placed, own) in [
+            (right.rects.total, alone.rects.total),
+            (right.rects.header, alone.rects.header),
+            (right.rects.body, alone.rects.body),
+            (right.rects.modeline, alone.rects.modeline),
+        ] {
+            assert_eq!(
+                placed,
+                Rect {
+                    x: own.x + 51,
+                    ..own
+                }
+            );
+        }
+        for (placed, own) in [
+            (right.panel.prompt, alone.panel.prompt),
+            (right.panel.candidates, alone.panel.candidates),
+            (right.echo, alone.echo),
+        ] {
+            assert_eq!(placed, Rect { width: 101, ..own });
+        }
+        let mouse = |column: u16, row: u16| MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        let body = right.route_mouse(mouse(53, 2)).unwrap();
+        assert_eq!(body.target, MouseTarget::Window(alone.window));
+        assert_eq!((body.event.column, body.event.row), (2, 2));
+        let echo = right.route_mouse(mouse(3, 19)).unwrap();
+        assert_eq!(echo.target, MouseTarget::Frame(alone.frame));
+        assert_eq!(
+            right.body_input(body.target).unwrap().content_offset(2, 2),
+            alone.body_input(body.target).unwrap().content_offset(2, 2)
+        );
+    }
 
     #[test]
     fn presented_input_queries_preserve_shift_and_clipped_mapping_origin() {

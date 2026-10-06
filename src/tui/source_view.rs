@@ -4570,7 +4570,7 @@ impl SourceView {
         self.project_rows(layout.rects.body.width);
         self.visible_links.clear();
         let point_row = self.visible_row();
-        let current_line = self.current_line_frame();
+        let current_line = self.current_line_frame_in(layout.active);
         let width = layout.rects.body.width;
         if !layout.tree {
             self.with_header(|header, view| header.draw(view, canvas, layout.rects.header, now));

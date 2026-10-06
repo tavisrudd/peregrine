@@ -213,6 +213,7 @@ impl ResponsivePolicy {
         FrameLayout {
             frame,
             window,
+            active: true,
             companion: None,
             divider: None,
             tree: false,

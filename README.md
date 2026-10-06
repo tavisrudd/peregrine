@@ -1606,6 +1606,7 @@ buffer on screen again; `--print` follows it too.
 | `log-perf`                      | #bc8fcb bold            | PERF entries in `*log*`.                                              |
 | `log-info`                      | #898c91                 | INFO entries in `*log*`.                                              |
 | `mode-line`                     | on #222222              | The mode line band; segments set their own foreground.                |
+| `mode-line-inactive`            | on #1a1a1a dim          | Laid over the mode line of every window but the selected one.         |
 | `mode-line-directory`           | #a0a0a0                 | The directory in the mode line.                                       |
 | `mode-line-buffer-id`           | #e7e7e7 bold            | The file name in the mode line.                                       |
 | `mode-line-icon-org`            | #c57bdb                 | The Org mode icon in the mode line.                                   |
@@ -1629,6 +1630,7 @@ buffer on screen again; `--print` follows it too.
 | `file-picker-directory-far`     | #a3a3a3                 | The third directory of a file picker path.                            |
 | `file-picker-directory-distant` | #9a9a9a                 | Directories further out in a file picker path.                        |
 | `hl-line`                       | on #262626              | The current line's background.                                        |
+| `hl-line-inactive`              | on #1e1e1e              | The current line's background in every window but the selected one.   |
 | `link-hover`                    | on #403d39              | The background under a hovered link; the link keeps its foreground.   |
 | `lazy-highlight`                | #dfdfdf on #387aa7 bold | Search matches.                                                       |
 | `isearch`                       | #ffffff on #8b0000      | The current search match.                                             |

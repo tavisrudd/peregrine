@@ -57,7 +57,7 @@ impl App {
             .filter(|pulse| pulse.active(now))
             .cloned();
         let external_menu = self.picker_rows.is_some();
-        let current_line = self.current_line_frame();
+        let current_line = self.current_line_frame_in(layout.active);
         let searching = self.contents_searching();
         // One matcher per frame, not one per row. It owns its terms, so the
         // query is not copied.

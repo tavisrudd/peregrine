@@ -6721,10 +6721,18 @@ fn run_core(
                 let which_key = (!menu_active && runtime.frame.input.which_key_visible)
                     .then(|| runtime.frame.input.keymap.which_key(screen_width))
                     .flatten();
-                let layout = runtime.navigation.source_view.as_ref().map_or_else(
-                    || runtime.navigation.app.frame_layout(),
-                    SourceView::frame_layout,
-                );
+                let layout = runtime
+                    .navigation
+                    .source_view
+                    .as_ref()
+                    .map_or_else(
+                        || runtime.navigation.app.frame_layout(),
+                        SourceView::frame_layout,
+                    )
+                    .placed(window::Placement {
+                        x: 0,
+                        frame_width: screen_width,
+                    });
                 runtime
                     .frame
                     .display
@@ -9583,6 +9591,45 @@ mod tests {
             window::inactive_companion_mouse_in(&app, MouseEvent { row: 6, ..click }, Some(body))
                 .unwrap();
         assert_eq!(outside.command, ViewCommand::ToggleTree);
+    }
+
+    #[test]
+    fn an_unselected_window_draws_an_inactive_modeline_and_current_line() {
+        use super::current_line::{cell_background, CurrentLine};
+        use super::faces;
+        use super::window::Placement;
+        let raw = format!("* Root\n{}", "body\n".repeat(20));
+        let mut app = App::new(&raw, Path::new("inactive.org"), 50, 12);
+        app.current_line_frame();
+        app.set_point_row(3);
+        let mut canvas = Canvas::new(101, 12);
+        for (active, x) in [(true, 0), (false, 51)] {
+            let mut layout = app.frame_layout().placed(Placement {
+                x,
+                frame_width: 101,
+            });
+            layout.active = active;
+            app.draw_in(&mut canvas, layout).unwrap();
+            let modeline = layout.rects.modeline;
+            assert_eq!(modeline.x, x);
+            let band = cell_background(&canvas, modeline.y, modeline.x + modeline.width - 1);
+            assert_eq!(
+                band == faces::MODELINE_INACTIVE.bg,
+                !active,
+                "active {active}"
+            );
+            let line = cell_background(
+                &canvas,
+                layout.rects.body.y + 3 - app.top,
+                layout.rects.body.x + 1,
+            );
+            let expected = if active {
+                faces::SELECTED_LINE.bg
+            } else {
+                faces::SELECTED_LINE_INACTIVE.bg
+            };
+            assert_eq!(line, expected, "active {active}");
+        }
     }
 
     #[test]
