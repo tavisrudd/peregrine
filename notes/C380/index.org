@@ -143,6 +143,361 @@ here before code:
 - Allowed paths and the commit sequence for the tasks below.
 Ask the user about any rule this card does not settle.
 
+** Recommended route
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2e0e078379b
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+The selected window keeps its live state where it is today, in the
+=Navigation= fields (=primary=, =app=, =source_view=, =current_path=,
+=stage_rx=, =displayed_identity= and the rest). Every other window is a
+parked window: a real window with its own =WindowState=, facade and keymap
+state, held in =attached_windows= and painted every frame. Selecting a
+window exchanges its parked state with the live fields. The one-window path
+runs exactly the code it runs now, because every loop over parked windows
+is empty.
+
+The frame owns the split tree and the selected =WindowId=, using the
+[[file-rev:c92f90d3:src/tui/window_model_spike.rs][spike's tree]] carried into
+production, as the [[file-rev:c92f90d3:docs/window-and-position-plan-2026-09-28.org][window plan]]'s
+ownership section describes. The outline tree stays a companion inside each
+window's own allocation, under the existing 100-column rule applied to that
+window's width. When the frame is too narrow for both windows, only the
+selected window is shown and the other keeps its state.
+
+** Ownership model
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2df7d75b094
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+Two routes were compared.
+
+| Route                          | Hot-path cost                                   | Change size and risk                                                        |
+|--------------------------------+-------------------------------------------------+-----------------------------------------------------------------------------|
+| Every window equal in an arena | One bounds-checked index per field access, well | Moves every displayed-buffer field of =Navigation= into a window slot and   |
+|                                | under a microsecond per frame                   | rewrites over a thousand =nav.app= and =nav.source_view= accesses in tests  |
+|                                |                                                 | and =run_core=; high merge-conflict risk with parallel cards                |
+| Selected window live, others   | None with one window; with two, the parked      | Adds one exchange primitive, parked painting and polling; the single-window |
+| parked and exchanged           | leaf's paint and poll, the same work as the     | code and its tests are unchanged                                            |
+| on selection                   | arena route                                     |                                                                             |
+
+Both routes are cheap at run time; the difference is the size and risk of the
+change. The recommended route is the second one. Its parked-window type is
+the future window slot, so moving to the equal-window arena later is a
+mechanical step that a follow-up card can take once enough =Navigation= code
+works on a window slot rather than its own fields.
+
+The live fields describe the selected window only. A parked window holds:
+- its =WindowState= (file history, =[= / =]= buffers, input pace, keymap state
+  and column allocation);
+- its facade, the =App= or =SourceView= with its own point, viewport, zoom,
+  narrowing, search and companion state;
+- its buffer's provider identity when no other window shows that buffer, or a
+  =WindowAttachment= (the existing peer form) when the selected window or
+  another parked window holds that provider.
+
+The invariant is that each displayed buffer has exactly one provider, held
+by the selected window if it shows the buffer, else by one parked window
+that shows it, else by the bury list. A facade never moves to another
+window; only the provider identity moves. Every transition is written in
+those terms:
+
+| Transition                                  | What moves                                                             |
+|---------------------------------------------+------------------------------------------------------------------------|
+| Select a window showing another buffer      | The old selected window parks as the owner of its buffer; the target's |
+|                                             | owned display is installed through the existing =show= path            |
+| Select a window showing the same buffer     | Facades and =WindowState= exchange; the provider stays live            |
+| Selected window switches to a buffer that a | The provider moves to the selected window; the parked window keeps its |
+| parked window owns                          | facade as an attachment                                                |
+| Selected window leaves a buffer still shown | Existing peer behaviour: the provider is buried, the peer keeps its    |
+| by a parked window                          | attachment; selecting the peer later adopts its own facade             |
+| Delete a window                             | Its facade drops; a provider no one else shows is buried, as a bury    |
+|                                             | does, so the buffer stays loaded                                       |
+
+The exchange uses the existing =take_shown_with_runtime(true)= and =show=
+code: no reflow, no render and no runtime suspension, only moves and buffer
+store bookkeeping, a few microseconds. Selection does not count as opening a
+file: the focus API updates the echo's last path so no mtime notice or open
+log entry appears.
+
+Work that =Navigation= drives only for the displayed buffer needs explicit
+handling for parked windows:
+- Code and source highlighting, frame holds for unstyled rows, refits on
+  resize and visible-file monitoring run for every visible facade through the
+  existing generic traits (=Highlighting=, =StyledRows=, =Fit=,
+  =FileMonitor::reconcile=).
+- A pending document stage (=stage_rx=) is never parked: split, other-window,
+  delete and a selecting click wait behind it through the existing
+  =stage_wait= barrier, so input order is kept. The cost is the stage
+  latency, about 90 ms after a resize of a 2.5 MB Org file.
+- Reload and mode updates for a parked window's buffer apply when that
+  window is selected; its stale notice is visible meanwhile.
+
+Killing a buffer that a parked window also shows replaces it in that window
+with the buffer the selected window lands on, at that window's remembered
+point there if it has one. =forget_killed_buffer= no longer removes parked
+windows. Emacs's per-window previous-buffer choice is a follow-up card.
+
+** Keymap state and focus
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2defdfb6c9d
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+=Keymap= splits into shared =KeyBindings= (the binding trees, built once) and
+=KeyState= (active scope stack and pending prefix). Each window's
+=WindowState= holds its =KeyState=, so it moves with the window on exchange.
+The frame keeps one more =KeyState= for its minibuffer, used while a frame
+overlay (picker, prompt, confirmation) owns input. Resolution is unchanged:
+=set_modes= and =feed= take the bindings and the focused state, so lookup
+cost is the same.
+
+One focus transition API, generalizing =select_input_window=, is the only
+way to change the selected window or the companion pane. It validates the
+target handle, cancels the old target's prefix, clears both which-key
+states, ends a window search in the window being left (as Emacs exits
+isearch when another window is clicked), exchanges =Navigation= state and
+updates =Frame=. =C-x o=, a selecting click, =delete-window= and companion
+focus all call it.
+
+Modelines and current-line highlights take an =active= flag from the
+layout. The focused window uses the theme's =mode-line= face; other windows
+use a new =mode-line-inactive= theme face and the dimmed current-line
+highlight that =decision-companion-focus-cue= reserves for splits.
+=ModelineCache= adds the flag to its key, so a warm frame still writes no
+modeline. Only the selected window requests the hardware cursor and records
+presented cell positions.
+
+** Handles and jobs
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2dd7e8d9794
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+=WindowId= becomes a generational handle (slot and generation) allocated by
+the frame's window arena; deleting a window bumps its slot's generation.
+=WindowRef::PRIMARY= goes away: =Navigation= records the selected
+=WindowRef=, and =attached_windows= lookups by a stale reference miss.
+=BufferId= is already generational.
+
+Jobs owned by a facade (document stages, code highlighting, source
+highlighting demand) need no tag: they move with the window and are
+cancelled when a deleted window's facade drops. Work held outside a facade
+records its origin =WindowRef= and checks it is live before installing:
+- an =OpenJob= from find-file, a link or xref lands in its origin window,
+  through a temporary exchange when that window is no longer selected; if
+  the origin was deleted, the result is buried in the background with an echo
+  notice rather than replacing an unrelated window;
+- picker and preview sessions (=Preview=, file, mark, xref and command
+  pickers) record the origin =WindowRef= at open and resolve accept and
+  cancel against it; focus cannot move while their minibuffer map shadows
+  window keys, and the guard covers any later path that could;
+- reload's =PreparedWindow= keeps its existing reference and attachment
+  incarnation check, now with generational references.
+
+** Companion tree and narrow frames
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2dc758c389f
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+The =WindowId(1)= companion convention goes away. The companion is addressed
+as a pane of its owning window: =MouseTarget::Companion(WindowId)= in
+routing, a companion-focus answer in =WindowPaint= instead of
+=selected_window=, and =FrameLayout::focused= no longer rewrites the window
+ID. The leaf's existing =tree= flag still marks the whole-window tree.
+
+Each window keeps its own companion state, and the existing companion policy
+applies to that window's allocated width: beside the contents at 100 columns
+or more per window, otherwise whichever pane is focused takes the window.
+Summoning acts on the selected window. With two windows the companion
+appears beside its contents only on frames of at least 201 columns.
+
+The tree layout walk shows only the selected leaf when a split cannot fit
+its minimum widths, as the spike does. The other window keeps its facade,
+point, viewport and allocation; when the frame grows again both windows
+refit through the ordinary resize path. =C-x 3= refuses with an echo notice
+when the selected window cannot hold two minimum-width windows and a
+divider. =C-x o= on a narrow frame still selects the other window, which
+then fills the frame, so a phone can reach both.
+
+** Draw composition
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2db4c58806f
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+Layout stays one =FrameLayout= per window. A window's layout request gains
+its column allocation from the frame. The responsive policy reserves the
+frame's prompt, candidate and echo rows across the full frame width first,
+then lays out the window's header, body and modeline inside its columns, and
+then applies the companion policy within them. With no allocation (one
+window) the result is identical to today. A parked window resolves with the
+frame's panel reservation taken from the selected window's request, so all
+windows share one body height while a picker is open.
+
+=run_core= draws the selected window as now, then each visible parked window
+into its leaf with =active= false, then the window dividers in the
+=vertical-border= face, then overlays and the echo area; the presenter diff
+stays the only terminal writer. =FrameDisplay= keeps the presented selected
+layout and a presented list of the other leaves, reused without allocation.
+Mouse routing checks the other leaves, then the selected layout.
+
+A click on a parked window selects it and replays the same click after the
+next presented frame, through the existing deferred-event slot, so one click
+both selects and lands, while cell positions stay recorded for the selected
+window only. The wheel over a parked window scrolls that window without
+selecting it, as in Emacs, by applying the existing wheel burst through
+=PointMotion= on its facade. Hover and the link pointer stay with the
+selected window.
+
+The frame-consistency rule extends to every visible window: the frame is
+held while any visible window's rows are unstyled.
+
+** Bindings
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2da35072524
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+Global-scope =core/= commands with doc strings and a Windows area in
+=*help*=:
+
+| Command                     | Keys           | Behaviour                                                 |
+|-----------------------------+----------------+-----------------------------------------------------------|
+| =core/split-window-right=   | =C-x 3=, =x 3= | New window on the right, same buffer, point and viewport; |
+|                             |                | original stays selected                                   |
+| =core/other-window=         | =C-x o=, =x o= | Select the next window in tree order, wrapping            |
+| =core/delete-window=        | =C-x 0=, =x 0= | Delete the selected window and select the remaining one;  |
+|                             |                | refuses the sole window                                   |
+| =core/delete-other-windows= | =C-x 1=, =x 1= | Keep only the selected window                             |
+
+There are no collisions: =x= is a global prefix holding only =q=, =f=, =b=
+and =i=; =C-x= holds only =C-f= and =b=; no major or minor map binds =x=,
+=C-x=, =o= or a digit under them. Minibuffer maps shadow both prefixes, so
+the commands are unreachable from an open picker or search, and the tree map
+lets them through. =C-x 3= with two windows already present refuses, since
+nesting is out of scope.
+
+** Allowed paths
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2d944187ae9
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+- Window, frame and layout: =src/tui/window.rs=, =src/tui/window/*= (new
+  =window/tree.rs=), =src/tui/window_model_spike.rs=, =src/tui/frame_state.rs=,
+  =src/tui/input_orchestration.rs=.
+- Keymap, commands and help: =src/tui/keymap.rs=, =src/tui/help.rs=.
+- Navigation and buffers: =src/tui/navigation.rs=, =src/tui/navigation/*=,
+  =src/tui/buffer.rs=, =src/tui/buffer_store.rs=.
+- Views and chrome: =src/tui.rs=, =src/tui/document_view.rs=,
+  =src/tui/document_view/*=, =src/tui/source_view.rs=, =src/tui/modeline.rs=,
+  =src/tui/header_line.rs=, =src/tui/current_line.rs=, =src/tui/faces.rs=,
+  =src/tui/theme_picker.rs=, =src/tui/canvas.rs=, =src/tui/cell_map.rs=,
+  =src/tui/alloc_regression.rs=, =src/tui/cursor_tests.rs=.
+- Pickers and jobs: =src/tui/overlay.rs=, =src/tui/preview.rs=,
+  =src/tui/file_picker.rs=, =src/tui/mark_picker.rs=, =src/tui/xref.rs=,
+  =src/tui/command_palette.rs=, =src/tui/search_ui.rs=, =src/tui/search_ui/*=,
+  =src/tui/async_open.rs=, =src/tui/frontend.rs= (handle construction only).
+- Docs: =README.md=, =AGENTS.md= (the window-operations line),
+  =docs/window-and-position-plan-2026-09-28.org=,
+  =docs/context/drawing-and-input.org=, =docs/context/navigation-and-pickers.org=,
+  =docs/context/background-work.org=, this card.
+
+** Commit sequence
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2d861b499b2
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+Each commit passes the three code checks and the docs check on its own, and
+every new production function is used in production in the commit that adds
+it.
+
+1. Production split tree and generational handles. Move the spike's node
+   tree, cached minima and iterative layout walk into =window/tree.rs=, add
+   deletion that collapses the sole remaining child and keeps its ID, and let
+   =Frame= own the tree, the window arena and the selected =WindowId=. The
+   live frame lays out its single leaf through it; the spike's tests use the
+   production tree. Tests: split, delete and collapse, stale-handle rejection,
+   selected-leaf-only layout when narrow, warm layout without allocation.
+2. Companion addressed as a pane. Replace every =WindowId(1)= convention with
+   =MouseTarget::Companion= and a companion-focus query. No visible change;
+   existing routing and companion tests carry over.
+3. Per-window keymap state and the focus API. Split =KeyBindings= and
+   =KeyState=, move window state into =WindowState=, add the minibuffer
+   state, and route every focus change through the one API. No visible
+   change. Tests: a prefix never completes in another window, focus clears
+   identical maps, zero allocation on focus change.
+4. Window allocation and inactive chrome. Column allocation in layout
+   requests, the frame panel reservation for parked windows, the =active=
+   flag, the =mode-line-inactive= face in every theme, dimmed inactive
+   current line and the modeline cache key. One window has no allocation, so
+   nothing visible changes; geometry and face tests cover two leaves.
+   Control and candidate comparison of the one-window path.
+5. Live windows and window commands. Parked windows and the exchange
+   primitive, draw composition and divider, presented leaves and routing,
+   parked polling, holds, refits and monitoring, narrow suspension and
+   restore, kill replacement in parked windows, and the four commands with
+   their bindings, doc strings, =*help*= area and README section. Tests:
+   split, other-window, delete, delete-other-windows, independent buffers and
+   points, narrow suspension and restore, stale handles after delete, warm
+   two-window composition without allocation.
+6. Window-targeted input and pickers. Wheel to a parked window, selecting
+   click with replay, search ending on selection change, origin =WindowRef= in
+   pickers, previews and open jobs, and background burial when the origin is
+   gone. Tests: origin-captured pickers and late results after delete.
+7. Verification and docs. Real-terminal checks at desktop and phone width,
+   the control and candidate comparison including a two-window variant of
+   the source scroll harness and split latency on a large document, and the
+   plan's migration sequence and spike-findings dispositions.
+
+Docs that describe a behaviour change land with that change; the last commit
+records evidence and closes the plan's findings.
+
+** Risks
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2d7312af4b2
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+- The exchange must be the only path that changes which window is live; a
+  second path would let a facade and its =WindowState= drift apart. The
+  focus API and a test that every window command goes through it guard this.
+- Paths that build a new facade must apply the selected window's column
+  allocation. =show= applies it at install, so new loaders cannot miss it.
+- A parked window's stored viewport height ignores the selected window's
+  picker rows; painting clips it, and its point may sit under the panel
+  until the picker closes.
+- Waiting behind a pending stage delays =C-x o= and =C-x 3= right after
+  opening a very large document.
+- A parked window does not reload or change mode until selected.
+
+** Questions for the user
+:PROPERTIES:
+:ID: org:01a11211-0774-74af-9972-f2d635c6fa02
+:ADDED: [2026-10-06 Tue 09:34]
+:END:
+
+- Minimum window width for side by side. The proposal is 40 columns per
+  window, so a pair needs 81: an 80-column terminal shows one window at a
+  time and a 54-column phone always does.
+- Inactive window's outline tree. The proposal keeps it visible under the
+  same rule; the alternative hides companions in every window except the
+  selected one.
+- Modelines while a picker or prompt is open. The plan makes every content
+  modeline inactive then, which also changes the one-window look during
+  pickers. Confirm, or keep the selected window active until the picker
+  closes.
+- More than two windows. The proposal refuses a third =C-x 3= until nested
+  splits have their own card.
+- =q= on the last buffer still exits the viewer with two windows open, as it
+  does today with one. Confirm, or make =q= in a split delete the window
+  instead.
+
 * TODO Frame split tree and multi-leaf layout
 :PROPERTIES:
 :ID: org:01a111ee-dc91-7657-b4e6-7146dd611c52
