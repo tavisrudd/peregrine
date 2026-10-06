@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C398
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User bug report 2026-10-06: C-l lost its recenter behaviour when file reloading (C328) took the key; it needs both
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 15:39]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+- Card state STARTED → DONE [2026-10-06 Tue 15:54]
+  Note: Merged e0a477c0 (branch c398-c-l)
   Agent: opus-5.5-medium
   Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
@@ -63,10 +67,15 @@ cannot reload, a press during a pending reload, and the picker and minibuffer
 Reloading files), the command doc and =*help*=; a real-terminal check in Org,
 Markdown and a source file, including two windows.
 
-* TODO C-l reloads and recenters
+* DONE C-l reloads and recenters
 :PROPERTIES:
 :ID: org:01a11339-70b0-721e-b6f8-cef0144a1386
 :ADDED: [2026-10-06 Tue 14:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 15:54] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 
 Make C-l reload on a stale notice and recenter otherwise.
