@@ -190,8 +190,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   =file-rev:REV:PATH=, which reopens the revision because such a buffer exists
   only when the current file is missing. Heading text drops statistics cookies
   and extra spaces (=org_scan::normalize_heading=, built on its statistics cookie matcher); a description gets a zero-width space
-  after a =]= that ends it or precedes another, as =org-link-make-string= does; following a =*Heading= link compares
-  headings the same way. Line text is the longest bracket-free run that, cut
+  after a =]= that ends it or precedes another, as =org-link-make-string= does; following a heading link, with
+  or without =*=, compares headings the same way (=heading_named=). Line text is the longest bracket-free run that, cut
   as Emacs cuts context (a leading =#= or =*= run and enclosing parentheses
   go), is not a line number, =line:=, =id:=, =<<target>>= or =/regexp/=
   search (=line_search=); a line with none counts as empty. Limits: Org link syntax has no escape

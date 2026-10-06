@@ -484,6 +484,26 @@ mod tests {
     }
 
     #[test]
+    fn heading_searches_with_and_without_a_star_ignore_cookies_and_spacing() {
+        let source = "* Intro\n* Plan  the work [1/3]\nbody\n";
+        let path = Path::new("/tmp/store-link-fuzzy.org");
+        for search in ["*Plan the work", "Plan the work", "Plan   the  work"] {
+            assert!(
+                matches!(
+                    super::super::internal_link(source, path, search).unwrap(),
+                    Some(super::super::InternalLink::Here(
+                        super::super::InitialTarget::Jump(super::super::JumpTarget::Line(2))
+                    ))
+                ),
+                "{search:?}"
+            );
+        }
+        assert!(super::super::internal_link(source, path, "[1/3]")
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
     fn store_link_refuses_a_file_name_with_control_characters() {
         let place = |name: &str| {
             let path = std::path::PathBuf::from(name);

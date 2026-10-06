@@ -4270,12 +4270,7 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
         if title.is_empty() {
             return Ok(None);
         }
-        let heading = outline_items(source, true).into_iter().find(|item| {
-            item.segments.last().is_some_and(|(_, own)| {
-                crate::org_scan::normalize_heading(own) == crate::org_scan::normalize_heading(title)
-            })
-        });
-        let item = heading.ok_or_else(|| {
+        let item = heading_named(source, title).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
                 format!("heading {title:?} not found"),
@@ -4298,10 +4293,7 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
     if target.contains(':') || target.contains('/') {
         return Ok(None);
     }
-    let heading = outline_items(source, true)
-        .into_iter()
-        .find(|item| item.segments.last().is_some_and(|(_, own)| own == target));
-    Ok(heading.map(|item| {
+    Ok(heading_named(source, target).map(|item| {
         let line = source[..item.offset]
             .bytes()
             .filter(|byte| *byte == b'\n')
@@ -4309,6 +4301,20 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
             + 1;
         InternalLink::Here(InitialTarget::Jump(JumpTarget::Line(line)))
     }))
+}
+
+/// The first heading of `source` whose title is `title`, compared as Org
+/// compares a link's heading: without statistics cookies or extra spaces.
+fn heading_named(source: &str, title: &str) -> Option<OutlineItem> {
+    let wanted = crate::org_scan::normalize_heading(title);
+    if wanted.is_empty() {
+        return None;
+    }
+    outline_items(source, true).into_iter().find(|item| {
+        item.segments
+            .last()
+            .is_some_and(|(_, own)| crate::org_scan::normalize_heading(own) == wanted)
+    })
 }
 
 fn search_line_in_bytes(content: &[u8], search: &str) -> io::Result<usize> {
