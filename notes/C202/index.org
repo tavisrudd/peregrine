@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C202
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-30: those tests feel brittle; queue something later to make them less so (every default colour change broke several tests)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f14b-9033-7e81-ad66-e9e980d46a8e
 :ADDED:    [2026-09-30 Wed 00:50]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 17:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 #+title: C202 — Tests pin the default palette
 #+date: 2026-09-30
