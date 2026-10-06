@@ -10,7 +10,13 @@
 :ID:       org:01a0ebbe-66f6-77a2-a20c-7cac98d7ef65
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
+:LOGBOOK:
+- Card tag +parked [2026-10-06 Tue 07:26]
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
+:END:
 #+title: C18 — Inline link-target display toggle
+#+filetags: :parked:
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 
