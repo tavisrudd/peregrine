@@ -55,6 +55,8 @@ pub(in crate::tui) struct LayoutRequest {
     pub minimum_body: BodyMinimum,
     pub companion: bool,
     pub(super) focus_tree: Option<bool>,
+    /// The companion's width as its window's divider drag left it.
+    pub tree_share: Option<super::TreeShare>,
 }
 
 impl LayoutRequest {
@@ -77,6 +79,7 @@ impl LayoutRequest {
             minimum_body,
             companion,
             focus_tree: None,
+            tree_share: None,
         }
     }
 
@@ -87,6 +90,9 @@ impl LayoutRequest {
 }
 
 pub(in crate::tui) struct ResponsivePolicy;
+
+/// A tree companion beside its contents is at least this wide.
+const MIN_TREE_COLUMNS: usize = 28;
 
 impl ResponsivePolicy {
     pub(in crate::tui) fn candidate_rows(height: usize, capacity: CandidateCapacity) -> usize {
@@ -117,6 +123,7 @@ impl ResponsivePolicy {
             request.surface.width,
             layout.rects.body.height,
             request.companion,
+            request.tree_share,
         ) {
             CompanionLayout::Hidden => {}
             CompanionLayout::Whole => {
@@ -164,25 +171,41 @@ impl ResponsivePolicy {
         layout.focused(request.focus_tree.unwrap_or(layout.tree))
     }
 
+    /// Beside its contents the summoned tree takes 30 percent of the window,
+    /// 28 to 48 columns, or the width a divider drag chose (`share`), kept
+    /// between the tree's 28 columns and a contents of at least
+    /// [`super::MIN_WINDOW_COLUMNS`] (window plan, decision-tree-border-drag).
     pub(in crate::tui) fn companion_layout(
         width: usize,
         body_rows: usize,
         summoned: bool,
+        share: Option<super::TreeShare>,
     ) -> CompanionLayout {
         const MIN_COLUMNS: usize = 100;
         const MIN_BODY_ROWS: usize = 8;
-        const MIN_TREE_COLUMNS: usize = 28;
         const MAX_TREE_COLUMNS: usize = 48;
         if !summoned {
             CompanionLayout::Hidden
         } else if width >= MIN_COLUMNS && body_rows >= MIN_BODY_ROWS {
             CompanionLayout::Beside {
-                tree_width: (width / 10 * 3 + width % 10 * 3 / 10)
-                    .clamp(MIN_TREE_COLUMNS, MAX_TREE_COLUMNS),
+                tree_width: match share {
+                    None => (width / 10 * 3 + width % 10 * 3 / 10)
+                        .clamp(MIN_TREE_COLUMNS, MAX_TREE_COLUMNS),
+                    Some(share) => Self::tree_columns(width, share.columns_in(width)),
+                },
             }
         } else {
             CompanionLayout::Whole
         }
+    }
+
+    /// `columns` kept within the widths a tree beside contents can take in
+    /// a window `width` columns wide.
+    pub(in crate::tui) fn tree_columns(width: usize, columns: usize) -> usize {
+        let widest = width
+            .saturating_sub(1 + super::MIN_WINDOW_COLUMNS)
+            .max(MIN_TREE_COLUMNS);
+        columns.clamp(MIN_TREE_COLUMNS, widest)
     }
 
     fn resolve_rect(
@@ -390,6 +413,7 @@ mod tests {
             minimum_body: BodyMinimum(1),
             companion: true,
             focus_tree: None,
+            tree_share: None,
         });
         let tree = layout.companion.unwrap();
         assert_eq!(

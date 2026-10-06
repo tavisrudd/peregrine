@@ -139,6 +139,17 @@ impl window::CompanionView for App {
     fn tree_focused(&self) -> bool {
         self.tree_only()
     }
+    /// The rows reflow for the new contents width through the window's
+    /// background stage, as on a resize.
+    fn set_tree_share(&mut self, share: Option<window::TreeShare>) -> bool {
+        if self.tree_share == share {
+            return false;
+        }
+        self.tree_share = share;
+        self.prefetch_top = usize::MAX;
+        self.prefetch_cursor = 0;
+        true
+    }
     fn set_tree_focus(&mut self, tree: bool) {
         self.set_tree_only(tree);
     }

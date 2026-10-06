@@ -145,4 +145,12 @@ the release).
   a terminal resize. Should a drag paint the retained rows clipped to the new
   width meanwhile, accepting a frame whose rows were laid out for the old
   width?
-- Should the outline tree companion's divider drag too? It stays inert.
+
+** User decisions
+
+- The tree companion's divider drags too, with the same command, face and
+  coalescing; the tree keeps its 28-column minimum and the contents 40, and
+  the width is kept per window as a share of its width
+  (=decision-tree-border-drag= in the window plan, 2026-10-06). Delivered:
+  =Frame= keeps each window's =TreeShare=, the layout policy applies it, and
+  the document stage carries it.

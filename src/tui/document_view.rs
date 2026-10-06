@@ -155,6 +155,8 @@ pub(super) struct App {
     #[cfg(test)]
     pub(super) reflows: usize,
     pub(super) tree_cache: Option<TreeOutline>,
+    /// The tree companion's width as the window's divider drag left it.
+    pub(super) tree_share: Option<window::TreeShare>,
     pub(super) picker_rows: Option<usize>,
     pub(super) picker_contents_only: bool,
     pub(super) narrowed_to: Option<usize>,
@@ -380,6 +382,7 @@ impl App {
             #[cfg(test)]
             reflows: 0,
             tree_cache: None,
+            tree_share: None,
             picker_rows: None,
             picker_contents_only: true,
             narrowed_to: None,

@@ -265,7 +265,8 @@ wake. Tree-only views and viewport previews always answer with point.
   window on its left (=MouseTarget::VerticalLine=, hit by
   =window::vertical_line_at= above the modelines); =SessionRuntime::divider_input=
   sees every mouse event after the confirmation window and the file
-  information panel, which cover it. A press there runs the command the keymap
+  information panel, which cover it. A tree's divider is =MouseTarget::CompanionLine=
+  and drags its window's tree width the same way. A press there runs the command the keymap
   binds, as a key bound to it would, and goes on as usual when nothing is
   bound; nothing runs while a picker or prompt is open, and opening one ends a
   drag. =core/mouse-drag-vertical-line= starts =FrameInput::divider_drag=;
@@ -318,7 +319,12 @@ wake. Tree-only views and viewport previews always answer with point.
   typed requests (=FrameLayout::with_tree= remains a test-only exact-row adapter):
   a summoned tree gets a left rectangle from 100 columns and eight body
   rows, otherwise the whole window. Its width is 30 percent, clamped to
-  28 through 48 columns, with one divider column. A hidden tree retains
+  28 through 48 columns, with one divider column, unless a drag of that
+  divider chose another: =Frame= keeps each window's =TreeShare=, the views
+  take it through =CompanionView::set_tree_share= (in =lay_out_windows= and
+  before each fit) and pass it in =LayoutRequest::tree_share=, and the
+  document stage carries it; the tree then keeps 28 columns and the contents
+  40 (=ResponsivePolicy::tree_columns=). A hidden tree retains
   the single-window geometry. At narrow widths, returning from a summoned tree
   restores the requested contents =WindowId= for both painting and mouse routing;
   only a displayed whole-window tree uses the companion identity. Wheel input
@@ -377,7 +383,7 @@ wake. Tree-only views and viewport previews always answer with point.
   viewport. The frame resolves these bindings before ordinary window focus
   dispatch. A pending contents-only visit uses the existing acceptance hold;
   synchronization lands it and records the origin without giving tree focus.
-  Companion divider hits are inert; wheel bursts cannot cross window rectangles.
+  Wheel bursts cannot cross window rectangles.
   The layout reserves the frame panel and echo area,
   then returns header/body/modeline and prompt/candidate rectangles without
   allocation. Document/tree bodies keep their existing one-row minimum;
@@ -578,8 +584,6 @@ wake. Tree-only views and viewport previews always answer with point.
   pointer pauses long enough for a reflow to land (about 0.2 s); on a 235 KB
   document it follows the pointer. Painting the retained rows clipped during
   a drag instead of holding is an open question for the user (C393).
-- Divider dragging covers the divider between content windows; the outline
-  tree companion's divider stays inert, pending the user's answer (C393).
 
 - Every frame is timed against the budgets in =performance.org=, =FRAME_BUDGET= (8 ms) and
   =STARTUP_BUDGET= (16 ms, launch to first paint) in

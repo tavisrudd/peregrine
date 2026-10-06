@@ -6292,6 +6292,8 @@ fn run_core(
         );
         let now = Instant::now();
         runtime.frame.display.timer.pass(now);
+        // A view newly shown in the window takes its kept tree width.
+        runtime.apply_tree_share();
         if fit_active_view(
             runtime.frame.display.requested,
             &mut runtime.navigation.app,

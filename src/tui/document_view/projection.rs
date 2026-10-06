@@ -382,6 +382,7 @@ impl App {
         .focused(self.tree_only());
         request.window = self.window_id;
         request.frame = self.frame_id;
+        request.tree_share = self.tree_share;
         window::ResponsivePolicy::resolve(request)
     }
 

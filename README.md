@@ -1027,7 +1027,9 @@ stays selected, each window keeps its point, and the divider stops where either
 window would go below 40 columns. The divider shows the
 `vertical-border-highlight` face while the pointer is on it or drags it. The new
 proportion is kept when the terminal is resized, and when the pair returns after
-a narrow frame.
+a narrow frame. The divider beside a summoned outline tree drags the same way;
+the tree keeps at least 28 columns and the contents at least 40, and each window
+keeps its tree's width when the tree is hidden and summoned again.
 
 A window is at least 40 columns wide, so a pair needs 81 columns: on a narrower
 frame only the selected window shows, the other keeps its buffer and place, and

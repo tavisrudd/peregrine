@@ -1252,6 +1252,8 @@ pub(super) struct SourceView {
     projection_request_width: usize,
     picker: Option<SymbolPicker>,
     tree: Companion,
+    /// The tree companion's width as the window's divider drag left it.
+    tree_share: Option<super::window::TreeShare>,
     tree_lines: TreeRows,
     tree_projection: super::outline_tree::TreeProjection,
     tree_levels: Vec<usize>,
@@ -1918,6 +1920,7 @@ impl SourceView {
             projection_request_width: usize::MAX,
             picker: None,
             tree: Companion::new(0),
+            tree_share: None,
             tree_lines: TreeRows::default(),
             tree_projection: super::outline_tree::TreeProjection::default(),
             tree_levels: Vec::new(),
@@ -1995,6 +1998,7 @@ impl SourceView {
         .focused(tree);
         request.window = self.window_id;
         request.frame = self.frame_id;
+        request.tree_share = self.tree_share;
         super::window::ResponsivePolicy::resolve(request)
     }
 
@@ -5581,6 +5585,14 @@ impl super::window::CompanionView for SourceView {
     }
     fn companion_suspended(&self) -> bool {
         self.external_picker_rows.is_some()
+    }
+    fn set_tree_share(&mut self, share: Option<super::window::TreeShare>) -> bool {
+        if self.tree_share == share {
+            return false;
+        }
+        self.tree_share = share;
+        self.resize(self.width, self.height);
+        true
     }
     fn pointer_window(&mut self, tree: Option<bool>) -> bool {
         self.pointer_tree = tree;

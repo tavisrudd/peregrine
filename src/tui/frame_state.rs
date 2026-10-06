@@ -38,15 +38,16 @@ pub(super) struct FrameInput {
     pub page_ramp: PageRamp,
     /// A divider drag in progress (`core/mouse-drag-vertical-line`).
     pub divider_drag: Option<DividerDrag>,
-    /// The window whose right-edge divider the pointer is on.
-    pub divider_hover: Option<window::WindowId>,
+    /// The divider the pointer is on: `VerticalLine` or `CompanionLine`.
+    pub divider_hover: Option<window::MouseTarget>,
 }
 
-/// The window whose right edge is being dragged, and the pointer's latest
-/// column, which the frame applies at most once per drawn frame.
+/// The divider being dragged (`VerticalLine`, a window's right edge, or
+/// `CompanionLine`, its tree's), and the pointer's latest column, which the
+/// frame applies at most once per drawn frame.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct DividerDrag {
-    pub window: window::WindowId,
+    pub line: window::MouseTarget,
     pub column: Option<usize>,
 }
 pub(super) struct FrameDisplay {
@@ -202,14 +203,7 @@ impl SessionRuntime {
                 }
             }
         }
-        let display = &self.frame.display;
-        let Some(window::MouseTarget::VerticalLine(window)) = window::vertical_line_at(
-            &display.dividers,
-            &display.leaves,
-            display.presented.rects.total.y..display.presented.rects.modeline.y,
-            column,
-            mouse.row as usize,
-        ) else {
+        let Some(line) = self.divider_at(column, mouse.row as usize) else {
             if self.frame.input.divider_hover.take().is_some() {
                 self.frame.display.redraw = true;
             }
@@ -229,10 +223,7 @@ impl SessionRuntime {
                     .mouse_command(keymap::PointerArea::VerticalLine, mouse)
                 {
                     Some(ViewCommand::MouseDragVerticalLine) => {
-                        self.frame.input.divider_drag = Some(DividerDrag {
-                            window,
-                            column: None,
-                        });
+                        self.frame.input.divider_drag = Some(DividerDrag { line, column: None });
                         true
                     }
                     // Another command bound there runs as a key bound to
@@ -248,7 +239,7 @@ impl SessionRuntime {
             }
             MouseEventKind::Moved => {
                 self.pointer_left();
-                if self.frame.input.divider_hover.replace(window) != Some(window) {
+                if self.frame.input.divider_hover.replace(line) != Some(line) {
                     self.frame.display.redraw = true;
                 }
                 true
@@ -268,27 +259,73 @@ impl SessionRuntime {
         let Some(drag) = self.frame.input.divider_drag.as_mut() else {
             return false;
         };
-        let (window, Some(column)) = (drag.window, drag.column.take()) else {
+        let (line, Some(column)) = (drag.line, drag.column.take()) else {
             return false;
         };
         let surface = self.frame.display.surface;
-        let root = canvas::Rect {
-            x: 0,
-            y: 0,
-            width: surface.width,
-            height: surface.height,
+        let moved = match line {
+            window::MouseTarget::VerticalLine(window) => {
+                let root = canvas::Rect {
+                    x: 0,
+                    y: 0,
+                    width: surface.width,
+                    height: surface.height,
+                };
+                self.frame
+                    .selection
+                    .drag_vertical_line(root, window, column)
+            }
+            window::MouseTarget::CompanionLine(window) => {
+                let Some(&(_, rect)) = self
+                    .frame
+                    .display
+                    .leaves
+                    .iter()
+                    .find(|(id, _)| *id == window)
+                else {
+                    return false;
+                };
+                let columns = window::ResponsivePolicy::tree_columns(
+                    rect.width,
+                    column.saturating_sub(rect.x),
+                );
+                window::TreeShare::new(columns, rect.width)
+                    .is_some_and(|share| self.frame.selection.set_tree_share(window, share))
+            }
+            _ => false,
         };
-        if !self
-            .frame
-            .selection
-            .drag_vertical_line(root, window, column)
-        {
+        if !moved {
             return false;
         }
         self.lay_out_windows(surface);
         self.frame.display.canvas.positions.failed();
         self.frame.display.redraw = true;
         true
+    }
+
+    /// The divider under (`column`, `row`) as the frame last laid it out:
+    /// the one between two windows, or one beside a window's tree.
+    fn divider_at(&self, column: usize, row: usize) -> Option<window::MouseTarget> {
+        let display = &self.frame.display;
+        let presented = display.presented;
+        window::vertical_line_at(
+            &display.dividers,
+            &display.leaves,
+            presented.rects.total.y..presented.rects.modeline.y,
+            column,
+            row,
+        )
+        .or_else(|| {
+            std::iter::once(&presented)
+                .chain(display.others.iter())
+                .find(|layout| {
+                    layout.divider.is_some_and(|divider| {
+                        (divider.x..divider.x + divider.width).contains(&column)
+                            && (divider.y..divider.y + divider.height).contains(&row)
+                    })
+                })
+                .map(|layout| window::MouseTarget::CompanionLine(layout.window))
+        })
     }
 
     /// Whether `mouse` presses another visible window.
@@ -478,9 +515,6 @@ impl SessionRuntime {
     /// Only the selected window owns the cursor and presented positions.
     pub(super) fn draw_other_windows(&mut self, layout: window::FrameLayout) -> io::Result<()> {
         self.frame.display.others.clear();
-        if self.frame.display.leaves.len() < 2 {
-            return Ok(());
-        }
         let selected = self.frame.selection.selected();
         let positions = self.frame.display.canvas.positions.buffer.take();
         for index in 0..self.frame.display.leaves.len() {
@@ -508,20 +542,22 @@ impl SessionRuntime {
         // Dividers run down to the modelines, which meet as in Emacs. The
         // one dragged, or else the one under the pointer, is highlighted.
         let bottom = layout.rects.modeline.y;
-        let hot = self
+        let hot_line = self
             .frame
             .input
             .divider_drag
-            .map(|drag| drag.window)
-            .or(self.frame.input.divider_hover)
-            .and_then(|hot| {
-                self.frame
-                    .display
-                    .leaves
-                    .iter()
-                    .find(|(id, _)| *id == hot)
-                    .map(|(_, rect)| rect.x + rect.width)
-            });
+            .map(|drag| drag.line)
+            .or(self.frame.input.divider_hover);
+        let hot = match hot_line {
+            Some(window::MouseTarget::VerticalLine(hot)) => self
+                .frame
+                .display
+                .leaves
+                .iter()
+                .find(|(id, _)| *id == hot)
+                .map(|(_, rect)| rect.x + rect.width),
+            _ => None,
+        };
         for index in 0..self.frame.display.dividers.len() {
             let divider = canvas::Rect {
                 height: bottom.saturating_sub(layout.rects.total.y),
@@ -537,6 +573,20 @@ impl SessionRuntime {
             for row in 0..divider.height {
                 region.text(row, 0, "│", 1);
                 region.patch(row, 0, 1, style);
+            }
+        }
+        // A tree's divider is painted with its window; a hot one is lit here.
+        if let Some(window::MouseTarget::CompanionLine(hot)) = hot_line {
+            let divider = std::iter::once(&layout)
+                .chain(self.frame.display.others.iter())
+                .find(|placed| placed.window == hot)
+                .and_then(|placed| placed.divider);
+            if let Some(divider) = divider {
+                let style = canvas::Patch::face(&faces::VERTICAL_BORDER_HIGHLIGHT);
+                let mut region = self.frame.display.canvas.region(divider);
+                for row in 0..divider.height {
+                    region.patch(row, 0, 1, style);
+                }
             }
         }
         Ok(())
@@ -576,7 +626,9 @@ impl SessionRuntime {
                 continue;
             }
             let reference = self.reference(id);
+            let share = self.frame.selection.tree_share(id);
             if let Some(view) = self.navigation.parked_view_mut(reference) {
+                view.companion_view().set_tree_share(share);
                 view.fit_parked(rect.width, surface.height);
             }
         }
@@ -584,7 +636,18 @@ impl SessionRuntime {
             width,
             height: surface.height,
         };
+        self.apply_tree_share();
         self.frame.display.requested
+    }
+
+    /// Give the selected window's view the tree width its window keeps, as
+    /// for a view newly shown in it; the loop's fit then lays it out.
+    pub(super) fn apply_tree_share(&mut self) {
+        let share = self
+            .frame
+            .selection
+            .tree_share(self.frame.selection.selected());
+        companion_view(&mut self.navigation).set_tree_share(share);
     }
 
     /// Whether the selected view needs fitting to its allocation.
@@ -1393,6 +1456,102 @@ mod tests {
         warm(&mut session);
         let (_, allocations) = crate::alloc_count::count_allocations(|| warm(&mut session));
         assert_eq!(allocations, 0);
+    }
+
+    /// The tree companion's width beside the selected window's contents.
+    fn tree_width(session: &SessionRuntime) -> Option<usize> {
+        session
+            .navigation
+            .app
+            .frame_layout()
+            .companion
+            .map(|tree| tree.total.width)
+    }
+
+    #[test]
+    fn dragging_a_tree_border_keeps_its_width_per_window() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("tree-drag");
+        let (mut session, second) = wrapping_split(&fixture, 241);
+        let first = session.frame.selection.selected();
+        window::focus_companion(&mut session.navigation.app, true, false);
+        let parked = parked_app(&mut session, second);
+        window::focus_companion(parked, true, false);
+        refit(&mut session);
+        let present = |session: &mut SessionRuntime| {
+            session.frame.display.presented =
+                session
+                    .navigation
+                    .app
+                    .frame_layout()
+                    .placed(window::Placement {
+                        x: 0,
+                        frame_width: session.frame.display.surface.width,
+                    });
+        };
+        present(&mut session);
+        assert_eq!(leaf_widths(&session), [120, 120]);
+        assert_eq!(tree_width(&session), Some(36), "30 percent by default");
+        // The press lands on the tree's divider, not the window's.
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 36, 5)));
+        assert_eq!(
+            session.frame.input.divider_drag.map(|drag| drag.line),
+            Some(window::MouseTarget::CompanionLine(first))
+        );
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 50, 5));
+        assert!(session.apply_divider_drag());
+        assert_eq!(tree_width(&session), Some(50));
+        assert_eq!(leaf_widths(&session), [120, 120], "only the tree moved");
+        // The tree keeps 28 columns and the contents 40.
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 110, 5));
+        session.apply_divider_drag();
+        assert_eq!(tree_width(&session), Some(79));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 3, 5));
+        session.apply_divider_drag();
+        assert_eq!(tree_width(&session), Some(28));
+        session.divider_input(mouse(MouseEventKind::Up(Left), 60, 5));
+        assert_eq!(tree_width(&session), Some(60));
+        assert_eq!(session.frame.selection.selected(), first);
+        // The width is the window's: hidden and summoned again, and after a
+        // terminal resize, the tree keeps its share; the other window keeps
+        // the default.
+        let tree = session.navigation.app.tree_cache.as_mut().unwrap();
+        tree.state.shown = false;
+        assert_eq!(tree_width(&session), None);
+        session
+            .navigation
+            .app
+            .tree_cache
+            .as_mut()
+            .unwrap()
+            .state
+            .shown = true;
+        assert_eq!(tree_width(&session), Some(60));
+        session.lay_out_windows(ScreenSize {
+            width: 361,
+            height: 30,
+        });
+        refit(&mut session);
+        assert_eq!(leaf_widths(&session), [180, 180]);
+        assert_eq!(tree_width(&session), Some(90));
+        let parked = parked_app(&mut session, second);
+        assert_eq!(parked.tree_share, None);
+        assert_eq!(parked.frame_layout().companion.unwrap().total.width, 48);
+        // A view newly shown in the window takes the window's width.
+        show(&mut session, &fixture, "b.org");
+        window::focus_companion(&mut session.navigation.app, true, false);
+        session.apply_tree_share();
+        assert_eq!(tree_width(&session), Some(90));
+        // The other window's share reaches its view on the next layout.
+        let share = window::TreeShare::new(40, 120).unwrap();
+        assert!(session.frame.selection.set_tree_share(second, share));
+        session.lay_out_windows(ScreenSize {
+            width: 241,
+            height: 30,
+        });
+        let parked = parked_app(&mut session, second);
+        assert_eq!(parked.tree_share, Some(share));
+        assert_eq!(parked.frame_layout().companion.unwrap().total.width, 40);
     }
 
     #[test]
