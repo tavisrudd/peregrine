@@ -1025,15 +1025,17 @@ windows with the left button (`core/mouse-drag-vertical-line`, bound to
 `<vertical-line> <down-mouse-1>`) resizes them, as in Emacs; the selected window
 stays selected, each window keeps its point, and the divider stops where either
 window would go below 40 columns. The divider shows the
-`vertical-border-highlight` face while the pointer is on it or drags it. The new proportion is kept when the terminal
-is resized, and when the pair returns after a narrow frame. A window is at least 40 columns
-wide, so a pair needs 81 columns: on a narrower frame only the selected window
-shows, the other keeps its buffer and place, and the pair returns when the frame
-is wide enough again. `C-x 3` on a narrow frame, or with two windows already
-open, says why it does nothing. In a split, `q` on a window's last buffer
-deletes that window, as Emacs's `quit-window` does; it ends the viewer only when
-one window remains. Killing a buffer that the other window also shows moves that
-window to the buffer the killing window shows next.
+`vertical-border-highlight` face while the pointer is on it or drags it. The new
+proportion is kept when the terminal is resized, and when the pair returns after
+a narrow frame.
+
+A window is at least 40 columns wide, so a pair needs 81 columns: on a narrower
+frame only the selected window shows, the other keeps its buffer and place, and
+the pair returns when the frame is wide enough again. `C-x 3` on a narrow frame,
+or with two windows already open, says why it does nothing. In a split, `q` on a
+window's last buffer deletes that window, as Emacs's `quit-window` does; it ends
+the viewer only when one window remains. Killing a buffer that the other window
+also shows moves that window to the buffer the killing window shows next.
 
 ### Marks
 
