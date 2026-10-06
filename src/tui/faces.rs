@@ -338,8 +338,8 @@ faces! {
     MODELINE_BAR "mode-line" = bg(34, 34, 34);
     /// Laid over the mode line of every window but the selected one.
     MODELINE_INACTIVE "mode-line-inactive" = fg(118, 118, 118).bg(22, 22, 22);
-    /// The body background of every window but the selected one.
-    AUTO_DIM "auto-dim-other-buffers" = bg(12, 12, 12);
+    /// The body background of the other windows; off by default.
+    AUTO_DIM "auto-dim-other-buffers" = FaceStyle::plain();
     /// The directory in the mode line.
     MODELINE_DIRECTORY "mode-line-directory" = fg(160, 160, 160);
     /// The file name in the mode line.
@@ -854,6 +854,16 @@ pub(crate) fn show_emphasis_markers() -> u64 {
         },
         ..Theme::default()
     }])
+}
+
+/// Makes the default theme with `auto-dim-other-buffers` set to `bg` active
+/// on this test thread, which turns inactive-window dimming on.
+#[cfg(test)]
+pub(crate) fn activate_auto_dim(bg: &str) -> u64 {
+    let text = format!("[themes.dim]\nauto-dim-other-buffers = {{ bg = \"{bg}\" }}\n");
+    let (file, problems) = parse_faces_file(&text);
+    assert!(problems.is_empty(), "{problems:?}");
+    activate(&[&file.themes["dim"]])
 }
 
 /// A faces file: named sparse themes, the stack of them active at

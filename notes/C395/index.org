@@ -146,6 +146,14 @@ colour is lighter than the frame, so there the inactive window reads as a
 slightly raised panel. A theme for such a terminal can pick its own colour
 or turn the dimming off with ="default"=; the user may want to choose.
 
+Default turned off per user decision 2026-10-06: the inactive window keeps
+its normal background and only the modeline changes (see
+the window plan's =decision-inactive-window-face=). The =auto-dim-other-buffers= face and its
+remap stay, with no background by default, so the pass returns without
+touching a cell; a theme can still turn dimming on. The "Open" note above
+about the default colour is moot, and the example theme values still apply
+for anyone who enables it.
+
 Performance: the one-window path gains only the modeline band patch, and a
 second window the background remap over its body (a few thousand cell
 compares per frame). A retained comparison of 364d4808 against 4e28d7d7
