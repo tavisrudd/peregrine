@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C380
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-06: true Emacs windows, two side by side first, different buffers, Emacs key bindings
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 09:22]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+- Card state STARTED → DONE [2026-10-06 Tue 11:44]
+  Note: Merged 1b712db3 (branch c380-windows)
   Agent: opus-5.5-medium
   Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
@@ -126,10 +130,15 @@ Gate:
   migration sequence and spike findings, and the drawing-and-input and
   navigation context docs describe the result.
 
-* TODO Design route
+* DONE Design route
 :PROPERTIES:
 :ID: org:01a111ee-dc91-7657-b4e6-714788c24130
 :ADDED: [2026-10-06 Tue 08:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 11:44] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 Read the plan sections linked above, the spike, and the drawing-and-input,
 navigation-and-pickers and background-work context docs. Decide and record
@@ -504,10 +513,15 @@ decisions.
   =quit-window=; it exits the viewer only when one window remains
   (=decision-quit-window=).
 
-* TODO Frame split tree and multi-leaf layout
+* DONE Frame split tree and multi-leaf layout
 :PROPERTIES:
 :ID: org:01a111ee-dc91-7657-b4e6-7146dd611c52
 :ADDED: [2026-10-06 Tue 08:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 11:44] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 Generalize =FrameLayout= from one window plus companion to the leaves of the
 frame's split tree, reusing the spike's tree and layout walk. Compose every
@@ -529,10 +543,15 @@ echo rows span the frame. =SessionRuntime::draw_other_windows= composes the
 other window and the dividers after the selected window; warm two-window
 composition allocates nothing.
 
-* TODO Per-window keymap state and focus
+* DONE Per-window keymap state and focus
 :PROPERTIES:
 :ID: org:01a111ee-dc91-7657-b4e6-7145a5e495dd
 :ADDED: [2026-10-06 Tue 08:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 11:44] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 Separate binding definitions from each window's active scopes and pending
 prefix. One focus transition API clears the prefix and which-key. Active and
@@ -550,10 +569,15 @@ content windows. =mode-line-inactive= and =hl-line-inactive= mark every window
 but the selected one; the selected window keeps its active modeline while a
 picker or prompt is open, as decided.
 
-* TODO Window commands and bindings
+* DONE Window commands and bindings
 :PROPERTIES:
 :ID: org:01a111ee-dc91-7657-b4e6-71446e208c29
 :ADDED: [2026-10-06 Tue 08:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 11:44] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 Add the four commands and their bindings with doc strings and =*help*=
 areas. Make delete safe for late jobs and saved references.
@@ -579,10 +603,15 @@ A view installed in a window now takes that window's identity in =show=;
 before the fix, a file opened in the right window kept the first window's ID,
 so clicks could not select it after a resize.
 
-* TODO Window-targeted input and pickers
+* DONE Window-targeted input and pickers
 :PROPERTIES:
 :ID: org:01a111ee-dc91-7657-b4e6-71430cdba4f7
 :ADDED: [2026-10-06 Tue 08:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 11:44] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 Mouse and wheel route to the window under the pointer. Pickers, isearch,
 heading search, marks, xref and link following capture their origin
@@ -604,10 +633,15 @@ a search keeps its window selected, and a window change given while a file
 opens or a return is prepared waits in =FrameInput::window_wait= with later
 input queued behind it. Regression tests cover each rule.
 
-* TODO Verification and docs
+* DONE Verification and docs
 :PROPERTIES:
 :ID: org:01a111ee-dc91-7657-b4e6-7142017bd961
 :ADDED: [2026-10-06 Tue 08:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 11:44] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 Real-terminal check and performance comparison per the gate; update every doc
 named in the gate.
