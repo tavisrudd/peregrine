@@ -14,6 +14,7 @@ pub(in crate::tui) struct State {
     source: OutlineDocument,
     buffer: Arc<super::super::state_transfer::BufferLayout<Folds, Mark>>,
     drawers: bool,
+    fill_column: Option<usize>,
     layout: super::super::state_transfer::Layout<Mark>,
 }
 impl State {
@@ -64,6 +65,7 @@ impl State {
             source: app.buffer.document.clone(),
             buffer,
             drawers,
+            fill_column: app.buffer.shared.fill_column(),
             layout: capture_layout(app, narrowed),
         }
     }
@@ -257,9 +259,16 @@ impl State {
                 permit,
             )?;
             self.apply_drawer_policy(app, permit)?;
-            app.buffer.shared = shared::SharedDocumentState::new(app.folded.clone(), self.drawers);
+            app.buffer.shared = shared::SharedDocumentState::with_fill_column(
+                app.folded.clone(),
+                self.drawers,
+                self.fill_column,
+            );
             app.fold_snapshot = app.folded.clone();
             app.drawer_snapshot = self.drawers;
+            if let Some(fill_column) = self.fill_column {
+                app.paragraph_layout = app.paragraph_layout.with_fill_column(fill_column);
+            }
             let mut marks = Vec::with_capacity(self.buffer.marks.len());
             for mark in self.buffer.marks.iter().cloned() {
                 permit.check()?;
@@ -325,8 +334,11 @@ impl State {
         })?;
         // An incoming attached facade may share the live fold authority.
         // Worker synchronization is provisional until checked installation.
-        app.buffer.shared =
-            shared::SharedDocumentState::new(self.buffer.folds.clone(), self.drawers);
+        app.buffer.shared = shared::SharedDocumentState::with_fill_column(
+            self.buffer.folds.clone(),
+            self.drawers,
+            self.fill_column,
+        );
         app.fold_snapshot = baseline.clone();
         app.drawer_snapshot = self.drawers;
         app.fold_generation = u64::MAX;

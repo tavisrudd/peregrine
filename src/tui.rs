@@ -57,6 +57,7 @@ mod fatal_signal;
 mod file_info;
 mod file_monitor;
 mod file_picker;
+mod fill_column;
 mod frame_state;
 mod frame_timing;
 mod frontend;
@@ -8108,6 +8109,11 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(command) if command.changes_fill_column() => {
+                        fill_column::run_command(&mut runtime.navigation, command);
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::ShowFileMarks) => {
                         // `g m`: the mark picker over this buffer's marks;
                         // `r` opens it over the global ring.
@@ -8870,6 +8876,9 @@ fn run_core(
                 }
                 PaletteAction::Run(command) if command.changes_heading_display() => {
                     run_heading_display_command(&mut runtime.navigation, command);
+                }
+                PaletteAction::Run(command) if command.changes_fill_column() => {
+                    fill_column::run_command(&mut runtime.navigation, command);
                 }
                 PaletteAction::Run(ViewCommand::ToggleFundamentalMode) => {
                     let visit = runtime.navigation.toggle_fundamental_mode(

@@ -12,16 +12,46 @@ pub(in crate::tui) struct SharedDocumentState {
 struct FoldState {
     folded: Folds,
     show_drawers: bool,
+    /// The buffer's own fill column; `None` keeps its mode's default. Every
+    /// window of the buffer reflows to it when next fitted.
+    fill_column: Option<usize>,
 }
 impl SharedDocumentState {
     pub(in crate::tui) fn new(folded: Folds, show_drawers: bool) -> Arc<Self> {
+        Self::with_fill_column(folded, show_drawers, None)
+    }
+
+    pub(in crate::tui) fn with_fill_column(
+        folded: Folds,
+        show_drawers: bool,
+        fill_column: Option<usize>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             generation: AtomicU64::new(0),
             state: Mutex::new(FoldState {
                 folded,
                 show_drawers,
+                fill_column,
             }),
         })
+    }
+
+    /// The buffer's fill column override, if it has one.
+    pub(in crate::tui) fn fill_column(&self) -> Option<usize> {
+        self.state
+            .lock()
+            .expect("UI fold state is not poisoned")
+            .fill_column
+    }
+
+    /// Sets or clears the buffer's fill column override. Windows pick it up
+    /// through the generation, as they do a fold edit.
+    pub(in crate::tui) fn set_fill_column(&self, fill_column: Option<usize>) {
+        let mut state = self.state.lock().expect("UI fold state is not poisoned");
+        if state.fill_column != fill_column {
+            state.fill_column = fill_column;
+            self.generation.fetch_add(1, Ordering::Release);
+        }
     }
 
     pub(in crate::tui) fn contains_fold(&self, offset: usize) -> bool {
@@ -85,7 +115,16 @@ impl App {
                 .fetch_add(1, Ordering::Release);
         }
         let folded = state.folded.window(range.clone());
-        let changed = folded != self.folded || state.show_drawers != self.show_drawers;
+        let fill_column = state.fill_column.unwrap_or_else(|| {
+            crate::render::ParagraphLayout::default_fill_column(self.buffer.major_mode)
+        });
+        let filled = fill_column != self.paragraph_layout.fill_column();
+        if filled {
+            self.paragraph_layout = self.paragraph_layout.with_fill_column(fill_column);
+            self.full_plain_lines.clear();
+            self.viewport_preview = None;
+        }
+        let changed = folded != self.folded || state.show_drawers != self.show_drawers || filled;
         self.folded = folded;
         self.show_drawers = state.show_drawers;
         self.fold_snapshot = self.folded.clone();

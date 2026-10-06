@@ -124,6 +124,16 @@ const AREAS: &[Area] = &[
         mode: None,
     },
     Area {
+        title: "Reflow",
+        intro: "Org and Markdown paragraphs fill to a column; a buffer can have its own, which every window of it follows and other buffers do not.",
+        commands: &[
+            Command::FillColumnWider,
+            Command::FillColumnNarrower,
+            Command::FillColumnReset,
+        ],
+        mode: None,
+    },
+    Area {
         title: "Links and definitions",
         intro: "Links open in this window; see Mouse and other keys for clicking them.",
         commands: &[Command::OrgEnter, Command::FindDefinition, Command::EditInEditor],

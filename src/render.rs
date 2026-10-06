@@ -1836,6 +1836,26 @@ impl ParagraphLayout {
         }
     }
 
+    /// The fill column `mode` gives a buffer that has no override of its own.
+    pub(crate) fn default_fill_column(mode: &'static MajorMode) -> usize {
+        let columns = FILL_COLUMNS.get().copied().unwrap_or_default();
+        mode.document()
+            .map_or(columns.org, |document| document.fill_column(columns))
+    }
+
+    /// The column paragraphs fill to, before the window's width caps it.
+    pub(crate) fn fill_column(self) -> usize {
+        self.fill_column
+    }
+
+    /// The layout filling paragraphs to `fill_column`.
+    pub(crate) fn with_fill_column(self, fill_column: usize) -> Self {
+        Self {
+            fill_column,
+            ..self
+        }
+    }
+
     /// The layout of a heading tree's rows (`--tree`, the tree window):
     /// Org headings with no keyword faces or level numbers, drawn with
     /// `decorations`.
@@ -1950,6 +1970,11 @@ impl Default for FillColumns {
 }
 
 pub(crate) static FILL_COLUMNS: OnceLock<FillColumns> = OnceLock::new();
+
+/// The narrowest and widest fill column a buffer's override can take, and the
+/// step the widen and narrow commands move it by.
+pub(crate) const FILL_COLUMN_RANGE: std::ops::RangeInclusive<usize> = 20..=500;
+pub(crate) const FILL_COLUMN_STEP: usize = 10;
 
 /// How headings show their level, their TODO keyword and, in the heading
 /// tree, their Org ID: display settings

@@ -323,6 +323,9 @@ inputs count toward the query byte budget.
   =ParagraphLayout::for_tree= is the heading tree's layout: =--tree= draws it with
   =Plain=, the tree window with =Terminal=; the tree window passes its contents
   layout's keyword-marker choice through =ParagraphLayout::with_keyword_markers=.
+  A buffer's own fill column reaches the renderer as =ParagraphLayout::with_fill_column=
+  on the window's layout; the mode's default is =ParagraphLayout::default_fill_column=,
+  and =ParagraphLayout::width= still caps either at the window's columns.
   Tree labels preserve file-defined TODO states from the parsed heading metadata.
   =Symbol::tree_row= prints source files' trees as stars. =--tree --pretty= comes with C236. =Renderer= is
   the one entry every render goes through (=render_view*= make a fresh one; a document
