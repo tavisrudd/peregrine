@@ -150,8 +150,9 @@ impl SessionRuntime {
 
     /// Mouse input on the divider between two windows, or any mouse input
     /// while a divider is dragged. A press on the divider runs the command
-    /// its keymap binds there (`<vertical-line> <down-mouse-1>`,
-    /// `core/mouse-drag-vertical-line`); drag motion records the pointer's
+    /// the keymap binds there (`<vertical-line> <down-mouse-1>` runs
+    /// `core/mouse-drag-vertical-line`), and goes on as usual when nothing
+    /// is bound; drag motion records the pointer's
     /// column for the next frame; the release moves the divider there and
     /// ends the drag. True when the input was used here.
     pub(super) fn divider_input(&mut self, mouse: MouseEvent) -> bool {
@@ -216,22 +217,34 @@ impl SessionRuntime {
         };
         match mouse.kind {
             MouseEventKind::Down(_) => {
-                self.activate_key_modes();
-                // A picker, prompt or confirmation keeps its window layout.
-                if self.frame.input.overlay.is_none()
-                    && self
-                        .frame
-                        .input
-                        .keymap
-                        .mouse_command(keymap::PointerArea::VerticalLine, mouse)
-                        == Some(ViewCommand::MouseDragVerticalLine)
-                {
-                    self.frame.input.divider_drag = Some(DividerDrag {
-                        window,
-                        column: None,
-                    });
+                // A picker or prompt keeps its window layout.
+                if !self.frame.input.overlay.is_none() {
+                    return true;
                 }
-                true
+                self.activate_key_modes();
+                match self
+                    .frame
+                    .input
+                    .keymap
+                    .mouse_command(keymap::PointerArea::VerticalLine, mouse)
+                {
+                    Some(ViewCommand::MouseDragVerticalLine) => {
+                        self.frame.input.divider_drag = Some(DividerDrag {
+                            window,
+                            column: None,
+                        });
+                        true
+                    }
+                    // Another command bound there runs as a key bound to
+                    // it would.
+                    Some(command) => {
+                        self.frame.input.deferred_command = Some(command);
+                        self.frame.input.deferred_event =
+                            Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+                        true
+                    }
+                    None => false,
+                }
             }
             MouseEventKind::Moved => {
                 self.pointer_left();
@@ -1343,6 +1356,46 @@ mod tests {
             times[times.len() / 2],
             times[times.len() - 1],
         );
+    }
+
+    #[test]
+    fn a_press_on_the_divider_runs_whatever_its_binding_names() {
+        use crossterm::event::MouseButton::{Left, Right};
+        let fixture = Fixture::new("drag-binding");
+        let (mut session, _) = wrapping_split(&fixture, 121);
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: 121,
+                });
+        assert!(
+            !session.divider_input(mouse(MouseEventKind::Down(Right), 60, 5)),
+            "an unbound press goes on as usual"
+        );
+        assert!(session.frame.input.deferred_command.is_none());
+        session
+            .frame
+            .input
+            .keymap
+            .bind_kbd("<vertical-line> <down-mouse-1>", ViewCommand::OtherWindow)
+            .unwrap();
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
+        assert!(session.frame.input.divider_drag.is_none());
+        assert_eq!(
+            session.frame.input.deferred_command,
+            Some(ViewCommand::OtherWindow)
+        );
+        assert!(matches!(
+            session.frame.input.deferred_event,
+            Some(Event::Key(KeyEvent {
+                code: KeyCode::Null,
+                ..
+            }))
+        ));
     }
 
     #[test]

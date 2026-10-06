@@ -264,9 +264,12 @@ wake. Tree-only views and viewport previews always answer with point.
   keeps their presented layouts for routing. The divider column belongs to the
   window on its left (=MouseTarget::VerticalLine=, hit by
   =window::vertical_line_at= above the modelines); =SessionRuntime::divider_input=
-  sees every mouse event first. A press there runs the command the keymap
-  binds (=core/mouse-drag-vertical-line=) unless an overlay is open, and starts
-  =FrameInput::divider_drag=; drag motion only records the pointer column, and
+  sees every mouse event after the confirmation window and the file
+  information panel, which cover it. A press there runs the command the keymap
+  binds, as a key bound to it would, and goes on as usual when nothing is
+  bound; nothing runs while a picker or prompt is open, and opening one ends a
+  drag. =core/mouse-drag-vertical-line= starts =FrameInput::divider_drag=;
+  drag motion only records the pointer column, and
   =apply_divider_drag= moves the divider (=WindowTree::set_trailing_edge=, an
   exact ratio clamped to both minima) and lays the windows out at most once per
   drawn frame, after the pacing wait, before the loop fits the views; the
