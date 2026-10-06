@@ -47,6 +47,14 @@ which the width cards (C67, C171) need. Fixtures from that run:
 Find whether the font, freeze's width table or the SGR rewrite causes
 the shift, and make each terminal cell one screenshot cell.
 
+Cause: freeze lays text out per rune with its own width table. It splits
+ZWJ and skin-tone sequences into separate glyphs, adds ad hoc dx offsets for
+wide runes and sizes background boxes by other widths. The font advance
+(8.43 px) also differs from freeze's cell pitch (8.33 px), so ASCII rows
+drift. The SGR rewrite and the font were not at fault. Fix: pane-shot masks
+each non-ASCII cluster before freeze and restores it as a tspan at
+column x pitch, and sets the font size so one advance is one cell.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-b325-77e6-bba8-357974787f82

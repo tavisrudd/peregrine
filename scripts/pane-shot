@@ -13,12 +13,25 @@ Captures the pane with `tmux -L SOCKET capture-pane -e` and renders it with
   (fc-list ':charset=1d62 21b3' lists it; PANE_SHOT_FONT overrides the family)
   and converts it to PNG with ImageMagick's librsvg, which uses fontconfig.
 
+- freeze lays text out per rune with its own width table: a ZWJ family or a
+  skin-tone emoji splits into separate glyphs, wide characters get ad hoc dx
+  offsets, background boxes use other widths, and the font's glyph advance
+  (8.43 px for DejaVu at 14 px) differs from freeze's cell pitch (8.33 px), so
+  rows drift. Every non-ASCII grapheme cluster is therefore replaced before
+  freeze runs by a placeholder (one private-use rune per cell, so freeze sees
+  plain one-cell text) and put back afterwards as a tspan with an absolute x
+  of column x cell pitch, with the width tmux gives it (2 for FE0F, ZWJ, regional
+  indicator pairs and East Asian wide or fullwidth, else 1). The font size is set so that one
+  advance equals one cell, which keeps ASCII runs on the grid too.
+
 Set PANE_SHOT_RAW=1 to skip both fixes and get the plain pipeline.
 """
 import os
 import re
 import subprocess
 import sys
+import unicodedata
+from html import escape
 
 FG = "38;2;196;196;196"  # freeze default foreground #c4c4c4
 BG = "48;2;23;23;23"  # freeze default background #171717
@@ -28,6 +41,12 @@ if BG_HEX:
     BG = "48;2;" + ";".join(str(int(BG_HEX.lstrip("#")[i : i + 2], 16)) for i in (0, 2, 4))
 FONT = "DejaVu Sans Mono"
 SGR = re.compile(r"\x1b\[([0-9;:]*)m")
+CELL = 25 / 3  # freeze's cell pitch in px, independent of font size
+# DejaVu Sans Mono advance in em; PANE_SHOT_ADVANCE overrides for another font.
+ADVANCE = float(os.environ.get("PANE_SHOT_ADVANCE", 1233 / 2048))
+HEAD = "\ue000"  # placeholder for the first cell of a cluster
+FILL = "\ue001"  # placeholder for the second cell of a wide cluster
+ZWJ = "\u200d"
 
 
 ATTR_ON = {"1", "2", "3", "4", "7", "9"}
@@ -69,6 +88,136 @@ def fix_params(match):
     return "\x1b[" + ";".join(out) + "m"
 
 
+def is_extender(c):
+    """True for a rune that joins the cluster before it."""
+    o = ord(c)
+    return (
+        unicodedata.category(c) in ("Mn", "Me", "Mc", "Cf")
+        or 0x1F3FB <= o <= 0x1F3FF  # skin tone modifiers
+    )
+
+
+def is_regional(c):
+    return 0x1F1E6 <= ord(c) <= 0x1F1FF
+
+
+def split_clusters(text):
+    """Split text into (cluster, cells) pairs; cells is None for ASCII runs,
+    which need no special handling. Control characters stay as they are."""
+    out = []
+    i = 0
+    while i < len(text):
+        c = text[i]
+        j = i + 1
+        while j < len(text) and (is_extender(text[j]) or text[j - 1] == ZWJ):
+            j += 1
+        if is_regional(c) and j < len(text) and is_regional(text[j]) and j == i + 1:
+            j += 1
+        if j == i + 1 and ord(c) < 128:
+            out.append((c, None))
+        else:
+            cl = text[i:j]
+            wide = (
+                "\ufe0f" in cl
+                or ZWJ in cl
+                or is_regional(c)
+                or unicodedata.east_asian_width(c) in ("W", "F")
+            )
+            out.append((cl, 2 if wide else 1))
+        i = j
+    return out
+
+
+def mask_clusters(text, queue):
+    """Replace each non-ASCII cluster by placeholders, remembering it in queue."""
+    parts = []
+    for cl, cells in split_clusters(text):
+        if cells is None:
+            parts.append(cl)
+        else:
+            queue.append(cl)
+            parts.append(HEAD + (FILL if cells == 2 else ""))
+    return "".join(parts)
+
+
+def mask_text(text):
+    """Mask clusters outside the SGR sequences; returns (text, queue)."""
+    queue = []
+    pieces = []
+    pos = 0
+    for m in SGR.finditer(text):
+        pieces.append(mask_clusters(text[pos : m.start()], queue))
+        pieces.append(m.group(0))
+        pos = m.end()
+    pieces.append(mask_clusters(text[pos:], queue))
+    return "".join(pieces), queue
+
+
+TEXT_EL = re.compile(r'(<text x="([0-9.]+)px"[^>]*>)(.*?)(</text>)', re.S)
+TSPAN = re.compile(r"<tspan\b[^>]*?/>|(<tspan\b[^>]*?)>(.*?)</tspan>", re.S)
+TOKEN = re.compile(r"&[a-z#0-9]+;|.", re.S)
+
+
+def unmask_svg(svg, queue):
+    """Put the clusters back with absolute positions on the cell grid. Freeze
+    writes unstyled text bare and styled text in tspans; both are converted
+    run by run: every run and every cluster gets its own x."""
+    items = iter(queue)
+
+    def line(m):
+        x0 = float(m.group(2))
+        col = 0
+
+        def convert(body):
+            """Convert one stretch of text, advancing col per cell."""
+            nonlocal col
+            out = []
+            run = ""
+            start = col
+
+            def flush():
+                if run:
+                    out.append('<tspan x="%.2fpx">%s</tspan>' % (x0 + start * CELL, run))
+
+            for tok in TOKEN.findall(body):
+                if tok == FILL:
+                    col += 1
+                elif tok == HEAD:
+                    flush()
+                    run = ""
+                    out.append('<tspan x="%.2fpx">%s</tspan>' % (x0 + col * CELL, escape(next(items), quote=False)))
+                    col += 1
+                    start = col
+                elif tok == "\n":
+                    run += tok
+                else:
+                    if not run:
+                        start = col
+                    run += tok
+                    col += 1
+            flush()
+            return "".join(out)
+
+        def span(mt):
+            if mt.group(1) is None:
+                return mt.group(0)
+            open_tag = re.sub(r'\sdx="[^"]*"', "", mt.group(1)) + ">"
+            return open_tag + convert(mt.group(2)) + "</tspan>"
+
+        body = m.group(3)
+        out = []
+        pos = 0
+        for mt in TSPAN.finditer(body):
+            out.append(convert(body[pos : mt.start()]))
+            out.append(span(mt))
+            pos = mt.end()
+        out.append(convert(body[pos:]))
+        return m.group(1) + "".join(out) + m.group(4)
+
+    return TEXT_EL.sub(line, svg)
+
+
+
 def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
@@ -81,6 +230,7 @@ def main():
         subprocess.run(["freeze", "--language", "text", "-o", out], input=text, text=True, check=True)
         return
     text = SGR.sub(fix_params, text)
+    text, queue = mask_text(text)
     family = os.environ.get("PANE_SHOT_FONT", FONT)
     svg = out[:-4] + ".svg" if out.endswith(".png") else out
     subprocess.run(
@@ -88,6 +238,13 @@ def main():
         + (["--background", BG_HEX] if BG_HEX else []),
         input=text, text=True, check=True, stdout=subprocess.DEVNULL,
     )
+    with open(svg) as f:
+        doc = f.read()
+    doc = unmask_svg(doc, queue)
+    doc = re.sub(r'(<g font-family="[^"]*" font-size=)"[0-9.]+px"',
+                 lambda m: '%s"%.4fpx"' % (m.group(1), CELL / ADVANCE), doc, count=1)
+    with open(svg, "w") as f:
+        f.write(doc)
     if svg != out:
         # freeze's own PNG writer cannot find system fonts; librsvg can
         subprocess.run(
