@@ -938,6 +938,26 @@ fn org_emphasis_may_close(source: &str, end: usize, parent: Option<&Emphasis>) -
         })
 }
 
+/// The column where the text of the list item whose marker starts at
+/// source byte `at` begins: after the marker and the spaces that follow
+/// it (one when five or more follow, or none).
+fn item_content_column(source: &str, at: usize) -> usize {
+    let line_start = source[..at].rfind('\n').map_or(0, |newline| newline + 1);
+    let rest = &source[at..];
+    let marker = if rest.starts_with(['-', '+', '*']) {
+        1
+    } else {
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        digits + 1
+    };
+    let spaces = rest[marker.min(rest.len())..]
+        .bytes()
+        .take_while(|byte| *byte == b' ')
+        .count();
+    let spaces = if spaces == 0 || spaces > 4 { 1 } else { spaces };
+    at - line_start + marker + spaces
+}
+
 /// Whether Org reads `byte` as an emphasis marker.
 fn is_org_marker(byte: u8) -> bool {
     matches!(byte, b'*' | b'/' | b'+' | b'=' | b'~' | b'_')
@@ -1011,6 +1031,10 @@ fn markdown_projection(
     let mut emphasis: Vec<Option<Emphasis>> = Vec::new();
     let mut code_block: Option<(usize, Option<String>)> = None;
     let mut item_depth = 0_usize;
+    // The content column of each open list item, and the paragraph lines
+    // after a paragraph's first with the column they must start at.
+    let mut item_columns: Vec<usize> = Vec::new();
+    let mut lazy_lines: Vec<(usize, usize)> = Vec::new();
     let mut quote_depth = 0_usize;
     let mut kinds = vec![LineKind::Prose; lines.len()];
     let mut append_end = false;
@@ -1018,10 +1042,25 @@ fn markdown_projection(
     let parser = Parser::new_ext(source, markdown_options()).into_offset_iter();
     for (event, range) in parser {
         match event {
-            Event::Start(Tag::Item) => item_depth += 1,
+            Event::Start(Tag::Item) => {
+                item_depth += 1;
+                item_columns.push(item_content_column(source, range.start));
+            }
+            // A lazy continuation line may start left of its item's
+            // content; Org would end the item there, so it is indented to
+            // the content column.
+            Event::Start(Tag::Paragraph) if quote_depth == 0 && !item_columns.is_empty() => {
+                let column = item_columns[item_columns.len() - 1];
+                let first = line_at(range.start) + 1;
+                let last = line_at(range.end.saturating_sub(1));
+                lazy_lines.extend((first..=last).map(|line| (line, column)));
+            }
             Event::Start(Tag::BlockQuote(_)) => quote_depth += 1,
             Event::End(TagEnd::BlockQuote(_)) => quote_depth = quote_depth.saturating_sub(1),
-            Event::End(TagEnd::Item) => item_depth = item_depth.saturating_sub(1),
+            Event::End(TagEnd::Item) => {
+                item_depth = item_depth.saturating_sub(1);
+                item_columns.pop();
+            }
             Event::Start(Tag::Heading { level, id, .. }) => {
                 heading = Some((
                     line_at(range.start),
@@ -1544,7 +1583,12 @@ fn markdown_projection(
         }
     }
     let mut first_literal = 0;
+    let mut lazy = lazy_lines.into_iter().peekable();
     for (index, (line, kind)) in lines.iter_mut().zip(&kinds).enumerate() {
+        while lazy.next_if(|(lazy_line, _)| *lazy_line < index).is_some() {}
+        let lazy_column = lazy
+            .next_if(|(lazy_line, _)| *lazy_line == index)
+            .map(|(_, column)| column);
         while line_literals
             .get(first_literal)
             .is_some_and(|span| span.0 < index)
@@ -1558,6 +1602,11 @@ fn markdown_projection(
         let spans = &mut line_literals[first_literal..first_literal + count];
         match kind {
             LineKind::Prose => {
+                let lead = line.len() - line.trim_start_matches([' ', '\t']).len();
+                if let Some(column) = lazy_column.filter(|column| lead < *column) {
+                    line.replace_range(..lead, &" ".repeat(column));
+                    shift(spans, 0, column as isize - lead as isize);
+                }
                 let indent = line.bytes().take_while(|byte| *byte == b' ').count();
                 let digits = line[indent..]
                     .bytes()
@@ -2218,6 +2267,41 @@ mod tests {
         assert_eq!(lines[17], "#+begin_example");
         assert_eq!(lines[18], ",* literal");
         assert_eq!(lines[19], "#+end_example");
+    }
+
+    #[test]
+    fn a_lazy_continuation_line_stays_in_its_list_item() {
+        let source = "- first item starts here\n  indented child para\n\n  second para of first\n\
+                      lazy continuation line\n- second item\n";
+        let view = markdown_outline_source(source);
+        assert_eq!(
+            view,
+            "- first item starts here\n  indented child para\n\n  second para of first\n\
+             \x20 lazy continuation line\n- second item\n"
+        );
+        // Org's item extent now takes the line: the first item ends where
+        // the second begins.
+        let items = crate::org_scan::list_items(&view, 0);
+        assert_eq!(items[0].end, view.find("- second").unwrap());
+        // Nested items take the column of their own marker, a numbered
+        // item its wider marker, and a quote inside an item is left alone.
+        assert_eq!(
+            markdown_outline_source("- a\n  - b\n\n    more\nlazy\n"),
+            "- a\n  - b\n\n    more\n    lazy\n"
+        );
+        assert_eq!(
+            markdown_outline_source("1. a\n\n   more\nlazy\n"),
+            "1. a\n\n   more\n   lazy\n"
+        );
+        assert_eq!(
+            markdown_outline_source("- a\n\n  > q\n> lazy\n"),
+            "- a\n\n  > q\n> lazy\n"
+        );
+        // A line already indented to the content, or deeper, is unchanged.
+        assert_eq!(
+            markdown_outline_source("- a\n\n  b\n   c\n"),
+            "- a\n\n  b\n   c\n"
+        );
     }
 
     #[test]

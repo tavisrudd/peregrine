@@ -317,6 +317,9 @@ inputs count toward the query byte budget.
   neither open nor close an emphasis. Debt: with markers shown, strong shows as =*x*= not
   =**x**=; emphasis inside headings and link labels is not translated (headings: C147);
   multi-line emphasis is not styled.
+  A lazy continuation line of a paragraph in a list item (one starting left of the item's
+  content column) is indented to that column in the projection, so Org's item rule keeps it
+  in the item and it folds with the item; quote paragraphs are left alone.
   =ParagraphLayout::for_tree= is the heading tree's layout: =--tree= draws it with
   =Plain=, the tree window with =Terminal=; the tree window passes its contents
   layout's keyword-marker choice through =ParagraphLayout::with_keyword_markers=.
