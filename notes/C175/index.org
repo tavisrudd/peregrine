@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C175
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C171 agent 2026-09-29: pane-shot splits ZWJ emoji and shifts borders on emoji rows; tmux text is correct
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 07:30]
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
+- Card state STARTED → DONE [2026-10-06 Tue 07:34]
+  Note: 3554e823 1adaa3fa
   Agent: opus-5.5-medium
   Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
@@ -43,10 +47,15 @@ which the width cards (C67, C171) need. Fixtures from that run:
   inside a framed block renders with the border in the same column on
   every row, matching =capture-pane= text; screenshot looked at.
 
-* TODO Cell-accurate emoji rows
+* DONE Cell-accurate emoji rows
 :PROPERTIES:
 :ID:       org:01a0f07f-b48c-7674-ba61-34812e429438
 :ADDED:    [2026-09-29 Tue 21:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 07:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
 
 Find whether the font, freeze's width table or the SGR rewrite causes
