@@ -3,6 +3,10 @@
 
 use super::*;
 
+/// The largest block a viewport preview extends to keep whole; a larger one
+/// is cut as before and the full render supplies it.
+const PREVIEW_BLOCK_CAP: usize = 256 * 1024;
+
 impl App {
     /// Render a bounded window around the viewport with the new fold and
     /// drawer state, so the change shows before the background render of the
@@ -109,6 +113,8 @@ impl App {
             .copied()
             .unwrap_or(self.source.len())
             .min(narrowing.end);
+        let last_byte =
+            self.whole_block_end(first_byte, last_byte, top_line + self.viewport_height());
         let local_folds = folded.window(first_byte..last_byte);
         let mut rendered = render_view_with_source_highlighting(
             &self.source[first_byte..last_byte],
@@ -160,6 +166,37 @@ impl App {
             top,
             wheel_scrolled: false,
         })
+    }
+
+    /// Where a viewport preview ending at `last_byte` ends so that no block
+    /// is cut in two: before a block that starts below the visible rows
+    /// (`visible_end_line` bounds them), after one that starts within them,
+    /// as long as that block is no larger than `PREVIEW_BLOCK_CAP`. A block
+    /// cut in two would render as plain text, with no code-block frame.
+    fn whole_block_end(
+        &self,
+        first_byte: usize,
+        last_byte: usize,
+        visible_end_line: usize,
+    ) -> usize {
+        let blocks = &self.facts.source_blocks;
+        let Some(&(start, end)) = blocks
+            .partition_point(|(start, _)| *start < last_byte)
+            .checked_sub(1)
+            .and_then(|index| blocks.get(index))
+            .filter(|(_, end)| last_byte < *end)
+        else {
+            return last_byte;
+        };
+        let offsets = &self.facts.source_line_offsets;
+        let start_line = offsets.partition_point(|offset| *offset <= start);
+        if start_line > visible_end_line && start > first_byte {
+            start
+        } else if end - start <= PREVIEW_BLOCK_CAP {
+            end.min(self.narrowed_source_range().end).max(last_byte)
+        } else {
+            last_byte
+        }
     }
 
     /// A fold command's `folded` as the change a large buffer stages in the

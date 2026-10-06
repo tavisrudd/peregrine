@@ -11325,6 +11325,53 @@ mod tests {
     }
 
     #[test]
+    fn viewport_preview_keeps_long_blocks_whole() {
+        let block = |name: &str| {
+            let mut text = String::from("#+begin_src rust\n");
+            for index in 0..1000 {
+                text.push_str(&format!("let {name}_{index} = {index};\n"));
+            }
+            text.push_str("#+end_src\n");
+            text
+        };
+        let prefix = |lines: usize| {
+            let mut text = String::from("* Alpha\n");
+            for index in 0..lines {
+                text.push_str(&format!("Prose {index}.\n"));
+            }
+            text
+        };
+        // The preview ends 5 screens and 100 lines below the anchor; a block
+        // starting on screen is far longer than that.
+        for (lead, on_screen) in [(3, true), (150, false)] {
+            let source = format!("{}{}Tail.\n", prefix(lead), block("x"));
+            let mut app = App::new(&source, Path::new("blocks.org"), 80, 22);
+            app.top = 0;
+            let preview = app
+                .prepare_viewport_preview(false, &Default::default(), Some(2))
+                .unwrap();
+            let block_start = source.find("#+begin_src").unwrap();
+            let block_end = source.find("Tail.").unwrap();
+            if on_screen {
+                assert_eq!(preview.source_end, block_end, "extends to the block's end");
+                assert_eq!(preview.code_blocks.len(), 1);
+            } else {
+                assert_eq!(preview.source_end, block_start, "ends before the block");
+                assert!(preview.code_blocks.is_empty());
+            }
+            let rows = preview
+                .lines
+                .iter()
+                .map(|line| super::strip_ansi(line))
+                .collect::<Vec<_>>();
+            assert!(
+                !rows.iter().any(|row| row.contains("begin_src")),
+                "no unterminated block marker is drawn as text"
+            );
+        }
+    }
+
+    #[test]
     fn title_row_preview_from_the_top_keeps_title_and_cursor() {
         let body = "Body text that fills the preview window.\n".repeat(2000);
         let source = format!("#+TITLE: Top title\n#+date: 2026-09-28\n\n* About\n{body}");
