@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C120
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: M-1 to M-4 in the pickers move 1 to 4 directory levels down toward the selected match, like M-o but deeper
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 07:26]
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
+- Card state STARTED → DONE [2026-10-06 Tue 07:49]
+  Note: 7976ecf1
   Agent: opus-5.5-medium
   Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
@@ -56,10 +60,15 @@ interaction before binding digits in the shared completion maps.
   same keys through the same command; README and generated =*help*= list them; tests
   for each count and for the stop; a tmux check at 100 and 54 columns.
 
-* TODO Root down by a count
+* DONE Root down by a count
 :PROPERTIES:
 :ID:       org:01a0eef1-b2c0-72d3-8b89-8b51b636da4f
 :ADDED:    [2026-09-29 Tue 13:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 07:49] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :END:
 
 Give the child-directory command a level count, bind =M-1= to =M-4= to it
