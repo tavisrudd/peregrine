@@ -26,6 +26,10 @@ pub(super) struct FrameInput {
     /// A press that selected another window, replayed once the frame with
     /// that window selected is presented, so it lands through its cells.
     pub replay_after_present: Option<Event>,
+    /// A window change given while a file opens or a return is prepared
+    /// waits for it to land in the window that asked for it; later input
+    /// waits behind it in `typeahead`.
+    pub window_wait: Option<WindowWait>,
     pub deferred_command: Option<ViewCommand>,
     pub pending_cursor: Option<super::cursor_dispatch::Pending>,
     pub burst: usize,
@@ -75,6 +79,13 @@ pub(super) enum OtherWindowInput {
     Selected,
 }
 
+/// A window change held until a pending open lands.
+#[derive(Debug)]
+pub(super) enum WindowWait {
+    Command(ViewCommand),
+    Press(Event),
+}
+
 /// What a window command asks of the event loop afterwards.
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum WindowChange {
@@ -106,6 +117,30 @@ impl SessionRuntime {
         }
     }
 
+    /// Whether `mouse` presses another visible window.
+    pub(super) fn presses_other_window(&self, mouse: MouseEvent) -> bool {
+        matches!(mouse.kind, MouseEventKind::Down(_))
+            && self
+                .frame
+                .display
+                .others
+                .iter()
+                .any(|other| other.window_contains(mouse.column as usize, mouse.row as usize))
+    }
+
+    /// Release a held window change once nothing is opening.
+    pub(super) fn release_window_wait(&mut self) {
+        match self.frame.input.window_wait.take() {
+            Some(WindowWait::Command(command)) => {
+                self.frame.input.deferred_command = Some(command);
+                self.frame.input.deferred_event =
+                    Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+            }
+            Some(WindowWait::Press(press)) => self.frame.input.deferred_event = Some(press),
+            None => {}
+        }
+    }
+
     /// Route `mouse` to the other visible window under it, if any. A press
     /// selects that window, as in Emacs, and continues there; the wheel
     /// scrolls it without selecting it.
@@ -124,7 +159,10 @@ impl SessionRuntime {
         let Some(routed) = other.route_mouse(mouse) else {
             return OtherWindowInput::Consumed;
         };
-        if self.frame.input.overlay.is_menu() {
+        // A menu or the confirmation window keeps its origin window selected.
+        if self.frame.input.overlay.is_menu()
+            || matches!(self.frame.input.overlay, Overlay::Confirm(_))
+        {
             return OtherWindowInput::Consumed;
         }
         if let Some(burst) = ScrollBurst::from_event(&Event::Mouse(routed.event)) {
@@ -464,6 +502,7 @@ mod tests {
                 typeahead: VecDeque::new(),
                 deferred_event: None,
                 replay_after_present: None,
+                window_wait: None,
                 deferred_command: None,
                 pending_cursor: None,
                 burst: 0,
@@ -765,6 +804,133 @@ mod tests {
             crate::tui::cursor_dispatch::pointer_point(&session, row, 3).is_some(),
             "a window-local click maps through frame-wide cells"
         );
+    }
+
+    #[test]
+    fn an_open_menu_or_prompt_keeps_its_origin_window_selected() {
+        let fixture = Fixture::new("origin");
+        let mut session = session(&fixture, 101);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        let origin = session.frame.selection.selected();
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 101,
+            });
+        session.frame.display.canvas = Canvas::new(101, 30);
+        session.draw_other_windows(layout).unwrap();
+        let press = MouseEvent {
+            kind: MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: 70,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(session.presses_other_window(press));
+        session.frame.input.overlay = Overlay::Confirm(Confirmation::new(
+            ConfirmAction::OpenUrl("https://example.com".into()),
+            Instant::now(),
+        ));
+        assert!(matches!(
+            session.other_window_input(press),
+            OtherWindowInput::Consumed
+        ));
+        assert_eq!(session.frame.selection.selected(), origin);
+        // Picker and search maps shadow the window keys, so a picker started
+        // in one window cannot move focus before it accepts or cancels there.
+        let mut keymap = Keymap::document_defaults();
+        for mode in [
+            KeyMode::FindFile,
+            KeyMode::BufferSearch,
+            KeyMode::MarkSearch,
+            KeyMode::CommandPalette,
+            KeyMode::Xref,
+            KeyMode::Isearch,
+        ] {
+            keymap.set_modes(&crate::mode::ORG_MODE, &[KeyMode::Minibuffer, mode], &[]);
+            for key in ['x', 'o'] {
+                let event = KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL);
+                assert!(
+                    !matches!(keymap.feed(event), KeyResolution::Command(c) if c.is_window_command()),
+                    "{mode:?}"
+                );
+            }
+            keymap.cancel();
+        }
+        // Without a menu the press selects the window and replays there.
+        session.frame.input.overlay = Overlay::None;
+        assert!(matches!(
+            session.other_window_input(press),
+            OtherWindowInput::Selected
+        ));
+        assert_ne!(session.frame.selection.selected(), origin);
+        assert!(session.frame.input.replay_after_present.is_some());
+    }
+
+    #[test]
+    fn the_wheel_scrolls_the_other_window_without_selecting_it() {
+        let fixture = Fixture::new("wheel");
+        let mut session = session(&fixture, 101);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        let origin = session.frame.selection.selected();
+        let other = session.frame.selection.windows().next(origin).unwrap();
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 101,
+            });
+        session.frame.display.canvas = Canvas::new(101, 30);
+        session.draw_other_windows(layout).unwrap();
+        let top = |session: &mut SessionRuntime| {
+            session
+                .navigation
+                .parked_view_mut(session.reference(other))
+                .unwrap()
+                .motion()
+                .window_rows()
+                .top
+        };
+        let before = top(&mut session);
+        let wheel = MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 70,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        };
+        for _ in 0..3 {
+            assert!(matches!(
+                session.other_window_input(wheel),
+                OtherWindowInput::Consumed
+            ));
+        }
+        assert!(top(&mut session) > before);
+        assert_eq!(session.frame.selection.selected(), origin);
+        assert_eq!(
+            session.navigation.app.top, 0,
+            "the selected window stays put"
+        );
+    }
+
+    #[test]
+    fn a_window_change_waiting_for_an_open_replays_as_a_command() {
+        let fixture = Fixture::new("wait");
+        let mut session = session(&fixture, 101);
+        session.frame.input.window_wait = Some(WindowWait::Command(ViewCommand::OtherWindow));
+        session.release_window_wait();
+        assert!(session.frame.input.window_wait.is_none());
+        assert_eq!(
+            session.frame.input.deferred_command,
+            Some(ViewCommand::OtherWindow)
+        );
+        assert!(matches!(
+            session.frame.input.deferred_event,
+            Some(Event::Key(key)) if key.code == KeyCode::Null
+        ));
     }
 
     #[test]

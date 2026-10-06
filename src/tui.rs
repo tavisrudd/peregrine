@@ -6131,6 +6131,7 @@ fn run_core(
                 typeahead,
                 deferred_event,
                 replay_after_present: None,
+                window_wait: None,
                 deferred_command,
                 pending_cursor: None,
                 burst: input_burst,
@@ -6239,8 +6240,16 @@ fn run_core(
             runtime.frame.input.deferred_event = key;
             runtime.frame.display.redraw |= ran;
         }
+        if runtime.frame.input.window_wait.is_some()
+            && pending_source_open.is_none()
+            && pending_visit.is_none()
+            && runtime.frame.input.deferred_event.is_none()
+        {
+            runtime.release_window_wait();
+        }
         if pending_initial_source.is_none()
             && runtime.navigation.stage_wait.is_none()
+            && runtime.frame.input.window_wait.is_none()
             && runtime.frame.input.pending_cursor.is_none()
             && runtime.frame.input.deferred_event.is_none()
             && !companion_view(&mut runtime.navigation)
@@ -6775,6 +6784,8 @@ fn run_core(
                         .map(|runtime| runtime.buffer);
                 }
                 if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
+                    // The page covers every window.
+                    runtime.frame.display.others.clear();
                     runtime
                         .frame
                         .display
@@ -7776,6 +7787,7 @@ fn run_core(
                 });
         if pending_initial_source.is_some()
             || runtime.navigation.stage_wait.is_some()
+            || runtime.frame.input.window_wait.is_some()
             || runtime.frame.input.pending_cursor.is_some() && !cursor_replay
             || companion_view(&mut runtime.navigation)
                 .companion()
@@ -7805,6 +7817,13 @@ fn run_core(
         let mouse_target = if let Event::Mouse(mouse) = input {
             // A press in another window selects it, then lands there once
             // the frame showing it selected is presented.
+            if (pending_source_open.is_some() || pending_visit.is_some())
+                && !runtime.frame.input.overlay.is_menu()
+                && runtime.presses_other_window(mouse)
+            {
+                runtime.frame.input.window_wait = Some(frame_state::WindowWait::Press(input));
+                continue;
+            }
             match runtime.other_window_input(mouse) {
                 frame_state::OtherWindowInput::Consumed => continue,
                 frame_state::OtherWindowInput::Selected => {
@@ -8100,7 +8119,11 @@ fn run_core(
                     }
                     KeyResolution::Command(ViewCommand::Quit) => return Ok(()),
                     KeyResolution::Command(command) if command.is_window_command() => {
-                        if runtime.navigation.staging() {
+                        if pending_source_open.is_some() || pending_visit.is_some() {
+                            // The open lands in the window that asked for it.
+                            runtime.frame.input.window_wait =
+                                Some(frame_state::WindowWait::Command(command));
+                        } else if runtime.navigation.staging() {
                             // The window's stage lands first; later input waits.
                             runtime.navigation.stage_wait = Some(command);
                         } else if runtime.run_window_command(command)
