@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C395
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-06 with screenshot: in a side-by-side split the left modeline's background stops short of the divider
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 14:30]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+- Card state STARTED → DONE [2026-10-06 Tue 15:16]
+  Note: Merged 265056f6 (branch c395-chrome)
   Agent: opus-5.5-medium
   Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
@@ -72,10 +76,15 @@ window's do; an allocation check that the dim patch adds no per-frame
 allocation; README face table entries; a real-terminal check with opened screenshots at 120 and 210
 columns.
 
-* TODO Modeline background reaches the window divider
+* DONE Modeline background reaches the window divider
 :PROPERTIES:
 :ID: org:01a11300-b6e5-7772-87d7-77bc908cc58c
 :ADDED: [2026-10-06 Tue 13:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 15:16] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 
 Find why the left allocation stops short, fill the modeline row to the divider, and paint the divider cell on that row with the modeline face.
