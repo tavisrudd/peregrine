@@ -514,6 +514,21 @@ frame's split tree, reusing the spike's tree and layout walk. Compose every
 leaf rectangle (header, body, modeline) before painting; the presenter diff
 stays the only terminal writer. Layout cost depends on visible windows only.
 
+** Delivered
+:PROPERTIES:
+:ID: org:01a11260-6ec1-715e-9267-be0e38e85eb5
+:ADDED: [2026-10-06 Tue 11:01]
+:END:
+The spike's split tree is production code in =src/tui/window/tree.rs=
+(=WindowTree=), with deletion, generational =WindowId= handles and an
+allocation-free layout walk; the spike now uses it. The companion is addressed
+as a pane of its window (=MouseTarget::Companion=), which removed the
+=WindowId(1)= convention. Each window lays itself out in its own width and
+=FrameLayout::placed= moves it to its columns while the prompt, candidate and
+echo rows span the frame. =SessionRuntime::draw_other_windows= composes the
+other window and the dividers after the selected window; warm two-window
+composition allocates nothing.
+
 * TODO Per-window keymap state and focus
 :PROPERTIES:
 :ID: org:01a111ee-dc91-7657-b4e6-7145a5e495dd
@@ -523,6 +538,18 @@ Separate binding definitions from each window's active scopes and pending
 prefix. One focus transition API clears the prefix and which-key. Active and
 inactive modelines and headers use theme faces.
 
+** Delivered
+:PROPERTIES:
+:ID: org:01a11260-6ec1-715e-9267-be0d4c0ccc64
+:ADDED: [2026-10-06 Tue 11:01]
+:END:
+=Keymap= holds shared =KeyBindings= and the focused window's =KeyState=, and
+parks the other windows' states by =WindowId=; a focus change cancels the left
+window's prefix. =SessionRuntime::select_window= is the one transition between
+content windows. =mode-line-inactive= and =hl-line-inactive= mark every window
+but the selected one; the selected window keeps its active modeline while a
+picker or prompt is open, as decided.
+
 * TODO Window commands and bindings
 :PROPERTIES:
 :ID: org:01a111ee-dc91-7657-b4e6-71446e208c29
@@ -530,6 +557,27 @@ inactive modelines and headers use theme faces.
 :END:
 Add the four commands and their bindings with doc strings and =*help*=
 areas. Make delete safe for late jobs and saved references.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a11260-6ec1-715e-9267-be0cf6df7def
+:ADDED: [2026-10-06 Tue 11:01]
+:END:
+=core/split-window-right=, =core/other-window=, =core/delete-window= and
+=core/delete-other-windows= on =C-x 3/o/0/1= and =x 3/o/0/1=, with a Windows
+area in =*help*= and a README section. The selected window's state stays in
+=Navigation='s live fields; the other window is parked and exchanged on
+selection (=Navigation::select_parked=), with its buffer's provider held by the
+window that shows it. A deleted window's buffer is buried, its handle goes
+stale, and its key state is forgotten. =q= on a window's last buffer in a split
+deletes the window; killing a buffer the other window shows moves that window
+to the buffer shown next. A third =C-x 3= and a frame narrower than 81 columns
+refuse with an echo notice; a narrow frame shows the selected window alone and
+restores the pair when it fits.
+
+A view installed in a window now takes that window's identity in =show=;
+before the fix, a file opened in the right window kept the first window's ID,
+so clicks could not select it after a resize.
 
 * TODO Window-targeted input and pickers
 :PROPERTIES:
@@ -540,6 +588,22 @@ Mouse and wheel route to the window under the pointer. Pickers, isearch,
 heading search, marks, xref and link following capture their origin
 =WindowRef= and land there.
 
+** Delivered
+:PROPERTIES:
+:ID: org:01a11260-6ec1-715e-9267-be0b93480d83
+:ADDED: [2026-10-06 Tue 11:01]
+:END:
+A press on the other window selects it and is replayed after the next
+presented frame, so one click selects and lands through that window's cells;
+routed clicks now map to frame cells through the window's origin, which also
+fixes point landing beside a summoned tree. The wheel scrolls the window under
+the pointer without selecting it. Origins hold by construction rather than by a
+stored =WindowRef= per picker: picker, search and prompt maps shadow the window
+keys, a menu or the confirmation window consumes presses on the other window,
+a search keeps its window selected, and a window change given while a file
+opens or a return is prepared waits in =FrameInput::window_wait= with later
+input queued behind it. Regression tests cover each rule.
+
 * TODO Verification and docs
 :PROPERTIES:
 :ID: org:01a111ee-dc91-7657-b4e6-7142017bd961
@@ -547,3 +611,50 @@ heading search, marks, xref and link following capture their origin
 :END:
 Real-terminal check and performance comparison per the gate; update every doc
 named in the gate.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a11260-6ec1-715e-9267-be0a04c03b22
+:ADDED: [2026-10-06 Tue 11:01]
+:END:
+Real-terminal checks on a private tmux server, by screen text and opened
+screenshots, at 54, 100, 160 and 210 columns: Org, Markdown and Rust buffers in
+the two windows; trees summoned in both (beside at 210, whole at 160); file
+and buffer pickers and isearch across the full width with the origin window's
+modeline active; file links and a web link through the confirmation window and
+an =xdg-open= stub; clicks and the wheel in both windows; narrow suspension at
+54 columns with =C-x o= and restoration at 160; =C-x 0=, =C-x 1=, =q= in a
+split and killing a buffer shown in both windows.
+
+The one-window path is within noise of control =ded1bd59= for candidate
+=38957e56= (Rust 1.99.0, six interleaved rounds with an A/A null on core 5):
+print instruction ratios stay between 0.996 and 1.003 at 100 and 54 columns,
+inside the layout spread; source-scroll p50 and p95 frame times match; picker
+key-latency and final-preview ratios are 1.00 against nulls of the same spread.
+Rerun with =scripts/bench_ab.py= at those two revisions using
+=--synthetic-blocks 40 --rounds 6 --layouts 6 --picker
+--scroll-file src/tui.rs --scroll-sizes 100x30,54x30= and the retained test
+executables, through the =pyte= Nix shell in the measurement context doc.
+
+With two windows on the 235 KB synthetic Org file (release, 200×40), scrolling
+both windows by page and wheel stays within the 8 ms budget except frames held
+for code highlighting, which the consistency rule allows. =C-x 3= takes about
+15 ms of UI-thread input time to reflow the new window's view synchronously,
+then holds for highlighting; =C-x 1= holds for highlighting at full width. At
+54 columns nothing exceeded the budget.
+
+** Limits and follow-ups
+:PROPERTIES:
+:ID: org:01a11260-6ec0-767e-9b3d-d318536f35a8
+:ADDED: [2026-10-06 Tue 11:01]
+:END:
+- Splitting a large document reflows the new window on the UI thread
+  (=App::attached_view=); a staged reflow for parked windows would remove it.
+- A parked window reloads, changes mode or reports file freshness only when
+  selected; visible-file monitoring follows the selected window.
+- An unselected window's tree keeps its bright selected row; only contents
+  current lines dim.
+- =x b= lists the selected window's own buffers, so a buffer opened only in the
+  other window is not offered.
+- Exchange is refused while the selected view waits for a stage; window
+  commands wait behind the stage instead.

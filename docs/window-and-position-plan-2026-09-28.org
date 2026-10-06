@@ -961,8 +961,7 @@ the [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][forward priority order]] supp
 Build on [[file:../notes/C306/index.org][completed buffer/window ownership]] for [[file:../notes/C296/index.org][mode runtime and publication]], then
 [[file:../notes/C307/index.org][source positions]]. Build on the current module and frame-policy interfaces.
 The requirements below describe remaining ownership, position and later window
-operations. Cards determine execution order and acceptance; live split commands
-are outside the current two-day window.
+operations. Cards determine execution order and acceptance.
 
 1. [[file:../notes/C296/index.org][Mode runtime and generic publication]] is complete. Queries and the native
    frontend use the shared owners and state-transfer path. Preserve those
@@ -989,6 +988,17 @@ are outside the current two-day window.
    frame/window context explicit in the command API.
 
 Each step keeps =ov --print= independent of interactive window state.
+
+[[file:../notes/C380/index.org][Two live side-by-side windows]] implement steps 3 and 4 for one split
+axis: the frame's =WindowTree= lays out the leaves, each window places its own
+layout in its columns beside frame-wide minibuffer and echo rows, and
+=split-window-right=, =other-window=, =delete-window= and
+=delete-other-windows= are bound to =C-x 3=, =C-x o=, =C-x 0= and =C-x 1=.
+The selected window's state is the live =Navigation= state and other windows
+are parked and exchanged on selection; [[file:../notes/C383/index.org][equal window records]] replace that
+later. Step 5 holds by construction for now: a picker or prompt keeps its
+origin selected until it closes, and a window change waits for a pending open.
+Split-below, nesting and resize follow on [[file:../notes/C381/index.org][vertical and nested splits]].
 
 Zoom belongs to the window facade and its retained view state. =Navigation=
 keeps remembered narrowing and source zoom with that window's retained views;
@@ -1038,15 +1048,15 @@ owners rather than adding zoom to shared buffer state.
 | High     | Split or saved-view restore copied an unfinished key prefix into another context.                                                                      | Fixed in spike: prefixes are transient and cleared on split, snapshot, restore, and focus change.                                                                                                                                         |
 | Medium   | A fractional divider ratio made a one-cell resize a no-op.                                                                                             | Fixed in spike with an exact rational split; one-cell and extreme-delta tests.                                                                                                                                                            |
 | Medium   | A frame-local minibuffer assumption excluded Emacs's cross-frame host arrangement.                                                                     | Spike focus now records both origin and host; local hosting remains the current UI policy.                                                                                                                                                |
-| High     | =WindowRef= and =BufferId= are plain indices; deletion/reuse could route a late result or saved mark to another object.                                | Open: production needs generational handles, validated lookup, and generation-tagged jobs before deletion or async previews.                                                                                                              |
-| High     | The current =Keymap= combines shared definitions with active scopes/prefix; one mutable instance in =run_core= cannot give panes independent bindings. | Open: split registry from per-window state before enabling live splits. The spike models state only.                                                                                                                                      |
+| High     | =WindowRef= and =BufferId= are plain indices; deletion/reuse could route a late result or saved mark to another object.                                | Fixed in C380: generational =WindowId= from the frame's =WindowTree=; stale handles miss; opens, pickers and window changes wait or land in their origin.                                                                                 |
+| High     | The current =Keymap= combines shared definitions with active scopes/prefix; one mutable instance in =run_core= cannot give panes independent bindings. | Fixed in C380: shared =KeyBindings=, per-window =KeyState= parked by =WindowId=; focus changes cancel the left window's prefix.                                                                                                           |
 | High     | Panel reservation must remain independent of the window it previews.                                                                                   | C249 supplies a live frame rectangle pass; external menus derive bottom rows from it. Vertical selection placement follows [[decision-menu-placement]]; multiple-window and tiny-screen fallback remain future work.                      |
-| Medium   | A menu started in one pane could preview into the currently selected pane after focus changes, or accept after its origin closes.                      | Open: capture =WindowRef= + buffer/view generation; cancel or discard on invalidation.                                                                                                                                                    |
-| Medium   | The spike permits direct mutation of =FrameModel.selected= and window fields, which can diverge from =FocusTarget=.                                    | Open: production module boundaries must expose one focus transition API and hide raw fields from command handlers.                                                                                                                        |
+| Medium   | A menu started in one pane could preview into the currently selected pane after focus changes, or accept after its origin closes.                      | Fixed in C380: focus cannot leave a menu's origin (maps shadow window keys, presses consumed); window changes wait for pending opens.                                                                                                     |
+| Medium   | The spike permits direct mutation of =FrameModel.selected= and window fields, which can diverge from =FocusTarget=.                                    | Fixed in C380: =SessionRuntime::select_window= is the one live focus transition; the spike keeps its own test model.                                                                                                                      |
 | Medium   | Source-row mapping uses Unicode scalars, has ambiguous inserted/source boundaries, and lacks grapheme, tab, and hidden-markup policy.                  | Partial foundation: validated source point and presented cursor are live; full transformation/producer coverage, bounded storage and cancellation are parked on [[file:../notes/C359/index.org][C359]]; the viewport cursor passed acceptance on [[file:../notes/C307/index.org][C307]]. |
 | Medium   | Recursive subtree minima were recalculated while laying out nested splits.                                                                             | Fixed in spike: parallel minimum and parent arrays update on split, and layout reads them directly. A deep alternating tree is checked against a recursive test oracle. Live integration remains open.                                    |
-| Medium   | Splitting clones each window's previous-view history; a long history can allocate and pause the UI event loop.                                         | Open: bound or share immutable history, then measure split latency with a large mark/buffer set.                                                                                                                                          |
-| Low      | The test-only model does not paint themed active/inactive modelines or a real search panel.                                                            | Open: compositor tests and a visual TTY inspection are required before calling this UI support.                                                                                                                                           |
+| Medium   | Splitting clones each window's previous-view history; a long history can allocate and pause the UI event loop.                                         | Partly: C380 copies the bounded window history on split; a 235 KB document split spends about 15 ms reflowing the new view on the UI thread.                                                                                              |
+| Low      | The test-only model does not paint themed active/inactive modelines or a real search panel.                                                            | Fixed in C380: themed =mode-line-inactive= and =hl-line-inactive=, compositor tests and terminal screenshots at 54, 100, 160 and 210 columns.                                                                                             |
 
 The current green tests validate a proposed model, not the live TUI. Do not
 declare live splits, complete source-position coverage, or multi-frame menus ready until the open High
