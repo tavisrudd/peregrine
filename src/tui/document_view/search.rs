@@ -12,14 +12,16 @@ impl App {
         }
         let before = self.folded.clone();
         if self.full_plain_lines.is_empty() {
-            self.full_view = render_view_with_layout(
+            self.full_view = crate::render::render_view_with_source_highlighting(
                 &self.source,
                 self.rendered_width.saturating_sub(1).max(20),
                 false,
                 &Folds::new(),
                 self.show_drawers,
+                true,
                 self.paragraph_layout,
                 self.literals.view(0..self.source.len()),
+                Some(self.buffer.document.todo_keywords()),
             );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
             self.full_matches = None;

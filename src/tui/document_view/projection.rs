@@ -125,6 +125,7 @@ impl App {
             false,
             self.paragraph_layout,
             self.literals.view(first_byte..last_byte),
+            Some(self.buffer.document.todo_keywords()),
         );
         if let Some(row) = org_title_row(
             self,
@@ -483,6 +484,7 @@ impl App {
                 highlight_source_blocks: false,
                 layout: self.paragraph_layout,
                 literals: self.literals.view(0..self.source.len()),
+                todo: Some(self.buffer.document.todo_keywords()),
             },
             &mut self.view,
         );

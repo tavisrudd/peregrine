@@ -402,6 +402,11 @@ inputs count toward the query byte budget.
   Canonical prepared-document identity survives clones, sections and whole-view
   restoration. Managed window rebinding checks that identity separately from
   raw resource backing, folds and marks before retaining an existing facade.
+  A document's TODO keywords (=OutlineDocument::todo_keywords=) belong to its
+  canonical preparation: the structural scan fills them, or one scan of the
+  canonical text does when no structural scan ran. Every section, window and
+  printed =--zoom= render reads that one table, so a =#+TODO:= line outside a
+  section still classifies the section's headings.
   Mode-prepared text remains distinct from raw resource bytes. Literal spans
   (=Literals=) preserve Markdown code spans, escaped characters and generated
   free text for rendering and link hits. Org and Markdown document capabilities
@@ -459,6 +464,15 @@ inputs count toward the query byte budget.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- =render::TodoKeywords= is the one TODO keyword grammar (=#+TODO:=,
+  =#+SEQ_TODO:=, =#+TYP_TODO:=, fast-access keys, the bar or bare-last done
+  rule). =RenderInput::todo= hands a document's table to the fused pass (its
+  heading split reads =Ctx::todo=) and to the reference parser
+  (=visible_source_with_rules=); =None= means text without a document, which
+  scans its own lines with the same grammar and borrows the built-in table
+  when it declares none. =org_scan::lines= and structural preparation use the
+  same scanner. Tree rows (=build_tree_outline=) render with the document's
+  table instead of synthetic declaration lines.
 - =src/tui/document_outline.rs= constructs document outline data and its tree
   label adapters. Document buffers add a preamble entry to their outline data before headings
   through the shared =PreambleEntry= interface. The entry has a source offset

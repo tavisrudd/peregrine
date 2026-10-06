@@ -244,6 +244,8 @@ pub(crate) fn source_line_offsets(source: &str) -> Vec<usize> {
 struct PreparedDocument {
     conversion: std::sync::OnceLock<Arc<crate::render::conversion::Facts>>,
     structure: std::sync::OnceLock<Arc<structure::SourceFacts>>,
+    /// The canonical text's TODO keywords, which every section reads.
+    todo: std::sync::OnceLock<Arc<crate::render::TodoKeywords>>,
     diagnostics: crate::mode::runtime::Diagnostics,
     origins: origins::Origins,
     facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
@@ -526,6 +528,21 @@ impl OutlineDocument {
         })
     }
 
+    /// The TODO keywords of the whole canonical text, shared by every
+    /// section and window, so declarations outside a section apply inside
+    /// it. They come from the structural scan when it ran; otherwise one
+    /// scan of the canonical text finds them, once per preparation.
+    pub(crate) fn todo_keywords(&self) -> &crate::render::TodoKeywords {
+        self.prepared
+            .todo
+            .get_or_init(|| match self.prepared.structure.get() {
+                Some(structure) => Arc::clone(&structure.todo),
+                None => {
+                    Arc::new(crate::render::TodoKeywords::scan(&self.prepared.text).into_owned())
+                }
+            })
+    }
+
     pub(crate) fn canonical_len(&self) -> usize {
         self.prepared.text.len()
     }
@@ -644,6 +661,7 @@ impl OutlineDocument {
         let prepared = Arc::new(PreparedDocument {
             conversion: std::sync::OnceLock::new(),
             structure: std::sync::OnceLock::new(),
+            todo: std::sync::OnceLock::new(),
             diagnostics,
             origins,
             facts: facts.clone(),

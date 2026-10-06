@@ -669,6 +669,7 @@ mod tests {
                     highlight_source_blocks: false,
                     layout: ParagraphLayout::for_mode(mode),
                     literals: document.literals().view(0..source.len()),
+                    todo: None,
                 };
                 let output = super::super::render_reference_with_policy::<true, false>(
                     &input,
@@ -715,6 +716,7 @@ mod tests {
                     highlight_source_blocks: false,
                     layout,
                     literals: document.literals().view(0..source.len()),
+                    todo: None,
                 };
                 let mut renderer = RendererImpl::<true, true>::default();
                 renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -818,6 +820,7 @@ mod tests {
                             highlight_source_blocks: false,
                             layout,
                             literals: document.literals().view(0..source.len()),
+                            todo: None,
                         };
                         let mut renderer = RendererImpl::<true, true>::default();
                         renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -1011,6 +1014,7 @@ mod tests {
                     highlight_source_blocks: false,
                     layout,
                     literals: document.literals().view(0..source.len()),
+                    todo: None,
                 };
                 let mut renderer = PositionRenderer::default();
                 renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -1195,6 +1199,7 @@ mod tests {
                 highlight_source_blocks: false,
                 layout: ParagraphLayout::for_mode(&ORG_MODE),
                 literals: document.literals().view(0..source.len()),
+                todo: None,
             };
             for reference in [false, true] {
                 let mut output = if reference {
@@ -1281,6 +1286,7 @@ mod tests {
                 highlight_source_blocks: false,
                 layout: ParagraphLayout::for_mode(&ORG_MODE),
                 literals: document.literals().view(0..source.len()),
+                todo: None,
             };
             let mut renderer = fused::FusedImpl::<true>::default();
             renderer
@@ -1403,6 +1409,7 @@ mod tests {
                 highlight_source_blocks: false,
                 layout: ParagraphLayout::for_mode(&ORG_MODE),
                 literals: document.literals().view(0..source.len()),
+                todo: None,
             };
             for reference in [false, true] {
                 let mut output = if reference {
@@ -1486,6 +1493,7 @@ mod tests {
             highlight_source_blocks: false,
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: document.literals().view(0..source.len()),
+            todo: None,
         };
         let mut output = RenderOutput::default();
         PositionRenderer::default().render(&input, &mut output);
@@ -1602,6 +1610,7 @@ mod tests {
                     highlight_source_blocks: false,
                     layout,
                     literals: document.literals().view(0..source.len()),
+                    todo: None,
                 };
                 let mut renderer = PositionRenderer::default();
                 renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -1651,6 +1660,7 @@ mod tests {
                 highlight_source_blocks: false,
                 layout: ParagraphLayout::for_mode(&ORG_MODE).with_decorations(decorations),
                 literals: document.literals().view(0..source.len()),
+                todo: None,
             };
             for reference in [false, true] {
                 let mut output = if reference {
@@ -1755,6 +1765,7 @@ mod tests {
                         highlight_source_blocks: false,
                         layout: ParagraphLayout::for_mode(&ORG_MODE),
                         literals: document.literals().view(0..source.len()),
+                        todo: None,
                     };
                     let mut output = if reference {
                         render_reference_impl::<true>(&input)
@@ -1818,6 +1829,7 @@ mod tests {
                     highlight_source_blocks: false,
                     layout: ParagraphLayout::for_mode(&ORG_MODE),
                     literals: document.literals().view(0..source.len()),
+                    todo: None,
                 };
                 let mut output = if reference {
                     render_reference_impl::<true>(&input)
@@ -1892,6 +1904,7 @@ mod tests {
                         highlight_source_blocks: false,
                         layout: ParagraphLayout::for_mode(&ORG_MODE),
                         literals: document.literals().view(0..source.len()),
+                        todo: None,
                     };
                     let mut output = if reference {
                         render_reference_impl::<true>(&input)
@@ -1953,6 +1966,7 @@ mod tests {
             highlight_source_blocks: false,
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: document.literals().view(0..source.len()),
+            todo: None,
         };
         for reference in [false, true] {
             let mut output = if reference {
@@ -2055,6 +2069,7 @@ mod tests {
                 highlight_source_blocks: false,
                 layout: ParagraphLayout::for_mode(&ORG_MODE),
                 literals: document.literals().view(0..source.len()),
+                todo: None,
             };
             for reference in [false, true] {
                 let mut output = if reference {
@@ -2145,6 +2160,7 @@ mod tests {
             highlight_source_blocks: false,
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: document.literals().view(0..source.len()),
+            todo: None,
         };
         PositionRenderer::default().render(&input, &mut output);
         output.index_rows();
@@ -2175,6 +2191,7 @@ mod tests {
             highlight_source_blocks: false,
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: document.literals().view(0..large.len()),
+            todo: None,
         };
         let mut renderer = PositionRenderer::default();
         for _ in 0..3 {

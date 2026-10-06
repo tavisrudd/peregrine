@@ -249,74 +249,140 @@ impl TodoKeyword {
     }
 }
 
-/// TODO keywords for the parser: the built-in set plus any declared on the
-/// file's `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` lines (`A B | C`).
-pub(crate) fn todo_keywords(source: &str) -> (Vec<String>, Vec<String>) {
-    let mut todo: Vec<String> = ["TODO", "STARTED", "WAITING"].map(String::from).into();
-    let mut done: Vec<String> = ["DONE", "CANCELLED"].map(String::from).into();
-    let bytes = source.as_bytes();
-    // A char pattern searches with memchr; only `#+` at a line start counts.
-    for (at, _) in source.match_indices('#') {
-        if (at > 0 && bytes[at - 1] != b'\n') || bytes.get(at + 1) != Some(&b'+') {
-            continue;
+/// The TODO keywords of one prepared text: the built-in set, then each word
+/// its `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` lines declare (`A B | C`;
+/// without a bar the last word is the done state; fast-access keys such as
+/// `NEXT(n)` dropped). This is the one keyword grammar. A document builds it
+/// once from its canonical text ([`crate::document::OutlineDocument::todo_keywords`])
+/// and every section, the reference parser, the fused renderer and the
+/// outline read that table, so a declaration outside a section still applies
+/// inside it. Text without a document scans its own lines.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TodoKeywords {
+    /// The words, packed: each is a range of `text` and whether it is a
+    /// done state.
+    text: String,
+    words: Vec<(u32, u32, bool)>,
+}
+
+impl TodoKeywords {
+    /// The built-in keywords alone.
+    pub(crate) fn builtin() -> &'static Self {
+        static BUILTIN: std::sync::LazyLock<TodoKeywords> = std::sync::LazyLock::new(|| {
+            let mut keywords = TodoKeywords {
+                text: String::new(),
+                words: Vec::new(),
+            };
+            for word in ["TODO", "STARTED", "WAITING"] {
+                keywords.add(word, false);
+            }
+            for word in ["DONE", "CANCELLED"] {
+                keywords.add(word, true);
+            }
+            keywords
+        });
+        &BUILTIN
+    }
+
+    /// The keywords `source` declares; the built-in table, without
+    /// allocating, when it declares none.
+    pub(crate) fn scan(source: &str) -> Cow<'static, Self> {
+        Self::scan_checked(source, &mut || Ok(())).expect("unchecked keyword scan")
+    }
+
+    /// [`Self::scan`], polling `check` at each candidate line so a worker
+    /// can stop it.
+    pub(crate) fn scan_checked(
+        source: &str,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<Cow<'static, Self>, String> {
+        let mut keywords = Cow::Borrowed(Self::builtin());
+        let bytes = source.as_bytes();
+        // Only `#+` at a line start can declare keywords.
+        for at in memchr::memchr_iter(b'#', bytes) {
+            if (at > 0 && bytes[at - 1] != b'\n') || bytes.get(at + 1) != Some(&b'+') {
+                continue;
+            }
+            check()?;
+            let end = memchr::memchr(b'\n', &bytes[at..]).map_or(bytes.len(), |end| at + end);
+            Self::declare(&mut keywords, &source[at..end]);
         }
-        let line = source[at..].lines().next().unwrap_or("");
+        Ok(keywords)
+    }
+
+    /// Add the words of one `#+TODO:`-style line; any other line adds none.
+    fn declare(keywords: &mut Cow<'static, Self>, line: &str) {
         let Some((key, value)) = line.split_once(':') else {
-            continue;
+            return;
         };
         if !["#+todo", "#+seq_todo", "#+typ_todo"]
             .iter()
             .any(|name| key.eq_ignore_ascii_case(name))
         {
-            continue;
+            return;
         }
         let (active, finished) = value.split_once('|').unwrap_or((value, ""));
-        let mut active: Vec<_> = active.split_whitespace().collect();
-        let mut finished: Vec<_> = finished.split_whitespace().collect();
-        if finished.is_empty() {
-            // Without a bar the last keyword is the done state.
-            finished.extend(active.pop());
-        }
-        for (list, words) in [(&mut todo, active), (&mut done, finished)] {
-            for word in words {
-                // Drop fast-access keys such as `NEXT(n)`.
-                let word = word.split('(').next().unwrap_or(word);
-                if !word.is_empty() && !list.iter().any(|known| known == word) {
-                    list.push(word.to_owned());
-                }
+        // Without a bar the last keyword is the done state.
+        let bare_last = if finished.split_whitespace().next().is_none() {
+            active.split_whitespace().next_back()
+        } else {
+            None
+        };
+        let active_count = active.split_whitespace().count() - usize::from(bare_last.is_some());
+        let words = active
+            .split_whitespace()
+            .take(active_count)
+            .map(|word| (word, false))
+            .chain(
+                finished
+                    .split_whitespace()
+                    .chain(bare_last)
+                    .map(|word| (word, true)),
+            );
+        for (word, done) in words {
+            let word = word.split('(').next().unwrap_or(word);
+            if !word.is_empty() && !keywords.has(word, done) {
+                keywords.to_mut().add(word, done);
             }
         }
     }
-    (todo, done)
-}
 
-/// Checked structural preparation reuses the keyword grammar above. Byte
-/// discovery is chunked so an ordinary long document is cancellable; parsing
-/// a single declaration retains the existing keyword helper's cold debt.
-pub(crate) fn todo_keywords_checked(
-    source: &str,
-    check: &mut impl FnMut() -> Result<(), String>,
-) -> Result<(Vec<String>, Vec<String>), String> {
-    let (mut todo, mut done) = todo_keywords("");
-    let mut at = 0;
-    while at < source.len() {
-        let len = crate::org_scan::checked_line_len(&source.as_bytes()[at..], check)?;
-        let line = &source[at..at + len];
-        if line.starts_with("#+") {
-            let (active, finished) = todo_keywords(line);
-            check()?;
-            for (target, words) in [(&mut todo, active), (&mut done, finished)] {
-                for word in words {
-                    check()?;
-                    if !target.contains(&word) {
-                        target.push(word);
-                    }
-                }
-            }
-        }
-        at += len;
+    fn add(&mut self, word: &str, done: bool) {
+        let start = self.text.len() as u32;
+        self.text.push_str(word);
+        self.words.push((start, self.text.len() as u32, done));
     }
-    Ok((todo, done))
+
+    fn has(&self, word: &str, done: bool) -> bool {
+        self.words.iter().any(|&(start, end, known)| {
+            known == done && &self.text[start as usize..end as usize] == word
+        })
+    }
+
+    /// `Some(done)` when `word` is a keyword; the active list first, as
+    /// orgize searches it.
+    pub(crate) fn kind(&self, word: &str) -> Option<bool> {
+        if self.has(word, false) {
+            Some(false)
+        } else if self.has(word, true) {
+            Some(true)
+        } else {
+            None
+        }
+    }
+
+    /// The active and done lists, in declaration order, as orgize's
+    /// `ParseConfig` takes them.
+    pub(crate) fn parse_lists(&self) -> (Vec<String>, Vec<String>) {
+        let list = |done: bool| {
+            self.words
+                .iter()
+                .filter(|word| word.2 == done)
+                .map(|&(start, end, _)| self.text[start as usize..end as usize].to_owned())
+                .collect()
+        };
+        (list(false), list(true))
+    }
 }
 
 #[repr(C)]
@@ -341,14 +407,6 @@ pub(crate) struct HeadingMeta {
 impl HeadingMeta {
     pub(crate) fn title_range(&self) -> std::ops::Range<usize> {
         self.title_start..self.title_start + self.title_len
-    }
-
-    pub(crate) fn custom_keyword_done(&self) -> Option<bool> {
-        match self.keyword {
-            TodoKeyword::OtherTodo => Some(false),
-            TodoKeyword::OtherDone => Some(true),
-            _ => None,
-        }
     }
 }
 
@@ -2184,6 +2242,7 @@ pub(crate) fn visible_source(source: &str, folded: &Folds, show_drawers: bool) -
         show_drawers,
         MarkupRules::Org,
         LiteralView::NONE,
+        None,
     )
 }
 
@@ -2193,10 +2252,14 @@ pub(crate) fn visible_source_with_rules(
     show_drawers: bool,
     rules: MarkupRules,
     literals: LiteralView<'_>,
+    todo: Option<&TodoKeywords>,
 ) -> OrgStructure {
     let org_rules = rules == MarkupRules::Org;
     let mut config = ParseConfig {
-        todo_keywords: todo_keywords(source),
+        todo_keywords: todo.map_or_else(
+            || TodoKeywords::scan(source).parse_lists(),
+            TodoKeywords::parse_lists,
+        ),
         ..Default::default()
     };
     if org_rules {
@@ -6000,6 +6063,10 @@ pub(crate) struct RenderInput<'a> {
     pub(crate) layout: ParagraphLayout,
     /// The spans of `source` its projection marked literal.
     pub(crate) literals: LiteralView<'a>,
+    /// The TODO keywords of the document `source` belongs to, which may
+    /// declare them outside it; `None` reads the declarations of `source`
+    /// itself.
+    pub(crate) todo: Option<&'a TodoKeywords>,
 }
 
 /// The renderer: the fused single pass ([`fused`]) with its arenas, kept
@@ -6101,10 +6168,12 @@ pub(crate) fn render_view_with_layout(
         true,
         layout,
         literals,
+        None,
     )
 }
 
-/// Renders once, through a fresh [`Renderer`].
+/// Renders once, through a fresh [`Renderer`]. `todo` is the keyword table
+/// of the document `source` belongs to ([`RenderInput::todo`]).
 #[allow(clippy::too_many_arguments)] // Each is one input of the rendered rows.
 pub(crate) fn render_view_with_source_highlighting(
     source: &str,
@@ -6115,6 +6184,7 @@ pub(crate) fn render_view_with_source_highlighting(
     highlight_source_blocks: bool,
     layout: ParagraphLayout,
     literals: LiteralView<'_>,
+    todo: Option<&TodoKeywords>,
 ) -> RenderOutput {
     let mut out = RenderOutput::default();
     Renderer::default().render(
@@ -6127,6 +6197,7 @@ pub(crate) fn render_view_with_source_highlighting(
             highlight_source_blocks,
             layout,
             literals,
+            todo,
         },
         &mut out,
     );
@@ -6166,9 +6237,10 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         highlight_source_blocks,
         layout,
         literals,
+        todo,
     } = *input;
     let rules = layout.markup_rules();
-    let structure = visible_source_with_rules(source, folded, show_drawers, rules, literals);
+    let structure = visible_source_with_rules(source, folded, show_drawers, rules, literals, todo);
     let labels = custom_id_labels(source, &structure.headings);
     let fill_width = layout.width(width);
     let width = layout.columns(width);
@@ -7699,6 +7771,53 @@ pub(crate) fn render_document_named(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn todo_keywords_read_every_declaration_form_once() {
+        use super::TodoKeywords;
+        use std::borrow::Cow;
+        // No declaration borrows the built-in table.
+        let plain = TodoKeywords::scan("* TODO a\n#+title: x\nbody # not\n");
+        assert!(matches!(plain, Cow::Borrowed(_)));
+        assert_eq!(plain.kind("TODO"), Some(false));
+        assert_eq!(plain.kind("CANCELLED"), Some(true));
+        assert_eq!(plain.kind("NEXT"), None);
+        let source = "#+TODO: NEXT(n) WAIT(w@/!) | FIXED(f)\n#+seq_todo: OPEN SHUT\n#+TYP_TODO: BUG | CLOSED\n #+TODO: INDENTED\n* x\n#+TODO: LATE |\n";
+        let keywords = TodoKeywords::scan(source);
+        for (word, kind) in [
+            ("NEXT", Some(false)),
+            ("WAIT", Some(false)),
+            ("FIXED", Some(true)),
+            // Without a bar the last word is done.
+            ("OPEN", Some(false)),
+            ("SHUT", Some(true)),
+            ("BUG", Some(false)),
+            ("CLOSED", Some(true)),
+            // A declaration anywhere counts; an indented one does not.
+            ("LATE", Some(true)),
+            ("INDENTED", None),
+            ("NEXT(n)", None),
+        ] {
+            assert_eq!(keywords.kind(word), kind, "{word}");
+        }
+        let (active, done) = keywords.parse_lists();
+        assert_eq!(
+            active,
+            ["TODO", "STARTED", "WAITING", "NEXT", "WAIT", "OPEN", "BUG"]
+        );
+        assert_eq!(
+            done,
+            ["DONE", "CANCELLED", "FIXED", "SHUT", "CLOSED", "LATE"]
+        );
+        // A cancelled scan stops with the worker's error.
+        let mut calls = 0;
+        let stopped = TodoKeywords::scan_checked(source, &mut || {
+            calls += 1;
+            Err("cancelled".to_owned())
+        });
+        assert_eq!(stopped, Err("cancelled".to_owned()));
+        assert_eq!(calls, 1);
+    }
+
+    #[test]
     fn list_glyph_and_checkbox_preserve_body_correspondence() {
         use super::provenance::{Kind, Run};
         for color in [false, true] {
@@ -8926,6 +9045,7 @@ mod tests {
                     highlight_source_blocks: false,
                     layout: ParagraphLayout::for_mode(&ORG_MODE),
                     literals: LiteralView::NONE,
+                    todo: None,
                 };
                 let mut view = super::RenderOutput::default();
                 super::Renderer::default().render(&input, &mut view);
@@ -8977,6 +9097,7 @@ mod tests {
                     highlight_source_blocks: false,
                     layout: ParagraphLayout::for_mode(&ORG_MODE),
                     literals: LiteralView::NONE,
+                    todo: None,
                 };
                 let facts = std::sync::Arc::new(super::conversion::Facts::default());
                 let mut renderer = super::PositionRenderer::default();
@@ -9033,6 +9154,7 @@ mod tests {
                     highlight_source_blocks: false,
                     layout: ParagraphLayout::for_mode(&ORG_MODE),
                     literals: LiteralView::NONE,
+                    todo: None,
                 };
                 let mut renderer = super::PositionRenderer::default();
                 renderer.set_conversion_facts(facts.clone(), 20);
@@ -9119,6 +9241,7 @@ mod tests {
                                 highlight_source_blocks: false,
                                 layout,
                                 literals: LiteralView::NONE,
+                                todo: None,
                             };
                             let actual = super::render_reference_with_policy::<true, true>(
                                 &input,
@@ -9187,6 +9310,7 @@ mod tests {
                             highlight_source_blocks: true,
                             layout,
                             literals: LiteralView::NONE,
+                            todo: None,
                         };
                         let actual = super::render_reference_with_policy::<true, true>(
                             &input,
@@ -10338,6 +10462,7 @@ mod tests {
                     highlight_source_blocks: false,
                     layout,
                     literals: document.literals().view(0..source.len()),
+                    todo: None,
                 };
                 let mut renderer = PositionRenderer::default();
                 renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -10429,6 +10554,7 @@ mod tests {
                     highlight_source_blocks: false,
                     layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)),
                     literals: document.literals().view(0..source.len()),
+                    todo: None,
                 },
                 &mut output,
             );
@@ -10951,6 +11077,7 @@ mod tests {
                 decorations: Decorations::Terminal,
             },
             literals: LiteralView::NONE,
+            todo: None,
         })
         .text
     }
