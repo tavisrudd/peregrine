@@ -12,13 +12,25 @@
 :END:
 #+title: C49 — Full review and architecture plan
 #+date: 2026-09-29
-#+TODO: TODO STARTED WAITING | DONE
+#+TODO: TODO STARTED WAITING | DONE CANCELLED
 
 * Context
 :PROPERTIES:
 :ID:       org:01a0edc7-9d13-7b22-8741-877befc63649
 :ADDED:    [2026-09-29 Tue 08:30]
 :END:
+
+State on 2026-10-05, after the backlog survey: the architecture plan's core
+(current and target domain model, ownership contracts, glossary and migration
+plan) was delivered by [[file:../C299/index.org][C299]]
+([[file-rev:7da1fe09:notes/C299/report--target-architecture.org][target architecture]],
+[[file-rev:7da1fe09:notes/C299/report--migration-plan.org][migration plan]]).
+The second complete code review is now [[file:../C364/index.org][C364]]. What
+remains here is the parked design study: configuration registry,
+introspection, immutable-data tradeoffs, the WebAssembly extension language
+and ABI, the compiled startup image and a startup measurement (which overlaps
+[[file:../C102/index.org][C102]]). Resume when the user wants extensions. The
+predecessors named below (C46, C11, C13, C98) are done.
 
 The user asked for this once the remediation plan is done: a fresh, complete
 code review of the whole repository (like the C1 review), and an
@@ -112,8 +124,7 @@ core domain model, desired-state diagrams/glossary and migration contracts.
 The Architecture plan task consumes that evidence and stays open for its full
 configuration, introspection, immutable/data-oriented tradeoffs, extension
 language/ABI and compiled-startup-image studies and startup measurement. The
-complete correctness review and original C46/C11/C13 predecessors remain here;
-this shared report does not mark either task complete.
+complete correctness review moved to [[file:../C364/index.org][C364]].
 
 * Scope and gate
 :PROPERTIES:
@@ -121,19 +132,27 @@ this shared report does not mark either task complete.
 :ADDED:    [2026-09-29 Tue 08:30]
 :END:
 
-- Read-only review of the codebase; outputs are report files under
-  =notes/C49/=, cards for new findings (=c new=), and user decisions
-  confirmed in the window plan.
-- Gate: the review report covers every module with findings linked by Org ID
-  and a remediation plan; the architecture report covers every point in the
-  Context with concrete types, ownership and migration steps, and a startup
+- Design study only; outputs are report files under =notes/C49/=, cards
+  for new work (=c new=), and user decisions confirmed in the window plan.
+- Gate: the design report covers every remaining point in the Context
+  (configuration, introspection, immutable and data-oriented tradeoffs,
+  extensions, startup image) with concrete types, ownership and migration
+  steps that build on C299's target architecture, plus a startup
   measurement; findings are carded and ranked.
 
-* TODO Complete code review
+* CANCELLED Complete code review
 :PROPERTIES:
 :ID:       org:01a0edc7-9d1d-737d-ab6c-e677d3dfb112
 :ADDED:    [2026-09-29 Tue 08:30]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-05 Mon 19:40] \\
+  Moved to C364 (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:END:
+
+Moved to [[file:../C364/index.org][C364]] on 2026-10-05.
 
 * TODO Architecture plan
 :PROPERTIES:
@@ -141,14 +160,35 @@ this shared report does not mark either task complete.
 :ADDED:    [2026-09-29 Tue 08:28]
 :END:
 
+The domain model and migration plan came from C299; this task is the
+remaining design study named in Context.
+
+* WAITING Design injected command namespaces and WASM host later
+:PROPERTIES:
+:ID:       org:01a0f48b-f6b9-71f8-84e8-df35b8e12285
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+:LOGBOOK:
+- State "WAITING"       from "TODO" [2026-10-04 Sun 13:13] \\
+  Later extension design depends on C49; native filesystem delivery does not.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+Later design covers namespaced registration, keymap/M-x/help discovery,
+module lifecycle, bounded host calls and shared mode capabilities. Moved here from
+[[file:../C252/index.org][C252]] on 2026-10-05; coordinate with the
+Architecture plan task. It is not a dependency of C252's filesystem delivery.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-be91-72b3-ad6d-dfa4a9233b64
 :ADDED: [2026-10-05 Mon 19:22]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: user request.
 - Current status :: partly done. [[file:../C299/index.org][The architectural review]] delivered the current and target domain model, ownership contracts, glossary and migration plan ([[file-rev:7da1fe09:notes/C299/report--target-architecture.org][target architecture]], [[file-rev:7da1fe09:notes/C299/report--migration-plan.org][migration plan]]). Two pieces remain, both user-requested but neither blocking any user-visible feature: a complete correctness review of main like the C1 review (bounded: a few sessions of read-only review plus findings carded), and the future-design study (configuration registry, introspection, immutable data tradeoffs, the WebAssembly extension language and ABI, a compiled startup image and a startup measurement).
-- Recommendation :: split the correctness review into its own card, scheduled once the current bounded-fix wave lands, and park this card for the design study until the user wants extensions; its outputs (extensions, =config-reload=) are far from current product needs. [[file:../C252/index.org][The duplex frontend card]] keeps its extension boundary design with this card. This awaits the user's answer in the backlog survey.
 - Corrections :: the startup measurement overlaps [[file:../C102/index.org][startup over budget on large files]]. The predecessors named in the card are done: the ANSI retirement (C46), the test suite (C11), docs currency (C13) and the major mode object (C98).

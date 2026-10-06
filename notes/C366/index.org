@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C366
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found: CodeHighlightCache spawns its own thread
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10f10-2610-7090-bfd9-4b3e017a7c49
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+#+title: C366 — Code highlight worker on WorkerJob
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10f10-2610-7090-bfd9-4b3d47b4549c
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+=CodeHighlightCache= in [[file-rev:348bd855:src/render/code.rs][src/render/code.rs]] spawns its own thread instead of using =WorkerJob::spawn=, so it has no deadline and no shared cancellation, against the background-work rule in AGENTS.md.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10f10-2610-7090-bfd9-4b3c7486a513
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Move the highlight work onto =WorkerJob= with a =WorkerPermit=, keeping results and ordering. Gate: no bare thread spawn remains for code highlighting; existing highlight tests pass; cancellation drops in-flight work. Can ride with [[file:../C82/index.org][C82]].
+
+* TODO Code highlight worker on WorkerJob
+:PROPERTIES:
+:ID: org:01a10f10-2610-7090-bfd9-4b3b34279d9d
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

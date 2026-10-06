@@ -13,6 +13,7 @@
 #+title: C291 — Cancel source outline parsing and preparation promptly
 #+date: 2026-10-02
 #+TODO: TODO STARTED WAITING | DONE
+#+filetags: :parked:
 
 * Context
 :PROPERTIES:

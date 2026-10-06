@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C359
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Split from C307 at the user's request, 2026-10-05; agent-proposed C299 migration plan plus the performance.org bounded-work rule; parked after a failed cost gate
 :CREATED_BY: opus-5.5-medium
@@ -15,10 +15,15 @@
   Note: Parked by user after failed cost gate; resume on a measured need
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state WAITING → TODO [2026-10-05 Mon 19:34]
+  Note: Parked (tag), not waiting: backlog survey 2026-10-05
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C359 — Single bounded position maps
 #+date: 2026-10-05
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+#+filetags: :parked:
 
 * Context
 :PROPERTIES:
@@ -77,3 +82,505 @@ capture interface, keeping exact wrap, tab and comma-deletion boundaries, and
 re-measure. Continue only if the cost gap closes. The remaining bounded-capture
 and cancellation steps are described in the source-position card's history
 (=58dcfd24:notes/C307/index.org=, "Bounded construction").
+
+* TODO Reusable row correspondence
+:PROPERTIES:
+:ID: org:01a10d2e-1f4c-714b-b661-44955855a39e
+:ADDED: [2026-10-05 Mon 10:48]
+:END:
+The layout recipes capture admitted mapped rows through paragraph, formatted,
+table and block producers in both renderer paths. They coexist with complete
+rendered provenance, which row indexing expands again into plain-byte position
+runs and lookup indices. Painting and global point queries still consume those
+expanded maps. Rejected proof and the title row remain explicitly unavailable.
+Removing the production maps before query equivalence would lose source authority
+and hidden-point restoration.
+
+The reusable seam permits changes to
+[[file-rev:9501082f:src/render/conversion.rs][conversion leases and layout recipes]] and
+[[file-rev:21463978:src/render/provenance.rs][shared correspondence composition]].
+Existing [[file-rev:aba12e21:src/render/table.rs][table writers]] and
+[[file-rev:cd0a6a94:src/render/code.rs][block writers]] are also allowed for producer integration.
+Keep
+viewport capture, cursor consumers and final storage removal on
+[[file:../C307/index.org][C307]].
+
+Deliver the seam in two coherent batches:
+
+1. Capture reusable recipes for every admitted mapped row, including reference
+   fallback, using existing immutable conversion leases and window-owned layout.
+   Add a row-range directory to that layout. Rejected proof rolls back both
+   temporary correspondence and recipe placements. Keep complete maps only as
+   the temporary production path and comparison oracle; require exact replay
+   equivalence across structured output, sections, title insertion and refusal.
+2. Make that layout support source-to-row lookup, affinity, nearest visible
+   content, row membership, replacement fragments and blank boundaries. A cold
+   reverse index may refer into existing leases and placements; it must not copy
+   another run stream or acquire another owner. Prove reordered tables, repeated
+   replacement endpoints, hidden content, section bases and offscreen stops.
+   Preserve global nearest-visible lookup rather than substituting the nearest
+   point in the current viewport.
+
+C307 then switches painting to bounded row-window replay into existing reusable
+capture scratch. Bound the decoded visible byte window as well as row count:
+a single unwrapped row can contain arbitrarily many spans. Remove full producer
+provenance and expanded position maps only after every point, restoration, Enter
+and drawing consumer uses the proved recipe interface. Retain row offsets,
+plain text, style-decoding segments and link hits while their separate consumers
+still need them. An unsupported producer retains an explicitly unproved row;
+never infer a replacement recipe from finished strings.
+
+Review storage growth during the temporary dual representation and compare
+mapped preparation and replay costs. Row-local capture must allocate nothing
+after warmup; replacement and cancellation must respect existing publication
+witnesses. This delivers bounded correspondence materialization, not bounded
+total document memory: source facts and row directories still scale with the
+source. Recipe capture alone does not eliminate repeated conversion on resize
+or satisfy the broader cache and styling gate. Current conversion interning
+rebuilds values before comparing them under the cache lock; its single active
+marker/plain/color/theme policy is deduplication, not completed scan-free resize
+or color-only reuse. Existing immutable leases survive policy replacement.
+
+** DONE Row directory foundation
+:PROPERTIES:
+:ID: org:01a10d69-3972-76ad-b358-b6d2c5fd6dda
+:ADDED: [2026-10-05 Mon 13:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 13:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+The layout now records admitted paragraph, per-line and fused table rows in a
+sparse directory. Empty copied anchors survive replay. Rejected proof discards
+both row entries and placements; clipping preserves valid partial placements
+without granting an unproved row a recipe. Explicit layout indentation stays
+outside canonical conversion facts. Title insertion and section bases preserve
+recipe coordinates.
+
+Directory replay agrees with the existing producer maps for the covered rows.
+The current production maps remain the comparison oracle and consumer path;
+universal producer capture and global position lookup remain open above.
+
+The cost estimate is one dense directory record per admitted row, with linear
+cold admission and no new warm replay allocations. Independent review resolved
+admission gaps and sparse-directory clipping. Capacity sharing preserves zero
+allocations when warmed canonical renders alternate between desktop and phone
+widths. Workspace tests and strict Clippy pass. Terminal checks at widths 100
+and 54 cover paragraph and link joins, resize retention, row edges, table cells,
+fold restoration, title insertion and narrowing.
+
+The retained release comparison against =67110d74= uses Rust 1.93.1, six
+interleaved rounds and an A/A null on CPU 18. Mapped relayout instructions
+increase by 0.93% at width 100 and 1.29% at width 54 on the 412 kB Org fixture;
+the 279 kB Markdown fallback increases by 0.39% and 0.63%. The null stays within
+0.003% of parity. Initial mapped peak RSS changes by less than 0.5% in either
+direction. Accept this small cold cost for row addressing; it is not a speedup
+or proof of bounded total memory. Complete maps still coexist with recipes.
+
+Decorated print and source-scroll output match both arms. Source-scroll p95
+remains between 30 and 40 microseconds, with isolated cold frames over 8 ms in
+both arms. This observer does not measure SSH latency or full cursor handling.
+The Org print instruction null varies by up to 2.4%, so those instruction
+ratios do not support a cost conclusion. The mapped relayout null above is
+stable and measures the changed path. Comparison completed at 13:11 PDT on
+2026-10-05 after the access interruption; the next substantial producer batch
+requires its own affected-path comparison.
+
+To repeat the mapped comparison from Git, retain the control at =67110d74=
+and =484adece= with =scripts/retain-bin.sh --tests= under
+Rust 1.93.1. Generate a 1,000-copy fixture containing a heading, two joined
+styled paragraph lines with a described link and a wide character, two table
+rows, a center block and a three-line example block; use both Org and Markdown
+reference input. Run the retained =relayout_harness= at widths 100 and 54 with
+=OV_RELAYOUT_REPS= set to 4 and 8, and difference user instructions per reflow.
+Use six rotating control/candidate/control rounds, private default faces,
+CPU 18 and disabled address randomization. The committed comparison harness
+supplies print parity, path rotation and source-scroll checks. These figures
+are a cold-cost check of temporary dual storage, not an ongoing performance
+baseline.
+
+** DONE Formatted producer recipes
+:PROPERTIES:
+:ID: org:01a10db0-f11d-7436-96c0-03ec4a1dc809
+:ADDED: [2026-10-05 Mon 13:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 13:42] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+Headings, direct text, shown drawers and centered prose now retain canonical
+pre-wrap conversions and publish row recipes through the shared formatted
+writer. Known body indentation stays outside lease identity, and invalid prefix
+metadata cannot discard source content. Tab expansion composes back to fragment
+coordinates before capture. Admission and final publication retain complete
+proof; rejection discards both placements and directory entries.
+
+A static recipe policy is selected before the row loop, with one shared emitter.
+Temporary Joined leases are cleared after capture so the next paragraph cannot
+inherit them. Source-free drawer chrome avoids creating an empty canonical
+lease. The existing per-row tab-string allocation is fixed through reusable
+WrapArena scratch and the shared tab writer. Tab-heavy canonical relayout
+allocates nothing after warmup across widths 100, 54 and 18.
+
+Independent review and workspace checks pass. Replay matches the existing
+source-map oracle across both renderers, color and plain policies, folds,
+section bases, title shifts, tabs and explicit centered blank anchors. Fused
+drawer blanks also have a proved decoration-only recipe; the reference generic
+blank path remains in the next producer group. Desktop and phone terminal
+checks cover headings, links, drawers, tabs, centered text, row edges and
+narrowing. Decorated print output matches the retained control.
+
+The cost model adds one fragment admission and immutable lease per formatted
+input, directory records per admitted row, and a tab composition pass where
+needed. Complete production maps remain, so extra retained memory is expected.
+The retained candidate source corresponds to =a950feea=. Against =67110d74=,
+six interleaved release rounds under Rust 1.93.1 show 7.50%
+and 8.09% more mapped relayout instructions at widths 100 and 54 on a formatted
+Org fixture with 1,000 repeated heading, fixed-width tab, center and paragraph
+groups. The corresponding reference-fallback fixture adds an entity conversion
+and costs 4.50% and 4.90% more. The instruction null stays within 0.04%.
+Initial mapped peak RSS increases from 14.5–14.7 MiB to 18.2–18.4 MiB on the first
+fixture, and from 19.6–19.8 MiB to 20.8–21.1 MiB on fallback. These are temporary dual
+storage costs, accepted for complete row capture; no speedup is claimed. Check
+aggregate memory again when C307 removes the expanded maps. Drawer correctness
+is covered by the replay matrix; this cost corpus keeps drawers hidden.
+
+Comparison completed at 13:40 PDT on 2026-10-05, within the active hourly
+measurement cadence. Repeat with the retained relayout harness and comparison
+method described in the preceding task, replacing its corpus with the formatted
+groups above. Broader scan-free conversion caches and color-only styling remain
+open; this batch does not complete the card.
+
+** DONE Remaining producer recipes
+:PROPERTIES:
+:ID: org:01a10db0-f11d-7436-96c0-03ebfca73e83
+:ADDED: [2026-10-05 Mon 13:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 14:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+Complete reference table leases and direct, framed and highlighted block rows
+as one remaining producer group. Preserve shared emission and admission rather
+than interning finished width-dependent row strings. Cover reference fallback,
+blank boundaries, folded headers, transformed fragments and reordered cells.
+Unsupported output remains explicitly unproved; it must not borrow nearby
+source authority. Complete producer replay equivalence before removing maps.
+
+Reference table cells already have a local width-independent conversion before
+wrapping. Retain that admitted conversion and carry converted-domain slices
+through wrapping and reordered assembly. Both shared table-row and outer
+publication failures must discard their recipes. Empty cells, missing
+continuation cells and rule rows have different proof: absent cells never
+borrow an earlier blank anchor.
+
+For blocks, admit each line after comma unescaping and link-label conversion,
+before highlighting and wrapping. Capture glyph and tab placements through
+the existing emission loop. Tabs depend on the current wrapped-row column;
+expanded tab strings, frames, continuation markers and padding stay out of
+Facts. Admit the complete header label before width-based truncation, retaining
+case-normalization replacements. Include the reference renderer's generic
+blank-line path: its drawer blanks bypass the shared formatted writer, while
+fused drawer blanks already use that writer. Preserve explicit copied blank
+anchors and decoration-only rows separately. Reference construction keeps its
+existing allocation debt; new warm replay must allocate nothing.
+
+*** DONE Reference producer capture
+:PROPERTIES:
+:ID: org:01a10deb-c631-7471-9705-fc488fae1428
+:ADDED: [2026-10-05 Mon 14:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 14:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+Reference tables, shared framed and highlighted blocks, plain block literals
+and generic blank rows now retain reusable correspondence. Independent review,
+workspace checks and desktop/phone terminal gates pass. The direct-producer
+batch below completes capture; global queries and broader cache gates keep
+the card open.
+
+Reference cells retain their existing pre-wrap conversion. Shared block lines
+admit comma unescaping and link labels before highlighting and wrapping; complete
+header proof precedes truncation. Tab expansion, padding, frames and folded
+suffixes stay outside canonical source facts. Exact local row ranges transfer
+into the final layout after outer indentation; final publication can roll back
+both placements and the row directory without disturbing later local rows.
+
+Empty cells retain copied blank anchors, while missing columns and continuation
+padding remain source-free. Review found that the original empty-window assembly
+lost those anchors. Hidden operations at touching wrapped-cell boundaries must
+retain the existing inclusive source-map behavior. Shared glyph-slice packing
+also preserves repeated hidden associations from per-glyph block composition;
+joining every adjacent copy would silently remove an occurrence. Boundary
+capture filters operations through the existing index and retains no empty
+placement when nothing can replay.
+
+Temporary recipe slices use caller-owned reusable storage. Independent producers
+clear their Joined scratch after capture, preventing stale block authority from
+entering the following paragraph. Fixed construction samples retain the existing
+allocation ceilings: 1,064 allocations for eight table renders and 240 for eight
+block content/header pairs; recipe capture adds none after warmup. Warm replay
+and exact local-row transfer allocate nothing. Reference construction still
+allocates and this change does not complete bounded viewport storage.
+
+The cost model adds canonical pre-wrap leases and per-row placements while
+keeping the complete production maps. Retained candidate source corresponds
+to =aba12e21=. Against committed control =67110d74=,
+six interleaved release rounds under Rust 1.93.1 show table-heavy reference
+reflow using 7.10% more user instructions at width 100 and 6.66% more at width
+54. The block-heavy reference case uses 7.74% and 7.91% more. The A/A null
+medians stay within 0.054%; the largest individual null deviation is 0.122%.
+Peak RSS rises from about 12.2–13.2 MiB to 13.3–14.3 MiB across the two cases
+and widths. Decorated output matches the control exactly. This is accepted
+temporary cold dual-storage cost, not a speedup or a viewport bound; C307 must
+remeasure aggregate cost after removing expanded maps.
+
+Comparison completed at 14:18 PDT on 2026-10-05, within the hourly active-work
+cadence. Reproduce with the retained =relayout_harness= comparison method above,
+using 700 repeated groups. The table group contains a heading, described-link
+cell, empty cell, missing column, numeric cell and rule row; the block group
+contains a heading, comma-quoted described link, blank content row, tab and wide
+character line, and following styled paragraph. Include =\alpha= after each
+group to select reference fallback. Use widths 100 and 54 and difference four
+and eight reflows. The comparison covers mapped preparation; it is not a new
+presenter or SSH latency measurement. Terminal checks cover cursor movement in
+cells and labels, row edges, tabbed and highlighted blocks, folds, resizing and
+narrowing. No cursor consumer has switched to these recipes yet.
+
+*** DONE Direct producer coverage
+:PROPERTIES:
+:ID: org:01a10deb-c631-7471-9705-fc47cbf00696
+:ADDED: [2026-10-05 Mon 14:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 14:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+Direct fused block lines, complete labels, physical blanks, table rules and
+inserted separators now publish reusable row recipes. The shared label classifier
+serves both renderer paths. Canonical admission precedes wrapping and truncation;
+frames, padding and tab expansion remain layout data. Hidden-edge flags preserve
+the producer's single comma-deletion occurrence at a wrapped boundary without
+increasing placement size.
+
+Blank rows distinguish a genuine copied-empty anchor from hidden-only proof,
+source-free decoration and rejected output. Whitespace output is validated before
+its source spans become hidden. Empty-document fallback adds a source-free row
+only when no real producer row exists, preserving surviving blank anchors.
+Independent review caught a duplicate fallback row and a fixture that followed
+the heading parser instead of the whitespace-output path; both are corrected.
+The reference parser still rejects whitespace-only center blocks before rendering;
+that existing limitation is outside this batch.
+
+Row replay matches the production oracle across both paths, including narrow
+layouts, folds, drawers, section bases, rules and transformed block content.
+Directory ranges are disjoint. Invalid proof remains unavailable without
+invalidating prior rows. Warm capture and replay allocate nothing. Full workspace
+checks and real desktop/phone terminal checks pass. Title rows and unsupported
+producers retain explicit unavailability; global queries still use the old maps.
+
+The cost estimate adds one conversion per physical line or complete label and
+placements proportional to wrapped rows. Source-free rows add directory entries
+without leases. Full label classification increases preparation for long labels;
+the temporary dual representation retains both recipes and production maps.
+Candidate source is =cd0a6a94=. Against control =67110d74=, six interleaved
+Rust 1.93.1 release rounds show literal
+block relayout using 13.44% more instructions at width 100 and 13.56% at width 54.
+The deliberately long-label/table case uses 27.48% and 31.84% more. The maximum
+individual A/A null deviation is 0.0063%; decorated output matches exactly.
+Initial peak RSS rises from 12.1 MiB to 14.4 MiB for literal blocks and from
+12.8–13.0 MiB to 14.2–14.5 MiB for labels and tables. This is an accepted temporary
+preparation and memory cost of the source-authority bridge, not an improvement.
+C307 must compare aggregate cost after removing the expanded maps.
+
+Comparison completed at 14:42 PDT on 2026-10-05; the preceding comparison was
+at 14:18 PDT. Reproduce using the retained mapped relayout method above, widths
+100 and 54, and four/eight reflows. Repeat 700 groups: literal groups contain a
+heading, example block, comma-quoted line, tab, wide character, blank line and
+following paragraph; label groups contain a heading, example block with a
+198-character qualifier, rule rows and two table groups. Use no syntax that
+forces reference fallback. This comparison covers preparation and initial peak
+memory; it does not claim new input, drawing or SSH latency behavior.
+
+The generated corpus SHA-256 prefixes are =453e078eaff43063= for
+literal blocks and =7e6938fbcdddce95= for labels and tables. Generate
+the exact inputs in a disposable directory before running the retained harness:
+
+#+begin_src python
+from pathlib import Path
+
+# Each input repeats one producer group, without triggering reference fallback.
+literal = "* Literal rows\n#+begin_example\ncomma, quoted literal text and wide 字 cells\n,* literal headline\n"
+literal += " " * 14 + ",* wrapped comma edge\n\tTabbed literal text " + "word " * 22
+literal += "\n\n#+end_example\nPlain paragraph follows.\n\n"
+labels = "* Labels and rows\n#+begin_example " + "qualifier" * 22
+labels += "\nword\n#+end_example\n\n| first | second |\n|-------+--------|\n| cell | |\n\n"
+labels += "| another | group |\n|---------+-------|\n| | value |\n\n"
+Path("fused-literal.org").write_text(literal * 700)
+Path("fused-labels.org").write_text(labels * 700)
+#+end_src
+
+** TODO Global position queries
+:PROPERTIES:
+:ID: org:01a10db0-f11d-7436-96c0-03ea528cd719
+:ADDED: [2026-10-05 Mon 13:11]
+:END:
+Build source-to-row, affinity and nearest-visible lookup over the admitted
+leases and placement directory. Keep one window layout owner and refer into
+its existing records; do not duplicate another correspondence stream. Prove
+offscreen lookup, hidden-point restoration, replacement endpoints, reordered
+tables and section bases against current queries. C307 consumes this seam and
+owns bounded viewport materialization and production-map removal.
+
+Keep the public validated interface on RenderOutput. Layout resolves global
+source positions, positions restricted to a requested row, nearest visible
+content and row endpoints; existing raw/plain row geometry translates those
+boundaries to display coordinates. Rows in the recipe directory are sparse raw
+byte ranges, not global row numbers. Canonical leases already include the
+prepared section base; avoid adding that base twice.
+
+#+begin_example
+Canonical Facts: immutable conversion operations
+                   ^
+Window Layout: placements -> admitted row directory
+                   ^
+              query references and sorted indexes
+                   |
+RenderOutput: revision + section base + layout generation
+                   |
+RowIndex: raw/plain geometry -> bounded C307 cell capture
+#+end_example
+
+Each query reference identifies a placement occurrence as well as its canonical
+operation and clipping geometry. Repeated operations in different wrapped rows,
+reordered cells and hidden-edge policies are distinct occurrences. Bind global
+rows to exact final raw recipe ranges; directory ordinals are not display row
+numbers. Reuse RowIndex's scalar lookup buffers and plain-segment geometry,
+with operation authority remaining in Layout and immutable conversions.
+
+Build occurrence indexes and validated consumer queries in test-only batches.
+Promote global consumers together with C307 map removal after differential parity
+and an accepted aggregate preparation-cost comparison. Keep existing RenderOutput
+query signatures. Bind each final raw row using its
+exact range including the emitted newline; RowIndex stores content ranges that
+exclude that newline. Adjacent blank rows can share a plain-text offset. Neither
+directory order nor that offset supplies row identity.
+
+Index entries refer to existing placement and conversion-operation indices;
+derive source and rendered ranges rather than copying another run stream.
+Replacement placements spanning several operations retain validated endpoint
+references so hot lookup does not scan a converted fragment again. Visible
+lookup also references existing plain-segment intersections or the exact blank
+anchor. Hidden proofs may resolve a raw boundary but grant no visible stop.
+Missing recipe proof is unavailable, not evidence that content was folded;
+preserve legacy query authority until all required producers are proved.
+
+Preserve existing affinity and tie policies by differential tests, including
+replacement interiors, repeated endpoints on wrapped rows, reordered cells,
+adjacent blanks sharing a plain offset and offscreen retained cursor fragments.
+Compare every legal UTF-8 boundary with both affinities. Hidden-point restoration
+must retain its original anchor until explicit movement, without extra marks.
+Instrument visited operations on long rows and overlapping intervals to detect
+whole-document query scans; warmed lookup allocates nothing and takes no Facts
+lock.
+
+Build indexes after final trim, title insertion and row indexing. Publish them
+with the exact source revision, section base and staged layout generation;
+scrolling alone retains them. Reject stale generations before lookup. Reflow,
+folds and changed projections invalidate them. Cold enumeration and sorting
+remain document-proportional and require cancellation review on C307.
+
+The storage estimate is about 4 MB per 100,000 full runs. Current occurrence
+references contain four machine words: 3.2 MB per 100,000 occurrences on this
+host, before visible references, row records and sorted orders. Visible references
+contain two machine words, adding 1.6 MB per 100,000 visible intersections.
+Measure aggregate retained capacities: occurrence counts can grow with wrapping
+and overlap. Removing full run streams does not make global indexes
+or total document storage viewport-bounded.
+
+*** DONE Occurrence indexes and shadow queries
+:PROPERTIES:
+:ID: org:01a10e20-7a3b-7691-a097-aff082d33423
+:ADDED: [2026-10-05 Mon 15:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 15:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+The [[file-rev:f63be2da:src/render/conversion/positions.rs][test-only Layout prototype]] references admitted placement occurrences rather
+than retaining another stream of source and rendered ranges. It derives boundaries from immutable
+operations and existing raw/plain geometry. Replacement endpoints are retained as
+operation references, so lookup does not rescan long converted fragments. Exact
+final raw row ranges prove row identity; missing proof remains unavailable.
+
+[[file-rev:f63be2da:src/render/recipe_queries.rs][Differential coverage]] checks both affinities at every UTF-8 boundary across
+wrapped and reordered tables, links, hidden syntax, blank rows, folds, section
+bases and title insertion. Stale revision, section and generation bindings reject
+lookup. Warm index rebuilding and lookup allocate nothing. Existing production
+maps remain the production authority. Promotion of the validated RenderOutput
+interface must accompany map removal and an accepted aggregate cost comparison;
+cooperative cancellation remains C307 work.
+
+
+The unconditional production index build is rejected. Against control =67110d74=,
+release native relayout uses 101.68% and 107.91% more instructions on the literal
+block corpus at widths 100 and 54; the long-label/table corpus uses 46.31% and
+51.68% more. The maximum A/A null deviation is 0.004%, with counters fully enabled.
+Initial peak RSS rises from 12.1 MiB to 16.3–16.5 MiB for literal blocks and from
+12.8–13.0 MiB to 16.1–16.5 MiB for labels and tables. Decorated output is identical.
+These costs include the earlier producer leases and temporary duplicate maps;
+they are not a production improvement or a viewport-memory bound.
+
+The accepted boundary retains the index and binding prototype only in test builds.
+Ordinary builds do not construct or retain it. The next shadow batch verifies the
+consumer interface; C307 must promote that interface together with removal of old
+correspondence maps, then measure the combined result before production admission.
+
+Comparison completed at 15:22 PDT on 2026-10-05, after the preceding comparison at
+14:42 PDT. Reproduce with the literal and long-label corpora above and retained
+release test executables under Rust 1.93.1. Use the committed mapped relayout
+method, four and eight repetitions, six rotating orders and a discarded warmup,
+CPU 18 and address randomization off. The test-only index deliberately runs in
+this harness so its prospective production cost remains observable. This measures
+preparation, not terminal presentation or SSH latency.
+
+
+*** DONE Shadow consumer queries
+:PROPERTIES:
+:ID: org:01a10e31-f537-72d7-b38a-da9a505970e3
+:ADDED: [2026-10-05 Mon 15:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 15:33] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+The [[file-rev:9501082f:src/render.rs][test-only RenderOutput consumer interface]] uses one validated selector for
+prepared revision, section base, layout generation and index readiness. Unsupported
+coverage keeps the independent legacy path. A proved absence remains authoritative;
+stale generations refuse rather than falling back to an older map.
+
+A temporary streaming audit compares canonical occurrence proof with producer
+proof without another retained run arena. Hidden ranges, empty copied anchors and
+replacement boundaries must match exactly; copied subdivisions must preserve
+source slope and extent. Overlapping source intervals remain unsupported because
+partition shape can change the current source-order selection. C307 must replace
+this legacy-dependent audit with producer-owned coverage before removing the maps.
+
+Canonical source boundaries use the full raw row directory before row-local
+replacement lookup. A copied newline can therefore land on a source-free row
+without a recipe, while sparse recipe ordinals never become displayed row numbers.
+Differential coverage includes Markdown, incomplete producers, repeated source,
+source-free gaps, both affinities and stale layout rebinding. Warm consumer and
+audit calls allocate nothing. Ordinary builds retain the existing production
+queries; this is a validated migration interface, not a deployed cursor change.

@@ -13,6 +13,7 @@
 #+title: C290 — Compact data and document outline ancestry
 #+date: 2026-10-02
 #+TODO: TODO STARTED WAITING | DONE
+#+filetags: :parked:
 
 * Context
 :PROPERTIES:

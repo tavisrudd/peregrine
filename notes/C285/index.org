@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C285
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C281 current revalidation of C211 R4
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fd0a-02fc-71ad-8308-ffb2b64785dc
 :ADDED: [2026-10-02 Fri 07:34]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Merged into C331 (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C285 — Share source symbol selection and CLI narrowing extents
 #+date: 2026-10-02
@@ -19,6 +25,8 @@
 :ID: org:01a0fd0a-0347-7a46-86ad-f9dbd976e289
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
+
+Merged into [[file:../C331/index.org][C331]] on 2026-10-05; see that card.
 
 Finding: [[id:org:01a0f2f9-bbbe-76d6-bf1b-c5183bfaabe4][C211 R4]].
 [[file:notes/C281/index.org][C281]] revalidated the remaining defect against

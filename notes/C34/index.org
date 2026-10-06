@@ -12,7 +12,7 @@
 :END:
 #+title: C34 — Large print benchmark and residual cost
 #+date: 2026-09-29
-#+TODO: TODO STARTED WAITING | DONE
+#+TODO: TODO STARTED WAITING | DONE CANCELLED
 
 * Context
 :PROPERTIES:
@@ -44,8 +44,25 @@ only; fix the recipe or the limit.
 
 The fused renderer is integrated, with reference fallback still present.
 Keep a reproducible large-print fixture and measure remaining costs; route
-specific changes to C218–C223, C59 or C209 instead of implementing duplicate
+specific changes to C218–C223, C59 or the profiling candidates below instead of implementing duplicate
 optimization scopes. The large-Rust harness fixture remains a separate task.
+
+Scope narrowed on 2026-10-05 after the backlog survey: a spot check with the
+deployed release build on a generated 2.4 MB Org file took 0.22 s for
+=--pretty --width 100= and 0.05 s for =--plain=, roughly seven times cheaper
+than when this card was written. The card now fixes only the benchmark
+instructions in =docs/context/measurement.org=: they tell a reader to run
+=source_scroll_harness= with =OV_SCROLL_FILE=src/tui.rs= as the large Rust
+case, but =src/tui.rs= is now past the 512 KiB whole-file syntax pass limit
+([[file-rev:7da1fe09:src/tui/source_view.rs][full_pass eligibility]]), so the
+recipe measures only cold chunked scrolling and drifts as the file grows.
+Keep the limit itself; changing it is a separate performance decision.
+
+Absorbed from [[file:../C209/index.org][C209]] on 2026-10-05: its read-only
+audit of repeated scans and copies in the render path becomes the candidate
+list under "Profiling candidates" below, for later profiling. No candidate is
+part of this card's gate; take one only when a profile shows it among the top
+costs, and route costs owned by C218, C219, C59 or C222 there.
 
 * Scope and gate
 :PROPERTIES:
@@ -53,26 +70,31 @@ optimization scopes. The large-Rust harness fixture remains a separate task.
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
 
-- Allowed paths: the rendering in =src/render.rs= and =src/render/=, the source cache limit,
-  =docs/context/measurement.org=, the bench scripts.
-- Gate:
-  - Each task below is =DONE=.
-  - Each fix has a regression test.
-  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
-    the screen text read and a screenshot inspected.
-  - A control/candidate comparison with =scripts/bench_ab.py= per
-    =performance.org= "Measurement and acceptance", cited in the commit.
+- Allowed paths: =docs/context/measurement.org=, the bench scripts, and the
+  scroll harness's file selection in
+  =src/tui/source_view/scroll_harness.rs=.
+- Gate: the recipe names two stable large Rust inputs, one under and one
+  over the 512 KiB limit, each pinned to a committed revision (for example
+  =git show 7da1fe09:src/tui/source_view.rs= and =git show
+  7da1fe09:src/tui.rs= written to the cache directory), states which
+  behaviour each measures, and both recipes run as written.
 
-* TODO Profile and cut large print cost
+* CANCELLED Profile and cut large print cost
 :PROPERTIES:
 :ID:       org:01a0ec18-61ee-7f13-baff-ae2e103e95f3
 :ADDED:    [2026-09-29 Tue 00:36]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-05 Mon 19:40] \\
+  Outside the narrowed gate (backlog survey 2026-10-05); candidates listed under Profiling candidates
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:END:
 
-Generate the 2.4 MB Org file reproducibly (record the generator here),
-profile =--print= on it, and map measured costs to their existing owners
-(C218–C223, C59 or C209). Record before and after instruction counts for
-those changes; create a focused card only for a confirmed unowned cost.
+Outside the current gate since 2026-10-05. When profiling resumes, generate
+the 2.4 MB Org file reproducibly (add the generator to =scripts/=), profile
+=--print= with the callgrind recipe in Context, and work from the profiling
+candidates below.
 
 * TODO Large Rust scroll recipe
 :PROPERTIES:
@@ -85,20 +107,47 @@ scroll recipe in =docs/context/measurement.org= measures cold scrolling only. Ei
 point the recipe at a fixed input below the limit or change the limit, and
 update =docs/context/measurement.org=.
 
+* Profiling candidates
+:PROPERTIES:
+:ID: org:01a10f12-cdcf-760d-b11e-f3e5796dd6e8
+:ADDED: [2026-10-05 Mon 19:37]
+:END:
+Absorbed from [[file:../C209/index.org][C209]]: estimates from reading the code
+at 43fb12d, not measurements; some sites have moved since the fused renderer
+became the main path. Revalidate each on both the fused and reference paths.
+
+- [[id:org:01a0f2c6-1274-77cb-a3f2-946d6fd8171b][Second Org parse for italics]] :: an
+  italic span that hides markup makes =visible_source_with_rules= parse the
+  whole document again, and =italic_hides_markup= searches for a blank line
+  per italic node.
+- [[id:org:01a0f2c6-127a-7a63-9516-15a3e6599cd2][Table cells rendered twice]] :: cells
+  are rendered to measure and again to draw, with per-row =format!= borders.
+- [[id:org:01a0f2c6-127e-7513-b78e-0716217981cc][Per-line inline strings]] :: a
+  =String= per line copied onward, and nested spans recursing with fresh
+  strings.
+- [[id:org:01a0f2c6-1283-7059-8664-5d95e5f3e939][Code block rows]] :: several
+  allocations and a per-character walk per block line.
+- [[id:org:01a0f2c6-1287-7e97-9cf0-6b6c9e5d00cd][Markdown projection line copies]] ::
+  every source line copied and then joined; possible file stats on the UI
+  thread.
+- [[id:org:01a0f2c6-128b-71e6-ac67-56d2483094d3][Separate whole-document passes]] ::
+  custom ID labels, table line scans, link occurrences and heading lookups
+  rescan the document.
+- [[id:org:01a0f2c6-128f-7024-bc84-29610338e3a7][Input sanitising and UTF-8 checks]] ::
+  per-byte classification, then UTF-8 revalidated more than once.
+- [[id:org:01a0f2c6-1294-7834-9d21-9053535826ce][Print output copy]] :: the whole
+  body copied to prefix the header; the title search scans the whole
+  document.
+- [[id:org:01a0f2c6-1297-708e-a1e6-680799c87227][Small per-node allocations]] ::
+  lowercased keywords, copied heading titles, repeated padding and rescans.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-78c0-734e-8389-bdc3fed114c6
 :ADDED: [2026-10-05 Mon 19:21]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent measurement during the 2026-09-28/29 remediation work, not a user report: =--print= of a generated 2.4 MB Org file took about 12 billion instructions and 1.65 s.
 - Current status :: mostly obsolete. [[file-rev:81c3b1d:notes/C208/index.org][C208]] fused paragraph reflow and the fused Org renderer became the main path. A spot check on 2026-10-05 with the deployed release build (=ov --pretty --width 100=, =CLICOLOR_FORCE=1=) on a generated 2.4 MB Org file with headings, emphasis, links, source blocks and tables took 0.22 s for 33 thousand output rows; =--plain= took 0.05 s. The fixture differs from the original, so this is an order-of-magnitude check, not a comparison (print is roughly 7x cheaper). Remaining render scans and copies are owned by [[file:../C209/index.org][remaining render scans and copies]] (which requires profiling before each fix), C218, C222 and C59; the profiling task here duplicates that work.
-- Recommendation :: keep the recipe task only and close the profiling task as a duplicate of C209. If the coordinator keeps the profiling task, add the fixture generator to =scripts/= and attach its numbers to C209 rather than fixing anything here. This awaits the user's answer in the backlog survey.
-- Corrections :: the recipe defect that remains is that [[file-rev:7da1fe09:docs/context/measurement.org][measurement.org]] tells a reader to run =source_scroll_harness= with =OV_SCROLL_FILE=src/tui.rs= as the large Rust case, but =src/tui.rs= is now about 860 KiB, past the 512 KiB whole-file syntax pass limit ([[file-rev:7da1fe09:src/tui/source_view.rs][full_pass eligibility]]), so the recipe measures only cold chunked scrolling and drifts as the file grows.
-
-Refined route. Replace the =OV_SCROLL_FILE=src/tui.rs= recipe with two pinned inputs, one under and one over the 512 KiB limit. Keep the limit itself; changing it is a separate performance decision.
-
-Acceptance: the recipe names two stable large Rust inputs, each pinned to a committed revision (for example =git show 7da1fe09:src/tui/source_view.rs= and =git show 7da1fe09:src/tui.rs= written to the cache directory), states which behaviour each measures, and both recipes run as written.
-
-Allowed paths: =docs/context/measurement.org=, the bench scripts, and the scroll harness's file selection in =src/tui/source_view/scroll_harness.rs=.

@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C108
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C95 discoveries 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0eea3-e86d-7fd7-b583-c83b5769b814
 :ADDED:    [2026-09-29 Tue 12:28]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-05 Mon 19:34]
+  Note: Closed as already delivered (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C108 — Mark previews of generated buffers
 #+date: 2026-09-29

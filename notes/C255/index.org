@@ -52,6 +52,20 @@ places the minibuffer outside the frame's content window tree and captures
 an origin window for preview and acceptance. Current panel positioning
 uses input above candidates; reverse display must become an explicit policy.
 
+Absorbed from [[file:../C166/index.org][C166]] on 2026-10-05:
+[[file-rev:7da1fe09:src/tui/theme_picker.rs][ThemePicker]] and
+[[file-rev:7da1fe09:src/tui/command_palette.rs][CommandPalette]] each own the
+same type-to-narrow list (=entries=, =query=, =input_cursor=, =matches=,
+=selected=, a =refresh= building an =Orderless= matcher, a draw loop); they
+share only =SearchSelection= and input editing from
+[[file-rev:7da1fe09:src/tui/search_ui.rs][search_ui]]. The mark, file, xref
+and symbol pickers have the same shape with richer rows. One of this design's
+first implementation cards is a generic narrowing list owning query, cursor,
+matches, selection, refresh and row drawing, with a small trait the entry type
+answers (candidate text, annotation, row cells), shaped to the completion
+controller this design specifies; both pickers hold one and keep only accept
+and preview behaviour.
+
 ** Consult configuration reference
 :PROPERTIES:
 :ID:       org:01a0f500-0393-7905-a28f-78ee73280a19
@@ -301,6 +315,12 @@ sequence, using Org ID links until a committed revision exists. Record that
 sequence and the implementation route here. Do not mark implementation cards
 active or perform their code changes during this design task.
 
+One of the first implementation cards carries the shared narrowing list
+absorbed from [[file:../C166/index.org][C166]] (see Context). Its acceptance:
+=M-x= and =load-theme= narrow, move, preview and accept as today through the
+one list; existing picker tests unchanged; a tmux check of both at 100 and 54
+columns.
+
 The follow-up gates must require regression tests and the repository's code
 and docs checks. UI-visible work needs private-terminal verification at
 phone and desktop widths, with screen text and opened screenshots. Input,
@@ -316,8 +336,9 @@ updates and large listings in the relevant cards' acceptance scenarios.
 :ADDED: [2026-10-05 Mon 19:21]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: user request (completion and selection multitool design).
 - Current status :: current.
-- Recommendation :: keep. Existing cards that record duplicated picker code feed this design rather than running ahead of it: [[file:../C166/index.org][one narrowing list]] (theme picker and =M-x=), [[file:../C152/index.org][one picker row drawing]] (file picker rows) and [[file:../C172/index.org][cached matchers]] (per-draw matcher builds). The design should say which of them become the first implementation steps; C166 is proposed to merge into this card's sequence. [[file:../C256/index.org][Adaptive menu windows]] implements placement on top of the design.
+- Recommendation :: keep. Existing cards that record duplicated picker code feed this design rather than running ahead of it: [[file:../C166/index.org][one narrowing list]] (theme picker and =M-x=), [[file:../C152/index.org][one picker row drawing]] (file picker rows) and [[file:../C172/index.org][cached matchers]] (per-draw matcher builds). The design should say which of them become the first implementation steps; C166 was merged into this card's sequence on 2026-10-05 (see Context). [[file:../C256/index.org][Adaptive menu windows]] implements placement on top of the design.
 - Corrections :: the shared responsive frame policy that placement needs (C305) is done.

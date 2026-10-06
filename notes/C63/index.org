@@ -13,6 +13,7 @@
 #+title: C63 — Cancelled source revisit loses retained state
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
+#+filetags: :parked:
 
 * Context
 :PROPERTIES:

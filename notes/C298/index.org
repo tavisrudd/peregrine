@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C298
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Deployment verification: make deploy uses an unqualified local Git URL, includes dirty tracked files, and contradicts its committed-main contract. Specify ref=main and verify clean build provenance.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fe00-df61-7a70-8ff8-4b7689c34b67
 :ID: org:01a0fe2f-e7bf-7df6-b44d-395b7692b357
 :ADDED: [2026-10-02 Fri 12:55]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Merged into C355 (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C298 — Deploy committed main explicitly
 #+date: 2026-10-02
@@ -19,6 +25,8 @@
 :ID: org:01a0fe2f-e7bd-7516-aecf-c571e0816066
 :ADDED: [2026-10-02 Fri 12:55]
 :END:
+
+Merged into [[file:../C355/index.org][C355]] on 2026-10-05; see that card.
 
 - State: open deployment hardening task. The installed profile already tracks
   committed =main= without a fixed revision pin.

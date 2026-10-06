@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C223
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: migration step 9
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :ID:       org:01a0f353-0335-713a-89c2-f743df4b35d5
 :ADDED:    [2026-09-30 Wed 10:18]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Cancelled as not worth the cost (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C223 — SIMD source structural index
 #+date: 2026-09-30

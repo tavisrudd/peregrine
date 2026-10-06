@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C292
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C281 current revalidation of C211 R12
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fd0a-0c73-7bb3-99aa-e6768f83ccca
 :ADDED: [2026-10-02 Fri 07:34]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Cancelled as not worth the cost (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C292 — Track active Babel highlight workers for polling
 #+date: 2026-10-02

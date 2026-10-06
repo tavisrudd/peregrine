@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C373
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found: hundreds of retain-*.lock files in the worktrees cache
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10f10-27d7-720f-b120-9608a7501995
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+#+title: C373 — Clean stale retain lock files
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10f10-27d7-720f-b120-9607f26dcc1a
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Hundreds of stale =retain-*.lock= files accumulate in =~/.cache/org-view/worktrees= from =scripts/retain-bin.sh=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10f10-27d7-720f-b120-96060aca3077
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Have the retain script remove its lock file when done (or reuse one lock), and clean the existing files with a path-list delete. Gate: a retain run leaves no new lock file behind; script tests pass.
+
+* TODO Clean stale retain lock files
+:PROPERTIES:
+:ID: org:01a10f10-27d7-720f-b120-96059a776cd3
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

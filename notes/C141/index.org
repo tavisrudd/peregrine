@@ -22,18 +22,26 @@
 
 =M-/= (go back) and =TAB= (complete a word in a text search) are handled
 directly by the views instead of being keymap bindings, so =*help*= (C132)
-lists them in hand-written prose that can drift from the code. The README
-also says "=j=/=k= for movement", but in Org and Markdown those keys move by
-list item (the mode's keys shadow the window's).
+lists them in the hand-written =OTHER_INPUT= prose that can drift from the
+code. [[file-rev:7da1fe09:src/tui/keymap.rs][Command::passes_key_through]] hands
+raw keys to view handlers that decode them again (for example =tree_key= in
+[[file-rev:7da1fe09:src/tui/document_outline.rs][document_outline.rs]]), so
+rebinding such a command does nothing.
 
+Route: bind =M-/= in the Org and Markdown major maps (to the command =q=
+runs, or a named back command if the two differ) and search =TAB= in the
+isearch and heading-search minor maps (a new named completion command with a
+doc string). Then retire =passes_key_through=: view handlers take the
+resolved =Command= and act on it, so one dispatch serves keys and =M-x=.
 
-User rule 2026-09-29 (window plan =decision-mode-names=, AGENTS.md
-Architecture): every key and mouse interaction is a named interactive
-command in a mode's keymap. So this card also covers mouse input: clicks
-(follow link, select row, header segment), the wheel and Alt-click are
-still handled by the views' mouse code, not bound in keymaps; bind them as
-named commands (Emacs: =mouse-1=, =wheel-down=, =M-mouse-1=) in the right
-maps.
+Absorbed from [[file:../C164/index.org][C164]] on 2026-10-05: =M-x= still
+replays synthetic keys for the pass-through commands through
+[[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][palette_event]], so a
+rebound command, or a key meaning something else in the current mode, makes
+=M-x= run the wrong thing. Deleting =palette_event= is this card's final step.
+
+Mouse input as named commands (clicks, Alt-click, header clicks, the wheel)
+moved to the parked card [[file:../C365/index.org][C365]] on 2026-10-05.
 
 * Scope and gate
 :PROPERTIES:
@@ -41,13 +49,25 @@ maps.
 :ADDED:    [2026-09-29 Tue 16:52]
 :END:
 
-- Allowed paths: =src/tui/keymap.rs=, the view key handlers in
-  =src/tui.rs= and =src/tui/source_view.rs=, =src/tui/help.rs=,
-  =README.md=, tests.
-- Gate: every key and mouse event the views act on is a named command in a keymap (global,
-  minor or mode map), so =*help*= generates all of them and its prose
-  section shrinks to the mouse; README's movement sentence is right; a
-  test that help lists =M-/= and search =TAB= from the keymap.
+- Allowed paths: =src/tui/keymap.rs=, =src/tui/help.rs=, the view key
+  handlers in =src/tui.rs=, =src/tui/document_outline.rs= and
+  =src/tui/source_view.rs=, =src/tui/visibility_dispatch.rs=,
+  =src/tui/command_palette.rs=, =README.md= (help section), tests. Mouse
+  input is out of scope.
+- Gate:
+  - =*help*= lists =M-/= and search =TAB= from the keymap; =OTHER_INPUT=
+    keeps only mouse rows; a test asserts both come from the keymap.
+  - No command in =passes_key_through= remains; a test rebinds one former
+    pass-through command (for example the tree's search) and it still works.
+  - =palette_event= and the deferred synthetic key are gone; =M-x= runs
+    every listed command through the dispatch its key uses. A test runs each
+    =Command::EXECUTABLE= command from the palette with its default key
+    rebound, and the command still acts. Picker-only commands are listed
+    only while their picker is open.
+  - A retained comparison per the measurement recipe, since key dispatch is
+    on the input path.
+  - A tmux check at 100 and 54 columns of tree search, =M-/= and search
+    =TAB= completion.
 
 * TODO Bind every key through the keymap
 :PROPERTIES:
@@ -63,18 +83,7 @@ Turn the view-handled keys into named commands in the right maps.
 :ADDED: [2026-10-05 Mon 19:22]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent finding from the C132 help report, widened by the user's rule that every key and mouse interaction is a named command in a mode's keymap ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org::decision-mode-names][mode names decision]]).
-- Current status :: current. =M-/= (go back) and search =TAB= are decoded by the views, not bound, and =*help*= lists them in the hand-written =OTHER_INPUT= prose in [[file-rev:7da1fe09:src/tui/help.rs][help.rs]]. [[file-rev:7da1fe09:src/tui/keymap.rs][Command::passes_key_through]] hands raw keys to view handlers that decode them again (for example =tree_key= in [[file-rev:7da1fe09:src/tui/document_outline.rs][document_outline.rs]]), so rebinding such a command does nothing and =M-x= can only replay a synthetic key (=palette_event=). Clicks, Alt-click, header clicks and the wheel are handled by the views' mouse code, not any keymap.
-- Recommendation :: keep the keys part and merge [[file:../C164/index.org][C164]] into it as its final step. Split the mouse-as-commands part into a new parked card (large, no visible gain until rebinding or mouse commands in =M-x= matter). This awaits the user's answer in the backlog survey.
 - Corrections :: the README's old "=j=/=k= for movement" sentence is gone; nothing to fix there.
-
-Refined route. Bind =M-/= (Org and Markdown major maps, to the command =q= runs, =Command::KillBuffer=, or a named back command if the two differ) and search =TAB= (isearch and heading-search minor maps, a new named completion command with a doc string). Then retire =passes_key_through=: view handlers take the resolved =Command= and act on it, so the key decoding in =tree_key= and the source view's handlers disappears. One dispatch serves keys and =M-x=, after which C164 deletes =palette_event=. This touches every view's key handler, so the cost is moderate.
-
-Acceptance:
-- =*help*= lists =M-/= and search =TAB= from the keymap; =OTHER_INPUT= keeps only mouse rows; a test asserts both come from the keymap.
-- No command in =passes_key_through= remains; a test rebinds one former pass-through command (for example the tree's search) and it still works.
-- A retained comparison per the measurement recipe, since key dispatch is on the input path.
-- A tmux check at 100 and 54 columns of tree search, =M-/= and search =TAB= completion.
-
-Allowed paths: =src/tui/keymap.rs=, =src/tui/help.rs=, the view key handlers in =src/tui.rs=, =src/tui/document_outline.rs= and =src/tui/source_view.rs=, README (help section), tests. Mouse input is out of scope.

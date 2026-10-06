@@ -13,6 +13,7 @@
 #+title: C222 — Stream words into renderer reflow
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
+#+filetags: :parked:
 
 * Context
 :PROPERTIES:

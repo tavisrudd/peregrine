@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C338
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Agent finding during C283 definition exclusion tests: candidate_from_json prepends a relative root to an rg path that already contains that root.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a10940-deda-7388-a1d3-70791d4cb3d0
 :ADDED: [2026-10-04 Sun 16:30]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Cancelled as not worth the cost (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C338 — Resolve definition paths from relative search roots
 #+date: 2026-10-04

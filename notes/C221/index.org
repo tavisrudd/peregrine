@@ -13,6 +13,7 @@
 #+title: C221 — Fused Markdown rendering and reference retirement
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
+#+filetags: :parked:
 
 * Context
 :PROPERTIES:

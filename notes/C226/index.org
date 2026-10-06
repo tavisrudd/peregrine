@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C226
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C39: the isearch prompt and match counter are drawn separately in src/tui.rs and src/tui/source_view.rs
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f399-ba96-7f4c-96e4-48ee1c1c63ee
 :ADDED:    [2026-09-30 Wed 11:35]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Merged into C172 (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C226 — One search prompt for Org and source views
 #+date: 2026-09-30
@@ -19,6 +25,8 @@
 :ID:       org:01a0f399-ba9d-7a17-b22c-d9d0215371fe
 :ADDED:    [2026-09-30 Wed 11:35]
 :END:
+
+Merged into [[file:../C172/index.org][C172]] on 2026-10-05; see that card.
 
 The isearch prompt (with =Go to heading=) is drawn twice: once in
 [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]] for Org and Markdown views and once in

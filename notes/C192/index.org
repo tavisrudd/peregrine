@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C192
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C187 agent 2026-09-29: g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured failed once under load; waits by sleep without poll()
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f0e0-5a5c-7874-aa0c-6652e4124ae9
 :ADDED:    [2026-09-29 Tue 22:53]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Cancelled as not worth the cost (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C192 — Far mark preview load validation
 #+date: 2026-09-29

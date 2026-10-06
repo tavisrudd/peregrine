@@ -25,17 +25,35 @@ document views' =Folds= (=src/folds.rs=, C151). Two fold implementations;
 AGENTS.md wants one behaviour, one implementation over the buffer
 interface (folds belong to the buffer).
 
+Absorbed from [[file:../C176/index.org][C176]] on 2026-10-05:
+[[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][run_fold_depth]] branches
+on =nav.source_view= because the source view keeps a separate fold set, and
+=f 0=-=f 5= are bound for source views only inside the outline tree's minor
+map; the source body's prog-mode map has no fold-depth keys. The branch goes
+away once source folds use =Folds=.
+
+Route: key source folds by the symbol's start byte in =Folds=; add a small
+buffer outline capability (entries with depth and start byte) that both views
+answer; write toggle, children and depth once over that capability and
+=Folds=; remove the =HashSet<usize>= implementation of =FoldSnapshot=.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f03f-1786-748b-8a30-dec2edb23edb
 :ADDED:    [2026-09-29 Tue 19:57]
 :END:
 
-- Allowed paths: =src/folds.rs=, fold code in =src/tui/source_view.rs=,
-  =src/tui/buffer.rs=, tests.
-- Gate: source views fold through =Folds= keyed by the outline entry's
-  position, with the same toggle, markers where they apply, and
-  =M-<right>=/=M-<left>=; tests; tmux check.
+- Allowed paths: =src/folds.rs=, =src/tui/fold_state.rs=, fold code in
+  =src/tui/source_view.rs=, =src/tui/visibility_dispatch.rs=,
+  =src/tui/outline_tree.rs=, =src/tui/buffer.rs=, the prog-mode keymap in
+  =src/mode.rs=, =README.md=, tests.
+- Gate:
+  - Source views fold through =Folds= keyed by the outline entry's start
+    byte; =M-<right>=, =M-<left>=, tree =f 0=-=f 5= and fold markers keep
+    working, and =f 0=-=f 5= are also bound in the source body.
+  - =run_fold_depth= has no view-kind branch; folds survive a reload that
+    inserts a symbol above them.
+  - Tests; a tmux check on a Rust file at 100 and 54 columns.
 
 * TODO Source folds through Folds
 :PROPERTIES:
@@ -51,16 +69,7 @@ Move the source view's folds onto Folds.
 :ADDED: [2026-10-05 Mon 19:22]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent-found duplicate (C151 report) under the AGENTS.md rules that one behaviour has one implementation and folds belong to the buffer. No user-visible defect.
 - Current status :: current. Documents fold through [[file-rev:7da1fe09:src/folds.rs][Folds]] keyed by the byte offset of the folded element's first line; the source view keeps its own =folded: HashSet<usize>= keyed by outline symbol index on [[file-rev:7da1fe09:src/tui/source_view.rs][SourceView]], with its own toggle, children, depth and marker code. =FoldSnapshot= in =src/tui/fold_state.rs= is implemented for both shapes. Symbol indices are not stable across a reload that changes the outline, while byte offsets rebase through the existing worker line and origin maps.
-- Recommendation :: keep, and absorb [[file:../C176/index.org][C176]] (source fold-depth dispatch). Not for a cheaper implementer: it touches fold storage across the source view.
-
-Refined route. Key source folds by the symbol's start byte in =Folds=; add a small buffer outline capability (entries with depth and start byte) that both views answer; write toggle, children and depth once over that capability and =Folds=; remove the =HashSet<usize>= implementation of =FoldSnapshot=. This also removes the view-kind branch in [[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][run_fold_depth]] (it branches on =nav.source_view= and each view calls the shared =fold_depth_plan= in =src/tui/outline_tree.rs= over its own fold set).
-
-Acceptance:
-- Source views fold through =Folds=; =M-<right>=, =M-<left>=, tree =f 0=-=f 5= and fold markers keep working, and =f 0=-=f 5= are also bound in the source body.
-- =run_fold_depth= has no view-kind branch; folds survive a reload that inserts a symbol above them.
-- Tests; a tmux check on a Rust file at 100 and 54 columns.
-
-Allowed paths: =src/folds.rs=, =src/tui/fold_state.rs=, fold code in source_view.rs, visibility_dispatch.rs, outline_tree.rs, =src/tui/buffer.rs=, the prog-mode keymap in =src/mode.rs=, README, tests.

@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C364
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-approved in the backlog survey, 2026-10-05; split from C49 (user's 2026-09-28 request)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10f10-2589-722d-a798-22d29cdac50e
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+#+title: C364 — Second complete code review
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10f10-2589-722d-a798-22d130e9cfa9
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+A second read-only review of main, like the [[file:../C1/index.org][first code review]], with findings ranked and filed as cards. Split from [[file:../C49/index.org][C49]], whose architecture plan was delivered by [[file:../C299/index.org][C299]] and whose extension design study is parked.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10f10-2589-722d-a798-22d089e57f47
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Read-only review of current main across correctness, performance rules and the architecture rules in AGENTS.md. Output: a dated report under this card and one card per accepted finding. Schedule after the current bug wave.
+
+* TODO Second complete code review
+:PROPERTIES:
+:ID: org:01a10f10-2589-722d-a798-22cf1135029c
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

@@ -13,6 +13,7 @@
 #+title: C311 — Preserve point through staged key bursts
 #+date: 2026-10-02
 #+TODO: TODO STARTED WAITING | DONE
+#+filetags: :parked:
 
 * Context
 :PROPERTIES:
@@ -41,10 +42,21 @@ blank visual row 2 with echo =10/639=; sequential keys end on heading row 1 with
 Body text and foreground are identical, but the current-line background moves between those
 rows. This is not a fade effect.
 
-[[file:../C309/index.org][The original title-row discrepancy]] and
 [[file:../C310/index.org][Markdown mixed-offset findings]] remain separate until tracing proves
 a shared cause. The corrected [[file:../C308/index.org][frame observer]] makes this evidence
 useful; it does not repair runtime state.
+
+Absorbed from [[file:../C309/index.org][C309]] on 2026-10-05: during C302
+acceptance the retained control =c37174ea= showed, on the C1 report at 100×30
+and 54×30, a =Title:= row in body row 1 after a burst but a blank row after
+sequential keys; the candidate never reproduced it. Leading rows such as the
+title have no source location; the viewport keeps a separate leading-row
+anchor and falls back to a point offset when the title disappears. Both
+observations come from the agent frame observer, which stops on screen quiet
+without a stage-completion barrier
+([[file:../C369/index.org][C369]] adds one), so the captures may be mid-settle
+frames. Resume this parked card when a user sees a wrong landing or title row
+after fast input, or when the deterministic =StageSlot= test below fails.
 
 * Scope and gate
 :PROPERTIES:
@@ -71,13 +83,21 @@ retries changed window state, and rejects superseded preparations. The former
 and =install_prepared_stage= rather than patching that test entry point.
 No ownership/domain redesign or unrelated movement feature. Preserve the shared behavior/interface rules.
 
-Gate: resize/fold/narrow/depth bursts produce the same source point, visible current line and
-final state as their sequential equivalents, with each consumed key applied once. A
-deterministic regression isolates the failing state transfer/order, and paired desktop/phone
-staged replay plus real terminal screenshots demonstrate the fix. Include title and untitled
-inputs, source row/visual row mapping and valid complete-frame publication. Run required
-checks, allocation evidence and retained comparisons before landing. Do not call candidate-only
-absence of the timing-sensitive failure a fix.
+Gate:
+- Point: either a deterministic regression over the real =StageSlot= that
+  fails before a fix (burst and settled schedules end with the same
+  canonical point, folds and viewport, each consumed key applied once), with
+  the fix and desktop and phone terminal checks; or a recorded finding that
+  the sequence does not reproduce with controlled completion.
+- Title row: either a deterministic regression (same source point and
+  leading-row viewport intent across a width change and stage retry, titled
+  and untitled, with the point-offset fallback when the title disappears)
+  that fails before a fix and passes after it; or a recorded statement that
+  the case does not reproduce with a completion barrier.
+- The card closes when both are resolved. A clean candidate replay is not a
+  fix, and no fix fabricates a source position for title rows.
+- Allowed paths also include scripts/frame_check.py and
+  scripts/reproduce_stage_point.py, only to add a stage-completion barrier.
 
 ** Delivery batches
 :PROPERTIES:
@@ -347,22 +367,10 @@ The C307 copied-cell batch does not claim to repair it.
 :ADDED: [2026-10-05 Mon 19:20]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent observation from the frame observer (burst versus sequential replay of a large link-free Markdown file at 54×30: point =10/639= versus =9/639=); no user report.
 - Current status :: unverified on main and intermittent. One later replay of =c37174e= matched on both schedules (=9/639=). [[file:../C296/index.org][Typed state transfer]] fixed movement eligibility before adoption but does not prove these cases repaired.
-- Recommendation :: park (waiting), absorbing [[file:../C309/index.org][the title-row burst divergence]]. Every observation came from the agent frame observer, mostly on retained historical binaries. No user has reported a wrong landing after fast input, the failures are intermittent, and the observer stops on screen quiet with no stage-completion barrier. Resume when a user sees the symptom, or when the deterministic =StageSlot= test (first task step) fails. This awaits the user's answer in the backlog survey.
-- Corrections :: [[file:../C307/index.org][C307]] is done; the card no longer depends on it or on C359.
-
-Refined route. Relevant code on =7da1fe09=: [[file-rev:7da1fe09:src/tui/document_view/adoption.rs][document adoption]], [[file-rev:7da1fe09:src/tui/state_transfer.rs][typed layout transfer]], [[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][waiting visibility-command dispatch]], [[file-rev:7da1fe09:src/tui/frame_state.rs][frame-owned typeahead]] and [[file-rev:7da1fe09:src/tui/preparation/geometry.rs][the StageSlot]] (=PreparedStage::install=; =adopt_stage= and =land_stage= are test adapters).
-
 - Step 1 :: a unit test over the real =StageSlot= with controlled producer delivery and transfer readiness. Start at the prepared position for source line 10, inject a width change, the drawers toggle and depth zero under settled and burst schedules, run =run_waiting_command= before releasing typeahead, and assert depth zero executes once and the adopted point is the line-9 heading. Include a window change between preparation and installation.
 - Step 2 :: if it fails, correct the command, landing or transfer boundary it isolates. If it passes, add a stage-completion barrier to the observer, replay the historical recipe once on current main, record the outcome and close or narrow the card.
 - Step 3 :: classify any remaining difference after completion. Different canonical point stays here; same point with a different title anchor is the absorbed title-row case; same point with different folds is the fold observations in the card; same final state with a different capture is the observer.
-
-[[file-rev:ba6a6cc:scripts/reproduce_stage_point.py][The reproduction helper]] generates the original fixture and replays both schedules through [[file-rev:ea43d55:scripts/frame_check.py][the frame observer]]. Its default recipe keeps the historical RET writes, which are no-ops on this link-free fixture (=core/org-enter= without a link); =--recipe genuine-fold= sends Left instead and is a different workload. Exit 1 means the last captured rows differ; it does not establish a cause.
-
-Acceptance:
-- Either a deterministic regression over the real =StageSlot= that fails before a fix (burst and settled schedules end with the same canonical point, folds and viewport, each consumed key applied once), with the fix and desktop and phone terminal checks; or a recorded finding that the sequence does not reproduce with controlled completion, after which the card closes.
-- A clean candidate replay is not a fix.
-
-Allowed paths: the modules above and their tests; scripts/frame_check.py and scripts/reproduce_stage_point.py only to add a stage-completion barrier; docs/context/drawing-and-input.org and docs/context/measurement.org.

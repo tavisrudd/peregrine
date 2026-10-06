@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C164
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C161 report 2026-09-29: some named commands (kill-buffer, beginning-of-buffer, outline and menu commands) are not runnable from M-x
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f027-808f-710f-8997-64cb7fc7528e
 :ADDED:    [2026-09-29 Tue 19:31]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Merged into C141 (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C164 — Remaining command dispatch and help gaps
 #+date: 2026-09-29
@@ -19,6 +25,8 @@
 :ID:       org:01a0f027-8097-7168-a898-6d3c718eede9
 :ADDED:    [2026-09-29 Tue 19:31]
 :END:
+
+Merged into [[file:../C141/index.org][C141]] on 2026-10-05; see that card.
 
 Command::EXECUTABLE and the generated unbound-command help now include more
 commands, including kill and bury. Inventory the remaining named commands by

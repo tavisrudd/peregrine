@@ -29,19 +29,33 @@ the deployment target must enforce that policy too.
 This is an agent-discovered build-policy defect. Its scope is deployment orchestration. The
 [[file-rev:6f5e4b46:scripts/guarded-cargo][Cargo wrapper]] has a separate default-job policy.
 
+Absorbed from [[file:../C298/index.org][C298]] on 2026-10-05: the same target
+trusts whatever source URL the installed profile entry has. Today that entry
+is =git+file:///home/tavis/src/org-view?ref=main=, which builds committed
+=main= only, but nothing checks it; an unqualified =git+file= URL (the
+original failure) would build dirty tracked files.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a10e4f-3c7d-73c8-937e-5e55f65c931d
 :ADDED: [2026-10-05 Mon 16:03]
 :END:
 
-Allowed paths: Makefile, focused deployment-command tests, build instructions
-that contradict this rule, and this card.
+Allowed paths: Makefile, a small deploy script under scripts/ if the recipe
+outgrows a Makefile line, its test, AGENTS.md "Commits and code checks" and
+docs/context/cards.org "Build targets" where they describe =make deploy=, and
+this card.
 
-Gate: deployment preserves its shared lock and OOM priority while limiting Nix to
-six cores and one concurrent build. Environment overrides, if retained, must be
-explicit and documented. Verify command construction with stubs; do not deploy
-or rebuild the application merely to test these flags.
+Gate:
+- =make deploy= keeps the shared lock and =choom -n 1000=, and passes
+  =--cores 6 --max-jobs 1= to Nix (overridable only through documented
+  variables).
+- Before upgrading, it reads =nix profile list --json= and refuses, with a
+  message naming the expected URL, unless the =org-view= entry's original
+  URL is this repository with =ref=main=.
+- A test with a logging =nix= stub first on =PATH= and a private lock path
+  checks the exact command line, the refusal case and the lock. Do not
+  deploy or rebuild the application merely to test these flags.
 
 * TODO Deployment resource budget
 :PROPERTIES:
@@ -61,16 +75,7 @@ benchmarks and terminal acceptance are unnecessary.
 :ADDED: [2026-10-05 Mon 19:21]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent-discovered build-policy defect; it matters because parallel builds have crashed this host through the OOM killer.
 - Current status :: current. The =deploy= target in [[file-rev:7da1fe09:Makefile][the Makefile]] runs =flock BUILD_LOCK choom -n 1000 -- nix profile upgrade org-view=. It takes the shared build lock and lowers OOM priority but does not cap Nix's cores or concurrent jobs; an uncapped Nix installation used 24 Cargo jobs against the host's six-job budget. Manual upgrades now pass =--cores 6 --max-jobs 1=; the target must too.
-- Recommendation :: keep, absorbing [[file:../C298/index.org][committed-main deployment]] (close it with this card's commit). The same target trusts whatever source URL the installed profile entry has. Today that entry is =git+file:///home/tavis/src/org-view?ref=main=, which builds committed =main= only, but nothing checks it; an unqualified =git+file= URL (the original failure) would build dirty tracked files.
-
-Refined route. Add the Nix limits and the profile-source check to the guarded =deploy= transaction, then align the documented manual upgrade recipe with the same flags. This changes build orchestration only; renderer benchmarks and terminal acceptance are unnecessary.
-
-Acceptance:
-- =make deploy= keeps the shared lock and =choom -n 1000=, and passes =--cores 6 --max-jobs 1= to Nix (overridable only through documented variables).
-- Before upgrading, it reads =nix profile list --json= and refuses, with a message naming the expected URL, unless the =org-view= entry's original URL is this repository with =ref=main=.
-- A test with a logging =nix= stub first on =PATH= and a private lock path checks the exact command line, the refusal case and the lock. Do not deploy or rebuild the application to test the flags.
-
-Allowed paths: Makefile, a small deploy script under scripts/ if the recipe outgrows a Makefile line, its test, AGENTS.md "Commits and code checks" and docs/context/cards.org "Build targets" where they describe =make deploy=, and this card.

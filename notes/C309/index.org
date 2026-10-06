@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C309
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C302 retained baseline frame checker C1 report at 100 and 54 columns shows final burst Title row differing from sequential keys; candidate original probe does not reproduce, runtime-versus-observer cause unproved
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0feb7-99a9-7487-9935-bf9d1e334689
 :ADDED: [2026-10-02 Fri 15:24]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Merged into C311 (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C309 — Classify staged title-row burst divergence
 #+date: 2026-10-02
@@ -19,6 +25,8 @@
 :ID: org:01a0feb7-99a8-7d11-b601-414cdf0810a0
 :ADDED: [2026-10-02 Fri 15:24]
 :END:
+
+Merged into [[file:../C311/index.org][C311]] on 2026-10-05; see that card.
 
 - Status: unresolved historical burst/sequential title-row visibility difference;
   no deterministic failure or shared cause with the point-ordering case is established.

@@ -53,8 +53,7 @@ On a phone, opening =M-x= hides its bottom allocation; closing =M-x= restores
 whichever link is now eligible.
 
 The user specifies target precedence, right/bottom placement and bottom hiding.
-Recommended defaults still to validate are automatic activation in Org contents,
-a passive preview with no focus or acceptance gesture, selected displayed-row
+Recommended defaults still to validate are a passive preview with no focus or acceptance gesture, selected displayed-row
 interpretation, a target label/loading indication, tree priority, usable size
 thresholds and hiding on an unusably tiny frame. These defaults are proposals.
 Validate them in the first contract batch
@@ -72,6 +71,16 @@ source, drawing/input, background-work, measurement and terminal-test context.
 Coordinate placement with [[file:../C256/index.org][menu placement]]; menu-specific
 bindings and completion semantics remain on their owning cards.
 
+User decision, 2026-10-05 ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org][window plan]]
+=decision-link-preview-mode=): the companion is a minor mode toggled by a
+named command, off by default, not always on in Org buffers (always-on would
+take half a wide screen whenever the selected row has a link). It is delivered
+in three usable slices: (1) a wide-frame right companion driven by the
+selected displayed row's first link only, passive, with loading and failure
+labels; (2) hover precedence; (3) bottom placement at phone width with hiding
+under the minibuffer and menus. The placement slices depend on the
+[[file:../C256/index.org][C256]] placement seam.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a0ff9a-c15e-78b0-83ca-f9d3032dc87d
@@ -85,7 +94,9 @@ the shared frame policy. Reuse existing link resolution and preview providers;
 document supported targets and visible fallback. No manual split commands,
 second worker system or mode/file-type branches in generic preview behavior.
 
-Gate: selected-line and hovered-link previews choose the correct target without
+Gate: the companion is a minor mode with a named toggle command and doc
+string, listed in =M-x= and =*help*=; each of the three slices lands on its
+own and leaves the viewer usable. Selected-line and hovered-link previews choose the correct target without
 moving the main view's point or losing its folds/zoom. Right/bottom placement
 adapts on repeated wide/phone/tiny resize; the bottom preview yields to active
 minibuffer/search/picker/menu panels and restores correctly. Hover takes
@@ -248,8 +259,9 @@ presented rectangles and target identity through pending resize/content work.
 :ID: org:01a10988-e678-7a8f-8f2e-60a6619e2b82
 :ADDED: [2026-10-04 Sun 17:48]
 :END:
-Deliver the contract/destination extension, placement policy, and integration
-checks as three bounded batches. Each batch preserves existing picker behavior;
+Deliver the three slices in Context in order (right companion for the
+selected row, then hover, then phone bottom placement), each with its own
+integration checks. Each batch preserves existing picker behavior;
 the final batch records delivered behavior and any remaining decisions here.
 Update README, affected context and the window-plan implementation evidence.
 
@@ -276,10 +288,8 @@ prove every worker or staged command completed.
 :ADDED: [2026-10-05 Mon 19:20]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: user request.
 - Current status :: not started. Exact link offsets, origin maps and the focused-window cursor delivered by [[file:../C307/index.org][source positions]] (done) are available.
-- Recommendation :: keep. It needs a user decision on activation: whether the companion is always on in Org contents or a toggled minor mode with a named command. Always-on takes half a wide screen whenever the selected row has a link.
 - Corrections :: nothing here depends on the remaining position work in C357 or C359.
-
-Refined route. Deliver in three usable slices: (1) a wide-frame right companion driven by the selected displayed row's first link only, passive, with loading and failure labels; (2) hover precedence; (3) bottom placement at phone width with hiding under the minibuffer and menus. Depends on the C256 placement seam.

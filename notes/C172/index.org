@@ -32,19 +32,46 @@ and reusable match/range scratch with search state. Both document and source
 drawing still create matchers. Measure allocation while search is active,
 separately from ordinary warm redraw, and rebuild only on query change.
 
+Every draw that shows search matches builds a fresh
+[[file-rev:7da1fe09:src/tui/orderless.rs][Orderless]] matcher: document
+painting (body and results panel), the source view (body search, symbol
+picker, results panel), outline tree drawing, and the draw code of
+=command_palette=, =theme_picker= and =file_picker=. Ranges also come back as
+fresh =Vec=s (=Orderless::ranges=); =ranges_into= exists for reuse. Route: one
+small =QueryMatcher= type in =orderless.rs= holding the query text, the
+compiled =Orderless= and a reusable ranges buffer, recompiling only when the
+query (or a compile input added by [[file:../C339/index.org][C339]]
+smart-case matching) changes; search state and each picker own one, and draw
+code borrows it.
+
+Absorbed from [[file:../C226/index.org][C226]] on 2026-10-05: both views
+already share =selection_counter= and =draw_query_prompt= from
+[[file-rev:7da1fe09:src/tui/search_ui.rs][search_ui]], but the prompt label is
+formatted twice, with =format!= on every frame: document painting writes
+"N/M  Isearch →" or "N/M  Go to heading", and the source view writes
+"Isearch", "Imenu" and "Tree search" the same way. One =search_ui= function
+writes the counter and a label (kind and direction) into a caller-owned
+buffer, and every search prompt uses it.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f069-4567-7120-96be-80f821ca4038
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
 
-- Allowed paths: the =/= search types/adapters in =src/tui.rs=,
-  [[file-rev:5625c3d:src/tui/document_view/search.rs][document search]] and matcher consumption in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
-  =src/tui/source_view.rs=, =src/tui/orderless.rs=,
+- Allowed paths: =src/tui/orderless.rs=, the draw and refresh code of the
+  sites above (including [[file-rev:5625c3d:src/tui/document_view/search.rs][document search]]
+  and [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]]),
+  =src/tui/source_view.rs=, =src/tui/search_ui.rs=,
   =src/tui/alloc_regression.rs=, tests.
-- Gate: the matcher is built once per query change and kept with the
-  search state; an allocation regression shows zero allocations per warm
-  frame while searching; =bench_ab.py= scroll harness no regression.
+- Gate:
+  - No =Orderless::new= on any draw path (a test or grep guard).
+  - Allocation regressions show zero allocations per warm frame while a
+    document search, a source search and =M-x= are open; matches and
+    highlights unchanged; the =bench_ab.py= scroll harness shows no
+    regression.
+  - One shared label writer draws every search prompt, with no per-frame
+    =format!=; prompts unchanged in tmux at 100 and 54 columns.
 
 * TODO Keep the matcher with the query
 :PROPERTIES:
@@ -60,15 +87,7 @@ Cache the compiled matcher on query change.
 :ADDED: [2026-10-05 Mon 19:22]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent finding (C167 report) against the =performance.org= rule that the frame path does no per-frame allocation or query-only work. No lag has been reported; a plain query compiles cheaply, a regexp-looking one compiles a =Regex=.
 - Current status :: current, and wider than stated. Every draw that shows search matches builds a fresh [[file-rev:7da1fe09:src/tui/orderless.rs][Orderless]] matcher: document painting (body and results panel, once each per frame), the source view (body search, symbol picker, results panel), outline tree drawing, and the draw code of =command_palette=, =theme_picker= and =file_picker= beside the one in =refresh=. Ranges also come back as fresh =Vec=s (=Orderless::ranges=); =ranges_into= exists for reuse.
-- Recommendation :: keep, and absorb [[file:../C226/index.org][C226]] (the shared search prompt label, whose =format!= per frame is on the same draw sites), awaiting the user's answer in the backlog survey. Coordinate with [[file:../C339/index.org][smart-case matching]], which changes how a query compiles; the cached matcher must carry whatever compile inputs that card adds.
-
-Refined route. One small =QueryMatcher= type in =orderless.rs= holding the query text, the compiled =Orderless= and a reusable ranges buffer, recompiling only when the query (or a C339 compile input) changes. Search state and each picker own one and refresh it where the query is edited; draw code borrows it and uses =ranges_into=. No per-picker copies of the cache.
-
-Acceptance:
-- No =Orderless::new= on any draw path (a test or grep guard).
-- Allocation regressions show zero allocations per warm frame while a document search, a source search and =M-x= are open; matches and highlights unchanged; the =bench_ab.py= scroll harness shows no regression.
-
-Allowed paths: =src/tui/orderless.rs=, the draw and refresh code of the sites above, =src/tui/search_ui.rs=, =src/tui/alloc_regression.rs=, tests.

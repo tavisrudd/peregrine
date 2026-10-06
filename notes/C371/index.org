@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C371
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found: documented file:notes/C<ID> form does not resolve from inside a card
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10f10-2758-7234-8d31-9957c65d5225
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+#+title: C371 — Card link form in org-links doc
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10f10-2758-7234-8d31-9956a4ef6ac7
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+[[file-rev:348bd855:docs/context/org-links.org][The Org links doc]] prescribes =file:notes/C<ID>/index.org= for card links, but =c= cannot resolve that form from inside a card directory, while =file:../C<ID>/index.org= resolves in both =c= and Emacs.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10f10-2758-7234-8d31-99553919d02f
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Change the doc to prescribe =file:../C<ID>/index.org= from cards (or teach =c= the documented form) and fix the examples. Gate: the doc's form resolves in =c peek= from inside a card; =c check= passes.
+
+* TODO Card link form in org-links doc
+:PROPERTIES:
+:ID: org:01a10f10-2758-7234-8d31-9954c1e0d74e
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

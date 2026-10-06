@@ -30,24 +30,55 @@ Follow the [[file-rev:7298f706:docs/context/org-links.org][link rules]]. Preserv
 valid historical pins, and distinguish real links from placeholders and
 intentional negative test fixtures.
 
+User decision, 2026-10-05 ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org][window plan]]
+=decision-fix-org-links=): adopt this contract.
+
+- Usage is =ov fix-org-links [--dry-run] [PATH...]=. Without paths, every
+  tracked =*.org= file in the current Git repository (=git ls-files '*.org'=);
+  a directory path means the tracked Org files beneath it. Files under
+  =tests/= fixtures and copied corpus inputs are skipped and reported once as
+  skipped.
+- Repairs, each only when unambiguous: (1) an unreachable commit whose patch
+  ID matches exactly one reachable commit is repinned to that commit; (2) a
+  path missing at the pinned commit but present at the same commit under
+  exactly one renamed path (=git log --follow= or rename detection) is
+  corrected; (3) a hash longer than eight characters is shortened to the
+  shortest unique abbreviation of at least eight.
+- Everything else (unreachable with no successor, missing anchors, ambiguous
+  successors) is reported, never repinned to HEAD.
+- Output is one line per link, =FILE:LINE: old -> new= or
+  =FILE:LINE: unresolved: reason=, then a summary line. Exit 0 when nothing
+  is unresolved, 1 when anything is, 2 on usage or Git errors. =--dry-run=
+  prints the same lines and writes nothing.
+
+The viewer already parses and resolves these links (=file-rev:= parsing near
+=resolve_link_path= and =historical_file_bytes= in
+[[file-rev:7da1fe09:src/tui.rs][tui.rs]]); the command reuses that parser,
+extracted to a shared module if needed, rather than adding a second link
+grammar.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1077b-6180-7b48-9147-f63d4dfa70e4
 :ADDED: [2026-10-04 Sun 08:14]
 :END:
 
-Allowed paths: CLI command dispatch, shared link parsing and repository
-resolution, focused tests, README and relevant context documents. Reuse the
-existing resolver contracts; do not create a competing interpretation of links.
+Allowed paths: src/cli.rs (subcommand dispatch, next to =peek=), a new module
+for the command, the =file-rev:= parsing it shares with src/tui.rs, focused
+tests with a temporary Git repository fixture, README (CLI section),
+docs/context/file-info-and-external.org and docs/context/org-links.org. Git
+runs through =run_command= with deadlines.
 
-Gate: =ov fix-org-links --dry-run= reports proposed repairs without changing files.
-The normal command applies only unambiguous repairs and reports unresolved cases
-with useful reasons. It preserves unrelated content, link descriptions and valid
-historical revisions, and uses short unique SHAs. A second run makes no changes.
-
-Refinement must settle file/directory selection, default scope, output format and
-exit status before implementation. Never rewrite Git history. Never silently
-repin an ambiguous or unavailable historical reference to HEAD.
+Gate:
+- Tests build a temporary repository with a rebased branch (an unreachable
+  commit with one patch-ID successor, and one with two), a renamed file, a
+  long hash, a placeholder link and a negative fixture. They check dry-run
+  output equals the applied changes, the exit codes, and that a second run
+  changes nothing.
+- A run over this repository's current tracked Org files makes no changes.
+  Git history is never rewritten, and an ambiguous or unavailable historical
+  reference is never silently repinned to HEAD.
+- README documents the command and its limits.
 
 * TODO Link repair command
 :PROPERTIES:
@@ -66,20 +97,7 @@ command and its limits for a reader arriving without this session's context.
 :ADDED: [2026-10-05 Mon 19:21]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: user request.
 - Current status :: current. The one-off audit (C335) already repaired this repository's links; nothing in the repository runs that checker today. The viewer already parses and resolves these links (=file-rev:= parsing near =resolve_link_path= and =historical_file_bytes= in [[file-rev:7da1fe09:src/tui.rs][tui.rs]]), and the command must reuse that parser (extracting it to a shared module if needed) rather than add a second link grammar.
-- Recommendation :: keep. The groomer proposes the contract below; adopt it unless the user objects.
-
-Proposed contract:
-- Usage is =ov fix-org-links [--dry-run] [PATH...]=. Without paths, every tracked =*.org= file in the current Git repository (=git ls-files '*.org'=); a directory path means the tracked Org files beneath it. Files under =tests/= fixtures and copied corpus inputs are skipped and reported once as skipped.
-- Repairs, each only when unambiguous: (1) an unreachable commit whose patch ID matches exactly one reachable commit is repinned to that commit; (2) a path missing at the pinned commit but present at the same commit under exactly one renamed path (=git log --follow= or rename detection) is corrected; (3) a hash longer than eight characters is shortened to the shortest unique abbreviation of at least eight.
-- Everything else (unreachable with no successor, missing anchors, ambiguous successors) is reported, never repinned to HEAD.
-- Output is one line per link, =FILE:LINE: old -> new= or =FILE:LINE: unresolved: reason=, then a summary line. Exit 0 when nothing is unresolved, 1 when anything is, 2 on usage or Git errors. =--dry-run= prints the same lines and writes nothing.
-
-Acceptance:
-- Tests build a temporary repository with a rebased branch (an unreachable commit with one patch-ID successor, and one with two), a renamed file, a long hash, a placeholder link and a negative fixture. They check dry-run output equals the applied changes, the exit codes, and that a second run changes nothing.
-- A run over this repository's current tracked Org files makes no changes. Git history is never rewritten, and an ambiguous or unavailable historical reference is never silently repinned to HEAD.
-- README documents the command and its limits.
-
-Allowed paths: src/cli.rs (subcommand dispatch, next to =peek=), a new module for the command, the =file-rev:= parsing it shares with src/tui.rs, focused tests with a temporary Git repository fixture, README (CLI section), docs/context/file-info-and-external.org and docs/context/org-links.org. Git runs through =run_command= with deadlines.

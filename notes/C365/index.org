@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C365
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-approved in the backlog survey, 2026-10-05; split from C141; parked until rebinding gives it a use
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10f10-25cb-7623-8a89-986060ec10f7
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+#+title: C365 — Mouse input as named commands
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+#+filetags: :parked:
+
+* Context
+:PROPERTIES:
+:ID: org:01a10f10-25cb-7623-8a89-985f1d73750a
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Clicks, Alt-clicks, header-segment clicks and wheel motion are handled directly by the views instead of being bound as named commands in keymaps, against =decision-mode-names=. Split from [[file:../C141/index.org][C141]], which keeps the key-binding part. Parked: nothing visible changes until rebinding exists.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10f10-25cb-7623-8a89-985e9403ca1f
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Bind each mouse gesture to a named command with a doc string in the right keymap, and remove direct mouse handling from the views. Resume when key rebinding lands.
+
+* TODO Mouse input as named commands
+:PROPERTIES:
+:ID: org:01a10f10-25cb-7623-8a89-985daf1df75f
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C166
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C157 report 2026-09-29: ThemePicker repeats the command palette's type-to-narrow list code (query, matches, viewport rows, draw loop)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f039-fd75-72f7-a300-7a12a6826652
 :ADDED:    [2026-09-29 Tue 19:52]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Merged into C255 (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C166 — One narrowing list for pickers
 #+date: 2026-09-29
@@ -19,6 +25,8 @@
 :ID:       org:01a0f039-fd7b-727b-9999-de542fc3e417
 :ADDED:    [2026-09-29 Tue 19:52]
 :END:
+
+Merged into [[file:../C255/index.org][C255]] on 2026-10-05; see that card.
 
 =ThemePicker= (=src/tui/theme_picker.rs=, C157) repeats the command
 palette's type-to-narrow list code: query, matches, viewport rows and the

@@ -10,12 +10,10 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-The viewport cursor and exact point are delivered
-([[file:../C307/index.org][source positions]]). Next on that route: exact saved marks and
-history ([[file:../C357/index.org][C357]]) and the word-motion check ([[file:../C358/index.org][C358]]).
-Single bounded position maps ([[file:../C359/index.org][C359]]) are parked after a failed cost
-gate and resume only on a measured need; nothing below depends on them.
-C252 retains later extension design with C49. The
+Real bugs come first, then small independent fixes in groups, then user
+requests. The fused-renderer migration chain and other agent-proposed
+architecture are parked (=:parked:= tag) after the backlog survey of 2026-10-05;
+nothing below depends on them. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies architectural contracts; cards supply live gates.
 
 The core stream works on one card at a time. Review and test each coherent change, integrate
@@ -53,29 +51,11 @@ reviews and tests the combined result, and integrates the ready fixes.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-| Stream                 | Remaining route                                                                                   | Outcome                                                                             |
-|------------------------+---------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C357 saved positions → C218 consumers → C59 → C219 style → C220                                   | Finish source positions, shared source facts and remaining renderer coverage.       |
-| Bounded fixes          | First eligible navigation or renderer card below                                                  | Deliver an independent fix without competing for the core's files or interfaces.    |
-| Review and integration | Review each substantial change against current main                                               | Resolve findings and integrate complete, tested changes with current documentation. |
-
-** Dependency waves
-:PROPERTIES:
-:ID: org:01a0fea0-3d99-7a00-af9b-ef2a3632c5cf
-:ADDED: [2026-10-02 Fri 14:58]
-:END:
-
-#+begin_example
-C357 exact saved positions
-  -> C218 remaining structural consumers
-  -> C59 typed styles -> C219 broader caches and styling -> C220 coverage
-
-Eligible bounded fixes can proceed independently on disjoint paths.
-#+end_example
-
-The dependent cards retain their own gates:
-
-[[file:../C252/index.org][The native frontend]] supplies the accepted controller and resource boundary.
+| Stream                 | Remaining route                                     | Outcome                                                                             |
+|------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
+| Bugs                   | Section 1 below, in order                           | Fix crashes, red checks and visible rendering defects first.                        |
+| Small fixes            | Section 2 groups, each by one Sonnet implementer    | Deliver independent fixes on disjoint paths.                                        |
+| Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
 
 * Forward priority order
 :PROPERTIES:
@@ -85,113 +65,78 @@ The dependent cards retain their own gates:
 
 Live status is managed by `c`. Clean up this list as work is done.
 
+** 1. Real bugs
 :PROPERTIES:
-:ID: org:01a0fe9e-5b1e-7eeb-948b-4a98995eada9
-:ADDED: [2026-10-02 Fri 14:56]
+:ID: org:01a10f11-a84b-725d-a015-f981ad65b3b4
+:ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-
-** 1. Core renderer route
-:PROPERTIES:
-:ID: org:01a10973-e982-7b2c-991e-9303d144903f
-:ADDED: [2026-10-04 Sun 17:25]
-:END:
-
-Point and the viewport cursor are delivered. Broader C219 conversion caches and
-C59 styling do not block the remaining position work. Keep each card open until
-its own complete gate passes.
-
+- [[file:../C282/index.org][C282]] — Nested JSON crashes the viewer (stack overflow).
+- [[file:../C321/index.org][C321]] — Pin the Rust check toolchain; make test is red on the host default (absorbs C356).
+- [[file:../C355/index.org][C355]] — Cap Nix deployment builds (absorbs C298).
 - [[file:../C357/index.org][C357]] — Exact saved positions for marks and history.
+- [[file:../C32/index.org][C32]] — Org markup leaks into Markdown prose; Markdown emphasis styles.
+- [[file:../C174/index.org][C174]] — Wrapped Markdown quote lines lose their prefix.
+- [[file:../C194/index.org][C194]] — Markdown lazy continuation lines split from their item.
+- [[file:../C312/index.org][C312]] — Markdown table link destinations with pipes.
+- [[file:../C85/index.org][C85]] — Header anchor during scroll bursts (user request).
 - [[file:../C358/index.org][C358]] — Confirm and retire the word-motion scan finding.
-- [[file:../C218/index.org][C218]] — Remaining structural consumers.
-- [[file:../C220/index.org][C220]] — Remaining fused Org renderer coverage, once its dependencies pass.
 
-** 2. Navigation correctness
+** 2. Small fixes for Sonnet implementers
 :PROPERTIES:
-:ID: org:01a0fe9e-5b1d-7967-ac07-553a5e027c9c
-:ADDED: [2026-10-02 Fri 14:56]
+:ID: org:01a10f11-a84b-725d-a015-f98055193332
+:ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-Investigate the staged point and title observations independently of the core
-source-facts and reusable-layout prerequisites. Coordinate implementation where they share adoption
-or transfer files with the core stream; historical observations do not establish
-a common cause. Compare settled domain state before selecting a fix.
+One implementer per group; each card is its own commit.
 
-The cancelled source revisit needs dedicated provider-recovery ownership work.
-Missing-symbol landing needs review of worker preparation and result publication
-before assignment, and must not absorb that recovery redesign.
+- [[file:../C118/index.org][C118]] — File picker group: hidden folders in Find File.
+- [[file:../C120/index.org][C120]] — File picker group: picker root down several levels.
+- [[file:../C121/index.org][C121]] — File picker group: directory history in pickers.
+- [[file:../C111/index.org][C111]] — File picker group: large file listing memory, step 1 only.
+- [[file:../C22/index.org][C22]] — Layout group: buffer-local fill column.
+- [[file:../C18/index.org][C18]] — Layout group: inline link-target display toggle.
+- [[file:../C83/index.org][C83]] — Preview group: viewport preview splits long blocks.
+- [[file:../C53/index.org][C53]] — Preview group: mark preview misses text above the heading.
+- [[file:../C207/index.org][C207]] — One binary-file rule for rg listing.
+- [[file:../C175/index.org][C175]] — pane-shot draws emoji rows too wide.
+- [[file:../C180/index.org][C180]] — Linked source rows skip typed syntax.
 
-- [[file:../C311/index.org][C311]] — Investigate staged source-point divergence; verify current reproduction and event ordering.
-- [[file:../C309/index.org][C309]] — Classify staged title-row divergence against actual source positions.
-- [[file:../C63/index.org][C63]] — Cancelled source revisit loses retained state; dedicated ownership scope.
-- [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
-
-** 3. Completion design and renderer work
+** 3. User requests and decided designs
 :PROPERTIES:
-:ID: org:01a0fe9e-5b1c-7f5e-ada3-668cfb3140c3
-:ADDED: [2026-10-02 Fri 14:56]
+:ID: org:01a10f11-a84b-725d-a015-f97fcce337f3
+:ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-Follow the existing renderer predecessor gates. Retain controls before changes
-and reconcile the current rendering contracts as each increment lands.
+- [[file:../C331/index.org][C331]] — --zoom and ov peek for source-file targets (absorbs C285).
+- [[file:../C337/index.org][C337]] — Open directory links in Find File (decided).
+- [[file:../C336/index.org][C336]] — ov fix-org-links (decided contract).
+- [[file:../C241/index.org][C241]] — Isearch Enter unfolds only the landing match (decided).
+- [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose stay plain (decided).
+- [[file:../C340/index.org][C340]] — Sticky header instead of an empty header line (decided).
+- [[file:../C339/index.org][C339]] — Orderless smart-case completion matching.
+- [[file:../C319/index.org][C319]] — Link-preview companion as a toggled minor mode (decided).
+- [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).
+- [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
+- [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
+- [[file:../C23/index.org][C23]] — Anchor backlinks.
 
-- [[file:../C255/index.org][C255]] — Completion and selection multitool design.
-- [[file:../C221/index.org][C221]] — Fused Markdown rendering and reference retirement (after C220).
-- [[file:../C59/index.org][C59]] — Typed style runs from the renderer (after C217).
-- [[file:../C222/index.org][C222]] — Stream words into renderer reflow (after C216).
-- [[file:../C223/index.org][C223]] — SIMD source structural index (after C222).
-- [[file:../C237/index.org][C237]] — Relayout only the folds that changed (after C223).
-- [[file:../C34/index.org][C34]] — Large print benchmark and residual cost.
-
-** 4. Remaining interaction and performance fixes
+** 4. Remaining fixes
 :PROPERTIES:
-:ID: org:01a0fe9e-5b1a-7cc4-96af-a963610362c5
-:ADDED: [2026-10-02 Fri 14:56]
+:ID: org:01a10f11-a84b-725d-a015-f97e90fb0184
+:ADDED: [2026-10-05 Mon 19:36]
 :END:
-
-Keep each fix within its card scope. User decisions and external reporting gates
-remain binding.
 
 - [[file:../C50/index.org][C50]] — Zoomed sections lose custom TODO keywords.
-- [[file:../C53/index.org][C53]] — Mark preview misses text above the heading.
 - [[file:../C54/index.org][C54]] — Org list reflow gaps.
-- [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
 - [[file:../C82/index.org][C82]] — Visible-first Babel highlighting.
-- [[file:../C83/index.org][C83]] — Viewport preview splits long blocks.
-- [[file:../C85/index.org][C85]] — Header anchor during scroll bursts (user decision).
-- [[file:../C102/index.org][C102]] — Startup over budget on large files.
-- [[file:../C106/index.org][C106]] — Cancellable document renders.
-- [[file:../C108/index.org][C108]] — Mark previews of generated buffers.
+- [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
+- [[file:../C102/index.org][C102]] — Startup over budget on large files; re-measure first.
+- [[file:../C34/index.org][C34]] — Benchmark instructions fix; profiling candidates from C209.
+- [[file:../C59/index.org][C59]] — Typed style runs for document code blocks, for C197.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
-
-** 5. Correctness review and documentation reconciliation
-:PROPERTIES:
-:ID: org:01a0fe9e-5b19-743a-a14c-56e96d0cf2a8
-:ADDED: [2026-10-02 Fri 14:56]
-:END:
-
-Complete the remaining findings and documentation reconciliation before the later
-full review. C49 retains its broader future-design scope; C299 supplies the current
-architecture baseline and migration plan.
-
-- [[file:../C48/index.org][C48]] — Org render and test gaps.
-- [[file:../C49/index.org][C49]] — Full review and architecture plan.
-
-** 6. Additional buffer and mode features
-:PROPERTIES:
-:ID: org:01a0fe9e-5b17-743a-8786-4aeff91a35e0
-:ADDED: [2026-10-02 Fri 14:56]
-:END:
-
-Deliver the remaining features through shared mode and window interfaces, with
-their existing acceptance gates.
-
-- [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
-- [[file:../C18/index.org][C18]] — Inline link-target display toggle.
-- [[file:../C319/index.org][C319]] — Org link-preview companion right or below; bottom yields to minibuffer/menus.
-- [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
-- [[file:../C22/index.org][C22]] — Buffer-local fill column.
-- [[file:../C23/index.org][C23]] — Anchor backlinks.
+- [[file:../C48/index.org][C48]] — Org render and test gaps (question for the user).
+- [[file:../C364/index.org][C364]] — Second complete code review, after the bug wave.
 
 * meta
 :PROPERTIES:

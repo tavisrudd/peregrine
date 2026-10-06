@@ -253,6 +253,25 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-05 Mon 17:41] [[file:../C307/index.org][C307]] — Rescoped by user 2026-10-05; cursor accepted in terminal; remainder on C357, C358, C359
 - [2026-10-05 Mon 17:52] [[file:../C346/index.org][C346]] — 1fcda2b3
 - [2026-10-05 Mon 18:38] [[file:../C360/index.org][C360]] — 4cceff15, 0fb1df50; follow-ups C361-C363
+- [2026-10-05 Mon 19:34] [[file:../C123/index.org][C123]] — Closed as already delivered (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C108/index.org][C108]] — Closed as already delivered (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C225/index.org][C225]] — Closed as already delivered (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C252/index.org][C252]] — Closed as already delivered (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C106/index.org][C106]] — CANCELLED: Cancelled as not worth the cost (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C223/index.org][C223]] — CANCELLED: Cancelled as not worth the cost (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C292/index.org][C292]] — CANCELLED: Cancelled as not worth the cost (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C322/index.org][C322]] — CANCELLED: Cancelled as not worth the cost (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C338/index.org][C338]] — CANCELLED: Cancelled as not worth the cost (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C192/index.org][C192]] — CANCELLED: Cancelled as not worth the cost (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C164/index.org][C164]] — CANCELLED: Merged into C141 (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C285/index.org][C285]] — CANCELLED: Merged into C331 (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C298/index.org][C298]] — CANCELLED: Merged into C355 (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C356/index.org][C356]] — CANCELLED: Merged into C321 (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C309/index.org][C309]] — CANCELLED: Merged into C311 (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C176/index.org][C176]] — CANCELLED: Merged into C169 (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C226/index.org][C226]] — CANCELLED: Merged into C172 (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C209/index.org][C209]] — CANCELLED: Merged into C34 (backlog survey 2026-10-05)
+- [2026-10-05 Mon 19:34] [[file:../C166/index.org][C166]] — CANCELLED: Merged into C255 (backlog survey 2026-10-05)
 * meta
 :PROPERTIES:
 :LANE:     org-view

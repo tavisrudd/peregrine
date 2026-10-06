@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C368
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found: code blocks use syntect defaults, source views bat's assets
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10f10-2695-72f7-8f86-b348740e022d
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+#+title: C368 — One syntax set for documents and source views
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10f10-2695-72f7-8f86-b347e80e59be
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Document code blocks highlight with syntect's default syntax set while source views use bat's assets, so one language can colour differently in the two places, and two syntax sets sit in memory.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10f10-2695-72f7-8f86-b346513e0bcc
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Load one syntax set and share it between document code blocks and source views. May fold into [[file:../C197/index.org][C197]] (syntax colours as faces). Gate: the same language colours the same in a code block and a source view; one set loaded.
+
+* TODO One syntax set for documents and source views
+:PROPERTIES:
+:ID: org:01a10f10-2695-72f7-8f86-b345dfda6b1d
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

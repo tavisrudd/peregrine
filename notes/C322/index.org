@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C322
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C305 modeline retained comparison measured candidate round-four tails at desktop and phone width
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a10062-d853-7efd-bd65-ae70e36116e3
 :ADDED: [2026-10-02 Fri 23:10]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Cancelled as not worth the cost (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C322 — Classify adverse picker frame-arrival tails
 #+date: 2026-10-02

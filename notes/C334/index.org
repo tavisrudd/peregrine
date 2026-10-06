@@ -13,6 +13,7 @@
 #+title: C334 — Investigate phone file-picker preview latency
 #+date: 2026-10-04
 #+TODO: TODO STARTED WAITING | DONE
+#+filetags: :parked:
 
 * Context
 :PROPERTIES:

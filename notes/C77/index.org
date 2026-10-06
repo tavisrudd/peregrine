@@ -26,15 +26,21 @@ text. This may be intended; it is not documented. Decide with the user, then
 document it or link such paths (existing files only, never dot-only text,
 per C74).
 
+User decision, 2026-10-05 ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org][window plan]]
+=decision-markdown-bare-paths=): bare relative paths in Markdown prose stay
+plain text, as in Emacs's Org and Markdown modes. The README gets one sentence
+in the Markdown subsection of "Org and Markdown rendering", next to the
+dot-only rule, saying so. No code change.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee42-fe47-7bc1-ada8-5615e00a5a4b
 :ADDED:    [2026-09-29 Tue 10:42]
 :END:
 
-- Allowed paths: Markdown projection in =src/document.rs=, =README.md=, tests.
-- Gate: the user's decision is recorded; the README states the rule; if
-  linking, a regression test and a tmux check.
+- Allowed paths: =README.md=.
+- Gate: the README states which Markdown path forms link (explicit links,
+  backticked paths to existing files) and that bare prose paths do not.
 
 * TODO Decide and document bare paths
 :PROPERTIES:
@@ -42,7 +48,7 @@ per C74).
 :ADDED:    [2026-09-29 Tue 10:42]
 :END:
 
-Ask the user whether bare relative paths in Markdown prose should link.
+Add the README sentence for the decision in Context.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -50,11 +56,7 @@ Ask the user whether bare relative paths in Markdown prose should link.
 :ADDED: [2026-10-05 Mon 19:22]
 :END:
 Groomed 2026-10-05 against 7da1fe09.
+Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent question from [[file:../C74/index.org][dot-only link handling]]; it needs a user decision, not code.
 - Current status :: current and undocumented. Checked with =--print=: in Markdown, explicit links and backticked paths to existing files become links, while a bare relative path in prose such as =./x.md= stays plain text. In Org, bare and backticked paths both stay plain. The Markdown subsection of "Org and Markdown rendering" in the [[file-rev:7da1fe09:README.md][README]] mentions backticked paths only in the dot-only exception and says nothing about bare paths.
-- Recommendation :: keep, awaiting the user's decision on whether bare relative paths in Markdown prose should link. The groomer recommends keeping them plain (Emacs's Org and Markdown modes do not link them either) and adding one sentence to the README's Markdown subsection next to the dot-only rule; linking would add a file-existence check per candidate token during projection. If the user chooses linking, link only tokens that start with =./=, =../= or contain a =/= and resolve to an existing file, never dot-only text, with the existence check done during worker projection.
-
-Acceptance: the user's decision is recorded under the task; the README states which Markdown path forms link (explicit links, backticked paths to existing files) and that bare prose paths do not; if linking is chosen, a regression test and a tmux check.
-
-Allowed paths: =README.md=; only if the user wants linking, the Markdown projection in =src/document.rs= and its tests.

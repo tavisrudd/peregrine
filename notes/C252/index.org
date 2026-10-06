@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C252
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: ov as a duplex process frontend with multiple virtual buffers; dynamic command namespaces and WASM later. Design and card first.
 :CREATED_BY: gpt-6.1-sol-low
@@ -22,6 +22,10 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state WAITING → DONE [2026-10-05 Mon 19:34]
+  Note: Closed as already delivered (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C252 — Duplex frontend with controller-backed virtual buffers
 #+date: 2026-09-30
@@ -36,6 +40,10 @@ filesystem use.
 :ID:       org:01a0f485-54cc-7c3f-b0ba-0568ffb1e42e
 :ADDED:    [2026-09-30 Wed 15:52]
 :END:
+
+The later design of injected command namespaces and a WASM host moved to
+[[file:../C49/index.org][C49]] on 2026-10-05.
+
 The user wants a duplex controller mode with multiple read-only buffers,
 provider refresh on C-l, and provider-pushed updates. Controllers register
 extensible URI schemes. The c provider uses lane-free =cards:C252= and
@@ -172,23 +180,6 @@ resource to be installed before opening additional buffers.
 Acceptance requires actual c/ov navigation and refresh, plus a normal-user
 read-only FUSE mount when host support exists. Source files retain their major
 mode, physical editor origins and historical-link fallback through both paths.
-
-* WAITING Design injected command namespaces and WASM host later
-:PROPERTIES:
-:ID:       org:01a0f48b-f6b9-71f8-84e8-df35b8e12285
-:ADDED:    [2026-09-30 Wed 16:00]
-:END:
-:LOGBOOK:
-- State "WAITING"       from "TODO" [2026-10-04 Sun 13:13] \\
-  Later extension design depends on C49; native filesystem delivery does not.
-  Agent: gpt-6.1-sol-medium
-  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
-  Model: gpt-6.1-sol
-  Effort: medium
-:END:
-Later design covers namespaced registration, keymap/M-x/help discovery,
-module lifecycle, bounded host calls and shared mode capabilities. Coordinate
-with [[file:../C49/index.org][the extension design]]; it is not a dependency of filesystem delivery.
 
 * COMMENT grooming
 :PROPERTIES:

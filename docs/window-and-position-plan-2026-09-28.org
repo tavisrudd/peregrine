@@ -670,6 +670,30 @@ Zoom is per window, including when two windows display the same buffer.
   2026-10-05, card C360). The user answers yes, no or other on Org list
   items that carry links to explore, and each answer is written to the file
   as it is given. No other command edits files.
+- <<decision-sticky-header>> When the header line appears it covers the
+  body's top row, and when it empties it hides and reveals that row, so text
+  never moves on screen; the body does not shift by a row as in Emacs (user
+  decision 2026-10-05, backlog survey, card C340).
+- <<decision-link-preview-mode>> The Org link-preview companion is a minor
+  mode toggled by a named command, not always on in Org buffers. It arrives
+  in three slices: a wide right companion for the selected row's first link,
+  then hover, then bottom placement at phone width (user decision
+  2026-10-05, card C319).
+- <<decision-directory-links>> A revision-pinned directory link opens Find
+  File on the working-tree directory when it exists, and otherwise echoes
+  that the directory exists only at that revision. There is no historical
+  directory browser (user decision 2026-10-05, card C337).
+- <<decision-fix-org-links>> =ov fix-org-links= follows the contract on card
+  C336: tracked =.org= files by default, three unambiguous repair kinds
+  (patch-ID successor, single rename, hash shortening), one output line per
+  link, and exit codes 0, 1 and 2 (user decision 2026-10-05).
+- <<decision-isearch-landing-unfold>> Enter after incremental search keeps
+  only the landing match's context unfolded, as Emacs does; other matches'
+  reveals are undone (user decision 2026-10-05, card C241).
+- <<decision-markdown-bare-paths>> Bare relative paths in Markdown prose
+  stay plain text; only explicit links and backticked paths to existing
+  files link. The README says so in one sentence (user decision 2026-10-05,
+  card C77).
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies

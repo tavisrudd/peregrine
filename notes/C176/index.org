@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C176
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C168 review 2026-09-29: run_fold_depth branches on nav.source_view; source symbol folds have no levels
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f087-4e3c-70f4-8b4b-04f21c78ebe8
 :ADDED:    [2026-09-29 Tue 21:16]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-05 Mon 19:34]
+  Note: Merged into C169 (backlog survey 2026-10-05)
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C176 — Source fold-depth dispatch and validation
 #+date: 2026-09-29
@@ -19,6 +25,8 @@
 :ID:       org:01a0f087-4e44-7769-8ca2-f94bd7c125c6
 :ADDED:    [2026-09-29 Tue 21:16]
 :END:
+
+Merged into [[file:../C169/index.org][C169]] on 2026-10-05; see that card.
 
 [[file:../C272/index.org][C272]] implemented source fold-depth commands
 and the shared fold_depth_plan algorithm. [[file-rev:87f6bde:src/tui/visibility_dispatch.rs][run_fold_depth]] still

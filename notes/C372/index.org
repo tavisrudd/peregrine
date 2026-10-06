@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C372
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found: two spaces after the wrap sigil on Org quote rows
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10f10-2798-7345-9c99-e5aca8744c74
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+#+title: C372 — Org quote continuation spacing
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10f10-2798-7345-9c99-e5ab9780e3e4
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+An Org =#+begin_quote= block wrapped at 40 columns shows two spaces after the wrap sigil (=↳  to=) on a continuation row.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10f10-2798-7345-9c99-e5aa065405af
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Find the extra space in the quote wrapper and remove it, with a render test at a narrow width. Fold into [[file:../C174/index.org][C174]] if that implementer is already in the wrapper.
+
+* TODO Org quote continuation spacing
+:PROPERTIES:
+:ID: org:01a10f10-2798-7345-9c99-e5a90ab0762c
+:ADDED: [2026-10-05 Mon 19:34]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
