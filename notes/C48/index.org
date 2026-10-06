@@ -87,6 +87,9 @@ already at zero since C235). Body text under headings keeps its indent.
 Acceptance: a regression test on both renderer paths, and a terminal check at
 100 and 54 columns.
 
+User decision, 2026-10-05: tables before the first heading keep their
+two-column gutter, where wrapped rows draw their =↳= mark.
+
 * DONE Flaky buried-view test
 :PROPERTIES:
 :ID:       org:01a0edc8-0c02-780f-a1d7-47065093fb19

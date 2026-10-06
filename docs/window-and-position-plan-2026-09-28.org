@@ -696,7 +696,8 @@ Zoom is per window, including when two windows display the same buffer.
   card C77).
 - <<decision-preamble-indent>> Text before the first heading of an Org file
   starts at column zero, as in Emacs's =org-indent-mode=; body text under a
-  heading keeps its indent (user decision 2026-10-05, card C48).
+  heading keeps its indent. Tables there keep their two-column gutter, where
+  wrapped rows draw their =↳= mark (user decision 2026-10-05, card C48).
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies
