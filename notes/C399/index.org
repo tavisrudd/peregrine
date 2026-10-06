@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C399
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered during C395, 2026-10-06
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a1133a-b9c9-752f-b6fc-bddb4c9738e9
+:ADDED: [2026-10-06 Tue 14:59]
+:END:
+#+title: C399 — Ghost frame modeline at the new window width
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1133a-b9c9-752f-b6fc-bdda6f8c69ac
+:ADDED: [2026-10-06 Tue 14:59]
+:END:
+
+During a divider drag, a window waiting for its reflow shows its old rows
+in the new rectangle ([[file:../C393/index.org][divider drag]] ghost), but its modeline is still drawn at
+the old width until the reflow lands, so a few blank cells can show before
+the divider on the modeline row. The modeline does not depend on the reflow:
+draw it at the new width on every ghost frame. and gate
+:PROPERTIES:
+:ID: org:01a1133a-b9c9-752f-b6fc-bdd9f254954a
+:ADDED: [2026-10-06 Tue 14:59]
+:END:
+
+Allowed paths and gate are set when the card is refined.
+
+* TODO Ghost frame modeline at the new window width
+:PROPERTIES:
+:ID: org:01a1133a-b9c9-752f-b6fc-bdd8359845d9
+:ADDED: [2026-10-06 Tue 14:59]
+:END:
+
+Refine before dispatch.

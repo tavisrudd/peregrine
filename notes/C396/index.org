@@ -22,8 +22,9 @@
 :END:
 
 [[file:../C393/index.org][Divider dragging]] paints a window still waiting for its background reflow
-as a ghost (old rows in the new rectangle, =window-ghost= face, ghost
-divider) instead of holding the frame. A terminal resize still holds the
+as a ghost (its old rows in the new rectangle, in their own colours, with
+the divider tracking the pointer) instead of holding the frame. A differently
+coloured ghost flickered on settle, so it has no face of its own. A terminal resize still holds the
 frame while rows are pending, and each new width supersedes the reflow in
 flight, so a continuous resize on a multi-megabyte document shows nothing new
 until the size settles.
