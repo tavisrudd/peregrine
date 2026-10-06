@@ -134,8 +134,13 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Links and definitions",
-        intro: "Links open in this window; see Mouse and other keys for clicking them.",
-        commands: &[Command::OrgEnter, Command::FindDefinition, Command::EditInEditor],
+        intro: "Links open in this window; see Mouse and other keys for clicking them. A stored link reaches the clipboard through the terminal (OSC 52); inside tmux, its set-clipboard option must be on.",
+        commands: &[
+            Command::OrgEnter,
+            Command::FindDefinition,
+            Command::EditInEditor,
+            Command::StoreLink,
+        ],
         mode: None,
     },
     Area {

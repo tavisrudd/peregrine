@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs
+#+routes: src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -176,6 +176,30 @@ geometry alone does not establish old painted candidate or buffer identity.
   comment-click dispatcher still has separate activation resolution; merge
   that recorded debt through shared origin and source-search options.
 
+- =src/tui/store_link.rs=: =core/store-link= (=c=), the Org link to point as
+  Emacs's =org-store-link= makes it. The view answers =buffer::StorePoint=
+  (point's file, loaded text, line, and the outline heading with its =ID=); the
+  document view reads them at the cursor row, so a focused tree's selection
+  counts, and the source view uses the selected symbol's line. Generic code
+  asks the major mode whether its text is Org (=org_source=) before naming a
+  heading, refuses special buffers, standard input and provider resources
+  without a file, and writes the link: =[[id:ID][Heading]]=,
+  =[[file:PATH::*Heading][Heading]]=, else =[[file:PATH::LINE TEXT]]= with the
+  nearest non-empty line at or above point, else =[[file:PATH]]=. Paths are
+  absolute with =~/= for home; a revision-pinned buffer writes
+  =file-rev:REV:PATH=, which reopens the revision because such a buffer exists
+  only when the current file is missing. Heading text drops statistics cookies
+  and extra spaces (=normalize_heading=); following a =*Heading= link compares
+  headings the same way. Line text loses a leading =#= or =*= run and enclosing
+  parentheses, as Emacs's context does. Limits: Org link syntax has no escape
+  ov reads, so a heading with brackets falls back to the line form and a line
+  with brackets keeps its longest bracket-free run; the =*Heading= text is the
+  outline's plain title (markup and link descriptions rendered), which ov
+  follows but Emacs matches only for headings without markup.
+- =src/tui/kill.rs=: =kill_new=, the one copy path, as Emacs's =kill-new=: the
+  presenter's OSC 52 write and the echo ("Stored: ..."), with a =CopyContext=
+  (kind, file and revision or buffer name, mode, line, heading) that the
+  planned kill ring (C391) keeps with each copy.
 - =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.
   =file_listing_command= supplies the shared file-picker/query discovery policy:
   hidden files are included only when the caller asks (the file picker asks for a

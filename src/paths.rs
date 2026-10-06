@@ -147,7 +147,7 @@ pub(crate) fn display_home_path(path: &Path) -> String {
     input_safety::sanitize_label_owned(home_relative_path(path))
 }
 
-fn home_relative_path(path: &Path) -> String {
+pub(crate) fn home_relative_path(path: &Path) -> String {
     if path.is_absolute() {
         if let Some(home) = env::var_os("HOME") {
             if let Ok(relative) = path.strip_prefix(Path::new(&home)) {

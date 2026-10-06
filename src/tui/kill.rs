@@ -1,0 +1,63 @@
+//! Copying text out of the viewer, as Emacs's `kill-new`: every copy goes
+//! through [`kill_new`], which puts the text on the system clipboard
+//! through the presenter (OSC 52) and says so in the echo area. The
+//! [`CopyContext`] says what was copied and from where.
+
+use super::{buffer::PointHeading, navigation::Navigation, presenter::ScreenPresenter};
+use crate::mode::MajorMode;
+use std::{io::Write, path::PathBuf};
+
+/// What kind of text a copy holds.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum CopyKind {
+    /// An Org link to a place (`core/store-link`).
+    Link,
+}
+
+impl CopyKind {
+    /// The echo area's word for a successful copy of this kind, as Emacs
+    /// says "Stored:" for a link.
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Link => "Stored",
+        }
+    }
+}
+
+/// Where a copy came from.
+// The kill ring (C391) keeps these with each copy; until then only `kind`
+// is read.
+#[allow(dead_code)]
+pub(super) struct CopyContext {
+    pub(super) kind: CopyKind,
+    /// The file, for a buffer that shows one.
+    pub(super) path: Option<PathBuf>,
+    /// The revision of a revision-pinned buffer.
+    pub(super) revision: Option<String>,
+    /// The buffer's name when it is not its file's path, such as `*log*`.
+    pub(super) buffer_name: Option<String>,
+    pub(super) mode: &'static MajorMode,
+    /// One-based line of point in the file.
+    pub(super) line: Option<usize>,
+    pub(super) heading: Option<PointHeading>,
+}
+
+/// Put `text` on the system clipboard and report it in the echo area.
+/// Text too long for the terminal's clipboard sequence is not sent, and
+/// the echo area says so.
+pub(super) fn kill_new(
+    nav: &mut Navigation,
+    presenter: &mut ScreenPresenter,
+    output: &mut impl Write,
+    text: &str,
+    context: &CopyContext,
+) {
+    nav.echo(match presenter.set_clipboard(output, text) {
+        Ok(true) => format!("{}: {text}", context.kind.verb()),
+        Ok(false) => format!(
+            "Not copied: {} bytes is too long for the terminal clipboard",
+            text.len()
+        ),
+        Err(error) => format!("Copy failed: {error}"),
+    });
+}

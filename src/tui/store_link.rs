@@ -1,0 +1,446 @@
+//! `core/store-link`: the Org link to point, made as Emacs's
+//! `org-store-link` makes it, for the clipboard. The buffer on screen
+//! answers where point is ([`buffer::StorePoint`]); its major mode answers
+//! whether the text is Org, whose headings and IDs a link can name. The
+//! link forms, best first:
+//!
+//! - an Org heading with an `ID`: `[[id:ID][Heading]]`;
+//! - an Org heading without one: `[[file:PATH::*Heading][Heading]]`;
+//! - anything else: `[[file:PATH::LINE TEXT]]`, point's line as a search;
+//! - a file with no usable line: `[[file:PATH]]`.
+//!
+//! A revision-pinned buffer writes `file-rev:REV:PATH` for `file:PATH`.
+
+use super::{
+    buffer::{self, PointHeading, PointPlace},
+    kill::{CopyContext, CopyKind},
+    App,
+};
+use crate::mode::MajorMode;
+use std::{path::Path, sync::Arc};
+
+impl buffer::StorePoint for App {
+    /// Point's line in the file its text came from (an included file's
+    /// for included text), and, in the buffer's own text, the outline
+    /// heading containing point. Both are read at the cursor's row, the
+    /// line the current-line highlight shows: with the tree focused, that
+    /// is the selected heading the contents follow, while the window's
+    /// exact point stays where the tree was summoned.
+    fn point_place(&self) -> Option<PointPlace> {
+        let origin = self.source_origin(self.cursor)?;
+        let own = Arc::ptr_eq(&origin.source.resource, self.buffer.document.resource());
+        let heading = own
+            .then(|| self.mark_at(self.cursor, self.top))
+            .flatten()
+            .and_then(|mark| {
+                let offset = mark.heading_offset?.checked_sub(self.source_byte_base)?;
+                let index = self.outline.partition_point(|item| item.offset < offset);
+                let item = self.outline[index..]
+                    .iter()
+                    .take_while(|item| item.offset == offset)
+                    .find(|item| !item.preamble)?;
+                Some(PointHeading {
+                    title: item.segments.last()?.1.clone(),
+                    id: item.id.clone(),
+                })
+            });
+        Some(PointPlace {
+            path: origin.source.path.clone(),
+            line: origin.line_column().0,
+            resource: origin.source.resource.clone(),
+            heading,
+        })
+    }
+}
+
+/// The link to `place` in a buffer of `mode`, with the context the copy
+/// keeps, or why there is none.
+pub(super) fn store_link(
+    mode: &'static MajorMode,
+    place: Option<PointPlace>,
+) -> Result<(String, CopyContext), &'static str> {
+    if mode.is_special() {
+        return Err("This buffer has no file to link to");
+    }
+    let place = place.ok_or("Point has no file position yet")?;
+    if crate::paths::is_stdin_buffer(&place.path)
+        || place.resource.authority.is_some() && place.resource.origin.is_none()
+    {
+        return Err("This buffer has no file to link to");
+    }
+    let path = std::path::absolute(&place.path).unwrap_or_else(|_| place.path.clone());
+    let path = super::normalize_path(&path);
+    let revision = place.resource.revision.clone();
+    let heading = place.heading.filter(|_| mode.org_source());
+    let context = place
+        .resource
+        .text()
+        .ok()
+        .and_then(|text| line_context(text, &place.resource.line_starts, place.line));
+    let link = format_link(
+        &file_target(&path, revision.as_deref()),
+        heading.as_ref(),
+        context.as_deref(),
+    );
+    Ok((
+        link,
+        CopyContext {
+            kind: CopyKind::Link,
+            path: Some(path),
+            revision,
+            buffer_name: None,
+            mode,
+            line: Some(place.line),
+            heading,
+        },
+    ))
+}
+
+/// `file:PATH`, or `file-rev:REV:PATH` for a pinned revision, with the
+/// path under the home directory written from `~/`, as Emacs abbreviates
+/// a file name.
+fn file_target(path: &Path, revision: Option<&str>) -> String {
+    let path = crate::paths::home_relative_path(path);
+    match revision {
+        Some(revision) => format!("file-rev:{revision}:{path}"),
+        None => format!("file:{path}"),
+    }
+}
+
+/// The link from `file` (a [`file_target`]) to the heading at point when
+/// there is one, else to point's line `context`.
+fn format_link(file: &str, heading: Option<&PointHeading>, context: Option<&str>) -> String {
+    if let Some(heading) = heading {
+        let title = normalize_heading(&heading.title);
+        if !title.is_empty() {
+            let description = title.replace("]]", "] ]");
+            if let Some(id) = heading.id.as_deref().filter(|id| link_safe(id)) {
+                return format!("[[id:{id}][{description}]]");
+            }
+            if link_safe(&title) {
+                return format!("[[{file}::*{title}][{description}]]");
+            }
+        }
+    }
+    match context {
+        Some(context) => format!("[[{file}::{context}]]"),
+        None => format!("[[{file}]]"),
+    }
+}
+
+/// Whether `text` can stand in a link's target: Org's link syntax has no
+/// escape that `ov` reads, so a bracket would end the target early.
+fn link_safe(text: &str) -> bool {
+    !text.contains(['[', ']'])
+}
+
+/// A heading's text as a link names it, as Emacs's
+/// `org-link--normalize-string` makes it: statistics cookies (`[1/3]`,
+/// `[50%]`) removed, runs of spaces and tabs made one space, trimmed.
+/// Following a `*Heading` link compares headings the same way.
+pub(super) fn normalize_heading(title: &str) -> String {
+    let mut out = String::with_capacity(title.len());
+    let mut rest = title;
+    while let Some(start) = rest.find('[') {
+        out.push_str(&rest[..start]);
+        match statistics_cookie_len(&rest[start..]) {
+            Some(len) => {
+                out.push(' ');
+                rest = &rest[start + len..];
+            }
+            None => {
+                out.push('[');
+                rest = &rest[start + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out.split([' ', '\t'])
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The length of the statistics cookie `[N%]` or `[N/M]` (digits may be
+/// missing) that `text` starts with.
+fn statistics_cookie_len(text: &str) -> Option<usize> {
+    let body = text.strip_prefix('[')?;
+    let digits = body.bytes().take_while(u8::is_ascii_digit).count();
+    let after = &body[digits..];
+    let tail = if after.starts_with("%]") {
+        2
+    } else {
+        let rest = after.strip_prefix('/')?;
+        let more = rest.bytes().take_while(u8::is_ascii_digit).count();
+        rest[more..].starts_with(']').then_some(1 + more + 1)?
+    };
+    Some(1 + digits + tail)
+}
+
+/// The search text for one-based line `line` of `text`: the line as a
+/// link names it (see [`line_search`]), or, when that is empty, the
+/// nearest line above that gives one.
+fn line_context(text: &str, line_starts: &[usize], line: usize) -> Option<String> {
+    (1..=line.min(line_starts.len())).rev().find_map(|line| {
+        let start = line_starts[line - 1];
+        let end = line_starts.get(line).copied().unwrap_or(text.len());
+        line_search(text.get(start..end)?)
+    })
+}
+
+/// A line of text as a link's search names it. As Emacs stores context,
+/// surrounding whitespace, a leading run of `#` or `*` and enclosing
+/// parentheses go: they would make the search an Org custom ID, heading or
+/// code reference. Control characters become spaces. A line with brackets
+/// keeps its longest run without them, which `ov` and Emacs both still find
+/// in the line. A line that would read as a line number or a regular
+/// expression (`/.../`), or has no text left, gives `None`.
+fn line_search(line: &str) -> Option<String> {
+    let line: String = line
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    let mut text = line.trim();
+    loop {
+        if let Some(inner) = text
+            .strip_prefix('(')
+            .and_then(|text| text.strip_suffix(')'))
+        {
+            text = inner.trim();
+        } else if text.starts_with(['#', '*']) {
+            text = text.trim_start_matches(['#', '*']).trim_start();
+        } else {
+            break;
+        }
+    }
+    let text = text.split(['[', ']']).map(str::trim).fold("", |best, run| {
+        if run.len() > best.len() {
+            run
+        } else {
+            best
+        }
+    });
+    let number = text.strip_prefix("line:").unwrap_or(text);
+    if text.is_empty()
+        || number.bytes().all(|byte| byte.is_ascii_digit())
+        || text.len() > 1 && text.starts_with('/') && text.ends_with('/')
+    {
+        return None;
+    }
+    Some(text.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn heading(title: &str, id: Option<&str>) -> PointHeading {
+        PointHeading {
+            title: title.to_owned(),
+            id: id.map(str::to_owned),
+        }
+    }
+
+    fn context(text: &str, line: usize) -> Option<String> {
+        let mut starts = vec![0];
+        starts.extend(
+            text.bytes()
+                .enumerate()
+                .filter(|(at, byte)| *byte == b'\n' && at + 1 < text.len())
+                .map(|(at, _)| at + 1),
+        );
+        line_context(text, &starts, line)
+    }
+
+    #[test]
+    fn a_heading_with_an_id_links_by_id() {
+        assert_eq!(
+            format_link(
+                "file:~/n.org",
+                Some(&heading("Plan the  work [1/3]", Some("org:abc"))),
+                Some("ignored")
+            ),
+            "[[id:org:abc][Plan the work]]"
+        );
+    }
+
+    #[test]
+    fn a_heading_without_an_id_links_by_its_text() {
+        assert_eq!(
+            format_link(
+                "file:~/n.org",
+                Some(&heading("Plan [50%] work", None)),
+                Some("x")
+            ),
+            "[[file:~/n.org::*Plan work][Plan work]]"
+        );
+        assert_eq!(
+            format_link(
+                "file-rev:abc1234:~/n.org",
+                Some(&heading("Plan", None)),
+                None
+            ),
+            "[[file-rev:abc1234:~/n.org::*Plan][Plan]]"
+        );
+    }
+
+    #[test]
+    fn a_heading_whose_text_has_brackets_links_by_line() {
+        assert_eq!(
+            format_link(
+                "file:/n.org",
+                Some(&heading("Use a[0]", None)),
+                Some("body text")
+            ),
+            "[[file:/n.org::body text]]"
+        );
+        assert_eq!(
+            format_link("file:/n.org", Some(&heading("[2/2]", None)), Some("body")),
+            "[[file:/n.org::body]]"
+        );
+    }
+
+    #[test]
+    fn text_links_name_the_line_or_only_the_file() {
+        assert_eq!(
+            format_link("file:~/src/a.rs", None, Some("fn main() {")),
+            "[[file:~/src/a.rs::fn main() {]]"
+        );
+        assert_eq!(format_link("file:/a.rs", None, None), "[[file:/a.rs]]");
+    }
+
+    #[test]
+    fn heading_text_drops_cookies_and_extra_spaces_only() {
+        assert_eq!(normalize_heading("  A [1/2]\tb [%] [33%] c[] "), "A b c[]");
+        assert_eq!(normalize_heading("x [1/ y"), "x [1/ y");
+        assert_eq!(normalize_heading("[/]"), "");
+    }
+
+    #[test]
+    fn line_search_trims_like_emacs_context() {
+        assert_eq!(
+            line_search("    let x = 1;  \n").as_deref(),
+            Some("let x = 1;")
+        );
+        assert_eq!(
+            line_search("#+title: Notes").as_deref(),
+            Some("+title: Notes")
+        );
+        assert_eq!(
+            line_search("** not a heading").as_deref(),
+            Some("not a heading")
+        );
+        assert_eq!(line_search("(ref)").as_deref(), Some("ref"));
+        assert_eq!(
+            line_search("#[derive(Debug)]").as_deref(),
+            Some("derive(Debug)")
+        );
+        assert_eq!(
+            line_search("let v = a[i] + longer_name;").as_deref(),
+            Some("+ longer_name;")
+        );
+        assert_eq!(line_search("a\tb\u{1b}c").as_deref(), Some("a b c"));
+        assert_eq!(line_search("   "), None);
+        assert_eq!(line_search("42"), None);
+        assert_eq!(line_search("line:7"), None);
+        assert_eq!(line_search("//"), None);
+        assert_eq!(line_search("// a comment").as_deref(), Some("// a comment"));
+    }
+
+    #[test]
+    fn an_empty_line_names_the_nearest_line_above() {
+        let text = "first\n\n  second\n\n   \n";
+        assert_eq!(context(text, 1).as_deref(), Some("first"));
+        assert_eq!(context(text, 2).as_deref(), Some("first"));
+        assert_eq!(context(text, 5).as_deref(), Some("second"));
+        assert_eq!(context("\n\nx", 2), None);
+        assert_eq!(context("", 1), None);
+    }
+
+    #[test]
+    fn file_targets_abbreviate_home_and_name_a_revision() {
+        let Some(home) = std::env::var_os("HOME") else {
+            return;
+        };
+        let path = Path::new(&home).join("src/a.rs");
+        assert_eq!(file_target(&path, None), "file:~/src/a.rs");
+        assert_eq!(
+            file_target(&path, Some("abc1234")),
+            "file-rev:abc1234:~/src/a.rs"
+        );
+        assert_eq!(
+            file_target(Path::new("/etc/hosts"), None),
+            "file:/etc/hosts"
+        );
+    }
+
+    /// The link `c` stores with point on the first row showing `text`.
+    fn link_at(app: &mut App, text: &str) -> String {
+        let row = (0..app.view.row_count())
+            .find(|row| app.view.plain_row(*row).contains(text))
+            .unwrap_or_else(|| panic!("no row shows {text:?}"));
+        app.set_point_row(row);
+        store_link(app.major_mode, buffer::StorePoint::point_place(app))
+            .unwrap()
+            .0
+    }
+
+    #[test]
+    fn org_point_names_its_heading_and_markdown_its_line() {
+        let source = "#+title: T\nIntro line\n* TODO [#A] Own  [1/2] :tag:\n:PROPERTIES:\n:ID: org:own\n:END:\nOwn body\n\n* Plain *bold* [[https://x.org][site]]\nPlain body\n";
+        let path = Path::new("/tmp/store-link-test.org");
+        let mut app = App::new(source, path, 80, 24);
+        assert_eq!(link_at(&mut app, "Own body"), "[[id:org:own][Own]]");
+        assert_eq!(link_at(&mut app, "Own"), "[[id:org:own][Own]]");
+        assert_eq!(
+            link_at(&mut app, "Plain body"),
+            "[[file:/tmp/store-link-test.org::*Plain bold site][Plain bold site]]"
+        );
+        assert_eq!(
+            link_at(&mut app, "Intro line"),
+            "[[file:/tmp/store-link-test.org::Intro line]]"
+        );
+
+        let markdown = "# Top\n\nSome *text* here\n";
+        let mut app = App::new(markdown, Path::new("/tmp/store-link-test.md"), 80, 24);
+        assert_eq!(
+            link_at(&mut app, "Some"),
+            "[[file:/tmp/store-link-test.md::Some *text* here]]"
+        );
+    }
+
+    #[test]
+    fn a_stored_heading_link_finds_its_heading() {
+        let source = "* Intro\n* Plan  the work [1/3]\nbody\n";
+        let path = Path::new("/tmp/store-link-follow.org");
+        let mut app = App::new(source, path, 80, 24);
+        let link = link_at(&mut app, "body");
+        assert_eq!(
+            link,
+            "[[file:/tmp/store-link-follow.org::*Plan the work][Plan the work]]"
+        );
+        let search = link
+            .trim_start_matches("[[file:/tmp/store-link-follow.org::")
+            .split("][")
+            .next()
+            .unwrap();
+        assert!(matches!(
+            super::super::internal_link(source, path, search).unwrap(),
+            Some(super::super::InternalLink::Here(
+                super::super::InitialTarget::Jump(super::super::JumpTarget::Line(2))
+            ))
+        ));
+    }
+
+    #[test]
+    fn store_link_refuses_buffers_without_a_file() {
+        assert_eq!(
+            store_link(&crate::mode::LOG_MODE, None).err(),
+            Some("This buffer has no file to link to")
+        );
+        assert_eq!(
+            store_link(&crate::mode::ORG_MODE, None).err(),
+            Some("Point has no file position yet")
+        );
+    }
+}

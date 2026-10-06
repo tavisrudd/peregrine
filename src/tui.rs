@@ -67,6 +67,7 @@ mod input_orchestration;
 mod input_pace;
 mod key_input;
 pub(crate) mod keymap;
+mod kill;
 mod label;
 mod mark_picker;
 pub(crate) mod message_log;
@@ -86,6 +87,7 @@ mod resize_events;
 mod search_ui;
 mod source_view;
 mod state_transfer;
+mod store_link;
 mod survey;
 mod text_prompt;
 use text_prompt::{Action as TextPromptAction, TextPrompt};
@@ -4268,9 +4270,11 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
         if title.is_empty() {
             return Ok(None);
         }
-        let heading = outline_items(source, true)
-            .into_iter()
-            .find(|item| item.segments.last().is_some_and(|(_, own)| own == title));
+        let heading = outline_items(source, true).into_iter().find(|item| {
+            item.segments.last().is_some_and(|(_, own)| {
+                store_link::normalize_heading(own) == store_link::normalize_heading(title)
+            })
+        });
         let item = heading.ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
@@ -8349,6 +8353,27 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::StoreLink) => {
+                        let nav = &runtime.navigation;
+                        let place = nav
+                            .source_view
+                            .as_ref()
+                            .map_or(&nav.app as &dyn buffer::StorePoint, |view| {
+                                view as &dyn buffer::StorePoint
+                            });
+                        match store_link::store_link(nav.major_mode(), place.point_place()) {
+                            Ok((link, context)) => kill::kill_new(
+                                &mut runtime.navigation,
+                                &mut runtime.frame.display.presenter,
+                                &mut output,
+                                &link,
+                                &context,
+                            ),
+                            Err(reason) => runtime.navigation.echo(reason.to_owned()),
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::UpdateModeContent) => {
                         let result = runtime.navigation.request_mode_update();
                         set_echo(
@@ -8922,7 +8947,9 @@ fn run_core(
                     }
                 }
                 PaletteAction::Run(
-                    command @ (ViewCommand::KillBuffer | ViewCommand::BuryBuffer),
+                    command @ (ViewCommand::KillBuffer
+                    | ViewCommand::BuryBuffer
+                    | ViewCommand::StoreLink),
                 ) => {
                     runtime.frame.input.deferred_command = Some(command);
                     runtime.frame.input.deferred_event =
