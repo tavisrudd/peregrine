@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C207
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C206 agent 2026-09-30: rg_files' junk-extension globs duplicate part of mode::is_binary
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f167-2c8a-72a0-ba86-427793b747fd
 :ADDED:    [2026-09-30 Wed 01:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 22:11]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C207 — One binary-file rule for the rg listing
 #+date: 2026-09-30
