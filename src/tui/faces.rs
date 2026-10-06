@@ -337,7 +337,9 @@ faces! {
     /// The mode line band; segments set their own foreground.
     MODELINE_BAR "mode-line" = bg(34, 34, 34);
     /// Laid over the mode line of every window but the selected one.
-    MODELINE_INACTIVE "mode-line-inactive" = attrs(Face::DIM).bg(26, 26, 26);
+    MODELINE_INACTIVE "mode-line-inactive" = fg(118, 118, 118).bg(22, 22, 22);
+    /// The body background of every window but the selected one.
+    AUTO_DIM "auto-dim-other-buffers" = bg(12, 12, 12);
     /// The directory in the mode line.
     MODELINE_DIRECTORY "mode-line-directory" = fg(160, 160, 160);
     /// The file name in the mode line.
@@ -426,10 +428,6 @@ faces! {
     VERTICAL_BORDER "vertical-border" = fg(90, 90, 90);
     /// The divider between two windows while hovered or dragged.
     VERTICAL_BORDER_HIGHLIGHT "vertical-border-highlight" = fg(84, 166, 219).bold();
-    /// A dragged divider while a window waits for rows at its new width.
-    VERTICAL_BORDER_GHOST "vertical-border-ghost" = fg(52, 96, 128);
-    /// Laid over a window's old rows until rows at its new width land.
-    WINDOW_GHOST "window-ghost" = fg(112, 112, 118);
     /// The ellipsis after a folded definition's first line.
     FOLD_MARKER "fold-marker" = fg(110, 112, 118);
     /// The landing pulse at its brightest.

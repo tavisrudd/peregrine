@@ -68,8 +68,9 @@ pub(super) struct FrameDisplay {
     pub timer: FrameTimer,
     pub redraw: bool,
     /// A divider drag moved the windows and one still waits for rows laid
-    /// out for its new width: frames show its old rows as a ghost instead of
-    /// being held (window plan, decision-drag-ghost).
+    /// out for its new width: frames show its old rows, clipped into its new
+    /// rectangle in their own faces, instead of being held (window plan,
+    /// decision-drag-ghost).
     pub ghost: bool,
 }
 pub(super) struct FrameEcho {
@@ -500,7 +501,8 @@ impl SessionRuntime {
     }
 
     /// Whether this frame shows ghosts: a divider drag moved the windows and
-    /// one of them still waits for its rows. The ghost ends when they land.
+    /// one of them still waits for its rows, so it shows its old rows in
+    /// their own faces. The ghost ends when the rows land.
     pub(super) fn ghosting(&mut self) -> bool {
         if !self.frame.display.ghost {
             return false;
@@ -508,39 +510,6 @@ impl SessionRuntime {
         let pending = self.selected_geometry_pending() || self.other_window_geometry_pending();
         self.frame.display.ghost = pending;
         pending
-    }
-
-    /// Lay the ghost face over the contents of each window that waits for
-    /// its rows: its old rows, already painted into its new rectangle,
-    /// clipped or with blank columns, show in the ghost face until the
-    /// reflow lands. A summoned tree beside them is not reflowing.
-    fn paint_ghosts(&mut self, layout: window::FrameLayout) {
-        let selected = self.selected_geometry_pending();
-        let style = canvas::Patch::face(&faces::WINDOW_GHOST);
-        for index in 0..=self.frame.display.others.len() {
-            let placed = if index == 0 {
-                if !selected {
-                    continue;
-                }
-                layout
-            } else {
-                let placed = self.frame.display.others[index - 1];
-                let pending = self
-                    .navigation
-                    .parked_view_mut(self.reference(placed.window))
-                    .is_some_and(|view| view.geometry_pending());
-                if !pending {
-                    continue;
-                }
-                placed
-            };
-            // Only the contents reflow; a tree beside them keeps its rows.
-            let body = placed.rects.body;
-            let mut region = self.frame.display.canvas.region(body);
-            for row in 0..body.height {
-                region.patch(row, 0, body.width, style);
-            }
-        }
     }
 
     /// Whether another visible window still waits for background styling.
@@ -621,17 +590,33 @@ impl SessionRuntime {
                 y: layout.rects.total.y,
                 ..self.frame.display.dividers[index]
             };
-            let style = canvas::Patch::face(if hot != Some(divider.x) {
-                &faces::VERTICAL_BORDER
-            } else if self.frame.display.ghost {
-                &faces::VERTICAL_BORDER_GHOST
-            } else {
-                &faces::VERTICAL_BORDER_HIGHLIGHT
+            window::draw_vertical_line(
+                &mut self.frame.display.canvas,
+                divider,
+                if hot != Some(divider.x) {
+                    &faces::VERTICAL_BORDER
+                } else {
+                    &faces::VERTICAL_BORDER_HIGHLIGHT
+                },
+            );
+            // On the modeline row the divider column belongs to the window
+            // on its left: its mode line band runs on to the next window's.
+            let left_active = self
+                .frame
+                .display
+                .leaves
+                .iter()
+                .find(|(_, rect)| rect.x + rect.width == divider.x)
+                .is_some_and(|(id, _)| *id == selected);
+            let mut region = self.frame.display.canvas.region(canvas::Rect {
+                y: bottom,
+                height: layout.rects.modeline.height.min(1),
+                ..divider
             });
-            let mut region = self.frame.display.canvas.region(divider);
-            for row in 0..divider.height {
-                region.text(row, 0, "│", 1);
-                region.patch(row, 0, 1, style);
+            region.text(0, 0, " ", 1);
+            region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_BAR));
+            if !left_active {
+                region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_INACTIVE));
             }
         }
         // A tree's divider is painted with its window; a hot one is lit here.
@@ -641,19 +626,12 @@ impl SessionRuntime {
                 .find(|placed| placed.window == hot)
                 .and_then(|placed| placed.divider);
             if let Some(divider) = divider {
-                let style = canvas::Patch::face(if self.frame.display.ghost {
-                    &faces::VERTICAL_BORDER_GHOST
-                } else {
-                    &faces::VERTICAL_BORDER_HIGHLIGHT
-                });
+                let style = canvas::Patch::face(&faces::VERTICAL_BORDER_HIGHLIGHT);
                 let mut region = self.frame.display.canvas.region(divider);
                 for row in 0..divider.height {
                     region.patch(row, 0, 1, style);
                 }
             }
-        }
-        if self.frame.display.ghost {
-            self.paint_ghosts(layout);
         }
         Ok(())
     }
@@ -1568,10 +1546,9 @@ mod tests {
         session.divider_input(mouse(MouseEventKind::Drag(Left), 50, 5));
         assert!(session.apply_divider_drag());
         assert_eq!(tree_width(&session), Some(50));
-        // The contents wait for rows at their new width as a ghost; the tree
-        // beside them is not reflowing and keeps its colours.
+        // The contents wait for rows at their new width as a ghost: their
+        // old rows in their own faces, drawn as without a ghost.
         refit(&mut session);
-        session.frame.display.canvas = Canvas::new(241, 30);
         let layout = session
             .navigation
             .app
@@ -1580,24 +1557,35 @@ mod tests {
                 x: 0,
                 frame_width: 241,
             });
-        session.frame.display.ghost = true;
-        session.draw_other_windows(layout).unwrap();
-        let canvas = &session.frame.display.canvas;
-        let ghost = Some(faces::WINDOW_GHOST.fg.unwrap());
-        let tree = layout.companion.unwrap().body;
-        let contents = layout.rects.body;
-        assert_eq!(
-            canvas
-                .palette
-                .rgb_of(canvas.row(contents.y)[contents.x + 1].fg),
-            ghost,
-            "the contents are a ghost"
-        );
-        assert!((tree.y..tree.y + tree.height).all(|y| {
-            canvas.row(y)[tree.x..tree.x + tree.width]
-                .iter()
-                .all(|cell| canvas.palette.rgb_of(cell.fg) != ghost)
-        }));
+        let compose = |session: &mut SessionRuntime, ghost: bool| {
+            session.frame.display.canvas = Canvas::new(241, 30);
+            session.frame.display.ghost = ghost;
+            session
+                .navigation
+                .app
+                .draw_in(&mut session.frame.display.canvas, layout)
+                .unwrap();
+            session.draw_other_windows(layout).unwrap();
+            let canvas = &session.frame.display.canvas;
+            (0..30)
+                .map(|y| {
+                    let colours: Vec<_> = canvas
+                        .row(y)
+                        .iter()
+                        .map(|cell| {
+                            (
+                                canvas.palette.rgb_of(cell.fg),
+                                canvas.palette.rgb_of(cell.bg),
+                            )
+                        })
+                        .collect();
+                    (canvas.row_text(y), colours)
+                })
+                .collect::<Vec<_>>()
+        };
+        let ghost = compose(&mut session, true);
+        assert!(!ghost[layout.rects.body.y].0.trim().is_empty());
+        assert_eq!(ghost, compose(&mut session, false));
         session.frame.display.ghost = false;
         session.frame.display.presented = layout;
         assert_eq!(leaf_widths(&session), [120, 120], "only the tree moved");
@@ -1670,7 +1658,6 @@ mod tests {
         };
         session.frame.display.presented = layout_of(&session);
         session.frame.display.canvas = Canvas::new(121, 30);
-        let ghost = faces::WINDOW_GHOST.fg.unwrap();
         // Compose a frame as the loop does.
         let draw = |session: &mut SessionRuntime| {
             let layout = layout_of(session);
@@ -1682,24 +1669,32 @@ mod tests {
                 .unwrap();
             session.draw_other_windows(layout).unwrap();
         };
-        // How many cells of both windows' bodies carry the ghost colour, of
-        // how many: a style check on the composed cells, not escape codes.
-        let ghost_cells = |session: &SessionRuntime| {
+        // Each window's body as composed: per row its glyphs and their
+        // colours, from the body's own first column.
+        type Body = Vec<Vec<(char, Option<[u8; 3]>, Option<[u8; 3]>)>>;
+        let bodies = |session: &SessionRuntime| -> [Body; 2] {
             let canvas = &session.frame.display.canvas;
-            let bodies = [
+            [
                 layout_of(session).rects.body,
                 session.frame.display.others[0].rects.body,
-            ];
-            let (mut ghosted, mut total) = (0, 0);
-            for body in bodies {
-                for y in body.y..body.y + body.height {
-                    for cell in &canvas.row(y)[body.x..body.x + body.width] {
-                        total += 1;
-                        ghosted += usize::from(canvas.palette.rgb_of(cell.fg) == Some(ghost));
-                    }
-                }
-            }
-            (ghosted, total)
+            ]
+            .map(|body| {
+                (body.y..body.y + body.height)
+                    .map(|y| {
+                        let text: Vec<char> = canvas.row_text(y).chars().collect();
+                        (body.x..body.x + body.width)
+                            .map(|x| {
+                                let cell = canvas.row(y)[x];
+                                (
+                                    text.get(x).copied().unwrap_or(' '),
+                                    canvas.palette.rgb_of(cell.fg),
+                                    canvas.palette.rgb_of(cell.bg),
+                                )
+                            })
+                            .collect()
+                    })
+                    .collect()
+            })
         };
         // Present the composed frame; the rows the presenter wrote.
         let mut presenter = ScreenPresenter::default();
@@ -1711,7 +1706,7 @@ mod tests {
         };
         assert!(!session.ghosting());
         draw(&mut session);
-        assert_eq!(ghost_cells(&session).0, 0);
+        let before = bodies(&session);
         present(&mut session);
         draw(&mut session);
         assert_eq!(
@@ -1731,12 +1726,25 @@ mod tests {
             &mut session.navigation.stage_rx,
         );
         // Both windows wait for rows at their new widths: the frame is not
-        // held, and every cell of their old rows shows in the ghost colour,
-        // links and blank columns included, and reaches the terminal.
+        // held, and each shows its old rows in their own faces, clipped to
+        // its new width or with blank columns, and they reach the terminal.
         assert!(session.ghosting());
         draw(&mut session);
-        let (ghosted, total) = ghost_cells(&session);
-        assert_eq!(ghosted, total, "every body cell of a waiting window");
+        let ghost = bodies(&session);
+        for (window, (old, new)) in before.iter().zip(&ghost).enumerate() {
+            assert_ne!(old[0].len(), new[0].len(), "window {window} changed width");
+            for (y, (old, new)) in old.iter().zip(new).enumerate() {
+                // The last column is the body's blank margin.
+                for (x, cell) in new[..new.len() - 1].iter().enumerate() {
+                    let expected = old
+                        .get(x)
+                        .filter(|_| x + 1 < old.len())
+                        .copied()
+                        .unwrap_or((' ', None, None));
+                    assert_eq!(*cell, expected, "window {window}, row {y}, column {x}");
+                }
+            }
+        }
         let body_rows = layout_of(&session).rects.body.height;
         assert!(
             present(&mut session) >= body_rows,
@@ -1760,7 +1768,14 @@ mod tests {
         session.divider_input(mouse(MouseEventKind::Up(Left), 70, 5));
         assert!(!session.ghosting(), "the ghost ends when the rows land");
         draw(&mut session);
-        assert_eq!(ghost_cells(&session).0, 0, "no ghost once the rows land");
+        // The real rows replace the old ones: the wider left window fills
+        // columns its old rows never reached, in the same faces.
+        let landed = bodies(&session);
+        let old_width = before[0][0].len();
+        assert!(landed[0]
+            .iter()
+            .any(|row| row[old_width..].iter().any(|cell| cell.0 != ' ')));
+        assert_eq!(landed[0][0][0].1, before[0][0][0].1, "the same faces");
         assert!(present(&mut session) >= body_rows);
     }
 
@@ -1840,12 +1855,12 @@ mod tests {
         assert!(session.ghosting());
         assert_eq!(
             divider(&mut session, 70),
-            faces::VERTICAL_BORDER_GHOST.fg,
-            "a ghost while the other window waits for its rows"
+            hot,
+            "highlighted while the other window waits for its rows"
         );
         land_other_window(&mut session);
         session.frame.display.ghost = false;
-        assert_eq!(divider(&mut session, 70), hot, "highlighted while dragged");
+        assert_eq!(divider(&mut session, 70), hot, "and once they land");
         session.divider_input(mouse(MouseEventKind::Up(Left), 70, 5));
         assert_eq!(divider(&mut session, 70), plain);
     }
@@ -2303,6 +2318,188 @@ mod tests {
             .contains('│'));
         let (_, allocations) = crate::alloc_count::count_allocations(|| draw(&mut session));
         assert_eq!(allocations, 0);
+    }
+
+    /// Draws the selected window and the others, as the loop does.
+    fn draw_frame(session: &mut SessionRuntime, width: usize) -> window::FrameLayout {
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: session.selected_column(),
+                frame_width: width,
+            });
+        session.frame.display.canvas = Canvas::new(width, 30);
+        session
+            .navigation
+            .app
+            .draw_in(&mut session.frame.display.canvas, layout)
+            .unwrap();
+        session.draw_other_windows(layout).unwrap();
+        layout
+    }
+
+    #[test]
+    fn only_the_unselected_window_body_and_tree_take_the_dim_background() {
+        use super::super::current_line::cell_background;
+        let fixture = Fixture::new("dim");
+        let width = 210;
+        let mut session = session(&fixture, width);
+        let dim = faces::AUTO_DIM.bg;
+        assert!(dim.is_some());
+        // One window never dims.
+        let layout = draw_frame(&mut session, width);
+        let canvas = &session.frame.display.canvas;
+        for y in 0..30 {
+            for x in 0..width {
+                assert_ne!(cell_background(canvas, y, x), dim, "one window: {x},{y}");
+            }
+        }
+        assert!(layout.active);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        for tree in [false, true] {
+            if tree {
+                // Summon the tree in both windows.
+                for _ in 0..2 {
+                    window::companion_command(
+                        companion_view(&mut session.navigation),
+                        ViewCommand::ToggleTree,
+                    );
+                    session.run_window_command(ViewCommand::OtherWindow);
+                    refit(&mut session);
+                }
+            }
+            for _ in 0..2 {
+                let layout = draw_frame(&mut session, width);
+                let other = session.frame.display.others[0];
+                let canvas = &session.frame.display.canvas;
+                let inactive_line = faces::SELECTED_LINE_INACTIVE.bg;
+                // Every body cell of the other window, blank or not, its tree
+                // and the border beside it, is dim; its current line keeps
+                // the inactive current-line face, and the tree's selected row
+                // the current-line face the tree always draws it with.
+                let tree_left = other.companion.map(|tree| tree.body.x);
+                assert_eq!(tree_left.is_some(), tree);
+                let mut dimmed = 0;
+                for y in other.rects.body.y..other.rects.body.y + other.rects.body.height {
+                    let left = tree_left.unwrap_or(other.rects.body.x);
+                    for x in left..other.rects.body.x + other.rects.body.width {
+                        let background = cell_background(canvas, y, x);
+                        if background != dim {
+                            let line = if x < other.rects.body.x {
+                                faces::SELECTED_LINE.bg
+                            } else {
+                                inactive_line
+                            };
+                            assert_eq!(background, line, "{x},{y}: {}", canvas.row_text(y));
+                        } else {
+                            dimmed += 1;
+                        }
+                    }
+                }
+                assert!(dimmed > other.rects.body.width * (other.rects.body.height - 1));
+                // Its header and modeline keep their bands.
+                for y in [other.rects.header.y, other.rects.modeline.y] {
+                    assert_ne!(cell_background(canvas, y, other.rects.body.x + 1), dim);
+                }
+                // The selected window shows nothing dim, header to modeline,
+                // tree included.
+                let left = layout
+                    .companion
+                    .map_or(layout.rects.total.x, |tree| tree.total.x);
+                for y in layout.rects.total.y..=layout.rects.modeline.y {
+                    for x in left..layout.rects.total.x + layout.rects.total.width {
+                        assert_ne!(cell_background(canvas, y, x), dim, "selected: {x},{y}");
+                    }
+                }
+                session.run_window_command(ViewCommand::OtherWindow);
+                refit(&mut session);
+            }
+        }
+        // A warm frame lays the dim background over both trees' windows
+        // without allocating.
+        let layout = draw_frame(&mut session, width);
+        let draw = |session: &mut SessionRuntime| {
+            session.frame.display.canvas.begin_frame(width, 30);
+            session
+                .navigation
+                .app
+                .draw_in(&mut session.frame.display.canvas, layout)
+                .unwrap();
+            session.draw_other_windows(layout).unwrap();
+        };
+        for _ in 0..3 {
+            draw(&mut session);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| draw(&mut session));
+        assert_eq!(allocations, 0);
+        let tree = session.frame.display.others[0].companion.unwrap().body;
+        assert_eq!(
+            cell_background(&session.frame.display.canvas, tree.y + 4, tree.x + 2),
+            dim
+        );
+    }
+
+    #[test]
+    fn the_header_and_modeline_bands_run_from_each_window_through_the_divider() {
+        use super::super::current_line::cell_background;
+        let fixture = Fixture::new("band");
+        let width = 210;
+        let mut session = session(&fixture, width);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let divider = session.frame.display.dividers[0].x;
+        let band = |active: bool| {
+            if active {
+                faces::MODELINE_BAR.bg
+            } else {
+                faces::MODELINE_INACTIVE.bg
+            }
+        };
+        assert_ne!(band(true), band(false));
+        for tree in [false, true] {
+            for _ in 0..2 {
+                if tree
+                    && !companion_view(&mut session.navigation)
+                        .companion()
+                        .is_some_and(|companion| companion.shown)
+                {
+                    window::companion_command(
+                        companion_view(&mut session.navigation),
+                        ViewCommand::ToggleTree,
+                    );
+                }
+                let layout = draw_frame(&mut session, width);
+                assert_eq!(layout.companion.is_some(), tree);
+                let left_active = session.selected_column() == 0;
+                let canvas = &session.frame.display.canvas;
+                let row = layout.rects.modeline.y;
+                for column in 0..width {
+                    let left = column <= divider;
+                    assert_eq!(
+                        cell_background(canvas, row, column),
+                        band(left == left_active),
+                        "column {column}, tree {tree}, left active {left_active}: {}",
+                        canvas.row_text(row)
+                    );
+                }
+                // The header band runs the same way, through the divider and
+                // any tree border, whichever window is selected.
+                let row = layout.rects.header.y;
+                for column in 0..width {
+                    assert_eq!(
+                        cell_background(canvas, row, column),
+                        faces::HEADER.bg,
+                        "header column {column}, tree {tree}: {}",
+                        canvas.row_text(row)
+                    );
+                }
+                session.run_window_command(ViewCommand::OtherWindow);
+                refit(&mut session);
+            }
+        }
     }
 
     #[test]

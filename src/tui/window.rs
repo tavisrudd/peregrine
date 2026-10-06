@@ -687,12 +687,18 @@ pub(super) fn draw_windows(
         )?;
         draw_companion_header(canvas, tree.header, companion_focused);
     }
+    // The mode line band spans the window's whole allocation, as in Emacs:
+    // the painter's text stops a cell short of the edge (its label budget
+    // reserves the last column), so the band is laid first and the text
+    // drawn over it.
+    let modeline = layout.rects.modeline;
+    let band = super::canvas::Patch::face(&faces::MODELINE_BAR);
+    canvas.region(modeline).patch(0, 0, modeline.width, band);
     view.paint_leaf(canvas, layout, now)?;
     if layout.tree {
         draw_companion_header(canvas, layout.rects.header, companion_focused);
     }
     if !layout.active {
-        let modeline = layout.rects.modeline;
         canvas.region(modeline).patch(
             0,
             0,
@@ -701,14 +707,68 @@ pub(super) fn draw_windows(
         );
     }
     if let Some(divider) = layout.divider {
-        let mut region = canvas.region(divider);
-        let style = super::canvas::Patch::face(&faces::VERTICAL_BORDER);
-        for row in 0..divider.height {
-            region.text(row, 0, "│", 1);
-            region.patch(row, 0, 1, style);
-        }
+        draw_vertical_line(canvas, divider, &faces::VERTICAL_BORDER);
+    }
+    if !layout.active {
+        dim_body(canvas, layout);
     }
     Ok(())
+}
+
+/// Draw a divider down `rect`, from a header row to the row above the
+/// modelines, in `face`. On the header row it lies on the header band, which
+/// then runs from the window on its left to the next one without a seam.
+pub(super) fn draw_vertical_line(canvas: &mut Canvas, rect: Rect, face: &faces::FaceSpec) {
+    let mut region = canvas.region(rect);
+    let style = super::canvas::Patch::face(face);
+    let header = super::canvas::Patch::face(&faces::HEADER);
+    for row in 0..rect.height {
+        region.text(row, 0, "│", 1);
+        if row < HEADER_ROWS {
+            region.patch(row, 0, 1, header);
+        }
+        region.patch(row, 0, 1, style);
+    }
+}
+
+/// Lay `auto-dim-other-buffers` over the body of a window that is not
+/// selected, its tree and the border between them; its header and modeline
+/// keep their bands. The face's background replaces the default one, so
+/// blank cells and the space past line ends dim too. A source block's
+/// background mixes halfway toward it, so the block still reads as a panel
+/// but darkens with the window. Every other background (the inactive current
+/// line, search matches, link hover, the landing pulse) keeps its own colour,
+/// and every foreground stays. A theme that sets no background for the face
+/// dims nothing.
+fn dim_body(canvas: &mut Canvas, layout: FrameLayout) {
+    let Some(dim) = faces::AUTO_DIM.bg else {
+        return;
+    };
+    let block = faces::ORG_BLOCK.bg;
+    let remaps = [
+        (None, dim),
+        (block, block.map_or(dim, |block| mix_halfway(block, dim))),
+    ];
+    let border = layout.divider.map(|divider| Rect {
+        y: divider.y + HEADER_ROWS,
+        height: divider.height.saturating_sub(HEADER_ROWS),
+        ..divider
+    });
+    for rect in [
+        Some(layout.rects.body),
+        layout.companion.map(|tree| tree.body),
+        border,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        canvas.region(rect).remap_backgrounds(&remaps);
+    }
+}
+
+/// The colour halfway between `from` and `to`.
+fn mix_halfway(from: [u8; 3], to: [u8; 3]) -> [u8; 3] {
+    std::array::from_fn(|channel| ((u16::from(from[channel]) + u16::from(to[channel])) / 2) as u8)
 }
 
 fn draw_companion_header(canvas: &mut Canvas, rect: Rect, selected: bool) {

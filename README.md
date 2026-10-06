@@ -1007,10 +1007,16 @@ and `*log*` say so.
 The frame holds up to two windows side by side. Each shows its own buffer,
 with its own point, scroll, narrowing, search and outline tree; buffers are
 shared, so two windows on one file show the same folds without parsing it
-twice. Keys act on the selected window, whose modeline and current line are
-brighter (the `mode-line-inactive` and `hl-line-inactive` faces mark the
-other). Pickers, prompts and the echo area span the whole frame and act on
-the window that opened them.
+twice. Keys act on the selected window. Pickers, prompts and the echo area
+span the whole frame and act on the window that opened them.
+
+The other window is dimmed, as with Emacs's auto-dim-other-buffers: the
+background of the `auto-dim-other-buffers` face replaces the default background
+of its body and tree, blank cells included. A source block's background mixes
+halfway toward it; the current line, search matches and link hover keep their
+own, and text keeps its colours. Its modeline takes `mode-line-inactive` and
+its current line `hl-line-inactive`. A theme turns the dimming off with
+`auto-dim-other-buffers = { bg = "default" }`.
 
 | Key              | Action                                                     |
 |------------------|------------------------------------------------------------|
@@ -1031,9 +1037,8 @@ a narrow frame. The divider beside a summoned outline tree drags the same way;
 the tree keeps at least 28 columns and the contents at least 40, and each window
 keeps its tree's width when the tree is hidden and summoned again. While a
 window lays its rows out again for its new width in the background, a drag shows
-its old rows in the `window-ghost` face and the divider in
-`vertical-border-ghost`, and the real rows replace them as soon as they are
-ready.
+its old rows clipped into its new place, in their own colours, and the real rows
+replace them as soon as they are ready.
 
 A window is at least 40 columns wide, so a pair needs 81 columns: on a narrower
 frame only the selected window shows, the other keeps its buffer and place, and
@@ -1690,7 +1695,8 @@ buffer on screen again; `--print` follows it too.
 | `log-perf`                      | #bc8fcb bold            | PERF entries in `*log*`.                                              |
 | `log-info`                      | #898c91                 | INFO entries in `*log*`.                                              |
 | `mode-line`                     | on #222222              | The mode line band; segments set their own foreground.                |
-| `mode-line-inactive`            | on #1a1a1a dim          | Laid over the mode line of every window but the selected one.         |
+| `mode-line-inactive`            | #767676 on #161616      | Laid over the mode line of every window but the selected one.         |
+| `auto-dim-other-buffers`        | on #0c0c0c              | The body background of every window but the selected one.             |
 | `mode-line-directory`           | #a0a0a0                 | The directory in the mode line.                                       |
 | `mode-line-buffer-id`           | #e7e7e7 bold            | The file name in the mode line.                                       |
 | `mode-line-icon-org`            | #c57bdb                 | The Org mode icon in the mode line.                                   |
@@ -1733,8 +1739,6 @@ buffer on screen again; `--print` follows it too.
 | `outline-id`                    | #60656f                 | A heading's ID beside it in the tree.                                 |
 | `vertical-border`               | #5a5a5a                 | Divider between a buffer's tree companion and contents.               |
 | `vertical-border-highlight`     | #54a6db bold            | The divider between two windows while hovered or dragged.             |
-| `vertical-border-ghost`         | #346080                 | A dragged divider while a window waits for rows at its new width.     |
-| `window-ghost`                  | #707076                 | Laid over a window's old rows until rows at its new width land.       |
 | `outline-symbol`                | #52aedf                 | Symbol names in a source outline and imenu.                            |
 | `outline-keyword`               | #c594c5                 | Declaration keywords in a source outline and imenu.                    |
 | `fold-marker`                   | #6e7076                 | The ellipsis after a folded definition's first line.                  |

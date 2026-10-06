@@ -733,12 +733,15 @@ Zoom is per window, including when two windows display the same buffer.
   the tree and scales with terminal resizes (user decision 2026-10-06, card
   C393).
 - <<decision-drag-ghost>> During a divider drag (between windows or beside a
-  tree), the divider follows the pointer at once in a ghost face, and a
-  window waiting for rows at its new width is not held: it shows its old rows
-  placed in the new rectangle, clipped or with blank columns, in a ghost face,
-  until the reflow lands. A stale reflow may be superseded by a newer width.
-  This is done once in the shared frame paint and hold path, not per view
-  (user decision 2026-10-06, card C393).
+  tree), the divider follows the pointer at once, and a window waiting for
+  rows at its new width is not held: it shows its old rows placed in the new
+  rectangle, clipped or with blank columns, until the reflow lands. A stale
+  reflow may be superseded by a newer width. This is done once in the shared
+  frame paint and hold path, not per view (user decision 2026-10-06, card
+  C393). The ghost is the old rows in their own faces, not a differently
+  coloured style, and the divider keeps its usual hover and drag highlight:
+  a ghost colour flickers visibly when it settles into the real rows (user
+  clarification 2026-10-06).
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies

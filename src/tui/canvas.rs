@@ -328,6 +328,9 @@ pub(super) struct Rect {
     pub height: usize,
 }
 
+/// The most background swaps one [`CanvasRegion::remap_backgrounds`] takes.
+pub(super) const REMAPS: usize = 4;
+
 /// A borrowed canvas with local coordinates and a clipped cell boundary.
 /// Text and effects use the frame's decoder, palette and scratch storage.
 pub(super) struct CanvasRegion<'a> {
@@ -516,6 +519,30 @@ impl CanvasRegion<'_> {
     pub(super) fn pulse(&mut self, y: usize, from: usize, to: usize, rgb: [u8; 3], strength: f32) {
         if let Some((y, from, to)) = self.range(y, from, to) {
             self.canvas.pulse(y, from, to, rgb, strength);
+        }
+    }
+
+    /// Swap backgrounds over every cell of the region, as Emacs's face
+    /// remapping swaps a face's background in one window: a cell whose
+    /// background is the first colour of an entry of `remaps` (`None`, the
+    /// terminal's default) takes the second; every other cell keeps its
+    /// own. Up to [`REMAPS`] entries; the first that matches wins.
+    pub(super) fn remap_backgrounds(&mut self, remaps: &[(Option<[u8; 3]>, [u8; 3])]) {
+        let mut ids = [(DEFAULT_COLOR, DEFAULT_COLOR); REMAPS];
+        for (slot, &(from, to)) in ids.iter_mut().zip(remaps) {
+            *slot = (
+                from.map_or(DEFAULT_COLOR, |rgb| self.canvas.palette.rgb(rgb)),
+                self.canvas.palette.rgb(to),
+            );
+        }
+        let ids = &ids[..remaps.len().min(REMAPS)];
+        let (left, right) = (self.rect.x, self.rect.x + self.rect.width);
+        for y in self.rect.y..self.rect.y + self.rect.height {
+            for cell in &mut self.canvas.row_mut(y)[left..right] {
+                if let Some(&(_, to)) = ids.iter().find(|(from, _)| *from == cell.bg) {
+                    cell.bg = to;
+                }
+            }
         }
     }
 

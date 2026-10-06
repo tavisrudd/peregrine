@@ -79,3 +79,68 @@ columns.
 :END:
 
 Find why the left allocation stops short, fill the modeline row to the divider, and paint the divider cell on that row with the modeline face.
+
+Delivered. The modeline text stops a cell short of its allocation, because
+its label budget reserves the last column, and the divider stopped above the
+modeline row, so a split showed up to two default cells between the
+modelines. The shared window paint (=draw_windows=) now lays the =mode-line=
+band over the whole modeline row first, and the divider column on that row
+takes the band of the window on its left. The header line already filled its
+width, and a tree companion shares its window's modeline, so neither needed
+a change.
+
+The inactive window is dimmed by a new face, =auto-dim-other-buffers= (the
+Emacs package's face name, as the face table uses Emacs's names where they
+exist). Its background replaces the default background over the window's
+body, its tree and the tree border, blank cells included; headers and
+modelines keep their bands. Rule for other backgrounds:
+
+- Source blocks (=org-block=) mix halfway toward the dim colour, so a block
+  still reads as a panel but darkens with the window. Keeping the block's
+  full background made the blocks the brightest thing in a dimmed window;
+  replacing it, as Emacs's auto-dim does, lost the panel.
+- The inactive current line, search matches, link hover and the landing pulse
+  keep their own backgrounds: they are already chosen per state, and they
+  stay legible.
+- Foregrounds never change.
+
+=mode-line-inactive= now sets a grey foreground and a darker band, so an
+inactive modeline is recognisable by its text as well as its band.
+
+The repository bundles no full themes: the built-in default sets both faces,
+and the example faces file only overlays headings and keywords. The user's
+own themes (in their =faces.toml=, not touched here) fall back to the
+defaults. Values that fit their palettes, checked in a real terminal for
+=nord-frost= and =gruvbox-ember=:
+
+#+begin_example
+[themes.nord-frost]
+mode-line-inactive = { fg = "#616e88", bg = "#242933" }
+auto-dim-other-buffers = { bg = "#15181e" }
+
+[themes.gruvbox-ember]
+mode-line-inactive = { fg = "#7c6f64", bg = "#1d2021" }
+auto-dim-other-buffers = { bg = "#141617" }
+
+[themes.tokyo-dusk]
+mode-line-inactive = { fg = "#565f89", bg = "#16161e" }
+auto-dim-other-buffers = { bg = "#101016" }
+
+[themes.paper-ink]
+mode-line-inactive = { fg = "#6a6353", bg = "#1a1916" }
+auto-dim-other-buffers = { bg = "#100f0d" }
+#+end_example
+
+Open: the default dim colour (#0c0c0c) is darker than the dark grey the
+default theme is drawn for, but on a pure black terminal background any dim
+colour is lighter than the frame, so there the inactive window reads as a
+slightly raised panel. A theme for such a terminal can pick its own colour
+or turn the dimming off with ="default"=; the user may want to choose.
+
+Performance: the one-window path gains only the modeline band patch, and a
+second window the background remap over its body (a few thousand cell
+compares per frame). A retained comparison of 364d4808 against 4e28d7d7
+(=scripts/bench_ab.py=, six rounds, with the =source_scroll_harness= on
+=src/tui.rs= at 100x30 and 54x30) was a wash: =--print= output identical,
+per-copy instruction ratios within the control's own layout spread, and the
+scroll frame medians and 95th percentiles equal within a microsecond or two.
