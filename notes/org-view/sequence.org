@@ -71,12 +71,9 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C282/index.org][C282]] — Nested JSON crashes the viewer (stack overflow).
 - [[file:../C321/index.org][C321]] — Pin the Rust check toolchain; make test is red on the host default (absorbs C356).
-- [[file:../C355/index.org][C355]] — Cap Nix deployment builds (absorbs C298).
 - [[file:../C357/index.org][C357]] — Exact saved positions for marks and history.
 - [[file:../C32/index.org][C32]] — Org markup leaks into Markdown prose; Markdown emphasis styles.
-- [[file:../C174/index.org][C174]] — Wrapped Markdown quote lines lose their prefix.
 - [[file:../C194/index.org][C194]] — Markdown lazy continuation lines split from their item.
 - [[file:../C312/index.org][C312]] — Markdown table link destinations with pipes.
 - [[file:../C85/index.org][C85]] — Header anchor during scroll bursts (user request).
@@ -135,7 +132,6 @@ One implementer per group; each card is its own commit.
 - [[file:../C34/index.org][C34]] — Benchmark instructions fix; profiling candidates from C209.
 - [[file:../C59/index.org][C59]] — Typed style runs for document code blocks, for C197.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
-- [[file:../C48/index.org][C48]] — Org render and test gaps (question for the user).
 - [[file:../C364/index.org][C364]] — Second complete code review, after the bug wave.
 
 * meta
