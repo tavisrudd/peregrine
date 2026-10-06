@@ -136,3 +136,11 @@ default theme is drawn for, but on a pure black terminal background any dim
 colour is lighter than the frame, so there the inactive window reads as a
 slightly raised panel. A theme for such a terminal can pick its own colour
 or turn the dimming off with ="default"=; the user may want to choose.
+
+Performance: the one-window path gains only the modeline band patch, and a
+second window the background remap over its body (a few thousand cell
+compares per frame). A retained comparison of 364d4808 against 4e28d7d7
+(=scripts/bench_ab.py=, six rounds, with the =source_scroll_harness= on
+=src/tui.rs= at 100x30 and 54x30) was a wash: =--print= output identical,
+per-copy instruction ratios within the control's own layout spread, and the
+scroll frame medians and 95th percentiles equal within a microsecond or two.
