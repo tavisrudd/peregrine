@@ -88,6 +88,60 @@ def fix_params(match):
     return "\x1b[" + ";".join(out) + "m"
 
 
+def explicit_state(text):
+    """tmux's capture carries SGR state from one line into the next and
+    sends only the attributes that change, while freeze starts each line
+    afresh and drops a colour set before later attributes. Rewrite every SGR
+    as the whole state (reset, colours, then attributes) and repeat the state
+    at the start of each line, so every cell shows the colour tmux holds."""
+    fg, bg, attrs = None, None, []
+
+    def state():
+        params = ["0", fg or "39", bg or "49"] + attrs
+        return "\x1b[" + ";".join(params) + "m"
+
+    def update(match):
+        nonlocal fg, bg
+        params = match.group(1).split(";")
+        i = 0
+        while i < len(params):
+            p = params[i]
+            if p in ("38", "48") and i + 1 < len(params):
+                n = 3 if params[i + 1] == "5" else 5
+                value = ";".join(params[i : i + n])
+                if p == "38":
+                    fg = value
+                else:
+                    bg = value
+                i += n
+                continue
+            if p in ("", "0"):
+                fg, bg = None, None
+                attrs.clear()
+            elif p == "39":
+                fg = None
+            elif p == "49":
+                bg = None
+            elif p in ATTR_ON and p not in attrs:
+                attrs.append(p)
+            elif p in ATTR_OFF:
+                for a in ATTR_OFF[p]:
+                    if a in attrs:
+                        attrs.remove(a)
+            elif p.isdigit() and (30 <= int(p) <= 37 or 90 <= int(p) <= 97):
+                fg = p
+            elif p.isdigit() and (40 <= int(p) <= 47 or 100 <= int(p) <= 107):
+                bg = p
+            i += 1
+        return state()
+
+    lines = []
+    for line in text.split("\n"):
+        prefix = state() if (fg or bg or attrs) else ""
+        lines.append(prefix + SGR.sub(update, line))
+    return "\n".join(lines)
+
+
 def is_extender(c):
     """True for a rune that joins the cluster before it."""
     o = ord(c)
@@ -230,7 +284,7 @@ def main():
     if os.environ.get("PANE_SHOT_RAW"):
         subprocess.run(["freeze", "--language", "text", "-o", out], input=text, text=True, check=True)
         return
-    text = SGR.sub(fix_params, text)
+    text = SGR.sub(fix_params, explicit_state(text))
     text, queue = mask_text(text)
     family = os.environ.get("PANE_SHOT_FONT", FONT)
     svg = out[:-4] + ".svg" if out.endswith(".png") else out
