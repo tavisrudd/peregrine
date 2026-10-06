@@ -6243,6 +6243,7 @@ fn run_core(
         if runtime.frame.input.window_wait.is_some()
             && pending_source_open.is_none()
             && pending_visit.is_none()
+            && !runtime.navigation.staging()
             && runtime.frame.input.deferred_event.is_none()
         {
             runtime.release_window_wait();
@@ -6294,7 +6295,8 @@ fn run_core(
         if runtime.navigation.stage_rx.is_some()
             && (!input_ready
                 || runtime.frame.input.burst >= 32
-                || runtime.navigation.stage_wait.is_some())
+                || runtime.navigation.stage_wait.is_some()
+                || runtime.frame.input.window_wait.is_some())
         {
             runtime.frame.input.burst = 0;
             let stage = runtime.navigation.stage_rx.as_mut().unwrap();

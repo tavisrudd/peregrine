@@ -26,9 +26,9 @@ pub(super) struct FrameInput {
     /// A press that selected another window, replayed once the frame with
     /// that window selected is presented, so it lands through its cells.
     pub replay_after_present: Option<Event>,
-    /// A window change given while a file opens or a return is prepared
-    /// waits for it to land in the window that asked for it; later input
-    /// waits behind it in `typeahead`.
+    /// A window change given while a file opens, a return is prepared or the
+    /// selected window's stage is pending waits for it to land in the window
+    /// that asked for it; later input waits behind it in `typeahead`.
     pub window_wait: Option<WindowWait>,
     pub deferred_command: Option<ViewCommand>,
     pub pending_cursor: Option<super::cursor_dispatch::Pending>,
@@ -180,7 +180,16 @@ impl SessionRuntime {
             self.scroll_other_window(other.window, amount);
             return OtherWindowInput::Consumed;
         }
-        if !matches!(mouse.kind, MouseEventKind::Down(_)) || !self.select_window(other.window) {
+        if !matches!(mouse.kind, MouseEventKind::Down(_)) {
+            return OtherWindowInput::Consumed;
+        }
+        if self.navigation.staging() {
+            // The selected window's stage lands first, as `C-x o` waits; the
+            // press then selects the other window and lands there.
+            self.frame.input.window_wait = Some(WindowWait::Press(Event::Mouse(mouse)));
+            return OtherWindowInput::Consumed;
+        }
+        if !self.select_window(other.window) {
             return OtherWindowInput::Consumed;
         }
         self.frame.display.others.clear();
@@ -967,6 +976,58 @@ mod tests {
             row: 14,
             modifiers: KeyModifiers::NONE,
         };
+        assert!(matches!(
+            session.other_window_input(press),
+            OtherWindowInput::Selected
+        ));
+        assert_ne!(session.frame.selection.selected(), origin);
+    }
+
+    #[test]
+    fn a_press_on_the_other_window_waits_for_a_pending_stage() {
+        let fixture = Fixture::new("stage-press");
+        let mut session = session(&fixture, 101);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let origin = session.frame.selection.selected();
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 101,
+            });
+        session.frame.display.canvas = Canvas::new(101, 30);
+        session.draw_other_windows(layout).unwrap();
+        session.navigation.stage_rx = Some(spawn_view_update(&session.navigation.app));
+        assert!(session.navigation.staging());
+        let press = MouseEvent {
+            kind: MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: 70,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(matches!(
+            session.other_window_input(press),
+            OtherWindowInput::Consumed
+        ));
+        assert_eq!(
+            session.frame.selection.selected(),
+            origin,
+            "not lost, not yet"
+        );
+        assert!(matches!(
+            session.frame.input.window_wait,
+            Some(WindowWait::Press(Event::Mouse(held))) if held == press
+        ));
+        // Once the stage lands the press replays and selects the other window.
+        session.navigation.stage_rx = None;
+        session.release_window_wait();
+        assert_eq!(
+            session.frame.input.deferred_event,
+            Some(Event::Mouse(press))
+        );
         assert!(matches!(
             session.other_window_input(press),
             OtherWindowInput::Selected

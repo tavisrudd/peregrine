@@ -262,8 +262,9 @@ wake. Tree-only views and viewport previews always answer with point.
   open. A picker, prompt or confirmation keeps the window that opened it
   selected until it accepts or cancels: their minibuffer maps shadow the window
   keys, and presses on another window are consumed. A window change given while
-  a file opens or a return is prepared waits in =FrameInput::window_wait=, with
-  later input queued behind it, so the open lands in the window that asked.
+  a file opens, a return is prepared or the selected window's stage is pending
+  waits in =FrameInput::window_wait=, with later input queued behind it, so the
+  open lands in the window that asked and a press is not lost.
 - Window placement: each window lays itself out in its own allocated width
   as if alone; =FrameLayout::placed= then shifts its rectangles to its columns
   and widens the frame's prompt, candidate and echo rows to the whole frame,
