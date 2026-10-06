@@ -234,6 +234,8 @@ impl SessionRuntime {
         };
         match mouse.kind {
             MouseEventKind::Down(_) => {
+                // The pointer is on the divider, over no link.
+                self.pointer_off_links();
                 // A picker or prompt keeps its window layout.
                 if !self.frame.input.overlay.is_none() {
                     return true;
@@ -261,7 +263,7 @@ impl SessionRuntime {
                 }
             }
             MouseEventKind::Moved => {
-                self.pointer_left();
+                self.pointer_off_links();
                 if self.frame.input.divider_hover.replace(line) != Some(line) {
                     self.frame.display.redraw = true;
                 }
@@ -394,10 +396,35 @@ impl SessionRuntime {
         let Some(routed) = other.route_mouse(mouse) else {
             return OtherWindowInput::Consumed;
         };
-        // A menu or the confirmation window keeps its origin window selected.
-        if self.frame.input.overlay.is_menu()
-            || matches!(self.frame.input.overlay, Overlay::Confirm(_))
-        {
+        // The confirmation window and the file information page cover the
+        // windows: nothing under them is hovered.
+        if matches!(
+            self.frame.input.overlay,
+            Overlay::Confirm(_) | Overlay::FileInfo(_)
+        ) {
+            self.pointer_off_links();
+            return OtherWindowInput::Consumed;
+        }
+        if mouse.kind == MouseEventKind::Moved {
+            // The pointer left the selected window: its hover ends there,
+            // and the window under the pointer hovers its own links, as
+            // Emacs's `mouse-face` does in any window, also while a picker
+            // or prompt is open.
+            self.pointer_left();
+            if self.frame.input.hover_window != Some(other.window) {
+                self.clear_other_hover();
+            }
+            let reference = self.reference(other.window);
+            if let Some(view) = self.navigation.parked_view_mut(reference) {
+                let hover = view.link_hover();
+                self.frame.display.redraw |= hover.hover_link(routed.event, other, routed.target);
+                self.frame.input.hover_window =
+                    hover.link_hover_echo().is_some().then_some(other.window);
+            }
+            return OtherWindowInput::Consumed;
+        }
+        // A menu keeps its origin window selected.
+        if self.frame.input.overlay.is_menu() {
             return OtherWindowInput::Consumed;
         }
         if let Some(burst) = ScrollBurst::from_event(&Event::Mouse(routed.event)) {
@@ -416,23 +443,6 @@ impl SessionRuntime {
             // The text moves under the pointer: the hover ends.
             self.clear_other_hover();
             self.scroll_other_window(other.window, Some(tree), amount);
-            return OtherWindowInput::Consumed;
-        }
-        if mouse.kind == MouseEventKind::Moved {
-            // The pointer left the selected window: its hover ends there,
-            // and the window under the pointer hovers its own links, as
-            // Emacs's `mouse-face` does in any window.
-            self.pointer_left();
-            if self.frame.input.hover_window != Some(other.window) {
-                self.clear_other_hover();
-            }
-            let reference = self.reference(other.window);
-            if let Some(view) = self.navigation.parked_view_mut(reference) {
-                let hover = view.link_hover();
-                self.frame.display.redraw |= hover.hover_link(routed.event, other, routed.target);
-                self.frame.input.hover_window =
-                    hover.link_hover_echo().is_some().then_some(other.window);
-            }
             return OtherWindowInput::Consumed;
         }
         if !matches!(mouse.kind, MouseEventKind::Down(_)) {
@@ -476,6 +486,30 @@ impl SessionRuntime {
         {
             self.clear_other_hover();
         }
+    }
+
+    /// Pointer motion over the selected window's frame while an overlay
+    /// takes the input. Under a picker or prompt the link under the pointer
+    /// still hovers (or the hover ends off it), as Emacs keeps `mouse-face`
+    /// live while the minibuffer is open; the confirmation window and the
+    /// file information page cover the windows, so the hover ends.
+    pub(super) fn overlay_motion(&mut self, routed: window::RoutedMouse) {
+        if routed.event.kind != MouseEventKind::Moved || self.frame.input.overlay.is_none() {
+            return;
+        }
+        let hover = selected_link_hover(&mut self.navigation);
+        self.frame.display.redraw |= if self.frame.input.overlay.is_menu() {
+            hover.hover_link(routed.event, self.frame.display.presented, routed.target)
+        } else {
+            hover.clear_link_hover()
+        };
+    }
+
+    /// The pointer is over no window's contents (a divider): no link in
+    /// any window stays hovered.
+    fn pointer_off_links(&mut self) {
+        self.pointer_left();
+        self.clear_other_hover();
     }
 
     /// End the link hover in the window other than the selected one that
@@ -2497,27 +2531,33 @@ mod tests {
         assert_ne!(session.frame.selection.selected(), origin);
     }
 
-    #[test]
-    fn link_hover_follows_the_pointer_into_any_window_and_ends_on_focus_change() {
-        use super::super::current_line::cell_background;
-        let fixture = Fixture::new("hover-any");
+    /// Two windows side by side on a file with one link, drawn at 120
+    /// columns: the session, the selected and the other window, and where
+    /// the link is drawn in each (left column, right column, row).
+    struct LinkSplit {
+        session: SessionRuntime,
+        selected: WindowId,
+        other: WindowId,
+        left: usize,
+        right: usize,
+        row: usize,
+        _fixture: Fixture,
+    }
+
+    const LINK_SPLIT_WIDTH: usize = 120;
+
+    fn link_split(name: &str) -> LinkSplit {
+        let fixture = Fixture::new(name);
         let mut text = String::from("* Links\nSee [[https://example.com/x][the site]] here.\n");
         for line in 0..40 {
             text.push_str(&format!("* Filler {line}\nText {line}\n"));
         }
         fs::write(fixture.path("links.org"), text).unwrap();
-        let width = 120;
-        let mut session = session_on(&fixture, "links.org", width, TEST_MINIMUM);
+        let mut session = session_on(&fixture, "links.org", LINK_SPLIT_WIDTH, TEST_MINIMUM);
         let selected = session.frame.selection.selected();
         session.run_window_command(ViewCommand::SplitWindowRight);
         refit(&mut session);
         let other = session.frame.selection.windows().next(selected).unwrap();
-        let moved = |column: usize, row: usize| MouseEvent {
-            kind: MouseEventKind::Moved,
-            column: column as u16,
-            row: row as u16,
-            modifiers: KeyModifiers::NONE,
-        };
         // The link's cells in each window, as drawn.
         let link_at = |session: &SessionRuntime, from: usize| {
             let canvas = &session.frame.display.canvas;
@@ -2530,11 +2570,232 @@ mod tests {
                 })
                 .expect("the link is drawn")
         };
-        let hover = faces::LINK_HOVER.bg;
-        draw_frame(&mut session, width);
+        draw_frame(&mut session, LINK_SPLIT_WIDTH);
         let split = session.frame.display.others[0].rects.total.x;
         let (left, row) = link_at(&session, 0);
         let (right, _) = link_at(&session, split);
+        LinkSplit {
+            session,
+            selected,
+            other,
+            left,
+            right,
+            row,
+            _fixture: fixture,
+        }
+    }
+
+    fn moved(column: usize, row: usize) -> MouseEvent {
+        MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: column as u16,
+            row: row as u16,
+            modifiers: KeyModifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn motion_over_an_unchanged_hovered_link_does_not_allocate() {
+        let LinkSplit {
+            mut session,
+            selected,
+            other,
+            left,
+            right,
+            row,
+            _fixture,
+        } = link_split("hover-alloc");
+        // Along the other window's link: hovered once, then unchanged.
+        session.other_window_input(moved(right, row));
+        let along_other = |session: &mut SessionRuntime| {
+            for column in [right, right + 1, right + 2] {
+                session.pointer_at(moved(column, row));
+                std::hint::black_box(session.other_window_input(moved(column, row)));
+            }
+        };
+        along_other(&mut session);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| along_other(&mut session));
+        assert_eq!(allocations, 0);
+        assert!(parked_app(&mut session, other).hovered_link.is_some());
+        // Along the selected window's link, through its own hover update.
+        let body = session
+            .navigation
+            .app
+            .frame_layout()
+            .body_input(window::MouseTarget::Window(selected));
+        assert!(session
+            .navigation
+            .app
+            .update_hover_in(moved(left, row), body));
+        let along_selected = |session: &mut SessionRuntime| {
+            for column in [left, left + 1, left + 2] {
+                std::hint::black_box(
+                    session
+                        .navigation
+                        .app
+                        .update_hover_in(moved(column, row), body),
+                );
+            }
+        };
+        along_selected(&mut session);
+        let (_, allocations) =
+            crate::alloc_count::count_allocations(|| along_selected(&mut session));
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            session.navigation.app.echo_message.as_deref(),
+            Some("https://example.com/x")
+        );
+    }
+
+    #[test]
+    fn a_document_view_clears_its_link_and_header_hover() {
+        let LinkSplit {
+            mut session,
+            _fixture,
+            ..
+        } = link_split("hover-clear");
+        super::super::buffer::check_clear_link_hover(&mut session.navigation.app);
+    }
+
+    #[test]
+    fn a_divider_press_ends_link_hover_in_both_windows() {
+        use crossterm::event::MouseButton::Left;
+        let LinkSplit {
+            mut session,
+            selected,
+            other,
+            left,
+            right,
+            row,
+            _fixture,
+        } = link_split("hover-divider");
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: LINK_SPLIT_WIDTH,
+                });
+        let divider = session.frame.display.others[0].rects.total.x - 1;
+        // Hover the other window's link, then the selected window's.
+        session.other_window_input(moved(right, row));
+        assert!(parked_app(&mut session, other).hovered_link.is_some());
+        let body = session
+            .navigation
+            .app
+            .frame_layout()
+            .body_input(window::MouseTarget::Window(selected));
+        session
+            .navigation
+            .app
+            .update_hover_in(moved(left, row), body);
+        assert!(session.navigation.app.hovered_link.is_some());
+        // A press on the divider, with no motion before it, then a drag.
+        session.frame.display.redraw = false;
+        assert!(session.divider_input(mouse(MouseEventKind::Down(Left), divider as u16, 5)));
+        assert!(session.frame.input.divider_drag.is_some());
+        assert!(session.frame.display.redraw);
+        assert!(session.navigation.app.hovered_link.is_none());
+        assert!(session.navigation.app.echo_message.is_none());
+        assert_eq!(session.frame.input.hover_window, None);
+        assert!(parked_app(&mut session, other).hovered_link.is_none());
+        session.divider_input(mouse(MouseEventKind::Drag(Left), divider as u16 + 4, 5));
+        session.divider_input(mouse(MouseEventKind::Up(Left), divider as u16 + 4, 5));
+        assert!(session.navigation.app.hovered_link.is_none());
+        assert_eq!(other_hover_echo(&session.navigation, &session.frame), None);
+    }
+
+    #[test]
+    fn link_hover_stays_live_under_a_picker_and_ends_under_a_confirmation() {
+        let LinkSplit {
+            mut session,
+            other,
+            left,
+            right,
+            row,
+            _fixture,
+            ..
+        } = link_split("hover-picker");
+        let hovered = |session: &mut SessionRuntime| {
+            let lit = parked_app(session, other).hovered_link.is_some();
+            assert_eq!(session.frame.input.hover_window.is_some(), lit);
+            lit
+        };
+        let pointer = |session: &mut SessionRuntime, column: usize, row: usize| {
+            session.pointer_at(moved(column, row));
+            session.other_window_input(moved(column, row));
+        };
+        pointer(&mut session, right, row);
+        assert!(hovered(&mut session));
+        // A picker opens (C-x b): the pointer moving onto plain text in the
+        // other window ends the hover, and onto the link lights it again, as
+        // Emacs keeps mouse-face live while the minibuffer is open.
+        session.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
+            &session.frame.input.keymap,
+            &crate::mode::ORG_MODE,
+        ));
+        pointer(&mut session, right + 20, row + 3);
+        assert!(!hovered(&mut session));
+        pointer(&mut session, right, row);
+        assert!(hovered(&mut session));
+        // The same in the selected window, whose input the picker takes.
+        session.frame.display.presented =
+            session
+                .navigation
+                .app
+                .frame_layout()
+                .placed(window::Placement {
+                    x: 0,
+                    frame_width: LINK_SPLIT_WIDTH,
+                });
+        let selected_motion = |session: &mut SessionRuntime, column: usize, row: usize| {
+            let routed = session
+                .frame
+                .display
+                .presented
+                .route_mouse(moved(column, row))
+                .unwrap();
+            session.overlay_motion(routed);
+            session.navigation.app.hovered_link.is_some()
+        };
+        assert!(selected_motion(&mut session, left, row));
+        assert!(!selected_motion(&mut session, left + 20, row + 3));
+        assert!(selected_motion(&mut session, left, row));
+        // A confirmation window covers the windows: the hover ends in both
+        // windows (the selected one's link may be the one just clicked) and
+        // nothing under it lights.
+        assert!(selected_motion(&mut session, left, row));
+        session.frame.input.overlay = Overlay::Confirm(Confirmation::new(
+            ConfirmAction::OpenUrl("https://example.com".into()),
+            Instant::now(),
+        ));
+        session.frame.display.redraw = false;
+        pointer(&mut session, right + 1, row);
+        assert!(!hovered(&mut session));
+        assert!(session.navigation.app.hovered_link.is_none());
+        assert!(session.frame.display.redraw);
+        pointer(&mut session, right, row);
+        assert!(!hovered(&mut session));
+        // The selected window's hover ends there too.
+        assert!(!selected_motion(&mut session, left, row));
+    }
+
+    #[test]
+    fn link_hover_follows_the_pointer_into_any_window_and_ends_on_focus_change() {
+        use super::super::current_line::cell_background;
+        let LinkSplit {
+            mut session,
+            selected,
+            other,
+            left,
+            right,
+            row,
+            _fixture,
+        } = link_split("hover-any");
+        let width = LINK_SPLIT_WIDTH;
+        let hover = faces::LINK_HOVER.bg;
         // Hover the selected window's link, as its own mouse path does.
         let body = session
             .navigation

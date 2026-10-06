@@ -19,6 +19,15 @@ pub(super) struct SelectedLink {
     /// Byte in the canonical prepared document, independent of displayed row.
     pub(super) prepared_offset: Option<usize>,
 }
+/// A view's link hover state: the hovered link's row and columns, the
+/// header segment under the pointer, and the echo area message the hover
+/// writes its target into.
+pub(super) struct HoverState<'a> {
+    pub(super) link: &'a mut Option<(usize, usize, usize)>,
+    pub(super) header: &'a mut super::header_line::HeaderLine,
+    pub(super) echo: &'a mut Option<super::message_log::Echo>,
+}
+
 /// Link hover, Emacs's `mouse-face` and `help-echo`: the link under the
 /// pointer is highlighted and its target echoed, in whichever window the
 /// pointer is over, selected or not. The frame decides which window the
@@ -35,10 +44,48 @@ pub(super) trait LinkHover {
         layout: super::window::FrameLayout,
         target: super::window::MouseTarget,
     ) -> bool;
-    /// Drop the hover and its echoed target; true when either was shown.
-    fn clear_link_hover(&mut self) -> bool;
+    /// The fields the hover lives in, which every view keeps alike.
+    fn hover_state(&mut self) -> HoverState<'_>;
+    /// Drop the hover (the link's and a header segment's) and its echoed
+    /// target; true when either hover was shown.
+    fn clear_link_hover(&mut self) -> bool {
+        let HoverState { link, header, echo } = self.hover_state();
+        if link.is_none() && header.hover().is_none() {
+            return false;
+        }
+        *link = None;
+        header.set_hover(None);
+        if echo
+            .as_ref()
+            .is_some_and(|echo| echo.kind() == super::message_log::EchoKind::Transient)
+        {
+            *echo = None;
+        }
+        true
+    }
     /// The hovered link's target while it is echoed.
     fn link_hover_echo(&self) -> Option<&str>;
+}
+
+/// Checks `clear_link_hover` on any view: a hovered link and a hovered
+/// header segment both end with their transient echo, a logged message stays,
+/// and clearing again reports nothing shown.
+#[cfg(test)]
+pub(super) fn check_clear_link_hover(view: &mut dyn LinkHover) {
+    use super::message_log::Echo;
+    let state = view.hover_state();
+    *state.link = Some((0, 1, 2));
+    *state.echo = Some(Echo::transient("https://example.com".to_owned()));
+    assert!(view.clear_link_hover());
+    let state = view.hover_state();
+    assert_eq!((*state.link, state.echo.is_none()), (None, true));
+    state.header.set_hover(Some(0));
+    *state.echo = Some(Echo::from("kept".to_owned()));
+    assert!(view.clear_link_hover());
+    let state = view.hover_state();
+    assert_eq!(state.header.hover(), None);
+    assert_eq!(state.echo.as_deref(), Some("kept"));
+    assert!(!view.clear_link_hover());
 }
 
 pub(super) trait LineLinks {

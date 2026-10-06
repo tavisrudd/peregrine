@@ -286,12 +286,23 @@ wake. Tree-only views and viewport previews always answer with point.
   (=pointer_left=) and asks that window's view to hover the link under the
   pointer (=buffer::LinkHover=, which both views implement over the hover
   update their own mouse paths use, and through which =pointer_window=
-  clears); =FrameInput::hover_window= names the window holding it, and
+  clears; clearing is one default method over the =HoverState= each view
+  lends, and the source view maps the pointer to link columns with one
+  helper, =link_pointer=, in both paths; motion over the link already
+  hovered and echoed returns before building the echo text, so it allocates
+  nothing); =FrameInput::hover_window= names the window holding it, and
   the echo area shows its target (=other_hover_echo=) ahead of the selected
   view's message. =SessionRuntime::pointer_at=, run first on every mouse
-  event, ends that hover once the pointer is elsewhere, the wheel ends it, and
+  event, ends that hover once the pointer is elsewhere, the wheel ends it,
+  motion over or a press on a divider ends the hover in every window
+  (=pointer_off_links=), and
   =select_window= ends the hover in every window, so no link stays lit across
-  a focus change.
+  a focus change. While an overlay takes the input, motion still reaches the
+  hover: =other_window_input= handles motion before its menu guard, and
+  =SessionRuntime::overlay_motion= hovers the selected window's links under a
+  picker or prompt (Emacs keeps =mouse-face= live while the minibuffer is
+  open); under the confirmation window or the file information page both
+  end the hover instead.
   Only the selected window records presented positions and holds frames for
   styling; other windows poll their own highlighting after every poll of the
   selected window, and the loop then waits briefly for it, so they may show plain

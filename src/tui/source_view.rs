@@ -2899,6 +2899,17 @@ impl SourceView {
     fn update_hover(&mut self, mouse: crossterm::event::MouseEvent) {
         let hit = self.link_hit_at(mouse);
         let hovered = hit.map(|hit| (hit.row, hit.start, hit.end));
+        // Motion over the link already hovered and echoed builds no echo
+        // text.
+        if hit.is_some_and(|hit| {
+            hovered == self.hovered_link
+                && self
+                    .echo_message
+                    .as_ref()
+                    .is_some_and(|echo| echo.kind() == EchoKind::Transient && **echo == *hit.target)
+        }) {
+            return;
+        }
         let target = hit.map(|hit| Echo::transient(hit.target.clone()));
         if hovered.is_some() || self.hovered_link.is_some() {
             self.echo_message = target;
@@ -3976,15 +3987,7 @@ impl SourceView {
                 if self.header_mouse(*mouse, layout.header_input(target)) {
                     return false;
                 }
-                // Painted ordinary source link columns are body-local, while
-                // their rows already use window-local coordinates.
-                let link_mouse = layout
-                    .body_input(target)
-                    .and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize))
-                    .map(|(column, _)| MouseEvent {
-                        column: column as u16,
-                        ..*mouse
-                    });
+                let link_mouse = link_pointer(*mouse, layout, target);
                 if matches!(
                     mouse.kind,
                     MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
@@ -5664,6 +5667,19 @@ impl super::window::CompanionView for SourceView {
     }
 }
 
+/// The pointer at `mouse` as painted ordinary source links read it: their
+/// columns are local to the window body, while their rows already use
+/// window-local coordinates. `None` off the body.
+fn link_pointer(mouse: MouseEvent, layout: FrameLayout, target: MouseTarget) -> Option<MouseEvent> {
+    layout
+        .body_input(target)
+        .and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize))
+        .map(|(column, _)| MouseEvent {
+            column: column as u16,
+            ..mouse
+        })
+}
+
 impl buffer::LinkHover for SourceView {
     fn hover_link(&mut self, mouse: MouseEvent, layout: FrameLayout, target: MouseTarget) -> bool {
         if self.tree_only()
@@ -5673,34 +5689,18 @@ impl buffer::LinkHover for SourceView {
             return self.clear_link_hover();
         }
         let before = self.hovered_link;
-        // Painted link columns are body-local; rows are window-local, as
-        // in the selected window's mouse path.
-        match layout
-            .body_input(target)
-            .and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize))
-        {
-            Some((column, _)) => self.update_hover(MouseEvent {
-                column: column as u16,
-                ..mouse
-            }),
+        match link_pointer(mouse, layout, target) {
+            Some(mouse) => self.update_hover(mouse),
             None => self.clear_hover(),
         }
         before != self.hovered_link
     }
-    fn clear_link_hover(&mut self) -> bool {
-        if !self.hovering_link() {
-            return false;
+    fn hover_state(&mut self) -> buffer::HoverState<'_> {
+        buffer::HoverState {
+            link: &mut self.hovered_link,
+            header: &mut self.header,
+            echo: &mut self.echo_message,
         }
-        self.clear_hover();
-        self.header.set_hover(None);
-        if self
-            .echo_message
-            .as_ref()
-            .is_some_and(|echo| echo.kind() == EchoKind::Transient)
-        {
-            self.echo_message = None;
-        }
-        true
     }
     fn link_hover_echo(&self) -> Option<&str> {
         self.hovered_link.and(self.echo_message())
@@ -10957,6 +10957,16 @@ mod tests {
             super::super::current_line::cell_background(&canvas, 1, 61 + 9),
             faces::LINK_HOVER.bg
         );
+        // Motion along the hovered link changes nothing and allocates
+        // nothing.
+        let along = [routed(9), routed(10), routed(11)];
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for at in along {
+                assert!(!view.hover_link(at.event, layout, at.target));
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(view.link_hover_echo(), Some("file:o.org"));
         let off = routed(14);
         assert!(view.hover_link(off.event, layout, off.target));
         assert_eq!(view.link_hover_echo(), None);
@@ -10964,6 +10974,13 @@ mod tests {
         assert!(view.clear_link_hover());
         assert_eq!((view.hovered_link, view.echo_message()), (None, None));
         assert!(!view.clear_link_hover());
+        // The selected window's mouse path maps the pointer through the same
+        // helper: the link's first painted column, shifted by the window.
+        assert_eq!(
+            link_pointer(on.event, layout, on.target).map(|mouse| mouse.column),
+            Some(9)
+        );
+        super::buffer::check_clear_link_hover(&mut view);
         std::fs::remove_file(path).unwrap();
     }
 
