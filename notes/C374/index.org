@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C374
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-reported bug, 2026-10-05: in the survey file the cursor is unavailable and arrow keys do nothing until clicking content
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10f56-e1a7-70ea-a580-0e24f139e49b
+:ADDED: [2026-10-05 Mon 20:51]
+:END:
+#+title: C374 — No cursor until click in files with a title
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10f56-e1a6-76c0-a5a3-1c74d6765971
+:ADDED: [2026-10-05 Mon 20:51]
+:END:
+
+Opening an Org file that has a =#+title:= line shows no cursor, and the arrow
+keys do nothing until the user clicks on content. Reported in the backlog survey
+file ([[file:../C360/index.org][survey mode]]); it is not specific to survey mode.
+
+Reproduced with the deployed build on 2026-10-05 (80x12, private tmux):
+
+| File                                    | Cursor at start | After Down |
+|-----------------------------------------+-----------------+------------|
+| =#+title: T=, blank, intro text, =* H=  | hidden          | hidden     |
+| =#+title: T=, =* H=                     | hidden          | hidden     |
+| intro text, =* H=                       | shown           | moves      |
+| =* H=                                   | shown           | moves      |
+
+Likely cause: the initial point lands on the title row, which the
+[[file:../C307/index.org][source-position work]] leaves without source
+authority, so the cursor has no proven cell and character movement is refused.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10f56-e1a6-76c0-a5a3-1c733bcfa4cc
+:ADDED: [2026-10-05 Mon 20:51]
+:END:
+
+Gate: a file with =#+title:= opens with a visible cursor on the first content
+cell after the title, and arrow keys move it at once; files without a title are
+unchanged. A regression test covers the initial point with a title row, plus a
+real-terminal check at 100 and 54 columns. Choose the fix in the shared window
+point placement, not per mode.
+
+* TODO No cursor until click in files with a title
+:PROPERTIES:
+:ID: org:01a10f56-e1a6-76c0-a5a3-1c72e4f8c1c7
+:ADDED: [2026-10-05 Mon 20:51]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
