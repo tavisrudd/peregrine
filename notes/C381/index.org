@@ -25,7 +25,7 @@ delivers the live split tree, per-window keymap state and the window commands
 for one horizontal split. This card adds the rest of the Emacs window tree
 from the plan's user direction: =split-window-below= (=C-x 2=), nested
 splits in either orientation, and resizing (=C-x ^=, =C-x {=, =C-x }=,
-=C-x -=, =C-x +=); mouse divider dragging is on [[file:../C393/index.org][C393]]. The test-only
+=C-x -=; =balance-windows= on =C-x += is on [[file:../C397/index.org][C397]]); mouse divider dragging is on [[file:../C393/index.org][C393]]. The test-only
 =window_model_spike= already covers nested splits, exact-ratio resize and
 recursive minimum sizes; reuse its layout rather than writing another.
 

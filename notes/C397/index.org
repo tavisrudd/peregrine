@@ -72,3 +72,15 @@ on Org, Markdown and source buffers.
 :END:
 
 Replace the constant with the setting, update the dependent thresholds and tests, and document it.
+
+* TODO Balance windows
+:PROPERTIES:
+:ID: org:01a11337-7068-7000-bb00-96dbe4f72186
+:ADDED: [2026-10-06 Tue 14:56]
+:END:
+Add Emacs's =balance-windows= as =core/balance-windows= on =C-x += (and the
+=x += mirror), with a doc string and a =*help*= entry: it resets every split
+to equal widths, resets each window's dragged tree width to the default, and
+keeps points and the selected window (user request 2026-10-06). With one
+window it does nothing and says so in the echo area. Test it after a drag and
+after a terminal resize.
