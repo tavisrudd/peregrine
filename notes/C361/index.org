@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C361
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C360 review, 2026-10-05: survey answers write synchronously on the input thread, against performance.org's no-blocking-I/O rule; small files only today
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10edc-e24c-70b5-b683-f4e21672ac16
+:ADDED: [2026-10-05 Mon 18:38]
+:END:
+#+title: C361 — Survey writes off the UI thread
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10edc-e24c-70b5-b683-f4e117cf6405
+:ADDED: [2026-10-05 Mon 18:38]
+:END:
+
+Survey answers ([[file:../C360/index.org][survey mode]]) are written synchronously on the input thread in =survey::write_guarded= (=src/tui/survey.rs=): read, compare, temp file, fsync, rename. That is a few milliseconds on a small local file but blocks input on slow disks or network mounts, against the no-blocking-I/O rule in =performance.org=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10edc-e24c-70b5-b683-f4e0b4a90fc5
+:ADDED: [2026-10-05 Mon 18:38]
+:END:
+
+Move the guarded write into a =WorkerJob= with the same refuse-if-changed check, publish the result to the UI, and keep queued survey keys ordered. Gate: no file I/O on the input thread for survey commands; existing survey tests pass; terminal check answering quickly with y n y.
+
+* TODO Survey writes off the UI thread
+:PROPERTIES:
+:ID: org:01a10edc-e24c-70b5-b683-f4dffb37e9ad
+:ADDED: [2026-10-05 Mon 18:38]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

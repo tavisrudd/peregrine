@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C360
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request, 2026-10-05: answer y/n/other on Org list items with links to explore, writing answers back to the file
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 18:16]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state STARTED → DONE [2026-10-05 Mon 18:38]
+  Note: 4cceff15, 0fb1df50; follow-ups C361-C363
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
@@ -85,10 +89,15 @@ real-terminal check at desktop and phone width answering the backlog survey
 (on a copy) with y, n, o and u, following a link and returning; workspace
 checks clean.
 
-* TODO Survey mode prototype
+* DONE Survey mode prototype
 :PROPERTIES:
 :ID: org:01a10ec8-1ca2-7205-974a-9ec18a4a5a30
 :ADDED: [2026-10-05 Mon 18:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 18:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Build the minor mode, commands and the shared write path to the scope above.

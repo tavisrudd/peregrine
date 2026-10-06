@@ -252,6 +252,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-05 Mon 17:10] [[file:../C11/index.org][C11]] — 16d0846f; real event-loop coverage and scoped test reliability fixes. Palette assertions remain on C202.
 - [2026-10-05 Mon 17:41] [[file:../C307/index.org][C307]] — Rescoped by user 2026-10-05; cursor accepted in terminal; remainder on C357, C358, C359
 - [2026-10-05 Mon 17:52] [[file:../C346/index.org][C346]] — 1fcda2b3
+- [2026-10-05 Mon 18:38] [[file:../C360/index.org][C360]] — 4cceff15, 0fb1df50; follow-ups C361-C363
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C362
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C360 implementer, 2026-10-05: M-x dispatch keeps its own copy of command routing beside key dispatch; survey and kill-buffer route through synthetic key events
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10edc-e28f-71b5-9c40-d3daae8d28a6
+:ADDED: [2026-10-05 Mon 18:38]
+:END:
+#+title: C362 — One command routing for M-x and keys
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10edc-e28f-71b5-9c40-d3d9c017fe51
+:ADDED: [2026-10-05 Mon 18:38]
+:END:
+
+=M-x= dispatch in =run_core= keeps its own copy of command routing beside the key dispatch. Mode commands that need the key path (=core/kill-buffer=, the survey commands from [[file:../C360/index.org][survey mode]]) are re-routed through a synthetic =KeyCode::Null= deferred event.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10edc-e28f-71b5-9c40-d3d877f28f66
+:ADDED: [2026-10-05 Mon 18:38]
+:END:
+
+Route both through one command dispatcher so a command runs the same way from a key or from =M-x=, and remove the synthetic-key detour. Gate: every command reachable from =M-x= runs through the shared dispatcher; regression tests for kill-buffer and a survey command from =M-x=.
+
+* TODO One command routing for M-x and keys
+:PROPERTIES:
+:ID: org:01a10edc-e28f-71b5-9c40-d3d7f5fc665b
+:ADDED: [2026-10-05 Mon 18:38]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
