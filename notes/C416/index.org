@@ -59,6 +59,6 @@ drawing. Compare mouse-wheel stopping on the same fixtures.
 Trace the shared [[file-rev:281b2eb4:src/tui/input_orchestration.rs][input and burst primitives]]
 and [[file-rev:281b2eb4:src/tui.rs][event-loop admission and scrolling]] before changing
 policy. Resolve any diagnostic settings once at startup, as required by
-[[file:notes/C415/index.org][the environment audit]]. Fix the established cause
+[[file:../C415/index.org][the environment audit]]. Fix the established cause
 without adding per-mode scrolling implementations. Record the tested terminal
 protocol and any limits of release-event availability.

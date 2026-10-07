@@ -67,7 +67,7 @@ The original evidence is on the preserved c252-frontend-spike branch:
   in find-file to FindFilePreviousRoot and FindFileNextRoot.
 - [[file-rev:7d1d7175:README.md][The spike README]] documents local, VFS and
   HTTPS site roots, retained picker state and a multiple-root position indicator.
-- [[file:notes/C252/index.org][The shipped frontend card]] records the current
+- [[file:../C252/index.org][The shipped frontend card]] records the current
   ownership boundary and warns against restoring obsolete spike owners.
 - [[file:~/src/agentic-workflow/notes/C149/index.org][The card filesystem service]]
   supplies the registered cards: scheme and socket adapter. Its current notes

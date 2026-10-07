@@ -104,7 +104,7 @@ Filesystem reads, query evaluation and any rg child process run through
 WorkerJob/WorkerPermit with cancellation, deadlines and bounded result storage.
 Compile query state outside input/draw loops. Respect the existing listing
 policy and report incomplete discovery or search limits explicitly. Any settings
-are resolved once at startup under [[file:notes/C415/index.org][the environment rule]].
+are resolved once at startup under [[file:../C415/index.org][the environment rule]].
 
 References:
 - [[file-rev:53078ac:~/src/fzfx/src/Fzfx/Core.hs][fzfx query parsing]] defines
@@ -118,10 +118,10 @@ References:
   shows a filtered file tree with content extracts, matching-line preview,
   movement between matched files and opening in context. Name predicates before
   content predicates avoid reading excluded files.
-- [[file:notes/C404/index.org][The directory-mode spike]] establishes the tree
-  and shared-preview boundary; [[file:notes/C412/index.org][match navigation]]
-  and [[file:notes/C414/index.org][wheel navigation]] define existing movement.
-- [[file:notes/C255/index.org][The completion multitool design]] also mentions
+- [[file:../C404/index.org][The directory-mode spike]] establishes the tree
+  and shared-preview boundary; [[file:../C412/index.org][match navigation]]
+  and [[file:../C414/index.org][wheel navigation]] define existing movement.
+- [[file:../C255/index.org][The completion multitool design]] also mentions
   seeded ripgrep search; its planning must refer to this directory-mode extension
   rather than creating a second content-search implementation.
 
