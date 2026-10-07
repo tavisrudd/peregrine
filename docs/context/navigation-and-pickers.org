@@ -24,7 +24,7 @@ geometry alone does not establish old painted candidate or buffer identity.
 :ID:       org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- [[file-rev:873952bb:src/tui/search_ui.rs][src/tui/search_ui.rs]]: the generic contents-isearch engine. =SearchSession=
+- [[file-rev:54e82a47:src/tui/search_ui.rs][src/tui/search_ui.rs]]: the generic contents-isearch engine. =SearchSession=
   owns the window's query, insertion cursor, direction, origin, selected source
   anchors, candidate narrowing and occurrence arena. =SearchRows= lends immutable
   searchable rows;

@@ -306,6 +306,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-06 Tue 16:21] [[file:../C399/index.org][C399]] — Merged 602ed6f4; test only, no defect on main
 - [2026-10-06 Tue 16:21] [[file:../C401/index.org][C401]] — Merged 602ed6f4; hover follow-ups on C403
 - [2026-10-06 Tue 16:44] [[file:../C403/index.org][C403]] — Merged (branch c403-hover)
+- [2026-10-06 Tue 20:51] [[file:../C400/index.org][C400]] — Implemented and verified in 54e82a47.
 * meta
 :PROPERTIES:
 :LANE:     org-view

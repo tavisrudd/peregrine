@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C400
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-06: with a real cursor, isearch should land point on the match itself and step through several matches on one line, highlighting the selected one
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 18:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a113ee-d3cd-7d83-8445-70eadce0f233
+- Card state STARTED → DONE [2026-10-06 Tue 20:51]
+  Note: Implemented and verified in 54e82a47.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a113ee-d3cd-7d83-8445-70eadce0f233
 :END:
@@ -85,8 +89,8 @@ is outside this card.
 :ADDED: [2026-10-06 Tue 19:10]
 :END:
 The shared engine is =SearchSession= in
-[[file-rev:873952bb:src/tui/search_ui.rs][src/tui/search_ui.rs]], with query-editing primitives in
-[[file-rev:873952bb:src/tui/search_ui/editing.rs][search_ui/editing.rs]]. Keep engine behavior in these
+[[file-rev:54e82a47:src/tui/search_ui.rs][src/tui/search_ui.rs]], with query-editing primitives in
+[[file-rev:54e82a47:src/tui/search_ui/editing.rs][search_ui/editing.rs]]. Keep engine behavior in these
 modules; =src/tui.rs= retains the existing facade and event-loop integration.
 
 There is one generic isearch implementation. It owns query editing, preparation,
@@ -243,7 +247,7 @@ the final comparison below measures the completed path. These intermediate
 results are superseded by the final comparison, not evidence of a speedup.
 
 The final comparison on 2026-10-06 at 20:42 PDT uses clean control revision
-=873952bb24f8= and the implementation in this commit. Both arms use Rust 1.99.0,
+=873952bb24f8= and implementation revision =54e82a47=. Both arms use Rust 1.99.0,
 the same release profile with thin LTO and one codegen unit, and retained test
 executables. Six rotating interleaved rounds on CPU 18 follow discarded warmups,
 with ASLR disabled and user-space hardware counters enabled for 100% of each
@@ -283,8 +287,9 @@ The affected search comparison can be reproduced with the committed ignored
 =isearch_keystroke_harness= in
 [[file-rev:873952bb:src/tui.rs][the isearch measurement harness]], setting =OV_ISEARCH_FILE= and
 =OV_ISEARCH_QUERY= to the generated input and =needle=. Generate 2,000 and 4,000
-headings with three occurrences on each following body line and compare the
-size difference, retaining a control-null arm. The respective input SHA-256
+headings using zero-based integers: each =* Entry i= line is followed by
+=- needle needle needle value i= and a newline. Compare the size difference,
+retaining a control-null arm. The respective input SHA-256
 values are =4abb8896f63202d493a39b968c90633452847dbfdd6263acb93ba0aad80053a4=
 and =a8333a19557ba59d8c66893fc31e7044675c6f50ff5ba7e003106126d55b1ef2=.
 The broad comparison uses six rounds, six layouts, widths 100 and 54, 20 synthetic
