@@ -60,8 +60,8 @@ regressions, desktop/phone terminal checks and the required performance comparis
 
 The file and content halves use the shared grammar defined by
 [[file:../C339/index.org][Shared Orderless search syntax]], including per-term
-smart case and =term as an alias for 'term. Content bare terms default to literal
-substrings; the file context may explicitly enable broader bare-term styles.
+smart case and =term as an alias for 'term. Bare terms use the shared
+literal-or-simple-regex default; contexts may explicitly enable broader styles.
 Explicit operators keep their meaning in both contexts. Evaluate the file predicate
 before reading file contents, then apply the sessions-style content predicate
 only to eligible files. The initial content backend is ripgrep: translate the
@@ -93,8 +93,10 @@ rg --files -> Orderless file filter -> translated content query
 The following sessions lexical forms are reference cases for the shared syntax,
 not a separate parser owned by directory-mode. C339 owns the final grammar and
 its ov extensions; this card owns faithful content translation:
-- Bare terms are literal substrings; whitespace-separated conditions are ANDed.
-  Lowercase terms ignore case, while terms containing uppercase use smart case.
+- Asg bare terms are literal substrings; ov extends them with a simple-regex
+  alternative under C339, including dot constructs and character classes.
+  Whitespace-separated conditions are ANDed. Lowercase terms ignore case,
+  while terms containing uppercase use smart case.
 - =~term= explicitly requests fuzzy matching.
 - ='word= is an explicit literal; ='word'= adds word boundaries.
 - =!term= and =!~term= negate literal and fuzzy terms.

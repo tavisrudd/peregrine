@@ -22,7 +22,8 @@
 Formalize ov's shared Orderless search language using the lexical syntax of
 [[file-rev:cea97b31:~/src/sessions/docs/query-language.md][asg/sessions]] as the
 baseline. The user requests smart case per term, =term as an alias for 'term,
-context-specific handling of bare terms, initialism through , and annotation
+literal-or-simple-regex bare terms, context-specific broader matching,
+initialism through , and annotation
 matching through &. These are shared matching semantics, not a new picker UI.
 
 Always-insensitive matching in the current
@@ -75,7 +76,7 @@ Use the asg lexical contract as the starting point:
 
 | Form          | Meaning                                                       |
 |---------------+---------------------------------------------------------------|
-| term          | Literal substring by default; context may broaden this style. |
+| term          | Literal substring or simple regex; context may broaden this.   |
 | 'term, =term  | Explicit literal substring, independent of bare-term policy.  |
 | 'term'        | Literal with word boundaries.                                 |
 | ~term         | Explicit fuzzy matching.                                      |
@@ -104,16 +105,15 @@ Upstream [[https://github.com/oantolin/orderless/blob/master/orderless.el][Order
 provides this through its regexp style alongside literal matching for bare
 terms; its literal style quotes regexp metacharacters.
 
-Contexts that enable regexp interpretation of bare terms therefore support
-=foo.*bar= and =foo.?bar= through that shared style. Document which contexts
-select this broader bare-term policy; the asg literal-substring baseline must
-not silently become regexp matching everywhere. Explicit =/foo.*bar/= works
-independently of context. Forced literals ='foo.*bar= and ==foo.*bar= search
+The standard bare-term policy therefore supports =foo.*bar= and =foo.?bar=
+through its simple-regex alternative while also trying the literal text. This
+is an intentional extension of asg's literal-only bare terms. Explicit
+=/foo.*bar/= selects regex interpretation independently of context. Forced literals ='foo.*bar= and ==foo.*bar= search
 for the punctuation itself, as does upstream's explicit literal style.
 
 Character classes follow the same regexp-style policy. Bare =[abc]= matches
-one character from the set when the context enables regexp matching; =[a-z]=
-uses a range and =[^abc]= excludes the listed characters. Explicit =/[abc]/=
+one character from the set through the simple-regex alternative; =[a-z]= uses
+a range and =[^abc]= excludes the listed characters. Explicit =/[abc]/=
 works in every context. Forced literal forms ='[abc]= and ==[abc]= search for
 the brackets and their contents. Keep the default literal alternative alongside
 the regexp alternative in contexts following upstream Orderless's style union.
@@ -139,10 +139,13 @@ per picker. Audit premature folding in existing consumers, including annotation
 and exclusion paths. Document necessary effects on document isearch without
 redesigning that interaction.
 
-Expose bare-term styles as explicit shared compile options. Literal substring
-is the baseline; a context may enable broader alternatives such as word prefixes,
-regex or fuzzy matching. Document the selected defaults for each existing search
-and picker. Forced literals and explicit operators bypass those alternatives.
+Expose bare-term styles as explicit shared compile options. The standard policy
+is literal substring or simple regex: either interpretation may match. Simple
+regex includes the agreed dot constructs and character classes below. Formalize
+that subset and its escaping; arbitrary regex syntax belongs in /pattern/.
+A context may enable broader alternatives such as word prefixes or fuzzy
+matching. Document the selected defaults for each existing search and picker.
+Forced literals and explicit operators bypass those alternatives.
 Do not infer context by file type or add per-view matching code. Distinguish
 fuzzy membership from fzf-v2 scoring and decide any ranking effect explicitly.
 
