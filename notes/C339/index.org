@@ -10,7 +10,7 @@
 :ID: org:01a10966-08bc-7647-9822-9add62f74ead
 :ADDED: [2026-10-04 Sun 17:10]
 :END:
-#+title: C339 — Orderless smart-case completion matching
+#+title: C339 — Shared Orderless search syntax
 #+date: 2026-10-04
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -19,72 +19,125 @@
 :ID: org:01a10966-08bb-7f04-aa92-da243d900a67
 :ADDED: [2026-10-04 Sun 17:10]
 :END:
-The user requests completion matching like Emacs =orderless-smart-case=.
-Current [[file-rev:6099fae5:src/tui/orderless.rs][shared matching]] folds literal,
-flex and initialism text to lowercase and compiles regexps case-insensitively.
-Uppercase input therefore cannot select case-sensitive matches.
+Formalize ov's shared Orderless search language using the lexical syntax of
+[[file-rev:cea97b31:~/src/sessions/docs/query-language.md][asg/sessions]] as the
+baseline. The user requests smart case per term, =term as an alias for 'term,
+context-specific handling of bare terms, initialism through , and annotation
+matching through &. These are shared matching semantics, not a new picker UI.
 
-[[https://github.com/oantolin/orderless/blob/master/orderless.el][Orderless's upstream definition]] makes the whole pattern case-sensitive when
-any component contains uppercase letters; otherwise it ignores case. Its
-compiler determines this from the input pattern before style expansion.
-Implement that shared policy rather than independent rules in each picker.
+Always-insensitive matching in the current
+[[file-rev:6099fae5:src/tui/orderless.rs][shared matcher]] is a bug. A lowercase
+term must ignore case; a term containing uppercase must require that case.
+Uppercase in one term must not change another term's case policy. This replaces
+the earlier query-wide upstream Orderless policy recorded on this card.
 
-This is a bounded matching behavior change, independent of the broader
-[[file:../C255/index.org][completion interface design]]. That card must preserve
-this matching contract when it adds completion displays and selection sources.
-Read the current navigation/pickers, drawing/input, measurement and UI-testing
-context documents and standing performance rules before implementation.
+[[file:../C418/index.org][Directory content search]] consumes this common grammar
+and translates its predicates for ripgrep; it must not establish an independent
+content-query language. [[file:../C255/index.org][Completion interface design]]
+also consumes the same contract. Read navigation/pickers, drawing/input,
+measurement and UI-testing context and standing performance rules before
+implementation.
 
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a10966-08ba-7a97-8670-8295720547cd
 :ADDED: [2026-10-04 Sun 17:10]
 :END:
-Allowed paths: the shared Orderless matcher and its tests, existing callers
-only where a proved pre-folding step bypasses it, README matching documentation
-and the routed context documents. Preserve component syntax, candidate order,
-selection and existing shared ownership. Do not redesign completion UI.
+Allowed paths are the shared matcher, query parser and tests, shared query
+options and existing consumers where policy must be passed explicitly, README
+matching documentation and routed context documents. Include the syntax contract
+consumed by directory content search. Keep completion UI, content discovery,
+preview loading and ripgrep execution on their existing owner cards.
 
-Gate: lowercase patterns retain insensitive matching; uppercase patterns use
-one smart-case decision consistently for matching and highlighted ranges across
-shared completion consumers. Verify Unicode case and the existing literal,
-regexp, prefix, initialism, flex, character-fold, exclusion and annotation
-styles against the upstream contract. Keep warm matching and reused range
-collection allocation-free, and compare the affected matching/picker path.
-Verify real desktop and phone completion behavior.
+Gate: publish one complete grammar with examples, operator precedence, escaping,
+live-editing behavior, case rules and context defaults. Implement the accepted
+syntax once; all consumers share parsed predicates and highlighted ranges.
+Explicit operators have stable meaning across contexts. Contexts may broaden
+bare-term matching through options rather than separate parsers or matchers.
+Verify per-term smart case, Unicode, negation, OR, boundaries, anchors, regex
+flags, literal aliases, fuzzy matching, initialism and annotation matching.
 
-* TODO Shared smart-case matching
+Preserve candidate order and selection unless a ranking change is explicitly
+chosen. Keep warm matching and reused range collection allocation-free; compile
+queries and resolve policy outside candidate, input and drawing loops. Settings
+are resolved once at startup under [[file:../C415/index.org][the environment rule]].
+Compare affected matching and picker paths and verify desktop and phone behavior.
+Document every changed operator and default rather than silently preserving
+conflicting old syntax.
+
+* TODO Shared query syntax
 :PROPERTIES:
 :ID: org:01a10966-08b9-76d4-95ac-e0940693a4fa
 :ADDED: [2026-10-04 Sun 17:10]
 :END:
-Decide smart case once while compiling a query, before any lowercasing or style
-expansion. Propagate it through shared style matching and range production.
-Preserve the original candidate's character coordinates for highlights; do not
-make a lowercase copy per candidate or add per-picker implementations.
+Use the asg lexical contract as the starting point:
 
-| Query   | Desired matching                                           |
-|---------+------------------------------------------------------------|
-| foo     | Matches foo, Foo and FOO.                                  |
-| Foo     | Matches Foo; rejects foo and FOO.                          |
-| Foo bar | Requires Foo and lowercase bar, in either component order. |
+| Form          | Meaning                                                       |
+|---------------+---------------------------------------------------------------|
+| term          | Literal substring by default; context may broaden this style. |
+| 'term, =term  | Explicit literal substring, independent of bare-term policy.  |
+| 'term'        | Literal with word boundaries.                                 |
+| ~term         | Explicit fuzzy matching.                                      |
+| !term, !~term | Negated literal and fuzzy conditions.                         |
+| foo \vert bar | OR alternatives; other whitespace-separated conditions AND.   |
+| ^term, term$  | Prefix and suffix anchors; both anchors require a full match. |
+| /pattern/imsx | Explicit raw regex with supported asg flags.                  |
+| ,term         | Initialism matching through word initials.                    |
+| &term         | Matching against candidate annotations.                       |
 
-Cover uppercase Unicode, mixed components, exclusion and annotation matches,
-character folding and highlighted ranges. Check regexp escapes and uppercase
-character classes against upstream smart-case detection rather than guessing
-from an ASCII-only uppercase scan. Preserve existing regexp semantics.
+Literal and other non-regex styles use per-term Unicode smart case. Explicit
+regexes retain asg's regex case rules and flag overrides rather than deriving
+case from regex syntax. Spell out those rules in the public contract.
 
-Audit shared consumers for premature case folding. Keep this work separate
-from document isearch policy changes unless a shared matcher change necessarily
-affects them; document and test those effects explicitly. Record any genuine
-scope or parity ambiguity before widening the change.
+| Query   | Desired matching                                             |
+|---------+--------------------------------------------------------------|
+| foo     | Matches foo, Foo and FOO.                                    |
+| Foo     | Matches Foo; rejects foo and FOO.                            |
+| Foo bar | Requires Foo and any case of bar, in either order.           |
+| foo \vert bar | OR alternatives; other whitespace-separated conditions AND.   |
+
+Compile each term's case policy before lowercasing or style expansion, and use
+it for predicates and highlighted ranges. Preserve original candidate character
+coordinates; do not allocate lowercase candidate copies or implement policies
+per picker. Audit premature folding in existing consumers, including annotation
+and exclusion paths. Document necessary effects on document isearch without
+redesigning that interaction.
+
+Expose bare-term styles as explicit shared compile options. Literal substring
+is the baseline; a context may enable broader alternatives such as word prefixes,
+regex or fuzzy matching. Document the selected defaults for each existing search
+and picker. Forced literals and explicit operators bypass those alternatives.
+Do not infer context by file type or add per-view matching code. Distinguish
+fuzzy membership from fzf-v2 scoring and decide any ranking effect explicitly.
+
+Complete the grammar before implementation: define operator composition and
+precedence, OR grouping, spaces and escaping, literal operator characters,
+annotation behavior when none exists, and intermediate editing states. Preserve
+asg's escaped regex delimiters, i/m/s/x flags, unknown-flag errors, literal //,
+and unterminated-regex literal fallback. Resolve ambiguity between path slashes
+and delimited regexes for path-query contexts.
+
+The requested =term alias means explicit literal substring; it does not imply
+that a trailing apostrophe gains boundary semantics for that alias. Specify that
+edge case and combinations of negation, initialism and annotation deliberately.
+Review existing suffix style markers, % character folding and automatic regex
+interpretation: retain, replace or remove them explicitly in the documented
+contract. They are not implicitly carried over by choosing asg as the baseline.
+Asg semantic segments, session metadata filters and @ path-token operators are
+outside this card unless separately requested.
+
+Use the sessions query regressions as compatibility examples, add coverage for
+ov's aliases and extensions, and exercise each shared consumer's chosen bare-term
+policy. Link downstream content translation to these same parsed predicates;
+C418 owns the matching unit for content, backend translation and hit positions.
 
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-7895-7240-8d64-9f27aca69311
 :ADDED: [2026-10-05 Mon 19:21]
 :END:
-Groomed 2026-10-05 against 7da1fe09.
+Groomed 2026-10-05 against 7da1fe09. The syntax and case recommendation
+is superseded by the user-directed contract in the task above.
 
 - Origin :: user request.
 - Current status :: current. [[file-rev:7da1fe09:src/tui/orderless.rs][The shared matching]] folds literal, flex and initialism text to lowercase through =fold_char= and =Fold::Case=, and =Style::regex= compiles with =case_insensitive(true)=, so uppercase input cannot select case-sensitive matches.
