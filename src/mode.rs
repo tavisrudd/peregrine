@@ -375,6 +375,7 @@ pub(crate) trait Document: Sync {
 
 /// The window keys every buffer has: `fundamental-mode`'s map.
 static WINDOW_KEYS: &[KeyBinding] = &[
+    ("RET", Command::OrgEnter),
     ("t", Command::ToggleTree),
     ("r", Command::ShowMarks),
     ("b", Command::PopMark),

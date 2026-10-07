@@ -12,8 +12,13 @@ source and document adapters supply their existing tree windows. Contents
 cursor continuations retain their original owner across focus changes.
 Ordinary painted link rows are window-local and link columns body-local;
 the adapter maps only the column before lookup. Frame candidate links retain
-frame-local coordinates and their separate candidate eligibility. Ordinary
-wheel remains unrestricted; only native-picker body fallback is bounded.
+frame-local coordinates and their separate candidate eligibility. Source Enter
+uses the shared =LineLinks= facts: an exact raw-resource byte selects the link
+under point, while fallback parses the sanitized source line and intersects its
+link columns with the focused =LiteralRow= columns. Wrapped labels can therefore
+be selected on any displayed row they cross; clipped modes bound fallback to
+the body width. Ordinary wheel remains unrestricted; only native-picker body
+fallback is bounded.
 
 Source payloads move through the shared provider lease envelopes when borrowed
 for reopening. The source startup placeholder is provisional; the real source
@@ -272,8 +277,12 @@ document facade. Resize continues to retain source caches and native owners.
   runs, else bat's ANSI, else plain). =CommentLinks::write_visible= drops the
   hidden bytes into a reused buffer, typed runs are remapped through
   =CommentLinks::shown_column=, and =CommentLinks::paint_links= patches the
-  link face over whatever colours the row has. The wrapped literal path does
-  not draw comment links.
+  link face over whatever colours the row has. Wrapped literal projection
+  styles displayed comment-link spans and retains producer source correspondence
+  for visible copied cells; transformed labels remain gaps in that
+  correspondence. Enter's source fallback uses displayed link columns against
+  prepared row geometry, so it does not infer raw source bytes from sanitized
+  display offsets.
   Rows are highlighted without wrapping, so the syntax cache and the full
   pass survive every resize.
   A source view frame whose rows on screen are not highlighted yet is held

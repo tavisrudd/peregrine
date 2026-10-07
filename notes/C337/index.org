@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C337
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: support directory link targets by opening Find File on the target directory.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a1077d-d29e-7641-a721-1c3a775d4567
 :ADDED: [2026-10-04 Sun 08:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-06 Tue 21:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1148d-12b4-7541-b2f2-159da250dfd3
 :END:
 #+title: C337 — Open directory links in Find File
 #+date: 2026-10-04
@@ -35,7 +40,7 @@ directory exists only at the pinned revision, it echoes
 =directory exists only at REV: PATH=. There is no historical directory
 browser.
 
-Following a directory link today echoes =target is a directory: PATH= from
+At the baseline revision, following a directory link echoed =target is a directory: PATH= from
 =directory_link_error= in [[file-rev:7da1fe09:src/tui.rs][tui.rs]], returned
 by =follow_source_link= in [[file-rev:7da1fe09:src/tui/navigation.rs][navigation.rs]]
 and by =file_link_bytes= in =tui.rs=. Route: replace that error in the shared
@@ -54,7 +59,9 @@ check happens once, before any buffer open starts, so no mode branches on it.
 Allowed paths: src/tui/navigation.rs and src/tui.rs at the two directory
 checks and the link-follow result type, src/tui/overlay.rs and
 src/tui/file_picker.rs only to open the existing directory picker, their tests,
-README (links section) and docs/context/navigation-and-pickers.org.
+src/mode.rs and src/tui/source_view.rs for the shared Enter link capability,
+README (links and source key sections), the navigation, source-view and drawing
+context documents, and the window plan for the accepted Enter decision.
 
 Gate:
 - Activating a directory link (Enter or click) in Org, Markdown and source
@@ -69,15 +76,78 @@ Gate:
   =~/= targets work.
 - Checked in a real terminal at desktop and phone width.
 
-* TODO Directory link navigation
+* DONE Directory link navigation
 :PROPERTIES:
 :ID: org:01a1077d-d29c-725e-aa1d-3734da1a36b2
 :ADDED: [2026-10-04 Sun 08:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 21:51] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1148d-12b4-7541-b2f2-159da250dfd3
+:END:
 
-Route resolved directory destinations through the existing Find File entry
-point. Keep the behavior shared across Org, Markdown and source buffers, and
-verify return navigation and cancellation around the opened picker.
+Directory links open the existing Find File picker at their working-tree target
+in Org, Markdown and source buffers. A current directory wins over a revision
+pin; historical-only trees report the agreed message, and historical blobs
+retain normal file opening. The origin point, marks and history remain intact
+until a picker selection is accepted. Enter uses the shared link command in
+source contents and never folds an unlinked symbol.
+
+The worker returns a typed destination with its initiating buffer and window.
+The frame discards a result after focus changes or a newer overlay opens. Source
+clicks and Enter share activation, while source modes supply exact raw-byte link
+facts and displayed-row fallback through =LineLinks=. The existing low-level
+loader directory guards remain defensive checks.
+
+Independent review corrected source fallback to use sanitized displayed columns
+and literal row geometry rather than treating display offsets as raw bytes.
+This preserves fallback across wrapped labels and terminal-control sanitization.
+Regression coverage also checks document-extension directories, pinned current
+directories, historical trees and blobs, nested-origin project-root targets,
+stale window and overlay results, and exact picker cancellation history.
+
+Real-terminal checks at widths 100 and 54 passed for Org, Markdown and Rust,
+including Enter, directory clicks, preview, cancel, accept and return, project
+root switching, symlinks, absolute and home paths, location suffixes, missing and
+unreadable targets, and pinned historical files and directories. Additional source
+checks confirmed file and browser links open and unlinked symbols stay unfolded.
+Screenshots were opened and reviewed at both widths.
+
+Review also caught local search links in a historical source buffer entering the
+new file classifier and losing the buffer's revision when a current file exists.
+Local source search retains the existing follow route; only explicit file targets
+need destination classification. The regression uses differing historical and
+working-tree contents to prove that the source buffer stays historical.
+
+A six-round interleaved release comparison against clean =11362e7b001d= at widths
+100 and 54 preserves print and source-scroll output parity. Median print instruction
+ratios are 0.9998 and 0.9990; the A/A null stays within 0.04 percent of control.
+Warm source frame medians are unchanged at 29–38 microseconds. Picker selection
+and final-preview timings remain within the observed null variation, with every
+arm completing its final preview. This comparison covers shared drawing and
+picker cost, not the added directory classification's activation latency. The
+local historical-search correction is outside those measured workloads.
+
+The broader frame sweep is not wholly clean. Source scroll and fold replays pass
+at both widths; source jumps in the debug build show cold syntax-color changes,
+but paired control and candidate release jump replays at width 100 have no
+findings. Org scroll at width 54 reports the same three header mismatches on the
+clean control and candidate, within the existing
+[[file:../C352/index.org][header mismatch investigation]]. The wide sweep also reports Org and Markdown
+breadcrumb variations; their exact cause remains unclassified. Fold and document
+jump checks pass at both widths. These findings are outside directory activation
+and are retained here rather than treated as a clean global frame gate.
+
+Formatting, complete workspace tests and strict workspace/all-target Clippy pass.
+The core event-loop terminal checks pass at both widths. Existing fold-retention
+and file-link contract tests now exercise explicit source fold setup and both
+classification and opening stages without weakening their origin or error checks.
+
+The new work is one bounded classification per file activation, with no new
+per-row or per-frame loop. Existing candidate resolution still probes paths
+before classification. The broader document and source destination-resolution
+merge remains on [[file:../C179/index.org][shared link activation]].
 
 * COMMENT grooming
 :PROPERTIES:
@@ -89,3 +159,51 @@ Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: user request.
 - Current status :: current. Following a link whose resolved working-tree path is a directory echoes =target is a directory: PATH= from =directory_link_error= in [[file-rev:7da1fe09:src/tui.rs][tui.rs]], returned in two places: =follow_source_link= in [[file-rev:7da1fe09:src/tui/navigation.rs][navigation.rs]] (before any open starts) and =file_link_bytes= in =tui.rs= (the document-follow read path). Find File already has a directory entry point, =FilePicker::from_directory= in [[file-rev:7da1fe09:src/tui/file_picker.rs][file_picker.rs]], used when =ov DIR= starts the viewer; =M-.= in that picker toggles to the project root.
+
+2026-10-06. The origin is a direct user request with an accepted revision-directory
+policy. The existing picker supplies selection, preview, cancellation and project
+root navigation. The user clarified that Enter opens links in all buffers and does not fold source
+symbols. These source key and link-fact changes are included in the scope above.
+No separate directory browser or mode-specific behavior is needed.
+
+The route above needs a worker boundary: classify a file-link destination once in
+the shared activation path before loading a buffer. Return a typed directory
+outcome to the frame controller, which installs the existing Find File overlay
+and adjusts its viewport exactly as the Find File command does. Ordinary file
+outcomes continue through the existing document/source follow paths, including
+same-buffer and buried-buffer reuse. Directory activation must not insert history,
+move point or replace the origin provider before a picker selection is accepted.
+
+Check the working-tree directory regardless of the retained revision pin:
+=file_link_target_in= currently drops the pin only for a working-tree file.
+For a missing working-tree target with a pin, inspect the Git object type on a
+WorkerPermit, using a bounded Git child process. A tree reports the decided
+=directory exists only at REV: PATH= message. A blob keeps normal historical
+file opening, and an absent object keeps the existing missing-target failure.
+Do not interpret the text printed by =git show= on a tree as source contents.
+Existing low-level byte loaders may keep their directory guard as a defensive
+error; interactive directory policy belongs in the shared follow path.
+
+The allowed code paths already include the result types and controller dispatch
+in =src/tui.rs= and =src/tui/navigation.rs= and picker installation in
+=src/tui/overlay.rs=. Keep implementation there if practical. Existing named link activation commands own the action. The user clarified on
+2026-10-06 that source Enter must not fold and Enter on links anywhere must open
+them. Source contents therefore bind Enter to the shared =core/org-enter= command
+and expose link facts through =LineLinks=. Unlinked contents remain unchanged;
+tree and picker acceptance keep their minor-map commands. The source Enter
+regression covers links under point and the first link on the displayed line.
+
+Acceptance also covers a directory whose name has a document extension, a
+symlink to a directory, directory links with location suffixes, a pinned directory
+that still exists, a deleted pinned tree, a deleted pinned blob and a missing
+ordinary target. Regression tests must prove that cancellation preserves the
+origin buffer, exact mark and history, and that accepting a file followed by
+return restores the origin. Check Enter and pointer routes in all three buffer
+families at desktop and phone widths. Review cancellation and supersession of
+classification jobs so a stale result cannot open a picker after cancellation.
+
+Performance estimate: one bounded destination classification per file-link
+activation, no new per-row or per-frame work. Retain the control before editing;
+compare the existing picker workload with an interleaved A/A null and check a
+representative print workload for instruction counts and output parity. These
+measure shared picker behavior, not directory-link activation latency itself.

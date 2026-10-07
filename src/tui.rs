@@ -102,7 +102,7 @@ mod xref;
 pub(crate) use async_open::run_command;
 use async_open::{
     prepare_existing_source, prepare_initial_source, prepare_resized_visit, spawn_named, Ended,
-    OpenJob, WorkerJob,
+    OpenJob, WorkerJob, WorkerPermit,
 };
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
@@ -4040,9 +4040,8 @@ fn file_link_target_in(
         .parse::<usize>()
         .ok()
         .filter(|line| *line > 0);
-    // Deliberate: the revision is only a fallback for a missing file, never
-    // the identity of a file that exists (see `file_link_target`).
-    let revision = revision.filter(|_| !path.is_file());
+    // The worker classifies this path before mode dispatch and drops the pin
+    // when a working-tree file or directory exists.
     Some(FileLink {
         path: normalize_path(&path),
         revision,
@@ -4226,7 +4225,7 @@ fn resolve_link_path_in(
     // Historical probes are only needed when that search finds no file.
     candidates
         .iter()
-        .find(|path| path.is_file())
+        .find(|path| path.is_file() || path.is_dir())
         .cloned()
         .or_else(|| {
             revision.and_then(|revision| {
@@ -5571,6 +5570,103 @@ fn run_narrowing(
 /// UI thread; a failure is reported in the echo area.
 fn open_file_link(
     nav: &mut Navigation,
+    _messages: &mut MessageLog,
+    file: FileLink,
+    _screen: ScreenSize,
+) -> Option<OpenJob> {
+    let origin = nav.key();
+    let window = nav.selected_window_ref();
+    let path = file.path.clone();
+    Some(OpenJob::spawn(
+        display_home_path(&path),
+        "Link destination",
+        move |permit| {
+            classify_file_link(permit, file, origin, window)
+                .map(|destination| Opened::LinkDestination(Box::new(destination)))
+        },
+    ))
+}
+
+/// Classify a followed path off the UI thread before selecting a mode or
+/// starting any buffer open. Current directories take precedence over pins;
+/// historical Git trees have no file viewer and are reported to the frame.
+fn classify_file_link(
+    permit: &WorkerPermit,
+    mut file: FileLink,
+    origin: navigation::BufferKey,
+    window: window::WindowRef,
+) -> Result<navigation::LinkDestination, String> {
+    permit.check()?;
+    if file.path.is_dir() {
+        return Ok(navigation::LinkDestination::Directory {
+            path: file.path,
+            origin,
+            window,
+        });
+    }
+    if file.path.is_file() {
+        file.revision = None;
+        return Ok(navigation::LinkDestination::File {
+            link: file,
+            origin,
+            window,
+        });
+    }
+    if let Some(revision) = file.revision.as_deref() {
+        if historical_object_is_tree(permit, &file.path, revision)? {
+            return Ok(navigation::LinkDestination::HistoricalDirectory {
+                path: file.path,
+                revision: revision.to_owned(),
+                origin,
+                window,
+            });
+        }
+    }
+    Ok(navigation::LinkDestination::File {
+        link: file,
+        origin,
+        window,
+    })
+}
+
+fn historical_object_is_tree(
+    permit: &WorkerPermit,
+    path: &Path,
+    revision: &str,
+) -> Result<bool, String> {
+    permit.check()?;
+    let root = link_search_root(path);
+    let relative = path.strip_prefix(root).map_err(|_| {
+        format!(
+            "file-rev path is outside its repository: {}",
+            display_home_path(path)
+        )
+    })?;
+    let object = format!("{revision}:{}", relative.display());
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(root)
+        .args(["cat-file", "-t", &object]);
+    let output = run_command(
+        &mut command,
+        None,
+        Instant::now() + GIT_DEADLINE,
+        None,
+        |_| true,
+    )
+    .map_err(|error| error.to_string())?;
+    if output.ended == Ended::TimedOut {
+        return Err("git cat-file exceeded its deadline".to_owned());
+    }
+    permit.check()?;
+    Ok(output.success() && output.stdout.starts_with(b"tree\n"))
+}
+
+/// Continue the established document or source route after classification.
+/// This keeps buffer reuse, point landing and history ownership in Navigation.
+fn open_classified_file_link(
+    nav: &mut Navigation,
     messages: &mut MessageLog,
     file: FileLink,
     screen: ScreenSize,
@@ -5591,6 +5687,45 @@ fn open_file_link(
         }
         Err(error) => {
             report_link_failure(nav, messages, &error);
+            None
+        }
+    }
+}
+
+fn finish_link_destination(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    overlay: &mut Overlay,
+    destination: navigation::LinkDestination,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
+    let (origin, window) = match &destination {
+        navigation::LinkDestination::File { origin, window, .. }
+        | navigation::LinkDestination::Directory { origin, window, .. }
+        | navigation::LinkDestination::HistoricalDirectory { origin, window, .. } => {
+            (origin, window)
+        }
+    };
+    // A completed classification may arrive after the user changed buffers,
+    // focused another window or opened an overlay. Discard it in every case.
+    if origin != &nav.key() || *window != nav.selected_window_ref() || !overlay.is_none() {
+        return None;
+    }
+    match destination {
+        navigation::LinkDestination::File { link, .. } => {
+            open_classified_file_link(nav, messages, link, screen)
+        }
+        navigation::LinkDestination::Directory { path, .. } => {
+            let mut picker = FilePicker::from_directory(&path, nav.key());
+            picker.adjust_viewport(nav, screen.height);
+            *overlay = Overlay::FilePicker(Box::new(picker));
+            None
+        }
+        navigation::LinkDestination::HistoricalDirectory { path, revision, .. } => {
+            nav.echo(format!(
+                "directory exists only at {revision}: {}",
+                display_home_path(&path)
+            ));
             None
         }
     }
@@ -5628,7 +5763,74 @@ fn run_org_enter(
             view as &dyn buffer::LineLinks
         });
     let activation = org_enter_link(view)?;
+    if let Some(origin) = nav
+        .source_view
+        .as_ref()
+        .map(|source| source.link_path().to_owned())
+    {
+        return activate_source_link(
+            nav,
+            messages,
+            overlay,
+            &origin,
+            &activation.link,
+            activation.external,
+            screen,
+        );
+    }
     activate_document_link(nav, startup, activation, messages, overlay, screen)
+}
+
+/// Follow a link in a source buffer. Mouse activation and `core/org-enter`
+/// share the same route and use the source view's physical file as the base.
+fn activate_source_link(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    overlay: &mut Overlay,
+    origin: &Path,
+    link: &str,
+    external: bool,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
+    if external {
+        messages.push_link(link, LinkEvent::Editor);
+        nav.echo(match follow_link_from_path(origin, link) {
+            Ok(()) => format!("Opened {link}"),
+            Err(error) => format!("Link failed: {error}"),
+        });
+        return None;
+    }
+    if is_web_link(link) {
+        ask_to_open_url(nav, overlay, messages, link.to_owned());
+        return None;
+    }
+    messages.push_link(link, LinkEvent::Follow);
+    if let Some(id) = link.strip_prefix("id:") {
+        return Some(follow_id_elsewhere(origin, id));
+    }
+    if link.starts_with("file:") || link.starts_with("file-rev:") {
+        if let Some(file) = file_link_target(origin, link) {
+            open_file_link(nav, messages, file, screen)
+        } else {
+            nav.echo(format!("Cannot follow {link}"));
+            None
+        }
+    } else {
+        // Local source searches stay attached to the exact displayed resource.
+        // Reclassifying the path would drop a historical revision merely
+        // because a working-tree file with the same name exists.
+        open_classified_file_link(
+            nav,
+            messages,
+            FileLink {
+                path: origin.to_owned(),
+                revision: nav.current_revision.clone(),
+                line: None,
+                search: Some(link.to_owned()),
+            },
+            screen,
+        )
+    }
 }
 
 /// The document link command shared by clicking and `core/org-enter`.
@@ -7283,6 +7485,21 @@ fn run_core(
                     pending_source_open = None;
                     runtime.navigation.app.echo_message = None;
                     match opened {
+                        Ok(Opened::LinkDestination(destination)) => {
+                            pending_source_open = finish_link_destination(
+                                &mut runtime.navigation,
+                                &mut runtime.messages,
+                                &mut runtime.frame.input.overlay,
+                                *destination,
+                                runtime.frame.display.requested,
+                            );
+                            if let Some(job) = &pending_source_open {
+                                runtime.messages.push(job.opening_status());
+                            }
+                            runtime.frame.echo.notice = None;
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
                         Ok(opened) => {
                             if let Some(service) = &mut runtime.frontend {
                                 if service.pending.is_some() {
@@ -8965,64 +9182,23 @@ fn run_core(
                 (close, clicked)
             };
             if let Some((origin, link, external)) = clicked {
-                if external {
-                    runtime.messages.push_link(&link, LinkEvent::Editor);
-                    let status = match follow_link_from_path(&origin, &link) {
-                        Ok(()) => format!("Opened {link}"),
-                        Err(error) => format!("Link failed: {error}"),
-                    };
-                    runtime
-                        .navigation
-                        .source_view
-                        .as_mut()
-                        .unwrap()
-                        .set_echo_message(status);
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                if is_web_link(&link) {
-                    ask_to_open_url(
-                        &mut runtime.navigation,
-                        &mut runtime.frame.input.overlay,
-                        &mut runtime.messages,
-                        link,
-                    );
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                runtime.messages.push_link(&link, LinkEvent::Follow);
-                if let Some(id) = link.strip_prefix("id:") {
-                    let job = follow_id_elsewhere(&origin, id);
+                if let Some(job) = activate_source_link(
+                    &mut runtime.navigation,
+                    &mut runtime.messages,
+                    &mut runtime.frame.input.overlay,
+                    &origin,
+                    &link,
+                    external,
+                    runtime.frame.display.requested,
+                ) {
                     runtime.messages.push(job.opening_status());
                     runtime.frame.echo.notice = None;
                     pending_source_open = Some(job);
                     runtime.frame.display.redraw = true;
                     continue;
                 }
-                let destination = if link.starts_with("file:") || link.starts_with("file-rev:") {
-                    file_link_target(&origin, &link)
-                } else {
-                    Some(FileLink {
-                        path: origin.clone(),
-                        revision: runtime.navigation.current_revision.clone(),
-                        line: None,
-                        search: Some(link.clone()),
-                    })
-                };
-                if let Some(file) = destination {
-                    if let Some(job) = open_file_link(
-                        &mut runtime.navigation,
-                        &mut runtime.messages,
-                        file,
-                        runtime.frame.display.requested,
-                    ) {
-                        runtime.messages.push(job.opening_status());
-                        runtime.frame.echo.notice = None;
-                        pending_source_open = Some(job);
-                    }
-                } else {
-                    runtime.navigation.echo(format!("Cannot follow {link}"));
-                }
+                runtime.frame.display.redraw = true;
+                continue;
             } else if close && pending_visit.is_none() {
                 // The view's close key invokes the same kill operation as `q`.
                 let Some(visit) = runtime.navigation.kill_buffer(
@@ -9793,6 +9969,41 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
+
+    fn wait_for_open_result(job: &super::OpenJob) -> Result<super::Opened, String> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(result) = job.poll() {
+                return result;
+            }
+            assert!(Instant::now() < deadline, "open job did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn finish_classified_link_job(
+        nav: &mut super::Navigation,
+        messages: &mut super::MessageLog,
+        overlay: &mut super::Overlay,
+        mut job: super::OpenJob,
+        screen: super::ScreenSize,
+    ) -> Result<super::Opened, String> {
+        loop {
+            match wait_for_open_result(&job)? {
+                super::Opened::LinkDestination(destination) => {
+                    job = super::finish_link_destination(
+                        nav,
+                        messages,
+                        overlay,
+                        *destination,
+                        screen,
+                    )
+                    .expect("a classified destination continues to its open result");
+                }
+                opened => return Ok(opened),
+            }
+        }
+    }
 
     #[test]
     fn inactive_companion_uses_content_column_for_acceptance() {
@@ -17267,14 +17478,14 @@ mod tests {
                         let expected_path = root
                             .join(if member == 0 { "first" } else { "second" })
                             .join("target.org");
-                        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-                        let opened = loop {
-                            if let Some(result) = job.poll() {
-                                break result.unwrap();
-                            }
-                            assert!(std::time::Instant::now() < deadline);
-                            std::thread::sleep(Duration::from_millis(1));
-                        };
+                        let opened = finish_classified_link_job(
+                            &mut nav,
+                            &mut messages,
+                            &mut overlay,
+                            job,
+                            ScreenSize { width, height: 30 },
+                        )
+                        .unwrap();
                         let super::navigation::Opened::Document(opened) = opened else {
                             panic!("document target")
                         };
@@ -20183,13 +20394,16 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 )
             }
             .expect("following the file link starts an open job");
-            let result = loop {
-                if let Some(result) = job.poll() {
-                    break result;
-                }
-                std::thread::sleep(Duration::from_millis(1));
-            };
-            let Err(error) = result else {
+            let Err(error) = finish_classified_link_job(
+                &mut nav,
+                &mut messages,
+                &mut overlay,
+                job,
+                ScreenSize {
+                    width: 80,
+                    height: 24,
+                },
+            ) else {
                 panic!("invalid regex opened successfully");
             };
             assert!(error.contains("invalid link regular expression"), "{error}");
@@ -20297,7 +20511,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert_eq!(link.line, Some(1));
         let revision = super::file_link_target(&current, "file-rev:abc1234:target.rs").unwrap();
         assert_eq!(revision.path, root.join("target.rs"));
-        assert!(revision.revision.is_none());
+        assert_eq!(revision.revision.as_deref(), Some("abc1234"));
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -20334,14 +20548,340 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 super::file_link_target(&current, &format!("file-rev:deadbeef:{filename}::anchor"))
                     .unwrap();
             assert_eq!(revision.path, ordinary.path);
-            assert!(revision.revision.is_none());
-            let (app, contents, identity) = super::open_org_file_link(&revision, 80, 24).unwrap();
+            assert_eq!(revision.revision.as_deref(), Some("deadbeef"));
+            let classified = super::classify_file_link(
+                &crate::worker::WorkerPermit::for_test(),
+                revision,
+                (current.clone(), None),
+                super::window::WindowRef::PRIMARY,
+            )
+            .unwrap();
+            let super::navigation::LinkDestination::File {
+                link: current_file, ..
+            } = classified
+            else {
+                panic!("the working-tree file remains a file destination");
+            };
+            assert!(current_file.revision.is_none());
+            let (app, contents, identity) =
+                super::open_org_file_link(&current_file, 80, 24).unwrap();
             assert!(contents.contains("Current"));
             assert!(identity.is_none());
             assert_eq!(app.view.source_lines[app.cursor], Some(2));
         }
         let missing = super::file_link_target(&current, "file-rev:deadbeef:missing.org").unwrap();
         assert!(super::open_org_file_link(&missing, 80, 24).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn source_local_search_keeps_the_historical_resource_when_a_current_file_exists() {
+        use super::navigation::{Buffer, Leave};
+        use super::{FileLink, MessageLog, Overlay, ScreenSize};
+
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "ov-historical-source-local-link-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("source.rs");
+        std::fs::write(&path, "fn historical_marker() {}\n").unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap()
+        };
+        git(&["init", "-q"]);
+        git(&["add", "source.rs"]);
+        git(&[
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Ov Test",
+            "-c",
+            "user.email=ov@example.test",
+            "commit",
+            "-q",
+            "-m",
+            "historical source",
+        ]);
+        let revision = git(&["rev-parse", "--short", "HEAD"]);
+        let revision = revision.trim().to_owned();
+        std::fs::write(&path, "fn working_tree_only() {}\n").unwrap();
+
+        let historical = super::SourceView::open(
+            &FileLink {
+                path: path.clone(),
+                revision: Some(revision.clone()),
+                line: None,
+                search: None,
+            },
+            80,
+            24,
+        )
+        .unwrap();
+        let mut historical = historical;
+        historical.wait_for_outline();
+        assert!(historical
+            .buffer
+            .resource
+            .text()
+            .unwrap()
+            .contains("historical_marker"));
+        let app = App::new("", &path, 80, 24);
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.clone());
+        nav.switch_buffer(
+            (path.clone(), Some(revision.clone())),
+            Buffer::Source(Box::new(historical)),
+            Leave::BACK,
+        );
+        let mut messages = MessageLog::default();
+        let mut overlay = Overlay::None;
+        let job = super::activate_source_link(
+            &mut nav,
+            &mut messages,
+            &mut overlay,
+            &path,
+            "historical_marker",
+            false,
+            ScreenSize {
+                width: 80,
+                height: 24,
+            },
+        );
+        assert!(
+            job.is_none(),
+            "the existing historical source view handles its link"
+        );
+        assert_eq!(nav.current_revision.as_deref(), Some(revision.as_str()));
+        let source = nav
+            .source_view
+            .as_ref()
+            .unwrap()
+            .buffer
+            .resource
+            .text()
+            .unwrap();
+        assert!(source.contains("historical_marker"));
+        assert!(!source.contains("working_tree_only"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn file_link_classifier_prefers_current_org_directories_even_when_pinned() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "ov-current-directory-link-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(root.join("notes/catalog.org")).unwrap();
+        std::fs::write(root.join("notes/catalog.org/child.org"), "* Child\n").unwrap();
+        // Link-root discovery only needs the marker; this fixture is about
+        // candidate order, not Git history.
+        std::fs::create_dir(root.join(".git")).unwrap();
+        let origin = root.join("notes/index.org");
+        let link = super::file_link_target(&origin, "file-rev:deadbeef:catalog.org").unwrap();
+        assert_eq!(link.path, root.join("notes/catalog.org"));
+        assert_eq!(link.revision.as_deref(), Some("deadbeef"));
+        let destination = super::classify_file_link(
+            &crate::worker::WorkerPermit::for_test(),
+            link,
+            (origin.clone(), None),
+            super::window::WindowRef::PRIMARY,
+        )
+        .unwrap();
+        let super::navigation::LinkDestination::Directory { path, .. } = destination else {
+            panic!("a current .org directory is a directory destination");
+        };
+        assert_eq!(path, root.join("notes/catalog.org"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn file_rev_missing_paths_classify_historical_trees_but_not_blobs() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "ov-historical-destination-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(root.join("archive.org")).unwrap();
+        std::fs::write(root.join("archive.org/index.org"), "* Archived\n").unwrap();
+        std::fs::write(root.join("gone.org"), "* Historical blob\n").unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap()
+        };
+        git(&["init", "-q"]);
+        git(&["add", "archive.org", "gone.org"]);
+        git(&[
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Ov Test",
+            "-c",
+            "user.email=ov@example.test",
+            "commit",
+            "-q",
+            "-m",
+            "fixture",
+        ]);
+        let revision = git(&["rev-parse", "--short", "HEAD"]);
+        let revision = revision.trim();
+        std::fs::remove_dir_all(root.join("archive.org")).unwrap();
+        std::fs::remove_file(root.join("gone.org")).unwrap();
+        let origin = root.join("index.org");
+        let permit = crate::worker::WorkerPermit::for_test();
+        let tree = super::classify_file_link(
+            &permit,
+            super::file_link_target(&origin, &format!("file-rev:{revision}:archive.org")).unwrap(),
+            (origin.clone(), None),
+            super::window::WindowRef::PRIMARY,
+        )
+        .unwrap();
+        assert!(matches!(
+            tree,
+            super::navigation::LinkDestination::HistoricalDirectory {
+                ref path,
+                revision: ref pinned,
+                ..
+            } if path == &root.join("archive.org") && pinned == revision
+        ));
+        let blob = super::classify_file_link(
+            &permit,
+            super::file_link_target(&origin, &format!("file-rev:{revision}:gone.org")).unwrap(),
+            (origin.clone(), None),
+            super::window::WindowRef::PRIMARY,
+        )
+        .unwrap();
+        assert!(matches!(
+            blob,
+            super::navigation::LinkDestination::File { ref link, .. }
+                if link.revision.as_deref() == Some(revision)
+        ));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn nested_link_finds_project_root_directory_before_historical_candidate() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "ov-root-directory-link-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(root.join("notes/nested")).unwrap();
+        std::fs::create_dir_all(root.join("catalog.org")).unwrap();
+        std::fs::write(root.join("catalog.org/child.org"), "* Child\n").unwrap();
+        std::fs::create_dir(root.join(".git")).unwrap();
+        let origin = root.join("notes/nested/index.org");
+        let link = super::file_link_target(&origin, "file-rev:deadbeef:catalog.org").unwrap();
+        assert_eq!(link.path, root.join("catalog.org"));
+        let destination = super::classify_file_link(
+            &crate::worker::WorkerPermit::for_test(),
+            link,
+            (origin.clone(), None),
+            super::window::WindowRef::PRIMARY,
+        )
+        .unwrap();
+        assert!(matches!(
+            destination,
+            super::navigation::LinkDestination::Directory { ref path, .. }
+                if path == &root.join("catalog.org")
+        ));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn stale_directory_results_leave_overlays_and_other_windows_alone() {
+        use super::window::{FrameId, WindowId, WindowRef};
+        use super::{FilePicker, MessageLog, Overlay, ScreenSize};
+
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "ov-stale-directory-link-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let origin = root.join("origin.org");
+        let app = App::new("* Origin\n", &origin, 80, 24);
+        let mut nav = super::navigation::Navigation::new(app, None, false, origin.clone());
+        let mut messages = MessageLog::default();
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let mut newer_picker = FilePicker::from_directory(&root, nav.key());
+        newer_picker.query = "newer query".to_owned();
+        let mut overlay = Overlay::FilePicker(Box::new(newer_picker));
+        let result = super::navigation::LinkDestination::Directory {
+            path: root.clone(),
+            origin: nav.key(),
+            window: nav.selected_window_ref(),
+        };
+        super::finish_link_destination(&mut nav, &mut messages, &mut overlay, result, screen);
+        let Overlay::FilePicker(picker) = &overlay else {
+            panic!("a newer picker remains installed");
+        };
+        assert_eq!(picker.query, "newer query");
+
+        overlay = Overlay::None;
+        let result = super::navigation::LinkDestination::Directory {
+            path: root.clone(),
+            origin: nav.key(),
+            window: WindowRef {
+                frame: FrameId(0),
+                window: WindowId::at(8),
+            },
+        };
+        super::finish_link_destination(&mut nav, &mut messages, &mut overlay, result, screen);
+        assert!(
+            overlay.is_none(),
+            "a result for another window is discarded"
+        );
+        let result = super::navigation::LinkDestination::Directory {
+            path: root.clone(),
+            origin: (root.join("another.org"), None),
+            window: nav.selected_window_ref(),
+        };
+        super::finish_link_destination(&mut nav, &mut messages, &mut overlay, result, screen);
+        assert!(
+            overlay.is_none(),
+            "a result for another buffer is discarded"
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -20489,11 +21029,25 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         )
         .unwrap();
         assert_eq!(link.path, target);
+        let classified = super::classify_file_link(
+            &crate::worker::WorkerPermit::for_test(),
+            link,
+            (notes.join("review/index.org"), None),
+            super::window::WindowRef::PRIMARY,
+        )
+        .unwrap();
+        let super::navigation::LinkDestination::File {
+            link: current_file, ..
+        } = classified
+        else {
+            panic!("the current file takes precedence over its revision pin");
+        };
+        assert_eq!(current_file.revision, None);
         assert_eq!(
-            super::file_link_bytes(&link).unwrap(),
+            super::file_link_bytes(&current_file).unwrap(),
             b"* Current revision\n"
         );
-        let (_, _, opened_revision) = super::open_org_file_link(&link, 80, 24).unwrap();
+        let (_, _, opened_revision) = super::open_org_file_link(&current_file, 80, 24).unwrap();
         assert!(opened_revision.is_none());
         let sibling = notes.join("review/src/target.org");
         std::fs::create_dir_all(sibling.parent().unwrap()).unwrap();
@@ -20504,7 +21058,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         )
         .unwrap();
         assert_eq!(adjacent.path, sibling);
-        assert!(adjacent.revision.is_none());
+        assert_eq!(adjacent.revision.as_deref(), Some(revision.trim()));
         std::fs::remove_dir_all(root).unwrap();
     }
 

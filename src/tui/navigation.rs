@@ -573,6 +573,26 @@ pub(super) enum Follow {
     Open(OpenJob),
 }
 
+/// Where a shared file-link classification should take the frame next.
+pub(super) enum LinkDestination {
+    File {
+        link: FileLink,
+        origin: BufferKey,
+        window: super::window::WindowRef,
+    },
+    Directory {
+        path: PathBuf,
+        origin: BufferKey,
+        window: super::window::WindowRef,
+    },
+    HistoricalDirectory {
+        path: PathBuf,
+        revision: String,
+        origin: BufferKey,
+        window: super::window::WindowRef,
+    },
+}
+
 pub(super) trait IntoSourceProvider {
     fn into_source_provider(self) -> Provider<Box<SourceView>>;
 }
@@ -603,6 +623,8 @@ pub(super) enum Opened {
     Found(Box<FoundId>),
     /// The link could not be followed.
     Failed(Box<LinkFailure>),
+    /// A file-link destination classified on a worker before mode dispatch.
+    LinkDestination(Box<LinkDestination>),
 }
 
 impl Opened {
@@ -1208,6 +1230,10 @@ impl Navigation {
             Some(key) => (key.0.clone(), key.1.clone()),
             None => (self.current_path.clone(), self.current_revision.clone()),
         }
+    }
+
+    pub(super) fn selected_window_ref(&self) -> super::window::WindowRef {
+        self.selected
     }
 
     pub(super) fn refresh_buffer_state(&mut self) {
@@ -2644,6 +2670,9 @@ impl Navigation {
                 }
                 Err(error)
             }
+            Opened::LinkDestination(_) => Err(io::Error::other(
+                "Link destination classification must be handled by the frame",
+            )),
         }
     }
 
@@ -5315,6 +5344,8 @@ mod tests {
         arrange_a(&mut nav.app);
         let left = document_state(&nav.app);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
+        let history_before_preview = nav.file_history.clone();
+        let marks_before_preview = nav.global_marks.earlier_files.clone();
         let mut picker = FilePicker::new(&files.b, std::slice::from_ref(&files.a), nav.key());
         picker.query = "a.org".to_owned();
         picker.refresh();
@@ -5346,6 +5377,8 @@ mod tests {
         assert_eq!(nav.current_path, files.b);
         assert_eq!(nav.app.path, files.b);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
+        assert_eq!(nav.file_history, history_before_preview);
+        assert_eq!(nav.global_marks.earlier_files, marks_before_preview);
 
         picker.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         picker.preview.settle(&mut nav);
@@ -5360,6 +5393,11 @@ mod tests {
         );
         assert!(nav.buffers.contains(&(files.b.clone(), None)));
         assert_eq!(nav.file_history.last().unwrap().path, files.b);
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(
+            nav.current_path, files.b,
+            "back returns to the pre-picker buffer"
+        );
     }
 
     #[test]
@@ -5375,7 +5413,7 @@ mod tests {
         let view = nav.source_view.as_mut().unwrap();
         window::focus_companion(view, true, false);
         window::focus_companion(view, false, true);
-        view.handle(Event::Key(key(KeyCode::Enter)));
+        view.set_fold_for_test(0, true);
         let (_, _, folded, _) = view.view_state();
         assert_eq!(folded, vec![0]);
 
@@ -5555,12 +5593,39 @@ mod tests {
         };
         let mut log = crate::tui::message_log::MessageLog::default();
         let same_file = format!("file:{}::83", files.rust.display());
-        assert!(crate::tui::follow_xref(&mut nav, &mut log, &same_file, screen).is_none());
+        let job = crate::tui::follow_xref(&mut nav, &mut log, &same_file, screen)
+            .expect("the shared classifier runs before same-file reuse");
+        let crate::tui::navigation::Opened::LinkDestination(destination) = wait_for_opened(&job)
+        else {
+            panic!("the xref first returns its classified file destination");
+        };
+        let mut overlay = crate::tui::overlay::Overlay::None;
+        assert!(crate::tui::finish_link_destination(
+            &mut nav,
+            &mut log,
+            &mut overlay,
+            *destination,
+            screen,
+        )
+        .is_none());
         assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 83);
         // A result in an Org file opens it as a document.
         let org = format!("file:{}::*Gamma", files.a.display());
+        let mut overlay = crate::tui::overlay::Overlay::None;
         let job = crate::tui::follow_xref(&mut nav, &mut log, &org, screen).unwrap();
-        let opened = wait_for_opened(&job);
+        let crate::tui::navigation::Opened::LinkDestination(destination) = wait_for_opened(&job)
+        else {
+            panic!("the xref first returns its classified file destination");
+        };
+        let continuation = crate::tui::finish_link_destination(
+            &mut nav,
+            &mut log,
+            &mut overlay,
+            *destination,
+            screen,
+        )
+        .expect("the document target continues through its open job");
+        let opened = wait_for_opened(&continuation);
         assert!(nav.finish_open(opened, WIDTH, HEIGHT).is_ok());
         assert_eq!(nav.current_path, files.a);
         assert!(nav.source_view.is_none());
@@ -5596,7 +5661,7 @@ mod tests {
             Leave::FORWARD,
         );
         let view = nav.source_view.as_mut().unwrap();
-        view.handle(Event::Key(key(KeyCode::Enter)));
+        view.set_fold_for_test(0, true);
         view.go_to(83);
         let left = view.view_state();
         nav.follow_now(&files.link(&files.b, None)).unwrap();
@@ -6616,7 +6681,7 @@ mod tests {
             Leave::FORWARD,
         );
         let view = nav.source_view.as_mut().unwrap();
-        view.handle(Event::Key(key(KeyCode::Enter)));
+        view.set_fold_for_test(0, true);
         view.go_to(40);
         let left_rust = view.view_state();
         let order = vec![files.rust.clone(), files.b.clone(), files.a.clone()];

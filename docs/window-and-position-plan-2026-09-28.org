@@ -688,6 +688,11 @@ Zoom is per window, including when two windows display the same buffer.
   in three slices: a wide right companion for the selected row's first link,
   then hover, then bottom placement at phone width (user decision
   2026-10-05, card C319).
+- <<decision-source-enter>> Enter opens links in every buffer, including source
+  contents, through the shared link activation command. It follows the link
+  under point, or the first link on the displayed line when point is outside
+  a link. Source Enter does not fold symbols; unlinked contents stay unchanged
+  (user decision 2026-10-06, [[file:../notes/C337/index.org][directory links]]).
 - <<decision-directory-links>> A revision-pinned directory link opens Find
   File on the working-tree directory when it exists, and otherwise echoes
   that the directory exists only at that revision. There is no historical

@@ -536,6 +536,7 @@ fn next_bare_url(raw: &str, from: usize) -> Option<(usize, usize)> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CommentLink {
     shown: Range<usize>,
+    source: Range<usize>,
     columns: Range<usize>,
     target: String,
 }
@@ -612,6 +613,7 @@ impl CommentLinks {
             }
             found.links.push(CommentLink {
                 shown,
+                source: start..end,
                 columns: first..column,
                 target: target.to_owned(),
             });
@@ -4586,11 +4588,6 @@ impl SourceView {
                     return false;
                 }
                 match key.code {
-                    KeyCode::Enter => {
-                        if let Some(index) = self.current_symbol_index() {
-                            self.set_fold(index, None);
-                        }
-                    }
                     KeyCode::Left | KeyCode::Right => {
                         if let Some(index) = self.current_symbol_index() {
                             self.set_fold(index, Some(key.code == KeyCode::Left));
@@ -5631,9 +5628,68 @@ impl Narrowing for SourceView {
     }
 }
 
-/// The symbol tree in its window, for movement: a list that ends flush,
-/// whose entries are its rows.
-impl buffer::LineLinks for SourceView {}
+impl buffer::LineLinks for SourceView {
+    fn link_at_point(&self) -> Option<buffer::SelectedLink> {
+        if self.tree_only() {
+            return None;
+        }
+        let (raw, start) = source_link_line(self)?;
+        let raw = raw.trim_end_matches(['\r', '\n']);
+        let byte = self.source_point()?.byte().checked_sub(start)?;
+        CommentLinks::parse(raw, 0)
+            .links
+            .iter()
+            .find(|link| link.source.contains(&byte))
+            .map(|link| buffer::SelectedLink {
+                target: crate::input_safety::sanitize_text(std::borrow::Cow::Borrowed(
+                    &link.target,
+                ))
+                .into_owned(),
+                prepared_offset: None,
+            })
+    }
+
+    fn first_link_on_line(&self) -> Option<buffer::SelectedLink> {
+        if self.tree_only() {
+            return None;
+        }
+        let row_index = self
+            .point_part
+            .filter(|(line, _)| *line == self.point)
+            .map(|(_, part)| part)
+            .unwrap_or_else(|| self.visible.part_at(self.visible_row()));
+        let row_columns = self
+            .literal_lines
+            .get(self.point.saturating_sub(1))
+            .and_then(|line| line.rows.get(row_index))
+            .map(|row| row.columns.clone())
+            .unwrap_or_else(|| 0..self.frame_layout().rects.body.width);
+        CommentLinks::parse(self.source_line_bytes(self.point - 1), 0)
+            .links
+            .into_iter()
+            .find(|link| {
+                link.columns.start < row_columns.end && row_columns.start < link.columns.end
+            })
+            .map(|link| buffer::SelectedLink {
+                target: crate::input_safety::sanitize_text(std::borrow::Cow::Borrowed(
+                    &link.target,
+                ))
+                .into_owned(),
+                prepared_offset: None,
+            })
+    }
+}
+
+fn source_link_line(view: &SourceView) -> Option<(&str, usize)> {
+    let start = *view.buffer.line_starts.get(view.point.checked_sub(1)?)?;
+    let end = view
+        .buffer
+        .line_starts
+        .get(view.point)
+        .copied()
+        .unwrap_or(view.buffer.resource.bytes.len());
+    Some((view.buffer.resource.text().ok()?.get(start..end)?, start))
+}
 
 impl buffer::StorePoint for SourceView {
     /// A source buffer has no headings: point's line only, or with the
@@ -9134,7 +9190,7 @@ mod tests {
     }
 
     #[test]
-    fn source_keys_fold_zoom_and_widen_without_requesting_hidden_chunks() {
+    fn source_enter_does_not_fold_and_zoom_still_widens_without_hidden_chunks() {
         let path = std::env::temp_dir().join(format!("ov-source-fold-{}.rs", std::process::id()));
         let mut contents = String::from("fn first() {\n");
         for line in 0..300 {
@@ -9153,13 +9209,16 @@ mod tests {
         assert!(view.outline_ready);
         let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Enter));
+        assert!(view.folded.is_empty());
+        assert_eq!(view.visible.line_at(1), Some(2));
+        view.set_fold(0, None);
         assert!(view.folded.contains(&0));
         assert_eq!(view.visible.line_at(1), Some(303));
         assert!(
             !view.pending.contains(&1),
-            "hidden middle chunk was requested"
+            "the folded middle chunk was not requested"
         );
-        view.handle(key(KeyCode::Enter));
+        view.set_fold(0, Some(false));
         assert!(view.folded.is_empty());
         let toggle = Command::NarrowToSubtreeToggle;
         narrowing::run(&mut view, toggle).unwrap();
@@ -11172,6 +11231,49 @@ mod tests {
         assert_eq!(targets("// [[ open https://x.org")[0].2, "https://x.org");
         // Tabs move the link to the canvas's tab stop.
         assert_eq!(targets("\t// https://x.org")[0].0, 11);
+    }
+
+    #[test]
+    fn source_enter_uses_link_under_point_then_first_link_on_displayed_row() {
+        use super::super::buffer::LineLinks;
+
+        let raw =
+            "# prefix \u{1b}[31m[[file:first.org][first]] and [[file:second.org][second]] end\nplain\n";
+        let (mut view, path) = open_ready("enter-link", "txt", raw, None);
+        view.set_source_column(1, raw.find("second").unwrap() + 1);
+        view.sync_point_part();
+        assert_eq!(
+            view.enter_link().map(|link| link.target),
+            Some("file:second.org".to_owned())
+        );
+        view.set_source_column(1, raw.find("prefix").unwrap() + 1);
+        view.sync_point_part();
+        assert_eq!(
+            view.enter_link().map(|link| link.target),
+            Some("file:first.org".to_owned()),
+        );
+        view.resize(28, 24);
+        view.set_source_column(1, raw.find("second]]").unwrap() + "second]]".len() + 1);
+        view.sync_point_part();
+        assert_eq!(
+            view.enter_link().map(|link| link.target),
+            Some("file:second.org".to_owned()),
+            "the fallback link follows point's wrapped display row"
+        );
+        view.go_to(1);
+        assert!(
+            view.enter_link().is_some(),
+            "the first wrapped row has a link"
+        );
+        view.go_to(2);
+        assert!(view.enter_link().is_none(), "an unlinked line stays idle");
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(&crate::mode::TEXT_MODE, &[], &[]);
+        assert_eq!(
+            keymap.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            Resolution::Command(Command::OrgEnter)
+        );
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

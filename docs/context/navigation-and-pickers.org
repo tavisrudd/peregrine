@@ -197,21 +197,33 @@ geometry alone does not establish old painted candidate or buffer identity.
   obsolete effects. Current producer errors report once.
 
 - =buffer::LineLinks= supplies a link under point and the first link on the
-  displayed line, with empty defaults for buffers without those capabilities.
-  Its shared selection prefers the link under point. =core/org-enter=
-  returns the target and its canonical prepared byte from the rendered link
-  range. Selection does not infer provenance from point or the displayed row.
-  =run_org_enter= selects that link; =activate_document_link= in
-  =src/tui.rs= owns the activation shared with document clicks, including
-  destination resolution, marks, widening, landing pulses and browser prompts.
+  current displayed row, with empty defaults for buffers without those facts.
+  =core/org-enter= selects under point first, then on the displayed row.
+  Document views use rendered link ranges; source views use exact raw resource
+  bytes for under-point selection and sanitized displayed text plus the literal
+  row projection for row fallback. Source click and Enter activation share
+  =activate_source_link=, with the source path as origin. Document activation
+  retains its document destination resolution; source activation retains source
+  search and restart behavior. Both preserve their existing mark, widening,
+  landing and browser-prompt behavior. Unlinked source Enter leaves the view
+  unchanged; source Enter does not fold symbols. Document and source destination
+  resolution remain separate; shared destination resolution remains on
+  [[file:../../notes/C179/index.org][C179]].
   Failed anchors, empty file paths and unsupported link types get distinct echo
   reasons. Slash-delimited file-link searches compile fallibly; malformed
   expressions reach the existing open-result error path instead of becoming a
   literal search.
-  Org, Markdown and generated document buffers query their rendered row links.
-  Source buffers leave this context-sensitive command idle. The existing source
-  comment-click dispatcher still has separate activation resolution; merge
-  that recorded debt through shared origin and source-search options.
+- File-link candidate resolution checks working-tree files and directories
+  before historical paths. The shared activation starts a worker classification
+  before mode dispatch or loading: current directories open =FilePicker= at that
+  directory even when the link has a revision pin; current files clear the pin;
+  missing pinned paths are checked with =git cat-file -t= so historical trees
+  report that they exist only at the revision, while historical blobs retain
+  normal opening. The typed result carries the initiating buffer and window;
+  the frame drops it if focus changed or an overlay opened before completion.
+  Directory picker setup uses the existing viewport adjustment and overlay path.
+  Candidate path resolution still performs its existing filesystem and related
+  map probes before the worker classification.
 
 - =src/tui/store_link.rs=: =core/store-link= (=c=), the Org link to point as
   Emacs's =org-store-link= makes it. The view answers =buffer::StorePoint=

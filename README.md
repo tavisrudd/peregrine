@@ -1264,6 +1264,7 @@ and CLI output keeps its existing layout.
 
 | Key                 | Action                                                                                          |
 |---------------------|-------------------------------------------------------------------------------------------------|
+| `RET`               | Follow the source link under point, or the first link on the current displayed row                 |
 | `C-s`, `C-r`, `/`   | Search source text                                                                              |
 | `M-t`               | Open a hierarchical, searchable imenu picker of symbols                                         |
 | `r`                 | Search every mark in the global ring, this file's included                                      |
@@ -1300,6 +1301,12 @@ result opens directly; multiple results open a picker with a live preview.
 In Org documents, link descriptions may span source lines. The viewer renders
 the label before wrapping the surrounding paragraph, and each wrapped part
 follows the same target. Plain output keeps the Org syntax and source line breaks.
+
+A `file:` or `file-rev:` link whose current target is a directory opens the Find
+File picker there. A current working-tree directory takes precedence over a
+pinned revision; a directory that exists only in Git history reports that it
+exists only at that revision. Historical files continue to open from the pinned
+revision when no current file exists.
 
 After a link lands, its target line pulses briefly. Background opens, buffer
 returns and previews continue during the animation.
@@ -1422,10 +1429,12 @@ and the header use it as they do a source file's symbols.
 
 ### Mouse
 
-In Org and Markdown contents, `RET` (`core/org-enter`) follows the link under
-the cursor. When the cursor is outside a link, it follows the first link on the
-current displayed line. It uses the same history and landing as a click; a line
-without links leaves the buffer unchanged.
+In document contents, `RET` (`core/org-enter`) follows the link under the
+cursor, or the first link on the current displayed line when point is outside a
+link. A line without links leaves the buffer unchanged. Source contents use the
+same command and precedence for comment links; Enter there does not fold
+symbols, and an unlinked row leaves the view unchanged. Link activation uses
+the same history and landing behavior as a click.
 
 Clicking beyond the text within a contents row moves point to its displayed
 end, as `C-e` does. Visible Org heading stars and TODO keywords accept point

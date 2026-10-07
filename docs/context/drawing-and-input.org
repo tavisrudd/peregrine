@@ -614,10 +614,12 @@ wake. Tree-only views and viewport previews always answer with point.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-- Org and Markdown contents bind =RET= to =core/org-enter=, which follows
-  the link under point, or the first link on the displayed line when point is
-  outside a link. Unlinked lines remain unchanged.
-  The tree and minibuffer minor maps retain their accept commands. Folding
+- Org, Markdown and inherited source contents bind =RET= to =core/org-enter=.
+  It follows the link under point, or the first link on the current displayed
+  row when point is outside a link. Unlinked rows remain unchanged. Source
+  buffers expose these facts through =buffer::LineLinks=; their activation is
+  shared with source clicks, and RET does not fold source symbols. The tree and
+  minibuffer minor maps retain their accept commands. Folding
   remains on =TAB= and the named =core/outline-hide-entry=,
   =core/outline-show-entry= and =core/toggle-fold= commands;
   the latter resolves to its folding action independently of the =RET= binding.
