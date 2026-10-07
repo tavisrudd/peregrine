@@ -72,8 +72,8 @@ production questions.
 :ADDED: [2026-10-06 Tue 23:10]
 :END:
 The clean control is revision f39a090a4984, retained before source changes. The
-candidate is that revision plus this card's final runtime changes, retained with
-scripts/retain-bin.sh --tree --tests. Both use release and rustc 1.99.0
+candidate matches the runtime sources committed in 0c2a8d7b, retained before
+commit with scripts/retain-bin.sh --tree --tests. Both use release and rustc 1.99.0
 (b940084d7 2026-09-28). Executable SHA-256 prefixes are fad4c75817e2e056 and
 6569bb12b5d9a922. Foreign untracked C342, C343, C344, C345, C347, C348, C349 and
 C350 cards and their lane links were present; no foreign source entered the arm.
@@ -109,16 +109,15 @@ latency. Earlier prototype variants are superseded by the retained final runtime
 :ID: org:01a114fc-88e1-76fa-93d4-f001019656c5
 :ADDED: [2026-10-06 Tue 23:10]
 :END:
-Use committed control f39a090a4984 and the implementation commit that closes this
-card. Retain both through the same script and pinned toolchain, then supply the
-returned executable and test paths to the comparison. No saved local artifacts
+Use committed control f39a090a4984 and candidate 0c2a8d7b. Retain both through the
+same script and pinned toolchain, then supply the returned executable and test paths to the comparison. No saved local artifacts
 are required. Python needs pyte for the terminal observers.
 
 #+begin_src sh
 # Retain the clean control with its allocation and scroll test binary.
 scripts/retain-bin.sh --tests f39a090a4984
 # Retain the committed candidate with the same profile and toolchain.
-scripts/retain-bin.sh --tests HEAD
+scripts/retain-bin.sh --tests 0c2a8d7b
 # Set these four variables to the paths returned by the two retention calls.
 choom -n 1000 -- python3 scripts/bench_ab.py "$C404_CONTROL" "$C404_CANDIDATE" --control-tests "$C404_CONTROL_TESTS" --candidate-tests "$C404_CANDIDATE_TESTS" --picker --label c404
 # Observe native directory behavior independently of the shared-path control.

@@ -308,6 +308,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-06 Tue 16:44] [[file:../C403/index.org][C403]] — Merged (branch c403-hover)
 - [2026-10-06 Tue 20:51] [[file:../C400/index.org][C400]] — Implemented and verified in 54e82a47.
 - [2026-10-06 Tue 21:51] [[file:../C337/index.org][C337]] — 40bf4cb4: directory picker links and shared source Enter verified
+- [2026-10-06 Tue 23:15] [[file:../C404/index.org][C404]] — 0c2a8d7b: bounded native prototype, Rust and directory terminal gates passed; shared-path parity and control frame comparison recorded.
 * meta
 :PROPERTIES:
 :LANE:     org-view

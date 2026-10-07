@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C404
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: a new major mode that lists and searches directory trees like broot; investigate its design and implementation route.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 22:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-06 Tue 23:15]
+  Note: 0c2a8d7b: bounded native prototype, Rust and directory terminal gates passed; shared-path parity and control frame comparison recorded.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
