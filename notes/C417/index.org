@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C417
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report: socket-controlled ov and VFS spike supported Alt-Left/Alt-Right in find-file to move between filesystem and VFS roots such as cards:, but shipped version lost it.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a1183b-a46f-7304-a491-4c8af877a6f5
+:ADDED: [2026-10-07 Wed 14:18]
+:END:
+#+title: C417 — Restore find-file filesystem and VFS root switching
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1183b-a46f-7304-a491-4c898e638cb0
+:ADDED: [2026-10-07 Wed 14:18]
+:END:
+
+The shipped find-file picker lost Alt-Left and Alt-Right switching between
+local filesystem and registered virtual filesystem roots, such as cards:.
+The socket/VFS spike supported this interaction. Root switching must restore
+each root's directory, query and selection without changing process cwd.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1183b-a46f-7304-a491-4c88ce015711
+:ADDED: [2026-10-07 Wed 14:18]
+:END:
+
+Allowed paths are the shared file picker, named commands and keymaps, current
+resource/provider root capabilities, relevant tests, README and routed context
+documentation. Restore find-file root switching through the current buffer and
+provider owners; do not revive the spike's obsolete resource registry or refresh
+scheduler. Existing directory-history keys and ordinary file previews remain
+usable. Buffer subsection navigation and a root chooser are historical context,
+not additional feature scope.
+
+The gate requires Alt-Left and Alt-Right to cycle eligible local and registered
+provider roots and restore their directory, query and selection. Verify both
+directions, boundaries, one-root behavior, unsupported providers, opening and
+cancellation through the shared preview path. Include code review, generated
+help and README bindings, regression tests and real socket-controlled terminal
+checks at desktop and phone widths.
+
+* TODO Restore find-file navigation between filesystem roots
+:PROPERTIES:
+:ID: org:01a1183b-a46f-7304-a491-4c874c978dcb
+:ADDED: [2026-10-07 Wed 14:18]
+:END:
+
+Compare the preserved spike behavior with current find-file commands and
+provider capabilities, then restore the interaction using shared root identity
+and selection state. Current C-up/C-down commands traverse visited directories;
+that history does not by itself restore switching among filesystem providers.
+Treat cards: as one registered provider example, never as a special case in ov.
+
+The original evidence is on the preserved c252-frontend-spike branch:
+- [[file-rev:b822ae9d:notes/C252/report--frontend-design.org][The September 30 spike report]],
+  under Picker provider switch, specifies Alt-Left/Right in x f, per-root
+  directory/query/selection retention and unchanged cwd. Its x b subsection
+  behavior is separate from the requested find-file restoration.
+- [[file-rev:7d1d7175:src/tui/keymap.rs][The spike keymap]] binds M-left/M-right
+  in find-file to FindFilePreviousRoot and FindFileNextRoot.
+- [[file-rev:7d1d7175:README.md][The spike README]] documents local, VFS and
+  HTTPS site roots, retained picker state and a multiple-root position indicator.
+- [[file:notes/C252/index.org][The shipped frontend card]] records the current
+  ownership boundary and warns against restoring obsolete spike owners.
+- [[file:~/src/agentic-workflow/notes/C149/index.org][The card filesystem service]]
+  supplies the registered cards: scheme and socket adapter. Its current notes
+  describe backend integration; the original root-switching notes are in ov.
+
+The spike used vfs:// as its virtual protocol root. The restored behavior must
+work with current extensible provider schemes, including cards:, rather than
+copying that prototype namespace. No code change is included in this card creation.
