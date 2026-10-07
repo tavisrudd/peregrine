@@ -256,7 +256,7 @@ so its terminal correctness checks do not establish performance parity with
 path-only searching.
 
 Reproduce the shared-path comparison with the C339 commit =e1eb275f= as control
-and this card's implementation commit as candidate. Retain both through
+and =42da4454= as candidate. Retain both through
 =scripts/retain-bin.sh --tests=, then use =scripts/bench_ab.py= with the committed
 =tests/corpus/agents-guide.md= corpus, six rounds and layouts, source-scroll test
 executables on =src/tui.rs=, and =--picker=. Clippy is clean and the final changed
