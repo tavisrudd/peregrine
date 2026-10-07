@@ -643,6 +643,13 @@ input cursor. Deferred command dispatch consumes the command only with its
 paired event; early terminal input is resolved through the live keymap. Cancelling
 directory acceptance removes its queued event as well as its pending flag.
 
+Content-search rows carry prepared location hints independently of tree pointer
+identity. Query facts survive layout changes; only geometry projections are
+replaced. Selecting a content location asks the existing preview engine for its
+current-line option, while ordinary find-file targets retain their existing
+options. Byte hints are validated by the shared loading worker, never by drawing
+or pointer dispatch.
+
 * Current implementation and debt
 :PROPERTIES:
 :ID:       org:01a0f3ca-75ed-7fdf-ab3c-1ccecfa44f2e

@@ -194,6 +194,14 @@ that provider intact. A resize during loading must pass the normal preparation
 and readiness checks before publication.
 
 * Current implementation and debt
+
+The shared process runner optionally caps stdout and stderr independently.
+=WorkerPermit::run_bounded= enforces those caps in pipe readers before channel
+enqueueing, preserving capped prefixes without an unbounded output spool.
+Excess output reports =Ended::Stopped=, including when discovered while draining
+an already-exited child. An incomplete bounded pipe drain cannot report a
+successful exit. Cancellation, deadlines and process-group teardown retain the
+ordinary runner's ownership.
 :PROPERTIES:
 :ID:       org:01a0f3ca-738a-746f-8b79-7d865091617e
 :ADDED:    [2026-09-30 Wed 12:28]

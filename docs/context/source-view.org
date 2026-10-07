@@ -60,6 +60,10 @@ document facade. Resize continues to retain source caches and native owners.
 - =src/resource.rs=: immutable loaded resource bytes/revision/mtime and shared
   raw line starts, with explicit disk backing and a loaded file stamp for reload
   and freshness checks. Stale status belongs to the shared resource snapshot.
+  =ResourceData::line_column= validates raw UTF-8 boundaries and supplies shared
+  physical coordinates for worker-produced search hints and preview marks. EOF
+  after a trailing newline names the next physical line even when no display row
+  exists there; byte proof remains independent of row clipping.
   Controller snapshots instead retain an opaque content version and generic
   snapshot authority, with no invented disk stamp. Optional provider source
   origins do not turn the immutable snapshot into a local file.

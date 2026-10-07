@@ -125,6 +125,10 @@ The supplied bindings call =consult-line= and =dss/consult-swiper= directly;
 they do not establish that the =dss/consult-line= wrapper is in active use.
 These preferences and search commands are additional context, not new tasks
 in this completion refinement card.
+Recursive content search belongs to
+[[file:../C418/index.org][the directory-mode content-search extension]]. Future
+seeded-search commands should invoke its shared query and preview capabilities
+rather than introduce another parser, content backend or preview loader.
 
 Use [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][the reviewed domain vocabulary]] and the shared
 [[file:../C305/index.org][responsive frame policy]] for placement/reservations/detail choices. Keep

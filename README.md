@@ -729,6 +729,9 @@ Style prefixes alone are ignored while typing. At most 64 negation or annotation
 prefixes may wrap one term. Suffix style markers and `%
 character folding are not operators.
 
+Bare character classes occupy one lexical term: escape whitespace and `|`
+inside them, or use a raw regex such as `/[a|b]/` or `/[ ]/`.
+
 Full regexes can contain spaces. Flags follow the closing slash: `i` ignores
 case, `m` enables line anchors, `s` lets dot match newlines, and `x` ignores
 unescaped regex whitespace. Escape a slash inside the body as `\/`.
@@ -778,20 +781,52 @@ An empty directory has no automatic selection or contents preview.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.
 
-| Key                     | Action                                                       |
-|-------------------------|--------------------------------------------------------------|
-| `RET`                   | Open the selected file or reroot at the selected directory   |
-| Left click              | Select a tree row and update its preview                     |
+| Key                     | Action                                                        |
+|-------------------------|---------------------------------------------------------------|
+| `RET`                   | Open the selected file or reroot at the selected directory    |
+| Left click              | Select a tree row and update its preview                      |
 | Wheel over the tree     | Previous/next row, like Up/Down; skip the cwd row             |
-| `ESC`, `C-g`            | Return to the previous buffer and retain the directory query |
-| `C-u`                   | Clear the query                                              |
-| `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows      |
-| `C-l`                   | Move to the parent directory                                 |
-| `M-h`                   | Toggle hidden entries and refresh                            |
-| `M-i`                   | Toggle ignore rules and refresh                              |
-| `M-x directory-refresh` | Refresh directory discovery                                  |
-| `C-h`                   | Show help                                                    |
+| `ESC`, `C-g`            | Return to the previous buffer and retain the directory query  |
+| `C-u`                   | Clear the query                                               |
+| `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows       |
+| `C-l`                   | Move to the parent directory                                  |
+| `M-h`                   | Toggle hidden entries and refresh                             |
+| `M-i`                   | Toggle ignore rules and refresh                               |
+| `M-s`                   | Toggle content conditions between one line and the whole file |
+| `M-x directory-refresh` | Refresh directory discovery                                   |
+| `C-h`                   | Show help                                                     |
 
+
+Add `#` to search file contents: `src rs # WorkerPermit !cancelled` first
+filters paths, then finds lines satisfying the content query. `# /Option<Option/`
+searches content across all eligible files. Both halves use the shared
+[search syntax](#searching), including per-term smart case, literal aliases,
+AND/OR, negation and explicit `/regex/` forms. Content bare terms use literal
+substring or simple regex; path terms also allow word prefixes.
+
+The first unescaped `#` outside a closed regex or bare character class separates
+the halves. Use `\#` for a literal separator in a filename query; `#` inside
+`/[#]/` or bare `[#]` remains part of that term. A trailing separator, such as
+`src #`, keeps path filtering active while waiting for content text and starts
+no content scan. Further `#` characters belong to the content query.
+
+By default, all content conditions must hold on one line. `foo bar !baz` needs
+both `foo` and `bar` on that line and rejects the line if it contains `baz`;
+other lines do not affect it. `M-s` (`M-x directory-search-content-scope`)
+toggles an experimental whole-file policy, where conditions may span lines and
+negation excludes the whole file. The choice belongs to each retained window.
+Explicit multiline regexes can cross lines only under that whole-file policy.
+An empty file has no lines; a blank line is a line candidate.
+
+Each matching file appears once, with its first matching line and a bounded
+extract. `C-s`/`C-r` move between matching files; selecting one previews that
+location, and `RET` opens it there. Searches check the loaded file generation
+before landing. If it changed, refresh the directory search. Resize reuses the
+prepared results. Binary and invalid UTF-8 contents are skipped; unreadable
+files and work limits produce a limited-scan notice. The backend uses scoped
+ripgrep prefiltering and verifies the complete predicate on coherent snapshots.
+Content work is bounded by eligible paths, per-file bytes, total verification
+bytes and retained result storage; a limited scan does not promise all matches.
 
 The `Find files:` prompt is always live and uses the usual minibuffer editing keys.
 There is no separate document isearch or browsing state; `/` is query text.

@@ -317,6 +317,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-07 Wed 13:25] [[file:../C413/index.org][C413]] — Verified cff436e0; keyboard skips cwd and explicit mouse access remains
 - [2026-10-07 Wed 14:01] [[file:../C414/index.org][C414]] — 281b2eb4: named wheel row movement, shared preview, focused and inactive terminal gates and code review passed.
 - [2026-10-07 Wed 15:30] [[file:../C339/index.org][C339]] — Shared parser/compiler, syntax reference, property regressions and review gates complete.
+- [2026-10-07 Wed 16:06] [[file:../C418/index.org][C418]] — Shared syntax, scoped content search and validated preview landing; review, code checks, terminals and release comparison passed
 * meta
 :PROPERTIES:
 :LANE:     org-view

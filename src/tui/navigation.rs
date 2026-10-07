@@ -3035,12 +3035,17 @@ fn load_buffer(
     let mode = envelope
         .as_ref()
         .map_or_else(|| mode_for(path), |envelope| envelope.mode);
+    let landing = if let Some(loaded) = &envelope {
+        target.landing.resolve(path, &loaded.resource)?
+    } else {
+        target.landing.clone()
+    };
     if target.text.is_none() && mode.document().is_none() {
         let loaded = envelope.take().expect("loaded source envelope");
         let mut view =
             SourceView::from_resource(&link, mode, width, height, picker, loaded.resource)
                 .map_err(|error| error.to_string())?;
-        if let Landing::Mark(mark) = &target.landing {
+        if let Landing::Mark(mark) = &landing {
             super::buffer::LandOnMark::land_on_mark(&mut view, mark);
         }
         permit.check()?;
@@ -3073,7 +3078,7 @@ fn load_buffer(
         }
     };
     permit.check()?;
-    let mut app = match &target.landing {
+    let mut app = match &landing {
         Landing::Mark(mark) => {
             let mut mark = mark.clone();
             if target.text.is_none() {
@@ -3112,6 +3117,7 @@ fn load_buffer(
                 .saturating_sub(app.viewport_height().saturating_sub(1));
             app
         }
+        Landing::Source(_) => return Err("Source landing requires a loaded resource".to_owned()),
     };
     app.set_picker(picker);
     Ok(Buffer::Document(Box::new(DocumentBuffer {

@@ -1,8 +1,5 @@
-use super::{Children, Facts};
-use crate::{
-    search_pattern::{Orderless, QueryOptions},
-    worker::WorkerPermit,
-};
+use super::{Children, ContentScope, Facts, QueryFacts};
+use crate::{search_pattern::syntax::DirectoryQuery, worker::WorkerPermit};
 use std::{collections::VecDeque, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,39 +40,40 @@ pub(super) fn prepare(
     selected: Option<&Path>,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
+    let query = facts.prepare_query(
+        &DirectoryQuery::parse(query),
+        ContentScope::default(),
+        permit,
+    )?;
+    project(facts, &query, budget, selected, permit)
+}
+
+pub(super) fn project(
+    facts: &Facts,
+    query: &QueryFacts,
+    budget: usize,
+    selected: Option<&Path>,
+    permit: &WorkerPermit,
+) -> Result<Summary, String> {
     permit.check()?;
-    let matcher = Orderless::with_options(query, QueryOptions::PATH);
     let count = facts.len();
-    let mut matches = vec![false; count];
+    if query.matches.len() != count {
+        return Err("Directory query belongs to another discovery snapshot".to_owned());
+    }
+    let matches = &query.matches;
     let mut retained = vec![false; count];
-    let mut highlights = vec![Vec::new(); count];
     retained[0] = true;
     let mut matched = 0;
-    for (entry, matching) in matches.iter_mut().enumerate().skip(1) {
+    for (entry, matching) in matches.iter().enumerate().skip(1) {
         permit.check()?;
-        let text = facts.relative_label(entry);
-        if !matcher.matches(text.as_str()) {
+        if !matching {
             continue;
         }
-        *matching = true;
         matched += 1;
-        let ranges = matcher.ranges(&text);
-        let mut chain = Vec::new();
         let mut node = entry;
         while let Some(parent) = facts.nodes[node].parent {
             retained[node] = true;
-            chain.push(node);
             node = parent;
-        }
-        let mut offset = 0;
-        for node in chain.into_iter().rev() {
-            let end = offset + facts.label(node).chars().count();
-            for &(start, stop) in &ranges {
-                if start < end && stop > offset {
-                    highlights[node].push((start.max(offset) - offset, stop.min(end) - offset));
-                }
-            }
-            offset = end + 1;
         }
     }
     let mut eligible_children = vec![0; count];
@@ -91,8 +89,8 @@ pub(super) fn prepare(
     for child in facts.nodes[0].children.clone() {
         visible[child] = retained[child];
     }
-    let mut selection_eligible = matches.clone();
-    selection_eligible[0] = query.trim().is_empty();
+    let mut selection_eligible = matches.to_vec();
+    selection_eligible[0] = query.root_selectable;
     let selected = selected
         .map(|path| selected_entry(facts, path, &selection_eligible, permit))
         .transpose()?
@@ -244,13 +242,25 @@ pub(super) fn prepare(
         let basename = std::ffi::OsStr::from_bytes(&facts.names[node.name.clone()]);
         let icon = crate::mode::listing_icon(Path::new(basename), facts.is_dir(entry));
         let indent = prefix.chars().count() + icon.glyph.chars().count() + 1;
-        let mut spans = std::mem::take(&mut highlights[entry]);
+        let mut spans = query.highlights[entry].clone();
         spans.sort_unstable();
         spans.dedup();
         for span in &mut spans {
             span.0 += indent;
             span.1 += indent;
         }
+        let excerpt = if let Some(hit) = query.content(entry) {
+            let prefix = format!("  {}:{} ", hit.line, hit.column);
+            let offset = indent + facts.label(entry).chars().count() + prefix.chars().count();
+            spans.extend(
+                hit.extract_highlights
+                    .iter()
+                    .map(|(start, end)| (start + offset, end + offset)),
+            );
+            format!("\x1b[0m{prefix}{}", hit.extract)
+        } else {
+            String::new()
+        };
         rows.push(Row {
             entry: Some(entry),
             depth: node.depth,
@@ -262,7 +272,7 @@ pub(super) fn prepare(
                 RowKind::Context
             },
             text: format!(
-                "{}{prefix}{}{} {}{}\x1b[0m",
+                "{}{prefix}{}{} {}{}{excerpt}\x1b[0m",
                 crate::tui::faces::OUTLINE_PATH,
                 icon.face,
                 icon.glyph,
@@ -283,7 +293,7 @@ pub(super) fn prepare(
         rows,
         matched,
         selected,
-        partial: facts.partial(),
+        partial: query.partial,
     })
 }
 

@@ -81,6 +81,11 @@ support code.
   wide and deep fixtures. It verifies opening, return and resize during the same
   run. Its observations include PTY replay and scheduling; the shared renderer,
   source draw and picker paths still use the retained comparison harness.
+- =scripts/directory_content_check.py=: completed-frame checks of directory file
+  and content queries, line and whole-file policy, match stepping, resize,
+  pending input, preview acceptance and normal find-file preview at widths 100
+  and 54. It complements code review and private-tmux screenshots; it does not
+  compare hardware counters.
 - =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when a =src/**/*.rs= path matches no route.
 
 * Tools

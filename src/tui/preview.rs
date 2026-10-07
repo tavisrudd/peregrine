@@ -69,6 +69,56 @@ pub(super) enum Landing {
     End,
     /// A saved mark.
     Mark(FileMark),
+    /// A worker-produced byte hint, proved against the snapshot being loaded.
+    Source(SourceHint),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SourceHint {
+    pub(crate) stamp: crate::resource::FileStamp,
+    pub(crate) byte: usize,
+}
+impl SourceHint {
+    fn resolve(
+        &self,
+        path: &std::path::Path,
+        resource: &Arc<crate::resource::ResourceData>,
+    ) -> Result<FileMark, String> {
+        if resource.file_stamp.as_ref() != Some(&self.stamp) {
+            return Err("File changed since search; refresh the search".to_owned());
+        }
+        let exact = crate::position::LiteralPosition::new(
+            resource,
+            self.byte,
+            crate::document::Affinity::Before,
+        )
+        .ok_or_else(|| "Search position is outside the loaded text".to_owned())?;
+        let (line, column) = resource
+            .line_column(self.byte)
+            .ok_or_else(|| "Search position has no physical coordinates".to_owned())?;
+        Ok(FileMark::source(
+            path,
+            None,
+            super::SourceMark {
+                exact: Some(exact),
+                line,
+                column,
+                screen_offset: 0,
+            },
+        ))
+    }
+}
+impl Landing {
+    pub(super) fn resolve(
+        &self,
+        path: &std::path::Path,
+        resource: &Arc<crate::resource::ResourceData>,
+    ) -> Result<Self, String> {
+        match self {
+            Self::Source(hint) => hint.resolve(path, resource).map(Self::Mark),
+            other => Ok(other.clone()),
+        }
+    }
 }
 
 /// What a picker previews: a buffer, where to land in it and, for a
@@ -89,6 +139,11 @@ impl Target {
 
     fn same_buffer(&self, other: &Target) -> bool {
         self.key == other.key
+            && match (&self.landing, &other.landing) {
+                (Landing::Source(a), Landing::Source(b)) => a == b,
+                (Landing::Source(_), _) | (_, Landing::Source(_)) => false,
+                _ => true,
+            }
             && self.preparation.as_ref().map(|value| value.identity())
                 == other.preparation.as_ref().map(|value| value.identity())
     }
@@ -413,7 +468,11 @@ impl Preview {
         PickerRows {
             contents_only: true,
             rows: self.rows,
-            current_line: self.options.current_line,
+            current_line: self.options.current_line
+                || self
+                    .selected
+                    .as_ref()
+                    .is_some_and(|target| matches!(target.landing, Landing::Source(_))),
         }
     }
 
@@ -942,7 +1001,7 @@ impl Preview {
 }
 
 fn is_mark(target: &Target) -> bool {
-    matches!(target.landing, Landing::Mark(_))
+    matches!(target.landing, Landing::Mark(_) | Landing::Source(_))
 }
 
 #[cfg(test)]
@@ -1309,5 +1368,48 @@ mod auxiliary_tests {
         ));
         assert!(first.same_buffer(&second));
         assert!(!first.same(&second));
+    }
+
+    #[test]
+    fn source_hint_validates_generation_and_utf8_before_making_a_mark() {
+        let scratch = crate::test_fixtures::FixtureDir::new(&[("hint.rs", b"intro\n")]);
+        let path = scratch.path().join("hint.rs");
+        std::fs::write(&path, "intro\n界needle\n").unwrap();
+        let permit = crate::worker::WorkerPermit::for_test();
+        let resource = crate::loading::read_file_snapshot(&path, &permit).unwrap();
+        let hint = SourceHint {
+            stamp: resource.file_stamp.clone().unwrap(),
+            byte: 9,
+        };
+        let mark = hint.resolve(&path, &resource).unwrap();
+        let source = mark.source_mark();
+        assert_eq!((source.line, source.column), (2, 2));
+        assert!(source.exact.as_ref().unwrap().belongs_to(&resource));
+        let invalid = SourceHint {
+            byte: 7,
+            ..hint.clone()
+        };
+        assert!(invalid.resolve(&path, &resource).is_err());
+        std::fs::write(&path, "changed text\n").unwrap();
+        let changed = crate::loading::read_file_snapshot(&path, &permit).unwrap();
+        assert!(hint
+            .resolve(&path, &changed)
+            .unwrap_err()
+            .contains("changed"));
+        let first = Target {
+            key: (path.clone(), None),
+            landing: Landing::Source(hint),
+            text: None,
+            preparation: None,
+        };
+        let mut other = first.clone();
+        other.landing = Landing::Start;
+        assert!(!first.same_buffer(&other));
+        let later = SourceHint {
+            stamp: changed.file_stamp.clone().unwrap(),
+            byte: 0,
+        };
+        other.landing = Landing::Source(later);
+        assert!(!first.same_buffer(&other));
     }
 }

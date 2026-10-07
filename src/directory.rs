@@ -2,6 +2,8 @@
 //!
 //! Discovery and query projections require a worker permit. Display rows are
 //! prepared once; paths retain their original bytes independently of labels.
+pub(crate) mod content;
+mod query;
 mod scan;
 mod summary;
 
@@ -11,6 +13,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(crate) use content::{ContentMatch, ContentScope};
+pub(crate) use query::QueryFacts;
 pub(crate) use summary::{RowKind, Summary};
 
 pub(crate) struct DirectorySource;
@@ -114,6 +118,7 @@ struct Node {
 #[derive(Debug)]
 pub(crate) struct Facts {
     pub(crate) root: PathBuf,
+    policy: Policy,
     pub(crate) limit: Option<Limit>,
     pub(crate) unreadable_directories: usize,
     nodes: Vec<Node>,

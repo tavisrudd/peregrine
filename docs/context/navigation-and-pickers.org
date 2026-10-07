@@ -25,9 +25,13 @@ geometry alone does not establish old painted candidate or buffer identity.
   Orderless summaries. Policy excludes hidden, ignored and known junk entries;
   summaries retain ancestor context and distinguish omission from incomplete
   discovery.
+- =src/directory/query.rs=: immutable file and content query facts, prepared
+  independently of window geometry and selection.
+- =src/directory/content.rs=: bounded scoped ripgrep prefiltering, shared-predicate
+  verification, source locations and full-context extract highlighting.
 - [[file-rev:0c2a8d7b:src/tui/entry_view.rs][src/tui/entry_view.rs]]: the generic generated-entry controller. Shared buffer
   facts and refresh generation are separate from each window's query, selection,
-  summary worker and auxiliary preview. Opening admits a memory-only carrier
+  query preparation, geometry projection and auxiliary preview. Opening admits a memory-only carrier
   through ordinary navigation; synthetic rows have entry identity without
   fabricated source-byte correspondence. See the directory prototype below.
 :PROPERTIES:
@@ -276,7 +280,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   file retains the revision for historical loading. Relative, absolute and
   home-relative paths use the same related-repository and host-path mappings.
   An unknown revision does not block an available current file.
-- =src/search_pattern.rs= and =src/search_pattern/syntax.rs=: standalone query
+- [[file-rev:e1eb275f:src/search_pattern.rs][src/search_pattern.rs]] and
+  [[file-rev:e1eb275f:src/search_pattern/syntax.rs][src/search_pattern/syntax.rs]]: standalone query
   syntax, validation and pattern compilation shared by every search and picker.
   The parsed query is an AND of OR groups; terms carry explicit styles and wrappers.
   =QueryOptions= selects additional bare-term styles; =PATH= adds word prefixes.
@@ -631,8 +636,8 @@ selection and opening. The controller uses the shared =OutlineTree= row painter,
 =Orderless=, search editor and =SearchSelection= primitives.
 
 Discovery facts and policy belong to an =EntryBuffer= shared by attached windows.
-Each window owns its always-live query, selection, summary request, viewport and
-auxiliary preview. The directory input map stays active while its entry controller
+Each window owns its always-live query, matching-unit policy, selection, query
+facts, geometry projection request, viewport and auxiliary preview. The directory input map stays active while its entry controller
 is present; there is no separate browsing or document-isearch state. Escape and
 C-g use ordinary bury-buffer navigation and retain the query; C-u clears it.
 C-s and C-r use the shared selection primitive to move through actual matches,
@@ -648,13 +653,44 @@ endpoints. Its pointer target remains available, and an explicit root selection
 survives refitting with an empty query. A directory with no eligible children has no automatic
 selection or preview. Named document search commands reuse
 the entry interaction. A buffer-wide refresh generation prevents an older window's request
-from replacing newer facts. Query replacement and resize cancel the old worker;
-only the current request can publish. Summaries search all accepted facts rather
+from replacing newer facts. Query replacement cancels query and projection work; resize and theme changes
+cancel only geometry projection and retain prepared query facts. Publication
+checks discovery revision and the window request generation. An attached window
+can reuse completed facts but starts its own request when preparation is pending. Summaries search all accepted facts rather
 than only listed rows, retain ancestors, balance branches and protect selection.
 Known immediate children omitted from the summary appear as =N unlisted=;
 unreadable or unscanned contents appear as unexplored. Elision rows are not
 selectable. Retained root children or selected ancestor chains can overflow the
 height budget; the shared tree viewport scrolls those rows.
+
+Content input is parsed by the standalone search-pattern module as file syntax,
+an unescaped =#= outside closed regexes and bare character classes, then content
+syntax. A pending empty content half filters paths without reading contents.
+The generic =EntrySnapshot::prepare_query= capability produces an immutable
+=EntryQuery=; geometry uses its =project= method. Directory query facts retain
+eligibility, path highlights and bounded location/extract facts, never another
+parser or preview provider. The existing summary traversal consumes those facts
+and retains its ancestor, selection and omission policies.
+
+Content matching defaults to one physical line, with CRLF terminators removed.
+The named =core/directory-search-content-scope= command (=M-s=) switches that
+window between line and whole-file predicates. Both use the same compiled
+language. The backend lists raw NUL-delimited paths through the shared rg policy,
+filters them with the path predicate, and runs bounded argument batches with a
+compiler-owned conservative positive prefilter. Final matching uses coherent,
+bounded resource snapshots. A file appears once at its first matching location.
+Verification bounds do not bound rg's file reads or process RSS; child processes
+have deadlines and cancellation, and preexisting oversized files are excluded
+before prefiltering. One bounded candidate match is not interruptible internally.
+Line iteration polls cancellation between candidates.
+
+Prepared extracts keep original-context highlights clipped to their displayed
+window. Changed control sanitation drops those highlights rather than claiming
+correspondence. Content positions retain a file stamp and byte hint. The shared
+preview loader checks both against its loaded snapshot before constructing the
+ordinary literal position and mark; changed files require search refresh.
+The same preview cache, current-line styling and acceptance pipeline serve these
+locations and normal find-file previews. No nested isearch layer is created.
 
 Discovery is breadth first, preserves raw filename bytes independently of safe
 labels, includes empty directories and does not recursively follow symlinks.

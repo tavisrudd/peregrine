@@ -149,6 +149,23 @@ pub(crate) struct ResourceData {
 }
 
 impl ResourceData {
+    /// Physical coordinates of a validated UTF-8 boundary. EOF after a newline
+    /// is the start of the following physical line, even without a display row.
+    pub(crate) fn line_column(&self, byte: usize) -> Option<(usize, usize)> {
+        let text = self.text().ok()?;
+        if byte > text.len() || !text.is_char_boundary(byte) {
+            return None;
+        }
+        let index = self
+            .line_starts
+            .partition_point(|start| *start <= byte)
+            .saturating_sub(1);
+        if byte == text.len() && text.ends_with('\n') {
+            return Some((index + 2, 1));
+        }
+        let start = self.line_starts.get(index).copied().unwrap_or(0);
+        Some((index + 1, text[start..byte].chars().count() + 1))
+    }
     pub(crate) fn new(bytes: Vec<u8>, revision: Option<String>) -> Arc<Self> {
         Self::with_stamp(bytes, revision, None, None)
     }
@@ -342,5 +359,25 @@ impl AsRef<str> for SharedText {
 impl std::fmt::Display for SharedText {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(&**self, formatter)
+    }
+}
+
+#[cfg(test)]
+mod coordinate_tests {
+    use super::ResourceData;
+    #[test]
+    fn physical_coordinates_validate_unicode_and_trailing_newline_eof() {
+        for (text, byte, expected) in [
+            ("", 0, Some((1, 1))),
+            ("bar", 3, Some((1, 4))),
+            ("bar\n", 4, Some((2, 1))),
+            ("bar\r\n", 5, Some((2, 1))),
+            ("bar\n界needle", 7, Some((2, 2))),
+            ("bar\n界needle", 5, None),
+            ("bar", 4, None),
+        ] {
+            let resource = ResourceData::new(text.as_bytes().to_vec(), None);
+            assert_eq!(resource.line_column(byte), expected);
+        }
     }
 }

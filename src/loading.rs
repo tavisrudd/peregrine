@@ -21,6 +21,21 @@ pub(crate) fn read_file_snapshot(
     read_file_snapshot_after(path, permit, read_raw_checked, || {})
 }
 
+/// Capture one coherent regular-file generation without retaining more than
+/// `max_bytes`. The limit is checked during reading, including growing files.
+pub(crate) fn read_file_snapshot_bounded(
+    path: &Path,
+    permit: &WorkerPermit,
+    max_bytes: usize,
+) -> io::Result<Arc<ResourceData>> {
+    read_file_snapshot_after(
+        path,
+        permit,
+        |file, permit| read_raw_checked_bounded(file, permit, Some(max_bytes)),
+        || {},
+    )
+}
+
 fn read_text_file_snapshot_after(
     path: &Path,
     permit: &WorkerPermit,
@@ -86,14 +101,41 @@ fn open_candidate(path: &Path) -> io::Result<fs::File> {
 }
 
 fn read_raw_checked(file: &mut fs::File, permit: &WorkerPermit) -> io::Result<Vec<u8>> {
+    read_raw_checked_bounded(file, permit, None)
+}
+
+fn read_raw_checked_bounded(
+    file: &mut fs::File,
+    permit: &WorkerPermit,
+    maximum: Option<usize>,
+) -> io::Result<Vec<u8>> {
     use io::Read;
     let mut bytes = Vec::new();
     let mut chunk = [0u8; 64 * 1024];
     loop {
         permit.check().map_err(io::Error::other)?;
-        let count = file.read(&mut chunk)?;
+        let read_limit = maximum.map_or(chunk.len(), |maximum| {
+            maximum
+                .saturating_sub(bytes.len())
+                .saturating_add(1)
+                .min(chunk.len())
+        });
+        let count = file.read(&mut chunk[..read_limit])?;
         if count == 0 {
             return Ok(bytes);
+        }
+        if maximum.is_some_and(|maximum| count > maximum.saturating_sub(bytes.len())) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "File exceeds snapshot byte limit",
+            ));
+        }
+        if let Some(maximum) = maximum {
+            if bytes.capacity() - bytes.len() < count {
+                let needed = bytes.len() + count;
+                let capacity = needed.max(bytes.capacity().saturating_mul(2)).min(maximum);
+                bytes.reserve_exact(capacity - bytes.len());
+            }
         }
         bytes.extend_from_slice(&chunk[..count]);
     }
@@ -265,6 +307,53 @@ mod tests {
             result,
             Err(error) if error.to_string() == "resource loading requires a worker"
         ));
+    }
+
+    #[test]
+    fn bounded_snapshots_accept_exact_limit_and_reject_one_extra_byte() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("exact", b"abc"), ("empty", b"")]);
+        let permit = WorkerPermit::for_test();
+        let path = fixture.path().join("exact");
+        let exact = read_file_snapshot_bounded(&path, &permit, 3).unwrap();
+        assert_eq!(exact.text().unwrap(), "abc");
+        let error = read_file_snapshot_bounded(&path, &permit, 2).err().unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(read_file_snapshot_bounded(&fixture.path().join("empty"), &permit, 0).is_ok());
+        assert!(read_file_snapshot_bounded(fixture.path(), &permit, 100).is_err());
+    }
+
+    #[test]
+    fn bounded_reads_reject_growth_and_snapshot_replacement() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("file", b"abc")]);
+        let path = fixture.path().join("file");
+        let permit = WorkerPermit::for_test();
+        let result = read_file_snapshot_after(
+            &path,
+            &permit,
+            |file, permit| {
+                // Grow the already-open file after its initial metadata capture.
+                fs::write(&path, b"abcd")?;
+                read_raw_checked_bounded(file, permit, Some(3))
+            },
+            || {},
+        );
+        assert_eq!(result.err().unwrap().kind(), io::ErrorKind::InvalidData);
+        fs::write(&path, b"abc").unwrap();
+        let result = read_file_snapshot_after(
+            &path,
+            &permit,
+            |file, permit| read_raw_checked_bounded(file, permit, Some(3)),
+            || {
+                let replacement = fixture.path().join("replacement");
+                fs::write(&replacement, b"xyz").unwrap();
+                fs::rename(replacement, &path).unwrap();
+            },
+        );
+        assert!(result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("changed while loading"));
     }
 
     #[test]

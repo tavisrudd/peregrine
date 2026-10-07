@@ -8,8 +8,8 @@ use super::{
         OutlineTree, TreeDrawing, TreeEntries, TreeSelection, TreeViewport, TreeWindow,
     },
     preview::{
-        AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, Target,
-        TargetPreparation,
+        AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, SourceHint,
+        Target, TargetPreparation,
     },
     search_ui::{draw_query_prompt_focused, edit_query, QueryEdit, SearchSelection},
     window::{FrameLayout, PanelRequest, ResponsivePolicy, WindowRef},
@@ -64,6 +64,44 @@ pub(crate) trait EntrySnapshot: Send + Sync {
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String>;
+    /// Optional expensive query facts, independent of presentation geometry.
+    fn prepare_query(
+        self: Arc<Self>,
+        _query: &str,
+        _options: EntrySearchOptions,
+        _permit: &WorkerPermit,
+    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+        Ok(None)
+    }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct EntrySearchOptions {
+    pub(crate) scope: crate::search_pattern::syntax::MatchScope,
+}
+pub(crate) trait EntryQuery: Send + Sync {
+    fn status(&self) -> &str {
+        ""
+    }
+    fn project(
+        &self,
+        budget: usize,
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<EntryProjection, String>;
+}
+struct LegacyQuery {
+    snapshot: OwnedSnapshot,
+    query: String,
+}
+impl EntryQuery for LegacyQuery {
+    fn project(
+        &self,
+        budget: usize,
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<EntryProjection, String> {
+        self.snapshot.prepare(&self.query, budget, selected, permit)
+    }
 }
 pub(crate) struct EntryRow {
     pub text: String,
@@ -72,6 +110,7 @@ pub(crate) struct EntryRow {
     /// A query match, independently of whether this row is selectable context.
     pub matched: bool,
     pub target: Option<(PathBuf, bool)>,
+    pub location: Option<SourceHint>,
 }
 pub(crate) struct EntryProjection {
     /// Rows before this boundary are available only through explicit pointer selection.
@@ -114,52 +153,108 @@ impl EntrySnapshot for crate::directory::Facts {
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         let summary = self.summary(query, budget, selected, permit)?;
-        let mut rows = Vec::with_capacity(summary.rows.len());
-        for row in summary.rows {
-            permit.check()?;
-            let target = match row.kind {
-                crate::directory::RowKind::Root
-                | crate::directory::RowKind::Match
-                | crate::directory::RowKind::Context => row.entry.and_then(|id| {
-                    let path = self.path(id);
-                    match self.kind(id) {
-                        crate::directory::EntryKind::Directory => Some((path, true)),
-                        crate::directory::EntryKind::File => Some((path, false)),
-                        crate::directory::EntryKind::Symlink => {
-                            std::fs::metadata(&path).ok().and_then(|metadata| {
-                                if metadata.is_dir() {
-                                    Some((path, true))
-                                } else if metadata.is_file() {
-                                    Some((path, false))
-                                } else {
-                                    None
-                                }
-                            })
-                        }
-                        crate::directory::EntryKind::Other => None,
-                    }
-                }),
-                crate::directory::RowKind::Unlisted(_)
-                | crate::directory::RowKind::Unexplored
-                | crate::directory::RowKind::DepthLimited => None,
-            };
-            rows.push(EntryRow {
-                matched: matches!(row.kind, crate::directory::RowKind::Match),
-                target,
-                text: row.text,
-                highlights: row.highlights,
-                level: row.depth,
-            });
-        }
-        Ok(EntryProjection {
-            keyboard_start_row: 1,
-            selected: summary.selected.map(|id| self.path(id)),
-            matched: summary.matched,
-            partial: summary.partial,
-            overflow: summary.overflow,
-            rows,
-        })
+        project_directory(self, summary, None, permit)
     }
+    fn prepare_query(
+        self: Arc<Self>,
+        query: &str,
+        options: EntrySearchOptions,
+        permit: &WorkerPermit,
+    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+        let parsed = crate::search_pattern::syntax::DirectoryQuery::parse(query);
+        let facts = crate::directory::Facts::prepare_query(&self, &parsed, options.scope, permit)?;
+        Ok(Some(Arc::new(DirectoryQueryProjection {
+            snapshot: self,
+            facts,
+        })))
+    }
+}
+
+struct DirectoryQueryProjection {
+    snapshot: Arc<crate::directory::Facts>,
+    facts: crate::directory::QueryFacts,
+}
+impl EntryQuery for DirectoryQueryProjection {
+    fn status(&self) -> &str {
+        if self.facts.pending_content() {
+            " · enter content query"
+        } else {
+            match self.facts.content_scope() {
+                Some(crate::search_pattern::syntax::MatchScope::Line) => " · line content",
+                Some(crate::search_pattern::syntax::MatchScope::File) => " · whole-file content",
+                None => "",
+            }
+        }
+    }
+    fn project(
+        &self,
+        budget: usize,
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<EntryProjection, String> {
+        let summary = self
+            .snapshot
+            .project(&self.facts, budget, selected, permit)?;
+        project_directory(&self.snapshot, summary, Some(&self.facts), permit)
+    }
+}
+fn project_directory(
+    facts: &crate::directory::Facts,
+    summary: crate::directory::Summary,
+    query: Option<&crate::directory::QueryFacts>,
+    permit: &WorkerPermit,
+) -> Result<EntryProjection, String> {
+    let mut rows = Vec::with_capacity(summary.rows.len());
+    for row in summary.rows {
+        permit.check()?;
+        let target = match row.kind {
+            crate::directory::RowKind::Root
+            | crate::directory::RowKind::Match
+            | crate::directory::RowKind::Context => row.entry.and_then(|id| {
+                let path = facts.path(id);
+                match facts.kind(id) {
+                    crate::directory::EntryKind::Directory => Some((path, true)),
+                    crate::directory::EntryKind::File => Some((path, false)),
+                    crate::directory::EntryKind::Symlink => {
+                        std::fs::metadata(&path).ok().and_then(|metadata| {
+                            if metadata.is_dir() {
+                                Some((path, true))
+                            } else if metadata.is_file() {
+                                Some((path, false))
+                            } else {
+                                None
+                            }
+                        })
+                    }
+                    crate::directory::EntryKind::Other => None,
+                }
+            }),
+            crate::directory::RowKind::Unlisted(_)
+            | crate::directory::RowKind::Unexplored
+            | crate::directory::RowKind::DepthLimited => None,
+        };
+        rows.push(EntryRow {
+            matched: matches!(row.kind, crate::directory::RowKind::Match),
+            target,
+            text: row.text,
+            highlights: row.highlights,
+            level: row.depth,
+            location: query
+                .and_then(|query| query.content(row.entry?))
+                .map(|hit| SourceHint {
+                    stamp: hit.stamp.clone(),
+                    byte: hit.byte,
+                }),
+        });
+    }
+    Ok(EntryProjection {
+        keyboard_start_row: 1,
+        selected: summary.selected.map(|id| facts.path(id)),
+        matched: summary.matched,
+        partial: summary.partial,
+        overflow: summary.overflow,
+        rows,
+    })
 }
 
 // Retired projections and the final discovery owner release their bulk storage
@@ -217,6 +312,7 @@ pub(super) struct EntryBuffer {
 }
 struct Prepared {
     revision: u64,
+    generation: u64,
     projection: EntryProjection,
     selectable: Vec<usize>,
     matches: Vec<usize>,
@@ -254,6 +350,7 @@ impl Prepared {
             .unwrap_or(keyboard_start);
         Self {
             revision,
+            generation: 0,
             projection,
             selectable,
             matches,
@@ -261,6 +358,47 @@ impl Prepared {
             selected,
         }
     }
+}
+#[derive(Clone, PartialEq, Eq)]
+struct QueryKey {
+    revision: u64,
+    query: String,
+    options: EntrySearchOptions,
+}
+#[derive(Clone)]
+struct OwnedQuery(Arc<RetiredQuery>);
+struct RetiredQuery(Option<Arc<dyn EntryQuery>>);
+impl OwnedQuery {
+    fn new(value: Arc<dyn EntryQuery>) -> Self {
+        Self(Arc::new(RetiredQuery(Some(value))))
+    }
+    fn project(
+        &self,
+        budget: usize,
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<EntryProjection, String> {
+        self.0
+             .0
+            .as_ref()
+            .expect("live entry query")
+            .project(budget, selected, permit)
+    }
+    fn status(&self) -> &str {
+        self.0 .0.as_ref().expect("live entry query").status()
+    }
+}
+impl Drop for RetiredQuery {
+    fn drop(&mut self) {
+        if let Some(value) = self.0.take() {
+            retire(value);
+        }
+    }
+}
+struct Queried {
+    revision: u64,
+    generation: u64,
+    facts: OwnedQuery,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -283,6 +421,12 @@ pub(super) struct EntryWindow {
     preferred_target: Option<PathBuf>,
     tree: OutlineTree,
     job: Option<WorkerJob<Prepared>>,
+    query_job: Option<WorkerJob<Queried>>,
+    query_key: Option<QueryKey>,
+    query_facts: Option<OwnedQuery>,
+    query_generation: u64,
+    projection_generation: u64,
+    search_options: EntrySearchOptions,
     refresh: Option<WorkerJob<OwnedSnapshot>>,
     refresh_revision: u64,
     refresh_generation: u64,
@@ -336,6 +480,12 @@ impl EntryWindow {
             preferred_target: None,
             tree: OutlineTree::new(0),
             job: None,
+            query_job: None,
+            query_key: None,
+            query_facts: None,
+            query_generation: 0,
+            projection_generation: 0,
+            search_options: EntrySearchOptions::default(),
             refresh: None,
             refresh_revision: 0,
             refresh_generation: 0,
@@ -367,6 +517,9 @@ impl EntryWindow {
         );
         next.buffer = self.buffer.clone();
         next.query = self.query.clone();
+        next.search_options = self.search_options;
+        next.query_key = self.query_facts.as_ref().and(self.query_key.clone());
+        next.query_facts = self.query_facts.clone();
         next.input_cursor = self.input_cursor;
         next.revision = self.revision;
         next.presentation = self.presentation;
@@ -386,19 +539,58 @@ impl EntryWindow {
     }
     fn schedule(&mut self) {
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
-        let snapshot = self.snapshot.clone();
-        let query = self.query.clone();
+        self.projection_generation = self.projection_generation.wrapping_add(1);
+        self.job = None;
+        let changed = self.query_key.as_ref().is_none_or(|key| {
+            key.revision != self.revision
+                || key.query != self.query
+                || key.options != self.search_options
+        });
+        if changed {
+            self.query_generation = self.query_generation.wrapping_add(1);
+            self.query_facts = None;
+            let key = QueryKey {
+                revision: self.revision,
+                query: self.query.clone(),
+                options: self.search_options,
+            };
+            let snapshot = self.snapshot.clone();
+            let generation = self.query_generation;
+            self.query_key = Some(key.clone());
+            self.query_job = Some(WorkerJob::spawn_waking("entry-query", move |permit| {
+                let facts =
+                    match Arc::clone(&snapshot).prepare_query(&key.query, key.options, permit)? {
+                        Some(facts) => facts,
+                        None => Arc::new(LegacyQuery {
+                            snapshot,
+                            query: key.query,
+                        }),
+                    };
+                Ok(Queried {
+                    revision: key.revision,
+                    generation,
+                    facts: OwnedQuery::new(facts),
+                })
+            }));
+            return;
+        }
+        let Some(facts) = self.query_facts.clone() else {
+            return;
+        };
         let selected = self
             .selected_target()
             .map(|target| target.0.clone())
             .or_else(|| self.preferred_target.clone());
         let revision = self.revision;
+        let generation = self.projection_generation;
         let budget = self.size.1.max(1);
         self.job = Some(WorkerJob::spawn_waking("entry-projection", move |permit| {
-            Ok(Prepared::new(
+            let mut prepared = Prepared::new(
                 revision,
-                snapshot.prepare(&query, budget, selected.as_deref(), permit)?,
-            ))
+                facts.project(budget, selected.as_deref(), permit)?,
+            );
+            prepared.generation = generation;
+            Ok(prepared)
         }));
     }
     fn preview_target(&self) -> Option<Target> {
@@ -420,7 +612,11 @@ impl EntryWindow {
         } else {
             Some(Target {
                 key: (path.clone(), None),
-                landing: Landing::Start,
+                landing: self
+                    .selectable
+                    .get(self.selected)
+                    .and_then(|row| self.projection.rows[*row].location.clone())
+                    .map_or(Landing::Start, Landing::Source),
                 text: None,
                 preparation: None,
             })
@@ -466,7 +662,7 @@ impl EntryWindow {
         self.keep_visible();
         self.select_preview();
         self.notice = format!(
-            "{} {}{}{}",
+            "{} {}{}{}{}",
             self.projection.matched,
             if self.presentation == EntryPresentation::Preview {
                 "entries"
@@ -482,7 +678,8 @@ impl EntryWindow {
                 " · scroll"
             } else {
                 ""
-            }
+            },
+            self.query_facts.as_ref().map_or("", OwnedQuery::status),
         );
     }
     pub(super) fn fit(&mut self, layout: FrameLayout) {
@@ -520,6 +717,7 @@ impl EntryWindow {
                 Err(error) => {
                     self.notice = error;
                     self.cancel_accept();
+                    self.clear_query_results();
                 }
             }
             changed = true;
@@ -535,16 +733,39 @@ impl EntryWindow {
             self.schedule();
             changed = true;
         }
+        if let Some(result) = self.query_job.as_ref().and_then(WorkerJob::poll) {
+            self.query_job = None;
+            match result {
+                Ok(queried)
+                    if queried.revision == self.revision
+                        && queried.generation == self.query_generation =>
+                {
+                    self.query_facts = Some(queried.facts);
+                    self.schedule();
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    self.notice = error;
+                    self.cancel_accept();
+                    self.clear_query_results();
+                }
+            }
+            changed = true;
+        }
         if let Some(result) = self.job.as_ref().and_then(WorkerJob::poll) {
             self.job = None;
             match result {
-                Ok(prepared) if prepared.revision == self.revision => {
+                Ok(prepared)
+                    if prepared.revision == self.revision
+                        && prepared.generation == self.projection_generation =>
+                {
                     self.install_projection(prepared);
                 }
                 Ok(_) => {}
                 Err(error) => {
                     self.notice = error;
                     self.cancel_accept();
+                    self.clear_query_results();
                 }
             }
             changed = true;
@@ -555,6 +776,7 @@ impl EntryWindow {
         // constructing a new Target happens only when a request is absent.
         if self.previewing
             && self.job.is_none()
+            && self.query_job.is_none()
             && self.refresh.is_none()
             && self.preview.frame_layout().is_none()
             && !self.preview.waiting()
@@ -578,6 +800,27 @@ impl EntryWindow {
         }
         .keep_point_visible();
     }
+    fn clear_query_results(&mut self) {
+        let old = std::mem::replace(
+            &mut self.projection,
+            EntryProjection {
+                keyboard_start_row: 1,
+                rows: Vec::new(),
+                matched: 0,
+                partial: false,
+                overflow: false,
+                selected: None,
+            },
+        );
+        retire(old);
+        retire(std::mem::take(&mut self.selectable));
+        retire(std::mem::take(&mut self.matches));
+        self.keyboard_start = 0;
+        self.selected = 0;
+        self.tree.range_end = 0;
+        self.tree.cursor = 0;
+        self.preview.clear();
+    }
     fn refresh(&mut self, policy: EntryPolicy) {
         let Some((revision, generation)) = self.buffer.current.try_lock().ok().map(|mut shared| {
             shared.refresh_generation += 1;
@@ -587,6 +830,10 @@ impl EntryWindow {
             return;
         };
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
+        self.job = None;
+        self.query_job = None;
+        self.query_key = None;
+        self.query_facts = None;
         self.refresh_policy = policy;
         self.refresh_revision = revision;
         self.refresh_generation = generation;
@@ -678,8 +925,20 @@ impl EntryWindow {
                 policy.no_ignore = !policy.no_ignore;
                 self.refresh(policy);
             }
+            Command::EntryContentScope => {
+                self.search_options.scope = match self.search_options.scope {
+                    crate::search_pattern::syntax::MatchScope::Line => {
+                        crate::search_pattern::syntax::MatchScope::File
+                    }
+                    crate::search_pattern::syntax::MatchScope::File => {
+                        crate::search_pattern::syntax::MatchScope::Line
+                    }
+                };
+                self.cancel_accept();
+                self.schedule();
+            }
             Command::MenuAccept => {
-                if self.job.is_some() || self.refresh.is_some() {
+                if self.job.is_some() || self.query_job.is_some() || self.refresh.is_some() {
                     self.pending_accept = true;
                     return Action::Handled;
                 }
@@ -708,7 +967,11 @@ impl EntryWindow {
         width: usize,
         height: usize,
     ) -> Option<(BufferKey, OwnedBuffer)> {
-        if !self.accepting || self.job.is_some() || self.refresh.is_some() {
+        if !self.accepting
+            || self.job.is_some()
+            || self.query_job.is_some()
+            || self.refresh.is_some()
+        {
             return None;
         }
         let target = self.preview_target()?;
@@ -723,13 +986,16 @@ impl EntryWindow {
         self.pending_accept = false;
     }
     pub(super) fn take_pending_accept(&mut self) -> bool {
-        if self.job.is_some() || self.refresh.is_some() {
+        if self.job.is_some() || self.query_job.is_some() || self.refresh.is_some() {
             return false;
         }
         std::mem::take(&mut self.pending_accept)
     }
     pub(super) fn waiting(&self) -> bool {
-        self.job.is_some() || self.refresh.is_some() || self.preview.waiting()
+        self.job.is_some()
+            || self.query_job.is_some()
+            || self.refresh.is_some()
+            || self.preview.waiting()
     }
     pub(super) fn poll_interval(&self) -> Duration {
         self.preview.poll_interval()
@@ -739,7 +1005,8 @@ impl EntryWindow {
     }
     pub(super) fn holding_preview_frame(&self) -> bool {
         self.preview.holding_frame()
-            || (self.presentation == EntryPresentation::Preview && self.job.is_some())
+            || (self.presentation == EntryPresentation::Preview
+                && (self.job.is_some() || self.query_job.is_some()))
     }
     pub(super) fn pointer_generation(&self) -> u64 {
         self.pointer_generation
@@ -751,7 +1018,7 @@ impl EntryWindow {
         &mut self.pointer_presentation
     }
     pub(super) fn pointer_rows_ready(&self) -> bool {
-        self.job.is_none() && self.refresh.is_none()
+        self.job.is_none() && self.query_job.is_none() && self.refresh.is_none()
     }
     pub(super) fn pointer_select(
         &mut self,
@@ -841,7 +1108,7 @@ impl SearchSelection for EntryWindow {
     }
     fn next_matching_index(&self, forward: bool) -> Option<usize> {
         // Retained rows may belong to the preceding query while preparation runs.
-        if self.job.is_some() {
+        if self.job.is_some() || self.query_job.is_some() || self.refresh.is_some() {
             return None;
         }
         if forward {
@@ -947,9 +1214,22 @@ fn prepare_entry_provider(
     entries
         .preview
         .resize(pair.preview.width, pair.preview.height);
-    let projection = entries
-        .snapshot
-        .prepare("", pair.entries.height.max(1), None, permit)?;
+    let options = entries.search_options;
+    let query = match Arc::clone(&entries.snapshot).prepare_query("", options, permit)? {
+        Some(query) => query,
+        None => Arc::new(LegacyQuery {
+            snapshot: entries.snapshot.clone(),
+            query: String::new(),
+        }),
+    };
+    let facts = OwnedQuery::new(query);
+    let projection = facts.project(pair.entries.height.max(1), None, permit)?;
+    entries.query_key = Some(QueryKey {
+        revision: 0,
+        query: String::new(),
+        options,
+    });
+    entries.query_facts = Some(facts);
     entries.install_projection(Prepared::new(0, projection));
     app.entries = Some(entries);
     Ok((
@@ -1075,6 +1355,7 @@ mod tests {
                 highlights: Vec::new(),
                 level: 0,
                 target: Some((self.root.clone(), true)),
+                location: None,
             }];
             for name in ["alpha", "beta", ".hidden"] {
                 if name == ".hidden" && !self.hidden {
@@ -1091,6 +1372,7 @@ mod tests {
                             .collect(),
                         level: 1,
                         target: Some((self.root.join(name), true)),
+                        location: None,
                     });
                 }
                 if name == "alpha" {
@@ -1100,6 +1382,7 @@ mod tests {
                         highlights: Vec::new(),
                         level: 2,
                         target: None,
+                        location: None,
                     });
                 }
             }
@@ -1969,6 +2252,7 @@ mod tests {
             highlights: Vec::new(),
             level: 1,
             target: None,
+            location: None,
         });
         entries.tree.range_end = entries.projection.rows.len();
         let viewport = TreeViewport {
@@ -1985,5 +2269,227 @@ mod tests {
         let row = entries.selectable[0];
         assert!(entries.pointer_select(row, viewport, std::time::Instant::now()));
         assert!(!entries.accepting && !entries.pending_accept);
+    }
+
+    struct CountingSnapshot {
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+        cancelled: Arc<std::sync::atomic::AtomicUsize>,
+        release: Arc<std::sync::atomic::AtomicBool>,
+        root: PathBuf,
+    }
+    impl EntrySnapshot for CountingSnapshot {
+        fn root(&self) -> &Path {
+            &self.root
+        }
+        fn prepare(
+            &self,
+            _: &str,
+            _: usize,
+            _: Option<&Path>,
+            _: &WorkerPermit,
+        ) -> Result<EntryProjection, String> {
+            Err("query capability owns preparation".to_owned())
+        }
+        fn prepare_query(
+            self: Arc<Self>,
+            query: &str,
+            _: EntrySearchOptions,
+            permit: &WorkerPermit,
+        ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+            use std::sync::atomic::Ordering;
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            while query == "alpha" && !self.release.load(Ordering::Relaxed) {
+                if let Err(error) = permit.check() {
+                    self.cancelled.fetch_add(1, Ordering::Relaxed);
+                    return Err(error);
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Ok(Some(Arc::new(CountingQuery {
+                root: self.root.clone(),
+                query: query.to_owned(),
+            })))
+        }
+    }
+    struct CountingQuery {
+        root: PathBuf,
+        query: String,
+    }
+    impl EntryQuery for CountingQuery {
+        fn project(
+            &self,
+            budget: usize,
+            selected: Option<&Path>,
+            permit: &WorkerPermit,
+        ) -> Result<EntryProjection, String> {
+            Snapshot {
+                root: self.root.clone(),
+                hidden: false,
+            }
+            .prepare(&self.query, budget, selected, permit)
+        }
+    }
+    fn counting_window() -> (EntryWindow, Arc<CountingSnapshot>) {
+        let snapshot = Arc::new(CountingSnapshot {
+            calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            cancelled: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            release: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            root: PathBuf::from("/counting-directory"),
+        });
+        let mut window = EntryWindow::new(&SOURCE, snapshot.clone(), EntryPolicy::default());
+        window.query = "alpha".to_owned();
+        window.size = (100, 20);
+        window.schedule();
+        let due = Instant::now() + Duration::from_secs(3);
+        while snapshot.calls.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        (window, snapshot)
+    }
+    #[test]
+    fn resizing_pending_and_ready_queries_reuses_prepared_facts() {
+        use std::sync::atomic::Ordering;
+        let (mut window, snapshot) = counting_window();
+        window.size = (54, 10);
+        window.schedule();
+        assert_eq!(snapshot.calls.load(Ordering::Relaxed), 1);
+        assert!(window.query_job.is_some());
+        snapshot.release.store(true, Ordering::Relaxed);
+        settle(&mut window);
+        let before = window.query_facts.as_ref().unwrap().0.clone();
+        window.size = (100, 25);
+        window.schedule();
+        settle(&mut window);
+        assert!(Arc::ptr_eq(
+            &before,
+            &window.query_facts.as_ref().unwrap().0
+        ));
+        assert_eq!(snapshot.calls.load(Ordering::Relaxed), 1);
+        assert_eq!(
+            window.selected_target().unwrap().0,
+            snapshot.root.join("alpha")
+        );
+    }
+    #[test]
+    fn attached_pending_query_can_prepare_and_replaced_query_cancels() {
+        use std::sync::atomic::Ordering;
+        let (mut window, snapshot) = counting_window();
+        let mut attached = window.attached();
+        attached.size = (54, 20);
+        attached.schedule();
+        assert!(attached.query_job.is_some());
+        window.query = "beta".to_owned();
+        window.schedule();
+        snapshot.release.store(true, Ordering::Relaxed);
+        settle(&mut window);
+        settle(&mut attached);
+        assert_eq!(
+            window.selected_target().unwrap().0,
+            snapshot.root.join("beta")
+        );
+        assert_eq!(
+            attached.selected_target().unwrap().0,
+            snapshot.root.join("alpha")
+        );
+        // Cancellation publication, not the worker's completion order, decides
+        // which query the original window may show.
+        assert_eq!(window.query_key.as_ref().unwrap().query, "beta");
+    }
+    fn opened_location(opened: &OwnedBuffer) -> super::super::buffer::PointPlace {
+        use super::super::buffer::StorePoint;
+        match &**opened {
+            Buffer::Source(view) => view.point_place().unwrap(),
+            Buffer::Document(document) => document.app.point_place().unwrap(),
+        }
+    }
+    #[test]
+    fn directory_content_scope_and_preview_acceptance_share_the_normal_loader() {
+        let fixture = FileFixture::new("content-landing");
+        std::fs::write(fixture.0.join("hit.rs"), "// intro\nfn alpha_beta() {}\n").unwrap();
+        std::fs::write(fixture.0.join("split.rs"), "// alpha\n// beta\n").unwrap();
+        let mut entries = fixture.entries();
+        entries.size = (100, 30);
+        entries.query = "# alpha beta".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        assert_eq!(entries.projection.matched, 1);
+        assert_eq!(
+            entries.selected_target().unwrap().0,
+            fixture.0.join("hit.rs")
+        );
+        entries.command(Command::MenuAccept, key(KeyCode::Enter));
+        settle(&mut entries);
+        let (path, opened) = entries
+            .take_accept(100, 30)
+            .expect("shared preview accepted");
+        assert_eq!(path.0, fixture.0.join("hit.rs"));
+        let location = opened_location(&opened);
+        assert_eq!(location.line, 2);
+        let mut attached = entries.attached();
+        attached.size = (54, 20);
+        attached.schedule();
+        settle(&mut attached);
+        entries.command(Command::EntryContentScope, key(KeyCode::Null));
+        settle(&mut entries);
+        assert_eq!(entries.projection.matched, 2);
+        assert_eq!(attached.projection.matched, 1);
+        assert_eq!(
+            attached.search_options.scope,
+            crate::search_pattern::syntax::MatchScope::Line
+        );
+        assert!(entries.notice.contains("whole-file"));
+        entries.command(Command::EntryContentScope, key(KeyCode::Null));
+        settle(&mut entries);
+        assert_eq!(entries.projection.matched, 1);
+    }
+    #[test]
+    fn content_preview_locations_survive_mode_loading_and_phone_resize() {
+        for extension in ["rs", "org", "md"] {
+            let fixture = FileFixture::new(&format!("content-mode-{extension}"));
+            let path = fixture.0.join(format!("hit.{extension}"));
+            let heading = match extension {
+                "org" => "* Heading\n",
+                "md" => "# Heading\n",
+                _ => "// Heading\n",
+            };
+            let text = format!("{heading}{}\n界needle\n", "earlier line\n\n".repeat(20));
+            std::fs::write(&path, &text).unwrap();
+            let expected = text[..text.find("needle").unwrap()]
+                .bytes()
+                .filter(|byte| *byte == b'\n')
+                .count()
+                + 1;
+            let mut entries = fixture.entries();
+            entries.size = (100, 30);
+            entries.preview_rect = Rect {
+                x: 50,
+                y: 1,
+                width: 50,
+                height: 20,
+            };
+            entries.query = "# needle".to_owned();
+            entries.schedule();
+            settle(&mut entries);
+            let facts = entries.query_facts.as_ref().unwrap().0.clone();
+            entries.size = (54, 10);
+            entries.preview_rect = Rect {
+                x: 0,
+                y: 1,
+                width: 54,
+                height: 14,
+            };
+            entries.preview.resize(54, 14);
+            entries.schedule();
+            settle(&mut entries);
+            assert!(Arc::ptr_eq(
+                &facts,
+                &entries.query_facts.as_ref().unwrap().0
+            ));
+            entries.command(Command::MenuAccept, key(KeyCode::Enter));
+            settle(&mut entries);
+            let (_, opened) = entries.take_accept(54, 30).unwrap();
+            assert_eq!(opened_location(&opened).line, expected, "{extension}");
+        }
     }
 }

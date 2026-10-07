@@ -121,6 +121,30 @@ impl WorkerPermit {
         self.run_streaming(command, limit, |_| true)
     }
 
+    /// Like `run`, retaining at most the given bytes from each pipe. Exceeding
+    /// either cap stops the child and reports `Ended::Stopped`, even if the
+    /// child exited before its queued output was collected.
+    pub(crate) fn run_bounded(
+        &self,
+        command: &mut Command,
+        limit: Duration,
+        max_stdout: usize,
+        max_stderr: usize,
+    ) -> io::Result<ProcessOutput> {
+        let deadline = self.control.deadline.map_or_else(
+            || Instant::now() + limit,
+            |due| (Instant::now() + limit).min(due),
+        );
+        run_command_with_bounds(
+            command,
+            None,
+            deadline,
+            Some(&self.control.cancelled),
+            |_| true,
+            Some((max_stdout, max_stderr)),
+        )
+    }
+
     /// Like [`WorkerPermit::run`], passing each chunk of standard output to
     /// `on_output` as it arrives. The child is stopped when it returns false.
     pub(crate) fn run_streaming(
@@ -285,17 +309,34 @@ pub(crate) fn spawn_named(name: &str, work: impl FnOnce() + Send + 'static) {
 fn spawn_pipe_reader(
     name: &str,
     mut pipe: impl Read + Send + 'static,
+    maximum: Option<usize>,
+    exceeded: Option<Arc<AtomicBool>>,
 ) -> io::Result<Receiver<Vec<u8>>> {
-    let (send, receive) = mpsc::channel();
+    // Bound queued chunk metadata as well as bytes. The process loop collects
+    // both pipes concurrently, so stderr cannot deadlock a productive child.
+    let (send, receive) = mpsc::sync_channel(4);
     thread::Builder::new()
         .name(name.to_owned())
         .spawn(move || {
             let mut buffer = vec![0; 64 * 1024];
+            let mut remaining = maximum;
             loop {
                 match pipe.read(&mut buffer) {
                     Ok(0) => break,
                     Ok(read) => {
-                        if send.send(buffer[..read].to_vec()).is_err() {
+                        let retained = remaining.map_or(read, |left| left.min(read));
+                        if retained < read {
+                            if let Some(exceeded) = &exceeded {
+                                exceeded.store(true, Ordering::Relaxed);
+                            }
+                        }
+                        if retained != 0 && send.send(buffer[..retained].to_vec()).is_err() {
+                            break;
+                        }
+                        if let Some(left) = &mut remaining {
+                            *left -= retained;
+                        }
+                        if retained < read {
                             break;
                         }
                     }
@@ -308,10 +349,30 @@ fn spawn_pipe_reader(
 }
 
 /// Collects what a pipe reader still has, waiting at most until `until`.
-fn drain_pipe(receive: &Receiver<Vec<u8>>, into: &mut Vec<u8>, until: Instant) {
-    while let Ok(chunk) = receive.recv_timeout(until.saturating_duration_since(Instant::now())) {
-        into.extend_from_slice(&chunk);
+fn drain_pipe(
+    receive: &Receiver<Vec<u8>>,
+    into: &mut Vec<u8>,
+    until: Instant,
+    maximum: Option<usize>,
+) -> bool {
+    loop {
+        match receive.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(chunk) => append_output(into, &chunk, maximum),
+            Err(RecvTimeoutError::Disconnected) => return true,
+            Err(RecvTimeoutError::Timeout) => return false,
+        }
     }
+}
+
+fn append_output(into: &mut Vec<u8>, chunk: &[u8], maximum: Option<usize>) {
+    if let Some(maximum) = maximum {
+        if into.capacity() - into.len() < chunk.len() {
+            let needed = into.len() + chunk.len();
+            let capacity = needed.max(into.capacity().saturating_mul(2)).min(maximum);
+            into.reserve_exact(capacity - into.len());
+        }
+    }
+    into.extend_from_slice(chunk);
 }
 
 /// Runs `command` with piped output in its own process group and enforces
@@ -324,7 +385,18 @@ pub(crate) fn run_command(
     input: Option<Arc<Vec<u8>>>,
     deadline: Instant,
     cancel: Option<&AtomicBool>,
+    on_output: impl FnMut(&[u8]) -> bool,
+) -> io::Result<ProcessOutput> {
+    run_command_with_bounds(command, input, deadline, cancel, on_output, None)
+}
+
+fn run_command_with_bounds(
+    command: &mut Command,
+    input: Option<Arc<Vec<u8>>>,
+    deadline: Instant,
+    cancel: Option<&AtomicBool>,
     mut on_output: impl FnMut(&[u8]) -> bool,
+    bounds: Option<(usize, usize)>,
 ) -> io::Result<ProcessOutput> {
     // On a worker thread the job's own token and deadline apply as well.
     let job = CURRENT_JOB.with(|job| job.borrow().clone());
@@ -348,15 +420,24 @@ pub(crate) fn run_command(
         .stderr(Stdio::piped())
         .process_group(0);
     let mut child = OwnedChild::new(command.spawn()?);
+    let exceeded = bounds.map(|_| Arc::new(AtomicBool::new(false)));
     let spawned = child.0.as_mut().expect("child was just spawned");
-    let stdout = spawned
-        .stdout
-        .take()
-        .map(|pipe| spawn_pipe_reader("ov-pipe-stdout", pipe));
-    let stderr = spawned
-        .stderr
-        .take()
-        .map(|pipe| spawn_pipe_reader("ov-pipe-stderr", pipe));
+    let stdout = spawned.stdout.take().map(|pipe| {
+        spawn_pipe_reader(
+            "ov-pipe-stdout",
+            pipe,
+            bounds.map(|b| b.0),
+            exceeded.clone(),
+        )
+    });
+    let stderr = spawned.stderr.take().map(|pipe| {
+        spawn_pipe_reader(
+            "ov-pipe-stderr",
+            pipe,
+            bounds.map(|b| b.1),
+            exceeded.clone(),
+        )
+    });
     if let (Some(input), Some(mut pipe)) = (input, spawned.stdin.take()) {
         thread::Builder::new()
             .name("ov-pipe-stdin".to_owned())
@@ -368,9 +449,22 @@ pub(crate) fn run_command(
     let stdout = stdout.transpose()?;
     let stderr = stderr.transpose()?;
     let mut output = Vec::new();
+    let mut errors = Vec::new();
     let mut stdout_open = stdout.is_some();
     let mut exited: Option<(ExitStatus, Instant)> = None;
     let ended = loop {
+        if let Some(receive) = &stderr {
+            // One bounded burst per poll keeps child/cancellation checks fair.
+            for chunk in receive.try_iter().take(4) {
+                append_output(&mut errors, &chunk, bounds.map(|b| b.1));
+            }
+        }
+        if exceeded
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+        {
+            break Ended::Stopped;
+        }
         if exited.is_none() && child.leader_exited() {
             // Kill what the child left behind before reaping it, while the
             // group ID is still reserved; the pipes then close at once.
@@ -398,7 +492,7 @@ pub(crate) fn run_command(
         match stdout.as_ref().filter(|_| stdout_open) {
             Some(receive) => match receive.recv_timeout(CHILD_POLL) {
                 Ok(chunk) => {
-                    output.extend_from_slice(&chunk);
+                    append_output(&mut output, &chunk, bounds.map(|b| b.0));
                     if !on_output(&chunk) {
                         break Ended::Stopped;
                     }
@@ -409,16 +503,25 @@ pub(crate) fn run_command(
             None => thread::sleep(CHILD_POLL),
         }
     };
-    let ended = settled(ended, child.finish());
+    let mut ended = settled(ended, child.finish());
     let grace = Instant::now() + PIPE_GRACE;
-    if !matches!(ended, Ended::Stopped | Ended::Cancelled) {
+    let mut complete = true;
+    if !matches!(ended, Ended::Stopped | Ended::Cancelled)
+        || (bounds.is_some() && ended == Ended::Stopped)
+    {
         if let Some(receive) = &stdout {
-            drain_pipe(receive, &mut output, grace);
+            complete &= drain_pipe(receive, &mut output, grace, bounds.map(|b| b.0));
         }
     }
-    let mut errors = Vec::new();
     if let Some(receive) = &stderr {
-        drain_pipe(receive, &mut errors, grace);
+        complete &= drain_pipe(receive, &mut errors, grace, bounds.map(|b| b.1));
+    }
+    if exceeded
+        .as_ref()
+        .is_some_and(|flag| flag.load(Ordering::Relaxed))
+        || (bounds.is_some() && !complete && matches!(ended, Ended::Exited(_)))
+    {
+        ended = Ended::Stopped;
     }
     Ok(ProcessOutput {
         ended,
@@ -982,11 +1085,103 @@ mod tests {
         .unwrap();
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
+
+    #[test]
+    fn bounded_process_output_accepts_exact_caps_and_empty_pipes() {
+        let permit = WorkerPermit::for_test();
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf abc; printf xy >&2"]);
+        let output = permit
+            .run_bounded(&mut command, Duration::from_secs(2), 3, 2)
+            .unwrap();
+        assert!(output.success());
+        assert_eq!(output.stdout, b"abc");
+        assert_eq!(output.stderr, b"xy");
+        let output = permit
+            .run_bounded(&mut Command::new("true"), Duration::from_secs(2), 0, 0)
+            .unwrap();
+        assert!(output.success());
+    }
+
+    #[test]
+    fn rapid_exit_cannot_hide_stdout_or_stderr_overflow() {
+        let permit = WorkerPermit::for_test();
+        for script in [
+            "printf abcd",
+            "printf abcd >&2",
+            "printf abcd; printf abcd >&2",
+        ] {
+            for _ in 0..12 {
+                let mut command = Command::new("sh");
+                command.args(["-c", script]);
+                let output = permit
+                    .run_bounded(&mut command, Duration::from_secs(2), 3, 3)
+                    .unwrap();
+                assert_eq!(output.ended, Ended::Stopped, "{script}");
+                assert!(!output.success());
+                assert!(output.stdout.len() <= 3 && output.stderr.len() <= 3);
+            }
+        }
+    }
+
+    #[test]
+    fn bounded_pipe_readers_stop_large_stdout_and_stderr_without_deadlock() {
+        let permit = WorkerPermit::for_test();
+        for script in ["exec yes", "exec yes >&2"] {
+            let mut command = Command::new("sh");
+            command.args(["-c", script]);
+            let output = permit
+                .run_bounded(&mut command, Duration::from_secs(2), 70_000, 70_000)
+                .unwrap();
+            assert_eq!(output.ended, Ended::Stopped);
+            assert!(output.stdout.len() <= 70_000 && output.stderr.len() <= 70_000);
+        }
+    }
+
+    #[test]
+    fn bounded_stderr_beyond_queue_capacity_is_collected_while_child_runs() {
+        let permit = WorkerPermit::for_test();
+        let mut command = Command::new("sh");
+        command.args(["-c", "head -c 400000 /dev/zero >&2; printf end"]);
+        let output = permit
+            .run_bounded(&mut command, Duration::from_secs(2), 3, 400_000)
+            .unwrap();
+        assert!(output.success());
+        assert_eq!(output.stdout, b"end");
+        assert_eq!(output.stderr.len(), 400_000);
+        assert!(output.stdout.capacity() <= 3);
+        assert!(output.stderr.capacity() <= 400_000);
+    }
+
+    #[test]
+    fn bounded_process_preserves_deadline_and_cancellation() {
+        let permit = WorkerPermit::for_test();
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf abc; exec sleep 30"]);
+        let output = permit
+            .run_bounded(&mut command, Duration::from_millis(30), 3, 0)
+            .unwrap();
+        assert_eq!(output.ended, Ended::TimedOut);
+        assert_eq!(output.stdout, b"abc");
+        let (send, receive) = mpsc::channel();
+        let job = WorkerJob::spawn("Bounded cancellation fixture", move |permit| {
+            send.send(permit.control.clone()).unwrap();
+            let mut command = Command::new("sleep");
+            command.arg("30");
+            permit
+                .run_bounded(&mut command, Duration::from_secs(30), 0, 0)
+                .map(|output| output.ended)
+                .map_err(|error| error.to_string())
+        });
+        let control = receive.recv_timeout(Duration::from_secs(2)).unwrap();
+        control.cancel();
+        assert_eq!(wait_for(&job).unwrap(), Ended::Cancelled);
+    }
     /// Every background thread is named `ov-…`: production code starts
     /// threads only through a named builder, `spawn_named` or `WorkerJob`.
     /// Checks the source of every crate in the workspace: no bare
     /// `thread::spawn`, no `spawn` imported bare, no scoped threads, and a
-    /// `.name(` between every `Builder::new()` and its `.spawn(`.
+    /// `.name(` between every `thread::Builder::new()` and its `.spawn(`.
     #[test]
     fn production_threads_are_all_named() {
         fn sources(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
@@ -1053,13 +1248,8 @@ mod tests {
                     && !production[..start].ends_with("fn ");
                 assert!(!bare, "{file} calls a bare spawn( at byte {start}");
             }
-            for (start, _) in production.match_indices("Builder::new()") {
-                let rest = &production[start..];
-                let spawn = rest.find(".spawn(").expect("builder without spawn");
-                assert!(
-                    rest[..spawn].contains(".name("),
-                    "{file} builds an unnamed thread at byte {start}"
-                );
+            if let Err(error) = named_thread_constructors(production) {
+                panic!("{file}: {error}");
             }
             for marker in [".name(\"", "spawn_named(\""] {
                 for (start, _) in production.match_indices(marker) {
@@ -1071,6 +1261,71 @@ mod tests {
         assert!(names.len() > 5, "{names:?}");
         for name in &names {
             assert!(name.starts_with("ov-"), "thread name {name:?}");
+        }
+    }
+
+    fn named_thread_constructors(source: &str) -> Result<(), String> {
+        // Keep constructor paths inspectable. Imported Builder and renamed or
+        // wildcard thread modules would conceal the path this guard checks.
+        static IMPORTS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?use\s+[^;]*;").unwrap()
+        });
+        static THREAD_ALIAS: std::sync::LazyLock<regex::Regex> =
+            std::sync::LazyLock::new(|| regex::Regex::new(r"\bthread\s+as\b").unwrap());
+        for import in IMPORTS.find_iter(source) {
+            let compact: String = import
+                .as_str()
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            let direct = compact.contains("thread::Builder")
+                || compact.contains("thread::*")
+                || THREAD_ALIAS.is_match(import.as_str());
+            let grouped = compact.match_indices("thread::{").any(|(at, _)| {
+                let rest = &compact[at + "thread::{".len()..];
+                let group = &rest[..rest.find('}').unwrap_or(rest.len())];
+                group.contains("Builder") || group.contains('*') || group.contains("selfas")
+            });
+            if direct || grouped {
+                return Err(
+                    "thread constructors must use the qualified thread::Builder path".into(),
+                );
+            }
+        }
+        for (start, _) in source.match_indices("thread::Builder::new()") {
+            let rest = &source[start..];
+            let Some(spawn) = rest.find(".spawn(") else {
+                return Err(format!("thread builder without spawn at byte {start}"));
+            };
+            if !rest[..spawn].contains(".name(") {
+                return Err(format!("unnamed thread builder at byte {start}"));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn thread_constructor_guard_distinguishes_other_builders_and_rejects_aliases() {
+        for source in [
+            "let regex = ParserBuilder::new().build();",
+            "let regex = RegexBuilder::new().build();",
+            "use crate::threadassertions;",
+            "use std::{thread, regex::ParserBuilder};\nlet regex = ParserBuilder::new().build();",
+            "thread::Builder::new().name(\"ov-fixture\".into()).spawn(|| {});",
+            "std::thread::Builder::new().name(\"ov-fixture\".into()).spawn(|| {});",
+        ] {
+            assert!(named_thread_constructors(source).is_ok(), "{source}");
+        }
+        for source in [
+            "thread::Builder::new().spawn(|| {});",
+            "std::thread::Builder::new().spawn(|| {});",
+            "use std::thread::Builder;\nBuilder::new().spawn(|| {});",
+            "use std::thread::{\nself,\nBuilder as B\n};\nB::new().spawn(|| {});",
+            "use std::thread as background;\nbackground::Builder::new().spawn(|| {});",
+            "use std::thread::{self as background};",
+            "use std::thread::*;\nBuilder::new().spawn(|| {});",
+        ] {
+            assert!(named_thread_constructors(source).is_err(), "{source}");
         }
     }
 

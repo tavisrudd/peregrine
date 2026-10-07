@@ -315,6 +315,7 @@ fn limits_report_partial_and_protected_selection_can_overflow() {
 fn packed_invalid_names_remain_distinct_when_display_labels_collide() {
     let mut facts = Facts {
         root: PathBuf::from("/raw-name-fixture"),
+        policy: Policy::default(),
         limit: None,
         unreadable_directories: 0,
         names: vec![b'b', 0xff, b'b', 0xfe],
@@ -466,4 +467,104 @@ fn styled_summary_worker_allocations_remain_bounded() {
         crate::alloc_count::count_allocations(|| facts.summary("", 20, None, &permit).unwrap());
     assert_eq!(summary.rows.len(), 16);
     assert!(count <= 150, "worker allocations {count}");
+}
+
+#[test]
+fn content_eligibility_uses_one_line_and_retains_existing_tree_context() {
+    use crate::search_pattern::syntax::DirectoryQuery;
+    let tree = Tree::new();
+    tree.file("src/good.rs");
+    tree.file("src/cross-line.rs");
+    fs::write(tree.0.join("src/good.rs"), "A foo\nfoo Bar\nblocked\n").unwrap();
+    fs::write(tree.0.join("src/cross-line.rs"), "foo\nBar\n").unwrap();
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let query = DirectoryQuery::parse("=rs # foo Bar !blocked");
+    let prepared = facts
+        .prepare_query(&query, ContentScope::Line, &permit)
+        .unwrap();
+    let summary = facts.project(&prepared, 20, None, &permit).unwrap();
+    assert_eq!(summary.matched, 1);
+    assert!(!summary.partial);
+    let matched: Vec<_> = summary
+        .rows
+        .iter()
+        .filter(|row| row.kind == RowKind::Match)
+        .collect();
+    assert_eq!(matched.len(), 1);
+    assert!(matched[0].text.contains("good.rs"));
+    assert!(matched[0].text.contains("2:1 foo Bar"));
+    assert!(summary
+        .rows
+        .iter()
+        .any(|row| row.kind == RowKind::Context && row.text.contains("src")));
+    let hit = prepared.content(matched[0].entry.unwrap()).unwrap();
+    assert_eq!((hit.byte, hit.line, hit.column), (6, 2, 1));
+    assert_eq!(prepared.content_scope(), Some(ContentScope::Line));
+    assert!(!prepared.pending_content());
+
+    let whole = facts
+        .prepare_query(&query, ContentScope::File, &permit)
+        .unwrap();
+    // The experimentation option preserves whole-file exclusion semantics.
+    assert_eq!(facts.project(&whole, 20, None, &permit).unwrap().matched, 1);
+    assert_eq!(whole.content_scope(), Some(ContentScope::File));
+}
+
+#[test]
+fn pending_content_and_cached_reprojection_do_not_read_contents() {
+    use crate::search_pattern::syntax::DirectoryQuery;
+    let tree = Tree::new();
+    tree.file("src/file.rs");
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let active = facts
+        .prepare_query(
+            &DirectoryQuery::parse("# text"),
+            ContentScope::Line,
+            &permit,
+        )
+        .unwrap();
+    fs::remove_file(tree.0.join("src/file.rs")).unwrap();
+    for budget in [2, 20] {
+        let projection = facts.project(&active, budget, None, &permit).unwrap();
+        assert_eq!(projection.matched, 1);
+    }
+    let pending = facts
+        .prepare_query(&DirectoryQuery::parse("=rs #"), ContentScope::Line, &permit)
+        .unwrap();
+    assert!(pending.pending_content());
+    assert_eq!(pending.content_scope(), None);
+    assert_eq!(
+        facts.project(&pending, 20, None, &permit).unwrap().matched,
+        1
+    );
+}
+
+#[test]
+fn content_hits_outside_accepted_discovery_are_visibly_partial() {
+    use crate::search_pattern::syntax::DirectoryQuery;
+    let tree = Tree::new();
+    tree.file("src/file.rs");
+    let permit = WorkerPermit::for_test();
+    let facts = Facts::scan(
+        &tree.0,
+        Policy::default(),
+        Limits {
+            depth: 0,
+            ..Limits::default()
+        },
+        &permit,
+    )
+    .unwrap();
+    let prepared = facts
+        .prepare_query(
+            &DirectoryQuery::parse("# text"),
+            ContentScope::Line,
+            &permit,
+        )
+        .unwrap();
+    let summary = facts.project(&prepared, 20, None, &permit).unwrap();
+    assert_eq!(summary.matched, 0);
+    assert!(summary.partial);
 }

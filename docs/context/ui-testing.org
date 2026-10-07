@@ -191,6 +191,22 @@ origin text in an inactive pane does not prove the active directory has closed.
 choom -n 1000 -- python3 scripts/directory_pointer_check.py --binary target/debug/org-view
 #+end_src
 
+* Directory content search
+:PROPERTIES:
+:ID: org:01a1188b-3261-734f-b7a4-7e5d136fce80
+:ADDED: [2026-10-07 Wed 15:45]
+:END:
+The completed-frame content check drives file/content queries, the experimental
+matching-unit command, match movement, resize, pending input and opening/return
+at desktop and phone widths. It also revisits normal find-file preview. Shared
+loader regression tests separately prove source locations across Org, Markdown
+and source modes; terminal text alone does not prove exact byte correspondence.
+
+#+begin_src sh
+# Use a Python environment with pyte installed.
+python3 scripts/directory_content_check.py --binary target/debug/org-view
+#+end_src
+
 * Preview transitions
 :PROPERTIES:
 :ID: org:01a11726-f2c4-72f5-b9a7-794125fa4e65

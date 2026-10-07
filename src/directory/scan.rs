@@ -24,6 +24,7 @@ pub(super) fn scan(
     }
     let mut facts = Facts {
         root: root.to_owned(),
+        policy,
         limit: None,
         unreadable_directories: 0,
         nodes: vec![Node {

@@ -2,8 +2,11 @@
 //! Syntax is parsed once in `syntax`; candidate loops borrow compiled predicates.
 
 use regex::{CaptureLocations, Regex, RegexBuilder};
-use regex_syntax::hir::{ClassUnicode, ClassUnicodeRange};
-use std::{cell::RefCell, sync::OnceLock};
+use regex_syntax::{
+    hir::{ClassUnicode, ClassUnicodeRange, Hir, HirKind},
+    ParserBuilder,
+};
+use std::{cell::RefCell, ops::Range, sync::OnceLock};
 
 pub(crate) mod syntax;
 pub(crate) use syntax::QueryOptions;
@@ -95,19 +98,50 @@ enum Style {
     Initialism(Vec<NeedleChar>),
 }
 
+#[derive(Clone, Copy, Default)]
+struct RegexFlags {
+    insensitive: bool,
+    multiline: bool,
+    dotall: bool,
+    extended: bool,
+}
+
+impl RegexFlags {
+    fn from_text(flags: &str) -> Self {
+        Self {
+            insensitive: flags.contains('i'),
+            multiline: flags.contains('m'),
+            dotall: flags.contains('s'),
+            extended: flags.contains('x'),
+        }
+    }
+}
+
 struct RegexStyle {
     regex: Regex,
     locations: RefCell<CaptureLocations>,
+    flags: RegexFlags,
 }
 
 impl RegexStyle {
-    fn new(regex: Regex) -> Self {
+    fn new(regex: Regex, flags: RegexFlags) -> Self {
         let locations = RefCell::new(regex.capture_locations());
-        Self { regex, locations }
+        Self {
+            regex,
+            locations,
+            flags,
+        }
     }
 
     /// Capture storage is compiled once and reused rather than allocated per hit.
     fn each_match(&self, text: &str, mut found: impl FnMut(&CaptureLocations)) -> bool {
+        self.visit_matches(text, |locations| {
+            found(locations);
+            false
+        })
+    }
+
+    fn visit_matches(&self, text: &str, mut found: impl FnMut(&CaptureLocations) -> bool) -> bool {
         let mut locations = self.locations.borrow_mut();
         let mut at = 0;
         let mut any = false;
@@ -116,7 +150,9 @@ impl RegexStyle {
                 break;
             };
             any = true;
-            found(&locations);
+            if found(&locations) {
+                break;
+            }
             if hit.end() > hit.start() {
                 at = hit.end();
             } else if hit.end() < text.len() {
@@ -250,25 +286,34 @@ impl Literal {
     fn search(
         &self,
         text: &str,
-        out: Option<&mut Vec<(usize, usize)>>,
+        mut out: Option<&mut Vec<(usize, usize)>>,
         merge_adjacent: bool,
     ) -> bool {
+        self.visit(text, |start, end| match out.as_deref_mut() {
+            Some(out) => {
+                push_range(out, start, end, merge_adjacent);
+                false
+            }
+            None => true,
+        })
+    }
+
+    fn visit(&self, text: &str, mut found: impl FnMut(usize, usize) -> bool) -> bool {
         match &self.ascii {
             // Case-insensitive bytes are the folded characters of ASCII text.
             Some(needle) if text.is_ascii() => {
-                self.search_ascii(text.as_bytes(), needle, out, merge_adjacent)
+                self.visit_ascii(text.as_bytes(), needle, &mut found)
             }
-            _ => self.search_chars(text, out, merge_adjacent),
+            _ => self.visit_chars(text, &mut found),
         }
     }
 
     /// The hot path of every picker: ASCII text against an ASCII needle.
-    fn search_ascii(
+    fn visit_ascii(
         &self,
         text: &[u8],
         needle: &[u8],
-        mut out: Option<&mut Vec<(usize, usize)>>,
-        merge_adjacent: bool,
+        mut matched: impl FnMut(usize, usize) -> bool,
     ) -> bool {
         let mut from = 0;
 
@@ -313,9 +358,8 @@ impl Literal {
                 continue;
             }
             found = true;
-            match out.as_deref_mut() {
-                Some(out) => push_range(out, start, start + needle.len(), merge_adjacent),
-                None => return true,
+            if matched(start, start + needle.len()) {
+                return true;
             }
             if self.anchored {
                 break;
@@ -326,12 +370,23 @@ impl Literal {
     }
 
     /// Any text, character by character under the fold.
+    #[cfg(test)]
     fn search_chars(
         &self,
         text: &str,
         mut out: Option<&mut Vec<(usize, usize)>>,
         merge_adjacent: bool,
     ) -> bool {
+        self.visit_chars(text, |start, end| match out.as_deref_mut() {
+            Some(out) => {
+                push_range(out, start, end, merge_adjacent);
+                false
+            }
+            None => true,
+        })
+    }
+
+    fn visit_chars(&self, text: &str, mut matched: impl FnMut(usize, usize) -> bool) -> bool {
         let (needle, anchored) = (&self.needle, self.anchored);
         let Some(first) = needle.first() else {
             return false;
@@ -355,9 +410,8 @@ impl Literal {
                         continue;
                     }
                     found = true;
-                    match out.as_deref_mut() {
-                        Some(out) => push_range(out, start, end, merge_adjacent),
-                        None => return true,
+                    if matched(start, end) {
+                        return true;
                     }
                     // Continue after the match.
                     for _ in index..end {
@@ -397,6 +451,9 @@ fn greedy_sequence(
             first.get_or_insert(index);
             end = index + 1;
             matched(index);
+            if wanted.peek().is_none() {
+                break;
+            }
         }
     }
     if wanted.peek().is_some() {
@@ -416,7 +473,15 @@ impl Style {
             .case_insensitive(matches!(fold, Fold::Case))
             .build()
             .ok()
-            .map(|regex| Self::Regex(RegexStyle::new(regex)))
+            .map(|regex| {
+                Self::Regex(RegexStyle::new(
+                    regex,
+                    RegexFlags {
+                        insensitive: matches!(fold, Fold::Case),
+                        ..RegexFlags::default()
+                    },
+                ))
+            })
     }
 
     /// Whether `text` matches; when `out` is given, adds the character
@@ -476,6 +541,128 @@ impl Style {
                     }
                 }
                 found.is_some()
+            }
+        }
+    }
+
+    fn first_positive_byte(&self, text: &str) -> Option<usize> {
+        match self {
+            Self::Literal(literal) => {
+                let mut first = None;
+                literal.visit(text, |start, _| {
+                    first = Some(char_byte(text, start));
+                    true
+                });
+                first
+            }
+            Self::Regex(regex) => {
+                let mut first = None;
+                regex.visit_matches(text, |captures| {
+                    let has_group = (1..captures.len()).any(|index| captures.get(index).is_some());
+                    let start = usize::from(has_group);
+                    let end = if has_group { captures.len() } else { 1 };
+                    first = (start..end)
+                        .filter_map(|index| captures.get(index))
+                        .filter(|(start, end)| start < end)
+                        .map(|(start, _)| start)
+                        .min()
+                        .or_else(|| captures.get(0).map(|(start, _)| start));
+                    first.is_some()
+                });
+                first
+            }
+            Self::Flex(needle) | Self::Initialism(needle) => {
+                greedy_sequence(text, needle, matches!(self, Self::Initialism(_)), |_| {})
+                    .map(|(start, _)| char_byte(text, start))
+            }
+        }
+    }
+
+    /// Membership superset for ripgrep. Exterior boundaries and initialism's
+    /// word eligibility may be omitted; the shared matcher performs final checks.
+    fn rg_pattern(&self) -> Option<String> {
+        match self {
+            Self::Literal(literal) => Some(needle_pattern(&literal.needle, "")),
+            Self::Flex(needle) | Self::Initialism(needle) => {
+                Some(needle_pattern(needle, "(?s:.*?)"))
+            }
+            Self::Regex(regex) => {
+                // HIR normalization resolves builder and inline flags before
+                // composing alternatives, including extended-mode comments.
+                let flags = regex.flags;
+                ParserBuilder::new()
+                    .case_insensitive(flags.insensitive)
+                    .multi_line(flags.multiline)
+                    .dot_matches_new_line(flags.dotall)
+                    .ignore_whitespace(flags.extended)
+                    .build()
+                    .parse(regex.regex.as_str())
+                    .ok()
+                    .map(|hir| relax_prefilter(hir).to_string())
+            }
+        }
+    }
+
+    fn ranges_clipped(
+        &self,
+        text: &str,
+        window: &Range<usize>,
+        bytes: &Range<usize>,
+        out: &mut Vec<(usize, usize)>,
+    ) {
+        let append = |out: &mut Vec<(usize, usize)>, start: usize, end: usize, merge| {
+            let start = start.max(window.start);
+            let end = end.min(window.end);
+            if start < end {
+                push_range(out, start - window.start, end - window.start, merge);
+            }
+        };
+        match self {
+            Self::Literal(literal) => {
+                literal.visit(text, |start, end| {
+                    if start >= window.end {
+                        return true;
+                    }
+                    append(out, start, end, true);
+                    false
+                });
+            }
+            Self::Regex(regex) => {
+                regex.visit_matches(text, |captures| {
+                    if captures.get(0).is_some_and(|(start, _)| start >= bytes.end) {
+                        return true;
+                    }
+                    let has_group = (1..captures.len()).any(|index| captures.get(index).is_some());
+                    let first = usize::from(has_group);
+                    let last = if has_group { captures.len() } else { 1 };
+                    for index in first..last {
+                        if let Some((start, end)) = captures.get(index) {
+                            let start = start.max(bytes.start);
+                            let end = end.min(bytes.end);
+                            if start < end {
+                                // Count only the bounded extract prefix, never the full
+                                // file prefix again for every highlighted occurrence.
+                                out.push((
+                                    text[bytes.start..start].chars().count(),
+                                    text[bytes.start..end].chars().count(),
+                                ));
+                            }
+                        }
+                    }
+                    false
+                });
+            }
+            Self::Flex(needle) | Self::Initialism(needle) => {
+                // Membership was checked against the original unit. Only positions
+                // before the clip can contribute paint, even for incomplete tails.
+                greedy_sequence(
+                    &text[..bytes.end],
+                    needle,
+                    matches!(self, Self::Initialism(_)),
+                    |index| {
+                        append(out, index, index + 1, true);
+                    },
+                );
             }
         }
     }
@@ -594,14 +781,15 @@ impl Component {
                 Self::Styles(vec![Style::Initialism(fold_needle(text, smart_fold(text)))])
             }
             Term::Regex { pattern, flags } => {
+                let flags = RegexFlags::from_text(flags);
                 let mut builder = RegexBuilder::new(pattern);
                 builder
-                    .case_insensitive(flags.contains('i'))
-                    .multi_line(flags.contains('m'))
-                    .dot_matches_new_line(flags.contains('s'))
-                    .ignore_whitespace(flags.contains('x'));
+                    .case_insensitive(flags.insensitive)
+                    .multi_line(flags.multiline)
+                    .dot_matches_new_line(flags.dotall)
+                    .ignore_whitespace(flags.extended);
                 match builder.build() {
-                    Ok(regex) => Self::Styles(vec![Style::Regex(RegexStyle::new(regex))]),
+                    Ok(regex) => Self::Styles(vec![Style::Regex(RegexStyle::new(regex, flags))]),
                     Err(error) => {
                         errors.push(error.to_string());
                         Self::Invalid
@@ -658,6 +846,60 @@ impl Component {
                 }
                 Self::Styles(styles)
             }
+        }
+    }
+
+    fn first_positive_byte(&self, text: &str) -> Option<usize> {
+        match self {
+            Self::Styles(styles) => styles
+                .iter()
+                .find(|style| style.search(text, None, true))
+                .and_then(|style| style.first_positive_byte(text)),
+            Self::Or(alternatives) => alternatives
+                .iter()
+                .filter_map(|term| term.first_positive_byte(text))
+                .min(),
+            Self::Ignore | Self::Invalid | Self::Not(_) | Self::Annotation(_) => None,
+        }
+    }
+
+    fn rg_pattern(&self) -> Option<String> {
+        let alternatives = match self {
+            Self::Styles(styles) => styles
+                .iter()
+                .map(Style::rg_pattern)
+                .collect::<Option<Vec<_>>>()?,
+            Self::Or(terms) => terms
+                .iter()
+                .map(Self::rg_pattern)
+                .collect::<Option<Vec<_>>>()?,
+            Self::Ignore | Self::Invalid | Self::Not(_) | Self::Annotation(_) => return None,
+        };
+        if alternatives.is_empty() {
+            return None;
+        }
+        Some(format!("(?:{})", alternatives.join("|")))
+    }
+
+    fn ranges_clipped(
+        &self,
+        text: &str,
+        window: &Range<usize>,
+        bytes: &Range<usize>,
+        out: &mut Vec<(usize, usize)>,
+    ) {
+        match self {
+            Self::Styles(styles) => {
+                if let Some(style) = styles.iter().find(|style| style.search(text, None, true)) {
+                    style.ranges_clipped(text, window, bytes, out);
+                }
+            }
+            Self::Or(alternatives) => {
+                for term in alternatives {
+                    term.ranges_clipped(text, window, bytes, out);
+                }
+            }
+            Self::Ignore | Self::Invalid | Self::Not(_) | Self::Annotation(_) => {}
         }
     }
 
@@ -724,6 +966,56 @@ fn fold_needle(component: &str, fold: Fold) -> Vec<NeedleChar> {
     needle
 }
 
+/// Strip assertions and capture wrappers for a necessary condition that remains
+/// safe when ripgrep scans a whole file but final matching uses individual lines.
+/// This also prevents duplicate capture names across translated OR alternatives.
+fn relax_prefilter(hir: Hir) -> Hir {
+    match hir.into_kind() {
+        HirKind::Empty | HirKind::Look(_) => Hir::empty(),
+        HirKind::Literal(literal) => Hir::literal(literal.0),
+        HirKind::Class(class) => Hir::class(class),
+        HirKind::Capture(capture) => relax_prefilter(*capture.sub),
+        HirKind::Repetition(mut repetition) => {
+            repetition.sub = Box::new(relax_prefilter(*repetition.sub));
+            Hir::repetition(repetition)
+        }
+        HirKind::Concat(parts) => Hir::concat(parts.into_iter().map(relax_prefilter).collect()),
+        HirKind::Alternation(parts) => {
+            Hir::alternation(parts.into_iter().map(relax_prefilter).collect())
+        }
+    }
+}
+
+fn char_byte(text: &str, character: usize) -> usize {
+    if text.is_ascii() {
+        character.min(text.len())
+    } else {
+        text.char_indices()
+            .nth(character)
+            .map_or(text.len(), |(byte, _)| byte)
+    }
+}
+
+fn needle_pattern(needle: &[NeedleChar], between: &str) -> String {
+    let insensitive = needle
+        .first()
+        .is_some_and(|needle| !matches!(needle.equivalents, NeedleEquivalence::Exact));
+    let mut pattern = String::new();
+    if insensitive {
+        pattern.push_str("(?i:");
+    }
+    for (index, scalar) in needle.iter().enumerate() {
+        if index > 0 {
+            pattern.push_str(between);
+        }
+        syntax::push_literal(&mut pattern, scalar.scalar);
+    }
+    if insensitive {
+        pattern.push(')');
+    }
+    pattern
+}
+
 fn ascii_equal(a: &[u8], b: &[u8], fold: Fold) -> bool {
     match fold {
         Fold::Case => a.eq_ignore_ascii_case(b),
@@ -763,6 +1055,35 @@ impl Orderless {
 
     pub(crate) fn errors(&self) -> &[String] {
         &self.errors
+    }
+
+    /// A conservative necessary positive condition. No filter means final
+    /// verification must consider every scoped text file, including empty files.
+    /// The pattern is a membership superset, never a substitute for this matcher.
+    pub(crate) fn rg_prefilter(&self) -> Option<String> {
+        if !self.errors.is_empty() || self.matches("") {
+            return None;
+        }
+        self.components
+            .iter()
+            .filter_map(Component::rg_pattern)
+            // HIR class ranges can contain a literal NUL endpoint. Command
+            // arguments cannot; the regex escape preserves exactly that scalar.
+            .map(|pattern| pattern.replace('\0', r"\x00"))
+            .find(|pattern| Regex::new(pattern).is_ok_and(|regex| !regex.is_match("")))
+    }
+
+    /// The first positive landing position of a matching text unit, in UTF-8
+    /// bytes. Prefer nonempty captures; otherwise retain the full match position,
+    /// including zero-width hits. Negative-only matches have no positive position.
+    pub(crate) fn first_positive_byte(&self, text: &str) -> Option<usize> {
+        if !self.matches(text) {
+            return None;
+        }
+        self.components
+            .iter()
+            .filter_map(|component| component.first_positive_byte(text))
+            .min()
     }
 
     /// Whether the candidate matches every component.
@@ -850,6 +1171,24 @@ impl Orderless {
         }
         true
     }
+    /// Highlight an extract without rematching its truncated text. Coordinates
+    /// are characters relative to the requested window; caller storage is reused.
+    pub(crate) fn ranges_clipped_into(
+        &self,
+        text: &str,
+        window: Range<usize>,
+        out: &mut Vec<(usize, usize)>,
+    ) {
+        out.clear();
+        if window.start >= window.end {
+            return;
+        }
+        let bytes = char_byte(text, window.start)..char_byte(text, window.end);
+        for component in &self.components {
+            component.ranges_clipped(text, &window, &bytes, out);
+        }
+    }
+
     /// Reuse caller-owned character range storage for warm candidate drawing.
     pub(crate) fn ranges_into(&self, text: &str, offset: usize, out: &mut Vec<(usize, usize)>) {
         out.clear();
@@ -1146,3 +1485,6 @@ mod tests {
 
 #[cfg(test)]
 mod properties;
+
+#[cfg(test)]
+mod content_tests;

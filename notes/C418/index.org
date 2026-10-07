@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C418
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: recursive content search over current project or directory, like ~/src/fzfx ripgrep mode (file query # content terms within matching files), using content-query syntax from ~/src/sessions/.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11846-a831-75c7-ac58-e15e082fa67d
 :ADDED: [2026-10-07 Wed 14:30]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 15:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 16:06]
+  Note: Shared syntax, scoped content search and validated preview landing; review, code checks, terminals and release comparison passed
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C418 — Directory content search
 #+date: 2026-10-07
@@ -52,11 +61,49 @@ matches, ignored/hidden/binary inputs, large files, Unicode, rapid typing,
 cancellation and root changes. Include independent code review, shared-preview
 regressions, desktop/phone terminal checks and the required performance comparison.
 
-* TODO Extend directory-mode with content search
+* DONE Extend directory-mode with content search
 :PROPERTIES:
 :ID: org:01a11846-a831-75c7-ac58-e15b4da94d0a
 :ADDED: [2026-10-07 Wed 14:30]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 16:06] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+Directory-mode now accepts =files # content= queries through the standalone
+shared syntax checker and compiler. Ripgrep supplies a conservative prefilter;
+the shared predicate verifies bounded resource snapshots, so AND, OR, negation,
+smart case and raw regexes retain their meaning. Results keep connecting
+ancestors and viewport elision, and add a matching location and extract to each
+file row. Preview and opening reuse the normal loader with a validated source
+hint; normal find-file preview retains its existing target policy.
+
+All conditions apply to one line by default. =M-s= toggles an explicit,
+window-local whole-file policy for experiments. Query facts are prepared once
+per query, root revision and policy; resizing and selection only reproject them.
+Replaced jobs are cancelled, stale generations cannot publish, and invalid
+queries cannot accept the preceding results.
+
+Independent code review covered query semantics, conservative translation,
+resource bounds, cancellation, query-cache lifetime and shared preview identity.
+It found and resolved NUL serialization, full-context extract highlighting,
+source coordinates at EOF, pending-window attachment and stale-result admission
+issues. Property-based tests exercise the prefilter as a superset and compare
+the backend with the shared predicate. Cancellation is cooperative between
+bounded matching units; one predicate evaluation can finish before noticing
+cancellation. Ripgrep reads are deadline-controlled but the verification byte
+budget is not a process RSS limit.
+
+The full workspace tests pass. Completed-frame terminal checks pass at desktop
+and phone widths for both matching policies, editing, movement, resizing,
+opening and return. Normal find-file event and preview checks also pass, with
+no blank or placeholder preview frames. Private-tmux screenshots were opened
+and checked at both widths. The thread-naming source guard now distinguishes
+thread constructors from unrelated parser builders. An initial run encountered
+transient project-root fixture failures; a complete rerun passed without changes
+to project-root behavior, and no cause was established.
+
 
 The file and content halves use the shared grammar defined by
 [[file:../C339/index.org][Shared Orderless search syntax]], including per-term
@@ -110,6 +157,13 @@ its ov extensions; this card owns faithful content translation:
   and an unterminated regex becomes a literal during live editing, as in sessions.
   Cover raw regexes on their own and combined with literal, fuzzy, OR and negated
   conditions in the translation regressions.
+
+The user chooses single-line matching by default: all AND, OR and exclusion
+conditions apply to one candidate line. Keep the matching unit as an explicit
+policy and retain whole-file support for experiments and changed decisions. The
+named directory content-scope command toggles that window-local policy without
+changing the grammar or creating another matcher. Each file has one selectable
+result at its first matching location.
 
 Specify escaping of the # separator and literal operator characters, content-only
 queries and the transient empty content half before implementation. The broot
@@ -166,4 +220,44 @@ References:
   rather than creating a second content-search implementation.
 
 This card records the directory-mode extension and the initial ripgrep backend.
-No runtime changes are included.
+The implementation and acceptance evidence belong under this task.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a1188b-3250-730b-a181-a47410f8ff01
+:ADDED: [2026-10-07 Wed 15:45]
+:END:
+
+Query edits add one cancellable preparation stage and one geometry projection.
+Viewport or theme changes reuse immutable query facts, removing discovery and
+content I/O from those transitions. Warm polling adds only optional-job and
+generation checks, so no material normal find-file or source-frame cost is
+expected. Content verification is bounded and runs on workers; process setup,
+filesystem state and query breadth dominate its latency. Compare ordinary
+picker and drawing paths against the retained C339 control, and observe content
+query readiness separately rather than claiming parity with a feature the
+control does not contain.
+
+The release comparison against the C339 runtime used Rust 1.99.0, six rotating
+control/candidate/A/A orders, six corpus layouts and one pinned core. Decorated
+output matched at 100 and 54 columns. Median instruction ratios were 0.999 and
+0.999, within the control variation. Source-scroll parity passed for arrows,
+pages and wheel at both widths; median frames were unchanged at 24–32 microseconds.
+Occasional cold frames exceeded 8 ms in both control and candidate, so this is
+not evidence that every cold frame meets the budget.
+
+Normal find-file final preview arrival remained approximately 102 ms in all
+arms. Paired candidate/control medians were 0.996 at desktop width and 0.999 at
+phone width. Selection timing varied with the observer and scheduling, including
+similar A/A variation; there is no demonstrated picker latency regression or
+speedup. Warm tree drawing and line verification allocation regressions pass
+without raising their ceilings. The new content feature has no control equivalent,
+so its terminal correctness checks do not establish performance parity with
+path-only searching.
+
+Reproduce the shared-path comparison with the C339 commit =e1eb275f= as control
+and this card's implementation commit as candidate. Retain both through
+=scripts/retain-bin.sh --tests=, then use =scripts/bench_ab.py= with the committed
+=tests/corpus/agents-guide.md= corpus, six rounds and layouts, source-scroll test
+executables on =src/tui.rs=, and =--picker=. Clippy is clean and the final changed
+backend property test passes.

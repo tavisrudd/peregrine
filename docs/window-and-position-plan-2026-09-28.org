@@ -128,6 +128,13 @@ Zoom is per window, including when two windows display the same buffer.
   that directory; a left click changes the focused row and its preview.
   [[file:../notes/C408/index.org][Directory presentation]] and
   [[file:../notes/C409/index.org][mouse selection]] record these contracts.
+- <<decision-directory-content-scope>> User direction, 2026-10-07: directory
+  content predicates apply to a single line by default. Keep line versus
+  whole-file matching as an explicit policy so it can be compared and changed;
+  both policies share the standalone syntax parser and compiler. The file query
+  precedes =#=, the content query follows it, and one result per file lands at
+  its first matching location. [[file:../notes/C418/index.org][Directory content search]]
+  owns the implementation and gates.
 - <<decision-directory-root-selection>> User direction, 2026-10-07: the cwd
   row must not be selected automatically or by keyboard row navigation. It
   remains accessible by mouse, avoiding an automatic duplicate contents tree.
