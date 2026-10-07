@@ -6,6 +6,10 @@ through a private tmux server. Read it before calling any UI-visible change done
 when a bug report is about what the screen shows.
 
 * Directory mode
+:PROPERTIES:
+:ID: org:01a11726-f2c4-72f5-b9a7-794284f6c46c
+:ADDED: [2026-10-07 Wed 09:16]
+:END:
 
 =scripts/directory_mode_check.py= uses the same completed-frame PTY observer as
 =scripts/core_event_check.py=. It exercises wide and deep directory fixtures at
@@ -167,3 +171,18 @@ click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal lin
   borders on rows with emoji, ZWJ families and CJK line up with
   =capture-pane= text. The font's glyph advance is assumed to be DejaVu Sans
   Mono's; set =PANE_SHOT_ADVANCE= (em) with =PANE_SHOT_FONT= for another font.
+
+* Preview transitions
+:PROPERTIES:
+:ID: org:01a11726-f2c4-72f5-b9a7-794125fa4e65
+:ADDED: [2026-10-07 Wed 09:16]
+:END:
+
+=scripts/directory_preview_check.py= compares ordinary find-file and directory
+preview transitions on complete PTY frames at widths 100 and 54. It checks that
+selection keeps a whole preceding or replacement preview, resizes loaded targets,
+accepts the current selection and restores the origin on cancellation. Its optional
+control runs six rotating control, candidate and A/A null orders after warm-up;
+control blank frames are observed, while candidate blank frames fail the gate.
+Wall observations include scheduling and terminal replay. Code-level lifecycle
+review and retained instruction comparisons remain separate evidence.

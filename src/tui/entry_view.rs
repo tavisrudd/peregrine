@@ -21,6 +21,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 #[derive(Clone, Copy, Default)]
@@ -626,10 +627,24 @@ impl EntryWindow {
     pub(super) fn waiting(&self) -> bool {
         self.job.is_some() || self.refresh.is_some() || self.preview.waiting()
     }
+    pub(super) fn poll_interval(&self) -> Duration {
+        self.preview.poll_interval()
+    }
+    pub(super) fn set_preview_frame_interval(&mut self, interval: Duration) {
+        self.preview.set_frame_interval(interval);
+    }
+    pub(super) fn holding_preview_frame(&self) -> bool {
+        self.preview.holding_frame()
+    }
     pub(super) fn draw(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
         let pair = ResponsivePolicy::entry_preview(layout.rects.body);
         let mut header = canvas.region(layout.rects.header);
-        header.text(0, 0, &self.notice, layout.rects.header.width);
+        header.text(
+            0,
+            0,
+            self.preview.error().unwrap_or(&self.notice),
+            layout.rects.header.width,
+        );
         let mut rows = canvas.region(pair.entries);
         self.tree.draw(
             &self.projection,
@@ -655,20 +670,15 @@ impl EntryWindow {
             let _ = local;
             preview.active = false;
             self.preview.draw_in(canvas, preview)?;
-        } else {
+        } else if let Some(error) = self.preview.error() {
             let mut preview = canvas.region(pair.preview);
-            preview.text(
-                0,
-                0,
-                self.preview.error().unwrap_or("Preview"),
-                pair.preview.width,
-            );
+            preview.text(0, 0, error, pair.preview.width);
         }
         let mut prompt = canvas.region(layout.rects.modeline);
         draw_query_prompt_focused(
             &mut prompt,
             0,
-            "Directory: ",
+            "Find files: ",
             &self.query,
             self.input_cursor,
             layout.rects.modeline.width,
@@ -1028,6 +1038,60 @@ mod tests {
             .iter()
             .enumerate()
             .all(|(row, _)| window.projection.source_anchor(row).is_none()));
+    }
+
+    #[test]
+    fn failed_replacement_keeps_preview_and_reports_error() {
+        let mut window = window();
+        let ready = Target {
+            key: ("entry-ready-preview.org".into(), None),
+            landing: Landing::Start,
+            text: Some(Arc::new(Projection::plain(Cow::Borrowed(
+                "* Ready\nRetained body.\n",
+            )))),
+        };
+        window.preview.select(ready.clone(), 80, 20);
+        settle(&mut window);
+        let missing = Target {
+            key: ("/missing-entry-replacement-fixture.org".into(), None),
+            landing: Landing::Start,
+            text: None,
+        };
+        window.preview.select(missing, 80, 20);
+        window.accepting = true;
+        settle(&mut window);
+        assert!(window.preview.frame_layout().is_some());
+        let layout = FrameLayout::in_rect(
+            super::super::window::FrameId(0),
+            super::super::window::WindowId::FIRST,
+            Rect {
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 30,
+            },
+            PanelRequest::default(),
+            0,
+        );
+        let mut canvas = Canvas::default();
+        canvas.begin_frame(100, 30);
+        window.draw(&mut canvas, layout).unwrap();
+        assert!(canvas
+            .row_text(layout.rects.header.y)
+            .contains("Preview failed"));
+        assert!(canvas
+            .row_text(layout.rects.header.y)
+            .contains("missing-entry-replacement"));
+        assert!(!window.accepting);
+        assert!(window.take_accept(80, 20).is_none());
+        window.preview.select(ready, 80, 20);
+        settle(&mut window);
+        canvas.begin_frame(100, 30);
+        window.draw(&mut canvas, layout).unwrap();
+        assert!(!canvas
+            .row_text(layout.rects.header.y)
+            .contains("Preview failed"));
+        assert!(canvas.row_text(layout.rects.header.y).contains("matches"));
     }
 
     #[test]

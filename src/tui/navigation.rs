@@ -282,7 +282,12 @@ impl Buffer {
     pub(super) fn geometry_pending(&self) -> bool {
         match self {
             Buffer::Document(document) => {
-                document.stage_rx.is_some() && document.app.reflow_pending()
+                (document.stage_rx.is_some() && document.app.reflow_pending())
+                    || document
+                        .app
+                        .entries
+                        .as_ref()
+                        .is_some_and(super::entry_view::EntryWindow::holding_preview_frame)
             }
             Buffer::Source(view) => super::buffer::StyledRows::geometry_pending(&**view),
         }

@@ -56,12 +56,12 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
         view.wait_text("Directory check origin.")
         began = time.monotonic()
         view.execute("directory-mode")
-        view.wait_for(lambda screen: "Directory:" in screen and "matches" in screen,
+        view.wait_for(lambda screen: "Find files:" in screen and "matches" in screen,
                       "usable directory tree", timeout=20)
         initial_ms = (time.monotonic() - began) * 1000
         began = time.monotonic()
         view.send(query.encode())
-        view.wait_for(lambda screen: f"Directory: {query}" in screen
+        view.wait_for(lambda screen: f"Find files: {query}" in screen
                       and "1 matches" in screen and "needle.org" in screen,
                       "filtered directory tree")
         query_ms = (time.monotonic() - began) * 1000
@@ -71,16 +71,16 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
 
         # Clear, replace and accept without waiting for the new projection.
         view.send(b"\x15" + " ".join(reversed(query.split())).encode() + b"\r")
-        view.wait_for(lambda screen: "Directory:" not in screen
+        view.wait_for(lambda screen: "Find files:" not in screen
                       and "Directory preview body." in screen, "single-Enter open")
         view.send(b"q")
         reverse = " ".join(reversed(query.split()))
-        view.wait_for(lambda screen: f"Directory: {reverse}" in screen
+        view.wait_for(lambda screen: f"Find files: {reverse}" in screen
                       and "Directory preview body." in screen, "retained return and preview")
         view.resize(54 if width == 100 else 100,
-                    lambda screen: f"Directory: {reverse}" in screen
+                    lambda screen: f"Find files: {reverse}" in screen
                     and "Directory preview body." in screen)
-        view.resize(width, lambda screen: f"Directory: {reverse}" in screen
+        view.resize(width, lambda screen: f"Find files: {reverse}" in screen
                     and "Directory preview body." in screen)
 
         # Named document search commands reuse the live directory query.
@@ -88,31 +88,31 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
             before = view.frames
             view.execute(command)
             view.wait_for(lambda screen: view.frames > before and "M-x:" not in screen
-                          and f"Directory: {reverse}" in screen
+                          and f"Find files: {reverse}" in screen
                           and "Directory preview body." in screen,
                           "single directory query")
 
         view.send(b"\x15")
-        view.wait_for(lambda screen: "Directory:" in screen and reverse not in screen,
+        view.wait_for(lambda screen: "Find files:" in screen and reverse not in screen,
                       "cleared query")
         # Both cancel keys leave directly, retaining query editing on return.
         for cancel, pending_query in ((b"\x1b", ""), (b"\x07", reverse)):
             if pending_query:
                 view.send(pending_query.encode())
-                view.wait_for(lambda screen: f"Directory: {pending_query}" in screen
+                view.wait_for(lambda screen: f"Find files: {pending_query}" in screen
                               and "1 matches" in screen, "live query after return")
             began = time.monotonic()
             view.send(cancel)
-            view.wait_for(lambda screen: "Directory:" not in screen
+            view.wait_for(lambda screen: "Find files:" not in screen
                           and "Directory check origin." in screen,
                           "directory exit to origin")
             cancel_ms = (time.monotonic() - began) * 1000
             view.execute("next-buffer")
-            view.wait_for(lambda screen: f"Directory: {pending_query}".rstrip() in screen,
+            view.wait_for(lambda screen: f"Find files: {pending_query}".rstrip() in screen,
                           "retained directory query")
         # A queued Enter must not replace a following cancel key.
         view.send(b"\x15" + reverse.encode() + b"\r\x07")
-        view.wait_for(lambda screen: "Directory:" not in screen
+        view.wait_for(lambda screen: "Find files:" not in screen
                       and "Directory check origin." in screen,
                       "cancel during pending acceptance")
         return {"initial_ms": initial_ms, "query_ms": query_ms,

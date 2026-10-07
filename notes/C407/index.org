@@ -1,0 +1,193 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C407
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User reports flashing Preview placeholder and slower directory previews; requires one shared preview implementation.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11720-f689-7021-a3f4-09ae08bc1a8c
+:ADDED: [2026-10-07 Wed 09:09]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 09:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C407 — Unify directory and picker preview lifecycle
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11720-f689-7021-a3f4-09ade03179fb
+:ADDED: [2026-10-07 Wed 09:09]
+:END:
+
+Directory preview now uses the file-picker Preview engine for its full lifecycle.
+The corrected controller preserves whole previews and reuses loaded targets.
+The user reported a flashing Preview placeholder and slower response; the prior
+implementation shared helpers but duplicated selection and publication. Its review
+missed that distinction and did not compare transitions with the file picker.
+Detailed code review and interleaved transition checks cover the correction.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11720-f689-7021-a3f4-09ac21bd5d2e
+:ADDED: [2026-10-07 Wed 09:09]
+:END:
+
+Allowed paths are the shared preview pipeline and entry controller, their event-loop
+and parked-view integration, preview observers, README and affected context docs,
+and this card. Keep the directory query, layout and navigation behavior intact.
+The user also requests a file-oriented prompt; use =Find files:=.
+
+The gate is one implementation of loading, retained candidates, selection,
+readiness and publication for both placements. A new selection preserves the
+previous whole preview until replacement is ready; revisiting and resizing reuse
+loaded buffers. Tests cover stale acceptance, geometry and cancellation. Inspect
+real terminal frames and screenshots at desktop and phone widths, and compare
+with file-picker transitions. Run the standard checks and an affected-path
+retained comparison before committing and deploying.
+
+* DONE Shared preview lifecycle
+:PROPERTIES:
+:ID: org:01a11720-f689-7021-a3f4-09ab36e54644
+:ADDED: [2026-10-07 Wed 09:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 09:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+Use the existing Preview engine with an explicit auxiliary placement. The
+placement retains its provider without replacing the host; it does not own a
+second request, cache or readiness controller. Independent review must inspect
+all lifecycle operations for duplication, rather than accepting shared helpers
+as evidence of a shared behavior.
+
+The expected cost reduction is one avoided load on a warm revisit, no load on
+allocation-only resize, and no placeholder frame between ready providers. This
+is a counted-work expectation; terminal wall observations include scheduling and
+are evaluated against a control and an A/A null.
+
+** Review findings
+:PROPERTIES:
+:ID: org:01a11728-2127-73e3-8ecd-bcec3c497c89
+:ADDED: [2026-10-07 Wed 09:17]
+:END:
+
+The independent code review identified three issues before admission: shared
+readiness must check the provider's pending document stage rather than the view's
+default geometry flag; auxiliary resize must wait for geometry and visible syntax;
+and publication pace must come from the window allocation rather than the narrower
+preview pane. They were corrected and covered before admission. Review also found replacement
+errors hidden behind the retained preview; the header now reads the shared error
+state directly, preserving the match notice for recovery.
+
+Normal file-picker origin restoration, local mark checkpoints, provider identity,
+buried versus newly loaded ownership, held-key following and selected-target
+acceptance are explicit review gates. Screenshots supplement this review.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a11732-a574-7547-ae19-bcbc3fc9af37
+:ADDED: [2026-10-07 Wed 09:29]
+:END:
+
+Both placements now run the existing Preview engine. The auxiliary wrapper owns
+only that engine; it has no second worker, pending candidate, cache or publication
+loop. Selection preserves the prior whole provider until replacement, warm revisits
+reuse the four-load cache, and resize refits rather than reloads. The file-oriented
+prompt is =Find files:=. Pending preview polling is one millisecond in both paths.
+
+The detailed independent review traced ordinary file-picker and mark lifetimes:
+origin and companion restoration, local mark checkpoints, borrowed versus loaded
+ownership, provider lease split/join, superseded candidates, selected versus
+displayed identity, acceptance and teardown. No outstanding blockers remain.
+Normal file-picker current-file and buried-provider reuse remain intact. Auxiliary
+placement still loads cold targets rather than borrowing from Navigation; its
+warm reuse is within the shared cache. Registry borrowing needs an owner that can
+return leases when a directory window is parked or closed.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a11732-a574-7547-ae19-bcbb86251b77
+:ADDED: [2026-10-07 Wed 09:29]
+:END:
+
+The full workspace tests, formatting and warning-free Clippy pass. Regression
+coverage includes retained replacement and reuse, document stage readiness,
+expanded source syntax after resize, publication timing, stale acceptance,
+cancellation, error recovery and zero allocations in warm auxiliary idle polling.
+
+Completed terminal frames and opened screenshots show correct wide and phone
+placements, selection preview, resize, acceptance, retained return and cancellation.
+The normal file picker was checked alongside directory mode. A preliminary
+transition observer showed three blank preview frames in the control for three
+selection changes at each width; the corrected candidate showed none. The
+observer waits for the current filtered result set before timing selection,
+because a retained body alone cannot prove query completion. Interleaved retained
+comparison results follow below.
+
+** Performance evidence
+:PROPERTIES:
+:ID: org:01a1173d-b10f-7413-a6c0-6a68a0d996a5
+:ADDED: [2026-10-07 Wed 09:41]
+:END:
+
+Comparison on 2026-10-07 used retained release control =680fc92bec35= and this
+fix's source candidate, built with Rust 1.99.0 (b940084d7). The control executable
+SHA-256 is =e426704ae2a61f4e128d2d5dfdeb083dc17b1b64a8dcfb501df32ef925267d8c=;
+the candidate is =b33bad58cc2811cd7d69d8e3305c48f55003274ba69912938535c69e586a4aa3=.
+The candidate's uncommitted source is this card's implementation; foreign dirty
+content comprises the preexisting C342-C350 cards and lane links, excluding C346,
+and the newly requested C408/C409 planning. No foreign source entered the build.
+
+The shared-path comparison ran six interleaved rounds over six corpus paths on
+CPU 18, at 100 by 30 and 54 by 30, with address randomization off and user-mode
+counters 100 percent enabled. Load was 1.84-1.91 during print rounds. Built-in
+faces were fixed; print output used pretty color. The corpus combined the current
+README and 20 synthetic source-heavy blocks; its name/hash digest is
+=5174e5bc72566d57778c2cc079a13aa3a1b57935ccfcb61edcaf6f948d0d4a2d=.
+
+| Corpus and width  | Instruction median | Candidate range   | Null median |
+|-------------------+--------------------+-------------------+-------------|
+| README, 100       |            1.00178 | 0.99417-1.00567   |     1.00000 |
+| README, 54        |            1.00066 | 0.99346-1.00710   |     0.99998 |
+| Synthetic, 100    |            1.00159 | 1.00029-1.00368   |     1.00213 |
+| Synthetic, 54     |            0.99860 | 0.99259-1.01113   |     0.99828 |
+
+The null and corpus path variation encompass these differences; no shared-path
+speedup or regression is demonstrated. Print and source-scroll output parity
+passed. Warm source-scroll cases had no frames over eight milliseconds; cold
+misses occurred in all arms. Warm frame percentile differences were at most one
+microsecond.
+
+The normal picker workload used 200 files, 100 body lines and 30 Down keys at
+12-millisecond intervals. Observed selection p95 at width 100 was 25.96/26.08/25.10
+milliseconds for control/candidate/null; width 54 was 28.85/26.93/28.05. Each arm
+coalesced 18 selections and published ten previews during the run. Final preview
+arrival medians differed by less than one millisecond, with null variation at
+least as large. These PTY observations support unchanged normal picker behavior,
+not a speed claim.
+
+A separate interleaved transition observer compared both placements over six
+rounds after warm-up, including resize, current-target acceptance and cancellation.
+The candidate had no blank preview transition frames in either placement at
+either width; ordinary picker control and null also had none. Directory control
+and null showed 13/14 blank frames at width 100 and 13/12 at width 54. One control
+return failed at width 54; no candidate return or cancellation failed. Selection-to-preview wall medians were similar,
+so the delivered improvement is whole-preview retention and counted reuse of
+loaded providers, not a claimed latency floor. Auxiliary publication boxes one
+provider per cold install; warmed idle polling remains allocation-free.
+
+An earlier transition run failed its return assertion. The observer now requires
+the expected tree/preview arrangement and a new acceptance frame. A guarded run
+then reproduced the return failure in the unchanged control-null arm. This
+preexisting unresolved defect is tracked on [[file:../C410/index.org][rapid return
+diagnosis]]. The comparison records control return failures without counting them
+as successful cancellation; a candidate failure is fatal. The release core event
+check passed at both widths.

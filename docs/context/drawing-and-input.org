@@ -609,6 +609,10 @@ wake. Tree-only views and viewport previews always answer with point.
   saves the shown one.
 
 * Entry preview layout
+:PROPERTIES:
+:ID: org:01a11727-4796-7039-807c-2c8a12c86554
+:ADDED: [2026-10-07 Wed 09:16]
+:END:
 
 =ResponsivePolicy::entry_preview= divides a generated entry window's body into
 entries and an auxiliary preview. It resolves placement from the available
@@ -875,3 +879,16 @@ Provider modeline names are captured with immutable resource snapshots during
 view construction/revision adoption. Redraw does no provider lookup or extra
 formatting. The inert frontend bootstrap is replaced rather than buried when
 the first resource is installed, so it adds no navigation history.
+
+* Auxiliary preview holds
+:PROPERTIES:
+:ID: org:01a11727-4796-7039-807c-2c89442a59f8
+:ADDED: [2026-10-07 Wed 09:16]
+:END:
+
+Directory preview supplies its resolved window frame interval to the shared
+preview engine independently of the auxiliary pane width. A shown auxiliary
+provider waiting for resized geometry or syntax holds the presented frame through
+the existing window hold path, including parked visible directory windows. The
+entry controller delegates readiness to the preview engine; it owns no second
+readiness gate. Pending auxiliary loads use the shared preview poll interval.

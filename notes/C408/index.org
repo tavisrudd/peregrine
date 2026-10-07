@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C408
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User requests an actual directory tree preview for selected directories, like their fzf-preview tool.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11728-b18a-743c-bdeb-f518519454b7
+:ADDED: [2026-10-07 Wed 09:18]
+:END:
+#+title: C408 — Directory previews and broot tree styling
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11728-b18a-743c-bdeb-f517f6948e07
+:ADDED: [2026-10-07 Wed 09:18]
+:END:
+
+Selecting a directory should preview its actual contents, as the user's
+fzf-preview tool does. That tool runs eza with icons, color, Git status and a
+three-level tree. The user also wants the narrowing tree styled like their
+configured broot, which resembles eza. A private-terminal capture confirms
+continuous branch connectors, type icons beside names, a slim selection marker
+and subdued italic unlisted rows.
+
+The directory Enter action reroots the tree at the selected directory without
+leaving directory mode. Preview alone must not navigate. Preserve that contract.
+Shared preview lifecycle correction on [[file:../C407/index.org][C407]] precedes
+this work.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11728-b18a-743c-bdeb-f516e30d7151
+:ADDED: [2026-10-07 Wed 09:18]
+:END:
+
+Allowed paths are directory facts and summary preparation, the generic entry
+controller, mode icon descriptors and shared preview target preparation/loading,
+shared tree presentation options, tests and affected documentation.
+
+Both surfaces use one prepared tree presentation and the existing OutlineTree
+painter. Directory providers use the shared preview lifecycle, with no private
+loader worker, cache, publication or acceptance controller. A preview-only entry
+provider uses its whole body and suppresses recursive preview and query input.
+Directory preview requests include listing policy and revision in their identity.
+
+The gate includes tree content previews, Enter reroot, file preview transitions,
+hidden/ignore changes, stale work cancellation, Unicode match offsets, omission
+rows, narrow geometry and unchanged normal find-file behavior. Review code and
+inspect actual terminal screenshots against the configured broot reference.
+Standard checks and one affected-path retained comparison precede deployment.
+
+* TODO Directory presentation
+:PROPERTIES:
+:ID: org:01a11728-b18a-743c-bdeb-f515158203ce
+:ADDED: [2026-10-07 Wed 09:18]
+:END:
+
+Extract the entry provider construction already used for rerooting, and expose
+it through a generic preview target load capability. Keep filesystem knowledge
+with the directory source and mode selection with the loader.
+
+Prepare branch connectors, directory labels, mode-provided icons and subdued
+omission markers once on workers. Matching continues to use safe path labels;
+shift match ranges through the added visible prefix. Use the same row preparation
+for the narrowing tree and the directory preview. A directory preview shows up
+to three levels and clearly distinguishes depth elision from unscanned contents.
+
+Existing facts do not carry Git status. Do not add per-row subprocess work;
+status decorations require one bounded cancellable metadata preparation. The
+reference's core shape, icons and styling do not depend on Git decorations.
+

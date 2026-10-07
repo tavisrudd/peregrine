@@ -648,9 +648,22 @@ transient memory are outside the byte bound. A stopped scan is visibly partial.
 Per-directory ignore walkers reparse inherited ignore inputs; deep-tree discovery
 cost remains a spike limitation rather than a claimed latency bound.
 
-=AuxiliaryPreview= uses the same target preparation, readiness and worker pipeline
-as picker preview, while retaining the directory buffer as the active view.
-It cancels stale targets and geometry. Enter during a pending filter waits for
+=AuxiliaryPreview= is a placement adapter over the one =Preview= engine. It
+retains the directory buffer as the active view, while sharing target selection,
+the four-load cache, worker, candidate readiness, superseded selection and paced
+publication with picker preview. A selection retains the preceding whole preview
+until the replacement is ready. Resize refits the loaded provider rather than
+reading the target again; a geometry or syntax hold preserves the presented frame.
+The active window supplies its frame interval independently of preview pane width.
+Pending previews use the same one-millisecond input polling cadence as file pickers.
+The query prompt is =Find files:=.
+
+An auxiliary host currently resolves cold targets through the loader rather than
+borrowing the selected window or buried registry. Its retained loaded providers
+use the shared cache. The window placement retains ordinary current-file and
+buried-buffer reuse; auxiliary registry borrowing needs a navigation owner that
+also handles parked-window teardown. This does not require another preview
+lifecycle implementation. Enter during a pending filter waits for
 the current summary, then accepts once through the named command. Retained
 directory resources bypass disk metadata checks for their synthetic path; return
 resumes the selected preview. Only acceptance admits the loaded preview

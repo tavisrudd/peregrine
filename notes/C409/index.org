@@ -1,0 +1,124 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C409
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User requests mouse click support to focus rows in directory mode.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11730-3d68-770b-8efc-cbc14203a035
+:ADDED: [2026-10-07 Wed 09:26]
+:END:
+#+title: C409 — Select directory rows with the mouse
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11730-3d68-770b-8efc-cbc01f667eae
+:ADDED: [2026-10-07 Wed 09:26]
+:END:
+
+The user requests mouse selection in directory mode. Clicking a displayed
+selectable row should focus it and update the preview, just as keyboard selection
+does. Directory preview and styling on [[file:../C408/index.org][C408]] must retain
+this input contract; the shared preview correction on [[file:../C407/index.org][C407]]
+precedes integration.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11730-3d68-770b-8efc-cbbf53123e76
+:ADDED: [2026-10-07 Wed 09:26]
+:END:
+
+Allowed paths are entry selection and presentation admission, shared tree click
+interfaces, mouse prefix and named command bindings, event routing, tests and
+relevant README/context documents. Mouse opening and wheel behavior are outside
+this request.
+
+Clicks use successfully presented entry allocation and identities. The preview,
+chrome, omitted and unexplored rows do not select entries. A filter, resize,
+scroll or resource replacement cannot reinterpret an old click as a different
+row. Keyboard continuation and pending acceptance cancellation reuse ordinary
+selection effects.
+
+The gate includes named keymap routing, translated wide split coordinates,
+phone preview-above geometry, scrolled rows, stale and failed presentation,
+nonselectable rows and unchanged find-file mouse/key behavior. Review the code,
+run standard checks and verify real terminal clicks and screenshots.
+
+* TODO Directory row selection
+:PROPERTIES:
+:ID: org:01a11730-3d68-770b-8efc-cbbe69a33da9
+:ADDED: [2026-10-07 Wed 09:26]
+:END:
+
+Add =core/directory-select-row= in the directory keymap. Route its pointer area
+through the frame's accepted geometry, then use the shared OutlineTree click
+primitive and ordinary entry selection. Keep one window-local prepared/accepted
+presentation witness with owner, allocation, projection generation and tree top.
+Only successful presentation commits it. Stale clicks request redraw without
+changing selection; directory input bypasses the document carrier's point and
+link handlers.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a11732-04a5-7647-a255-6ad168f704ca
+:ADDED: [2026-10-07 Wed 09:28]
+:END:
+
+Reviewed on 2026-10-07. The user requests mouse selection of directory rows.
+The bounded implementation should select and preview a clicked entry; clicking
+does not open a file or reroot the directory. Preserve keyboard acceptance and
+ordinary find-file preview. Coordinate entry-controller changes with
+[[file:../C408/index.org][the directory preview card]] and integrate after
+[[file:../C407/index.org][the shared preview lifecycle card]].
+
+The existing [[file-rev:680fc92b:src/tui/outline_tree.rs][OutlineTree::click]] owns
+visible-row selection and double-click bookkeeping. Reuse it for row movement,
+then map its row to the controller's selectable-entry index and run existing
+selection, visibility and preview effects. A row whose target is absent is an
+omission or unexplored marker and cannot become selected. Validate that target
+before mutating the tree cursor; do not duplicate screen-row arithmetic.
+
+Add a named =core/directory-select-row= command and a directory-row pointer
+prefix through [[file-rev:680fc92b:src/tui/keymap.rs][the keymap]]. Bind an
+unmodified left-button press in the directory map and the live entry search
+scope. Releases, motion, other buttons and modified clicks do not dispatch it.
+The [[file-rev:680fc92b:src/tui.rs][event loop]] should resolve the command after
+normal frame routing, using the actual last-presented entry allocation. The
+generated document carrier must not handle these clicks through source-cell
+movement or link following. Preview, header, prompt, modeline, echo, divider and
+blank-row clicks must not select an entry.
+
+Geometry alone cannot authorize a row. The
+[[file-rev:680fc92b:src/tui/entry_view.rs][entry controller]] currently has a
+snapshot revision but no independently identified query projection or accepted
+painted rows. Add a window-local projection generation and a bounded pending
+and accepted presentation witness. The witness records the frame and window
+owner, selected buffer interpretation, entry rectangle, projection generation
+and tree top used for drawing. Commit it only after successful terminal
+presentation, alongside the existing presented frame geometry; failed
+presentation and owner replacement invalidate it. Reject clicks when current
+filter, refresh, resize or scrolling state no longer matches the accepted
+witness, request another frame and leave selection unchanged. Use the actual
+entry target in the admitted projection, preserving raw path identity without
+inventing a source byte position.
+
+Allowed paths should cover the entry controller, shared tree click interface,
+keymap and mode descriptor, event-loop and frame presentation integration,
+help, README and affected context docs, focused regression tests and this card.
+Implement in an isolated worktree if the preview card still owns those files.
+Do not extend the card to mouse opening, wheel navigation or preview actions.
+
+Acceptance should prove left-click selection and preview at desktop and phone
+widths, including nonzero tree scrolling, translated split-window origins and
+the above-preview narrow layout. Regression cases reject omission rows, blank
+rows and chrome; old presented rows after query replacement, refresh, resize,
+scrolling or buffer replacement; and frames whose presentation failed. Verify
+selection cancels pending Enter acceptance, keyboard navigation continues from
+the clicked row, and ordinary find-file mouse and preview behavior are unchanged.
+Real terminal clicks and opened screenshots supplement code-level identity and
+keymap tests. Retain a control before source edits and follow the affected input
+and drawing comparison requirements.

@@ -747,12 +747,15 @@ children; unexplored contents and partial scans are marked separately.
 | `C-h`                   | Show help                                                    |
 
 
-The Orderless query is always live and uses the usual minibuffer editing keys.
-There is no separate document isearch or browsing state; `/` is query text. The selected file previews above
-the tree on phone widths and to its right on wider screens. Very short windows
-hide preview. Opening uses the file's ordinary major mode in the current window;
-returning to the directory buffer retains its query and selection. Attached
-windows share discovery facts and keep their own search and preview.
+The `Find files:` prompt is always live and uses the usual minibuffer editing keys.
+There is no separate document isearch or browsing state; `/` is query text.
+Preview uses the same selection, retained-buffer cache, readiness and publication
+pipeline as `x f`; moving selection keeps the previous preview until its replacement
+is ready. The selected file previews above the tree on phone widths and to its right
+on wider screens. Very short windows hide preview. Opening uses the file's ordinary
+major mode in the current window; returning to the directory buffer retains its
+query and selection. Attached windows share discovery facts and keep their own
+search and preview.
 
 This is a bounded prototype. Discovery stops at 50,000 accepted nodes, 8 MiB of
 logical facts storage or depth 128 and reports partial results. It includes empty

@@ -6511,7 +6511,14 @@ fn run_core(
             runtime.frame.display.redraw = true;
         }
         let entry_layout = runtime.navigation.app.frame_layout();
+        let entry_frame_interval = paced_frame_interval(
+            runtime.frame.display.requested.width,
+            &runtime.navigation.pace,
+            true,
+            Instant::now(),
+        );
         if let Some(entries) = &mut runtime.navigation.app.entries {
+            entries.set_preview_frame_interval(entry_frame_interval);
             entries.fit(entry_layout);
             runtime.frame.display.redraw |= entries.poll();
             if runtime.frame.input.overlay.is_none()
@@ -7043,7 +7050,13 @@ fn run_core(
                     |view| view.frame_layout().companion.is_some(),
                 );
             let geometry_pending = (runtime.navigation.source_view.is_none()
-                && runtime.navigation.app.reflow_pending())
+                && (runtime.navigation.app.reflow_pending()
+                    || runtime
+                        .navigation
+                        .app
+                        .entries
+                        .as_ref()
+                        .is_some_and(entry_view::EntryWindow::holding_preview_frame)))
                 || runtime.other_window_geometry_pending();
             // After a divider drag, a window waiting for its rows shows its
             // old rows as a ghost rather than holding the frame.
@@ -7979,7 +7992,10 @@ fn run_core(
                 .is_some_and(entry_view::EntryWindow::waiting))
             && early_event.is_none()
             && runtime.frame.input.deferred_event.is_none()
-            && !key_input::poll(Duration::from_millis(16))?
+            && !key_input::poll(runtime.navigation.app.entries.as_ref().map_or(
+                Duration::from_millis(16),
+                entry_view::EntryWindow::poll_interval,
+            ))?
         {
             continue;
         }

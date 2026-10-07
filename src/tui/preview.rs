@@ -149,128 +149,99 @@ fn prepare_candidate(
     }
 }
 
-/// A preview allocation whose host remains the selected window provider.
-/// Selection and geometry are one request identity: neither an older target
-/// nor a result prepared for an old allocation may become visible or accepted.
-pub(super) struct AuxiliaryPreview {
-    options: PreviewOptions,
-    selected: Option<Target>,
+/// Advance one candidate against its host allocation without reloading it.
+fn ready_candidate(
+    pending: &mut Pending,
     size: (usize, usize),
-    worker: Option<LatestWorker<Request, Loaded>>,
-    pending: Option<Pending>,
-    ready: Option<Pending>,
-    error: Option<String>,
+    picker: PickerRows,
+) -> (bool, bool) {
+    pending.buffer.view_mut().set_picker(Some(picker));
+    if pending.buffer.view_mut().fitted() != size {
+        pending.buffer.fit_parked(size.0, size.1);
+    }
+    let changed = pending.buffer.poll_geometry() | pending.buffer.poll_background();
+    let ready = !pending.buffer.geometry_pending()
+        && (pending.buffer.view_mut().visible_rows_styled()
+            || pending.since.elapsed() >= STYLE_HOLD_LIMIT);
+    (ready, changed)
+}
+
+/// An auxiliary placement of the shared preview engine. The host remains the
+/// selected provider; target loading, retention and publication belong to Preview.
+pub(super) struct AuxiliaryPreview {
+    engine: Box<Preview>,
 }
 
 impl AuxiliaryPreview {
     pub(super) fn new(options: PreviewOptions) -> Self {
-        Self {
-            options,
-            selected: None,
+        let mut engine = Preview::new(options, (Default::default(), None));
+        engine.placement = Placement::Auxiliary {
             size: (0, 0),
-            worker: None,
-            pending: None,
-            ready: None,
-            error: None,
-        }
-    }
-
-    fn picker(&self) -> PickerRows {
-        PickerRows {
-            contents_only: true,
-            rows: 0,
-            current_line: self.options.current_line,
+            shown: None,
+            ready: false,
+            interval: super::frame_interval(80),
+        };
+        Self {
+            engine: Box::new(engine),
         }
     }
 
     pub(super) fn select(&mut self, target: Target, width: usize, height: usize) {
-        if self.size == (width, height)
-            && self.selected.as_ref().is_some_and(|old| old.same(&target))
-            && self.error.is_none()
-        {
-            return;
-        }
-        if let Some(worker) = &mut self.worker {
-            worker.cancel();
-        }
-        self.pending = None;
-        self.ready = None;
-        self.error = None;
-        self.size = (width, height);
-        self.selected = Some(target.clone());
-        let picker = self.picker();
-        self.worker
-            .get_or_insert_with(preview_worker)
-            .request(Request {
-                target,
-                width,
-                height,
-                picker,
-            });
+        self.resize(width, height);
+        self.engine.select_inner(target, None);
     }
 
     pub(super) fn resize(&mut self, width: usize, height: usize) {
-        if self.size != (width, height) {
-            if let Some(target) = self.selected.clone() {
-                self.select(target, width, height);
-            } else {
-                self.size = (width, height);
+        let Placement::Auxiliary {
+            size, shown, ready, ..
+        } = &mut self.engine.placement
+        else {
+            unreachable!("auxiliary placement");
+        };
+        if *size != (width, height) {
+            *size = (width, height);
+            if let Some(shown) = shown {
+                shown.since = Instant::now();
+                shown.buffer.fit_parked(width, height);
+                *ready = false;
             }
         }
     }
 
-    /// Return true when visible content or the current failure changes.
     pub(super) fn poll(&mut self) -> bool {
-        if let Some(result) = self.worker.as_mut().and_then(LatestWorker::poll) {
-            match result {
-                Latest::Current(Ok(loaded))
-                    if self
-                        .selected
-                        .as_ref()
-                        .is_some_and(|target| target.same(&loaded.target)) =>
-                {
-                    self.pending = Some(prepare_candidate(
-                        loaded.target,
-                        loaded.buffer,
-                        Kept::Loaded,
-                        self.picker(),
-                    ));
-                }
-                Latest::Current(Err(error)) => {
-                    self.error = Some(error);
-                    return true;
-                }
-                Latest::Stale(_) | Latest::Current(Ok(_)) => {}
-            }
-        }
-        if let Some(pending) = &mut self.pending {
-            pending.buffer.poll_geometry();
-            pending.buffer.poll_background();
-            let view = pending.buffer.view_mut();
-            if !view.geometry_pending()
-                && (view.visible_rows_styled() || pending.since.elapsed() >= STYLE_HOLD_LIMIT)
-            {
-                self.ready = self.pending.take();
-                return true;
-            }
-        }
-        self.ready
-            .as_mut()
-            .is_some_and(|ready| ready.buffer.poll_geometry() | ready.buffer.poll_background())
+        self.engine.poll_inner(None).is_some()
     }
 
     pub(super) fn ready_for(&self, target: &Target) -> bool {
-        self.ready
-            .as_ref()
-            .is_some_and(|ready| ready.target.same(target))
+        self.engine.is_selected(target)
+            && self
+                .engine
+                .auxiliary_shown()
+                .is_some_and(|shown| shown.target.same(target) && self.engine.auxiliary_ready())
     }
 
     pub(super) fn waiting(&self) -> bool {
-        self.pending.is_some() || self.worker.as_ref().is_some_and(LatestWorker::pending)
+        self.engine.waiting() || self.holding_frame()
+    }
+
+    /// Use the frame's already resolved timing policy, independently of pane size.
+    pub(super) fn set_frame_interval(&mut self, resolved: Duration) {
+        if let Placement::Auxiliary { interval, .. } = &mut self.engine.placement {
+            *interval = resolved;
+        }
+    }
+
+    /// Keep the last complete terminal frame while a displayed provider refits.
+    pub(super) fn holding_frame(&self) -> bool {
+        self.engine.auxiliary_shown().is_some() && !self.engine.auxiliary_ready()
+    }
+
+    pub(super) fn poll_interval(&self) -> Duration {
+        self.engine.poll_interval()
     }
 
     pub(super) fn error(&self) -> Option<&str> {
-        self.error.as_deref()
+        self.engine.error.as_deref()
     }
 
     pub(super) fn draw_in(
@@ -278,37 +249,64 @@ impl AuxiliaryPreview {
         canvas: &mut super::canvas::Canvas,
         layout: super::window::FrameLayout,
     ) -> std::io::Result<()> {
-        if let Some(ready) = &mut self.ready {
-            ready.buffer.draw_in(canvas, layout)?;
+        if let Placement::Auxiliary {
+            shown: Some(shown), ..
+        } = &mut self.engine.placement
+        {
+            shown.buffer.draw_in(canvas, layout)?;
         }
         Ok(())
     }
 
     pub(super) fn frame_layout(&self) -> Option<super::window::FrameLayout> {
-        self.ready.as_ref().map(|ready| ready.buffer.frame_layout())
+        self.engine
+            .auxiliary_shown()
+            .map(|shown| shown.buffer.frame_layout())
     }
 
-    /// Transfer the sole provider to ordinary navigation, with full-document
-    /// completion and companion preparation left to its ordinary install path.
+    /// Transfer only the selected, prepared provider to ordinary navigation.
     pub(super) fn accept(
         &mut self,
         width: usize,
         height: usize,
     ) -> Option<(BufferKey, OwnedBuffer)> {
-        let mut ready = self.ready.take()?;
+        let target = self.engine.selected.as_ref()?;
+        if !self.ready_for(target) {
+            return None;
+        }
+        let Placement::Auxiliary { shown, .. } = &mut self.engine.placement else {
+            unreachable!("auxiliary placement");
+        };
+        let mut shown = shown.take()?;
         self.clear();
-        let key = ready.target.key;
-        ready.buffer.view_mut().set_picker(None);
-        Some((key.clone(), ready.buffer.completed(&key.0, width, height)))
+        let key = shown.target.key;
+        shown.buffer.view_mut().set_picker(None);
+        Some((key.clone(), shown.buffer.completed(&key.0, width, height)))
     }
 
     pub(super) fn clear(&mut self) {
-        self.worker = None;
-        self.pending = None;
-        self.ready = None;
-        self.selected = None;
-        self.error = None;
+        self.engine.stop_loading(None);
+        self.engine.worker = None;
+        self.engine.selected = None;
+        self.engine.kept.clear();
+        self.engine.error = None;
+        self.engine.pending_accept = false;
+        if let Placement::Auxiliary { shown, .. } = &mut self.engine.placement {
+            *shown = None;
+        }
     }
+}
+
+/// Placement changes only the displayed provider and allocation. Both hosts
+/// share selection, loading, readiness, bounded retention and publication.
+enum Placement {
+    Window,
+    Auxiliary {
+        size: (usize, usize),
+        shown: Option<Box<Pending>>,
+        ready: bool,
+        interval: Duration,
+    },
 }
 
 /// The preview in the window, and the parts of its buffer the window does
@@ -324,6 +322,7 @@ struct Shown {
 const KEPT_LOADS: usize = 4;
 
 pub(super) struct Preview {
+    placement: Placement,
     options: PreviewOptions,
     /// The window's buffer when the picker opened.
     origin_key: BufferKey,
@@ -358,6 +357,7 @@ pub(super) struct Preview {
 impl Preview {
     pub(super) fn new(options: PreviewOptions, origin_key: BufferKey) -> Self {
         Self {
+            placement: Placement::Window,
             options,
             origin_key,
             origin: None,
@@ -433,56 +433,63 @@ impl Preview {
 
     /// Preview `target`, the picker's new selection.
     pub(super) fn select(&mut self, target: Target, nav: &mut Navigation) {
+        self.select_inner(target, Some(nav));
+    }
+
+    fn select_inner(&mut self, target: Target, mut nav: Option<&mut Navigation>) {
         self.error = None;
         if self.is_selected(&target) {
             return;
         }
         self.selected = Some(target.clone());
         if let Some(pending) = self.pending.take() {
-            self.supersede(nav, pending);
+            self.supersede(nav.as_deref_mut(), pending);
         }
-        if target.key == self.origin_key {
-            if let Landing::Mark(mark) = &target.landing {
-                self.stop_loading(nav);
-                self.show_origin(nav);
-                if self.local_origin.is_none() {
-                    self.local_origin = Some(nav.location());
-                }
-                nav.window_mut().set_picker(Some(PickerRows {
-                    contents_only: false,
-                    ..self.picker()
-                }));
-                if nav.window_mut().preview_mark(mark) {
-                    self.local_target = Some(target);
-                    return;
+        if matches!(self.placement, Placement::Window) {
+            let nav = nav.as_deref_mut().expect("window preview host");
+            if target.key == self.origin_key {
+                if let Landing::Mark(mark) = &target.landing {
+                    self.stop_loading(Some(nav));
+                    self.show_origin(nav);
+                    if self.local_origin.is_none() {
+                        self.local_origin = Some(nav.location());
+                    }
+                    nav.window_mut().set_picker(Some(PickerRows {
+                        contents_only: false,
+                        ..self.picker()
+                    }));
+                    if nav.window_mut().preview_mark(mark) {
+                        self.local_target = Some(target);
+                        return;
+                    }
                 }
             }
-        }
-        self.restore_local(nav);
-        let picker = self.picker();
-        if target.key == self.origin_key && !is_mark(&target) {
-            // The window's own buffer, shown as it was.
-            self.show_window_buffer(nav);
+            self.restore_local(nav);
+            if target.key == self.origin_key && !is_mark(&target) {
+                self.show_window_buffer(nav);
+                return;
+            }
+            if let Some(shown) = &self.shown {
+                if shown.target.key == target.key {
+                    let landed = match &target.landing {
+                        Landing::Mark(mark) => nav.window_mut().land_on_mark(mark),
+                        _ => shown.target.landing == target.landing,
+                    };
+                    if landed {
+                        self.shown.as_mut().unwrap().target = target;
+                        self.stop_loading(Some(nav));
+                        return;
+                    }
+                }
+            }
+        } else if self
+            .auxiliary_shown()
+            .is_some_and(|shown| shown.target.same(&target))
+        {
+            self.stop_loading(nav.as_deref_mut());
             return;
         }
-        if let Some(shown) = &self.shown {
-            if shown.target.key == target.key {
-                let landed = match &target.landing {
-                    Landing::Mark(mark) => nav.window_mut().land_on_mark(mark),
-                    _ => shown.target.landing == target.landing,
-                };
-                if landed {
-                    // In place; the event loop holds the frame until the
-                    // rows are styled.
-                    self.shown.as_mut().unwrap().target = target;
-                    self.stop_loading(nav);
-                    return;
-                }
-            }
-        }
-        // Input is still arriving: the selection moved past a candidate,
-        // which is shown now if it is ready, so the preview follows the run.
-        self.follow_run(nav);
+        self.follow_run(nav.as_deref_mut());
         if let Some(index) = self
             .kept
             .iter()
@@ -499,18 +506,19 @@ impl Preview {
                 return;
             }
         }
-        // A generated buffer's fresh text replaces its buried copy, which
-        // was made from older data or for another buffer.
-        if target.text.is_some() {
-            nav.buffers.take(&target.key);
-        } else if target.landing == Landing::Start {
-            if let Some(buffer) = nav.buffers.take(&target.key) {
-                self.cancel_worker();
-                self.set_pending(target, buffer, Kept::Buried);
-                return;
+        if let Some(nav) = nav.as_deref_mut() {
+            if target.text.is_some() {
+                nav.buffers.take(&target.key);
+            } else if target.landing == Landing::Start {
+                if let Some(buffer) = nav.buffers.take(&target.key) {
+                    self.cancel_worker();
+                    self.set_pending(target, buffer, Kept::Buried);
+                    return;
+                }
             }
         }
-        let (width, height) = nav.window_mut().fitted();
+        let (width, height) = self.size(nav);
+        let picker = self.picker();
         self.worker
             .get_or_insert_with(preview_worker)
             .request(Request {
@@ -522,10 +530,28 @@ impl Preview {
         self.requested = Some(target);
     }
 
+    fn auxiliary_shown(&self) -> Option<&Pending> {
+        match &self.placement {
+            Placement::Auxiliary { shown, .. } => shown.as_deref(),
+            Placement::Window => None,
+        }
+    }
+
+    fn auxiliary_ready(&self) -> bool {
+        matches!(self.placement, Placement::Auxiliary { ready: true, .. })
+    }
+
+    fn size(&self, nav: Option<&mut Navigation>) -> (usize, usize) {
+        match self.placement {
+            Placement::Auxiliary { size, .. } => size,
+            Placement::Window => nav.expect("window preview host").window_mut().fitted(),
+        }
+    }
+
     /// Stop every load and show the window's own buffer as it was, keeping
     /// room for the picker below it.
     fn show_window_buffer(&mut self, nav: &mut Navigation) {
-        self.stop_loading(nav);
+        self.stop_loading(Some(nav));
         self.show_origin(nav);
         self.restore_local(nav);
         nav.window_mut().set_picker(Some(PickerRows {
@@ -548,7 +574,24 @@ impl Preview {
     /// once its rows are styled and the frame pacing allows. `Some(accept)`
     /// when the window changed, with `accept` when Enter waited for it.
     pub(super) fn poll(&mut self, nav: &mut Navigation) -> Option<bool> {
+        self.poll_inner(Some(nav))
+    }
+
+    fn poll_inner(&mut self, mut nav: Option<&mut Navigation>) -> Option<bool> {
         let mut changed = false;
+        let picker = self.picker();
+        if let Placement::Auxiliary {
+            shown: Some(shown),
+            size,
+            ready,
+            ..
+        } = &mut self.placement
+        {
+            let old_ready = *ready;
+            let (next_ready, rows_changed) = ready_candidate(shown, *size, picker);
+            *ready = next_ready;
+            changed |= rows_changed || old_ready != *ready;
+        }
         if let Some(result) = self.worker.as_mut().and_then(LatestWorker::poll) {
             match result {
                 Latest::Current(Ok(loaded)) => {
@@ -559,7 +602,7 @@ impl Preview {
                     // Finished before its cancel landed: shown only if the
                     // selection moves again while it is ready.
                     let pending = self.pending_for(loaded.target, loaded.buffer, Kept::Loaded);
-                    self.supersede(nav, pending);
+                    self.supersede(nav.as_deref_mut(), pending);
                 }
                 Latest::Current(Err(error)) => {
                     self.requested = None;
@@ -575,24 +618,24 @@ impl Preview {
                 }
             }
         }
-        let size = nav.window_mut().fitted();
+        let size = self.size(nav.as_deref_mut());
         let picker = self.picker();
         let Some(pending) = &mut self.pending else {
             return changed.then_some(false);
         };
-        let view = pending.buffer.view_mut();
-        if view.fitted() != size {
-            view.fit(size.0, size.1);
-        }
-        view.set_picker(Some(picker));
-        let ready = view.visible_rows_styled() || pending.since.elapsed() >= STYLE_HOLD_LIMIT;
-        if !ready || !self.frame_allows(nav, size.0) {
+        let (ready, _) = ready_candidate(pending, size, picker);
+        if !ready || !self.frame_allows(nav.as_deref(), size.0) {
             return changed.then_some(false);
         }
         let pending = self.pending.take().unwrap();
         // Nothing older is shown after the selection's own preview.
         if let Some(superseded) = self.superseded.take() {
-            self.put_away(nav, superseded.target, superseded.buffer, superseded.kept);
+            self.put_away(
+                nav.as_deref_mut(),
+                superseded.target,
+                superseded.buffer,
+                superseded.kept,
+            );
         }
         self.install(nav, pending);
         Some(std::mem::take(&mut self.pending_accept))
@@ -609,31 +652,35 @@ impl Preview {
     /// Whether a candidate may be published now: at most one per frame
     /// interval (`paced_frame_interval`: 30 a second during a fast run), so
     /// a burst of ready results shows only the newest.
-    fn frame_allows(&self, nav: &Navigation, width: usize) -> bool {
+    fn frame_allows(&self, nav: Option<&Navigation>, width: usize) -> bool {
         self.published.is_none_or(|published| {
             let now = Instant::now();
-            now.saturating_duration_since(published)
-                >= super::paced_frame_interval(width, &nav.pace, true, now)
+            let interval = match &self.placement {
+                Placement::Window => super::paced_frame_interval(
+                    width,
+                    &nav.expect("window preview host").pace,
+                    true,
+                    now,
+                ),
+                Placement::Auxiliary { interval, .. } => *interval,
+            };
+            now.saturating_duration_since(published) >= interval
         })
     }
 
     /// Show the superseded candidate if it is ready and the frame pacing
     /// allows; called only when a new selection arrives.
-    fn follow_run(&mut self, nav: &mut Navigation) {
-        let size = nav.window_mut().fitted();
-        if !self.frame_allows(nav, size.0) {
+    fn follow_run(&mut self, mut nav: Option<&mut Navigation>) {
+        let size = self.size(nav.as_deref_mut());
+        if !self.frame_allows(nav.as_deref(), size.0) {
             return;
         }
         let picker = self.picker();
         let Some(superseded) = &mut self.superseded else {
             return;
         };
-        let view = superseded.buffer.view_mut();
-        if view.fitted() != size {
-            view.fit(size.0, size.1);
-        }
-        view.set_picker(Some(picker));
-        if view.visible_rows_styled() {
+        let (ready, _) = ready_candidate(superseded, size, picker);
+        if ready && superseded.buffer.view_mut().visible_rows_styled() {
             let superseded = self.superseded.take().unwrap();
             self.install(nav, superseded);
         } else if superseded.since.elapsed() >= STYLE_HOLD_LIMIT {
@@ -654,16 +701,25 @@ impl Preview {
 
     /// Keep `pending`, whose selection the picker moved past, as the one
     /// superseded candidate.
-    fn supersede(&mut self, nav: &mut Navigation, pending: Pending) {
+    fn supersede(&mut self, nav: Option<&mut Navigation>, pending: Pending) {
         if let Some(older) = self.superseded.replace(pending) {
             self.put_away(nav, older.target, older.buffer, older.kept);
         }
     }
 
     /// Where a buffer the preview moved past goes.
-    fn put_away(&mut self, nav: &mut Navigation, target: Target, buffer: OwnedBuffer, kept: Kept) {
+    fn put_away(
+        &mut self,
+        nav: Option<&mut Navigation>,
+        target: Target,
+        buffer: OwnedBuffer,
+        kept: Kept,
+    ) {
         match kept {
-            Kept::Buried => nav.buffers.bury(target.key, buffer),
+            Kept::Buried => nav
+                .expect("buried preview host")
+                .buffers
+                .bury(target.key, buffer),
             Kept::Loaded => {
                 self.kept.retain(|(old, _)| old.key != target.key);
                 if self.kept.len() == KEPT_LOADS {
@@ -676,14 +732,24 @@ impl Preview {
 
     /// Show `pending` in the window. The window's own buffer moves to the
     /// origin the first time; a preview shown before is put away.
-    fn install(&mut self, nav: &mut Navigation, pending: Pending) {
+    fn install(&mut self, nav: Option<&mut Navigation>, pending: Pending) {
+        if let Placement::Auxiliary { shown, ready, .. } = &mut self.placement {
+            *ready = true;
+            let outgoing = shown.replace(Box::new(pending));
+            if let Some(outgoing) = outgoing {
+                self.put_away(nav, outgoing.target, outgoing.buffer, outgoing.kept);
+            }
+            self.published = Some(Instant::now());
+            return;
+        }
+        let nav = nav.expect("window preview host");
         let provider = nav.admit_provider(pending.buffer);
         let (rest, parts) = PreviewedBuffer::split(pending.target.key.clone(), provider);
         let outgoing = nav.replace_display(parts);
         match self.shown.take() {
             None => self.origin = Some(outgoing),
             Some(shown) => match shown.rest.join(outgoing) {
-                Ok((_, buffer)) => self.put_away(nav, shown.target, buffer, shown.kept),
+                Ok((_, buffer)) => self.put_away(Some(nav), shown.target, buffer, shown.kept),
                 Err(error) => {
                     drop(error.rest);
                     drop(error.parts);
@@ -721,7 +787,7 @@ impl Preview {
         }
         if let Some(shown) = self.shown.take() {
             match shown.rest.join(outgoing) {
-                Ok((_, buffer)) => self.put_away(nav, shown.target, buffer, shown.kept),
+                Ok((_, buffer)) => self.put_away(Some(nav), shown.target, buffer, shown.kept),
                 Err(error) => {
                     drop(error.rest);
                     drop(error.parts);
@@ -739,20 +805,25 @@ impl Preview {
     }
 
     /// Stop every load and put the candidates being readied away.
-    fn stop_loading(&mut self, nav: &mut Navigation) {
+    fn stop_loading(&mut self, mut nav: Option<&mut Navigation>) {
         self.cancel_worker();
         for pending in [self.pending.take(), self.superseded.take()]
             .into_iter()
             .flatten()
         {
-            self.put_away(nav, pending.target, pending.buffer, pending.kept);
+            self.put_away(
+                nav.as_deref_mut(),
+                pending.target,
+                pending.buffer,
+                pending.kept,
+            );
         }
     }
 
     /// Close without keeping the preview: the window shows what it showed
     /// when the picker opened, and buried buffers go back to the list.
     pub(super) fn restore(&mut self, nav: &mut Navigation) {
-        self.stop_loading(nav);
+        self.stop_loading(Some(nav));
         self.show_origin(nav);
         self.kept.clear();
         self.selected = None;
@@ -768,7 +839,7 @@ impl Preview {
     /// holds only part of a document; its whole text renders in the
     /// background. `None` when the window's own buffer was on screen.
     pub(super) fn accept(&mut self, nav: &mut Navigation) -> Option<(BufferKey, OwnedBuffer)> {
-        self.stop_loading(nav);
+        self.stop_loading(Some(nav));
         let shown = self.shown.take();
         let origin = self.origin.take();
         self.kept.clear();
@@ -865,6 +936,15 @@ mod auxiliary_tests {
         }
     }
 
+    fn fitted(preview: &mut AuxiliaryPreview) -> (usize, usize) {
+        match &mut preview.engine.placement {
+            Placement::Auxiliary {
+                shown: Some(shown), ..
+            } => shown.buffer.view_mut().fitted(),
+            _ => panic!("no auxiliary preview"),
+        }
+    }
+
     fn settle(preview: &mut AuxiliaryPreview) {
         let deadline = Instant::now() + Duration::from_secs(10);
         while preview.waiting() {
@@ -884,7 +964,7 @@ mod auxiliary_tests {
         let old = target("old-selection");
         let current = target("current-selection");
         preview.select(old.clone(), 80, 20);
-        preview.worker.as_ref().unwrap().wait_finished();
+        preview.engine.worker.as_ref().unwrap().wait_finished();
         preview.select(current.clone(), 80, 20);
         assert!(preview.accept(80, 20).is_none());
         settle(&mut preview);
@@ -892,9 +972,9 @@ mod auxiliary_tests {
         assert!(preview.ready_for(&current));
         let (key, _provider) = preview.accept(80, 20).unwrap();
         assert_eq!(key, current.key);
-        assert!(preview.selected.is_none());
-        assert!(preview.ready.is_none());
-        assert!(preview.worker.is_none());
+        assert!(preview.engine.selected.is_none());
+        assert!(preview.engine.auxiliary_shown().is_none());
+        assert!(preview.engine.worker.is_none());
     }
 
     #[test]
@@ -902,22 +982,16 @@ mod auxiliary_tests {
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
         let selected = target("resized-preview");
         preview.select(selected.clone(), 80, 20);
-        preview.worker.as_ref().unwrap().wait_finished();
+        preview.engine.worker.as_ref().unwrap().wait_finished();
         preview.resize(32, 10);
         assert!(preview.accept(32, 10).is_none());
         settle(&mut preview);
-        assert_eq!(
-            preview.ready.as_mut().unwrap().buffer.view_mut().fitted(),
-            (32, 10)
-        );
+        assert_eq!(fitted(&mut preview), (32, 10));
         preview.resize(100, 24);
         assert!(!preview.ready_for(&selected));
-        assert!(preview.frame_layout().is_none());
+        assert!(preview.frame_layout().is_some());
         settle(&mut preview);
-        assert_eq!(
-            preview.ready.as_mut().unwrap().buffer.view_mut().fitted(),
-            (100, 24)
-        );
+        assert_eq!(fitted(&mut preview), (100, 24));
     }
 
     #[test]
@@ -925,11 +999,11 @@ mod auxiliary_tests {
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
         let selected = target("cancelled-preview");
         preview.select(selected.clone(), 80, 20);
-        preview.worker.as_ref().unwrap().wait_finished();
+        preview.engine.worker.as_ref().unwrap().wait_finished();
         preview.clear();
         assert!(!preview.poll());
         assert!(!preview.waiting());
-        assert!(preview.worker.is_none());
+        assert!(preview.engine.worker.is_none());
         assert!(preview.accept(80, 20).is_none());
         preview.select(selected.clone(), 80, 20);
         settle(&mut preview);
@@ -937,5 +1011,173 @@ mod auxiliary_tests {
         preview.clear();
         assert!(preview.frame_layout().is_none());
         assert!(preview.accept(80, 20).is_none());
+    }
+
+    #[test]
+    fn changing_selection_retains_the_displayed_provider_and_reuses_its_load() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let first = target("retained-first");
+        let second = target("retained-second");
+        preview.select(first.clone(), 80, 20);
+        settle(&mut preview);
+        preview.select(second.clone(), 80, 20);
+        assert!(preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .target
+            .same(&first));
+        assert!(preview.frame_layout().is_some());
+        assert!(!preview.ready_for(&first));
+        assert!(!preview.ready_for(&second));
+        assert!(preview.accept(80, 20).is_none());
+        settle(&mut preview);
+        assert_eq!(preview.engine.kept.len(), 1);
+        preview.select(first.clone(), 80, 20);
+        assert!(preview.engine.requested.is_none());
+        assert!(!preview.engine.worker.as_ref().unwrap().pending());
+        settle(&mut preview);
+        assert!(preview.ready_for(&first));
+        assert_eq!(preview.engine.kept.len(), 1);
+    }
+
+    #[test]
+    fn resizing_refits_the_same_provider_without_reloading() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let selected = target("retained-resize");
+        preview.select(selected.clone(), 80, 20);
+        settle(&mut preview);
+        let address = |preview: &AuxiliaryPreview| match preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .buffer
+            .payload()
+        {
+            super::super::navigation::Buffer::Document(document) => {
+                (&**document as *const super::super::navigation::DocumentBuffer) as usize
+            }
+            super::super::navigation::Buffer::Source(source) => {
+                (&**source as *const super::super::SourceView) as usize
+            }
+        };
+        let before = address(&preview);
+        preview.resize(32, 10);
+        assert!(preview.holding_frame());
+        assert!(!preview.ready_for(&selected));
+        assert!(preview.accept(32, 10).is_none());
+        assert!(preview.engine.requested.is_none());
+        assert!(!preview.engine.worker.as_ref().unwrap().pending());
+        settle(&mut preview);
+        assert!(!preview.holding_frame());
+        assert_eq!(address(&preview), before);
+        assert!(preview.ready_for(&selected));
+        assert_eq!(fitted(&mut preview), (32, 10));
+    }
+
+    #[test]
+    fn auxiliary_publication_uses_frame_timing_independently_of_pane_width() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.set_frame_interval(Duration::from_secs(10));
+        let first = target("paced-first");
+        let second = target("paced-second");
+        preview.select(first.clone(), 40, 20);
+        settle(&mut preview);
+        preview.select(second.clone(), 40, 20);
+        preview.engine.worker.as_ref().unwrap().wait_finished();
+        preview.poll();
+        assert!(preview.engine.pending.is_some());
+        assert!(preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .target
+            .same(&first));
+        assert!(!preview.ready_for(&second));
+        preview.set_frame_interval(Duration::ZERO);
+        settle(&mut preview);
+        assert!(preview.ready_for(&second));
+    }
+
+    #[test]
+    fn auxiliary_warm_idle_poll_does_not_allocate() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(target("allocation-preview"), 80, 20);
+        settle(&mut preview);
+        for _ in 0..8 {
+            preview.poll();
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!preview.poll());
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn staged_document_rows_prevent_publication_even_after_the_style_bound() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(target("pending-document-geometry"), 80, 20);
+        settle(&mut preview);
+        let Placement::Auxiliary { shown, .. } = &mut preview.engine.placement else {
+            unreachable!();
+        };
+        let mut pending = shown.take().unwrap();
+        let super::super::navigation::Buffer::Document(document) = pending.buffer.payload_mut()
+        else {
+            panic!("document fixture");
+        };
+        document.app.record_resize(32, 10);
+        let (_sender, receiver) = std::sync::mpsc::channel();
+        document.stage_rx = Some(receiver.into());
+        pending.since = Instant::now() - STYLE_HOLD_LIMIT - Duration::from_secs(1);
+        assert!(pending.buffer.geometry_pending());
+        assert!(!pending.buffer.view_mut().geometry_pending());
+        let (ready, _) = ready_candidate(&mut pending, (32, 10), preview.engine.picker());
+        assert!(!ready, "the old document rows must not be published");
+        assert!(pending.buffer.geometry_pending());
+    }
+
+    #[test]
+    fn source_resize_waits_for_expanded_syntax_before_readiness() {
+        struct Fixture(std::path::PathBuf);
+        impl Drop for Fixture {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.0);
+            }
+        }
+        let file = Fixture(
+            std::env::temp_dir().join(format!("ov-aux-source-resize-{}.rs", std::process::id())),
+        );
+        let text: String = (0..400).map(|i| format!("fn item{i}() {{}}\n")).collect();
+        std::fs::write(&file.0, text).unwrap();
+        let selected = Target {
+            key: (file.0.clone(), None),
+            landing: Landing::Start,
+            text: None,
+        };
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(selected.clone(), 80, 10);
+        settle(&mut preview);
+        preview.resize(100, 35);
+        let super::super::navigation::Buffer::Source(view) =
+            preview.engine.auxiliary_shown().unwrap().buffer.payload()
+        else {
+            panic!("source fixture");
+        };
+        assert!(!view.first_viewport_ready());
+        assert!(preview.holding_frame());
+        assert!(!preview.ready_for(&selected));
+        assert!(preview.accept(100, 35).is_none());
+        settle(&mut preview);
+        let super::super::navigation::Buffer::Source(view) =
+            preview.engine.auxiliary_shown().unwrap().buffer.payload()
+        else {
+            panic!("source fixture");
+        };
+        assert!(view.first_viewport_ready());
+        assert!(preview.ready_for(&selected));
+        assert!(!preview.holding_frame());
     }
 }
