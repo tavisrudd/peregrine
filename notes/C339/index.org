@@ -97,24 +97,26 @@ case from regex syntax. Spell out those rules in the public contract.
 | Foo bar | Requires Foo and any case of bar, in either order.           |
 | foo Bar | Allows any case of foo; requires Bar rather than bar or BAR. |
 
-The user additionally requests =.*= and =.?= wildcards within otherwise literal
-terms. Record their match lengths explicitly before implementation: the phrase
-"single char wildcards" is ambiguous for these two spellings. Clarification is
-pending on whether =.*= means any number of characters and =.?= means exactly
-one, whether both mean exactly one, or whether both retain regex semantics
-(=.?= then means zero or one). Do not silently choose a meaning.
-
-Specify whether these wildcard escapes also apply to forced literals ='term=
-and ==term=, and how to escape them to search for the actual punctuation.
-Keep all other literal text escaped, per-term smart case and original highlight
-coordinates. Test zero-length, one-character and multi-character cases, Unicode,
-operator combinations and content-backend translation. A wildcard extension
-must not accidentally enable arbitrary regex syntax inside literal terms.
-
+The user chooses Emacs Orderless behavior for =.*= and =.?=. These are regex
+constructs: =.= matches one character, =.*= matches zero or more, and =.?=
+matches zero or one. They are not custom wildcards inside forced literals.
 Upstream [[https://github.com/oantolin/orderless/blob/master/orderless.el][Orderless]]
-gets wildcard-like behavior from its default regexp style; its literal style
-quotes regexp metacharacters. This requested inline-literal extension therefore
-needs its own explicit contract rather than assuming upstream literal semantics.
+provides this through its regexp style alongside literal matching for bare
+terms; its literal style quotes regexp metacharacters.
+
+Contexts that enable regexp interpretation of bare terms therefore support
+=foo.*bar= and =foo.?bar= through that shared style. Document which contexts
+select this broader bare-term policy; the asg literal-substring baseline must
+not silently become regexp matching everywhere. Explicit =/foo.*bar/= works
+independently of context. Forced literals ='foo.*bar= and ==foo.*bar= search
+for the punctuation itself, as does upstream's explicit literal style.
+
+Cover zero-length, one-character and multi-character cases, Unicode, literal
+punctuation, negation and highlighted ranges. Follow the selected regex engine's
+newline behavior and preserve the separately agreed case policy: bare terms use
+per-term smart case, while explicit regexes use their documented flag rules.
+C418's content translator must preserve these parsed semantics rather than
+introducing an independent wildcard grammar.
 
 Compile each term's case policy before lowercasing or style expansion, and use
 it for predicates and highlighted ranges. Preserve original candidate character
