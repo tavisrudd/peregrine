@@ -172,6 +172,20 @@ click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal lin
   =capture-pane= text. The font's glyph advance is assumed to be DejaVu Sans
   Mono's; set =PANE_SHOT_ADVANCE= (em) with =PANE_SHOT_FONT= for another font.
 
+* Directory pointer selection
+=scripts/directory_pointer_check.py= drives single-click selection at 100 and
+54 columns on complete terminal frames. It checks preview updates, keyboard
+continuation from the clicked row, opening and retained return, preview clicks,
+directory contents previews and Enter rerooting. Coordinate identity, stale
+projection and failed-presentation admission also require code-level tests.
+Split-window cancellation checks require the directory prompt to disappear;
+origin text in an inactive pane does not prove the active directory has closed.
+
+#+begin_src sh
+# Use a Python environment containing pyte and the candidate binary.
+choom -n 1000 -- python3 scripts/directory_pointer_check.py --binary target/debug/org-view
+#+end_src
+
 * Preview transitions
 :PROPERTIES:
 :ID: org:01a11726-f2c4-72f5-b9a7-794125fa4e65

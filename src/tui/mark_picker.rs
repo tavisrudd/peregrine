@@ -902,6 +902,7 @@ impl MarkPicker {
             key,
             landing: Landing::Mark(saved.clone()),
             text,
+            preparation: None,
         }
     }
 

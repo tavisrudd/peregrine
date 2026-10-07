@@ -1,0 +1,468 @@
+//! Presented entry identities for named directory pointer commands.
+use super::{
+    buffer_store::{ProviderIdentity, RuntimeId},
+    canvas::Rect,
+    keymap::{Command, Keymap, PointerArea},
+    navigation::Navigation,
+    outline_tree::TreeViewport,
+    window::{FrameLayout, ResponsivePolicy, WindowRef},
+};
+use crossterm::event::MouseEvent;
+use std::time::Instant;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Witness {
+    owner: WindowRef,
+    runtime: RuntimeId,
+    generation: u64,
+    top: usize,
+    allocation: Rect,
+}
+
+/// Each entry window retains its painted rows; the presenter authorizes them.
+#[derive(Default)]
+pub(super) struct Presentation {
+    pending: Option<Witness>,
+    accepted: Option<(Witness, u64)>,
+}
+impl Presentation {
+    fn stage(&mut self, witness: Witness) {
+        self.pending = Some(witness);
+    }
+    fn commit(&mut self, serial: Option<u64>) {
+        self.accepted = self.pending.take().zip(serial);
+    }
+    fn current(&self, witness: Witness, serial: Option<u64>) -> bool {
+        self.accepted == serial.map(|serial| (witness, serial)) && serial.is_some()
+    }
+}
+
+fn witness(nav: &Navigation, layout: FrameLayout) -> Option<Witness> {
+    if nav.source_view.is_some() {
+        return None;
+    }
+    let entries = nav.app.entries.as_ref()?;
+    let runtime = nav
+        .displayed_identity
+        .as_ref()
+        .and_then(ProviderIdentity::runtime)?;
+    Some(Witness {
+        owner: nav.selected_window_ref(),
+        runtime,
+        generation: entries.pointer_generation(),
+        top: entries.tree_top(),
+        allocation: ResponsivePolicy::entry_preview(layout.rects.body).entries,
+    })
+}
+
+/// Stage after drawing, before the terminal write. No source-cell authority is made.
+pub(super) fn stage(nav: &mut Navigation, layout: FrameLayout) {
+    let Some(witness) = witness(nav, layout) else {
+        return;
+    };
+    if let Some(entries) = &mut nav.app.entries {
+        entries.pointer_presentation().stage(witness);
+    }
+}
+
+/// The frame coordinator commits only a complete terminal image.
+pub(super) fn commit(nav: &mut Navigation, serial: Option<u64>) {
+    if let Some(entries) = &mut nav.app.entries {
+        entries.pointer_presentation().commit(serial);
+    }
+}
+
+/// Resolve the row press through its mode map before applying shared tree movement.
+/// Other pointer input over an entry buffer has no document-carrier fallback.
+pub(super) fn dispatch(
+    nav: &mut Navigation,
+    keymap: &mut Keymap,
+    layout: FrameLayout,
+    serial: Option<u64>,
+    mouse: MouseEvent,
+) -> bool {
+    let Some(current) = witness(nav, layout) else {
+        return false;
+    };
+    if current.owner.frame != layout.frame || current.owner.window != layout.window {
+        return false;
+    }
+    let column = mouse.column as usize;
+    let row = mouse.row as usize;
+    let rect = current.allocation;
+    if !column.checked_sub(rect.x).is_some_and(|x| x < rect.width)
+        || !row.checked_sub(rect.y).is_some_and(|y| y < rect.height)
+        || !layout.body_input(layout.leaf_target()).is_some_and(|body| {
+            column
+                .checked_sub(layout.rects.total.x)
+                .zip(row.checked_sub(layout.rects.total.y))
+                .is_some_and(|(column, row)| body.contains(column, row))
+        })
+    {
+        return false;
+    }
+    let Some(Command::EntrySelectRow) = keymap.mouse_command(PointerArea::DirectoryRow, mouse)
+    else {
+        return false;
+    };
+    let entries = nav.app.entries.as_mut().expect("entry witness owner");
+    if !entries.pointer_rows_ready() || !entries.pointer_presentation().current(current, serial) {
+        return true;
+    }
+    entries.pointer_select(
+        row,
+        TreeViewport {
+            body_start: rect.y,
+            height: rect.height,
+            width: rect.width,
+        },
+        Instant::now(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn identities() -> [RuntimeId; 2] {
+        use crate::tui::buffer_store::{BufferStore, Provisional, ResourceKey};
+        let mut store = BufferStore::default();
+        let first = store
+            .register(
+                Provisional {
+                    key: ResourceKey("first.org".into(), None),
+                    payload: (),
+                },
+                &crate::mode::ORG_MODE,
+            )
+            .unwrap();
+        let second = store
+            .register(
+                Provisional {
+                    key: ResourceKey("second.org".into(), None),
+                    payload: (),
+                },
+                &crate::mode::ORG_MODE,
+            )
+            .unwrap();
+        [first.lease.runtime(), second.lease.runtime()]
+    }
+    fn record(runtime: RuntimeId) -> Witness {
+        Witness {
+            owner: WindowRef::PRIMARY,
+            runtime,
+            generation: 3,
+            top: 4,
+            allocation: Rect {
+                x: 51,
+                y: 2,
+                width: 49,
+                height: 20,
+            },
+        }
+    }
+    #[test]
+    fn only_committed_matching_entry_rows_have_authority() {
+        let [runtime, other] = identities();
+        let shown = record(runtime);
+        let mut map = Presentation::default();
+        map.stage(shown);
+        assert!(!map.current(shown, Some(1)));
+        map.commit(Some(1));
+        assert!(map.current(shown, Some(1)));
+        map.commit(Some(2));
+        assert!(
+            !map.current(shown, Some(2)),
+            "an overlay frame without painted entry rows clears their authority"
+        );
+        map.stage(shown);
+        map.commit(Some(1));
+        for changed in [
+            Witness {
+                generation: 4,
+                ..shown
+            },
+            Witness { top: 5, ..shown },
+            Witness {
+                allocation: Rect {
+                    width: 48,
+                    ..shown.allocation
+                },
+                ..shown
+            },
+            Witness {
+                runtime: other,
+                ..shown
+            },
+            Witness {
+                owner: WindowRef {
+                    frame: super::super::window::FrameId(1),
+                    ..shown.owner
+                },
+                ..shown
+            },
+        ] {
+            assert!(!map.current(changed, Some(1)));
+        }
+        assert!(
+            !map.current(shown, Some(2)),
+            "a newer source frame invalidates retained rows"
+        );
+        assert!(!map.current(shown, None));
+        map.stage(shown);
+        map.commit(None);
+        assert!(
+            !map.current(shown, Some(1)),
+            "a failed present cannot install rows"
+        );
+    }
+
+    struct Fixture(std::path::PathBuf);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    fn directory(width: usize) -> (Fixture, Navigation) {
+        use crate::tui::{entry_view::Opening, App, ScreenSize};
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = Fixture(std::env::temp_dir().join(format!("ov-entry-pointer-{unique}")));
+        std::fs::create_dir_all(&root.0).unwrap();
+        let origin = root.0.join("origin.org");
+        std::fs::write(&origin, "* Origin\n").unwrap();
+        for file in ["alpha.org", "beta.org"] {
+            std::fs::write(root.0.join(file), "* Preview\nBody.\n").unwrap();
+        }
+        let mut nav = Navigation::new(
+            App::new("* Origin\n", &origin, width, 30),
+            None,
+            false,
+            origin,
+        );
+        let opening = Opening::start(
+            &nav,
+            &crate::mode::DIRECTORY_MODE,
+            root.0.clone(),
+            ScreenSize { width, height: 30 },
+        )
+        .unwrap();
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while opening.poll(&mut nav).is_none() {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let layout = nav.app.frame_layout();
+        let entries = nav.app.entries.as_mut().unwrap();
+        entries.fit(layout);
+        while entries.waiting() {
+            entries.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        (root, nav)
+    }
+    fn click(column: usize, row: usize) -> MouseEvent {
+        MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: column as u16,
+            row: row as u16,
+            modifiers: crossterm::event::KeyModifiers::NONE,
+        }
+    }
+    #[test]
+    fn named_dispatch_selects_painted_rows_at_phone_and_translated_desktop_sizes() {
+        use crate::tui::{canvas::Canvas, keymap::Mode, window::Placement};
+        for (width, offset) in [(100, 0), (54, 0), (54, 55)] {
+            let (_fixture, mut nav) = directory(width);
+            if offset != 0 {
+                let right = WindowRef {
+                    frame: super::super::window::FrameId(0),
+                    window: super::super::window::WindowId::at(1),
+                };
+                assert!(nav.split_window(right, width, 30));
+                assert!(nav.select_parked(right));
+                let local = nav.app.frame_layout();
+                let entries = nav.app.entries.as_mut().unwrap();
+                entries.fit(local);
+                let deadline = Instant::now() + std::time::Duration::from_secs(10);
+                while entries.waiting() {
+                    entries.poll();
+                    assert!(Instant::now() < deadline);
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+            }
+            let layout = nav.app.frame_layout().placed(Placement {
+                x: offset,
+                frame_width: width + offset,
+            });
+            let mut canvas = Canvas::new(width + offset, 30);
+            nav.app.draw_in(&mut canvas, layout).unwrap();
+            let allocation = ResponsivePolicy::entry_preview(layout.rects.body).entries;
+            let row = (allocation.y..allocation.y + allocation.height)
+                .find(|row| canvas.row_text(*row).contains("beta.org"))
+                .unwrap();
+            let mut map = Keymap::document_defaults();
+            map.set_modes(
+                &crate::mode::DIRECTORY_MODE,
+                &[Mode::Minibuffer, Mode::EntrySearch],
+                &[],
+            );
+            stage(&mut nav, layout);
+            commit(&mut nav, Some(7));
+            let before = nav
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .clone();
+            assert!(!dispatch(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(7),
+                click(layout.rects.modeline.x, layout.rects.modeline.y)
+            ));
+            assert!(!dispatch(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(7),
+                click(allocation.x, allocation.y + allocation.height - 1)
+            ));
+            assert_eq!(
+                nav.app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .selected_target()
+                    .unwrap()
+                    .0,
+                before
+            );
+            assert!(
+                dispatch(
+                    &mut nav,
+                    &mut map,
+                    layout,
+                    Some(7),
+                    click(allocation.x, row)
+                ),
+                "width {width}, offset {offset}, row {row}"
+            );
+            assert!(nav
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("beta.org"));
+            // Keyboard movement continues from the clicked entry.
+            nav.app.entries.as_mut().unwrap().command(
+                Command::MenuPrevious,
+                crossterm::event::KeyEvent::new(
+                    crossterm::event::KeyCode::Up,
+                    crossterm::event::KeyModifiers::NONE,
+                ),
+            );
+            assert!(nav
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("alpha.org"));
+        }
+    }
+    #[test]
+    fn dispatch_rejects_unpresented_filters_and_newer_source_frames() {
+        use crate::tui::keymap::Mode;
+        let (_fixture, mut nav) = directory(100);
+        let layout = nav.app.frame_layout();
+        let allocation = ResponsivePolicy::entry_preview(layout.rects.body).entries;
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        stage(&mut nav, layout);
+        commit(&mut nav, Some(5));
+        let before = nav
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .selected_target()
+            .unwrap()
+            .0
+            .clone();
+        assert!(dispatch(
+            &mut nav,
+            &mut map,
+            layout,
+            Some(6),
+            click(allocation.x, allocation.y + 2)
+        ));
+        assert_eq!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0,
+            before
+        );
+        nav.app.entries.as_mut().unwrap().command(
+            Command::EntrySelfInsert,
+            crossterm::event::KeyEvent::new(
+                crossterm::event::KeyCode::Char('b'),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+        );
+        assert!(dispatch(
+            &mut nav,
+            &mut map,
+            layout,
+            Some(5),
+            click(allocation.x, allocation.y + 2)
+        ));
+        assert_eq!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0,
+            before
+        );
+        // A complete echo-only redraw renews the same row authority.
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while !nav.app.entries.as_ref().unwrap().pointer_rows_ready() {
+            assert!(Instant::now() < deadline);
+            nav.app.entries.as_mut().unwrap().poll();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        stage(&mut nav, layout);
+        commit(&mut nav, Some(6));
+        let current = witness(&nav, layout).unwrap();
+        assert!(nav
+            .app
+            .entries
+            .as_mut()
+            .unwrap()
+            .pointer_presentation()
+            .current(current, Some(6)));
+    }
+}

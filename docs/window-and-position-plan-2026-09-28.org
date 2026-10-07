@@ -120,6 +120,14 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-directory-tree-presentation>> User direction, 2026-10-07: directory
+  mode uses a file-oriented prompt and the existing complete preview pipeline.
+  Directory matches preview their contents as a tree. The narrowing tree follows
+  the connected branches, icons and omission styling of the user's configured
+  broot and eza-based fzf-preview. Enter on a directory changes the tree root to
+  that directory; a left click changes the focused row and its preview.
+  [[file:../notes/C408/index.org][Directory presentation]] and
+  [[file:../notes/C409/index.org][mouse selection]] record these contracts.
 - <<decision-directory-live-query>> User direction, 2026-10-07: directory mode
   already is a search and has no additional isearch or browsing layer. Its
   Orderless query stays live while the directory buffer is displayed. Escape

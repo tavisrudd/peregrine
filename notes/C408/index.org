@@ -2,13 +2,25 @@
 :PROPERTIES:
 :CARD_ID:  C408
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User requests an actual directory tree preview for selected directories, like their fzf-preview tool.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11728-b18a-743c-bdeb-f518519454b7
 :ADDED: [2026-10-07 Wed 09:18]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 09:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → WAITING [2026-10-07 Wed 10:29]
+  Note: Host build guard refuses below 6 GiB available; final checks, comparison and deployment remain pending.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state WAITING → STARTED [2026-10-07 Wed 10:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C408 — Directory previews and broot tree styling
 #+date: 2026-10-07
@@ -54,10 +66,15 @@ rows, narrow geometry and unchanged normal find-file behavior. Review code and
 inspect actual terminal screenshots against the configured broot reference.
 Standard checks and one affected-path retained comparison precede deployment.
 
-* TODO Directory presentation
+* DONE Directory presentation
 :PROPERTIES:
 :ID: org:01a11728-b18a-743c-bdeb-f515158203ce
 :ADDED: [2026-10-07 Wed 09:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 11:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Extract the entry provider construction already used for rerooting, and expose
@@ -74,3 +91,105 @@ Existing facts do not carry Git status. Do not add per-row subprocess work;
 status decorations require one bounded cancellable metadata preparation. The
 reference's core shape, icons and styling do not depend on Git decorations.
 
+
+** Cost expectation
+:PROPERTIES:
+:ID: org:01a1174c-10ad-7287-9799-f341e8a450ef
+:ADDED: [2026-10-07 Wed 09:57]
+:END:
+
+Connected branch preparation adds one pass over accepted facts and a bounded
+ancestor walk per displayed row. Reusable worker scratch avoids temporary chain
+and prefix allocation per row. Cached styled rows keep drawing allocation-free;
+directory contents scanning runs only for cold preview targets, on the existing
+cancellable preview worker. The retained comparison checks ordinary source
+painting and find-file preview because both use the extended shared interfaces.
+No file-preview speedup is expected.
+
+** Implementation and review
+:PROPERTIES:
+:ID: org:01a11781-78d1-775d-bce6-c386d2ae36f6
+:ADDED: [2026-10-07 Wed 10:55]
+:END:
+
+Directory matches now prepare bounded contents trees through the existing preview
+worker and publication lifecycle. Opened trees and previews share the provider
+factory and row painter. Preview presentation suppresses query input, selection
+and recursive previews. The cache distinguishes producer, listing policy and
+entry revision, while ordinary mark previews reuse a buffer across landing points.
+Workers prepare continuous branch connectors, mode icons and styled omission
+rows. Reusable prefix scratch avoids temporary allocation per prepared row.
+
+Independent code review covered provider construction, preview readiness during
+resize, selected versus displayed identity, cache invalidation, cancellation and
+ordinary find-file and mark paths. No remaining code blocker was found. The
+architecture guard also checks test helpers: the generated-entry test constructor
+lives inside the test module, leaving production callers dependent on mode
+capabilities.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a11781-78d1-775d-bce6-c38512d643b7
+:ADDED: [2026-10-07 Wed 10:55]
+:END:
+
+Focused directory, shared-preview and entry-controller tests passed. They cover
+listing policy, explicit depth limits, Unicode highlight offsets, cache identity,
+resized directory readiness, omission rows and unchanged ordinary preview paths.
+Prepared tree drawing allocates nothing when warm; a bounded summary fixture
+checks worker allocations. Real terminal screenshots were inspected at 100 and
+54 columns. Completed-frame terminal checks pass for directory contents preview,
+Enter rerooting, file-preview transitions, opening, retained return and cancellation.
+
+The final full workspace tests, formatting, Clippy with warnings denied and card
+validation pass. Release terminal checks cover ordinary core routes, file and
+directory preview transitions, clicks after a covering overlay, scrolled rows,
+opening and retained return. The final release comparison passes; deployment
+follows integration of this verified source.
+
+** Performance evidence
+:PROPERTIES:
+:ID: org:01a11796-8f8f-7572-b1b3-644dd5c307e9
+:ADDED: [2026-10-07 Wed 11:18]
+:END:
+
+The shared presentation and preview changes were compared against clean revision
+=99fe35be= with retained release executables and test harnesses built by Rust
+1.99.0. The final candidate includes the covering-overlay admission correction.
+Its binary SHA-256 is
+=94ab113683745c2274a4d2edad7813f5757c1b7e9c22c598ef1cb067efb27a46=.
+Pre-existing foreign card and lane files for C342–C345 and C347–C350 were present
+but did not change source. The comparison used six rotating control, candidate
+and control-null orders after warm-up, six path layouts, CPU 18 and disabled
+address randomization. User-mode counters were 100 percent enabled; kernel work
+and cold filesystem latency are outside those counts.
+
+| Corpus and width       | Candidate instruction ratio | Control-null ratio |
+|------------------------+-----------------------------+--------------------|
+| README, 100 columns    |                     1.00151 |            1.00105 |
+| README, 54 columns     |                     0.99980 |            1.00136 |
+| Source blocks, 100     |                     1.00076 |            0.99995 |
+| Source blocks, 54      |                     1.00128 |            1.00004 |
+
+The small instruction differences fit the control's path-layout variation and
+null ranges. Print and source-scroll output parity pass. Warm source scrolling
+has no frames over 8 ms in any arm; warm percentile differences are within a
+microsecond. Occasional cold misses occur in all arms. No performance improvement
+or demonstrated regression is claimed.
+
+Ordinary find-file preview preserves the same observed coalescing and in-run
+preview counts in every arm. At 100 columns selection arrival p95 was
+26.05/21.87/26.21 ms for control/candidate/null; at 54 it was
+22.78/21.96/24.03 ms. Final preview medians differ by less than a millisecond,
+and paired ratios fit the null spread. These are PTY wall observations, including
+scheduling and terminal replay, rather than a file-loading speed claim. Directory
+worker allocation and zero-allocation warm drawing regressions pass separately.
+New directory contents scans are bounded functionality, not a claimed speedup.
+
+The coloured README corpus hash is
+=6711b4463b5c4a4a52de2edcf490a264399be9129fe0b8cb10c527c103f3cafe=;
+the twenty-block synthetic corpus hash is
+=943671a3b4226c93ba5577c7be31f476a9b5defab3cf077b4fe01651f4781e05=.
+The committed comparison script reproduces this boundary with =--doc README.md=,
+=--synthetic-blocks 20=, =--picker= and both retained test executables. The measured
+source revision is recorded at closeout.

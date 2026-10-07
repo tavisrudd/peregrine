@@ -72,7 +72,7 @@ def exercise(binary: Path, root: Path, width: int, mode: str,
                 # A queued pre-resize frame can corrupt the resized emulator.
                 # Require the actual tree/preview arrangement before continuing.
                 root_rows = [row for row, line in enumerate(screen.splitlines())
-                             if line.strip() == f"{root.name}/"]
+                             if line.rstrip().endswith(f"{root.name}/")]
                 return bool(root_rows) and ((root_rows[0] > 2) == (target_width == 54))
             return True
 

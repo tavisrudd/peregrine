@@ -9,6 +9,7 @@ pub(crate) enum RowKind {
     Root,
     Unlisted(usize),
     Unexplored,
+    DepthLimited,
 }
 
 #[derive(Debug)]
@@ -156,33 +157,90 @@ pub(super) fn prepare(
         }
         level = deeper;
     }
+    let mut sibling_after = vec![false; count];
+    for (parent, node) in facts.nodes.iter().enumerate() {
+        permit.check()?;
+        let mut last = None;
+        for child in node.children.clone().filter(|child| visible[*child]) {
+            if let Some(previous) = last.replace(child) {
+                sibling_after[previous] = true;
+            }
+        }
+        if let Some(last) = last {
+            sibling_after[last] = indicators(parent, &omitted) != 0;
+        }
+    }
     let mut rows = Vec::with_capacity(used);
     let mut stack = vec![(0, false)];
+    let mut prefix_chain = Vec::with_capacity(128);
+    let mut prefix_text = String::with_capacity(128 * 5 + 4);
     while let Some((entry, after_children)) = stack.pop() {
         permit.check()?;
         let node = &facts.nodes[entry];
         if after_children {
+            let unexplored = facts.is_dir(entry) && node.state != Children::Complete;
             if omitted[entry] != 0 {
+                let prefix = tree_prefix(
+                    facts,
+                    entry,
+                    &sibling_after,
+                    Some(unexplored),
+                    &mut prefix_chain,
+                    &mut prefix_text,
+                );
                 rows.push(Row {
                     entry: None,
                     depth: node.depth + 1,
                     kind: RowKind::Unlisted(omitted[entry]),
-                    text: format!("{}{} unlisted", "  ".repeat(node.depth + 1), omitted[entry]),
+                    text: format!(
+                        "{}{prefix}{}{} unlisted\x1b[0m",
+                        crate::tui::faces::OUTLINE_PATH,
+                        crate::tui::faces::OUTLINE_FRONT_MATTER,
+                        omitted[entry]
+                    ),
                     highlights: Vec::new(),
                 });
             }
-            if facts.is_dir(entry) && node.state != Children::Complete {
+            if unexplored {
+                let prefix = tree_prefix(
+                    facts,
+                    entry,
+                    &sibling_after,
+                    Some(false),
+                    &mut prefix_chain,
+                    &mut prefix_text,
+                );
+                let (kind, label) = if node.state == Children::DepthLimited {
+                    (RowKind::DepthLimited, "… depth limit")
+                } else {
+                    (RowKind::Unexplored, "… unexplored")
+                };
                 rows.push(Row {
                     entry: None,
                     depth: node.depth + 1,
-                    kind: RowKind::Unexplored,
-                    text: format!("{}… unexplored", "  ".repeat(node.depth + 1)),
+                    kind,
+                    text: format!(
+                        "{}{prefix}{}{label}\x1b[0m",
+                        crate::tui::faces::OUTLINE_PATH,
+                        crate::tui::faces::OUTLINE_FRONT_MATTER
+                    ),
                     highlights: Vec::new(),
                 });
             }
             continue;
         }
-        let indent = node.depth * 2;
+        let prefix = tree_prefix(
+            facts,
+            entry,
+            &sibling_after,
+            None,
+            &mut prefix_chain,
+            &mut prefix_text,
+        );
+        use std::os::unix::ffi::OsStrExt;
+        let basename = std::ffi::OsStr::from_bytes(&facts.names[node.name.clone()]);
+        let icon = crate::mode::listing_icon(Path::new(basename), facts.is_dir(entry));
+        let indent = prefix.chars().count() + icon.glyph.chars().count() + 1;
         let mut spans = std::mem::take(&mut highlights[entry]);
         spans.sort_unstable();
         spans.dedup();
@@ -201,8 +259,10 @@ pub(super) fn prepare(
                 RowKind::Context
             },
             text: format!(
-                "{}{}{}",
-                "  ".repeat(node.depth),
+                "{}{prefix}{}{} {}{}\x1b[0m",
+                crate::tui::faces::OUTLINE_PATH,
+                icon.face,
+                icon.glyph,
                 facts.label(entry),
                 if facts.is_dir(entry) { "/" } else { "" }
             ),
@@ -222,6 +282,43 @@ pub(super) fn prepare(
         selected,
         partial: facts.partial(),
     })
+}
+
+/// Connectors are prepared with the visible sibling and omission rows, so a
+/// summarized branch remains continuous without walking facts while drawing.
+fn tree_prefix<'a>(
+    facts: &Facts,
+    entry: usize,
+    sibling_after: &[bool],
+    child: Option<bool>,
+    chain: &mut Vec<usize>,
+    prefix: &'a mut String,
+) -> &'a str {
+    chain.clear();
+    let mut current = entry;
+    while let Some(parent) = facts.nodes[current].parent {
+        chain.push(current);
+        current = parent;
+    }
+    chain.reverse();
+    prefix.clear();
+    prefix.push(' ');
+    let ancestors = if child.is_some() {
+        chain.len()
+    } else {
+        chain.len().saturating_sub(1)
+    };
+    for &ancestor in chain.iter().take(ancestors) {
+        prefix.push_str(if sibling_after[ancestor] {
+            "│  "
+        } else {
+            "   "
+        });
+    }
+    if let Some(after) = child.or_else(|| chain.last().map(|entry| sibling_after[*entry])) {
+        prefix.push_str(if after { "├─ " } else { "└─ " });
+    }
+    prefix.as_str()
 }
 
 /// Selection lookup compares packed names without allocating every full path.

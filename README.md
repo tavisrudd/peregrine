@@ -737,6 +737,7 @@ children; unexplored contents and partial scans are marked separately.
 | Key                     | Action                                                       |
 |-------------------------|--------------------------------------------------------------|
 | `RET`                   | Open the selected file or reroot at the selected directory   |
+| Left click              | Select a tree row and update its preview                     |
 | `ESC`, `C-g`            | Return to the previous buffer and retain the directory query |
 | `C-u`                   | Clear the query                                              |
 | `C-s`, `C-r`            | Resume the selected preview in the live query                |
@@ -751,8 +752,10 @@ The `Find files:` prompt is always live and uses the usual minibuffer editing ke
 There is no separate document isearch or browsing state; `/` is query text.
 Preview uses the same selection, retained-buffer cache, readiness and publication
 pipeline as `x f`; moving selection keeps the previous preview until its replacement
-is ready. The selected file previews above the tree on phone widths and to its right
-on wider screens. Very short windows hide preview. Opening uses the file's ordinary
+is ready. Files and directories preview above the tree on phone widths and to its right
+on wider screens. Directory previews show a bounded contents tree through three
+levels. Connected branches, mode icons and dimmed omission rows keep the tree
+readable as the query narrows it. Very short windows hide preview. Opening uses the file's ordinary
 major mode in the current window; returning to the directory buffer retains its
 query and selection. Attached windows share discovery facts and keep their own
 search and preview.

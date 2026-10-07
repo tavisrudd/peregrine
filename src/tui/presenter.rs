@@ -93,6 +93,8 @@ pub(super) struct ScreenPresenter {
     /// Whether each row the terminal shows holds a cluster.
     front_clusters: Vec<bool>,
     id_generation: u64,
+    presentation_serial: u64,
+    accepted_serial: Option<u64>,
     initialized: bool,
     pointer_hand: bool,
     cursor: Option<(usize, usize)>,
@@ -111,12 +113,17 @@ pub(super) struct Written {
 }
 
 impl ScreenPresenter {
+    /// Authority of the last complete terminal image; failed writes invalidate it.
+    pub(super) fn presented_serial(&self) -> Option<u64> {
+        self.accepted_serial
+    }
     /// Rows and bytes the last `present` wrote.
     pub(super) fn last_written(&self) -> Written {
         self.written
     }
 
     pub(super) fn invalidate(&mut self) {
+        self.accepted_serial = None;
         self.initialized = false;
         self.cursor_known = false;
         if let Some(composer) = &mut self.composer {
@@ -175,6 +182,7 @@ impl ScreenPresenter {
         output: &mut impl Write,
         canvas: &mut Canvas,
     ) -> io::Result<()> {
+        self.accepted_serial = None;
         canvas.positions.failed();
         let (width, height) = (canvas.width(), canvas.height());
         let composer = match &mut self.composer {
@@ -219,6 +227,8 @@ impl ScreenPresenter {
             .positions
             .record_cursor(canvas.cursor(), canvas.cursor_point());
         canvas.positions.completed();
+        self.presentation_serial = self.presentation_serial.wrapping_add(1);
+        self.accepted_serial = Some(self.presentation_serial);
         self.initialized = true;
         self.cursor = canvas.cursor();
         self.cursor_known = true;
@@ -447,6 +457,34 @@ mod tests {
 
     fn contains(output: &[u8], part: &[u8]) -> bool {
         output.windows(part.len()).any(|window| window == part)
+    }
+
+    #[test]
+    fn presentation_authority_advances_only_after_successful_writes() {
+        struct Disconnected;
+        impl Write for Disconnected {
+            fn write(&mut self, _bytes: &[u8]) -> io::Result<usize> {
+                Err(io::Error::other("disconnected"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut presenter = ScreenPresenter::default();
+        assert_eq!(presenter.presented_serial(), None);
+        present(&mut presenter, frame(&["body"], 20, 4));
+        let first = presenter.presented_serial().unwrap();
+        // An unchanged body or an echo-only update still has complete authority.
+        present(&mut presenter, frame(&["body"], 20, 4));
+        assert_eq!(presenter.presented_serial(), Some(first + 1));
+        assert!(presenter
+            .present(&mut Disconnected, &mut frame(&["new body"], 20, 4))
+            .is_err());
+        assert_eq!(presenter.presented_serial(), None);
+        present(&mut presenter, frame(&["new body"], 20, 4));
+        assert_eq!(presenter.presented_serial(), Some(first + 2));
+        presenter.invalidate();
+        assert_eq!(presenter.presented_serial(), None);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
+#+routes: src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -658,6 +658,18 @@ The active window supplies its frame interval independently of preview pane widt
 Pending previews use the same one-millisecond input polling cadence as file pickers.
 The query prompt is =Find files:=.
 
+Directory targets supply immutable =TargetPreparation= requests to that same
+preview worker. The reusable target identity includes its qualified producer,
+entry revision and listing policy. Ordinary mark previews still reuse a provider
+across different landing points. The shared entry provider factory prepares both
+opened directory buffers and directory previews; preview presentation uses the
+whole body, with no query, selection marker or nested preview. Directory preview
+scans stop at 5,000 nodes, 8 MiB of logical facts or depth three. Depth-limit rows
+are distinct from known unlisted children and unexplored contents. Connected
+branches and mode-loader icons are prepared with the summary on a worker; theme
+changes invalidate their styled projection. The shared tree painter accepts
+selection presentation options and keeps its ordinary document/source defaults.
+
 An auxiliary host currently resolves cold targets through the loader rather than
 borrowing the selected window or buried registry. Its retained loaded providers
 use the shared cache. The window placement retains ordinary current-file and
@@ -675,7 +687,14 @@ an auxiliary display policy, not a general stacked window split.
 Production rollout belongs to a follow-up to [[file:../../notes/C404/index.org][the
 bounded spike]] and [[file:../../notes/C405/index.org][production integration]].
 Directory selection has an entry identity; it does not provide
-source-byte cursor or saved-mark correspondence for synthetic rows. Deep
+source-byte cursor or saved-mark correspondence for synthetic rows. The named
+=core/directory-select-row= mouse command uses an entry-window presentation
+witness containing the frame/window owner, live provider runtime, projection
+generation, painted tree top and body allocation. The presenter authorizes it
+only after a successful complete frame. Query, refresh, resize, scroll and owner
+changes invalidate old row eligibility. Clicks select through the shared tree
+primitive and ordinary selection effects, without admitting synthetic source
+positions. Preview, chrome and omission rows do not select entries. Deep
 indentation can exceed the tree width and clip entry labels; width-aware ancestor
 presentation belongs to production integration.
 

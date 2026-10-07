@@ -122,18 +122,21 @@ fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
             .iter()
             .find(|row| row.text.contains(expected))
             .unwrap();
-        assert!(row.highlights.iter().any(|(start, end)| row
-            .text
-            .chars()
-            .skip(*start)
-            .take(end - start)
-            .collect::<String>()
-            == expected));
+        assert!(row
+            .highlights
+            .iter()
+            .any(|(start, end)| crate::tui::strip_ansi(&row.text)
+                .chars()
+                .skip(*start)
+                .take(end - start)
+                .collect::<String>()
+                == expected));
     }
     assert!(first
         .rows
         .iter()
-        .any(|row| row.text.trim() == "deep/" && row.kind == RowKind::Context));
+        .any(|row| crate::tui::strip_ansi(&row.text).ends_with("deep/")
+            && row.kind == RowKind::Context));
 }
 
 #[test]
@@ -360,4 +363,107 @@ fn changed_query_selects_matching_file_instead_of_retained_context() {
             tree.0.join("alpha/deep/needle.rs")
         );
     }
+}
+
+#[test]
+fn styled_tree_connectors_and_icons_preserve_unicode_match_offsets() {
+    let tree = Tree::new();
+    tree.file("alpha/βneedle.rs");
+    tree.file("zeta/last.py");
+    let facts = tree.facts();
+    let full = facts
+        .summary("", 30, None, &WorkerPermit::for_test())
+        .unwrap();
+    let plain: Vec<_> = full
+        .rows
+        .iter()
+        .map(|row| crate::tui::strip_ansi(&row.text))
+        .collect();
+    assert!(plain
+        .iter()
+        .any(|row| row.starts_with(" ├─ ") && row.ends_with("alpha/")));
+    assert!(plain
+        .iter()
+        .any(|row| row.starts_with(" │  └─ ") && row.ends_with("βneedle.rs")));
+    assert!(plain
+        .iter()
+        .any(|row| row.starts_with(" └─ ") && row.ends_with("zeta/")));
+    let icon = crate::mode::listing_icon(Path::new("βneedle.rs"), false);
+    assert!(plain
+        .iter()
+        .any(|row| row.contains(icon.glyph) && row.ends_with("βneedle.rs")));
+    let matched = facts
+        .summary("βneedle", 30, None, &WorkerPermit::for_test())
+        .unwrap();
+    let row = matched
+        .rows
+        .iter()
+        .find(|row| row.text.contains("βneedle.rs"))
+        .unwrap();
+    let label = crate::tui::strip_ansi(&row.text);
+    assert!(row.highlights.iter().any(|&(start, end)| label
+        .chars()
+        .skip(start)
+        .take(end - start)
+        .collect::<String>()
+        == "βneedle"));
+}
+
+#[test]
+fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
+    use crate::tui::entry_view::{EntryPolicy, EntrySource};
+    let tree = Tree::new();
+    tree.file("one/two/three/four/too-deep.rs");
+    tree.file(".hidden.org");
+    let permit = WorkerPermit::for_test();
+    let snapshot = DirectorySource
+        .load_preview(&tree.0, EntryPolicy::default(), &permit)
+        .unwrap();
+    let visible = snapshot.prepare("", 30, None, &permit).unwrap();
+    assert!(!visible.rows.iter().any(|row| row.text.contains("too-deep")));
+    assert!(!visible
+        .rows
+        .iter()
+        .any(|row| row.text.contains(".hidden.org")));
+    assert!(visible
+        .rows
+        .iter()
+        .any(|row| row.text.contains("depth limit") && row.target.is_none()));
+    assert!(!visible
+        .rows
+        .iter()
+        .any(|row| row.text.contains("unexplored")));
+    let snapshot = DirectorySource
+        .load_preview(
+            &tree.0,
+            EntryPolicy {
+                hidden: true,
+                no_ignore: false,
+            },
+            &permit,
+        )
+        .unwrap();
+    assert!(snapshot
+        .prepare("", 30, None, &permit)
+        .unwrap()
+        .rows
+        .iter()
+        .any(|row| row.text.contains(".hidden.org")));
+}
+
+#[test]
+fn styled_summary_worker_allocations_remain_bounded() {
+    let tree = Tree::new();
+    for branch in ["alpha", "beta", "gamma"] {
+        for file in 0..4 {
+            tree.file(&format!("{branch}/file{file}.rs"));
+        }
+    }
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    facts.summary("", 20, None, &permit).unwrap();
+    let (summary, count) =
+        crate::alloc_count::count_allocations(|| facts.summary("", 20, None, &permit).unwrap());
+    assert_eq!(summary.rows.len(), 16);
+    assert!(count <= 150, "worker allocations {count}");
 }

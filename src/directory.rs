@@ -32,6 +32,26 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
             permit,
         )?))
     }
+    fn load_preview(
+        &self,
+        root: &Path,
+        policy: crate::tui::entry_view::EntryPolicy,
+        permit: &WorkerPermit,
+    ) -> Result<std::sync::Arc<dyn crate::tui::entry_view::EntrySnapshot>, String> {
+        Ok(std::sync::Arc::new(Facts::scan(
+            root,
+            Policy {
+                hidden: policy.hidden,
+                no_ignore: policy.no_ignore,
+            },
+            Limits {
+                nodes: 5_000,
+                depth: 3,
+                ..Limits::default()
+            },
+            permit,
+        )?))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -77,6 +97,7 @@ enum Children {
     Pending,
     Complete,
     Unreadable,
+    DepthLimited,
 }
 
 #[derive(Debug)]

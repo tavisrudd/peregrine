@@ -371,6 +371,20 @@ impl std::ops::Deref for TreeRows {
     }
 }
 
+/// The shared tree painter's selection presentation.
+#[derive(Clone, Copy)]
+pub(super) enum TreeSelection {
+    CurrentLine,
+    Marker,
+    None,
+}
+
+pub(super) struct TreeDrawing {
+    pub focused: bool,
+    pub active: bool,
+    pub selection: TreeSelection,
+}
+
 pub(super) struct OutlineTree {
     pub cursor: usize,
     pub top: usize,
@@ -390,6 +404,15 @@ impl OutlineTree {
             last_click: None,
         }
     }
+    /// The entry painted at a viewport row, excluding chrome and empty rows.
+    pub fn row_at(&self, screen_row: usize, viewport: TreeViewport, end: usize) -> Option<usize> {
+        let offset = screen_row.checked_sub(viewport.body_start)?;
+        if offset >= viewport.height {
+            return None;
+        }
+        let row = self.top.checked_add(offset)?;
+        (row >= self.range_start && row < end.min(self.range_end)).then_some(row)
+    }
     /// Select a visible row; report a second click within the double-click interval.
     pub fn click(
         &mut self,
@@ -399,18 +422,10 @@ impl OutlineTree {
         now: Instant,
         consume_double: bool,
     ) -> bool {
-        let TreeViewport {
-            body_start, height, ..
-        } = viewport;
-        if !(body_start..body_start + height).contains(&screen_row) {
+        let Some(row) = self.row_at(screen_row, viewport, end) else {
             self.last_click = None;
             return false;
-        }
-        let row = self.top + screen_row - body_start;
-        if row >= end {
-            self.last_click = None;
-            return false;
-        }
+        };
         self.cursor = row;
         let double = self.last_click.is_some_and(|(previous, at)| {
             previous == row && now.duration_since(at) <= Duration::from_millis(400)
@@ -434,6 +449,32 @@ impl OutlineTree {
         focused: bool,
         active: bool,
     ) {
+        self.draw_with_selection(
+            entries,
+            canvas,
+            viewport,
+            search,
+            TreeDrawing {
+                focused,
+                active,
+                selection: TreeSelection::CurrentLine,
+            },
+        );
+    }
+
+    pub fn draw_with_selection<E: TreeEntries>(
+        &self,
+        entries: &E,
+        canvas: &mut impl RowCanvas,
+        viewport: TreeViewport,
+        search: Option<&TreeSearch>,
+        drawing: TreeDrawing,
+    ) {
+        let TreeDrawing {
+            focused,
+            active,
+            selection,
+        } = drawing;
         let TreeViewport {
             body_start,
             height,
@@ -456,11 +497,17 @@ impl OutlineTree {
                 canvas.patch_chars(y, &matcher.ranges(&strip_ansi(text)), match_patch(selected));
             }
             if selected {
-                line.draw(canvas, y, width);
+                match selection {
+                    TreeSelection::CurrentLine => line.draw(canvas, y, width),
+                    TreeSelection::Marker => {
+                        canvas.text_mapped(y, 0, "›", width.min(1));
+                    }
+                    TreeSelection::None => {}
+                }
             }
             let face = if !focused {
                 Some(&faces::OUTLINE_INACTIVE)
-            } else if selected {
+            } else if selected && !matches!(selection, TreeSelection::None) {
                 Some(&faces::OUTLINE_SELECTED_ACTIVE)
             } else {
                 None

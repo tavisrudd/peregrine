@@ -42,6 +42,11 @@ pub(super) fn scan(
     while let Some(parent) = queue.pop_front() {
         permit.check()?;
         if facts.nodes[parent].depth >= limits.depth {
+            facts.nodes[parent].state = Children::DepthLimited;
+            for entry in queue.drain(..) {
+                permit.check()?;
+                facts.nodes[entry].state = Children::DepthLimited;
+            }
             facts.limit = Some(Limit::Depth);
             break;
         }

@@ -71,6 +71,8 @@ enum ChordKey {
 pub(super) enum PointerArea {
     /// The divider between two side-by-side windows.
     VerticalLine,
+    /// A selectable row in a generated directory tree.
+    DirectoryRow,
 }
 
 /// Meta is Alt, as in Emacs.
@@ -171,6 +173,7 @@ pub(crate) enum Command {
     InputDeleteForward,
     EntrySearch,
     EntrySelfInsert,
+    EntrySelectRow,
     EntryParent,
     EntryRefresh,
     EntryHidden,
@@ -697,6 +700,7 @@ impl Keymap {
             ("ESC", Command::BuryBuffer),
             ("C-g", Command::BuryBuffer),
             ("C-r", Command::EntrySearch),
+            ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
             ("C-l", Command::EntryParent),
             ("M-h", Command::EntryHidden),
             ("M-i", Command::EntryIgnore),
@@ -1163,6 +1167,7 @@ impl Command {
             Self::InputDeleteForward => "delete forward",
             Self::EntrySearch => "directory search",
             Self::EntrySelfInsert => "insert search character",
+            Self::EntrySelectRow => "select directory row",
             Self::EntryParent => "parent directory",
             Self::EntryRefresh => "refresh directory",
             Self::EntryHidden => "toggle hidden entries",
@@ -1296,6 +1301,7 @@ impl Command {
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
             Self::EntrySelfInsert => "Insert the typed character in the active directory search.",
+            Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
             Self::EntryParent => "Browse the parent directory in a separate retained buffer.",
             Self::EntryRefresh => "Refresh shared directory facts while preserving window search state.",
             Self::EntryHidden => "Toggle hidden entries in the shared directory discovery policy.",
@@ -1364,6 +1370,7 @@ impl Command {
     /// lists them. Each has a name from [`Command::identity`].
     pub(super) const EXECUTABLE: &'static [Command] = &[
         Self::EntrySearch,
+        Self::EntrySelectRow,
         Self::EntryParent,
         Self::EntryRefresh,
         Self::EntryHidden,
@@ -1625,6 +1632,7 @@ impl Command {
             Self::InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
             Self::EntrySearch => Id::global("directory-search"),
             Self::EntrySelfInsert => Id::in_mode(Mode::EntrySearch, "self-insert"),
+            Self::EntrySelectRow => Id::global("directory-select-row"),
             Self::EntryParent => Id::global("directory-parent"),
             Self::EntryRefresh => Id::global("directory-refresh"),
             Self::EntryHidden => Id::global("directory-toggle-hidden"),
@@ -1804,6 +1812,10 @@ impl KeyChord {
                 out.push_str("<vertical-line>");
                 return out;
             }
+            ChordKey::Area(PointerArea::DirectoryRow) => {
+                out.push_str("<directory-row>");
+                return out;
+            }
             ChordKey::DownMouse(button) => {
                 out.push_str(&format!("<down-mouse-{button}>"));
                 return out;
@@ -1936,6 +1948,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
     if lower == "vertical-line" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::VerticalLine),
+            modifiers,
+        });
+    }
+    if lower == "directory-row" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::DirectoryRow),
             modifiers,
         });
     }
@@ -2100,6 +2118,50 @@ mod tests {
         assert_eq!(
             typed_char(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::CONTROL)),
             None
+        );
+    }
+
+    #[test]
+    fn directory_row_presses_resolve_through_the_mode_map() {
+        let press = |button, modifiers| MouseEvent {
+            kind: MouseEventKind::Down(button),
+            column: 4,
+            row: 5,
+            modifiers,
+        };
+        for minors in [&[][..], &[Mode::Minibuffer, Mode::EntrySearch][..]] {
+            let mut map = Keymap::document_defaults();
+            map.set_modes(&crate::mode::DIRECTORY_MODE, minors, &[]);
+            assert_eq!(
+                map.mouse_command(
+                    PointerArea::DirectoryRow,
+                    press(MouseButton::Left, KeyModifiers::NONE)
+                ),
+                Some(Command::EntrySelectRow),
+            );
+            for (button, modifiers) in [
+                (MouseButton::Right, KeyModifiers::NONE),
+                (MouseButton::Middle, KeyModifiers::NONE),
+                (MouseButton::Left, KeyModifiers::CONTROL),
+            ] {
+                assert_eq!(
+                    map.mouse_command(PointerArea::DirectoryRow, press(button, modifiers)),
+                    None
+                );
+            }
+        }
+        let mut normal = Keymap::document_defaults();
+        normal.set_modes(&ORG_MODE, &[], &[]);
+        assert_eq!(
+            normal.mouse_command(
+                PointerArea::DirectoryRow,
+                press(MouseButton::Left, KeyModifiers::NONE)
+            ),
+            None
+        );
+        assert_eq!(
+            kbd("<directory-row> <down-mouse-1>").unwrap()[0].label(),
+            "<directory-row>"
         );
     }
 

@@ -2,13 +2,25 @@
 :PROPERTIES:
 :CARD_ID:  C409
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User requests mouse click support to focus rows in directory mode.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11730-3d68-770b-8efc-cbc14203a035
 :ADDED: [2026-10-07 Wed 09:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 09:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → WAITING [2026-10-07 Wed 10:29]
+  Note: Final integration depends on C408 checks and comparison; host memory is below the guarded-build threshold.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state WAITING → STARTED [2026-10-07 Wed 10:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C409 — Select directory rows with the mouse
 #+date: 2026-10-07
@@ -48,10 +60,15 @@ phone preview-above geometry, scrolled rows, stale and failed presentation,
 nonselectable rows and unchanged find-file mouse/key behavior. Review the code,
 run standard checks and verify real terminal clicks and screenshots.
 
-* TODO Directory row selection
+* DONE Directory row selection
 :PROPERTIES:
 :ID: org:01a11730-3d68-770b-8efc-cbbe69a33da9
 :ADDED: [2026-10-07 Wed 09:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 11:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Add =core/directory-select-row= in the directory keymap. Route its pointer area
@@ -61,6 +78,78 @@ presentation witness with owner, allocation, projection generation and tree top.
 Only successful presentation commits it. Stale clicks request redraw without
 changing selection; directory input bypasses the document carrier's point and
 link handlers.
+
+** Cost expectation
+:PROPERTIES:
+:ID: org:01a1174c-10bd-76a2-b72f-99f54dffa864
+:ADDED: [2026-10-07 Wed 09:57]
+:END:
+
+Successful frame presentation adds scalar serial updates and one entry witness
+copy when an entry window is active. Mouse admission compares fixed-size owner
+and projection fields, then maps the clicked row through its sorted selection
+index. It adds no row traversal or allocation to ordinary document painting.
+
+** Translated pointer admission
+:PROPERTIES:
+:ID: org:01a1174e-7dbe-74b2-a93a-ad7c2c6fb970
+:ADDED: [2026-10-07 Wed 09:59]
+:END:
+
+Code review and the translated-window regression exposed a coordinate mismatch:
+the accepted entry rectangle and shared tree viewport use frame coordinates,
+while the presented body eligibility interface accepts window-local coordinates.
+A left click in a right-hand split was therefore rejected even though the row
+was visible. Admission now converts coordinates only for the clipped body check
+and retains frame coordinates for the shared tree hit test. The focused tests
+pass at widths 100 and 54 and in a width 54 window translated by 55 columns.
+The real split-window terminal observer independently reproduced the original
+failure. Its rerun against the rebuilt viewer passes in the actual right-hand
+pane, including selection, preview, keyboard continuation and opening the
+clicked row.
+
+** Covered row admission
+:PROPERTIES:
+:ID: org:01a11788-27a4-72e0-8cc6-e0b525fa4233
+:ADDED: [2026-10-07 Wed 11:02]
+:END:
+
+A final code review found that a covering overlay could commit an entry witness
+without painting those rows. Closing the overlay before the next directory frame
+could then admit a click against hidden entries. The frame now stages entry
+authority only when no overlay covers the view. An unstaged successful frame
+clears entry authority; a regression verifies that it cannot become eligible
+merely by advancing the presenter serial. Reopening the command overlay and
+returning to clickable directory rows is also exercised through the terminal.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a11781-78e3-7386-8844-da4f9b0417a0
+:ADDED: [2026-10-07 Wed 10:55]
+:END:
+
+The mouse command is implemented through the directory keymap and shared tree
+selection. Successfully presented frame authority records the actual window and
+provider runtime, projection generation, tree top and allocation. Stale filters,
+resize, scroll, replaced owners and failed terminal writes cannot grant a new
+row selection. Selection uses the sorted row index and cancels pending acceptance.
+
+Code review covered keymap scope, source-cell isolation, successful presentation,
+translated geometry and ordinary find-file paths. Focused keymap, presenter,
+pointer and entry-controller tests passed. Completed-frame terminal checks pass
+at 100 and 54 columns and in the actual right-hand split pane: clicks change
+selection and preview, preview clicks leave selection unchanged, keyboard movement
+continues from the clicked row, Enter opens it and return retains selection. A scrolled-tree check
+selects a visible earlier row after keyboard navigation reaches the last file.
+The translated-coordinate defect and correction are recorded above. The strengthened secondary-window fixture and full workspace tests pass, along
+with formatting, Clippy with warnings denied and card validation. Broader event
+validation found an intermittent external-editor Alt-click miss before directory
+mode starts. The retained control reproduced it; [[file:../C411/index.org][the
+separate diagnosis]] retains the failure and does not attribute it to this change.
+The final release pointer and preview checks pass at both widths and in an
+actual right-hand split. The retained shared-path comparison on
+[[file:../C408/index.org][directory presentation]] passes; deployment follows
+integration of this verified source.
 
 * COMMENT grooming
 :PROPERTIES:

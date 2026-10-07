@@ -4,8 +4,13 @@ use super::{
     keymap::Command,
     motion::{OutlineLevels, PointMotion},
     navigation::{Buffer, BufferKey, DocumentBuffer, Leave, Navigation, OwnedBuffer},
-    outline_tree::{OutlineTree, TreeEntries, TreeViewport, TreeWindow},
-    preview::{AuxiliaryPreview, Landing, PreviewOptions, Target},
+    outline_tree::{
+        OutlineTree, TreeDrawing, TreeEntries, TreeSelection, TreeViewport, TreeWindow,
+    },
+    preview::{
+        AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, Target,
+        TargetPreparation,
+    },
     search_ui::{draw_query_prompt_focused, edit_query, QueryEdit, SearchSelection},
     window::{FrameLayout, PanelRequest, ResponsivePolicy, WindowRef},
     App, ScreenSize,
@@ -38,6 +43,14 @@ pub(crate) trait EntrySource: Sync {
         policy: EntryPolicy,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String>;
+    fn load_preview(
+        &self,
+        root: &Path,
+        policy: EntryPolicy,
+        permit: &WorkerPermit,
+    ) -> Result<Arc<dyn EntrySnapshot>, String> {
+        self.load(root, policy, permit)
+    }
     fn buffer_path(&self, root: &Path) -> PathBuf {
         root.join("*directory*.org")
     }
@@ -122,9 +135,9 @@ impl EntrySnapshot for crate::directory::Facts {
                         crate::directory::EntryKind::Other => None,
                     }
                 }),
-                crate::directory::RowKind::Unlisted(_) | crate::directory::RowKind::Unexplored => {
-                    None
-                }
+                crate::directory::RowKind::Unlisted(_)
+                | crate::directory::RowKind::Unexplored
+                | crate::directory::RowKind::DepthLimited => None,
             };
             rows.push(EntryRow {
                 target,
@@ -193,6 +206,7 @@ struct SharedEntries {
 /// Buffer-local immutable discovery authority; queries never share request tickets.
 pub(super) struct EntryBuffer {
     source: &'static dyn EntrySource,
+    mode: &'static MajorMode,
     current: Mutex<SharedEntries>,
 }
 struct Prepared {
@@ -230,6 +244,12 @@ impl Prepared {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EntryPresentation {
+    Navigation,
+    Preview,
+}
+
 pub(super) struct EntryWindow {
     buffer: Arc<EntryBuffer>,
     snapshot: OwnedSnapshot,
@@ -253,23 +273,22 @@ pub(super) struct EntryWindow {
     accepting: bool,
     pending_accept: bool,
     notice: String,
+    presentation: EntryPresentation,
+    theme: u64,
+    pointer_generation: u64,
+    pointer_presentation: super::entry_pointer::Presentation,
 }
 impl EntryWindow {
-    fn new(
-        source: &'static dyn EntrySource,
-        snapshot: Arc<dyn EntrySnapshot>,
-        policy: EntryPolicy,
-    ) -> Self {
-        Self::from_snapshot(source, OwnedSnapshot::new(snapshot), policy)
-    }
     fn from_snapshot(
         source: &'static dyn EntrySource,
+        mode: &'static MajorMode,
         snapshot: OwnedSnapshot,
         policy: EntryPolicy,
     ) -> Self {
         Self {
             buffer: Arc::new(EntryBuffer {
                 source,
+                mode,
                 current: Mutex::new(SharedEntries {
                     revision: 0,
                     refresh_generation: 0,
@@ -309,11 +328,16 @@ impl EntryWindow {
             accepting: false,
             pending_accept: false,
             notice: String::new(),
+            presentation: EntryPresentation::Navigation,
+            theme: super::faces::generation(),
+            pointer_generation: 0,
+            pointer_presentation: Default::default(),
         }
     }
     pub(super) fn attached(&self) -> Self {
         let mut next = Self::from_snapshot(
             self.buffer.source,
+            self.buffer.mode,
             self.snapshot.clone(),
             self.refresh_policy,
         );
@@ -321,18 +345,23 @@ impl EntryWindow {
         next.query = self.query.clone();
         next.input_cursor = self.input_cursor;
         next.revision = self.revision;
+        next.presentation = self.presentation;
+        next.previewing = self.previewing;
+        next.theme = self.theme;
+        next.pointer_generation = self.pointer_generation;
         next.preferred_target = self.selected_target().map(|target| target.0.clone());
         next
     }
     pub(super) fn root(&self) -> &Path {
         self.snapshot.root()
     }
-    fn selected_target(&self) -> Option<&(PathBuf, bool)> {
+    pub(super) fn selected_target(&self) -> Option<&(PathBuf, bool)> {
         self.selectable
             .get(self.selected)
             .and_then(|row| self.projection.rows[*row].target.as_ref())
     }
     fn schedule(&mut self) {
+        self.pointer_generation = self.pointer_generation.wrapping_add(1);
         let snapshot = self.snapshot.clone();
         let query = self.query.clone();
         let selected = self
@@ -348,25 +377,90 @@ impl EntryWindow {
             ))
         }));
     }
-    fn select_preview(&mut self) {
-        if !self.previewing {
-            self.preview.clear();
-            return;
-        }
-        if let Some((path, false)) = self.selected_target() {
-            let target = Target {
+    fn preview_target(&self) -> Option<Target> {
+        let (path, directory) = self.selected_target()?;
+        if *directory {
+            let policy = self.refresh_policy;
+            Some(Target {
+                key: (self.buffer.source.buffer_path(path), None),
+                landing: Landing::Start,
+                text: None,
+                preparation: Some(Arc::new(EntryPreparation {
+                    source: self.buffer.source,
+                    mode: self.buffer.mode,
+                    root: path.clone(),
+                    policy,
+                    revision: self.revision,
+                })),
+            })
+        } else {
+            Some(Target {
                 key: (path.clone(), None),
                 landing: Landing::Start,
                 text: None,
-            };
+                preparation: None,
+            })
+        }
+    }
+    fn select_preview(&mut self) {
+        if !self.previewing || self.presentation == EntryPresentation::Preview {
+            self.preview.clear();
+            return;
+        }
+        if let Some(target) = self.preview_target() {
             self.preview
                 .select(target, self.preview_rect.width, self.preview_rect.height);
         } else {
             self.preview.clear();
         }
     }
+    fn allocations(&self, layout: FrameLayout) -> super::window::EntryPreviewLayout {
+        if self.presentation == EntryPresentation::Navigation {
+            ResponsivePolicy::entry_preview(layout.rects.body)
+        } else {
+            super::window::EntryPreviewLayout {
+                entries: layout.rects.body,
+                preview: Rect {
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                },
+            }
+        }
+    }
+    fn install_projection(&mut self, prepared: Prepared) {
+        self.pointer_generation = self.pointer_generation.wrapping_add(1);
+        self.preferred_target = None;
+        self.projection = prepared.projection;
+        retire(std::mem::replace(&mut self.selectable, prepared.selectable));
+        self.selected = prepared.selected;
+        self.tree.range_end = self.projection.rows.len();
+        self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
+        self.keep_visible();
+        self.select_preview();
+        self.notice = format!(
+            "{} {}{}{}",
+            self.projection.matched,
+            if self.presentation == EntryPresentation::Preview {
+                "entries"
+            } else {
+                "matches"
+            },
+            if self.projection.partial {
+                " · limited scan"
+            } else {
+                ""
+            },
+            if self.projection.overflow {
+                " · scroll"
+            } else {
+                ""
+            }
+        );
+    }
     pub(super) fn fit(&mut self, layout: FrameLayout) {
-        let pair = ResponsivePolicy::entry_preview(layout.rects.body);
+        let pair = self.allocations(layout);
         let size = (pair.entries.width, pair.entries.height);
         self.preview_rect = pair.preview;
         self.preview.resize(pair.preview.width, pair.preview.height);
@@ -377,6 +471,12 @@ impl EntryWindow {
     }
     pub(super) fn poll(&mut self) -> bool {
         let mut changed = false;
+        let theme = super::faces::generation();
+        if self.theme != theme {
+            self.theme = theme;
+            self.schedule();
+            changed = true;
+        }
         if let Some(result) = self.refresh.as_ref().and_then(WorkerJob::poll) {
             self.refresh = None;
             match result {
@@ -413,28 +513,7 @@ impl EntryWindow {
             self.job = None;
             match result {
                 Ok(prepared) if prepared.revision == self.revision => {
-                    self.preferred_target = None;
-                    self.projection = prepared.projection;
-                    retire(std::mem::replace(&mut self.selectable, prepared.selectable));
-                    self.selected = prepared.selected;
-                    self.tree.range_end = self.projection.rows.len();
-                    self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
-                    self.keep_visible();
-                    self.select_preview();
-                    self.notice = format!(
-                        "{} matches{}{}",
-                        self.projection.matched,
-                        if self.projection.partial {
-                            " · partial scan"
-                        } else {
-                            ""
-                        },
-                        if self.projection.overflow {
-                            " · scroll"
-                        } else {
-                            ""
-                        }
-                    );
+                    self.install_projection(prepared);
                 }
                 Ok(_) => {}
                 Err(error) => {
@@ -454,9 +533,7 @@ impl EntryWindow {
             && self.preview.frame_layout().is_none()
             && !self.preview.waiting()
             && self.preview.error().is_none()
-            && self
-                .selected_target()
-                .is_some_and(|(_, directory)| !directory)
+            && self.selected_target().is_some()
         {
             self.select_preview();
             changed = true;
@@ -483,6 +560,7 @@ impl EntryWindow {
             self.notice = "Refresh busy; try again".to_owned();
             return;
         };
+        self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.refresh_policy = policy;
         self.refresh_revision = revision;
         self.refresh_generation = generation;
@@ -496,6 +574,7 @@ impl EntryWindow {
     }
     pub(super) fn command(&mut self, command: Command, key: KeyEvent) -> Action {
         match command {
+            Command::EntrySelectRow => return Action::Handled,
             Command::EntrySearch
             | Command::IsearchForward
             | Command::IsearchReverse
@@ -603,11 +682,7 @@ impl EntryWindow {
         if !self.accepting || self.job.is_some() || self.refresh.is_some() {
             return None;
         }
-        let target = self.selected_target().map(|target| Target {
-            key: (target.0.clone(), None),
-            landing: Landing::Start,
-            text: None,
-        })?;
+        let target = self.preview_target()?;
         if !self.preview.ready_for(&target) {
             return None;
         }
@@ -635,9 +710,42 @@ impl EntryWindow {
     }
     pub(super) fn holding_preview_frame(&self) -> bool {
         self.preview.holding_frame()
+            || (self.presentation == EntryPresentation::Preview && self.job.is_some())
+    }
+    pub(super) fn pointer_generation(&self) -> u64 {
+        self.pointer_generation
+    }
+    pub(super) fn tree_top(&self) -> usize {
+        self.tree.top
+    }
+    pub(super) fn pointer_presentation(&mut self) -> &mut super::entry_pointer::Presentation {
+        &mut self.pointer_presentation
+    }
+    pub(super) fn pointer_rows_ready(&self) -> bool {
+        self.job.is_none() && self.refresh.is_none()
+    }
+    pub(super) fn pointer_select(
+        &mut self,
+        screen_row: usize,
+        viewport: TreeViewport,
+        now: std::time::Instant,
+    ) -> bool {
+        let Some(row) = self
+            .tree
+            .row_at(screen_row, viewport, self.projection.rows.len())
+        else {
+            return false;
+        };
+        let Ok(index) = self.selectable.binary_search(&row) else {
+            return false;
+        };
+        self.tree
+            .click(screen_row, viewport, self.projection.rows.len(), now, true);
+        self.select_index(index);
+        true
     }
     pub(super) fn draw(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
-        let pair = ResponsivePolicy::entry_preview(layout.rects.body);
+        let pair = self.allocations(layout);
         let mut header = canvas.region(layout.rects.header);
         header.text(
             0,
@@ -646,7 +754,7 @@ impl EntryWindow {
             layout.rects.header.width,
         );
         let mut rows = canvas.region(pair.entries);
-        self.tree.draw(
+        self.tree.draw_with_selection(
             &self.projection,
             &mut rows,
             TreeViewport {
@@ -655,9 +763,19 @@ impl EntryWindow {
                 width: pair.entries.width,
             },
             None,
-            true,
-            layout.active,
+            TreeDrawing {
+                focused: true,
+                active: layout.active,
+                selection: if self.presentation == EntryPresentation::Navigation {
+                    TreeSelection::Marker
+                } else {
+                    TreeSelection::None
+                },
+            },
         );
+        if self.presentation == EntryPresentation::Preview {
+            return Ok(());
+        }
         if let Some(local) = self.preview.frame_layout() {
             let mut preview = FrameLayout::in_rect(
                 layout.frame,
@@ -712,6 +830,85 @@ pub(super) enum Action {
     Root(PathBuf),
 }
 
+struct EntryPreparation {
+    source: &'static dyn EntrySource,
+    mode: &'static MajorMode,
+    root: PathBuf,
+    policy: EntryPolicy,
+    revision: u64,
+}
+impl TargetPreparation for EntryPreparation {
+    fn identity(&self) -> PreparationIdentity {
+        PreparationIdentity {
+            producer: self.mode.name,
+            revision: self.revision,
+            options: u64::from(self.policy.hidden) | (u64::from(self.policy.no_ignore) << 1),
+        }
+    }
+    fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
+        let (_, buffer) = prepare_entry_provider(
+            self.source,
+            self.mode,
+            &self.root,
+            self.policy,
+            EntryPresentation::Preview,
+            ScreenSize {
+                width: request.width,
+                height: request.height,
+            },
+            permit,
+        )?;
+        Ok(buffer)
+    }
+}
+
+/// Both ordinary entry opening and preview targets prepare the same provider.
+fn prepare_entry_provider(
+    source: &'static dyn EntrySource,
+    mode: &'static MajorMode,
+    root: &Path,
+    policy: EntryPolicy,
+    presentation: EntryPresentation,
+    size: ScreenSize,
+    permit: &WorkerPermit,
+) -> Result<(BufferKey, Buffer), String> {
+    let snapshot = if presentation == EntryPresentation::Preview {
+        source.load_preview(root, policy, permit)?
+    } else {
+        source.load(root, policy, permit)?
+    };
+    let path = source.buffer_path(snapshot.root());
+    let document = OutlineDocument::from_projection(
+        mode,
+        Projection::plain(Cow::Owned(format!(
+            "{}\n",
+            crate::input_safety::sanitize_label_owned(
+                snapshot.root().to_string_lossy().into_owned()
+            )
+        ))),
+    )?;
+    let mut app = App::from_document(&document, &path, size.width, size.height);
+    let mut entries =
+        EntryWindow::from_snapshot(source, mode, OwnedSnapshot::new(snapshot), policy);
+    entries.presentation = presentation;
+    entries.previewing = presentation == EntryPresentation::Navigation;
+    let pair = entries.allocations(app.frame_layout());
+    entries.size = (pair.entries.width, pair.entries.height);
+    entries.preview_rect = pair.preview;
+    entries
+        .preview
+        .resize(pair.preview.width, pair.preview.height);
+    let projection = entries
+        .snapshot
+        .prepare("", pair.entries.height.max(1), None, permit)?;
+    entries.install_projection(Prepared::new(0, projection));
+    app.entries = Some(entries);
+    Ok((
+        (path, None),
+        Buffer::Document(Box::new(DocumentBuffer::new(app, document))),
+    ))
+}
+
 pub(super) struct Opening {
     origin: BufferKey,
     window: WindowRef,
@@ -731,25 +928,15 @@ impl Opening {
             origin,
             window,
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
-                let snapshot = source.load(&root, EntryPolicy::default(), permit)?;
-                let path = source.buffer_path(snapshot.root());
-                let document = OutlineDocument::from_projection(
+                prepare_entry_provider(
+                    source,
                     mode,
-                    Projection::plain(Cow::Owned(format!(
-                        "{}\n",
-                        crate::input_safety::sanitize_label_owned(
-                            snapshot.root().to_string_lossy().into_owned()
-                        )
-                    ))),
-                )?;
-                let mut app = App::from_document(&document, &path, size.width, size.height);
-                let mut entries = EntryWindow::new(source, snapshot, EntryPolicy::default());
-                entries.fit(app.frame_layout());
-                app.entries = Some(entries);
-                Ok((
-                    (path, None),
-                    Buffer::Document(Box::new(DocumentBuffer::new(app, document))),
-                ))
+                    &root,
+                    EntryPolicy::default(),
+                    EntryPresentation::Navigation,
+                    size,
+                    permit,
+                )
             }),
         })
     }
@@ -784,6 +971,21 @@ mod tests {
     use crate::alloc_count::count_allocations;
     use crossterm::event::{KeyCode, KeyModifiers};
     use std::time::{Duration, Instant};
+
+    impl EntryWindow {
+        fn new(
+            source: &'static dyn EntrySource,
+            snapshot: Arc<dyn EntrySnapshot>,
+            policy: EntryPolicy,
+        ) -> Self {
+            Self::from_snapshot(
+                source,
+                &crate::mode::DIRECTORY_MODE,
+                OwnedSnapshot::new(snapshot),
+                policy,
+            )
+        }
+    }
 
     struct Source;
     static SOURCE: Source = Source;
@@ -1049,6 +1251,7 @@ mod tests {
             text: Some(Arc::new(Projection::plain(Cow::Borrowed(
                 "* Ready\nRetained body.\n",
             )))),
+            preparation: None,
         };
         window.preview.select(ready.clone(), 80, 20);
         settle(&mut window);
@@ -1056,6 +1259,7 @@ mod tests {
             key: ("/missing-entry-replacement-fixture.org".into(), None),
             landing: Landing::Start,
             text: None,
+            preparation: None,
         };
         window.preview.select(missing, 80, 20);
         window.accepting = true;
@@ -1104,7 +1308,7 @@ mod tests {
             let mut canvas = Canvas::default();
             let mut draw = || {
                 canvas.begin_frame(width, 20);
-                window.tree.draw(
+                window.tree.draw_with_selection(
                     &window.projection,
                     &mut canvas,
                     TreeViewport {
@@ -1113,8 +1317,11 @@ mod tests {
                         width,
                     },
                     None,
-                    true,
-                    true,
+                    TreeDrawing {
+                        focused: true,
+                        active: true,
+                        selection: TreeSelection::Marker,
+                    },
                 );
             };
             draw();
@@ -1153,7 +1360,11 @@ mod tests {
             projection
                 .rows
                 .iter()
-                .find(|row| row.text.trim().trim_end_matches('/') == name)
+                .find(|row| {
+                    super::super::strip_ansi(&row.text)
+                        .trim_end_matches('/')
+                        .ends_with(name)
+                })
                 .unwrap()
                 .target
                 .clone()
@@ -1240,6 +1451,7 @@ mod tests {
                 key: (self.0.join("chosen.org"), None),
                 landing: Landing::Start,
                 text: None,
+                preparation: None,
             }
         }
     }
@@ -1415,5 +1627,144 @@ mod tests {
         entries.poll();
         settle(entries);
         assert!(entries.preview.ready_for(&fixture.target()));
+    }
+
+    #[test]
+    fn a_selected_directory_previews_contents_and_enter_reroots() {
+        let fixture = FileFixture::new("directory-preview");
+        let directory = fixture.0.join("folder");
+        std::fs::create_dir_all(directory.join("deep")).unwrap();
+        std::fs::write(directory.join("child.rs"), "fn child() {}\n").unwrap();
+        std::fs::write(directory.join("deep/nested.org"), "* Nested\n").unwrap();
+        for width in [100, 54] {
+            let mut entries = fixture.entries();
+            let layout =
+                FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
+            entries.fit(layout);
+            entries.query = "folder".to_owned();
+            entries.schedule();
+            settle(&mut entries);
+            assert_eq!(
+                entries.selected_target().unwrap(),
+                &(directory.clone(), true)
+            );
+            let target = entries.preview_target().unwrap();
+            assert!(target.preparation.is_some());
+            assert!(entries.preview.ready_for(&target));
+            assert!(
+                matches!(entries.command(Command::MenuAccept,key(KeyCode::Enter)), Action::Root(path) if path==directory)
+            );
+            let mut canvas = Canvas::new(width, 30);
+            entries
+                .preview
+                .draw_in(
+                    &mut canvas,
+                    FrameLayout::in_rect(
+                        layout.frame,
+                        layout.window,
+                        entries.preview_rect,
+                        PanelRequest::default(),
+                        0,
+                    ),
+                )
+                .unwrap();
+            let preview_rows: String = (0..30).map(|row| canvas.row_text(row)).collect();
+            assert!(preview_rows.contains("child.rs"));
+            assert!(preview_rows.contains("deep/"));
+            assert!(!preview_rows.contains("Find files:"));
+            entries.query = "chosen".to_owned();
+            entries.schedule();
+            settle(&mut entries);
+            assert!(entries.preview.ready_for(&fixture.target()));
+        }
+    }
+
+    #[test]
+    fn a_directory_provider_reuses_the_tree_painter_and_holds_resized_projection() {
+        let fixture = FileFixture::new("directory-provider");
+        for file in 0..10 {
+            std::fs::write(fixture.0.join(format!("entry{file}.rs")), "fn entry() {}\n").unwrap();
+        }
+        let (_, mut buffer) = prepare_entry_provider(
+            &crate::directory::DirectorySource,
+            &crate::mode::DIRECTORY_MODE,
+            &fixture.0,
+            EntryPolicy::default(),
+            EntryPresentation::Preview,
+            ScreenSize {
+                width: 80,
+                height: 20,
+            },
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        let Buffer::Document(document) = &mut buffer else {
+            panic!("entry provider");
+        };
+        let entries = document.app.entries.as_ref().unwrap();
+        assert!(entries.job.is_none());
+        assert!(!entries.previewing);
+        assert!(entries.preview.frame_layout().is_none());
+        assert_eq!(
+            entries.allocations(document.app.frame_layout()).entries,
+            document.app.frame_layout().rects.body
+        );
+        buffer.fit_parked(32, 10);
+        buffer.poll_background();
+        // A paused projection result cannot publish, even after unrelated carrier
+        // reflow completed. Its existing window-owned job remains the only slot.
+        let Buffer::Document(document) = &mut buffer else {
+            unreachable!();
+        };
+        let entries = document.app.entries.as_mut().unwrap();
+        entries.schedule();
+        assert!(entries.holding_preview_frame());
+        assert!(buffer.geometry_pending());
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while buffer.geometry_pending() {
+            buffer.poll_geometry();
+            buffer.poll_background();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let Buffer::Document(document) = &buffer else {
+            unreachable!();
+        };
+        let entries = document.app.entries.as_ref().unwrap();
+        assert_eq!(
+            entries.size,
+            (
+                document.app.frame_layout().rects.body.width,
+                document.app.frame_layout().rects.body.height
+            )
+        );
+        assert!(!entries.holding_preview_frame());
+    }
+
+    #[test]
+    fn pointer_selection_ignores_omissions_and_cancels_acceptance_for_real_rows() {
+        let mut entries = window();
+        settle(&mut entries);
+        entries.projection.rows.push(EntryRow {
+            text: "… unlisted".to_owned(),
+            highlights: Vec::new(),
+            level: 1,
+            target: None,
+        });
+        entries.tree.range_end = entries.projection.rows.len();
+        let viewport = TreeViewport {
+            body_start: 0,
+            height: 30,
+            width: 54,
+        };
+        let omission = entries.projection.rows.len() - 1;
+        let before = (entries.tree.cursor, entries.selected);
+        assert!(!entries.pointer_select(omission, viewport, std::time::Instant::now()));
+        assert_eq!((entries.tree.cursor, entries.selected), before);
+        entries.accepting = true;
+        entries.pending_accept = true;
+        let row = entries.selectable[0];
+        assert!(entries.pointer_select(row, viewport, std::time::Instant::now()));
+        assert!(!entries.accepting && !entries.pending_accept);
     }
 }

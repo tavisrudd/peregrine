@@ -893,6 +893,7 @@ impl StartupBuffers {
                 key,
                 landing: Landing::Start,
                 text: None,
+                preparation: None,
             };
             self.active = Some((
                 path,
@@ -2984,6 +2985,9 @@ const PREVIEW_BYTES: usize = 64 * 1024;
 /// The one place a preview picks a view for a file: a source view, whose
 /// rows are styled by the generic preview controller, or a document view.
 pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
+    if let Some(preparation) = &request.target.preparation {
+        return preparation.prepare(permit, request);
+    }
     load_buffer(
         permit,
         &request.target,
@@ -4310,6 +4314,7 @@ mod tests {
             key: (files.b.clone(), None),
             landing: Landing::Start,
             text: None,
+            preparation: None,
         };
         let buffer = load_buffer(&WorkerPermit::for_test(), &target, WIDTH, HEIGHT, None).unwrap();
         let Buffer::Document(document) = &buffer else {
@@ -6254,6 +6259,7 @@ mod tests {
                     key: nav.key(),
                     landing: Landing::Mark(selected),
                     text: None,
+                    preparation: None,
                 };
                 preview.select(target.clone(), &mut nav);
                 assert!(preview.shows(&target));

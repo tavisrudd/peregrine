@@ -1048,13 +1048,18 @@ pub(crate) static FILES_MODE: MajorMode = MajorMode {
 pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     name: Name::core("directory-mode"),
     label: "Directory",
-    doc: Some("Browse a directory tree with Orderless search and file preview"),
+    icon: Some(Icon {
+        glyph: "󰉋",
+        face: faces::LINK,
+    }),
+    doc: Some("Browse a directory tree with Orderless search and file or directory preview"),
     parent: Some(&SPECIAL_MODE),
     // The generic document facade supplies the retained provider; directory
     // entries own the visible rows without inheriting Org commands or queries.
     document: Some(&crate::document::OrgDocument),
     entries: Some(&crate::directory::DirectorySource),
     keys: &[
+        ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
         ("C-s", Command::EntrySearch),
         ("C-r", Command::EntrySearch),
         ("ESC", Command::BuryBuffer),
@@ -1262,6 +1267,15 @@ pub(crate) fn org_source_globs() -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// Listing presentation follows the same mode loader and icon descriptors.
+pub(crate) fn listing_icon(path: &Path, directory: bool) -> Icon {
+    if directory {
+        DIRECTORY_MODE.icon()
+    } else {
+        mode_for(path).icon()
+    }
 }
 
 /// The major mode a buffer visiting `path` starts in.

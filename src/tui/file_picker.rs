@@ -304,6 +304,7 @@ impl FilePicker {
                 key: (path, None),
                 landing,
                 text,
+                preparation: None,
             },
             nav,
         );

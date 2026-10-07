@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C411
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Final C409 validation: core_event_check.py sometimes misses the external editor click at width 54 before entering directory mode; paired retained control/candidate reruns pass, cause unresolved.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a1178d-cdb3-7710-ad25-9c29e93b99bd
+:ADDED: [2026-10-07 Wed 11:08]
+:END:
+#+title: C411 — Investigate intermittent Alt-click event smoke failure
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1178d-cdb3-7710-ad25-9c28cac7869a
+:ADDED: [2026-10-07 Wed 11:08]
+:END:
+
+The completed-frame core event observer intermittently misses an Alt-click on
+an external editor link at width 54 after returning from another document. This
+happens before directory mode is entered. Ordinary find-file preview timing and
+source painting comparisons pass; no causal relationship to directory selection
+has been established. The issue was found during [[file:../C409/index.org][mouse
+selection validation]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1178d-cdb3-7710-ad25-9c279e4b247f
+:ADDED: [2026-10-07 Wed 11:08]
+:END:
+
+Allowed paths are the core terminal observer, document mouse admission and
+return/presentation coordination, plus regression tests and relevant context.
+First reproduce with retained control and candidate under comparable load and
+capture the rejected click's presented state. Establish whether the observer
+clicked before accepted geometry was ready or production lost an eligible event.
+Do not change directory matching or preview ownership as part of this diagnosis.
+The gate is a demonstrated cause and an appropriate regression; eventual success
+on a second click does not by itself resolve the failure.
+
+* TODO Alt-click cause
+:PROPERTIES:
+:ID: org:01a1178d-cdb3-7710-ad25-9c2660714866
+:ADDED: [2026-10-07 Wed 11:08]
+:END:
+
+Reproduce the first editor-link sequence in the existing core event observer at
+width 54: open the linked beta document, return with b, then Alt-click the external
+editor link. Compare both retained binaries, keep failures in the record, and
+inspect accepted positions, owner replacement and event admission before choosing
+a fix. Paired reruns during initial validation included passing controls and
+both passing and failing candidates. A subsequent six-run isolated comparison
+reproduced missed first clicks twice on the retained control; repeating the click
+then opened the editor. All candidate first clicks in that isolated sample worked.
+This proves the failure can occur before these directory changes, but does not
+identify why the first click lacked eligibility. No fix is included here.

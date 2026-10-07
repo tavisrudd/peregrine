@@ -53,6 +53,7 @@ mod mark_ring;
 mod visit_ring;
 use document_view::App;
 use mark_ring::{file_location, promote_mark, FileMark, GlobalMarkRing};
+mod entry_pointer;
 pub(crate) mod entry_view;
 pub(crate) mod faces;
 mod fatal_signal;
@@ -7228,11 +7229,20 @@ fn run_core(
                     shown_echo_pulse,
                 );
                 let writing = Instant::now();
+                // Covered entry rows cannot authorize a later click after the
+                // overlay closes but before the directory is painted again.
+                if runtime.frame.input.overlay.is_none() {
+                    entry_pointer::stage(&mut runtime.navigation, layout);
+                }
                 runtime
                     .frame
                     .display
                     .presenter
                     .present(&mut output, &mut runtime.frame.display.canvas)?;
+                entry_pointer::commit(
+                    &mut runtime.navigation,
+                    runtime.frame.display.presenter.presented_serial(),
+                );
                 runtime.frame.display.presented = layout;
                 if runtime.frame.input.deferred_event.is_none() {
                     runtime.frame.input.deferred_event =
@@ -8243,6 +8253,20 @@ fn run_core(
                 .frame
                 .selection
                 .owns(runtime.frame.display.presented));
+            if runtime.frame.input.overlay.is_none()
+                && runtime.navigation.source_view.is_none()
+                && runtime.navigation.app.entries.is_some()
+            {
+                runtime.activate_key_modes();
+                runtime.frame.display.redraw |= entry_pointer::dispatch(
+                    &mut runtime.navigation,
+                    &mut runtime.frame.input.keymap,
+                    runtime.frame.display.presented,
+                    runtime.frame.display.presenter.presented_serial(),
+                    mouse,
+                );
+                continue;
+            }
             runtime.overlay_motion(routed);
             if matches!(routed.target, window::MouseTarget::Window(_))
                 && runtime
@@ -9552,6 +9576,7 @@ fn run_core(
                         || matches!(
                             command,
                             ViewCommand::EntrySearch
+                                | ViewCommand::EntrySelectRow
                                 | ViewCommand::EntryParent
                                 | ViewCommand::EntryRefresh
                                 | ViewCommand::EntryHidden

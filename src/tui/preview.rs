@@ -79,12 +79,38 @@ pub(super) struct Target {
     pub(super) key: BufferKey,
     pub(super) landing: Landing,
     pub(super) text: Option<Arc<Projection<'static>>>,
+    pub(super) preparation: Option<Arc<dyn TargetPreparation>>,
 }
 
 impl Target {
     fn same(&self, other: &Target) -> bool {
-        self.key == other.key && self.landing == other.landing
+        self.same_buffer(other) && self.landing == other.landing
     }
+
+    fn same_buffer(&self, other: &Target) -> bool {
+        self.key == other.key
+            && self.preparation.as_ref().map(|value| value.identity())
+                == other.preparation.as_ref().map(|value| value.identity())
+    }
+}
+
+/// An immutable producer request, independent of the window that displays it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct PreparationIdentity {
+    pub(super) producer: super::keymap::Name,
+    pub(super) revision: u64,
+    pub(super) options: u64,
+}
+
+/// A mode supplies a provider on the existing preview loading worker. Target
+/// identity covers every preparation input that affects its reusable contents.
+pub(super) trait TargetPreparation: Send + Sync {
+    fn identity(&self) -> PreparationIdentity;
+    fn prepare(
+        &self,
+        permit: &crate::worker::WorkerPermit,
+        request: &Request,
+    ) -> Result<super::navigation::Buffer, String>;
 }
 
 /// A load for the worker.
@@ -470,7 +496,7 @@ impl Preview {
                 return;
             }
             if let Some(shown) = &self.shown {
-                if shown.target.key == target.key {
+                if shown.target.same_buffer(&target) {
                     let landed = match &target.landing {
                         Landing::Mark(mark) => nav.window_mut().land_on_mark(mark),
                         _ => shown.target.landing == target.landing,
@@ -493,7 +519,7 @@ impl Preview {
         if let Some(index) = self
             .kept
             .iter()
-            .position(|(kept, _)| kept.key == target.key)
+            .position(|(kept, _)| kept.same_buffer(&target))
         {
             let (_, mut buffer) = self.kept.remove(index);
             let landed = match &target.landing {
@@ -507,7 +533,7 @@ impl Preview {
             }
         }
         if let Some(nav) = nav.as_deref_mut() {
-            if target.text.is_some() {
+            if target.text.is_some() || target.preparation.is_some() {
                 nav.buffers.take(&target.key);
             } else if target.landing == Landing::Start {
                 if let Some(buffer) = nav.buffers.take(&target.key) {
@@ -933,6 +959,7 @@ mod auxiliary_tests {
                 text: Cow::Owned(format!("* {name}\nPreview body\n")),
                 literals: Default::default(),
             })),
+            preparation: None,
         }
     }
 
@@ -1156,6 +1183,7 @@ mod auxiliary_tests {
             key: (file.0.clone(), None),
             landing: Landing::Start,
             text: None,
+            preparation: None,
         };
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
         preview.select(selected.clone(), 80, 10);
@@ -1179,5 +1207,107 @@ mod auxiliary_tests {
         assert!(view.first_viewport_ready());
         assert!(preview.ready_for(&selected));
         assert!(!preview.holding_frame());
+    }
+
+    struct PreparedFixture {
+        identity: PreparationIdentity,
+        loads: Arc<std::sync::atomic::AtomicUsize>,
+    }
+    impl TargetPreparation for PreparedFixture {
+        fn identity(&self) -> PreparationIdentity {
+            self.identity
+        }
+        fn prepare(
+            &self,
+            permit: &crate::worker::WorkerPermit,
+            request: &Request,
+        ) -> Result<super::super::navigation::Buffer, String> {
+            self.loads
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let mut target = request.target.clone();
+            target.preparation = None;
+            load_preview(
+                permit,
+                &Request {
+                    target,
+                    width: request.width,
+                    height: request.height,
+                    picker: request.picker,
+                },
+            )
+        }
+    }
+
+    #[test]
+    fn prepared_target_cache_requires_matching_producer_revision_and_options() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let loads = Arc::new(AtomicUsize::new(0));
+        let identity = PreparationIdentity {
+            producer: super::super::keymap::Name::core("preview-fixture"),
+            revision: 1,
+            options: 0,
+        };
+        let make = |identity| {
+            let mut target = target("prepared-identity");
+            target.preparation = Some(Arc::new(PreparedFixture {
+                identity,
+                loads: loads.clone(),
+            }));
+            target
+        };
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let first = make(identity);
+        preview.select(first.clone(), 80, 20);
+        settle(&mut preview);
+        assert_eq!(loads.load(Ordering::Relaxed), 1);
+        preview.select(target("other-cache-entry"), 80, 20);
+        settle(&mut preview);
+        preview.select(make(identity), 80, 20);
+        settle(&mut preview);
+        assert_eq!(
+            loads.load(Ordering::Relaxed),
+            1,
+            "the equivalent immutable request reuses its provider"
+        );
+        for changed in [
+            PreparationIdentity {
+                revision: 2,
+                ..identity
+            },
+            PreparationIdentity {
+                options: 1,
+                ..identity
+            },
+            PreparationIdentity {
+                producer: super::super::keymap::Name::core("other-fixture"),
+                ..identity
+            },
+        ] {
+            let selected = make(changed);
+            preview.select(selected.clone(), 80, 20);
+            assert!(!preview.ready_for(&selected));
+            assert!(preview.accept(80, 20).is_none());
+            settle(&mut preview);
+            assert!(preview.ready_for(&selected));
+        }
+        assert_eq!(loads.load(Ordering::Relaxed), 4);
+    }
+
+    #[test]
+    fn ordinary_same_buffer_cache_identity_keeps_different_mark_landings() {
+        let first = target("ordinary-mark-cache");
+        let mut second = first.clone();
+        second.landing = Landing::Mark(FileMark::source(
+            &first.key.0,
+            None,
+            super::super::SourceMark {
+                exact: None,
+                line: 2,
+                column: 1,
+                screen_offset: 0,
+            },
+        ));
+        assert!(first.same_buffer(&second));
+        assert!(!first.same(&second));
     }
 }
