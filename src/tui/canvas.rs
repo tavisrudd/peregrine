@@ -267,6 +267,7 @@ pub(super) trait RowCanvas {
     fn palette_rgb(&mut self, rgb: [u8; 3]) -> u16;
     fn set_style(&mut self, y: usize, from: usize, to: usize, style: Style);
     fn text_mapped(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize;
+    fn mapped_plain_len(&self) -> usize;
     fn byte_columns(&self, from: usize, to: usize) -> Option<(usize, usize)>;
     fn patch(&mut self, y: usize, from: usize, to: usize, patch: Patch);
     fn patch_chars(&mut self, y: usize, ranges: &[(usize, usize)], patch: Patch);
@@ -300,6 +301,9 @@ macro_rules! row_canvas {
             }
             fn text_mapped(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize {
                 self.text_mapped(y, x, text, max)
+            }
+            fn mapped_plain_len(&self) -> usize {
+                self.plain().len()
             }
             fn byte_columns(&self, from: usize, to: usize) -> Option<(usize, usize)> {
                 self.byte_columns(from, to)

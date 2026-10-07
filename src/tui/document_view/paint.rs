@@ -58,7 +58,6 @@ impl App {
             .cloned();
         let external_menu = self.picker_rows.is_some();
         let current_line = self.current_line_frame_in(layout.active);
-        let searching = self.contents_searching();
         // One matcher per frame, not one per row. It owns its terms, so the
         // query is not copied.
         let query_matcher = Orderless::new(if external_menu {
@@ -133,7 +132,7 @@ impl App {
                     } else {
                         let line_search = self.search().is_some_and(|search| {
                             search.mode == SearchMode::Lines
-                                && contains_rotated_match(&search.matches, search.wrap_start, row)
+                                && search.matches.binary_search(&row).is_ok()
                         });
                         let text = if self.highlighted_code_line(row).is_some() {
                             self.highlighted_code_line(row).unwrap_or("")
@@ -164,7 +163,25 @@ impl App {
                             });
                         }
                     }
-                    canvas.patch_chars(y, &matches, match_patch(searching && row == self.cursor));
+                    canvas.patch_chars(y, &matches, match_patch(false));
+                    if let Some(occurrence) = self.search().and_then(|search| {
+                        search
+                            .occurrences
+                            .selected()
+                            .filter(|occurrence| occurrence.row == row)
+                    }) {
+                        if let Some(search) = self.search() {
+                            search_ui::patch_byte_spans(
+                                canvas,
+                                y,
+                                &search.occurrences.paint_spans
+                                    [occurrence.paint_start..occurrence.paint_end],
+                                0,
+                                None,
+                                true,
+                            );
+                        }
+                    }
                     let pulse_columns = pulse.and_then(|pulse| canvas.pulse_columns(&pulse.needle));
                     let under = if selected {
                         current_line.draw(canvas, y, content_width);
@@ -215,7 +232,11 @@ impl App {
             } else {
                 format!(
                     "{}  Isearch {}",
-                    selection_counter(search.selected, search.matches.len(), self.view.row_count()),
+                    selection_counter(
+                        search.occurrences.selected,
+                        search.occurrences.occurrences.len(),
+                        self.view.row_count()
+                    ),
                     if search.direction >= 0 { "→" } else { "←" }
                 )
             };
@@ -225,19 +246,33 @@ impl App {
                 0,
                 &prompt,
                 &search.query,
-                char_to_byte(&search.query, search.input_cursor),
+                search.input_cursor,
                 layout.panel.prompt.width,
             );
             let content_width = layout.panel.candidates.width.saturating_sub(1);
             let mut candidates = canvas.region(layout.panel.candidates);
             let canvas = &mut candidates;
             let rows = layout.panel.candidates.height;
-            let first = first_visible_match(search.matches.len(), search.selected, rows);
+            let result_count = if search.mode == SearchMode::Lines {
+                search.occurrences.occurrences.len()
+            } else {
+                search.matches.len()
+            };
+            let result_selected = if search.mode == SearchMode::Lines {
+                search.occurrences.selected
+            } else {
+                search.selected
+            };
+            let first = first_visible_match(result_count, result_selected, rows);
             let result_matcher = Orderless::new(&search.query);
-            for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
+            for (screen_row, index) in (first..result_count).take(rows).enumerate() {
                 let y = screen_row;
-                let candidate = search.matches[index];
-                let current = index == search.selected;
+                let candidate = if search.mode == SearchMode::Lines {
+                    search.occurrences.at(index).unwrap().row
+                } else {
+                    search.matches[index]
+                };
+                let current = index == result_selected;
                 if search.mode == SearchMode::Headings {
                     let item = &self.outline[candidate];
                     let badge = item.keyword.as_deref().unwrap_or("");
@@ -276,17 +311,30 @@ impl App {
                         candidate < search.line_anchor
                     },
                 );
-                draw_line_result(
+                let occurrence = search.occurrences.at(index).unwrap();
+                let selected_spans = current.then(|| {
+                    &search.occurrences.paint_spans[occurrence.paint_start..occurrence.paint_end]
+                });
+                let row_occurrences = search.occurrences.occurrences_for_row(candidate);
+                search_ui::draw_line_result_occurrence(
                     canvas,
                     y,
                     &indicator,
                     self.view.row(candidate),
                     &result_matcher,
                     content_width,
-                    current,
+                    search_ui::LineResultOptions {
+                        selected: current,
+                        match_occurrences: Some(super::search_ui::MatchOccurrences {
+                            occurrences: row_occurrences,
+                            paint_spans: search.occurrences.paint_spans.as_slice(),
+                        }),
+                        selected_spans,
+                        map_span: None,
+                    },
                 );
             }
-            for row in search.matches.len().saturating_sub(first).min(rows)..rows {
+            for row in result_count.saturating_sub(first).min(rows)..rows {
                 draw_result(canvas, row, "", content_width, false, &[]);
             }
         }

@@ -228,8 +228,12 @@ and readiness checks before publication.
   baseline and explicit search intent. Generic queued changes resolve their actual
   delta before preview and worker preparation; a query does not reset a peer's
   drawer choice merely because it captured an older value. The stage lands with
-  the guarded =StageSlot= installer, which puts point on the match the stage was started for
-  (=SearchStage::landing=, a source line) and centres it. =Esc= and =C-g= drop the stage
+  the guarded =StageSlot= installer. Compact search captures retain the selected
+  match's source start and end, without copying occurrence or scratch arenas.
+  Worker reconstruction restores selection only through unique correspondence;
+  the shared isearch engine proves the directional endpoint before point moves.
+  =SearchStage::landing= remains a coarse source-line hint for newly revealed
+  content, separate from exact same-line match identity. =Esc= and =C-g= drop the stage
   and undo its attributable fold edits and restore its point; =RET=, =C-s=, =C-r=, =C-n=, =C-p= and the
   arrow keys land the pending layout once on the UI thread first
   (=App::land_search_stage=), because they act on the match list and point of the

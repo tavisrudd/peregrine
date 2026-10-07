@@ -308,7 +308,7 @@ mod tests {
         app.start_search(1);
         app.search_mut().unwrap().query = "selected".into();
         app.select_search_match(false);
-        assert_eq!(app.editor_origin().unwrap().line_column(), (2, 11));
+        assert_eq!(app.editor_origin().unwrap().line_column(), (2, 19));
         app.take_search();
         app.record_resize(54, 30);
         // Use the production producer, including its canonical document handoff.
@@ -316,7 +316,7 @@ mod tests {
         assert!(install(&mut slot, &mut app));
         let origin = app.editor_origin().unwrap();
         assert!(Arc::ptr_eq(&origin.source.resource, &member.resource));
-        assert_eq!(origin.line_column(), (2, 11));
+        assert_eq!(origin.line_column(), (2, 19));
         let row = app.cursor;
         let byte = app.view.plain_row(row).find("selected").unwrap();
         let column = visible_width(&app.view.plain_row(row)[..byte]);
@@ -325,7 +325,7 @@ mod tests {
         app.start_search(1);
         app.search_mut().unwrap().query = "selected".into();
         app.select_search_match(false);
-        assert_eq!(app.editor_origin().unwrap().line_column(), (2, 11));
+        assert_eq!(app.editor_origin().unwrap().line_column(), (2, 19));
     }
 
     #[test]

@@ -1,6 +1,153 @@
 //! Shared Unicode query editing and selected-word completion.
 
 use super::Orderless;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::tui) enum QueryEdit {
+    Changed,
+    Moved,
+    Ignored,
+}
+
+/// The one Unicode-aware query editor used by isearch and its pickers.
+pub(in crate::tui) fn edit_query(
+    query: &mut String,
+    cursor: &mut usize,
+    key: KeyEvent,
+) -> QueryEdit {
+    let mut modifiers = key.modifiers;
+    if modifiers.contains(KeyModifiers::META) {
+        modifiers.remove(KeyModifiers::META);
+        modifiers.insert(KeyModifiers::ALT);
+    }
+    match (modifiers, key.code) {
+        (_, KeyCode::Backspace) => {
+            let start = previous_char_boundary(query, *cursor);
+            if start == *cursor {
+                return QueryEdit::Ignored;
+            }
+            query.replace_range(start..*cursor, "");
+            *cursor = start;
+            QueryEdit::Changed
+        }
+        (KeyModifiers::NONE, KeyCode::Delete) => {
+            if *cursor == query.len() {
+                return QueryEdit::Ignored;
+            }
+            let end = query[*cursor..]
+                .char_indices()
+                .nth(1)
+                .map_or(query.len(), |(index, _)| *cursor + index);
+            query.replace_range(*cursor..end, "");
+            QueryEdit::Changed
+        }
+        (KeyModifiers::NONE, KeyCode::Left) => {
+            *cursor = previous_char_boundary(query, *cursor);
+            QueryEdit::Moved
+        }
+        (KeyModifiers::NONE, KeyCode::Right) => {
+            *cursor = query[*cursor..]
+                .char_indices()
+                .nth(1)
+                .map_or(query.len(), |(index, _)| *cursor + index);
+            QueryEdit::Moved
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('a')) => {
+            *cursor = 0;
+            QueryEdit::Moved
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('e')) => {
+            *cursor = query.len();
+            QueryEdit::Moved
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('b')) => {
+            *cursor = previous_char_boundary(query, *cursor);
+            QueryEdit::Moved
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('f')) => {
+            *cursor = query[*cursor..]
+                .char_indices()
+                .nth(1)
+                .map_or(query.len(), |(index, _)| *cursor + index);
+            QueryEdit::Moved
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('k')) => {
+            if *cursor == query.len() {
+                return QueryEdit::Ignored;
+            }
+            query.truncate(*cursor);
+            QueryEdit::Changed
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('u')) => {
+            if query.is_empty() {
+                return QueryEdit::Ignored;
+            }
+            query.clear();
+            *cursor = 0;
+            QueryEdit::Changed
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('w')) => {
+            let start = char_to_byte(
+                query,
+                previous_word_start(query, query[..*cursor].chars().count()),
+            );
+            if start == *cursor {
+                return QueryEdit::Ignored;
+            }
+            query.replace_range(start..*cursor, "");
+            *cursor = start;
+            QueryEdit::Changed
+        }
+        (KeyModifiers::ALT, KeyCode::Char('b')) => {
+            *cursor = char_to_byte(
+                query,
+                previous_word_start(query, query[..*cursor].chars().count()),
+            );
+            QueryEdit::Moved
+        }
+        (KeyModifiers::ALT, KeyCode::Char('f')) => {
+            *cursor = char_to_byte(
+                query,
+                next_word_end(query, query[..*cursor].chars().count()),
+            );
+            QueryEdit::Moved
+        }
+        (KeyModifiers::ALT, KeyCode::Char('d')) => {
+            let end = char_to_byte(
+                query,
+                next_word_end(query, query[..*cursor].chars().count()),
+            );
+            if end == *cursor {
+                return QueryEdit::Ignored;
+            }
+            query.replace_range(*cursor..end, "");
+            QueryEdit::Changed
+        }
+        (KeyModifiers::ALT, KeyCode::Char('c' | 'l' | 'u')) => {
+            let case = match key.code {
+                KeyCode::Char('c') => WordCase::Capitalize,
+                KeyCode::Char('l') => WordCase::Lower,
+                _ => WordCase::Upper,
+            };
+            let Some(chars) = change_next_word_case(query, query[..*cursor].chars().count(), case)
+            else {
+                return QueryEdit::Ignored;
+            };
+            *cursor = char_to_byte(query, chars);
+            QueryEdit::Changed
+        }
+        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
+            let Some(ch) = crate::tui::keymap::typed_char(key) else {
+                return QueryEdit::Ignored;
+            };
+            query.insert(*cursor, ch);
+            *cursor += ch.len_utf8();
+            QueryEdit::Changed
+        }
+        _ => QueryEdit::Ignored,
+    }
+}
 
 pub(in crate::tui) fn char_to_byte(text: &str, index: usize) -> usize {
     text.char_indices()
@@ -93,10 +240,11 @@ pub(crate) fn change_next_word_case(
     Some(start + replacement.chars().count())
 }
 
-pub(crate) fn complete_search_word(
+pub(crate) fn complete_search_word_at(
     query: &mut String,
     cursor: usize,
     content: &str,
+    occurrence_start: Option<usize>,
 ) -> Option<usize> {
     let chars: Vec<char> = query.chars().collect();
     let mut start = cursor.min(chars.len());
@@ -111,7 +259,16 @@ pub(crate) fn complete_search_word(
         return None;
     }
     let token: String = chars[start..end].iter().collect();
-    let (found, after) = *Orderless::new(&token).ranges(content).first()?;
+    let ranges = Orderless::new(&token).ranges(content);
+    let (found, after) = if let Some(start) = occurrence_start {
+        *ranges.iter().find(|(from, _)| *from == start).or_else(|| {
+            ranges
+                .iter()
+                .find(|(from, to)| *from <= start && start < *to)
+        })?
+    } else {
+        *ranges.first()?
+    };
     let content_chars: Vec<char> = content.chars().collect();
     let mut word_start = found;
     while word_start > 0 && is_word_char(content_chars[word_start - 1]) {

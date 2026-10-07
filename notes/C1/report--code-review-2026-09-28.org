@@ -1176,6 +1176,9 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
 - Card: [[file-rev:c132d5e:notes/C9/index.org][C9 Source view fixes]].
 
+The recorded literal-text isearch result is superseded by
+[[file:../C400/index.org][displayed-text isearch]].
+
 *** DONE [#B] Symbol path gaps
 :PROPERTIES:
 :ID: org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f

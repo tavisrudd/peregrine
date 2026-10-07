@@ -430,6 +430,9 @@ contents and hides while the paired tree owns focus. Clipped-source search still
 lands at the line start, as it did before this batch; exact search-column
 acceptance is limited to wrapped literal rows.
 
+That search-landing limit is superseded by
+[[file:../C400/index.org][match-by-match isearch]], including clipped source endpoints.
+
 Org and source complete-frame replay reports no inconsistent observed frames
 at widths 100 and 54. Org jump references leave 4% of rows unclassified, so the
 replay does not prove those rows. Hidden-target landing retains its existing

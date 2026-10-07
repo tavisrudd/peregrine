@@ -712,9 +712,17 @@ every other term matches the text. What each search matches:
 | `/`, `C-s`, `C-r`  | each line                          | none                              |
 
 A term with no annotation to match (a search that has none) is ignored. A `/`
-search lists the lines matching every term; `C-s` and `C-r` step through that
-list, and the matched text is highlighted in the buffer. The prompt starts with
-the selected match and the number of matches (`2/7`).
+search finds displayed text in lines matching every term. `C-s` and `C-r` step
+through individual matches, including several on one line. The selected match
+uses the `isearch` face; other matches use `lazy-highlight`. The prompt counts
+matches (`2/7`), and tree search counts rows. A query with no positive matches,
+such as `!tree`, has one stop at the start of each matching line.
+
+Point follows the selected match: forward search leaves it at the match's end,
+and backward search at its start. `RET` keeps that point; `Esc` or `C-g`
+restores the original point and viewport. Search in Org and Markdown follows
+the displayed text and its source correspondence, including formatted text
+and link labels.
 
 ### Outline and folds
 

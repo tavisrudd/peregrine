@@ -195,9 +195,13 @@ wake. Tree-only views and viewport previews always answer with point.
   retain their owners, rectangle inputs and drawing order. Heading-search path
   and TODO badge budgets use terminal cells so custom Unicode keywords keep
   the same right edge as ASCII keywords.
-- =src/tui/document_view/search.rs=: document matching, reveal, selection, search
-  editing and staged landing. App retains search state and full-view caches;
-  shared matching and search UI interfaces remain unchanged.
+- =src/tui/document_view/search.rs=: document search integration, fold reveal and
+  staged landing. App retains window-local checkpoints and full-view caches.
+  =search_ui::SearchSession= owns shared query editing, matching, completion,
+  per-match ordering, direction and selection; document and source adapters
+  supply the major mode's prepared text and proved source endpoints.
+  Candidate-row caches remain separate from occurrence identity. Search point
+  follows the selected endpoint while its query cursor stays in the minibuffer.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. Bind new keys here; a major mode's own keys are in its descriptor in
   =src/mode.rs=, and the keymap searches the maps of the mode and its parents.
@@ -808,13 +812,18 @@ wake. Tree-only views and viewport previews always answer with point.
     the title row's text (=org_title_row=, then =prepend_org_title_row=)
     and the list of highlighted blocks again on every relayout.
   Paths the regressions do not enter are not held to zero: a frame with an
-  active search or tree search formats its label, compiles its matcher and
-  collects each matching row's ranges, and picker panels are not measured.
+  active search or tree search formats its label and compiles its matcher;
+  uncached transformed rows also collect match ranges. Picker panels are not measured.
   Warm heading-search frames, including result rows and rendered TODO/custom
   keyword badges, are held to ceilings of 1,720 allocations over 20 frames
   at 100 columns and 2,260 over 20 frames at 54 columns. These counts match
   the pre-fix baseline; computing badge widths in terminal cells adds no
-  allocation. Other active-search and tree-search paths remain unmeasured.
+  allocation. Clipped source search reuses prepared occurrence spans for the
+  visible prefix. Its repeated-match draw regression holds 20 warm frames to
+  780 allocations at widths 100 and 54, with the same count for 100,000 and
+  200,000 occurrences on one line. Query and prompt formatting account for
+  retained active-search debt; this does not claim zero-allocation search frames.
+  Other active-search and tree-search paths remain unmeasured.
   The shared borrowed query painter has a warm zero-allocation regression.
   A path brought under a regression asserts zero, or its
   measured count as a ceiling recorded here as debt; never raise a ceiling

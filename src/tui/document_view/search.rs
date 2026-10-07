@@ -3,6 +3,74 @@
 
 use super::*;
 
+pub(super) struct DocumentSearchRows<'a> {
+    pub(super) view: &'a crate::render::RenderOutput,
+    pub(super) document: &'a crate::document::OutlineDocument,
+    pub(super) base: usize,
+    pub(super) row_range: std::ops::Range<usize>,
+    pub(super) permit: Option<&'a crate::worker::WorkerPermit>,
+}
+
+pub(super) struct DocumentSearchProducer<'a> {
+    view: &'a crate::render::RenderOutput,
+    document: &'a crate::document::OutlineDocument,
+    base: usize,
+    row: usize,
+}
+
+impl crate::tui::search_ui::SearchTextProducer for DocumentSearchProducer<'_> {
+    fn displayed_text(&self) -> &str {
+        self.view.plain_row(self.row)
+    }
+
+    fn proved_row_start(&self) -> Option<crate::position::SnapshotPosition> {
+        self.view
+            .row_boundary_position(self.document, self.base, self.row, false)
+            .map(crate::position::SnapshotPosition::Prepared)
+    }
+
+    fn proved_boundary(
+        &self,
+        byte: usize,
+        affinity: crate::document::Affinity,
+    ) -> Option<crate::position::SnapshotPosition> {
+        self.view
+            .position_at_plain_byte_with_affinity(
+                self.document,
+                self.base,
+                self.row,
+                byte,
+                affinity,
+            )
+            .map(crate::position::SnapshotPosition::Prepared)
+    }
+}
+
+impl crate::tui::search_ui::SearchRows for DocumentSearchRows<'_> {
+    type Producer<'a>
+        = DocumentSearchProducer<'a>
+    where
+        Self: 'a;
+
+    fn row_range(&self) -> std::ops::Range<usize> {
+        self.row_range.clone()
+    }
+
+    fn check(&mut self) -> Result<(), String> {
+        self.permit
+            .map_or(Ok(()), crate::tui::async_open::WorkerPermit::check)
+    }
+
+    fn producer(&mut self, row: usize, _prove_boundaries: bool) -> Option<Self::Producer<'_>> {
+        Some(DocumentSearchProducer {
+            view: self.view,
+            document: self.document,
+            base: self.base,
+            row,
+        })
+    }
+}
+
 impl App {
     /// Open the headings and elements that hide a line matching `query`;
     /// the matching source lines (local, one-based) in document order.
@@ -114,58 +182,6 @@ impl App {
             .expect("UI search cannot be cancelled")
     }
 
-    /// [`App::matches`] for a search key: a query that only extends the last
-    /// one scans the rows that matched it.
-    pub(in crate::tui) fn line_matches(&mut self, query: &str) -> Vec<usize> {
-        if query.is_empty() {
-            return Vec::new();
-        }
-        let range = self.content_range();
-        let previous = self
-            .layout_matches
-            .take()
-            .filter(|(scanned, _)| *scanned == range);
-        let matcher = Orderless::new(query);
-        fn collect<'a>(
-            candidates: impl Iterator<Item = (usize, &'a str)>,
-            matcher: &Orderless,
-        ) -> (Vec<usize>, Vec<(usize, usize)>) {
-            let mut rows = Vec::new();
-            let mut positions = Vec::new();
-            let mut scratch = Vec::new();
-            for (row, text) in candidates {
-                if matcher.matches(text) {
-                    rows.push(row);
-                    matcher.ranges_into(text, &mut scratch);
-                    if let Some(character) = scratch.iter().map(|range| range.0).min() {
-                        positions.push((row, char_to_byte(text, character)));
-                    }
-                }
-            }
-            (rows, positions)
-        }
-        let (rows, positions) = match previous
-            .as_ref()
-            .and_then(|(_, rows)| rows.candidates_for(query))
-        {
-            Some(candidates) => collect(
-                candidates
-                    .iter()
-                    .map(|row| (*row, self.view.plain_row(*row))),
-                &matcher,
-            ),
-            None => collect(
-                (range.0..range.1).map(|row| (row, self.view.plain_row(row))),
-                &matcher,
-            ),
-        };
-        self.layout_matches = Some((
-            range,
-            MatchedRows::with_positions(query, rows.clone(), positions),
-        ));
-        rows
-    }
-
     /// Whether the outline item at `index` lies in the narrowed subtree, or
     /// the document is not narrowed.
     pub(in crate::tui) fn outline_item_in_narrowing(&self, index: usize) -> bool {
@@ -226,8 +242,12 @@ impl App {
         let origin_mark = self.current_mark();
         self.set_search(Some(Search {
             mode: SearchMode::Lines,
-            query: String::new(),
-            input_cursor: 0,
+            session: search_ui::SearchSession::new(
+                String::new(),
+                0,
+                direction,
+                origin_mark.as_ref().and_then(|mark| mark.exact.clone()),
+            ),
             origin,
             origin_top: self.top,
             origin_mark,
@@ -235,7 +255,6 @@ impl App {
             line_anchor: origin,
             origin_folded: Some(self.folded.clone()),
             fold_undo: Default::default(),
-            direction,
             matches: self.search_candidates(SearchMode::Lines, ""),
             selected: 0,
             wrap_start: 0,
@@ -259,8 +278,12 @@ impl App {
             .unwrap_or(0);
         self.set_search(Some(Search {
             mode: SearchMode::Headings,
-            query: String::new(),
-            input_cursor: 0,
+            session: search_ui::SearchSession::new(
+                String::new(),
+                0,
+                1,
+                origin_mark.as_ref().and_then(|mark| mark.exact.clone()),
+            ),
             origin,
             origin_top: self.top,
             origin_mark,
@@ -268,7 +291,6 @@ impl App {
             line_anchor: origin,
             origin_folded: Some(self.folded.clone()),
             fold_undo: Default::default(),
-            direction: 1,
             matches,
             selected,
             wrap_start: 0,
@@ -277,178 +299,61 @@ impl App {
     }
 
     pub(in crate::tui) fn edit_search(&mut self, key: KeyEvent) {
-        if let Some(last) = search_ui::selection_key_endpoint(key) {
-            self.move_search_endpoint(last);
-            return;
-        }
-        let mut changed = false;
-        if key
-            .modifiers
-            .intersects(KeyModifiers::ALT | KeyModifiers::META)
+        let tab_action = if self
+            .search()
+            .is_some_and(|search| search.mode == SearchMode::Lines)
         {
-            if search_ui::selection_key_wrap(key) {
-                self.move_search_match(search_ui::selection_key_direction(key).unwrap(), true);
-                return;
-            }
-            let search = self.search_mut().unwrap();
-            match key.code {
-                KeyCode::Char('b') => {
-                    search.input_cursor = previous_word_start(&search.query, search.input_cursor);
-                }
-                KeyCode::Char('f') => {
-                    search.input_cursor = next_word_end(&search.query, search.input_cursor);
-                }
-                KeyCode::Char('d') => {
-                    let end = next_word_end(&search.query, search.input_cursor);
-                    if end > search.input_cursor {
-                        let from = char_to_byte(&search.query, search.input_cursor);
-                        let to = char_to_byte(&search.query, end);
-                        search.query.replace_range(from..to, "");
-                        changed = true;
-                    }
-                }
-                KeyCode::Char('c' | 'l' | 'u') => {
-                    let case = match key.code {
-                        KeyCode::Char('c') => WordCase::Capitalize,
-                        KeyCode::Char('l') => WordCase::Lower,
-                        _ => WordCase::Upper,
-                    };
-                    if let Some(cursor) =
-                        change_next_word_case(&mut search.query, search.input_cursor, case)
-                    {
-                        search.input_cursor = cursor;
-                        changed = true;
-                    }
-                }
-                _ => {}
-            }
-        } else if key.modifiers.contains(KeyModifiers::CONTROL) {
-            match key.code {
-                KeyCode::Char('s') => {
-                    self.search_direction(1);
-                }
-                KeyCode::Char('r') => {
-                    self.search_direction(-1);
-                }
-                KeyCode::Char('n') => self.move_search_match(1, false),
-                KeyCode::Char('p') => self.move_search_match(-1, false),
-                KeyCode::Char('a') => self.search_mut().unwrap().input_cursor = 0,
-                KeyCode::Char('e') => {
-                    let search = self.search_mut().unwrap();
-                    search.input_cursor = search.query.chars().count();
-                }
-                KeyCode::Char('b') => {
-                    let search = self.search_mut().unwrap();
-                    search.input_cursor = search.input_cursor.saturating_sub(1);
-                }
-                KeyCode::Char('f') => {
-                    let search = self.search_mut().unwrap();
-                    search.input_cursor =
-                        (search.input_cursor + 1).min(search.query.chars().count());
-                }
-                KeyCode::Char('k') => {
-                    let search = self.search_mut().unwrap();
-                    search
-                        .query
-                        .truncate(char_to_byte(&search.query, search.input_cursor));
-                    changed = true;
-                }
-                KeyCode::Char('u') => {
-                    let search = self.search_mut().unwrap();
-                    search.query.clear();
-                    search.input_cursor = 0;
-                    changed = true;
-                }
-                KeyCode::Char('w') => {
-                    let search = self.search_mut().unwrap();
-                    let prefix: Vec<char> =
-                        search.query.chars().take(search.input_cursor).collect();
-                    let mut start = prefix.len();
-                    while start > 0 && prefix[start - 1].is_whitespace() {
-                        start -= 1;
-                    }
-                    while start > 0 && !prefix[start - 1].is_whitespace() {
-                        start -= 1;
-                    }
-                    let from = char_to_byte(&search.query, start);
-                    let to = char_to_byte(&search.query, search.input_cursor);
-                    search.query.replace_range(from..to, "");
-                    search.input_cursor = start;
-                    changed = true;
-                }
-                _ => {}
-            }
+            search_ui::SearchTabAction::Complete
         } else {
-            match key.code {
-                KeyCode::Esc => {
-                    self.cancel_search();
-                }
-                KeyCode::Enter => {
-                    self.land_search_stage();
-                    if let Some(search) = self.take_search() {
-                        self.push_mark_if_point_changed(search.origin_mark);
-                        // The window has its full height again: a heading
-                        // is placed for it as any jump is.
-                        if search.mode == SearchMode::Headings {
-                            self.place_jump();
-                        } else {
-                            self.keep_point_visible();
+            search_ui::SearchTabAction::Step
+        };
+        let action = search_ui::interpret_search_key(
+            key,
+            half_page(self.search_rows()) as isize,
+            tab_action,
+        );
+        match action {
+            search_ui::SearchKeyAction::Recenter => self.recenter(),
+            search_ui::SearchKeyAction::Cancel => self.cancel_search(),
+            search_ui::SearchKeyAction::Accept => {
+                self.land_search_stage();
+                if let Some(mut search) = self.take_search() {
+                    let row = search
+                        .session
+                        .selected_boundary()
+                        .map(|boundary| boundary.row);
+                    if let crate::tui::search_ui::SearchFinish::Accepted(Some(
+                        crate::position::SnapshotPosition::Prepared(position),
+                    )) = search.session.finish(true)
+                    {
+                        if let Some(row) = row {
+                            self.install_search_point(row, position);
                         }
                     }
-                }
-                KeyCode::Down => self.move_search_match(1, false),
-                KeyCode::Tab if self.search().unwrap().mode == SearchMode::Lines => {
-                    changed = self.complete_selected_search_word();
-                }
-                KeyCode::Tab => self.move_search_match(1, false),
-                KeyCode::Up | KeyCode::BackTab => self.move_search_match(-1, false),
-                KeyCode::PageDown => {
-                    self.move_search_match(half_page(self.search_rows()) as isize, false)
-                }
-                KeyCode::PageUp => {
-                    self.move_search_match(-(half_page(self.search_rows()) as isize), false)
-                }
-                KeyCode::Left => {
-                    let search = self.search_mut().unwrap();
-                    search.input_cursor = search.input_cursor.saturating_sub(1);
-                }
-                KeyCode::Right => {
-                    let search = self.search_mut().unwrap();
-                    search.input_cursor =
-                        (search.input_cursor + 1).min(search.query.chars().count());
-                }
-                KeyCode::Backspace | KeyCode::Delete => {
-                    let search = self.search_mut().unwrap();
-                    let start = if key.code == KeyCode::Backspace {
-                        search.input_cursor.saturating_sub(1)
+                    self.push_mark_if_point_changed(search.origin_mark);
+                    if search.mode == SearchMode::Headings {
+                        self.place_jump();
                     } else {
-                        search.input_cursor
-                    };
-                    let end = if key.code == KeyCode::Backspace {
-                        search.input_cursor
-                    } else {
-                        (search.input_cursor + 1).min(search.query.chars().count())
-                    };
-                    if start < end {
-                        let from = char_to_byte(&search.query, start);
-                        let to = char_to_byte(&search.query, end);
-                        search.query.replace_range(from..to, "");
-                        search.input_cursor = start;
-                        changed = true;
+                        self.keep_point_visible();
                     }
                 }
-                KeyCode::Char(_) if typed_char(key).is_some() => {
-                    let search = self.search_mut().unwrap();
-                    let at = char_to_byte(&search.query, search.input_cursor);
-                    search.query.insert(at, typed_char(key).unwrap());
-                    search.input_cursor += 1;
-                    changed = true;
-                }
-                _ => {}
             }
-        }
-        if changed {
-            self.refresh_search();
+            search_ui::SearchKeyAction::Direction(direction) => self.search_direction(direction),
+            search_ui::SearchKeyAction::Endpoint(last) => self.move_search_endpoint(last),
+            search_ui::SearchKeyAction::Step { amount, wrap } => {
+                self.move_search_match(amount, wrap)
+            }
+            search_ui::SearchKeyAction::Page(amount) => self.move_search_match(amount, false),
+            search_ui::SearchKeyAction::Complete => {
+                if self.complete_selected_search_word() {
+                    self.refresh_search();
+                }
+            }
+            search_ui::SearchKeyAction::Edit => {
+                if self.search_mut().unwrap().edit(key) == search_ui::QueryEdit::Changed {
+                    self.refresh_search();
+                }
+            }
         }
     }
 
@@ -545,25 +450,73 @@ impl App {
             search.direction,
         );
         let mut matches = if mode == SearchMode::Lines {
-            self.line_matches(&query)
+            let matches = &mut self.search_mut().unwrap().matches;
+            std::mem::take(matches)
         } else {
             self.search_candidates(mode, &query)
         };
-        let selected = initial_search_selection(&matches, origin, direction < 0);
-        let (selected, wrap_start) = if mode == SearchMode::Lines {
-            rotate_line_matches(&mut matches, origin, selected, direction < 0)
+        let selected = self
+            .search()
+            .and_then(|search| search.occurrences.selected());
+        let mut session = std::mem::take(&mut self.search_mut().unwrap().session);
+        if mode == SearchMode::Lines {
+            let point = selected
+                .map(|match_| (match_.row, match_.start))
+                .or_else(|| {
+                    self.source_point().and_then(|point| {
+                        self.view.presented_boundary_for_position(
+                            &self.buffer.document,
+                            self.source_byte_base,
+                            point,
+                        )
+                    })
+                })
+                .unwrap_or((origin, 0));
+            let mut corpus = DocumentSearchRows {
+                view: &self.view,
+                document: &self.buffer.document,
+                base: self.source_byte_base,
+                row_range: self.content_range().0..self.content_range().1,
+                permit: None,
+            };
+            session
+                .rebuild_from(
+                    &mut corpus,
+                    point,
+                    crate::tui::search_ui::RebuildPurpose::QueryEdit,
+                )
+                .expect("UI search cannot be cancelled");
+            matches.clear();
+            matches.extend_from_slice(session.candidate_rows());
+            session.capture_selected_anchors(&mut corpus);
         } else {
-            (selected, 0)
+            session.occurrences.clear();
+        }
+        let selected = if mode == SearchMode::Lines {
+            0
+        } else {
+            initial_search_selection(&matches, origin, direction < 0)
         };
         let search = self.search_mut().unwrap();
+        search.session = session;
         search.matches = matches;
-        search.selected = selected;
-        search.wrap_start = wrap_start;
+        if mode != SearchMode::Lines {
+            search.selected = selected;
+            search.wrap_start = 0;
+        }
         search.rebase_if_wrapped();
         if staged {
             return;
         }
-        if let Some(candidate) = search.matches.get(search.selected).copied() {
+        let candidate = if mode == SearchMode::Lines {
+            search
+                .occurrences
+                .selected()
+                .map(|occurrence| occurrence.row)
+        } else {
+            search.matches.get(search.selected).copied()
+        };
+        if let Some(candidate) = candidate {
             self.preview_search_candidate(mode, candidate);
         } else if mode == SearchMode::Lines && query.is_empty() {
             self.set_point_row(self.search().unwrap().origin);
@@ -599,18 +552,37 @@ impl App {
     pub(in crate::tui) fn preview_search_candidate(&mut self, mode: SearchMode, candidate: usize) {
         match mode {
             SearchMode::Lines => {
-                self.set_point_row(candidate);
-                if let Some(byte) = self
-                    .layout_matches
-                    .as_ref()
-                    .and_then(|(_, matches)| matches.position(candidate))
-                {
-                    self.set_prepared_point_from_row_byte(candidate, byte);
+                let Some(search) = self.search_mut() else {
+                    return;
+                };
+                let mut session = std::mem::take(&mut search.session);
+                let selected = session.occurrences.selected();
+                if selected.is_some_and(|occurrence| occurrence.row == candidate) {
+                    let mut corpus = DocumentSearchRows {
+                        view: &self.view,
+                        document: &self.buffer.document,
+                        base: self.source_byte_base,
+                        row_range: self.content_range().0..self.content_range().1,
+                        permit: None,
+                    };
+                    session.capture_selected_anchors(&mut corpus);
+                    let anchor = session.selected_endpoint().cloned();
+                    self.search_mut().unwrap().session = session;
+                    if let Some(crate::position::SnapshotPosition::Prepared(position)) = anchor {
+                        self.install_search_point(candidate, position);
+                    }
                 }
                 self.center_search_match();
             }
             SearchMode::Headings => self.preview_outline_candidate(candidate),
         }
+    }
+
+    fn install_search_point(&mut self, row: usize, position: crate::document::PreparedPosition) {
+        self.cursor = row;
+        self.point = Some(position);
+        self.visual_point = None;
+        self.cursor_visibility.explicit_motion();
     }
 
     pub(in crate::tui) fn preview_outline_candidate(&mut self, candidate: usize) {
@@ -646,11 +618,20 @@ impl App {
         let Some(search) = self.search_mut() else {
             return;
         };
-        if !search.step(amount, wrap) {
+        let moved = if search.mode == SearchMode::Lines {
+            search.session.step(amount, wrap)
+        } else {
+            search_ui::SearchSelection::step(search, amount, wrap)
+        };
+        if !moved {
             return;
         }
         search.rebase_if_wrapped();
-        let candidate = search.matches[search.selected];
+        let candidate = if search.mode == SearchMode::Lines {
+            search.occurrences.selected().unwrap().row
+        } else {
+            search.matches[search.selected]
+        };
         let mode = search.mode;
         self.preview_search_candidate(mode, candidate);
     }
@@ -663,21 +644,32 @@ impl App {
         let Some(search) = self.search() else {
             return;
         };
-        let current_endpoint = if last {
-            search.matches.len().saturating_sub(1)
+        let count = if search.mode == SearchMode::Lines {
+            search.occurrences.occurrences.len()
         } else {
-            0
+            search.matches.len()
         };
-        if search.matches.is_empty() || (!staged && search.selected == current_endpoint) {
+        let selected = if search.mode == SearchMode::Lines {
+            search.occurrences.selected
+        } else {
+            search.selected
+        };
+        let current_endpoint = if last { count.saturating_sub(1) } else { 0 };
+        if count == 0 || (!staged && selected == current_endpoint) {
             return;
         }
         let Some(search) = self.search_mut() else {
             return;
         };
-        if search.matches.is_empty() {
+        if search.matches.is_empty() && search.mode == SearchMode::Headings {
             return;
         }
-        let moved = search.select_endpoint(last);
+        let moved = if search.mode == SearchMode::Lines {
+            search.occurrences.selected = current_endpoint;
+            true
+        } else {
+            search.select_endpoint(last)
+        };
         if !moved && !staged {
             return;
         }
@@ -685,7 +677,11 @@ impl App {
             return;
         };
         search.rebase_if_wrapped();
-        let candidate = search.matches[search.selected];
+        let candidate = if search.mode == SearchMode::Lines {
+            search.occurrences.selected().unwrap().row
+        } else {
+            search.matches[search.selected]
+        };
         let mode = search.mode;
         self.preview_search_candidate(mode, candidate);
     }
@@ -694,17 +690,12 @@ impl App {
         let Some(search) = self.search() else {
             return false;
         };
-        let Some(&candidate) = search.matches.get(search.selected) else {
+        let Some(occurrence) = search.occurrences.selected() else {
             return false;
         };
-        let content = self.view.plain_row(candidate).to_owned();
+        let content = self.view.plain_row(occurrence.row).to_owned();
         let search = self.search_mut().unwrap();
-        let Some(cursor) = complete_search_word(&mut search.query, search.input_cursor, &content)
-        else {
-            return false;
-        };
-        search.input_cursor = cursor;
-        true
+        search.complete_selected_word(&content)
     }
 
     pub(in crate::tui) fn search_direction(&mut self, direction: i8) {
@@ -712,26 +703,27 @@ impl App {
         let Some(search) = self.search_mut() else {
             return;
         };
-        let changed = search.direction != direction;
-        if changed && search.mode == SearchMode::Lines {
-            search.line_anchor = search
-                .matches
-                .get(search.selected)
-                .copied()
-                .unwrap_or(search.line_anchor);
-            (search.selected, search.wrap_start) = switch_line_match_direction(
-                &mut search.matches,
-                search.line_anchor,
-                search.selected,
-                search.wrap_start,
-                search.direction < 0,
-            );
-            search.direction = direction;
-            if let Some(candidate) = search.matches.get(search.selected).copied() {
-                self.preview_search_candidate(SearchMode::Lines, candidate);
-            }
+        let is_line_search = search.mode == SearchMode::Lines;
+        let moved = if is_line_search {
+            search.search_direction(direction)
         } else {
-            search.direction = direction;
+            let changed = search.direction != direction;
+            search.set_direction(direction);
+            !changed
+        };
+        if let Some(selected) = search.occurrences.selected() {
+            search.line_anchor = selected.row;
+        }
+        if is_line_search {
+            if moved {
+                if let Some(candidate) = self
+                    .search()
+                    .and_then(|search| search.occurrences.selected().map(|selected| selected.row))
+                {
+                    self.preview_search_candidate(SearchMode::Lines, candidate);
+                }
+            }
+        } else if moved {
             self.move_search_match(direction as isize, false);
         }
     }
@@ -754,6 +746,7 @@ impl App {
     pub(in crate::tui) fn cancel_search(&mut self) {
         self.refresh_buffer_state();
         if let Some(mut search) = self.take_search() {
+            let disposition = search.session.finish(false);
             // The layout shown: the one a stage in flight started from.
             if self.search_stage.take().is_some() {
                 self.pending_view = None;
@@ -770,6 +763,11 @@ impl App {
             self.set_point_row(search.origin);
             if let Some(mark) = &search.origin_mark {
                 self.retain_exact_mark(mark);
+            } else if let crate::tui::search_ui::SearchFinish::Cancelled(Some(
+                crate::position::SnapshotPosition::Prepared(position),
+            )) = disposition
+            {
+                self.point = Some(position);
             }
             self.top = search.origin_top;
         }

@@ -1436,8 +1436,15 @@ mod tests {
         nav.app.start_search(1);
         nav.app.search_mut().unwrap().query = "needle".into();
         nav.app.refresh_search();
-        nav.app.search_mut().unwrap().selected = 1;
-        let row = nav.app.search().unwrap().matches[1];
+        nav.app.search_mut().unwrap().occurrences.selected = 1;
+        let row = nav
+            .app
+            .search()
+            .unwrap()
+            .occurrences
+            .selected()
+            .unwrap()
+            .row;
         nav.app
             .preview_search_candidate(crate::tui::SearchMode::Lines, row);
         assert!(nav.app.view.plain_row(nav.app.cursor).contains("doomed"));
@@ -1449,7 +1456,7 @@ mod tests {
         assert!(nav
             .app
             .view
-            .plain_row(search.matches[search.selected])
+            .plain_row(search.occurrences.selected().unwrap().row)
             .contains("first"));
         nav.app.cancel_search();
         assert_eq!(nav.app.current_mark().unwrap().source_line, 2);

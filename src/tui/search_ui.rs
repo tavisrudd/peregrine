@@ -1,10 +1,9 @@
 //! Shared query editing, layout and painting rules for searches and pickers.
 
 mod editing;
-pub(crate) use editing::{change_next_word_case, complete_search_word, WordCase};
-pub(super) use editing::{
-    char_to_byte, next_word_end, previous_char_boundary, previous_word_start,
-};
+pub(super) use editing::char_to_byte;
+use editing::complete_search_word_at;
+pub(super) use editing::{edit_query, QueryEdit};
 
 use super::{
     canvas::{Patch, RowCanvas},
@@ -17,10 +16,440 @@ use super::{
     window::{FrameLayout, PanelRequest},
     ScreenSize,
 };
+use crate::position::SnapshotPosition;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 use unicode_width::UnicodeWidthChar;
 
 pub(super) const PROMPT_STYLE: faces::FaceId = faces::SEARCH_PROMPT;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SelectedBoundary {
+    pub row: usize,
+    pub byte: usize,
+    pub affinity: crate::document::Affinity,
+}
+
+pub(super) enum SearchFinish {
+    Accepted(Option<SnapshotPosition>),
+    Cancelled(Option<SnapshotPosition>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SearchKeyAction {
+    Recenter,
+    Cancel,
+    Accept,
+    Direction(i8),
+    Endpoint(bool),
+    Step { amount: isize, wrap: bool },
+    Page(isize),
+    Complete,
+    Edit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SearchTabAction {
+    Complete,
+    Step,
+}
+
+/// One decoder for the active incremental-search key contract. Adapters
+/// provide only their visible page size and the established Tab behavior.
+pub(super) fn interpret_search_key(
+    key: KeyEvent,
+    page_step: isize,
+    tab_action: SearchTabAction,
+) -> SearchKeyAction {
+    if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
+        return SearchKeyAction::Recenter;
+    }
+    if (key.code == KeyCode::Esc && key.modifiers.is_empty())
+        || (key.code == KeyCode::Char('g') && key.modifiers.contains(KeyModifiers::CONTROL))
+    {
+        return SearchKeyAction::Cancel;
+    }
+    if key.code == KeyCode::Enter && key.modifiers.is_empty() {
+        return SearchKeyAction::Accept;
+    }
+    if key.modifiers.contains(KeyModifiers::CONTROL) {
+        match key.code {
+            KeyCode::Char('s') => return SearchKeyAction::Direction(1),
+            KeyCode::Char('r') => return SearchKeyAction::Direction(-1),
+            _ => {}
+        }
+    }
+    if let Some(last) = selection_key_endpoint(key) {
+        return SearchKeyAction::Endpoint(last);
+    }
+    if key.code == KeyCode::Tab && key.modifiers.is_empty() {
+        return match tab_action {
+            SearchTabAction::Complete => SearchKeyAction::Complete,
+            SearchTabAction::Step => SearchKeyAction::Step {
+                amount: 1,
+                wrap: false,
+            },
+        };
+    }
+    if let Some(direction) = page_key_direction(key) {
+        return SearchKeyAction::Page(direction.saturating_mul(page_step));
+    }
+    if key.code == KeyCode::BackTab && key.modifiers.is_empty() {
+        return SearchKeyAction::Step {
+            amount: -1,
+            wrap: false,
+        };
+    }
+    if let Some(direction) = selection_key_direction(key) {
+        return SearchKeyAction::Step {
+            amount: direction,
+            wrap: selection_key_wrap(key),
+        };
+    }
+    SearchKeyAction::Edit
+}
+
+/// Immutable displayed-text proof supplied by the mode's prepared producer.
+pub(super) trait SearchTextProducer {
+    fn displayed_text(&self) -> &str;
+    fn proved_row_start(&self) -> Option<SnapshotPosition>;
+    fn proved_boundary(
+        &self,
+        byte: usize,
+        affinity: crate::document::Affinity,
+    ) -> Option<SnapshotPosition>;
+}
+
+/// A bounded corpus view. It lends producer facts only; window effects stay
+/// with the common isearch session and window primitives.
+pub(super) trait SearchRows {
+    type Producer<'a>: SearchTextProducer
+    where
+        Self: 'a;
+
+    fn row_range(&self) -> std::ops::Range<usize>;
+    fn producer(&mut self, row: usize, prove_boundaries: bool) -> Option<Self::Producer<'_>>;
+    fn check(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn anchors_for_occurrence(
+        &mut self,
+        occurrence: SearchOccurrence,
+    ) -> Option<(SnapshotPosition, SnapshotPosition)>
+    where
+        Self: Sized,
+    {
+        prove_occurrence(self, occurrence)
+    }
+}
+
+pub(super) fn prove_occurrence(
+    rows: &mut impl SearchRows,
+    occurrence: SearchOccurrence,
+) -> Option<(SnapshotPosition, SnapshotPosition)> {
+    let producer = rows.producer(occurrence.row, true)?;
+    if occurrence.start == occurrence.end {
+        return producer
+            .proved_row_start()
+            .map(|position| (position.clone(), position));
+    }
+    producer
+        .proved_boundary(occurrence.start, crate::document::Affinity::Before)
+        .zip(producer.proved_boundary(occurrence.end, crate::document::Affinity::After))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RebuildPurpose {
+    QueryEdit,
+    ProjectionReplacement,
+}
+
+/// Common incremental-search state, including its independent row eligibility
+/// cache. Hosts retain only their layout and fold checkpoints.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct SearchSession {
+    pub query: String,
+    pub input_cursor: usize,
+    pub direction: i8,
+    pub origin: Option<SnapshotPosition>,
+    pub selected_anchors: Option<(SnapshotPosition, SnapshotPosition)>,
+    pub occurrences: OccurrenceResults,
+    candidate_query: String,
+    candidate_rows: Vec<usize>,
+    candidate_work: Vec<usize>,
+}
+
+impl Default for SearchSession {
+    fn default() -> Self {
+        Self {
+            query: String::new(),
+            input_cursor: 0,
+            direction: 1,
+            origin: None,
+            selected_anchors: None,
+            occurrences: OccurrenceResults::default(),
+            candidate_query: String::new(),
+            candidate_rows: Vec::new(),
+            candidate_work: Vec::new(),
+        }
+    }
+}
+
+impl SearchSession {
+    pub(super) fn new(
+        query: String,
+        input_cursor: usize,
+        direction: i8,
+        origin: Option<SnapshotPosition>,
+    ) -> Self {
+        Self {
+            query,
+            input_cursor,
+            direction,
+            origin,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn step(&mut self, amount: isize, wrap: bool) -> bool {
+        self.occurrences.step(amount, wrap)
+    }
+
+    pub(super) fn edit(&mut self, key: KeyEvent) -> QueryEdit {
+        edit_query(&mut self.query, &mut self.input_cursor, key)
+    }
+
+    pub(super) fn complete_selected_word(&mut self, text: &str) -> bool {
+        let Some(occurrence) = self.occurrences.selected() else {
+            return false;
+        };
+        self.complete_word(text, Some(occurrence.start))
+    }
+
+    pub(super) fn complete_selected_word_from<R: SearchRows>(&mut self, rows: &mut R) -> bool {
+        let Some(occurrence) = self.occurrences.selected() else {
+            return false;
+        };
+        let Some(producer) = rows.producer(occurrence.row, false) else {
+            return false;
+        };
+        self.complete_word(producer.displayed_text(), Some(occurrence.start))
+    }
+
+    pub(super) fn complete_word(&mut self, text: &str, selected_start: Option<usize>) -> bool {
+        let cursor = self.query[..self.input_cursor].chars().count();
+        let selected_start = match selected_start {
+            Some(start) => {
+                let Some(prefix) = text.get(..start) else {
+                    return false;
+                };
+                Some(prefix.chars().count())
+            }
+            None => None,
+        };
+        let Some(cursor) = complete_search_word_at(&mut self.query, cursor, text, selected_start)
+        else {
+            return false;
+        };
+        self.input_cursor = char_to_byte(&self.query, cursor);
+        true
+    }
+
+    pub(super) fn rebuild_from<R: SearchRows>(
+        &mut self,
+        rows: &mut R,
+        anchor: (usize, usize),
+        purpose: RebuildPurpose,
+    ) -> Result<(), String> {
+        let previous = (purpose == RebuildPurpose::QueryEdit)
+            .then(|| {
+                self.occurrences
+                    .selected()
+                    .map(|occurrence| (occurrence.row, occurrence.start))
+            })
+            .flatten();
+        self.occurrences.clear();
+        self.selected_anchors = None;
+        if self.query.is_empty() {
+            self.candidate_query.clear();
+            self.candidate_rows.clear();
+            self.candidate_work.clear();
+            return Ok(());
+        }
+        let matcher = Orderless::new(&self.query);
+        self.candidate_work.clear();
+        let narrowed = purpose == RebuildPurpose::QueryEdit
+            && narrows_query(&self.candidate_query, &self.query);
+        let row_range = rows.row_range();
+        let row_count = if narrowed {
+            self.candidate_rows.len()
+        } else {
+            row_range.len()
+        };
+        for index in 0..row_count {
+            rows.check()?;
+            let row = if narrowed {
+                self.candidate_rows[index]
+            } else {
+                row_range.start + index
+            };
+            if let Some(producer) = rows.producer(row, false) {
+                if self
+                    .occurrences
+                    .append_row(row, producer.displayed_text(), &matcher)
+                {
+                    self.candidate_work.push(row);
+                }
+            }
+        }
+        std::mem::swap(&mut self.candidate_rows, &mut self.candidate_work);
+        self.candidate_work.clear();
+        self.candidate_query.clone_from(&self.query);
+        self.occurrences
+            .select_from(anchor.0, anchor.1, self.direction < 0);
+        if let Some((row, start)) = previous {
+            if let Some(index) = self
+                .occurrences
+                .occurrences
+                .iter()
+                .position(|occurrence| occurrence.row == row && occurrence.start == start)
+            {
+                self.occurrences.select_physical(index);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn capture_selected_anchors<R: SearchRows>(&mut self, rows: &mut R) -> bool {
+        let Some(selected) = self.occurrences.selected() else {
+            self.selected_anchors = None;
+            return false;
+        };
+        let anchors = rows.anchors_for_occurrence(selected);
+        self.selected_anchors = anchors;
+        self.selected_anchors.is_some()
+    }
+
+    pub(super) fn restore_unique_occurrence(
+        &mut self,
+        rows: &mut impl SearchRows,
+        expected: &(SnapshotPosition, SnapshotPosition),
+        saved_order: Option<((usize, usize, usize), usize)>,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<bool, String> {
+        let mut unique = None;
+        for (index, occurrence) in self.occurrences.occurrences.iter().copied().enumerate() {
+            check()?;
+            if rows
+                .anchors_for_occurrence(occurrence)
+                .is_some_and(|anchors| &anchors == expected)
+            {
+                if unique.is_some() {
+                    return Ok(false);
+                }
+                unique = Some(index);
+            }
+        }
+        let Some(index) = unique else {
+            return Ok(false);
+        };
+        if let Some(((selected, order_start, wrap_start), old_count)) = saved_order {
+            if old_count == self.occurrences.occurrences.len() {
+                let physical = (selected + order_start) % self.occurrences.occurrences.len();
+                if physical == index {
+                    self.occurrences
+                        .set_order_state(selected, order_start, wrap_start);
+                } else {
+                    self.occurrences.select_physical(index);
+                }
+            } else {
+                self.occurrences.select_physical(index);
+            }
+        } else {
+            self.occurrences.select_physical(index);
+        }
+        self.selected_anchors = Some(expected.clone());
+        Ok(true)
+    }
+
+    pub(super) fn set_direction(&mut self, direction: i8) -> bool {
+        if direction == self.direction {
+            return false;
+        }
+        self.occurrences.switch_direction(direction < 0);
+        self.direction = direction;
+        true
+    }
+
+    pub(super) fn search_direction(&mut self, direction: i8) -> bool {
+        if direction == self.direction {
+            self.step(direction as isize, true)
+        } else {
+            self.set_direction(direction)
+        }
+    }
+
+    pub(super) fn rebase_if_wrapped(&mut self) {
+        self.occurrences.rebase_if_wrapped(self.direction < 0);
+    }
+
+    pub(super) fn selected_endpoint(&self) -> Option<&SnapshotPosition> {
+        let (start, end) = self.selected_anchors.as_ref()?;
+        Some(if self.direction < 0 { start } else { end })
+    }
+
+    pub(super) fn candidate_rows(&self) -> &[usize] {
+        &self.candidate_rows
+    }
+
+    pub(super) fn selected_boundary(&self) -> Option<SelectedBoundary> {
+        let occurrence = self.occurrences.selected()?;
+        Some(if occurrence.start == occurrence.end {
+            SelectedBoundary {
+                row: occurrence.row,
+                byte: 0,
+                affinity: crate::document::Affinity::Before,
+            }
+        } else if self.direction < 0 {
+            SelectedBoundary {
+                row: occurrence.row,
+                byte: occurrence.start,
+                affinity: crate::document::Affinity::Before,
+            }
+        } else {
+            SelectedBoundary {
+                row: occurrence.row,
+                byte: occurrence.end,
+                affinity: crate::document::Affinity::After,
+            }
+        })
+    }
+
+    pub(super) fn finish(&mut self, accept: bool) -> SearchFinish {
+        let disposition = if accept {
+            SearchFinish::Accepted(self.selected_endpoint().cloned())
+        } else {
+            SearchFinish::Cancelled(self.origin.clone())
+        };
+        self.origin = None;
+        self.selected_anchors = None;
+        self.occurrences.clear();
+        disposition
+    }
+}
+
+impl std::ops::Deref for SearchSession {
+    type Target = OccurrenceResults;
+    fn deref(&self) -> &Self::Target {
+        &self.occurrences
+    }
+}
+
+impl std::ops::DerefMut for SearchSession {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.occurrences
+    }
+}
 
 #[cfg(test)]
 pub(super) fn line_result_rows(height: usize) -> usize {
@@ -38,13 +467,324 @@ pub(super) fn selection_counter(selected: usize, count: usize, capacity: usize) 
     format!("{counter:<width$}")
 }
 
+#[cfg(test)]
+mod occurrence_tests {
+    use super::{OccurrenceResults, SearchOccurrence};
+
+    #[test]
+    fn occurrence_selection_rotates_from_the_origin_and_steps_in_reading_order() {
+        let mut results = OccurrenceResults {
+            occurrences: vec![
+                SearchOccurrence {
+                    row: 1,
+                    start: 1,
+                    end: 3,
+                    paint_start: 0,
+                    paint_end: 0,
+                },
+                SearchOccurrence {
+                    row: 1,
+                    start: 5,
+                    end: 7,
+                    paint_start: 0,
+                    paint_end: 0,
+                },
+                SearchOccurrence {
+                    row: 2,
+                    start: 0,
+                    end: 2,
+                    paint_start: 0,
+                    paint_end: 0,
+                },
+            ],
+            ..OccurrenceResults::default()
+        };
+        results.select_from(1, 4, false);
+        assert_eq!(
+            results.selected(),
+            Some(SearchOccurrence {
+                row: 1,
+                start: 5,
+                end: 7,
+                paint_start: 0,
+                paint_end: 0,
+            })
+        );
+        assert!(results.step(1, false));
+        assert_eq!(
+            results.selected(),
+            Some(SearchOccurrence {
+                row: 2,
+                start: 0,
+                end: 2,
+                paint_start: 0,
+                paint_end: 0,
+            })
+        );
+        assert!(results.step(1, true));
+        assert_eq!(
+            results.selected(),
+            Some(SearchOccurrence {
+                row: 1,
+                start: 1,
+                end: 3,
+                paint_start: 0,
+                paint_end: 0,
+            })
+        );
+
+        results.select_from(1, 4, true);
+        assert_eq!(
+            results.selected(),
+            Some(SearchOccurrence {
+                row: 1,
+                start: 1,
+                end: 3,
+                paint_start: 0,
+                paint_end: 0,
+            })
+        );
+        assert!(results.step(-1, true));
+        assert_eq!(
+            results.selected(),
+            Some(SearchOccurrence {
+                row: 2,
+                start: 0,
+                end: 2,
+                paint_start: 0,
+                paint_end: 0,
+            })
+        );
+    }
+
+    #[test]
+    fn occurrence_direction_switch_and_reverse_wrap_keep_same_row_boundaries() {
+        let mut results = OccurrenceResults::default();
+        results.append_row(4, "aa aa aa", &crate::tui::orderless::Orderless::new("aa"));
+        results.select_from(4, 4, false);
+        assert_eq!(results.selected().unwrap().start, 6);
+        results.switch_direction(true);
+        assert_eq!(results.selected().unwrap().start, 6);
+        assert!(results.step(-1, true));
+        assert_eq!(results.selected().unwrap().start, 3);
+        assert!(results.step(-1, true));
+        assert_eq!(results.selected().unwrap().start, 0);
+        assert!(results.step(-1, true));
+        assert_eq!(results.selected().unwrap().start, 6);
+        results.rebase_if_wrapped(true);
+        assert_eq!(results.selected().unwrap().start, 6);
+        results.switch_direction(false);
+        assert_eq!(results.selected().unwrap().start, 6);
+        assert!(results.step(1, true));
+        assert_eq!(results.selected().unwrap().start, 0);
+    }
+
+    #[test]
+    fn row_start_fallback_is_the_only_zero_width_stop() {
+        let mut results = OccurrenceResults::default();
+        results.append_row(
+            2,
+            "heading",
+            &crate::tui::orderless::Orderless::new("!absent"),
+        );
+        assert_eq!(results.occurrences.len(), 1);
+        assert_eq!(results.selected().unwrap().start, 0);
+        assert_eq!(results.selected().unwrap().end, 0);
+        results.clear();
+        results.append_row(2, "heading", &crate::tui::orderless::Orderless::new("^"));
+        assert_eq!(results.occurrences.len(), 1);
+        assert_eq!(results.selected().unwrap().start, 0);
+        assert_eq!(results.selected().unwrap().end, 0);
+    }
+}
+
 /// The rows of a list of lines that matched a query: typing on narrows
 /// them, so a longer query scans only these rows ([`narrows_query`]).
 #[derive(Default)]
 pub(super) struct MatchedRows {
     query: String,
     rows: Vec<usize>,
-    positions: Vec<(usize, usize)>,
+}
+
+/// One positive match in a displayed row, using byte offsets in that row.
+/// Occurrences share one flat allocation and therefore carry no owned text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct SearchOccurrence {
+    pub row: usize,
+    pub start: usize,
+    pub end: usize,
+    pub paint_start: usize,
+    pub paint_end: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct OccurrenceResults {
+    pub occurrences: Vec<SearchOccurrence>,
+    pub paint_spans: Vec<(usize, usize)>,
+    pub scratch: super::orderless::OccurrenceScratch,
+    pub selected: usize,
+    pub wrap_start: usize,
+    order_start: usize,
+}
+
+impl OccurrenceResults {
+    pub(super) fn clear(&mut self) {
+        self.occurrences.clear();
+        self.paint_spans.clear();
+        self.scratch.clear();
+        self.selected = 0;
+        self.wrap_start = 0;
+        self.order_start = 0;
+    }
+
+    pub(super) fn append_row(&mut self, row: usize, text: &str, matcher: &Orderless) -> bool {
+        if !matcher.occurrences_into(text, &mut self.scratch) {
+            return false;
+        }
+        if self.scratch.occurrences.is_empty() {
+            self.occurrences.push(SearchOccurrence {
+                row,
+                start: 0,
+                end: 0,
+                paint_start: self.paint_spans.len(),
+                paint_end: self.paint_spans.len(),
+            });
+            return true;
+        }
+        for span in &self.scratch.occurrences {
+            let paint_start = self.paint_spans.len();
+            self.paint_spans
+                .extend_from_slice(&self.scratch.paints[span.paint_start..span.paint_end]);
+            self.occurrences.push(SearchOccurrence {
+                row,
+                start: span.start,
+                end: span.end,
+                paint_start,
+                paint_end: self.paint_spans.len(),
+            });
+        }
+        true
+    }
+
+    pub(super) fn occurrences_for_row(&self, row: usize) -> &[SearchOccurrence] {
+        let first = self
+            .occurrences
+            .partition_point(|occurrence| occurrence.row < row);
+        let last = self
+            .occurrences
+            .partition_point(|occurrence| occurrence.row <= row);
+        &self.occurrences[first..last]
+    }
+
+    /// Select the first span at or after a displayed boundary, or the last
+    /// span ending at or before it for reverse search.
+    pub(super) fn select_from(&mut self, row: usize, byte: usize, reverse: bool) {
+        if self.occurrences.is_empty() {
+            self.selected = 0;
+            self.wrap_start = 0;
+            return;
+        }
+        let split = self
+            .occurrences
+            .partition_point(|occurrence| (occurrence.row, occurrence.start) < (row, byte));
+        if reverse {
+            self.selected = self
+                .occurrences
+                .iter()
+                .rposition(|occurrence| {
+                    (occurrence.row, occurrence.end) <= (row, byte)
+                        || (occurrence.start == occurrence.end
+                            && (occurrence.row, occurrence.start) == (row, byte))
+                })
+                .unwrap_or(self.occurrences.len() - 1);
+            self.order_start = 0;
+            self.wrap_start = split;
+        } else {
+            self.order_start = split % self.occurrences.len();
+            self.selected = 0;
+            self.wrap_start = self.occurrences.len() - split;
+        }
+    }
+
+    pub(super) fn step(&mut self, amount: isize, wrap: bool) -> bool {
+        let Some(selected) = stepped_index(self.selected, self.occurrences.len(), amount, wrap)
+        else {
+            return false;
+        };
+        let changed = selected != self.selected;
+        self.selected = selected;
+        changed
+    }
+
+    pub(super) fn selected(&self) -> Option<SearchOccurrence> {
+        self.at(self.selected)
+    }
+
+    pub(super) fn state(&self) -> (usize, usize, usize) {
+        (self.selected, self.order_start, self.wrap_start)
+    }
+
+    pub(super) fn set_order_state(
+        &mut self,
+        selected: usize,
+        order_start: usize,
+        wrap_start: usize,
+    ) {
+        let len = self.occurrences.len();
+        self.order_start = if len == 0 { 0 } else { order_start % len };
+        self.selected = selected.min(len.saturating_sub(1));
+        self.wrap_start = wrap_start.min(len);
+    }
+
+    pub(super) fn at(&self, index: usize) -> Option<SearchOccurrence> {
+        let len = self.occurrences.len();
+        (index < len).then(|| self.occurrences[(self.order_start + index) % len])
+    }
+
+    pub(super) fn select_physical(&mut self, index: usize) {
+        let len = self.occurrences.len();
+        if len > 0 {
+            self.selected = (index + len - self.order_start) % len;
+        }
+    }
+
+    pub(super) fn switch_direction(&mut self, reverse: bool) {
+        let len = self.occurrences.len();
+        if len == 0 {
+            self.order_start = 0;
+            self.selected = 0;
+            self.wrap_start = 0;
+            return;
+        }
+        let physical = (self.order_start + self.selected) % len;
+        if reverse {
+            self.order_start = 0;
+            self.selected = physical;
+            let selected = self.occurrences[physical];
+            self.wrap_start = self
+                .occurrences
+                .partition_point(|item| (item.row, item.start) < (selected.row, selected.start));
+        } else {
+            self.order_start = physical;
+            self.selected = 0;
+            self.wrap_start = len - physical;
+        }
+    }
+
+    pub(super) fn rebase_if_wrapped(&mut self, reverse: bool) {
+        if self.occurrences.is_empty() || self.selected < self.wrap_start {
+            return;
+        }
+        let len = self.occurrences.len();
+        let physical = (self.order_start + self.selected) % len;
+        if !reverse {
+            self.order_start = 0;
+            self.selected = physical;
+            self.wrap_start = 0;
+        } else {
+            self.wrap_start = physical + 1;
+        }
+    }
 }
 
 impl MatchedRows {
@@ -52,26 +792,7 @@ impl MatchedRows {
         Self {
             query: query.to_owned(),
             rows,
-            positions: Vec::new(),
         }
-    }
-
-    pub(super) fn with_positions(
-        query: &str,
-        rows: Vec<usize>,
-        positions: Vec<(usize, usize)>,
-    ) -> Self {
-        Self {
-            query: query.to_owned(),
-            rows,
-            positions,
-        }
-    }
-    pub(super) fn position(&self, row: usize) -> Option<usize> {
-        self.positions
-            .binary_search_by_key(&row, |entry| entry.0)
-            .ok()
-            .map(|index| self.positions[index].1)
     }
     /// The rows the matches of `query` are among, when this scan's query
     /// narrows to it.
@@ -102,65 +823,6 @@ pub(super) fn initial_selection(matches: &[usize], origin: usize, reverse: bool)
             .position(|candidate| *candidate >= origin)
             .unwrap_or(0)
     }
-}
-
-/// Keep both result groups sorted; put wrapped results last in either direction.
-pub(super) fn rotate_line_matches(
-    matches: &mut [usize],
-    origin: usize,
-    selected: usize,
-    reverse: bool,
-) -> (usize, usize) {
-    if matches.is_empty() {
-        return (0, 0);
-    }
-    if reverse {
-        return (selected, matches.partition_point(|line| *line <= origin));
-    }
-    let split = matches.partition_point(|line| *line < origin);
-    let wrap_start = matches.len() - split;
-    matches.rotate_left(split);
-    ((selected + wrap_start) % matches.len(), wrap_start)
-}
-
-pub(super) fn switch_line_match_direction(
-    matches: &mut [usize],
-    origin: usize,
-    selected: usize,
-    wrap_start: usize,
-    was_reverse: bool,
-) -> (usize, usize) {
-    if matches.is_empty() {
-        return (0, 0);
-    }
-    let selected_line = matches[selected];
-    if !was_reverse {
-        matches.rotate_left(wrap_start);
-    }
-    let selected = matches.binary_search(&selected_line).unwrap();
-    rotate_line_matches(matches, origin, selected, !was_reverse)
-}
-
-pub(super) fn rebase_line_matches(
-    matches: &mut [usize],
-    selected: usize,
-    wrap_start: usize,
-    reverse: bool,
-) -> (usize, usize) {
-    if matches.is_empty() || selected < wrap_start {
-        return (selected, wrap_start);
-    }
-    let selected_line = matches[selected];
-    if !reverse {
-        matches.rotate_left(wrap_start);
-    }
-    let selected = matches.binary_search(&selected_line).unwrap();
-    rotate_line_matches(matches, selected_line, selected, reverse)
-}
-
-pub(super) fn contains_rotated_match(matches: &[usize], wrap_start: usize, line: usize) -> bool {
-    let split = wrap_start.min(matches.len());
-    matches[..split].binary_search(&line).is_ok() || matches[split..].binary_search(&line).is_ok()
 }
 
 pub(super) fn line_indicator(line: usize, total_lines: usize, wrapped: bool) -> String {
@@ -510,6 +1172,94 @@ pub(super) fn match_patch(selected: bool) -> Patch {
     })
 }
 
+pub(super) fn patch_byte_span(
+    canvas: &mut impl RowCanvas,
+    row: usize,
+    start: usize,
+    end: usize,
+    selected: bool,
+) {
+    if let Some((from, to)) = canvas.byte_columns(start, end) {
+        if from < to {
+            canvas.patch(row, from, to, match_patch(selected));
+        }
+    }
+}
+
+pub(super) fn patch_byte_spans(
+    canvas: &mut impl RowCanvas,
+    row: usize,
+    spans: &[(usize, usize)],
+    offset: usize,
+    clip: Option<(usize, usize)>,
+    selected: bool,
+) {
+    for &(start, end) in spans.iter().filter(|(start, end)| start < end) {
+        let (from, to) = clip.map_or((start, end), |(clip_start, clip_end)| {
+            (
+                start.max(clip_start).saturating_sub(clip_start),
+                end.min(clip_end).saturating_sub(clip_start),
+            )
+        });
+        if from < to {
+            patch_byte_span(canvas, row, from + offset, to + offset, selected);
+        }
+    }
+}
+
+pub(super) fn patch_byte_span_iter(
+    canvas: &mut impl RowCanvas,
+    row: usize,
+    spans: impl Iterator<Item = (usize, usize)>,
+    offset: usize,
+    selected: bool,
+) {
+    for (start, end) in spans.filter(|(start, end)| start < end) {
+        patch_byte_span(
+            canvas,
+            row,
+            start.saturating_add(offset),
+            end.saturating_add(offset),
+            selected,
+        );
+    }
+}
+
+pub(super) struct ByteSpanPatchOptions {
+    pub offset: usize,
+    pub selected: bool,
+}
+
+pub(super) fn patch_byte_spans_mapped(
+    canvas: &mut impl RowCanvas,
+    row: usize,
+    spans: &[(usize, usize)],
+    mut map: impl FnMut(usize, usize) -> Option<(usize, usize)>,
+    options: ByteSpanPatchOptions,
+) {
+    patch_byte_span_iter(
+        canvas,
+        row,
+        spans.iter().filter_map(|&(start, end)| map(start, end)),
+        options.offset,
+        options.selected,
+    );
+}
+
+pub(super) struct MatchOccurrences<'a> {
+    pub occurrences: &'a [SearchOccurrence],
+    pub paint_spans: &'a [(usize, usize)],
+}
+
+pub(super) type SearchSpanMapper<'a> = dyn Fn(usize, usize) -> Option<(usize, usize)> + 'a;
+
+pub(super) struct LineResultOptions<'a> {
+    pub selected: bool,
+    pub match_occurrences: Option<MatchOccurrences<'a>>,
+    pub selected_spans: Option<&'a [(usize, usize)]>,
+    pub map_span: Option<&'a SearchSpanMapper<'a>>,
+}
+
 /// The columns a picker result row keeps for its selection marker; its
 /// content starts after them.
 pub(super) const RESULT_INDENT: usize = 2;
@@ -579,8 +1329,9 @@ pub(super) fn draw_blank_results(
 }
 
 /// A line search result row: the line indicator, then styled `text` with
-/// the matches of `matcher` highlighted. Tabs in `text` expand from the start
-/// of the row's content, as the whole row is one piece of text.
+/// the matches of `matcher` highlighted. The indicator and text are separate
+/// mapped writes so long source lines are borrowed and clipped by the canvas.
+#[cfg(test)]
 pub(super) fn draw_line_result(
     canvas: &mut impl RowCanvas,
     row: usize,
@@ -590,16 +1341,99 @@ pub(super) fn draw_line_result(
     width: usize,
     selected: bool,
 ) {
-    let offset = super::strip_ansi(indicator).chars().count() + 1;
-    let ranges = matcher.ranges_from(&super::strip_ansi(text), offset);
-    draw_result(
+    draw_line_result_occurrence(
         canvas,
         row,
-        &format!("{indicator} {text}"),
+        indicator,
+        text,
+        matcher,
         width,
-        selected,
-        &ranges,
+        LineResultOptions {
+            selected,
+            match_occurrences: None,
+            selected_spans: None,
+            map_span: None,
+        },
     );
+}
+
+pub(super) fn draw_line_result_occurrence(
+    canvas: &mut impl RowCanvas,
+    row: usize,
+    indicator: &str,
+    text: &str,
+    matcher: &Orderless,
+    width: usize,
+    options: LineResultOptions<'_>,
+) {
+    let offset_chars = 0;
+    let offset_bytes = 0;
+    let column = begin_result(canvas, row, options.selected);
+    let indicator_end =
+        canvas.text_mapped_elided(row, column, indicator, width.saturating_sub(column));
+    let separator_end =
+        canvas.text_mapped_elided(row, indicator_end, " ", width.saturating_sub(indicator_end));
+    canvas.text_mapped_elided(
+        row,
+        separator_end,
+        text,
+        width.saturating_sub(separator_end),
+    );
+    if let Some(MatchOccurrences {
+        occurrences,
+        paint_spans: paints,
+    }) = options.match_occurrences
+    {
+        let visible_bytes = canvas.mapped_plain_len();
+        let visible_occurrences = occurrences.partition_point(|occurrence| {
+            let start = options
+                .map_span
+                .and_then(|map_span| map_span(occurrence.start, occurrence.end))
+                .map_or(occurrence.start, |(start, _)| start);
+            start < visible_bytes
+        });
+        let spans = occurrences
+            .first()
+            .zip(occurrences.get(visible_occurrences.saturating_sub(1)))
+            .filter(|_| visible_occurrences > 0)
+            .map(|(first, last)| &paints[first.paint_start..last.paint_end]);
+        if let Some(spans) = spans {
+            if let Some(map_span) = options.map_span {
+                patch_byte_spans_mapped(
+                    canvas,
+                    row,
+                    spans,
+                    map_span,
+                    ByteSpanPatchOptions {
+                        offset: offset_bytes,
+                        selected: false,
+                    },
+                );
+            } else {
+                patch_byte_spans(canvas, row, spans, offset_bytes, None, false);
+            }
+        }
+    } else {
+        let ranges = matcher.ranges_from(&super::strip_ansi(text), offset_chars);
+        canvas.patch_chars(row, &ranges, match_patch(false));
+    }
+    if let Some(spans) = options.selected_spans {
+        if let Some(map_span) = options.map_span {
+            patch_byte_spans_mapped(
+                canvas,
+                row,
+                spans,
+                map_span,
+                ByteSpanPatchOptions {
+                    offset: offset_bytes,
+                    selected: true,
+                },
+            );
+        } else {
+            patch_byte_spans(canvas, row, spans, offset_bytes, None, true);
+        }
+    }
+    end_result(canvas, row, width, options.selected);
 }
 
 /// Exercise the real menu handler against a previously presented allocation.
@@ -748,6 +1582,65 @@ pub(super) fn check_resolved_panel_draw(
 mod tests {
     use super::*;
     use crate::tui::canvas::Canvas;
+
+    #[test]
+    fn search_key_interpreter_shares_actions_and_keeps_tab_as_an_option() {
+        let event = |code, modifiers| KeyEvent::new(code, modifiers);
+        assert_eq!(
+            interpret_search_key(
+                event(KeyCode::Char('r'), KeyModifiers::CONTROL),
+                8,
+                SearchTabAction::Complete,
+            ),
+            SearchKeyAction::Direction(-1)
+        );
+        assert_eq!(
+            interpret_search_key(
+                event(KeyCode::PageDown, KeyModifiers::NONE),
+                8,
+                SearchTabAction::Complete,
+            ),
+            SearchKeyAction::Page(8)
+        );
+        assert_eq!(
+            interpret_search_key(
+                event(KeyCode::Tab, KeyModifiers::NONE),
+                8,
+                SearchTabAction::Complete,
+            ),
+            SearchKeyAction::Complete
+        );
+        assert_eq!(
+            interpret_search_key(
+                event(KeyCode::Tab, KeyModifiers::NONE),
+                8,
+                SearchTabAction::Step,
+            ),
+            SearchKeyAction::Step {
+                amount: 1,
+                wrap: false,
+            }
+        );
+        assert_eq!(
+            interpret_search_key(
+                event(KeyCode::Down, KeyModifiers::ALT),
+                8,
+                SearchTabAction::Complete,
+            ),
+            SearchKeyAction::Step {
+                amount: 1,
+                wrap: true,
+            }
+        );
+        assert_eq!(
+            interpret_search_key(
+                event(KeyCode::Char('g'), KeyModifiers::CONTROL),
+                8,
+                SearchTabAction::Complete,
+            ),
+            SearchKeyAction::Cancel
+        );
+    }
 
     #[test]
     fn query_prompt_keeps_fitting_text_and_tracks_cursor_positions() {
@@ -1218,25 +2111,52 @@ mod tests {
     }
 
     #[test]
-    fn line_results_are_reachable_in_origin_order() {
-        let mut matches = vec![2, 5, 9, 12];
-        let (selected, wrap_start) = rotate_line_matches(&mut matches, 7, 2, false);
-        assert_eq!(matches, [9, 12, 2, 5]);
-        assert_eq!((selected, wrap_start), (0, 2));
-        assert!(contains_rotated_match(&matches, wrap_start, 2));
-        assert!(contains_rotated_match(&matches, wrap_start, 12));
-        assert!(!contains_rotated_match(&matches, wrap_start, 7));
+    fn wrapped_line_indicator_has_distinct_face() {
         assert_eq!(
             line_indicator(2, 120, true),
             "\x1b[38;2;219;181;89m  2\x1b[0m "
         );
-        let (selected, wrap_start) =
-            switch_line_match_direction(&mut matches, 7, selected, wrap_start, false);
-        assert_eq!(matches, [2, 5, 9, 12]);
-        assert_eq!((selected, wrap_start), (2, 2));
-        let mut matches = vec![9, 12, 2, 5];
-        let (selected, wrap_start) = rebase_line_matches(&mut matches, 2, 2, false);
-        assert_eq!(matches, [2, 5, 9, 12]);
-        assert_eq!((selected, wrap_start), (0, 4));
+    }
+
+    #[test]
+    fn result_painter_visits_only_occurrences_in_the_visible_prefix() {
+        let text = "needle ".repeat(100_000);
+        let occurrences: Vec<_> = (0..100_000)
+            .map(|index| SearchOccurrence {
+                row: 7,
+                start: index * 7,
+                end: index * 7 + 6,
+                paint_start: index,
+                paint_end: index + 1,
+            })
+            .collect();
+        let paints: Vec<_> = (0..100_000)
+            .map(|index| (index * 7, index * 7 + 6))
+            .collect();
+        let calls = std::cell::Cell::new(0);
+        let map = |start, end| {
+            calls.set(calls.get() + 1);
+            Some((start, end))
+        };
+        let matcher = Orderless::new("needle");
+        let mut canvas = Canvas::new(16, 1);
+        draw_line_result_occurrence(
+            &mut canvas,
+            0,
+            "  8 ",
+            &text,
+            &matcher,
+            16,
+            LineResultOptions {
+                selected: false,
+                match_occurrences: Some(MatchOccurrences {
+                    occurrences: &occurrences,
+                    paint_spans: &paints,
+                }),
+                selected_spans: None,
+                map_span: Some(&map),
+            },
+        );
+        assert!(calls.get() < 40, "visited {} spans", calls.get());
     }
 }

@@ -16,6 +16,9 @@ pub(in crate::tui) struct SourceInterpretation {
     pub(super) modified_label: Option<String>,
     pub(in crate::tui) total: usize,
     pub(super) source: Arc<crate::resource::ResourceBytes>,
+    /// Per-source-line identity proof for the common unchanged literal case.
+    /// Zero is unknown, one is copied, and two is transformed.
+    pub(super) search_identity: Arc<Vec<std::sync::atomic::AtomicU8>>,
     pub(super) line_starts: Arc<Vec<usize>>,
     pub(super) link_lines: Arc<HashSet<usize>>,
     pub(super) marks: super::super::mark_ring::MarkRing<SourceMark>,

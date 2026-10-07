@@ -297,13 +297,249 @@ pub(super) struct LiteralRow {
     pub positions: Vec<crate::render::provenance::Run>,
     pub columns: std::ops::Range<usize>,
     pub continued: bool,
+    /// Global byte range in the projected line's plain text.
+    pub plain_bytes: std::ops::Range<usize>,
     pub characters: std::ops::Range<usize>,
+    /// Plain-to-canvas byte projection after ANSI and producer-hidden text
+    /// are removed. Tabs retain one canvas byte while occupying plain cells.
+    pub plain_canvas: Vec<PlainCanvasSpan>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct PlainCanvasSpan {
+    pub plain: std::ops::Range<usize>,
+    pub canvas: std::ops::Range<usize>,
+}
+
+impl PlainCanvasSpan {
+    fn canvas_boundary(&self, byte: usize, after: bool) -> usize {
+        if self.plain.len() == self.canvas.len() {
+            self.canvas.start + byte.saturating_sub(self.plain.start)
+        } else if after {
+            self.canvas.end
+        } else {
+            self.canvas.start
+        }
+    }
+}
+
+fn plain_canvas_spans(
+    glyphs: impl Iterator<Item = (std::ops::Range<usize>, std::ops::Range<usize>)>,
+) -> Vec<PlainCanvasSpan> {
+    let mut spans: Vec<PlainCanvasSpan> = Vec::new();
+    for (plain, canvas) in glyphs {
+        if let Some(last) = spans.last_mut() {
+            // Expanded tab cells share one byte in the clipped canvas input.
+            if last.plain.end == plain.start && last.canvas == canvas {
+                last.plain.end = plain.end;
+                continue;
+            }
+            if last.plain.end == plain.start
+                && last.canvas.end == canvas.start
+                && last.plain.len() == last.canvas.len()
+                && plain.len() == canvas.len()
+            {
+                last.plain.end = plain.end;
+                last.canvas.end = canvas.end;
+                continue;
+            }
+        }
+        spans.push(PlainCanvasSpan { plain, canvas });
+    }
+    spans
 }
 
 pub(super) struct LiteralLine {
     pub rows: Vec<LiteralRow>,
     pub plain: String,
     source_ends: Vec<usize>,
+}
+
+#[derive(Default)]
+struct PlainBuilder {
+    plain: String,
+    column: usize,
+    previous: char,
+    last_start: usize,
+    last_width: usize,
+}
+
+impl PlainBuilder {
+    fn with_capacity(capacity: usize) -> Self {
+        Self {
+            plain: String::with_capacity(capacity),
+            previous: ' ',
+            ..Self::default()
+        }
+    }
+
+    fn push_tab(&mut self) -> (std::ops::Range<usize>, usize) {
+        let start = self.plain.len();
+        let column = self.column;
+        let spaces = 8 - self.column % 8;
+        self.plain.extend(std::iter::repeat_n(' ', spaces));
+        self.column += spaces;
+        self.previous = ' ';
+        self.last_start = self.plain.len().saturating_sub(1);
+        self.last_width = 1;
+        (start..self.plain.len(), column)
+    }
+
+    fn push_char(&mut self, ch: char) -> Option<(std::ops::Range<usize>, usize, bool)> {
+        if ch.is_control() {
+            return None;
+        }
+        let start = self.plain.len();
+        let column = self.column;
+        self.plain.push(ch);
+        let width = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+        let joined = width == 0 || crate::render::continues_glyph(self.previous, ch);
+        let has_previous = self.last_start < start;
+        if joined && has_previous {
+            self.column = self.column.saturating_sub(self.last_width)
+                + crate::render::visible_width(&self.plain[self.last_start..]);
+            self.last_width = crate::render::visible_width(&self.plain[self.last_start..]);
+        } else {
+            self.last_start = start;
+            self.last_width = width;
+            self.column += width;
+        }
+        self.previous = ch;
+        Some((start..self.plain.len(), column, joined && has_previous))
+    }
+}
+
+impl LiteralLine {
+    /// Plain displayed text shared by wrapped and clipped literal producers.
+    /// It applies the same ANSI, tab, control and Unicode-width rules as the
+    /// row projector without allocating wrap geometry or source runs.
+    pub(super) fn plain_text(styled: &str) -> String {
+        let styled = styled.trim_end_matches(['\r', '\n']);
+        let mut builder = PlainBuilder::with_capacity(styled.len());
+        let mut at = 0usize;
+        while at < styled.len() {
+            let ch = styled[at..].chars().next().unwrap();
+            if ch == '\x1b' {
+                let end = crate::input_safety::escape_end(styled.as_bytes(), at);
+                at = end.max(at + ch.len_utf8());
+                continue;
+            }
+            at += ch.len_utf8();
+            if ch == '\t' {
+                builder.push_tab();
+                continue;
+            }
+            builder.push_char(ch);
+        }
+        builder.plain
+    }
+
+    /// Map a projected byte boundary to source only when a visible producer
+    /// run proves it. Hidden syntax never supplies a landing point.
+    pub(super) fn source_boundary(
+        &self,
+        byte: usize,
+        affinity: crate::document::Affinity,
+    ) -> Option<usize> {
+        use crate::{document::Affinity, render::provenance::Kind};
+        if !self.plain.is_char_boundary(byte) {
+            return None;
+        }
+        let row_index = match affinity {
+            Affinity::Before => self
+                .rows
+                .partition_point(|row| row.plain_bytes.end <= byte)
+                .min(self.rows.len().saturating_sub(1)),
+            Affinity::After => self
+                .rows
+                .partition_point(|row| row.plain_bytes.start < byte)
+                .saturating_sub(1),
+        };
+        let row = self.rows.get(row_index)?;
+        let rendered = byte.checked_sub(row.plain_bytes.start)?;
+        let usable = |run: &&crate::render::provenance::Run| {
+            run.kind != Kind::Hidden
+                && run.kind != Kind::Appearance
+                && run.kind != Kind::Decoration
+                && !run.rendered.is_empty()
+        };
+        let edge = row.positions.iter().find(|run| {
+            usable(run)
+                && match affinity {
+                    Affinity::Before => run.rendered.start == rendered,
+                    Affinity::After => run.rendered.end == rendered,
+                }
+        });
+        let containing = row.positions.iter().find(|run| {
+            usable(run) && run.rendered.start < rendered && rendered < run.rendered.end
+        });
+        let run = edge.or(containing).or_else(|| {
+            row.positions.iter().find(|run| {
+                run.kind == Kind::Copied
+                    && run.rendered.is_empty()
+                    && run.source.is_empty()
+                    && run.rendered.start == rendered
+            })
+        })?;
+        Some(run.boundary(rendered, affinity == Affinity::After))
+    }
+
+    pub(super) fn canvas_span_for_plain(&self, start: usize, end: usize) -> Option<(usize, usize)> {
+        if start >= end || !self.plain.is_char_boundary(start) || !self.plain.is_char_boundary(end)
+        {
+            return None;
+        }
+        let map_boundary = |byte, after: bool| {
+            let row = if after {
+                self.rows
+                    .partition_point(|row| row.plain_bytes.start < byte)
+                    .checked_sub(1)?
+            } else {
+                self.rows.partition_point(|row| row.plain_bytes.end <= byte)
+            };
+            let row = self.rows.get(row)?;
+            let span = if after {
+                row.plain_canvas
+                    .partition_point(|span| span.plain.start < byte)
+                    .checked_sub(1)?
+            } else {
+                row.plain_canvas
+                    .partition_point(|span| span.plain.end <= byte)
+            };
+            row.plain_canvas
+                .get(span)
+                .map(|span| span.canvas_boundary(byte, after))
+        };
+        Some((map_boundary(start, false)?, map_boundary(end, true)?))
+    }
+
+    pub(super) fn plain_boundary_for_source(
+        &self,
+        byte: usize,
+        affinity: crate::document::Affinity,
+    ) -> Option<usize> {
+        use crate::{document::Affinity, render::provenance::Kind};
+        let row = self.rows.get(self.row_for_raw_byte(byte, affinity)?)?;
+        let run = match affinity {
+            Affinity::Before => row.positions.iter().find(|run| {
+                (run.kind == Kind::Copied && run.source.start <= byte && byte < run.source.end)
+                    || (run.kind == Kind::Replacement && byte == run.source.start)
+            }),
+            Affinity::After => row.positions.iter().rev().find(|run| {
+                (run.kind == Kind::Copied && run.source.start < byte && byte <= run.source.end)
+                    || (run.kind == Kind::Replacement && byte == run.source.end)
+            }),
+        }?;
+        let rendered = match run.kind {
+            Kind::Copied => run.rendered.start + byte - run.source.start,
+            Kind::Replacement => match affinity {
+                Affinity::Before => run.rendered.start,
+                Affinity::After => run.rendered.end,
+            },
+            _ => return None,
+        };
+        row.plain_bytes.start.checked_add(rendered)
+    }
 }
 
 /// Sequential evidence over byte-preserving sanitation. A C1 character may
@@ -436,27 +672,25 @@ impl LiteralLine {
         source: Option<(&str, &str)>,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
-        use unicode_width::UnicodeWidthChar;
         struct Glyph {
             bytes: std::ops::Range<usize>,
             plain: std::ops::Range<usize>,
+            canvas: std::ops::Range<usize>,
             characters: usize,
             column: usize,
             width: usize,
         }
         let mut text = String::with_capacity(styled.len());
-        let mut plain = String::with_capacity(styled.len());
+        let mut plain = PlainBuilder::with_capacity(styled.len());
         let mut positions = Vec::new();
         let mut evidence = source.map(LiteralEvidence::new);
-        let mut plain_byte = 0;
         let mut glyphs: Vec<Glyph> = Vec::new();
+        let mut canvas_bytes = 0;
         let mut chars = styled
             .trim_end_matches(['\r', '\n'])
             .char_indices()
             .peekable();
-        let mut column = 0;
         let mut pending = 0;
-        let mut previous = ' ';
         let mut checkpoint = 0;
         if CHECKED {
             check()?;
@@ -484,30 +718,29 @@ impl LiteralLine {
                 continue;
             }
             if ch == '\t' {
-                let start = plain_byte;
-                for _ in 0..8 - column % 8 {
+                let (span, column) = plain.push_tab();
+                let canvas = canvas_bytes..canvas_bytes + 1;
+                canvas_bytes += 1;
+                for byte in span.clone() {
                     text.push(' ');
-                    plain.push(' ');
-                    plain_byte += 1;
                     glyphs.push(Glyph {
                         bytes: pending..text.len(),
-                        plain: plain_byte - 1..plain_byte,
+                        plain: byte..byte + 1,
+                        canvas: canvas.clone(),
                         characters: 1,
-                        column,
+                        column: column + byte - span.start,
                         width: 1,
                     });
                     pending = text.len();
-                    column += 1;
                 }
                 if MAPPED {
                     evidence.as_mut().expect("mapped source evidence").record(
                         ch,
-                        start..plain_byte,
+                        span,
                         true,
                         &mut positions,
                     );
                 }
-                previous = ' ';
                 continue;
             }
             if ch.is_control() {
@@ -517,42 +750,39 @@ impl LiteralLine {
                 continue;
             }
             text.push(ch);
-            plain.push(ch);
-            let start = plain_byte;
-            plain_byte += ch.len_utf8();
+            let (span, column, joined) = plain.push_char(ch).expect("visible character");
+            let canvas_start = canvas_bytes;
+            canvas_bytes += ch.len_utf8();
             if MAPPED {
                 evidence.as_mut().expect("mapped source evidence").record(
                     ch,
-                    start..plain_byte,
+                    span.clone(),
                     false,
                     &mut positions,
                 );
             }
-            let joined =
-                ch.width().unwrap_or(0) == 0 || crate::render::continues_glyph(previous, ch);
-            previous = ch;
             if joined {
                 if let Some(last) = glyphs.last_mut() {
                     last.bytes.end = text.len();
-                    last.plain.end = plain_byte;
+                    last.plain.end = span.end;
+                    last.canvas.end = canvas_bytes;
                     last.characters += 1;
                     let new_width = crate::render::visible_width(&text[last.bytes.clone()]);
-                    column = column - last.width + new_width;
                     last.width = new_width;
                     pending = text.len();
                     continue;
                 }
             }
-            let size = ch.width().unwrap_or(0);
+            let size = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
             glyphs.push(Glyph {
                 bytes: pending..text.len(),
-                plain: start..plain_byte,
+                plain: span,
+                canvas: canvas_start..canvas_bytes,
                 characters: 1,
                 column,
                 width: size,
             });
             pending = text.len();
-            column += size;
         }
         if let Some(last) = glyphs.last_mut() {
             last.bytes.end = text.len();
@@ -565,7 +795,7 @@ impl LiteralLine {
         }
         let mut result = Self {
             rows: Vec::new(),
-            plain,
+            plain: plain.plain,
             source_ends: Vec::new(),
         };
         let mut character = 0;
@@ -576,7 +806,7 @@ impl LiteralLine {
                 check()?;
             }
             let start_column = glyphs[first].column;
-            let remaining = column - start_column;
+            let remaining = plain.column - start_column;
             let continued = remaining > width;
             let limit = if continued {
                 width.saturating_sub(1)
@@ -667,7 +897,13 @@ impl LiteralLine {
                 positions: row_positions,
                 columns: start_column..glyphs[end - 1].column + glyphs[end - 1].width,
                 continued: end < glyphs.len(),
+                plain_bytes: glyphs[first].plain.start..glyphs[end - 1].plain.end,
                 characters: character..character_end,
+                plain_canvas: plain_canvas_spans(
+                    glyphs[first..end]
+                        .iter()
+                        .map(|glyph| (glyph.plain.clone(), glyph.canvas.clone())),
+                ),
             });
             character = character_end;
             first = end;
@@ -688,7 +924,9 @@ impl LiteralLine {
                 positions,
                 columns: 0..0,
                 continued: false,
+                plain_bytes: 0..0,
                 characters: 0..0,
+                plain_canvas: Vec::new(),
             });
         }
         if CHECKED {
@@ -834,6 +1072,78 @@ mod literal_projection_tests {
         let text = "ordinary literal words";
         let line = LiteralLine::project_with_source(text, 54, text, text);
         assert_eq!(line.rows[0].positions.len(), 1);
+    }
+
+    #[test]
+    fn literal_search_boundaries_choose_visible_runs_around_hidden_syntax_and_wraps() {
+        use crate::document::Affinity;
+        let hidden = LiteralLine {
+            rows: vec![LiteralRow {
+                text: "ab".to_owned(),
+                positions: vec![
+                    crate::render::provenance::Run {
+                        kind: crate::render::provenance::Kind::Copied,
+                        rendered: 0..1,
+                        source: 0..1,
+                    },
+                    crate::render::provenance::Run {
+                        kind: crate::render::provenance::Kind::Hidden,
+                        rendered: 1..1,
+                        source: 1..3,
+                    },
+                    crate::render::provenance::Run {
+                        kind: crate::render::provenance::Kind::Copied,
+                        rendered: 1..2,
+                        source: 3..4,
+                    },
+                ],
+                columns: 0..2,
+                continued: false,
+                plain_bytes: 0..2,
+                characters: 0..2,
+                plain_canvas: vec![
+                    PlainCanvasSpan {
+                        plain: 0..1,
+                        canvas: 0..1,
+                    },
+                    PlainCanvasSpan {
+                        plain: 1..2,
+                        canvas: 1..2,
+                    },
+                ],
+            }],
+            plain: "ab".to_owned(),
+            source_ends: vec![4],
+        };
+        assert_eq!(hidden.source_boundary(1, Affinity::After), Some(1));
+        assert_eq!(hidden.source_boundary(1, Affinity::Before), Some(3));
+        assert_eq!(hidden.source_boundary(2, Affinity::After), Some(4));
+
+        let wrapped = LiteralLine::project_with_source("abcd", 2, "abcd\n", "abcd\n");
+        assert_eq!(wrapped.source_boundary(2, Affinity::After), Some(2));
+        assert_eq!(wrapped.source_boundary(2, Affinity::Before), Some(2));
+        assert_eq!(wrapped.source_boundary(4, Affinity::After), Some(4));
+
+        let unicode =
+            LiteralLine::project_with_source("界e\u{301}", 3, "界e\u{301}\n", "界e\u{301}\n");
+        assert_eq!(
+            unicode.source_boundary("界e\u{301}".len(), Affinity::After),
+            Some(6)
+        );
+    }
+
+    #[test]
+    fn literal_canvas_spans_compress_tabs_and_follow_hidden_projection() {
+        let tabbed = LiteralLine::project_with_source("\tfoo", 54, "\tfoo", "\tfoo");
+        assert_eq!(tabbed.canvas_span_for_plain(8, 11), Some((1, 4)));
+        assert_eq!(tabbed.rows[0].plain_canvas.len(), 2);
+
+        let tabs = LiteralLine::project_with_source("\tfoo\tbar", 54, "\tfoo\tbar", "\tfoo\tbar");
+        assert_eq!(tabs.canvas_span_for_plain(16, 19), Some((5, 8)));
+        assert_eq!(tabs.rows[0].plain_canvas.len(), 4);
+
+        let hidden = LiteralLine::project_with_source("ab", 54, "a**x**b", "ab");
+        assert_eq!(hidden.canvas_span_for_plain(1, 2), Some((1, 2)));
     }
 
     #[test]

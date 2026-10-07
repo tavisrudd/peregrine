@@ -80,6 +80,53 @@ fn step(
 }
 
 #[test]
+fn isearch_endpoints_across_markdown_markup_have_presented_cursor_cells() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    for width in [100, 54] {
+        let mut nav = document(
+            "# Search fixture\n\n- needle **needle** [needle](https://example.com)\n",
+            "matches.md",
+            width,
+        );
+        nav.app.start_search(1);
+        for character in "needle".chars() {
+            nav.app
+                .edit_search(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+        }
+        for (direction, affinity) in [(1, Affinity::After), (-1, Affinity::Before)] {
+            if direction < 0 {
+                nav.app.search_direction(direction);
+            }
+            for index in 0..3 {
+                if index > 0 {
+                    nav.app.move_search_match(direction as isize, true);
+                }
+                let point = nav
+                    .app
+                    .source_point()
+                    .expect("selected match has source proof")
+                    .clone();
+                let (canvas, witness) = present(&mut nav, width);
+                let hit = Hit {
+                    byte: point.byte(),
+                    affinity: point.affinity(),
+                };
+                assert_eq!(point.affinity(), affinity);
+                assert!(
+                    canvas.positions.accepted_cursor(&witness, hit).is_some(),
+                    "match {index}, direction {direction}, width {width}: {hit:?} has no presented producer boundary"
+                );
+                assert!(
+                    canvas.cursor().is_some(),
+                    "match {index}, direction {direction}, width {width}: cursor is absent"
+                );
+                assert_eq!(canvas.cursor_point(), Some(hit));
+            }
+        }
+    }
+}
+
+#[test]
 fn rendered_words_skip_hidden_org_and_markdown_link_destinations() {
     for (text, path, label, exact_raw_origin) in [
         (

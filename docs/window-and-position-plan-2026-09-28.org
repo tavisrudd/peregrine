@@ -699,6 +699,10 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-isearch-landing-unfold>> Enter after incremental search keeps
   only the landing match's context unfolded, as Emacs does; other matches'
   reveals are undone (user decision 2026-10-05, card C241).
+- <<decision-isearch-major-mode-facts>> Isearch has one generic implementation.
+  Major-mode capabilities supply the varying searchable text and position facts;
+  individual modes do not implement their own search command behavior (user
+  decision 2026-10-06, [[file:../notes/C400/index.org][occurrence-based isearch]]).
 - <<decision-markdown-bare-paths>> Bare relative paths in Markdown prose
   stay plain text; only explicit links and backticked paths to existing
   files link. The README says so in one sentence (user decision 2026-10-05,
@@ -789,6 +793,13 @@ prepared/source revision. Repreparation or reload requires explicit validated
 position transfer. Store point, selection anchor/active end, search
 result, mark, link target, and contextual-region ranges in source coordinates.
 Never persist a rendered row as their identity.
+
+[[file:../notes/C400/index.org][Occurrence-based isearch]] uses displayed byte spans for its current
+query and layout. The selected endpoint is installed only through producer
+correspondence, at the match end with after affinity for forward search and
+at its start with before affinity for reverse search. Resize and reload
+transfer the selected source anchor; displayed occurrence coordinates are
+rebuilt for the replacement projection.
 
 The complete gate requires a visible row sidecar bounded to the viewport:
 display-column range, source-byte range, and run kind. Source runs map cells

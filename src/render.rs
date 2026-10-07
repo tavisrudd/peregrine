@@ -828,17 +828,6 @@ impl RenderOutput {
             })
     }
 
-    #[cfg(not(test))]
-    fn plain_boundary_for_position_kind(
-        &self,
-        document: &crate::document::OutlineDocument,
-        base: usize,
-        position: &crate::document::PreparedPosition,
-        include_copied: bool,
-    ) -> Option<(usize, usize)> {
-        self.plain_boundary_for_position_kind_legacy(document, base, position, include_copied)
-    }
-
     #[cfg(test)]
     fn plain_boundary_for_position_kind(
         &self,
@@ -1284,6 +1273,7 @@ impl RenderOutput {
     }
     /// A display proxy exists only where producer evidence proves hidden syntax
     /// or an endpoint of a converted value. Source point remains unchanged.
+    #[cfg(test)]
     pub(crate) fn display_boundary_for_position(
         &self,
         document: &crate::document::OutlineDocument,
@@ -1291,6 +1281,45 @@ impl RenderOutput {
         position: &crate::document::PreparedPosition,
     ) -> Option<(usize, usize)> {
         self.plain_boundary_for_position_kind(document, base, position, false)
+    }
+
+    /// The displayed cell boundary for a source point whose visible producer
+    /// is proved. Unlike `display_boundary_for_position`, this also maps
+    /// copied visible text for cursor placement and search origins.
+    pub(crate) fn presented_boundary_for_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<(usize, usize)> {
+        #[cfg(test)]
+        {
+            let boundary = self.mapped_boundary(document, base, position)?;
+            if !boundary.kind.has_source()
+                || matches!(
+                    boundary.kind,
+                    provenance::Kind::Decoration | provenance::Kind::Appearance
+                )
+            {
+                return None;
+            }
+            let row = self.row_at_boundary(boundary.rendered, position.affinity())?;
+            self.plain_boundary_at(row, boundary.rendered)
+        }
+        #[cfg(not(test))]
+        {
+            let (run, rendered) = self.positioned_boundary(document, base, position)?;
+            if !run.kind.has_source()
+                || matches!(
+                    run.kind,
+                    provenance::Kind::Decoration | provenance::Kind::Appearance
+                )
+            {
+                return None;
+            }
+            let row = self.row_for_position_legacy(document, base, position)?;
+            self.plain_boundary_at(row, rendered)
+        }
     }
 
     /// Resolve a replacement fragment within the addressed displayed row.
@@ -1413,12 +1442,35 @@ impl RenderOutput {
     }
     /// Read a producer-emitted source byte. ANSI faces consume no text bytes;
     /// explicit unmapped output never borrows a neighboring run's source.
+    #[cfg(test)]
     pub(crate) fn position_at_plain_byte(
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
         row: usize,
         byte: usize,
+    ) -> Option<crate::document::PreparedPosition> {
+        let plain_end = self.index.plain_rows.get(row)?.1;
+        self.position_at_plain_byte_with_affinity(
+            document,
+            base,
+            row,
+            byte,
+            if self.index.plain_rows.get(row)?.0.checked_add(byte)? == plain_end {
+                crate::document::Affinity::After
+            } else {
+                crate::document::Affinity::Before
+            },
+        )
+    }
+
+    pub(crate) fn position_at_plain_byte_with_affinity(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        row: usize,
+        byte: usize,
+        affinity: crate::document::Affinity,
     ) -> Option<crate::document::PreparedPosition> {
         let (revision, map_base) = self.map_revision.as_ref()?;
         if *revision != document.revision() || *map_base != base {
@@ -1430,39 +1482,91 @@ impl RenderOutput {
         if plain > plain_end || !self.index.plain.is_char_boundary(plain) {
             return None;
         }
-        let rendered = if plain == plain_end {
-            end
-        } else {
-            let spans = &self.index.plain_segments;
-            let next = spans.partition_point(|(from, to, at)| at + to - from <= plain);
-            let &(from, to, at) = spans.get(next)?;
-            if plain < at || from < start || to > end {
-                return None;
-            }
-            from + plain - at
-        };
+        let spans = &self.index.plain_segments;
+        let first = spans.partition_point(|(from, to, at)| at + (to - from) < plain);
+        let mut candidates = spans
+            .iter()
+            .skip(first)
+            .take_while(|(from, _to, at)| from <= &end && *at <= plain)
+            .filter(|(from, to, at)| {
+                *from >= start && *to <= end && *at <= plain && plain <= *at + (*to - *from)
+            });
+        let segment = match affinity {
+            crate::document::Affinity::After => candidates.next(),
+            crate::document::Affinity::Before => candidates.last(),
+        }?;
+        let (from, to, at) = *segment;
+        if from < start || to > end {
+            return None;
+        }
+        let rendered = from + plain - at;
+        let run_index = self
+            .provenance
+            .partition_point(|run| run.rendered.end <= rendered);
+        let containing = self.provenance.get(run_index).filter(|run| {
+            run.rendered.start < rendered
+                && rendered < run.rendered.end
+                && run.kind.has_source()
+                && run.kind != provenance::Kind::Hidden
+        });
+        if let Some(run) = containing {
+            return document.position(
+                base + run.boundary(rendered, affinity == crate::document::Affinity::After),
+                affinity,
+            );
+        }
+        use crate::document::Affinity;
+        use provenance::Kind;
         let index = self
             .provenance
             .partition_point(|run| run.rendered.end <= rendered);
-        let run = self
-            .provenance
-            .get(index)
-            .filter(|run| run.rendered.contains(&rendered))
-            .or_else(|| {
-                self.provenance
-                    .get(index.checked_sub(1)?)
-                    .filter(|run| rendered == end && run.rendered.end == rendered)
-            })?;
+        let run = match affinity {
+            Affinity::After => {
+                let mut cursor = index;
+                let mut found = None;
+                while let Some(run) = cursor.checked_sub(1).and_then(|i| self.provenance.get(i)) {
+                    cursor -= 1;
+                    if run.rendered.end != rendered {
+                        break;
+                    }
+                    if run.kind == Kind::Hidden && run.rendered.is_empty() {
+                        continue;
+                    }
+                    if run.kind == Kind::Appearance || run.kind == Kind::Decoration {
+                        break;
+                    }
+                    found = Some(run);
+                    break;
+                }
+                found
+            }
+            Affinity::Before => {
+                let mut found = None;
+                let next = self
+                    .provenance
+                    .partition_point(|run| run.rendered.start < rendered);
+                for run in self.provenance.iter().skip(next) {
+                    if run.rendered.start != rendered {
+                        break;
+                    }
+                    if run.kind == Kind::Hidden && run.rendered.is_empty() {
+                        continue;
+                    }
+                    if run.kind == Kind::Appearance || run.kind == Kind::Decoration {
+                        break;
+                    }
+                    found = Some(run);
+                    break;
+                }
+                found
+            }
+        }?;
         if !run.kind.has_source() || run.kind == provenance::Kind::Hidden {
             return None;
         }
         document.position(
-            base + run.boundary(rendered, rendered == end),
-            if rendered == end {
-                crate::document::Affinity::After
-            } else {
-                crate::document::Affinity::Before
-            },
+            base + run.boundary(rendered, affinity == crate::document::Affinity::After),
+            affinity,
         )
     }
     /// Indexes the rendered rows in one pass over the text: each row's
@@ -10590,6 +10694,64 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn plain_search_endpoint_resolves_after_hidden_markdown_markup() {
+        use super::{PositionRenderer, RenderOutput};
+        use crate::document::{Affinity, OutlineDocument};
+        let source = "- needle **needle** [needle](https://example.com)\n";
+        let path = Path::new("matches.md");
+        let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        let mut renderer = PositionRenderer::default();
+        renderer.set_conversion_facts(document.conversion_facts(), 0);
+        let mut output = RenderOutput::default();
+        renderer.render(
+            &RenderInput {
+                source,
+                width: 100,
+                color: true,
+                folded: &Folds::new(),
+                show_drawers: false,
+                highlight_source_blocks: false,
+                layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)),
+                literals: document.literals().view(0..source.len()),
+                todo: None,
+            },
+            &mut output,
+        );
+        output.index_rows();
+        output.bind_positions(&document, 0);
+        let plain = output.plain_row(0);
+        let expected = [
+            source.find("needle").unwrap() + "needle".len(),
+            source.match_indices("needle").nth(1).unwrap().0 + "needle".len(),
+            source.match_indices("needle").nth(2).unwrap().0 + "needle".len(),
+        ];
+        for (index, (start, _)) in plain.match_indices("needle").enumerate() {
+            let end = start + "needle".len();
+            let position = output
+                .position_at_plain_byte_with_affinity(&document, 0, 0, end, Affinity::After)
+                .expect("visible match endpoint has a source producer");
+            assert_eq!(position.byte(), expected[index]);
+            assert_eq!(position.affinity(), Affinity::After);
+            assert!(output
+                .positioned_boundary(&document, 0, &position)
+                .is_some());
+            assert!(output.mapped_boundary(&document, 0, &position).is_some());
+            assert_eq!(output.row_for_position(&document, 0, &position), Some(0));
+            assert_eq!(
+                output.row_for_position_legacy(&document, 0, &position),
+                Some(0)
+            );
+            assert!(output
+                .plain_boundary_for_position_kind_legacy(&document, 0, &position, false)
+                .is_none());
+            assert_eq!(
+                output.presented_boundary_for_position(&document, 0, &position),
+                Some((0, end))
+            );
+        }
     }
     #[test]
     fn nearest_visible_position_uses_replacement_endpoints_and_blank_proofs() {

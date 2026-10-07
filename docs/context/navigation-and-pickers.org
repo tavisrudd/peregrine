@@ -24,6 +24,30 @@ geometry alone does not establish old painted candidate or buffer identity.
 :ID:       org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- [[file-rev:873952bb:src/tui/search_ui.rs][src/tui/search_ui.rs]]: the generic contents-isearch engine. =SearchSession=
+  owns the window's query, insertion cursor, direction, origin, selected source
+  anchors, candidate narrowing and occurrence arena. =SearchRows= lends immutable
+  searchable rows;
+  =SearchTextProducer= supplies displayed text and proves source boundaries.
+  The major mode's inherited document and row-projection capabilities prepare
+  those facts. Modes supply text interpretation, while the shared engine owns
+  query editing, matching, selection and completion policy. =interpret_search_key=
+  resolves search keys once; window adapters apply its actions, with an explicit
+  Tab option for heading selection versus contents completion.
+  Window adapters apply proved anchors through their point and viewport
+  primitives and retain their layout and conditional fold checkpoints.
+  Replacement projections rebuild the arena; exact source anchors carry the
+  selected match across uniquely proved correspondence. Cancellation restores
+  the original window checkpoint and only its attributable fold changes.
+  Closing the search releases its arenas. Worker captures retain scalar search
+  state and source anchors, then publication checks the current query, selection,
+  resource and prepared revision before installation.
+
+  #+begin_example
+  buffer major mode -> prepared searchable text and boundary proofs
+    -> window SearchSession -> proved selected source anchor
+      -> generic window point, viewport and fold primitives
+  #+end_example
 - =src/tui/search_ui/editing.rs=: shared Unicode character/word boundaries,
   word-case editing and selected-word completion. Search UI and parent imports
   preserve the existing callers; query state and input dispatch stay with their
@@ -233,7 +257,9 @@ geometry alone does not establish old painted candidate or buffer identity.
 - =src/tui/orderless.rs=: =Orderless=, the one matcher of every search and picker (the
   Emacs =orderless= styles and affix dispatch), over a =Candidate=: its text plus an
   optional annotation that only =&= terms match. Highlight ranges come from the same
-  compiled query (=ranges=, =ranges_from=).
+  compiled query (=ranges=, =ranges_from=). Occurrence enumeration preserves
+  adjacent literal boundaries, deduplicates identical spans and keeps regexp,
+  flex and initialism matches separate from their finer highlight spans.
 - =src/tui/mark_picker.rs=: the one mark picker, over the global ring (=r=) or the
   buffer on screen's marks (=g m=, the global ring's entries for the buffer and its
   own, =buffer::BufferMarks=), and its labels. For Org sources it uses the parsed
@@ -287,13 +313,28 @@ geometry alone does not establish old painted candidate or buffer identity.
   companions, folds and marks when adopting a prepared App. State fields,
   workers, parent adapters and shared matcher/search UI capabilities keep their
   current owners and invocation order.
-  Document line-search preparation caches the earliest positive match byte with
-  its rendered row, using the existing compiled Orderless matcher. Selection reads
-  that anchor without reparsing the query or allocating match ranges. Copied
-  producer spans resolve joined paragraphs to exact prepared bytes and then to
-  physical include origins. Negative-only queries and unproved map gaps retain
-  ordinary row landing. Accepted exact positions survive relayout when their
-  prepared revision remains current; full persistent-point transfer is still open.
+  Contents isearch prepares individual displayed occurrences using the existing
+  compiled Orderless matcher. =SearchSession= filters candidate rows and prepares
+  occurrences in one traversal; prefix edits reuse its previous candidates.
+  The shared =OccurrenceResults= controller owns occurrence ordering and selection.
+  Forward selection targets the match end, backward selection its start. Producer
+  correspondence validates the exact source endpoint before point moves. Queries
+  without positive spans retain one row-start stop per matching candidate.
+  Selected painting uses =isearch= only for the chosen occurrence's highlighted
+  spans; other spans keep =lazy-highlight=. Tree and heading search retain rows.
+  =LineResultOptions= accepts cached occurrence spans and a borrowed producer
+  span mapping. The painter selects only the visible prefix and handles
+  normalized tab offsets and unchanged document text. Paint coordinates and
+  proved raw source positions remain separate facts. Source candidate rows
+  borrow cached text and reuse transformed formatting for repeated occurrences
+  on the same physical line within a draw.
+  Compact native captures retain selected source anchors without copying result
+  arenas. Occurrence preparation reuses its flat records, paint spans and
+  per-row query scratch; warmed preparation, scalar stepping and selected-span
+  patching allocate nothing. Full active-search frame formatting retains its
+  separate allocation debt. Rebuilding a projection reconstructs occurrences and
+  preserves selected identity only through validated correspondence. Cancellation keeps its original
+  point, viewport and conditional fold undo independently of peer windows.
 - =src/tui/message_log.rs=: =MessageLog=, the =*log*= ring buffer of typed entries, and
   its Org rendering (one heading per entry).
 - =src/tui/overlay.rs=: =Overlay=, the frame's one menu or panel, and the commands that

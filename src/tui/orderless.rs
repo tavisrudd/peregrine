@@ -24,6 +24,45 @@
 
 use regex::{Regex, RegexBuilder};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct OccurrenceSeed {
+    pub start: usize,
+    pub end: usize,
+    pub paint_start: usize,
+    pub paint_end: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct OccurrenceScratch {
+    pub occurrences: Vec<OccurrenceSeed>,
+    pub paints: Vec<(usize, usize)>,
+    pub boundaries: Vec<usize>,
+    seeds: Vec<OccurrenceSeed>,
+    paint_chars: Vec<(usize, usize)>,
+    range_scratch: Vec<(usize, usize)>,
+}
+
+impl OccurrenceScratch {
+    pub fn clear(&mut self) {
+        self.occurrences.clear();
+        self.paints.clear();
+        self.boundaries.clear();
+        self.seeds.clear();
+        self.paint_chars.clear();
+        self.range_scratch.clear();
+    }
+
+    #[cfg(test)]
+    pub(super) fn retained_numeric_bytes(&self) -> usize {
+        self.occurrences.capacity() * std::mem::size_of::<OccurrenceSeed>()
+            + self.paints.capacity() * std::mem::size_of::<(usize, usize)>()
+            + self.boundaries.capacity() * std::mem::size_of::<usize>()
+            + self.seeds.capacity() * std::mem::size_of::<OccurrenceSeed>()
+            + self.paint_chars.capacity() * std::mem::size_of::<(usize, usize)>()
+            + self.range_scratch.capacity() * std::mem::size_of::<(usize, usize)>()
+    }
+}
+
 /// What a search matches: the text, and what a picker shows beside it.
 #[derive(Clone, Copy)]
 pub(super) struct Candidate<'a> {
@@ -162,9 +201,9 @@ fn literal_end(rest: &str, start: usize, needle: &[char], fold: Fold) -> Option<
     None
 }
 
-fn push_range(out: &mut Vec<(usize, usize)>, start: usize, end: usize) {
+fn push_range(out: &mut Vec<(usize, usize)>, start: usize, end: usize, merge_adjacent: bool) {
     match out.last_mut() {
-        Some(last) if last.1 == start => last.1 = end,
+        Some(last) if merge_adjacent && last.1 == start => last.1 = end,
         _ => out.push((start, end)),
     }
 }
@@ -191,11 +230,18 @@ impl Literal {
         }
     }
 
-    fn search(&self, text: &str, out: Option<&mut Vec<(usize, usize)>>) -> bool {
+    fn search(
+        &self,
+        text: &str,
+        out: Option<&mut Vec<(usize, usize)>>,
+        merge_adjacent: bool,
+    ) -> bool {
         match &self.ascii {
             // Case-insensitive bytes are the folded characters of ASCII text.
-            Some(needle) if text.is_ascii() => self.search_ascii(text.as_bytes(), needle, out),
-            _ => self.search_chars(text, out),
+            Some(needle) if text.is_ascii() => {
+                self.search_ascii(text.as_bytes(), needle, out, merge_adjacent)
+            }
+            _ => self.search_chars(text, out, merge_adjacent),
         }
     }
 
@@ -205,6 +251,7 @@ impl Literal {
         text: &[u8],
         needle: &[u8],
         mut out: Option<&mut Vec<(usize, usize)>>,
+        merge_adjacent: bool,
     ) -> bool {
         let mut from = 0;
         if self.anchored {
@@ -243,7 +290,7 @@ impl Literal {
             found = true;
             let start = from + start;
             match out.as_deref_mut() {
-                Some(out) => push_range(out, start, start + needle.len()),
+                Some(out) => push_range(out, start, start + needle.len(), merge_adjacent),
                 None => return true,
             }
             if self.anchored {
@@ -255,7 +302,12 @@ impl Literal {
     }
 
     /// Any text, character by character under the fold.
-    fn search_chars(&self, text: &str, mut out: Option<&mut Vec<(usize, usize)>>) -> bool {
+    fn search_chars(
+        &self,
+        text: &str,
+        mut out: Option<&mut Vec<(usize, usize)>>,
+        merge_adjacent: bool,
+    ) -> bool {
         let (needle, fold, anchored) = (&self.needle, self.fold, self.anchored);
         let Some(&first) = needle.first() else {
             return false;
@@ -284,7 +336,7 @@ impl Literal {
                 if let Some(end) = literal_end(&text[byte..], start, needle, fold) {
                     found = true;
                     match out.as_deref_mut() {
-                        Some(out) => push_range(out, start, end),
+                        Some(out) => push_range(out, start, end, merge_adjacent),
                         None => return true,
                     }
                     // Continue after the match.
@@ -299,6 +351,38 @@ impl Literal {
             }
         }
         found
+    }
+}
+
+fn greedy_sequence(
+    text: &str,
+    needle: &[char],
+    initialism: bool,
+    mut matched: impl FnMut(usize),
+) -> Option<(usize, usize)> {
+    let mut wanted = needle.iter().peekable();
+    let mut previous_word = false;
+    let mut first = None;
+    let mut end = 0;
+    for (index, character) in text.chars().enumerate() {
+        let word = character.is_alphanumeric();
+        let starts_word = word && !previous_word;
+        previous_word = word;
+        let eligible = !initialism || starts_word;
+        if eligible
+            && wanted
+                .next_if(|want| fold_char(character, Fold::Case) == Some(**want))
+                .is_some()
+        {
+            first.get_or_insert(index);
+            end = index + 1;
+            matched(index);
+        }
+    }
+    if wanted.peek().is_some() {
+        None
+    } else {
+        Some((first?, end))
     }
 }
 
@@ -317,9 +401,14 @@ impl Style {
 
     /// Whether `text` matches; when `out` is given, adds the character
     /// ranges to highlight (every occurrence for a substring or regexp).
-    fn search(&self, text: &str, mut out: Option<&mut Vec<(usize, usize)>>) -> bool {
+    fn search(
+        &self,
+        text: &str,
+        out: Option<&mut Vec<(usize, usize)>>,
+        merge_adjacent: bool,
+    ) -> bool {
         match self {
-            Style::Literal(literal) => literal.search(text, out),
+            Style::Literal(literal) => literal.search(text, out, merge_adjacent),
             Style::Regex(regex) => {
                 let Some(out) = out else {
                     return regex.is_match(text);
@@ -341,37 +430,134 @@ impl Style {
                 found
             }
             Style::Flex(needle) => {
-                let mut wanted = needle.iter().peekable();
-                for (index, c) in text.chars().enumerate() {
-                    if wanted
-                        .next_if(|want| Some(**want) == fold_char(c, Fold::Case))
-                        .is_some()
-                    {
-                        if let Some(out) = out.as_deref_mut() {
-                            push_range(out, index, index + 1);
-                        }
+                let before = out.as_ref().map_or(0, |out| out.len());
+                let mut output = out;
+                let found = greedy_sequence(text, needle, false, |index| {
+                    if let Some(out) = &mut output {
+                        push_range(out, index, index + 1, merge_adjacent);
+                    }
+                });
+                if found.is_none() {
+                    if let Some(out) = &mut output {
+                        out.truncate(before);
                     }
                 }
-                wanted.peek().is_none()
+                found.is_some()
             }
             Style::Initialism(needle) => {
-                let mut wanted = needle.iter().peekable();
-                let mut previous_word = false;
-                for (index, c) in text.chars().enumerate() {
-                    let word = c.is_alphanumeric();
-                    let starts_word = word && !previous_word;
-                    previous_word = word;
-                    if starts_word
-                        && wanted
-                            .next_if(|want| fold_char(c, Fold::Case) == Some(**want))
-                            .is_some()
-                    {
-                        if let Some(out) = out.as_deref_mut() {
-                            push_range(out, index, index + 1);
-                        }
+                let before = out.as_ref().map_or(0, |out| out.len());
+                let mut output = out;
+                let found = greedy_sequence(text, needle, true, |index| {
+                    if let Some(out) = &mut output {
+                        push_range(out, index, index + 1, merge_adjacent);
+                    }
+                });
+                if found.is_none() {
+                    if let Some(out) = &mut output {
+                        out.truncate(before);
                     }
                 }
-                wanted.peek().is_none()
+                found.is_some()
+            }
+        }
+    }
+
+    /// Append one stop per positive match. Highlighting can still use the
+    /// finer ranges returned by `search`; flex and initialism are one match
+    /// each even though their painted characters are disjoint.
+    fn occurrences(
+        &self,
+        text: &str,
+        out: &mut Vec<OccurrenceSeed>,
+        paints: &mut Vec<(usize, usize)>,
+        scratch: &mut Vec<(usize, usize)>,
+        boundaries: &[usize],
+    ) -> bool {
+        match self {
+            Self::Literal(literal) => {
+                scratch.clear();
+                let found = literal.search(text, Some(scratch), false);
+                for &(start, end) in scratch.iter() {
+                    if start < end {
+                        let paint_start = paints.len();
+                        paints.push((start, end));
+                        out.push(OccurrenceSeed {
+                            start,
+                            end,
+                            paint_start,
+                            paint_end: paint_start + 1,
+                        });
+                    }
+                }
+                found
+            }
+            Self::Regex(regex) => {
+                let mut found = false;
+                for captures in regex.captures_iter(text) {
+                    let Some(found_match) = captures.get(0) else {
+                        continue;
+                    };
+                    found = true;
+                    if found_match.start() == found_match.end() {
+                        continue;
+                    }
+                    let start = boundaries.binary_search(&found_match.start()).unwrap();
+                    let end = boundaries.binary_search(&found_match.end()).unwrap();
+                    let paint_start = paints.len();
+                    let has_group = captures.iter().skip(1).any(|group| group.is_some());
+                    if captures.len() == 1 || !has_group {
+                        paints.push((start, end));
+                    } else {
+                        for group in captures.iter().skip(1).flatten() {
+                            if group.start() < group.end() {
+                                let from = boundaries.binary_search(&group.start()).unwrap();
+                                let to = boundaries.binary_search(&group.end()).unwrap();
+                                paints.push((from, to));
+                            }
+                        }
+                    }
+                    out.push(OccurrenceSeed {
+                        start,
+                        end,
+                        paint_start,
+                        paint_end: paints.len(),
+                    });
+                }
+                found
+            }
+            Self::Flex(needle) => {
+                let paint_start = paints.len();
+                let bounds = greedy_sequence(text, needle, false, |index| {
+                    paints.push((index, index + 1));
+                });
+                let Some((start, end)) = bounds else {
+                    paints.truncate(paint_start);
+                    return false;
+                };
+                out.push(OccurrenceSeed {
+                    start,
+                    end,
+                    paint_start,
+                    paint_end: paints.len(),
+                });
+                true
+            }
+            Self::Initialism(needle) => {
+                let paint_start = paints.len();
+                let bounds = greedy_sequence(text, needle, true, |index| {
+                    paints.push((index, index + 1));
+                });
+                let Some((start, end)) = bounds else {
+                    paints.truncate(paint_start);
+                    return false;
+                };
+                out.push(OccurrenceSeed {
+                    start,
+                    end,
+                    paint_start,
+                    paint_end: paints.len(),
+                });
+                true
             }
         }
     }
@@ -439,7 +625,7 @@ impl Component {
             Component::Ignore => true,
             Component::Styles(styles) => styles
                 .iter()
-                .any(|style| style.search(candidate.text, None)),
+                .any(|style| style.search(candidate.text, None, true)),
             Component::Not(inner) => !inner.matches(candidate),
             Component::Annotation(inner) => candidate
                 .annotation
@@ -448,9 +634,29 @@ impl Component {
     }
 
     /// The ranges of `text` the first style that matches highlights.
-    fn ranges(&self, text: &str, out: &mut Vec<(usize, usize)>) {
+    fn ranges(&self, text: &str, out: &mut Vec<(usize, usize)>, merge_adjacent: bool) {
         if let Component::Styles(styles) = self {
-            styles.iter().any(|style| style.search(text, Some(out)));
+            styles
+                .iter()
+                .any(|style| style.search(text, Some(out), merge_adjacent));
+        }
+    }
+
+    fn occurrences(
+        &self,
+        text: &str,
+        out: &mut Vec<OccurrenceSeed>,
+        paints: &mut Vec<(usize, usize)>,
+        scratch: &mut Vec<(usize, usize)>,
+        boundaries: &[usize],
+    ) -> bool {
+        match self {
+            Component::Ignore => true,
+            Component::Styles(styles) => styles
+                .iter()
+                .any(|style| style.occurrences(text, out, paints, scratch, boundaries)),
+            Component::Not(inner) => !inner.matches(&Candidate::from(text)),
+            Component::Annotation(_) => true,
         }
     }
 }
@@ -487,19 +693,80 @@ impl Orderless {
         self.ranges_from(text, 0)
     }
 
-    /// Reuse one scratch buffer while preparing match anchors for a query.
-    pub(super) fn ranges_into(&self, text: &str, out: &mut Vec<(usize, usize)>) {
-        out.clear();
-        for component in &self.components {
-            component.ranges(text, out);
+    /// Positive match byte spans in reading order, retaining adjacent
+    /// occurrences. Character offsets are converted in one row pass.
+    pub(super) fn occurrences_into(&self, text: &str, scratch: &mut OccurrenceScratch) -> bool {
+        scratch.occurrences.clear();
+        scratch.paints.clear();
+        scratch.seeds.clear();
+        scratch.paint_chars.clear();
+        scratch.range_scratch.clear();
+        scratch.boundaries.clear();
+        scratch
+            .boundaries
+            .extend(text.char_indices().map(|(byte, _)| byte));
+        scratch.boundaries.push(text.len());
+        let matches = self.components.iter().all(|component| {
+            component.occurrences(
+                text,
+                &mut scratch.seeds,
+                &mut scratch.paint_chars,
+                &mut scratch.range_scratch,
+                &scratch.boundaries,
+            )
+        });
+        if !matches {
+            scratch.seeds.clear();
+            scratch.paint_chars.clear();
+            return false;
         }
+        scratch
+            .seeds
+            .sort_unstable_by_key(|seed| (seed.start, seed.end));
+        let mut index = 0;
+        while index < scratch.seeds.len() {
+            let seed = scratch.seeds[index];
+            let mut end = index + 1;
+            while end < scratch.seeds.len()
+                && (scratch.seeds[end].start, scratch.seeds[end].end) == (seed.start, seed.end)
+            {
+                end += 1;
+            }
+            let paint_start = scratch.paints.len();
+            for duplicate in &scratch.seeds[index..end] {
+                for &(start, finish) in
+                    &scratch.paint_chars[duplicate.paint_start..duplicate.paint_end]
+                {
+                    scratch
+                        .paints
+                        .push((scratch.boundaries[start], scratch.boundaries[finish]));
+                }
+            }
+            scratch.paints[paint_start..].sort_unstable();
+            let mut write = paint_start;
+            for read in paint_start..scratch.paints.len() {
+                if write == paint_start || scratch.paints[read] != scratch.paints[write - 1] {
+                    scratch.paints[write] = scratch.paints[read];
+                    write += 1;
+                }
+            }
+            scratch.paints.truncate(write);
+            scratch.occurrences.push(OccurrenceSeed {
+                start: scratch.boundaries[seed.start],
+                end: scratch.boundaries[seed.end],
+                paint_start,
+                paint_end: scratch.paints.len(),
+            });
+            index = end;
+        }
+        true
     }
     /// [`Orderless::ranges`] for `text` drawn `offset` characters into its
     /// row.
     pub(super) fn ranges_from(&self, text: &str, offset: usize) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
         for component in &self.components {
-            component.ranges(text, &mut out);
+            component.ranges(text, &mut out, true);
         }
         for range in &mut out {
             range.0 += offset;
@@ -511,7 +778,7 @@ impl Orderless {
 
 #[cfg(test)]
 mod tests {
-    use super::{Candidate, Orderless};
+    use super::{Candidate, OccurrenceScratch, Orderless};
 
     fn text(query: &str, text: &str) -> bool {
         Orderless::new(query).matches(text)
@@ -686,11 +953,11 @@ mod tests {
                 assert!(literal.ascii.is_some());
                 for text in texts {
                     let (mut fast, mut slow) = (Vec::new(), Vec::new());
-                    let found_fast = literal.search(text, Some(&mut fast));
-                    let found_slow = literal.search_chars(text, Some(&mut slow));
+                    let found_fast = literal.search(text, Some(&mut fast), true);
+                    let found_slow = literal.search_chars(text, Some(&mut slow), true);
                     assert_eq!(found_fast, found_slow, "{needle} in {text:?}");
                     assert_eq!(fast, slow, "{needle} in {text:?}");
-                    assert_eq!(literal.search(text, None), found_fast);
+                    assert_eq!(literal.search(text, None, true), found_fast);
                 }
             }
         }
@@ -699,6 +966,77 @@ mod tests {
     #[test]
     fn offsets_shift_the_ranges() {
         assert_eq!(Orderless::new("fo").ranges_from("foo", 4), vec![(4, 6)]);
+    }
+
+    #[test]
+    fn occurrences_keep_adjacent_matches_and_deduplicate_components() {
+        let matcher = Orderless::new("aa");
+        let mut scratch = OccurrenceScratch::default();
+        matcher.occurrences_into("aaaa", &mut scratch);
+        let spans = |scratch: &OccurrenceScratch| {
+            scratch
+                .occurrences
+                .iter()
+                .map(|item| (item.start, item.end))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(spans(&scratch), [(0, 2), (2, 4)]);
+        assert_eq!(matcher.ranges("aaaa"), [(0, 4)]);
+
+        Orderless::new("aa aa").occurrences_into("aaaa", &mut scratch);
+        assert_eq!(spans(&scratch), [(0, 2), (2, 4)]);
+
+        Orderless::new("~ffe").occurrences_into("find-file", &mut scratch);
+        assert_eq!(spans(&scratch), [(0, 9)]);
+        Orderless::new(",ff").occurrences_into("find-file", &mut scratch);
+        assert_eq!(spans(&scratch), [(0, 6)]);
+        Orderless::new("f(o)o").occurrences_into("foo foo", &mut scratch);
+        assert_eq!(spans(&scratch), [(0, 3), (4, 7)]);
+        let first = scratch.occurrences[0];
+        assert_eq!(
+            &scratch.paints[first.paint_start..first.paint_end],
+            &[(1, 2)]
+        );
+    }
+
+    #[test]
+    fn disjoint_occurrence_paints_keep_the_selected_component_identity() {
+        let mut scratch = OccurrenceScratch::default();
+        Orderless::new("~fl xyz").occurrences_into("f xyz l", &mut scratch);
+        assert_eq!(scratch.occurrences.len(), 2);
+        let flex = scratch.occurrences[0];
+        assert_eq!((flex.start, flex.end), (0, 7));
+        assert_eq!(
+            &scratch.paints[flex.paint_start..flex.paint_end],
+            &[(0, 1), (6, 7)]
+        );
+        let word = scratch.occurrences[1];
+        assert_eq!((word.start, word.end), (2, 5));
+        assert_eq!(&scratch.paints[word.paint_start..word.paint_end], &[(2, 5)]);
+    }
+
+    #[test]
+    fn regex_occurrences_fallback_for_unmatched_groups_and_keep_empty_capture_stops() {
+        let mut scratch = OccurrenceScratch::default();
+        let optional = Orderless::new("foo(bar)?");
+        assert!(optional.occurrences_into("foo foo", &mut scratch));
+        assert_eq!(
+            scratch
+                .occurrences
+                .iter()
+                .map(|item| (item.start, item.end))
+                .collect::<Vec<_>>(),
+            [(0, 3), (4, 7)]
+        );
+        assert_eq!(
+            scratch.paints,
+            [(0, 3), (4, 7)],
+            "no participating capture falls back to the whole regexp match"
+        );
+
+        assert!(Orderless::new("a()").occurrences_into("a a", &mut scratch));
+        assert_eq!(scratch.occurrences.len(), 2);
+        assert!(scratch.paints.is_empty());
     }
 
     #[test]

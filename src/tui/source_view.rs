@@ -11,7 +11,6 @@ use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
 use super::faces::{self, FaceId, SyntaxTheme};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
-use super::keymap::typed_char;
 use super::message_log::{Echo, EchoKind};
 use super::motion::{
     half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels, OutlineMotion,
@@ -23,22 +22,22 @@ use super::outline_tree::{
     TreeWindow,
 };
 use super::search_ui::{
-    contains_rotated_match, draw_line_result, draw_query_prompt, draw_result, line_indicator,
-    match_patch, page_key_direction, rebase_line_matches, rotate_line_matches, selection_counter,
-    selection_key_direction, selection_key_endpoint, selection_key_wrap,
-    switch_line_match_direction, wheel_direction, SearchSelection,
+    draw_line_result_occurrence, draw_query_prompt, draw_result, line_indicator, match_patch,
+    page_key_direction, selection_counter, selection_key_direction, selection_key_endpoint,
+    selection_key_wrap, wheel_direction, SearchSelection,
 };
+pub(super) use super::search_ui::{edit_query, QueryEdit};
 use super::window::{FrameLayout, MouseTarget};
 use super::{
-    change_next_word_case, char_to_byte, complete_search_word, first_visible_match,
-    initial_search_selection, next_word_end, previous_char_boundary, previous_word_start,
-    search_line_in_bytes, CurrentLine, CurrentLineHighlight, CurrentLineOptions, FileLink,
-    FileMark, LineContext, LinkHit, Orderless, WordCase, SEARCH_PROMPT_STYLE,
+    char_to_byte, first_visible_match, search_line_in_bytes, CurrentLine, CurrentLineHighlight,
+    CurrentLineOptions, FileLink, FileMark, LineContext, LinkHit, Orderless, SEARCH_PROMPT_STYLE,
 };
 use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
+#[cfg(test)]
+use crossterm::event::KeyEvent;
 use crossterm::event::{
-    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use interpretation::SourceInterpretation;
 use projection::LiteralProjection;
@@ -209,29 +208,191 @@ pub(super) struct SourceMark {
 
 #[derive(Clone, PartialEq, Eq)]
 struct SourceSearch {
-    query: String,
-    input_cursor: usize,
+    session: super::search_ui::SearchSession,
     matches: Vec<usize>,
-    selected: usize,
-    wrap_start: usize,
     origin: SourceMark,
     layout: FoldLayout,
     anchor_line: usize,
-    reverse: bool,
+}
+
+struct SourceSearchRows<'a> {
+    view: &'a mut SourceView,
+    proof_line: Option<usize>,
+    permit: Option<&'a WorkerPermit>,
+}
+
+struct SourceSearchProducer<'a> {
+    text: std::borrow::Cow<'a, str>,
+    literal: Option<&'a buffer::LiteralLine>,
+    resource: &'a Arc<crate::resource::ResourceData>,
+    source_start: usize,
+    identity: bool,
+}
+
+fn plain_for_source<'a>(raw: &'a str, links: &CommentLinks) -> std::borrow::Cow<'a, str> {
+    let plain_raw = raw.trim_end_matches(['\r', '\n']);
+    if links.is_empty() && !plain_raw.contains('\t') && !plain_raw.chars().any(char::is_control) {
+        return std::borrow::Cow::Borrowed(plain_raw);
+    }
+    let styled = if links.is_empty() {
+        plain_raw.to_owned()
+    } else {
+        links.style(plain_raw)
+    };
+    std::borrow::Cow::Owned(buffer::LiteralLine::plain_text(&styled))
+}
+
+impl super::search_ui::SearchTextProducer for SourceSearchProducer<'_> {
+    fn displayed_text(&self) -> &str {
+        &self.text
+    }
+
+    fn proved_row_start(&self) -> Option<crate::position::SnapshotPosition> {
+        self.proved_boundary(0, crate::document::Affinity::Before)
+    }
+
+    fn proved_boundary(
+        &self,
+        byte: usize,
+        affinity: crate::document::Affinity,
+    ) -> Option<crate::position::SnapshotPosition> {
+        let source = if self.identity && self.text.is_char_boundary(byte) {
+            byte
+        } else {
+            self.literal?.source_boundary(byte, affinity)?
+        };
+        let position = crate::position::LiteralPosition::new(
+            self.resource,
+            self.source_start.checked_add(source)?,
+            affinity,
+        )?;
+        Some(crate::position::SnapshotPosition::Literal(position))
+    }
+}
+
+impl super::search_ui::SearchRows for SourceSearchRows<'_> {
+    type Producer<'a>
+        = SourceSearchProducer<'a>
+    where
+        Self: 'a;
+
+    fn row_range(&self) -> std::ops::Range<usize> {
+        self.view.search_row_range()
+    }
+
+    fn check(&mut self) -> Result<(), String> {
+        self.permit.map_or(Ok(()), WorkerPermit::check)
+    }
+
+    fn producer(&mut self, row: usize, prove_boundaries: bool) -> Option<Self::Producer<'_>> {
+        if row == 0 || row > self.view.buffer.total {
+            return None;
+        }
+        let source_start = *self.view.buffer.line_starts.get(row - 1)?;
+        let has_literal = self.view.literal_lines.get(row - 1).is_some()
+            || self
+                .view
+                .search_projection_cache
+                .as_ref()
+                .is_some_and(|(cached_row, _, _)| *cached_row == row);
+        let (links, identity) = {
+            let raw = self
+                .view
+                .source_line_bytes(row - 1)
+                .trim_end_matches(['\r', '\n']);
+            let cached_identity = self.view.search_identity_fact(row);
+            let needs_text_projection = !cached_identity.unwrap_or(false) && !has_literal;
+            let links = if cached_identity.is_none() || needs_text_projection {
+                Some(if self.view.buffer.link_lines.contains(&row) {
+                    self.view
+                        .comment_links
+                        .get(&row)
+                        .cloned()
+                        .unwrap_or_else(|| CommentLinks::parse(raw, 0))
+                } else {
+                    CommentLinks::default()
+                })
+            } else {
+                None
+            };
+            let identity = cached_identity.unwrap_or_else(|| {
+                self.view
+                    .search_identity_for_row(row, raw, links.as_ref().unwrap())
+            });
+            (links, identity)
+        };
+        self.view.prepare_literal_line(row);
+        if prove_boundaries && self.view.literal_lines.is_empty() && !identity {
+            self.view.ensure_search_projection(row);
+        }
+        let literal = self.view.literal_lines.get(row - 1).or_else(|| {
+            self.view
+                .search_projection_cache
+                .as_ref()
+                .filter(|(cached_row, _, _)| *cached_row == row)
+                .map(|(_, _, projection)| projection)
+        });
+        let text = if identity {
+            std::borrow::Cow::Borrowed(
+                self.view
+                    .source_line_bytes(row - 1)
+                    .trim_end_matches(['\r', '\n']),
+            )
+        } else if let Some(literal) = literal {
+            std::borrow::Cow::Borrowed(literal.plain.as_str())
+        } else {
+            plain_for_source(
+                self.view
+                    .source_line_bytes(row - 1)
+                    .trim_end_matches(['\r', '\n']),
+                links
+                    .as_ref()
+                    .expect("uncached source text needs link facts"),
+            )
+        };
+        let identity = identity && literal.is_none();
+        Some(SourceSearchProducer {
+            text,
+            literal,
+            resource: &self.view.buffer.resource,
+            source_start,
+            identity,
+        })
+    }
+
+    fn anchors_for_occurrence(
+        &mut self,
+        occurrence: super::search_ui::SearchOccurrence,
+    ) -> Option<(
+        crate::position::SnapshotPosition,
+        crate::position::SnapshotPosition,
+    )> {
+        if self.proof_line.is_some_and(|line| line != occurrence.row) {
+            return None;
+        }
+        super::search_ui::prove_occurrence(self, occurrence)
+    }
+}
+
+impl std::ops::Deref for SourceSearch {
+    type Target = super::search_ui::SearchSession;
+    fn deref(&self) -> &Self::Target {
+        &self.session
+    }
+}
+
+impl std::ops::DerefMut for SourceSearch {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.session
+    }
 }
 
 impl SourceSearch {
     fn rebase_if_wrapped(&mut self) {
-        if self.matches.is_empty() || self.selected < self.wrap_start {
-            return;
+        self.session.rebase_if_wrapped();
+        if let Some(selected) = self.occurrences.selected() {
+            self.anchor_line = selected.row;
         }
-        self.anchor_line = self.matches[self.selected];
-        (self.selected, self.wrap_start) = rebase_line_matches(
-            &mut self.matches,
-            self.selected,
-            self.wrap_start,
-            self.reverse,
-        );
     }
 }
 
@@ -249,21 +410,14 @@ impl SearchSelection for SymbolPicker {
 
 impl SearchSelection for SourceSearch {
     fn match_count(&self) -> usize {
-        self.matches.len()
+        self.occurrences.occurrences.len()
     }
     fn selected_index(&self) -> usize {
-        self.selected
+        self.occurrences.selected
     }
     fn select_index(&mut self, index: usize) {
-        self.selected = index;
+        self.occurrences.selected = index;
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum QueryEdit {
-    Changed,
-    Moved,
-    Ignored,
 }
 
 /// A link's line target, or the same "outside the file" failure an Org
@@ -323,6 +477,7 @@ fn advance_text_column(mut column: usize, text: &str) -> usize {
 
 /// Source character at an unwrapped display column. Clicking past the end
 /// lands after the final source character, including hidden link syntax.
+#[cfg(test)]
 fn char_column_at(line: &str, hidden: &[Range<usize>], screen: usize) -> usize {
     let mut column = 0;
     for (source, glyph) in source_glyphs(line, hidden) {
@@ -397,6 +552,11 @@ struct CommentLinks {
     links: Vec<CommentLink>,
     /// Source byte ranges the row does not draw, sorted and disjoint.
     hidden: Vec<Range<usize>>,
+}
+
+struct StyledSourceRow {
+    text: String,
+    links: CommentLinks,
 }
 
 impl CommentLinks {
@@ -566,138 +726,6 @@ impl CommentLinks {
                 Patch::face(&faces::LINK),
             );
         }
-    }
-}
-
-pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) -> QueryEdit {
-    let mut modifiers = key.modifiers;
-    if modifiers.contains(KeyModifiers::META) {
-        modifiers.remove(KeyModifiers::META);
-        modifiers.insert(KeyModifiers::ALT);
-    }
-    match (modifiers, key.code) {
-        (_, KeyCode::Backspace) => {
-            let start = previous_char_boundary(query, *cursor);
-            if start == *cursor {
-                return QueryEdit::Ignored;
-            }
-            query.replace_range(start..*cursor, "");
-            *cursor = start;
-            QueryEdit::Changed
-        }
-        (KeyModifiers::NONE, KeyCode::Delete) => {
-            if *cursor == query.len() {
-                return QueryEdit::Ignored;
-            }
-            let end = query[*cursor..]
-                .char_indices()
-                .nth(1)
-                .map_or(query.len(), |(index, _)| *cursor + index);
-            query.replace_range(*cursor..end, "");
-            QueryEdit::Changed
-        }
-        (KeyModifiers::NONE, KeyCode::Left) => {
-            *cursor = previous_char_boundary(query, *cursor);
-            QueryEdit::Moved
-        }
-        (KeyModifiers::NONE, KeyCode::Right) => {
-            *cursor = query[*cursor..]
-                .char_indices()
-                .nth(1)
-                .map_or(query.len(), |(index, _)| *cursor + index);
-            QueryEdit::Moved
-        }
-        (KeyModifiers::CONTROL, KeyCode::Char('a')) => {
-            *cursor = 0;
-            QueryEdit::Moved
-        }
-        (KeyModifiers::CONTROL, KeyCode::Char('e')) => {
-            *cursor = query.len();
-            QueryEdit::Moved
-        }
-        (KeyModifiers::CONTROL, KeyCode::Char('b')) => {
-            *cursor = previous_char_boundary(query, *cursor);
-            QueryEdit::Moved
-        }
-        (KeyModifiers::CONTROL, KeyCode::Char('f')) => {
-            *cursor = query[*cursor..]
-                .char_indices()
-                .nth(1)
-                .map_or(query.len(), |(index, _)| *cursor + index);
-            QueryEdit::Moved
-        }
-        (KeyModifiers::CONTROL, KeyCode::Char('k')) => {
-            if *cursor == query.len() {
-                return QueryEdit::Ignored;
-            }
-            query.truncate(*cursor);
-            QueryEdit::Changed
-        }
-        (KeyModifiers::CONTROL, KeyCode::Char('u')) => {
-            if query.is_empty() {
-                return QueryEdit::Ignored;
-            }
-            query.clear();
-            *cursor = 0;
-            QueryEdit::Changed
-        }
-        (KeyModifiers::CONTROL, KeyCode::Char('w')) => {
-            let start = char_to_byte(
-                query,
-                previous_word_start(query, query[..*cursor].chars().count()),
-            );
-            if start == *cursor {
-                return QueryEdit::Ignored;
-            }
-            query.replace_range(start..*cursor, "");
-            *cursor = start;
-            QueryEdit::Changed
-        }
-        (KeyModifiers::ALT, KeyCode::Char('b')) => {
-            *cursor = char_to_byte(
-                query,
-                previous_word_start(query, query[..*cursor].chars().count()),
-            );
-            QueryEdit::Moved
-        }
-        (KeyModifiers::ALT, KeyCode::Char('f')) => {
-            *cursor = char_to_byte(
-                query,
-                next_word_end(query, query[..*cursor].chars().count()),
-            );
-            QueryEdit::Moved
-        }
-        (KeyModifiers::ALT, KeyCode::Char('d')) => {
-            let end = char_to_byte(
-                query,
-                next_word_end(query, query[..*cursor].chars().count()),
-            );
-            if end == *cursor {
-                return QueryEdit::Ignored;
-            }
-            query.replace_range(*cursor..end, "");
-            QueryEdit::Changed
-        }
-        (KeyModifiers::ALT, KeyCode::Char('c' | 'l' | 'u')) => {
-            let case = match key.code {
-                KeyCode::Char('c') => WordCase::Capitalize,
-                KeyCode::Char('l') => WordCase::Lower,
-                _ => WordCase::Upper,
-            };
-            let Some(chars) = change_next_word_case(query, query[..*cursor].chars().count(), case)
-            else {
-                return QueryEdit::Ignored;
-            };
-            *cursor = char_to_byte(query, chars);
-            QueryEdit::Changed
-        }
-        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
-            let ch = typed_char(key).unwrap();
-            query.insert(*cursor, ch);
-            *cursor += ch.len_utf8();
-            QueryEdit::Changed
-        }
-        _ => QueryEdit::Ignored,
     }
 }
 
@@ -1244,6 +1272,7 @@ pub(super) struct SourceView {
     zoom: Option<usize>,
     visible: VisibleLines,
     literal_lines: Vec<buffer::LiteralLine>,
+    search_projection_cache: Option<(usize, usize, buffer::LiteralLine)>,
     literal_styled: Vec<bool>,
     projection_width: usize,
     point_part: Option<(usize, usize)>,
@@ -1346,17 +1375,20 @@ impl SourceView {
                     self.mode,
                     SourceMode::Source | SourceMode::Search(_)
                 ));
+                self.search_projection_cache = None;
                 self.mode = SourceMode::Search(search);
             }
             None => {
                 if matches!(self.mode, SourceMode::Search(_)) {
                     self.mode = SourceMode::Source;
                 }
+                self.search_projection_cache = None;
             }
         }
     }
 
     fn take_search(&mut self) -> Option<SourceSearch> {
+        self.search_projection_cache = None;
         match std::mem::replace(&mut self.mode, SourceMode::Source) {
             SourceMode::Search(search) => Some(search),
             other => {
@@ -1804,6 +1836,11 @@ impl SourceView {
             modified_label,
             total,
             source: Arc::clone(&bytes),
+            search_identity: Arc::new(
+                (0..total)
+                    .map(|_| std::sync::atomic::AtomicU8::new(0))
+                    .collect(),
+            ),
             line_starts,
             link_lines: Arc::new(link_lines),
             marks: super::mark_ring::MarkRing::default(),
@@ -1912,6 +1949,7 @@ impl SourceView {
             zoom: None,
             visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
             literal_lines: Vec::new(),
+            search_projection_cache: None,
             literal_styled: Vec::new(),
             projection_width: usize::MAX,
             point_part: None,
@@ -2447,6 +2485,7 @@ impl SourceView {
     fn adopt_projection(&mut self, prepared: LiteralProjection) {
         let layout = reload::capture_layout(self);
         self.projection_width = prepared.width;
+        self.search_projection_cache = None;
         self.literal_lines = prepared.lines;
         self.literal_columns = prepared.columns;
         self.comment_links = prepared.links;
@@ -3169,6 +3208,48 @@ impl SourceView {
         String::from_utf8_lossy(&self.buffer.source[start..end])
     }
 
+    /// Build one generic producer projection for a clipped source row. The
+    /// occurrence arena retains only numeric spans from this temporary value.
+    fn search_projection(&self, line: usize) -> buffer::LiteralLine {
+        let display = self.source_line_text(line);
+        let display = display.trim_end_matches(['\r', '\n']);
+        let styled = if !self.buffer.link_lines.contains(&line) {
+            std::borrow::Cow::Borrowed(display)
+        } else {
+            std::borrow::Cow::Owned(CommentLinks::parse(display, 0).style(display))
+        };
+        let raw = self.buffer.resource.text().ok().and_then(|text| {
+            let start = *self.buffer.line_starts.get(line.saturating_sub(1))?;
+            let end = self
+                .buffer
+                .line_starts
+                .get(line)
+                .copied()
+                .unwrap_or(text.len());
+            text.get(start..end)
+        });
+        match raw {
+            Some(raw) => {
+                buffer::LiteralLine::project_with_source(&styled, self.width.max(1), raw, display)
+            }
+            None => buffer::LiteralLine::project(&styled, self.width.max(1)),
+        }
+    }
+
+    fn ensure_search_projection(&mut self, line: usize) {
+        let width = self.width.max(1);
+        if self
+            .search_projection_cache
+            .as_ref()
+            .is_some_and(|(cached_line, cached_width, _)| {
+                *cached_line == line && *cached_width == width
+            })
+        {
+            return;
+        }
+        self.search_projection_cache = Some((line, width, self.search_projection(line)));
+    }
+
     /// The comment links of a source line laid out from display column 0,
     /// cached per line. Lines without `[[` or `http` never reach the parser.
     fn comment_link_line(&mut self, line: usize) -> Option<&CommentLinks> {
@@ -3225,6 +3306,7 @@ impl SourceView {
         }
     }
 
+    #[cfg(test)]
     fn colored_source_line(&self, line: usize) -> String {
         let index = line.saturating_sub(1);
         self.cache
@@ -3237,70 +3319,102 @@ impl SourceView {
     /// A result-list row for `line` whose text starts at display column
     /// `origin`, with comment links drawn as the view draws them, and their
     /// hits at `row`, `marker` columns further right.
-    fn list_source_line(
-        &self,
+    fn list_source_line<'a>(
+        &'a self,
         line: usize,
         origin: usize,
         row: usize,
         marker: usize,
-    ) -> (String, Vec<LinkHit>) {
+        styled_rows: &'a mut HashMap<usize, StyledSourceRow>,
+    ) -> (std::borrow::Cow<'a, str>, Vec<LinkHit>) {
         if !self.buffer.link_lines.contains(&line) {
-            return (self.colored_source_line(line), Vec::new());
-        }
-        let raw = self.source_line_text(line);
-        let raw = raw.trim_end_matches(['\r', '\n']);
-        let links = CommentLinks::parse(raw, origin);
-        let index = line.saturating_sub(1);
-        let styled = links.style(
-            self.cache
+            let index = line.saturating_sub(1);
+            if let Some(text) = self
+                .cache
                 .get(&(index / CHUNK))
                 .and_then(|rows| rows.get(index % CHUNK))
-                .map_or(raw, String::as_str),
-        );
-        (styled, links.hits(row, marker).collect())
+            {
+                return (std::borrow::Cow::Borrowed(text), Vec::new());
+            }
+            if self.search_identity_fact(line) == Some(true) {
+                return (
+                    std::borrow::Cow::Borrowed(self.source_line_bytes(index)),
+                    Vec::new(),
+                );
+            }
+            return (std::borrow::Cow::Owned(self.source_line(line)), Vec::new());
+        }
+        let styled = styled_rows.entry(line).or_insert_with(|| {
+            let raw = self.source_line_text(line);
+            let raw = raw.trim_end_matches(['\r', '\n']);
+            let links = CommentLinks::parse(raw, origin);
+            let index = line.saturating_sub(1);
+            let text = links.style(
+                self.cache
+                    .get(&(index / CHUNK))
+                    .and_then(|rows| rows.get(index % CHUNK))
+                    .map_or(raw, String::as_str),
+            );
+            StyledSourceRow { text, links }
+        });
+        (
+            std::borrow::Cow::Borrowed(&styled.text),
+            styled.links.hits(row, marker).collect(),
+        )
     }
 
     fn visible_mark_chunks(&self) -> Vec<usize> {
         let rows = self.picker_rows();
         if let Some(search) = self.search() {
-            let first = first_visible_match(search.matches.len(), search.selected, rows);
-            search.matches[first..]
-                .iter()
-                .take(rows)
-                .map(|line| line.saturating_sub(1) / CHUNK)
+            let count = search.occurrences.occurrences.len();
+            let first = first_visible_match(count, search.occurrences.selected, rows);
+            (first..count.min(first + rows))
+                .filter_map(|index| search.occurrences.at(index))
+                .map(|occurrence| occurrence.row.saturating_sub(1) / CHUNK)
                 .collect()
         } else {
             Vec::new()
         }
     }
 
-    fn search_candidates(
-        &self,
-        query: &str,
-        permit: Option<&WorkerPermit>,
-    ) -> Result<Vec<usize>, String> {
-        let mut matches = Vec::new();
-        if !query.is_empty() {
-            let matcher = Orderless::new(query);
-            let (from, to) = self
-                .zoom
-                .and_then(|index| self.buffer.outline.get(index))
-                .map_or((1, self.buffer.total), |symbol| {
-                    (symbol.line, symbol.end_line)
-                });
-            for line in from..=to.min(self.buffer.total) {
-                if let Some(permit) = permit {
-                    permit.check()?;
-                }
-                if matcher.matches(
-                    self.source_line_bytes(line - 1)
-                        .trim_end_matches(['\r', '\n']),
-                ) {
-                    matches.push(line);
-                }
-            }
+    fn search_identity_for_row(&self, line: usize, raw: &str, links: &CommentLinks) -> bool {
+        let index = line.saturating_sub(1);
+        let Some(fact) = self.buffer.search_identity.get(index) else {
+            return false;
+        };
+        let cached = fact.load(std::sync::atomic::Ordering::Relaxed);
+        if cached != 0 {
+            return cached == 1;
         }
-        Ok(matches)
+        let raw = raw.trim_end_matches(['\r', '\n']);
+        let identity = std::sync::Arc::ptr_eq(&self.buffer.resource.bytes, &self.buffer.source)
+            && links.is_empty()
+            && !raw.contains('\t')
+            && !raw.chars().any(char::is_control);
+        fact.store(
+            if identity { 1 } else { 2 },
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        identity
+    }
+
+    fn search_identity_fact(&self, line: usize) -> Option<bool> {
+        let fact = self.buffer.search_identity.get(line.checked_sub(1)?)?;
+        match fact.load(std::sync::atomic::Ordering::Relaxed) {
+            0 => None,
+            1 => Some(true),
+            _ => Some(false),
+        }
+    }
+
+    fn search_row_range(&self) -> std::ops::Range<usize> {
+        let (from, to) = self
+            .zoom
+            .and_then(|index| self.buffer.outline.get(index))
+            .map_or((1, self.buffer.total), |symbol| {
+                (symbol.line, symbol.end_line)
+            });
+        from..to.min(self.buffer.total).saturating_add(1)
     }
 
     fn symbol_candidates(
@@ -3324,21 +3438,39 @@ impl SourceView {
     fn refresh_search(&mut self) {
         let Some(search) = self.search() else { return };
         let query = search.query.clone();
-        let origin = search.anchor_line;
-        let reverse = search.reverse;
-        let mut matches = self
-            .search_candidates(&query, None)
-            .expect("UI search has no cancelled worker");
-        let selected = initial_search_selection(&matches, origin, reverse);
-        let (selected, wrap_start) = rotate_line_matches(&mut matches, origin, selected, reverse);
-        let origin = {
-            let search = self.search_mut().unwrap();
-            search.matches = matches;
-            search.selected = selected;
-            search.wrap_start = wrap_start;
-            search.rebase_if_wrapped();
-            search.origin.clone()
+        let mut matches = std::mem::take(&mut self.search_mut().unwrap().matches);
+        matches.clear();
+        let mut session = std::mem::take(&mut self.search_mut().unwrap().session);
+        let anchor = session
+            .occurrences
+            .selected()
+            .map(|match_| (match_.row, match_.start))
+            .unwrap_or_else(|| {
+                let mark = self.current_mark();
+                self.prepare_literal_line(mark.line);
+                let display_byte = self.display_byte_for_source_mark(&mark);
+                (mark.line, display_byte)
+            });
+        let mut corpus = SourceSearchRows {
+            view: self,
+            proof_line: None,
+            permit: None,
         };
+        session
+            .rebuild_from(
+                &mut corpus,
+                anchor,
+                super::search_ui::RebuildPurpose::QueryEdit,
+            )
+            .expect("UI search cannot be cancelled");
+        matches.clear();
+        matches.extend_from_slice(session.candidate_rows());
+        session.capture_selected_anchors(&mut corpus);
+        let search = self.search_mut().unwrap();
+        search.matches = std::mem::take(&mut matches);
+        search.session = session;
+        search.rebase_if_wrapped();
+        let origin = search.origin.clone();
         if query.is_empty() {
             self.restore_mark(origin);
         } else {
@@ -3347,46 +3479,119 @@ impl SourceView {
     }
 
     fn preview_search(&mut self) {
-        if let Some(line) = self
-            .search()
-            .and_then(|search| search.matches.get(search.selected))
-            .copied()
-        {
-            self.show_line(line);
-            if let Some(literal) = self.literal_lines.get(line - 1) {
-                let matcher = Orderless::new(&self.search().unwrap().query);
-                if let Some((start, _)) = matcher.ranges(&literal.plain).first() {
-                    let at = char_to_byte(&literal.plain, *start);
-                    let display = advance_text_column(0, &literal.plain[..at]);
-                    let hidden = self
-                        .comment_links
-                        .get(&line)
-                        .map_or(&[][..], |links| &links.hidden);
-                    self.set_source_column(
-                        line,
-                        char_column_at(&self.source_line_text(line), hidden, display),
-                    );
-                    self.sync_point_part();
-                }
+        let Some(search) = self.search_mut() else {
+            return;
+        };
+        let mut session = std::mem::take(&mut search.session);
+        let boundary = session.selected_boundary();
+        if boundary.is_none() {
+            self.search_mut().unwrap().session = session;
+            self.request_visible();
+            return;
+        }
+        let boundary = boundary.unwrap();
+        let mut corpus = SourceSearchRows {
+            view: self,
+            proof_line: None,
+            permit: None,
+        };
+        session.capture_selected_anchors(&mut corpus);
+        let selected_anchor = session.selected_endpoint().cloned();
+        self.search_mut().unwrap().session = session;
+        let hit = match selected_anchor {
+            Some(crate::position::SnapshotPosition::Literal(position)) => {
+                Some(super::cell_map::Hit {
+                    byte: position.byte(),
+                    affinity: position.affinity(),
+                })
             }
-            self.center_point(false);
+            _ => None,
+        };
+        if let Some(hit) = hit {
+            self.show_line(boundary.row);
+            if self.install_source_anchor(hit) {
+                self.cursor_visibility.explicit_motion();
+                self.center_point(false);
+            }
         } else {
             self.request_visible();
         }
     }
 
+    fn display_byte_for_source_mark(&mut self, mark: &SourceMark) -> usize {
+        let line = mark.line;
+        if let (Some(position), Some(raw_start)) = (
+            mark.exact.as_ref(),
+            self.buffer.line_starts.get(line.saturating_sub(1)).copied(),
+        ) {
+            if let Some(byte) = position.byte().checked_sub(raw_start) {
+                let raw = self
+                    .source_line_bytes(line.saturating_sub(1))
+                    .trim_end_matches(['\r', '\n']);
+                let links = self
+                    .comment_links
+                    .get(&line)
+                    .cloned()
+                    .unwrap_or_else(|| CommentLinks::parse(raw, 0));
+                let untransformed = self.search_identity_for_row(line, raw, &links);
+                if untransformed && raw.is_char_boundary(byte) {
+                    return byte;
+                }
+                let mut mapped = self.literal_lines.get(line - 1).and_then(|literal| {
+                    literal.plain_boundary_for_source(byte, position.affinity())
+                });
+                if mapped.is_none() && self.literal_lines.is_empty() {
+                    self.ensure_search_projection(line);
+                    mapped =
+                        self.search_projection_cache
+                            .as_ref()
+                            .and_then(|(_, _, projection)| {
+                                projection.plain_boundary_for_source(byte, position.affinity())
+                            });
+                }
+                if let Some(mapped) = mapped {
+                    return mapped;
+                }
+            }
+        }
+        self.display_byte_for_source_column(line, mark.column)
+    }
+
+    fn display_byte_for_source_column(&self, line: usize, source_column: usize) -> usize {
+        let Some(literal) = self.literal_lines.get(line.saturating_sub(1)) else {
+            return 0;
+        };
+        let raw = self.source_line_text(line);
+        let hidden = self
+            .comment_links
+            .get(&line)
+            .map_or(&[][..], |links| &links.hidden);
+        let mut display_char = 0;
+        for (source, glyph) in source_glyphs(&raw, hidden) {
+            if source >= source_column {
+                break;
+            }
+            display_char += glyph.chars().count();
+        }
+        char_to_byte(&literal.plain, display_char)
+    }
+
     fn start_search(&mut self, reverse: bool) {
         let origin = self.current_mark();
         self.set_search(Some(SourceSearch {
-            query: String::new(),
-            input_cursor: 0,
+            session: super::search_ui::SearchSession::new(
+                String::new(),
+                0,
+                if reverse { -1 } else { 1 },
+                origin
+                    .exact
+                    .clone()
+                    .map(crate::position::SnapshotPosition::Literal),
+            ),
             matches: Vec::new(),
-            selected: 0,
-            wrap_start: 0,
             origin: origin.clone(),
             layout: self.fold_layout(),
             anchor_line: origin.line,
-            reverse,
         }));
         if self.visible_row() >= self.top + self.viewport() {
             self.top = self
@@ -3422,38 +3627,33 @@ impl SourceView {
         let Some(search) = self.search_mut() else {
             return;
         };
-        if search.reverse == reverse {
-            if !search.matches.is_empty() {
-                self.step_search(if reverse { -1 } else { 1 }, false);
+        let direction = if reverse { -1 } else { 1 };
+        let changed = search.search_direction(direction);
+        if changed {
+            if let Some(selected) = search.occurrences.selected() {
+                search.anchor_line = selected.row;
             }
-            return;
+            self.preview_search();
         }
-        search.anchor_line = search
-            .matches
-            .get(search.selected)
-            .copied()
-            .unwrap_or(search.anchor_line);
-        (search.selected, search.wrap_start) = switch_line_match_direction(
-            &mut search.matches,
-            search.anchor_line,
-            search.selected,
-            search.wrap_start,
-            search.reverse,
-        );
-        search.reverse = reverse;
-        self.preview_search();
     }
 
     fn complete_selected_search_word(&mut self) {
-        let Some(search) = self.search() else { return };
-        let Some(&line) = search.matches.get(search.selected) else {
+        let Some(mut session) = self
+            .search_mut()
+            .map(|search| std::mem::take(&mut search.session))
+        else {
             return;
         };
-        let content = super::strip_ansi(&self.colored_source_line(line));
-        let search = self.search_mut().unwrap();
-        let cursor = search.query[..search.input_cursor].chars().count();
-        if let Some(cursor) = complete_search_word(&mut search.query, cursor, &content) {
-            search.input_cursor = char_to_byte(&search.query, cursor);
+        let completed = {
+            let mut corpus = SourceSearchRows {
+                view: self,
+                proof_line: None,
+                permit: None,
+            };
+            session.complete_selected_word_from(&mut corpus)
+        };
+        self.search_mut().unwrap().session = session;
+        if completed {
             self.refresh_search();
         }
     }
@@ -4146,51 +4346,75 @@ impl SourceView {
         if self.search().is_some() {
             match input {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
-                    if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
-                        self.recenter();
-                        return false;
-                    }
-                    if key.code == KeyCode::Esc
-                        || key.modifiers.contains(KeyModifiers::CONTROL)
-                            && key.code == KeyCode::Char('g')
-                    {
-                        let search = self.take_search().unwrap();
-                        self.restore_origin(search.layout, search.origin);
-                        return false;
-                    }
-                    if key.code == KeyCode::Enter {
-                        let search = self.take_search().unwrap();
-                        if !search.matches.is_empty() && self.point != search.origin.line {
-                            self.push_mark(search.origin);
-                        } else if search.matches.is_empty() {
-                            self.restore_origin(search.layout, search.origin);
+                    let action = super::search_ui::interpret_search_key(
+                        key,
+                        half_page(self.picker_rows()) as isize,
+                        super::search_ui::SearchTabAction::Complete,
+                    );
+                    match action {
+                        super::search_ui::SearchKeyAction::Recenter => self.recenter(),
+                        super::search_ui::SearchKeyAction::Cancel => {
+                            let mut search = self.take_search().unwrap();
+                            let origin = match search.session.finish(false) {
+                                super::search_ui::SearchFinish::Cancelled(Some(
+                                    crate::position::SnapshotPosition::Literal(position),
+                                )) => {
+                                    let mut origin = search.origin;
+                                    origin.exact = Some(position);
+                                    origin
+                                }
+                                _ => search.origin,
+                            };
+                            self.restore_origin(search.layout, origin);
                         }
-                        self.request_visible();
-                        return false;
-                    }
-                    if key.modifiers.contains(KeyModifiers::CONTROL)
-                        && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
-                    {
-                        let reverse = key.code == KeyCode::Char('r');
-                        self.switch_search_direction(reverse);
-                        return false;
-                    }
-                    if key.modifiers.is_empty() && key.code == KeyCode::Tab {
-                        self.complete_selected_search_word();
-                        return false;
-                    }
-                    if let Some(last) = selection_key_endpoint(key) {
-                        self.select_search_endpoint(last);
-                    } else if let Some(pages) = page_key_direction(key) {
-                        self.step_search(pages * half_page(self.picker_rows()) as isize, false);
-                    } else if let Some(direction) = selection_key_direction(key) {
-                        self.step_search(direction, selection_key_wrap(key));
-                    } else {
-                        let search = self.search_mut().unwrap();
-                        if edit_query(&mut search.query, &mut search.input_cursor, key)
-                            == QueryEdit::Changed
-                        {
-                            self.refresh_search();
+                        super::search_ui::SearchKeyAction::Accept => {
+                            let mut search = self.take_search().unwrap();
+                            let has_matches = !search.occurrences.occurrences.is_empty();
+                            let boundary = search.session.selected_boundary();
+                            let accepted = match search.session.finish(true) {
+                                super::search_ui::SearchFinish::Accepted(Some(
+                                    crate::position::SnapshotPosition::Literal(position),
+                                )) => Some(position),
+                                _ => None,
+                            };
+                            if let (Some(boundary), Some(position)) = (boundary, accepted) {
+                                self.show_line(boundary.row);
+                                self.install_source_anchor(super::cell_map::Hit {
+                                    byte: position.byte(),
+                                    affinity: position.affinity(),
+                                });
+                            }
+                            let current = self.current_mark();
+                            let point_changed = current.line != search.origin.line
+                                || current.column != search.origin.column
+                                || current.exact != search.origin.exact;
+                            if has_matches && point_changed {
+                                self.push_mark(search.origin);
+                            } else if !has_matches {
+                                self.restore_origin(search.layout, search.origin);
+                            }
+                            self.request_visible();
+                        }
+                        super::search_ui::SearchKeyAction::Direction(direction) => {
+                            self.switch_search_direction(direction < 0)
+                        }
+                        super::search_ui::SearchKeyAction::Endpoint(last) => {
+                            self.select_search_endpoint(last)
+                        }
+                        super::search_ui::SearchKeyAction::Step { amount, wrap } => {
+                            self.step_search(amount, wrap)
+                        }
+                        super::search_ui::SearchKeyAction::Page(amount) => {
+                            self.step_search(amount, false)
+                        }
+                        super::search_ui::SearchKeyAction::Complete => {
+                            self.complete_selected_search_word()
+                        }
+                        super::search_ui::SearchKeyAction::Edit => {
+                            let search = self.search_mut().unwrap();
+                            if search.edit(key) == QueryEdit::Changed {
+                                self.refresh_search();
+                            }
                         }
                     }
                 }
@@ -4727,8 +4951,7 @@ impl SourceView {
                     content_width
                 };
                 let matched = search.filter(|search| {
-                    !search.query.is_empty()
-                        && contains_rotated_match(&search.matches, search.wrap_start, line_number)
+                    !search.query.is_empty() && search.matches.binary_search(&line_number).is_ok()
                 });
                 let pulse = self
                     .link_flash
@@ -4792,25 +5015,85 @@ impl SourceView {
                 };
                 let selected = self.top + row == point_row;
                 if let (Some(_), Some(matcher)) = (matched, &search_matcher) {
-                    let ranges = if let Some(literal) = literal {
-                        matcher
-                            .ranges(&self.literal_lines[index].plain)
-                            .into_iter()
-                            .filter_map(|(start, end)| {
-                                let start = start.max(literal.characters.start);
-                                let end = end.min(literal.characters.end);
-                                (start < end).then(|| {
-                                    (
-                                        start - literal.characters.start,
-                                        end - literal.characters.start,
-                                    )
-                                })
-                            })
-                            .collect()
+                    let identity_search =
+                        literal.is_none() && self.search_identity_fact(line_number) == Some(true);
+                    if identity_search {
+                        if let Some(search) = search {
+                            let occurrences = search.occurrences.occurrences_for_row(line_number);
+                            let visible = canvas.plain().len();
+                            let count = occurrences
+                                .partition_point(|occurrence| occurrence.start < visible);
+                            if let (Some(first), Some(last)) = (
+                                occurrences.first(),
+                                occurrences.get(count.saturating_sub(1)),
+                            ) {
+                                if count > 0 {
+                                    let paints = &search.occurrences.paint_spans
+                                        [first.paint_start..last.paint_end];
+                                    super::search_ui::patch_byte_spans(
+                                        canvas, screen_row, paints, 0, None, false,
+                                    );
+                                }
+                            }
+                        }
                     } else {
-                        matcher.ranges(canvas.plain())
-                    };
-                    canvas.patch_chars(screen_row, &ranges, match_patch(selected));
+                        let ranges = if let Some(literal) = literal {
+                            matcher
+                                .ranges(&self.literal_lines[index].plain)
+                                .into_iter()
+                                .filter_map(|(start, end)| {
+                                    let start = start.max(literal.characters.start);
+                                    let end = end.min(literal.characters.end);
+                                    (start < end).then(|| {
+                                        (
+                                            start - literal.characters.start,
+                                            end - literal.characters.start,
+                                        )
+                                    })
+                                })
+                                .collect()
+                        } else {
+                            matcher.ranges(canvas.plain())
+                        };
+                        canvas.patch_chars(screen_row, &ranges, match_patch(false));
+                    }
+                    if let (Some(search), Some(occurrence)) = (
+                        search,
+                        search.and_then(|search| {
+                            search
+                                .occurrences
+                                .selected()
+                                .filter(|occurrence| occurrence.row == line_number)
+                        }),
+                    ) {
+                        let clip = literal.map(|row| (row.plain_bytes.start, row.plain_bytes.end));
+                        let spans = &search.occurrences.paint_spans
+                            [occurrence.paint_start..occurrence.paint_end];
+                        let projected = self
+                            .search_projection_cache
+                            .as_ref()
+                            .and_then(|(cached_line, _, projection)| {
+                                (*cached_line == line_number).then_some(projection)
+                            })
+                            .or_else(|| self.literal_lines.get(index));
+                        match (literal, projected) {
+                            (None, Some(projection)) => {
+                                super::search_ui::patch_byte_spans_mapped(
+                                    canvas,
+                                    screen_row,
+                                    spans,
+                                    |start, end| projection.canvas_span_for_plain(start, end),
+                                    super::search_ui::ByteSpanPatchOptions {
+                                        offset: 0,
+                                        selected: true,
+                                    },
+                                );
+                            }
+                            _ => super::search_ui::patch_byte_spans(
+                                canvas, screen_row, spans, 0, clip, true,
+                            ),
+                        }
+                    }
                 }
                 let pulse = pulse.and_then(|pulse| {
                     let columns = if literal.is_some() {
@@ -5001,11 +5284,11 @@ impl SourceView {
             .filter(|_| self.external_picker_rows.is_none())
         {
             let first_row = layout.panel.candidates.y - layout.rects.total.y;
-            let count = search.matches.len();
+            let count = search.occurrences.occurrences.len();
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}  Isearch {}: \x1b[0m",
-                selection_counter(search.selected, count, self.buffer.total),
-                if search.reverse { "←" } else { "→" },
+                selection_counter(search.occurrences.selected, count, self.buffer.total),
+                if search.direction < 0 { "←" } else { "→" },
             );
             draw_query_prompt(
                 &mut canvas.region(layout.panel.prompt),
@@ -5019,42 +5302,72 @@ impl SourceView {
             let mut candidates = canvas.region(layout.panel.candidates);
             let canvas = &mut candidates;
             let rows = layout.panel.candidates.height;
-            let first = first_visible_match(count, search.selected, rows);
+            let first = first_visible_match(count, search.occurrences.selected, rows);
             let matcher = Orderless::new(&search.query);
-            for (row, &line) in search.matches[first..]
-                .iter()
-                .take(rows.min(canvas.height()))
-                .enumerate()
-            {
+            let mut styled_rows = HashMap::new();
+            for row in 0..count.saturating_sub(first).min(rows.min(canvas.height())) {
+                let index = first + row;
+                let occurrence = search.occurrences.at(index).unwrap();
+                let line = occurrence.row;
                 // The line indicator and its separator fill the digits plus
                 // two cells; the result marker adds two more before them.
                 let origin = self.buffer.total.max(1).ilog10() as usize + 3;
-                let (text, hits) = self.list_source_line(line, origin, first_row + row, 2);
-                self.visible_links
-                    .extend(hits.into_iter().filter_map(|mut hit| {
-                        hit.end = hit.end.min(canvas.width());
-                        (hit.start < hit.end).then_some(hit)
-                    }));
-                let selected = first + row == search.selected;
+                let (text, hits) =
+                    self.list_source_line(line, origin, first_row + row, 2, &mut styled_rows);
+                let selected = index == search.occurrences.selected;
+                let selected_spans = selected.then(|| {
+                    &search.occurrences.paint_spans[occurrence.paint_start..occurrence.paint_end]
+                });
                 let screen_row = row;
                 let indicator = line_indicator(
                     line,
                     self.buffer.total,
-                    if search.reverse {
+                    if search.direction < 0 {
                         line > search.anchor_line
                     } else {
                         line < search.anchor_line
                     },
                 );
-                draw_line_result(
+                let projected = self
+                    .search_projection_cache
+                    .as_ref()
+                    .filter(|(cached_line, _, _)| *cached_line == line)
+                    .map(|(_, _, projection)| projection)
+                    .or_else(|| self.literal_lines.get(line - 1));
+                let identity = self.search_identity_fact(line) == Some(true);
+                let map_span = |start, end| {
+                    projected
+                        .and_then(|projection| projection.canvas_span_for_plain(start, end))
+                        .or_else(|| identity.then_some((start, end)))
+                };
+                let map_available = projected.is_some() || identity;
+                let row_occurrences = search.occurrences.occurrences_for_row(line);
+                draw_line_result_occurrence(
                     canvas,
                     screen_row,
                     &indicator,
                     &text,
                     &matcher,
                     content_width,
-                    selected,
+                    super::search_ui::LineResultOptions {
+                        selected,
+                        match_occurrences: map_available.then_some(
+                            super::search_ui::MatchOccurrences {
+                                occurrences: row_occurrences,
+                                paint_spans: search.occurrences.paint_spans.as_slice(),
+                            },
+                        ),
+                        selected_spans,
+                        map_span: map_available.then_some(
+                            &map_span as &dyn Fn(usize, usize) -> Option<(usize, usize)>,
+                        ),
+                    },
                 );
+                self.visible_links
+                    .extend(hits.into_iter().filter_map(|mut hit| {
+                        hit.end = hit.end.min(canvas.width());
+                        (hit.start < hit.end).then_some(hit)
+                    }));
             }
             for row in count.saturating_sub(first).min(rows)..rows {
                 draw_result(canvas, row, "", content_width, false, &[]);
@@ -9853,13 +10166,12 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".to_owned();
         view.refresh_search();
-        assert_eq!(view.search().unwrap().matches, [3, 4, 5, 2]);
+        assert_eq!(view.search().unwrap().matches, [2, 3, 4, 5]);
         for _ in 0..3 {
             view.step_search(1, false);
         }
         assert_eq!(view.point, 2);
         assert_eq!(view.search().unwrap().matches, [2, 3, 4, 5]);
-        assert_eq!(view.search().unwrap().wrap_start, 4);
         view.step_search(1, false);
         assert_eq!(view.point, 3);
         view.switch_search_direction(true);
@@ -9900,6 +10212,207 @@ mod tests {
         assert_eq!(matched("^// r"), [1]);
         assert_eq!(matched(",nt"), [3]);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_isearch_steps_between_same_line_occurrences_in_both_directions() {
+        let path = std::env::temp_dir()
+            .join(format!(
+                "ov-source-search-occurrences-{}",
+                std::process::id()
+            ))
+            .with_extension("rs");
+        let text = "// needle needle needle\n";
+        std::fs::write(&path, text).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        view.start_search(false);
+        view.search_mut().unwrap().query = "needle".to_owned();
+        view.refresh_search();
+        assert_eq!(view.search().unwrap().matches, [1]);
+        assert_eq!(view.search().unwrap().occurrences.occurrences.len(), 3);
+        let ends = [
+            text.find("needle").unwrap() + 6,
+            text.match_indices("needle").nth(1).unwrap().0 + 6,
+            text.rfind("needle").unwrap() + 6,
+        ];
+        assert_eq!(view.source_point().unwrap().byte(), ends[0]);
+        view.step_search(1, true);
+        assert_eq!(view.source_point().unwrap().byte(), ends[1]);
+        view.step_search(1, true);
+        assert_eq!(view.source_point().unwrap().byte(), ends[2]);
+        view.step_search(1, true);
+        assert_eq!(view.source_point().unwrap().byte(), ends[0]);
+        view.switch_search_direction(true);
+        assert_eq!(
+            view.search().unwrap().occurrences.selected().unwrap().start,
+            3
+        );
+        view.step_search(-1, true);
+        assert_eq!(
+            view.search().unwrap().occurrences.selected().unwrap().start,
+            17
+        );
+        assert_eq!(
+            view.source_point().unwrap().byte(),
+            text.rfind("needle").unwrap()
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn clipped_source_search_keeps_tab_display_offsets_stable_after_anchor_proof() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-search-tab-{}", std::process::id()))
+            .with_extension("rs");
+        let text = "// \tneedle needle\n";
+        std::fs::write(&path, text).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 30, 24).unwrap();
+        view.start_search(false);
+        view.search_mut().unwrap().query = "needle".to_owned();
+        view.refresh_search();
+        let first = view.search().unwrap().occurrences.occurrences.clone();
+        assert_eq!(first.len(), 2);
+        assert_eq!(
+            first
+                .iter()
+                .map(|occurrence| occurrence.start)
+                .collect::<Vec<_>>(),
+            [8, 15]
+        );
+        view.refresh_search();
+        let refreshed = view.search().unwrap().occurrences.occurrences.clone();
+        assert_eq!(refreshed, first);
+        view.step_search(1, true);
+        assert_eq!(
+            view.source_point().unwrap().byte(),
+            text.rfind("needle").unwrap() + 6
+        );
+        let mut frame = Canvas::new(30, 24);
+        view.draw(&mut frame).unwrap();
+        let body_row = (0..frame.height())
+            .find(|&row| {
+                let text = frame.row_text(row);
+                text.starts_with("//") && text.matches("needle").count() == 2
+            })
+            .unwrap();
+        let body = frame.row_text(body_row);
+        let body_matches: Vec<_> = body.match_indices("needle").map(|(at, _)| at).collect();
+        assert_eq!(body_matches.len(), 2);
+        assert_eq!(
+            frame
+                .palette
+                .rgb_of(frame.row(body_row)[body_matches[0]].fg),
+            faces::SEARCH_MATCH.get().fg
+        );
+        assert_eq!(
+            frame
+                .palette
+                .rgb_of(frame.row(body_row)[body_matches[1]].fg),
+            faces::SEARCH_CURRENT_MATCH.get().fg
+        );
+        let candidate_row = (0..frame.height())
+            .find(|&row| {
+                let text = frame.row_text(row);
+                text.contains('»') && text.contains("needle")
+            })
+            .unwrap();
+        let candidate = frame.row_text(candidate_row);
+        let candidate_matches: Vec<_> = candidate
+            .match_indices("needle")
+            .map(|(at, _)| at)
+            .collect();
+        assert_eq!(candidate_matches.len(), 2);
+        assert_eq!(
+            frame
+                .palette
+                .rgb_of(frame.row(candidate_row)[candidate_matches[0]].fg),
+            faces::SEARCH_MATCH.get().fg
+        );
+        assert_eq!(
+            frame
+                .palette
+                .rgb_of(frame.row(candidate_row)[candidate_matches[1]].fg),
+            faces::SEARCH_CURRENT_MATCH.get().fg
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                view.step_search(1, true);
+                view.step_search(-1, true);
+            }
+        });
+        assert_eq!(allocations, 0);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn clipped_source_same_line_search_steps_scale_without_allocations() {
+        let source = format!("fn repeated() {{\n // {}\n}}\n", "needle ".repeat(100_000));
+        let (mut view, path) = open_ready("same-line-isearch", "rs", &source, None);
+        assert!(!view.buffer.major_mode.row_projection().wrap());
+        assert!(view.literal_lines.is_empty());
+        view.start_search(false);
+        view.search_mut().unwrap().query = "needle".to_owned();
+        view.refresh_search();
+        assert_eq!(
+            view.search().unwrap().occurrences.occurrences.len(),
+            100_000
+        );
+        assert_eq!(view.search_identity_fact(2), Some(true));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..64 {
+                view.step_search(1, true);
+                view.step_search(-1, true);
+            }
+        });
+        assert_eq!(allocations, 0);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn clipped_source_result_draw_allocations_do_not_scale_with_occurrences() {
+        let draw_allocations = |count, width| {
+            let source = format!("fn repeated() {{\n // {}\n}}\n", "needle ".repeat(count));
+            let name = format!("isearch-draw-{count}-{width}");
+            let (mut view, path) = open_ready(&name, "rs", &source, None);
+            view.resize(width, 24);
+            assert!(!view.buffer.major_mode.row_projection().wrap());
+            assert!(view.literal_lines.is_empty());
+            view.start_search(false);
+            view.search_mut().unwrap().query = "needle".to_owned();
+            view.refresh_search();
+            assert_eq!(view.search().unwrap().occurrences.occurrences.len(), count);
+            assert_eq!(view.search_identity_fact(2), Some(true));
+            let mut frame = Canvas::new(width, 24);
+            view.draw(&mut frame).unwrap();
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    view.draw(&mut frame).unwrap();
+                }
+            });
+            std::fs::remove_file(path).unwrap();
+            allocations
+        };
+        for width in [100, 54] {
+            let allocations_100k = draw_allocations(100_000, width);
+            let allocations_200k = draw_allocations(200_000, width);
+            assert_eq!(allocations_100k, allocations_200k);
+            assert!(
+                allocations_100k <= 780,
+                "{allocations_100k} allocations at width {width}"
+            );
+        }
     }
 
     #[test]
@@ -10820,18 +11333,21 @@ mod tests {
         view.handle(at(MouseEventKind::Down(MouseButton::Left), 70, 5));
         assert_eq!(view.hovered_link, None);
 
-        // Isearch sees the literal text of link lines.
+        // Isearch sees the displayed link label, not its hidden target.
         view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('/'),
             KeyModifiers::NONE,
         )));
-        for ch in "file:other".chars() {
+        for ch in "target".chars() {
             view.handle(Event::Key(KeyEvent::new(
                 KeyCode::Char(ch),
                 KeyModifiers::NONE,
             )));
         }
         assert_eq!(view.search().unwrap().matches, vec![1]);
+        view.search_mut().unwrap().query = "file:other".into();
+        view.refresh_search();
+        assert!(view.search().unwrap().matches.is_empty());
         std::fs::remove_file(path).unwrap();
     }
 
@@ -11466,7 +11982,7 @@ mod tests {
         view.refresh_search();
         assert_eq!(
             (view.point, view.editor_column(), view.visible_row()),
-            (1, 9, 1)
+            (1, 14, 1)
         );
         // A second match crosses the 7-column boundary.
         view.search_mut().unwrap().query = "6789".to_owned();
@@ -11477,9 +11993,12 @@ mod tests {
             cell_background(&frame, 1, 6),
             faces::SEARCH_CURRENT_MATCH.bg
         );
-        assert_eq!(cell_background(&frame, 2, 0), faces::SEARCH_MATCH.bg);
+        assert_eq!(
+            cell_background(&frame, 2, 0),
+            faces::SEARCH_CURRENT_MATCH.bg
+        );
         view.resize(12, 24);
-        assert_eq!((view.point, view.editor_column()), (1, 7));
+        assert_eq!((view.point, view.editor_column()), (1, 11));
         std::fs::remove_file(path).unwrap();
     }
 

@@ -86,7 +86,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Search",
-        intro: "Matching lines are listed below the window; in a narrowed subtree a search covers only the subtree.",
+        intro: "Matches are listed below the window, including separate matches on one line; in a narrowed subtree a search covers only the subtree.",
         commands: &[
             Command::IsearchForward,
             Command::IsearchReverse,

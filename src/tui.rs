@@ -159,12 +159,9 @@ use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGu
 use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change, WinchFlag};
 #[cfg(test)]
 use search_ui::line_result_rows as line_search_result_rows;
-pub(super) use search_ui::{change_next_word_case, complete_search_word, WordCase};
 use search_ui::{
-    char_to_byte, contains_rotated_match, draw_line_result, draw_query_prompt, draw_result,
-    first_visible_match, fixed_panel_rows, initial_selection as initial_search_selection,
-    line_indicator, match_patch, next_word_end, previous_char_boundary, previous_word_start,
-    rebase_line_matches, rotate_line_matches, selection_counter, switch_line_match_direction,
+    char_to_byte, draw_query_prompt, draw_result, first_visible_match, fixed_panel_rows,
+    initial_selection as initial_search_selection, line_indicator, match_patch, selection_counter,
     wheel_direction, MatchedRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
@@ -299,8 +296,7 @@ fn heading_target(query: &str) -> Result<(Option<HeadingDepth>, &str), String> {
 #[derive(Clone, PartialEq, Eq)]
 struct Search {
     mode: SearchMode,
-    query: String,
-    input_cursor: usize,
+    session: search_ui::SearchSession,
     origin: usize,
     origin_top: usize,
     origin_mark: Option<Mark>,
@@ -308,27 +304,33 @@ struct Search {
     line_anchor: usize,
     origin_folded: Option<Folds>,
     fold_undo: fold_state::FoldUndo<crate::folds::Fold>,
-    direction: i8,
     matches: Vec<usize>,
     selected: usize,
     wrap_start: usize,
 }
 
+impl std::ops::Deref for Search {
+    type Target = search_ui::SearchSession;
+    fn deref(&self) -> &Self::Target {
+        &self.session
+    }
+}
+
+impl std::ops::DerefMut for Search {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.session
+    }
+}
+
 impl Search {
     fn rebase_if_wrapped(&mut self) {
-        if self.mode != SearchMode::Lines
-            || self.matches.is_empty()
-            || self.selected < self.wrap_start
-        {
+        if self.mode != SearchMode::Lines {
             return;
         }
-        self.line_anchor = self.matches[self.selected];
-        (self.selected, self.wrap_start) = rebase_line_matches(
-            &mut self.matches,
-            self.selected,
-            self.wrap_start,
-            self.direction < 0,
-        );
+        self.session.rebase_if_wrapped();
+        if let Some(selected) = self.occurrences.selected() {
+            self.line_anchor = selected.row;
+        }
     }
 }
 
@@ -392,13 +394,25 @@ impl From<SourceMark> for Mark {
 
 impl SearchSelection for Search {
     fn match_count(&self) -> usize {
-        self.matches.len()
+        if self.mode == SearchMode::Lines {
+            self.occurrences.occurrences.len()
+        } else {
+            self.matches.len()
+        }
     }
     fn selected_index(&self) -> usize {
-        self.selected
+        if self.mode == SearchMode::Lines {
+            self.occurrences.selected
+        } else {
+            self.selected
+        }
     }
     fn select_index(&mut self, index: usize) {
-        self.selected = index;
+        if self.mode == SearchMode::Lines {
+            self.occurrences.selected = index;
+        } else {
+            self.selected = index;
+        }
     }
 }
 
@@ -998,7 +1012,7 @@ impl window::WindowPaint for App {
         }
         let boundary = self
             .view
-            .display_boundary_for_position(&self.buffer.document, self.source_byte_base, position)
+            .presented_boundary_for_position(&self.buffer.document, self.source_byte_base, position)
             .filter(|(mapped_row, _)| *mapped_row == row)
             .map_or(
                 canvas::CursorBoundary::Source {
@@ -1860,6 +1874,7 @@ impl App {
         }
         self.set_prepared_point_from_row_byte(row, byte);
     }
+    #[cfg(test)]
     fn set_prepared_point_from_row_byte(&mut self, row: usize, byte: usize) {
         let Some(position) = self.view.position_at_plain_byte(
             &self.buffer.document,
@@ -1871,7 +1886,6 @@ impl App {
         };
         self.point = Some(position);
     }
-
     fn retain_exact_mark(&mut self, mark: &Mark) {
         self.point = None;
         let document = &self.buffer.document;
@@ -2957,9 +2971,18 @@ impl App {
                     panel.candidates.height,
                 ) {
                     search.rebase_if_wrapped();
-                    let candidate = search.matches[search.selected];
+                    let candidate = if search.mode == SearchMode::Lines {
+                        search
+                            .occurrences
+                            .selected()
+                            .map(|occurrence| occurrence.row)
+                    } else {
+                        search.matches.get(search.selected).copied()
+                    };
                     let mode = search.mode;
-                    self.preview_search_candidate(mode, candidate);
+                    if let Some(candidate) = candidate {
+                        self.preview_search_candidate(mode, candidate);
+                    }
                 }
             }
             return true;
@@ -16969,8 +16992,11 @@ mod tests {
         nav.app.edit_search(key);
         let search = nav.app.search().unwrap();
         assert!(search.matches.len() > 1);
-        assert_eq!(search.selected, search.matches.len() - 1);
-        assert_eq!(nav.app.cursor, search.matches[search.selected]);
+        assert_eq!(
+            search.occurrences.selected,
+            search.occurrences.occurrences.len() - 1
+        );
+        assert_eq!(nav.app.cursor, search.occurrences.selected().unwrap().row);
         assert_eq!(nav.app.reflows, reflows + 1);
         assert!(nav.app.search_stage.is_none());
         assert!(nav.app.pending_view.is_none());
@@ -17870,7 +17896,7 @@ mod tests {
             for ch in "common".chars() {
                 app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
             }
-            let count = app.search().unwrap().matches.len();
+            let count = app.search().unwrap().occurrences.occurrences.len();
             assert!(count > 1);
             let mut canvas = Canvas::new(width, 20);
             app.draw(&mut canvas).unwrap();
@@ -18095,13 +18121,16 @@ mod tests {
                 .map(|row| app.view.source_lines[*row].unwrap())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(lines(&app), [3, 4, 5, 2]);
+        assert_eq!(lines(&app), [2, 3, 4, 5]);
+        assert_eq!(
+            app.search().unwrap().occurrences.selected().unwrap().row,
+            app.view.row_for_line(3).unwrap()
+        );
         for _ in 0..3 {
             app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         }
         assert_eq!(app.view.source_lines[app.cursor], Some(2));
         assert_eq!(lines(&app), [2, 3, 4, 5]);
-        assert_eq!(app.search().unwrap().wrap_start, 4);
         app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         assert_eq!(app.view.source_lines[app.cursor], Some(3));
         app.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
@@ -18284,10 +18313,10 @@ mod tests {
             KeyEvent::new(KeyCode::Home, KeyModifiers::NONE),
             Command::SelectionStart,
         );
-        assert_eq!(app.search().unwrap().selected, 0);
+        assert_eq!(app.search().unwrap().occurrences.selected, 0);
         assert_eq!(app.search().unwrap().query, query);
         assert_eq!(app.search().unwrap().input_cursor, cursor);
-        let last = app.search().unwrap().matches.len() - 1;
+        let last = app.search().unwrap().occurrences.occurrences.len() - 1;
         press_command(
             &mut app,
             &mut map,
@@ -18295,7 +18324,7 @@ mod tests {
             Command::InputEnd,
         );
         assert_eq!(
-            app.search().unwrap().selected,
+            app.search().unwrap().occurrences.selected,
             0,
             "C-e only moves query point"
         );
@@ -18306,7 +18335,7 @@ mod tests {
             KeyEvent::new(KeyCode::End, KeyModifiers::NONE),
             Command::SelectionEnd,
         );
-        assert_eq!(app.search().unwrap().selected, last);
+        assert_eq!(app.search().unwrap().occurrences.selected, last);
         assert_eq!(app.search().unwrap().query, query);
         press_command(
             &mut app,
@@ -18315,7 +18344,7 @@ mod tests {
             Command::InputStart,
         );
         assert_eq!(
-            app.search().unwrap().selected,
+            app.search().unwrap().occurrences.selected,
             last,
             "C-a only moves query point"
         );
@@ -19079,7 +19108,11 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         }
         let panel = app.frame_layout().frame_panel();
         let search = app.search().unwrap();
-        let first = first_visible_match(search.matches.len(), search.selected, app.search_rows());
+        let first = first_visible_match(
+            super::SearchSelection::match_count(search),
+            super::SearchSelection::selected_index(search),
+            app.search_rows(),
+        );
         let click = |row: usize| MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 5,
@@ -19087,19 +19120,28 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             modifiers: KeyModifiers::NONE,
         };
         // The prompt row is not a result.
-        let before = app.search().unwrap().selected;
+        let before = super::SearchSelection::selected_index(app.search().unwrap());
         app.mouse(click(panel.prompt.y));
-        assert_eq!(app.search().unwrap().selected, before);
+        assert_eq!(
+            super::SearchSelection::selected_index(app.search().unwrap()),
+            before
+        );
         // The first painted result row selects the first visible match.
         app.mouse(click(panel.candidates.y));
-        assert_eq!(app.search().unwrap().selected, first);
+        assert_eq!(
+            super::SearchSelection::selected_index(app.search().unwrap()),
+            first
+        );
         app.mouse(click(panel.candidates.y + 1));
-        assert_eq!(app.search().unwrap().selected, first + 1);
+        assert_eq!(
+            super::SearchSelection::selected_index(app.search().unwrap()),
+            first + 1
+        );
         // The drawn result rows match these rows.
         let mut frame = Canvas::new(app.width, app.height);
         app.draw(&mut frame).unwrap();
         let painted = frame.row_text(panel.candidates.y + 1);
-        let selected = app.search().unwrap().matches[first + 1];
+        let selected = app.search().unwrap().occurrences.at(first + 1).unwrap().row;
         assert!(
             painted.contains(app.plain_rows()[selected].trim()),
             "{painted:?} vs {:?}",
@@ -19111,7 +19153,10 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             row: panel.candidates.y as u16,
             modifiers: KeyModifiers::NONE,
         });
-        assert_eq!(app.search().unwrap().selected, first + 2);
+        assert_eq!(
+            super::SearchSelection::selected_index(app.search().unwrap()),
+            first + 2
+        );
     }
 
     #[test]
@@ -19228,9 +19273,9 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 &origin.source.resource,
                 &member.resource
             ));
-            assert_eq!(origin.line_column(), (2, 1));
+            assert_eq!(origin.line_column(), (2, 16));
             let point = app.exact_point().unwrap();
-            assert_eq!(point.byte(), first);
+            assert_eq!(point.byte(), first + "member-selected".len());
             assert_ne!(
                 point,
                 &document
@@ -19263,11 +19308,11 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             app.select_search_match(false);
             app.take_search();
             let original = app.current_mark().unwrap();
-            assert_eq!(app.editor_origin().unwrap().line_column(), (2, 10));
+            assert_eq!(app.editor_origin().unwrap().line_column(), (2, 18));
             app.start_search(1);
             app.search_mut().unwrap().query = "other".to_owned();
             app.select_search_match(false);
-            assert_eq!(app.editor_origin().unwrap().line_column(), (3, 1));
+            assert_eq!(app.editor_origin().unwrap().line_column(), (3, 6));
             app.cancel_search();
             assert_eq!(app.current_mark().unwrap().exact, original.exact);
             let saved = super::FoldReturn {
@@ -19280,7 +19325,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             app.set_fold(Some(true));
             app.set_fold(Some(false));
             super::restore_fold_point(&mut app, &saved);
-            assert_eq!(app.editor_origin().unwrap().line_column(), (2, 10));
+            assert_eq!(app.editor_origin().unwrap().line_column(), (2, 18));
             app.reflow(if width == 100 { 54 } else { 100 }, 30);
             assert_eq!(app.current_mark().unwrap().exact, original.exact);
             use super::motion::CursorWindow;
@@ -19288,7 +19333,12 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             app.move_character(true);
             assert_eq!(app.source_point().unwrap().byte(), before + 1);
             app.move_character(false);
-            assert_eq!(app.current_mark().unwrap().exact, original.exact);
+            let returned = app.source_point().unwrap();
+            assert_eq!(
+                returned.byte(),
+                original.exact.as_ref().unwrap().prepared().unwrap().byte()
+            );
+            assert_eq!(returned.affinity(), crate::document::Affinity::Before);
         }
     }
 
@@ -19452,7 +19502,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         app.search_mut().unwrap().query = "selected".into();
         app.select_search_match(false);
         app.take_search();
-        assert_eq!(app.editor_origin().unwrap().line_column(), (4, 6));
+        assert_eq!(app.editor_origin().unwrap().line_column(), (4, 14));
         app.viewport_preview = app.prepare_viewport_preview(app.show_drawers, &app.folded, Some(2));
         assert_eq!(app.current_mark().unwrap().source_line, 2);
         assert_eq!(app.editor_origin().unwrap().line_column(), (2, 1));
@@ -19466,19 +19516,19 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             app.start_search(1);
             app.search_mut().unwrap().query = "selected".to_owned();
             app.select_search_match(false);
-            assert_eq!(app.editor_origin().unwrap().line_column(), (3, 11));
+            assert_eq!(app.editor_origin().unwrap().line_column(), (3, 19));
             assert_eq!(app.current_mark().unwrap().source_line, 3);
             let candidate = app.cursor;
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..32 {
                     app.preview_search_candidate(SearchMode::Lines, candidate);
-                    assert_eq!(app.editor_origin().unwrap().line_column(), (3, 11));
+                    assert_eq!(app.editor_origin().unwrap().line_column(), (3, 19));
                 }
             });
             assert_eq!(allocations, 0);
             app.take_search();
             app.reflow(if width == 100 { 54 } else { 100 }, 30);
-            assert_eq!(app.editor_origin().unwrap().line_column(), (3, 11));
+            assert_eq!(app.editor_origin().unwrap().line_column(), (3, 19));
             let row = app.cursor;
             let byte = app.view.plain_row(row).find("selected").unwrap();
             let column = super::visible_width(&app.view.plain_row(row)[..byte]);
@@ -22151,16 +22201,16 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                         app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
                     }
                 }
-                app.search_mut().unwrap().selected = 20;
+                super::SearchSelection::select_index(app.search_mut().unwrap(), 20);
+                assert!(app.frame_layout().frame_panel().candidates.height > 0);
+                app.reflow(100, current);
                 let layout = app.frame_layout();
                 let candidates = layout.frame_panel().candidates;
-                assert!(candidates.height > 0);
-                app.reflow(100, current);
                 for offset in [0, candidates.height - 1] {
-                    app.search_mut().unwrap().selected = 20;
+                    super::SearchSelection::select_index(app.search_mut().unwrap(), 20);
                     let first = first_visible_match(
-                        app.search().unwrap().matches.len(),
-                        20,
+                        super::SearchSelection::match_count(app.search().unwrap()),
+                        super::SearchSelection::selected_index(app.search().unwrap()),
                         candidates.height,
                     );
                     app.mouse_in(
@@ -22172,7 +22222,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                         MouseTarget::Frame(layout.frame),
                     );
                     assert_eq!(
-                        app.search().unwrap().selected,
+                        super::SearchSelection::selected_index(app.search().unwrap()),
                         first + offset,
                         "{mode:?} {old}->{current}"
                     );
@@ -22182,36 +22232,52 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                     candidates.y + candidates.height,
                     layout.echo.y,
                 ] {
-                    app.search_mut().unwrap().selected = 20;
+                    super::SearchSelection::select_index(app.search_mut().unwrap(), 20);
                     let before = (app.cursor, app.top);
                     app.mouse_in(
                         event(MouseEventKind::Down(MouseButton::Left), row),
                         layout,
                         MouseTarget::Frame(layout.frame),
                     );
-                    assert_eq!(app.search().unwrap().selected, 20);
+                    assert_eq!(
+                        super::SearchSelection::selected_index(app.search().unwrap()),
+                        20
+                    );
                     assert_eq!((app.cursor, app.top), before);
                 }
-                app.search_mut().unwrap().selected = 20;
+                super::SearchSelection::select_index(app.search_mut().unwrap(), 20);
                 app.mouse_in(
                     event(MouseEventKind::ScrollDown, candidates.y),
                     layout,
                     MouseTarget::Frame(layout.frame),
                 );
-                assert_eq!(app.search().unwrap().selected, 21);
-                app.search_mut().unwrap().selected = 20;
+                assert_eq!(
+                    super::SearchSelection::selected_index(app.search().unwrap()),
+                    21
+                );
+                super::SearchSelection::select_index(app.search_mut().unwrap(), 20);
                 app.mouse_in(
                     event(MouseEventKind::Down(MouseButton::Left), candidates.y),
                     layout,
                     MouseTarget::Window(layout.window),
                 );
-                assert_eq!(app.search().unwrap().selected, 20);
+                assert_eq!(
+                    super::SearchSelection::selected_index(app.search().unwrap()),
+                    20
+                );
                 let mut canvas = Canvas::new(100, 30);
                 app.draw_in(&mut canvas, layout).unwrap();
                 let search = app.search().unwrap();
-                let first =
-                    first_visible_match(search.matches.len(), search.selected, candidates.height);
-                let item = search.matches[first];
+                let first = first_visible_match(
+                    super::SearchSelection::match_count(search),
+                    super::SearchSelection::selected_index(search),
+                    candidates.height,
+                );
+                let item = if mode == SearchMode::Lines {
+                    search.occurrences.at(first).unwrap().row
+                } else {
+                    search.matches[first]
+                };
                 let expected = if mode == SearchMode::Headings {
                     app.outline[item].segments.last().unwrap().1.clone()
                 } else {

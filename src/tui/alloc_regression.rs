@@ -14,6 +14,99 @@ use std::thread;
 
 const FRAMES: usize = 20;
 
+#[test]
+fn warm_occurrence_preparation_and_stepping_do_not_allocate() {
+    use super::search_ui::{OccurrenceResults, SearchOccurrence};
+    const MATCHES: usize = 100_000;
+    let text = "needle ".repeat(MATCHES);
+    let matcher = Orderless::new("needle needle");
+    let mut results = OccurrenceResults::default();
+    let ((), cold) = count_allocations(|| {
+        assert!(results.append_row(7, &text, &matcher));
+    });
+    assert_eq!(results.occurrences.len(), MATCHES);
+    assert_eq!(results.paint_spans.len(), MATCHES);
+    assert_eq!(
+        std::mem::size_of::<SearchOccurrence>(),
+        5 * std::mem::size_of::<usize>()
+    );
+    assert!(
+        cold < 256,
+        "flat occurrence preparation allocated {cold} times"
+    );
+    let retained = results.occurrences.capacity() * std::mem::size_of::<SearchOccurrence>()
+        + results.paint_spans.capacity() * std::mem::size_of::<(usize, usize)>()
+        + results.scratch.retained_numeric_bytes();
+    // Include geometric spare capacity and the largest-row scratch, rather
+    // than checking only the final occurrence and painted-span payload.
+    assert!(
+        retained < 40 * 1024 * 1024,
+        "numeric arenas retain {retained} bytes"
+    );
+    assert_eq!(results.occurrences[MATCHES - 1].start, (MATCHES - 1) * 7);
+    assert_eq!(results.occurrences[MATCHES - 1].end, (MATCHES - 1) * 7 + 6);
+    let ((), warm) = count_allocations(|| {
+        results.clear();
+        results.append_row(7, &text, &matcher);
+        results.select_from(7, 0, false);
+        for _ in 0..MATCHES {
+            results.step(1, true);
+            results.rebase_if_wrapped(false);
+        }
+        results.switch_direction(true);
+        for _ in 0..MATCHES {
+            results.step(-1, true);
+            results.rebase_if_wrapped(true);
+        }
+    });
+    assert_eq!(warm, 0, "warm occurrence preparation or stepping allocated");
+}
+
+#[test]
+fn warm_selected_occurrence_paint_does_not_allocate() {
+    let text = "f xyz l";
+    let matcher = Orderless::new("~fl xyz");
+    let mut results = search_ui::OccurrenceResults::default();
+    results.append_row(0, text, &matcher);
+    results.select_from(0, 0, false);
+    let mut frame = Canvas::new(54, 1);
+    let mut paint = |frame: &mut Canvas| {
+        frame.begin_frame(54, 1);
+        frame.text_mapped(0, 0, text, 54);
+        let occurrence = results.selected().unwrap();
+        search_ui::patch_byte_spans(
+            frame,
+            0,
+            &results.paint_spans[occurrence.paint_start..occurrence.paint_end],
+            0,
+            None,
+            true,
+        );
+        results.step(1, true);
+        results.rebase_if_wrapped(false);
+    };
+    for _ in 0..FRAMES {
+        paint(&mut frame);
+    }
+    let ((), count) = count_allocations(|| {
+        for _ in 0..FRAMES {
+            paint(&mut frame);
+        }
+    });
+    assert_eq!(count, 0, "cached selected occurrence paint allocated");
+}
+
+#[test]
+fn repeated_match_preparation_scales_with_input() {
+    let matcher = Orderless::new("needle needle");
+    crate::alloc_count::assert_linear_time("same-line occurrence preparation", 50_000, |count| {
+        let text = "needle ".repeat(count);
+        let mut results = search_ui::OccurrenceResults::default();
+        results.append_row(0, &text, &matcher);
+        std::hint::black_box(results);
+    });
+}
+
 fn document() -> String {
     let mut source = String::from("#+TITLE: Allocation regression\n");
     for index in 0..40 {

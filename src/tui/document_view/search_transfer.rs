@@ -15,6 +15,9 @@ pub(in crate::tui) struct Capture {
     anchor: Option<Mark>,
     candidate: Option<Candidate>,
     selected: Option<Candidate>,
+    selected_start: Option<Mark>,
+    selected_end: Option<Mark>,
+    occurrence_state: (usize, usize, usize),
     byte_base: usize,
     match_count: usize,
 }
@@ -23,8 +26,15 @@ impl Capture {
         let search = app.search()?;
         let native = Search {
             mode: search.mode,
-            query: search.query.clone(),
-            input_cursor: search.input_cursor,
+            session: crate::tui::search_ui::SearchSession::new(
+                search.query.clone(),
+                search.input_cursor,
+                search.direction,
+                search
+                    .origin_mark
+                    .as_ref()
+                    .and_then(|mark| mark.exact.clone()),
+            ),
             origin: search.origin,
             origin_top: search.origin_top,
             origin_mark: search.origin_mark.clone(),
@@ -32,7 +42,6 @@ impl Capture {
             line_anchor: search.line_anchor,
             origin_folded: search.origin_folded.clone(),
             fold_undo: search.fold_undo.clone(),
-            direction: search.direction,
             matches: Vec::new(),
             selected: search.selected,
             wrap_start: search.wrap_start,
@@ -45,6 +54,14 @@ impl Capture {
                 .get(index)
                 .map(|node| Candidate::Node(node.offset + app.source_byte_base)),
         };
+        let selected_occurrence = search.occurrences.selected();
+        let endpoint = |position: &crate::position::SnapshotPosition| {
+            let occurrence = selected_occurrence?;
+            let mut mark = app.mark_at(occurrence.row, occurrence.row)?;
+            mark.exact = Some(position.clone());
+            Some(mark)
+        };
+        let selected_anchors = search.session.selected_anchors.as_ref();
         let mut returning = super::reload::capture_layout(app, app.narrowed_to);
         returning.point = if native.origin < leading_unmapped_rows(&app.view.source_lines) {
             Point::Leading(native.origin)
@@ -62,12 +79,25 @@ impl Capture {
         Some(Self {
             anchor: point(native.line_anchor),
             candidate: candidate(native.origin_candidate),
-            selected: search
-                .matches
-                .get(search.selected)
-                .and_then(|index| candidate(*index)),
+            selected: if native.mode == SearchMode::Lines {
+                selected_occurrence
+                    .and_then(|occurrence| point(occurrence.row))
+                    .map(Candidate::Line)
+            } else {
+                search
+                    .matches
+                    .get(search.selected)
+                    .and_then(|index| candidate(*index))
+            },
+            selected_start: selected_anchors.and_then(|(start, _)| endpoint(start)),
+            selected_end: selected_anchors.and_then(|(_, end)| endpoint(end)),
+            occurrence_state: search.occurrences.state(),
             byte_base: app.source_byte_base,
-            match_count: search.matches.len(),
+            match_count: if native.mode == SearchMode::Lines {
+                search.occurrences.occurrences.len()
+            } else {
+                search.matches.len()
+            },
             native,
             returning,
         })
@@ -92,12 +122,22 @@ impl Capture {
             }
             && old.fold_undo.same_snapshot(&current.fold_undo)
             && old.direction == current.direction
-            && old.selected == current.selected
-            && old.wrap_start == current.wrap_start
-            && self.match_count == current.matches.len()
+            && self.occurrence_state == current.occurrences.state()
+            && if current.mode == SearchMode::Lines {
+                self.match_count == current.occurrences.occurrences.len()
+            } else {
+                self.match_count == current.matches.len()
+            }
             && match (
                 self.selected.clone(),
-                current.matches.get(current.selected).copied(),
+                if current.mode == SearchMode::Lines {
+                    current
+                        .occurrences
+                        .selected()
+                        .map(|occurrence| occurrence.row)
+                } else {
+                    current.matches.get(current.selected).copied()
+                },
             ) {
                 (Some(Candidate::Line(mark)), Some(row)) => app.mark_at(row, row) == Some(mark),
                 (Some(Candidate::Node(key)), Some(index)) => app
@@ -106,6 +146,21 @@ impl Capture {
                     .is_some_and(|node| node.offset + app.source_byte_base == key),
                 (None, None) => true,
                 _ => false,
+            }
+            && match current.occurrences.selected() {
+                Some(_) if current.mode == SearchMode::Lines => {
+                    let anchors = current.session.selected_anchors.as_ref();
+                    self.selected_start
+                        .as_ref()
+                        .and_then(|mark| mark.exact.as_ref())
+                        == anchors.map(|(start, _)| start)
+                        && self
+                            .selected_end
+                            .as_ref()
+                            .and_then(|mark| mark.exact.as_ref())
+                            == anchors.map(|(_, end)| end)
+                }
+                _ => self.selected_start.is_none() && self.selected_end.is_none(),
             }
     }
     pub(in crate::tui) fn positions(&self) -> impl Iterator<Item = Mark> {
@@ -128,6 +183,8 @@ impl Capture {
                 Some(Candidate::Line(mark)) => Some(mark),
                 _ => None,
             },
+            self.selected_start.clone(),
+            self.selected_end.clone(),
         ]
         .into_iter()
         .flatten()
@@ -151,6 +208,10 @@ impl Capture {
         native.origin = origin;
         native.origin_top = top;
         native.origin_mark = native.origin_mark.map(&mut position).transpose()?;
+        native.session.origin = native
+            .origin_mark
+            .as_ref()
+            .and_then(|mark| mark.exact.clone());
         native.line_anchor = self
             .anchor
             .clone()
@@ -193,27 +254,83 @@ impl Capture {
             })?;
             native.origin_folded = Some(folded);
         }
-        native.matches =
-            app.checked_search_candidates(native.mode, &native.query, || permit.check())?;
         permit.check()?;
-        native.selected = selected
-            .and_then(|candidate| native.matches.iter().position(|found| *found == candidate))
-            .unwrap_or_else(|| {
-                initial_search_selection(
-                    &native.matches,
-                    native.origin_candidate,
-                    native.direction < 0,
-                )
-            });
         if native.mode == SearchMode::Lines {
-            (native.selected, native.wrap_start) = rotate_line_matches(
-                &mut native.matches,
-                native.line_anchor,
-                native.selected,
-                native.direction < 0,
-            );
+            let (row_start, row_end) = app.content_range();
+            native.matches.clear();
+            let origin = native
+                .origin_mark
+                .as_ref()
+                .and_then(|mark| match mark {
+                    Mark {
+                        exact: Some(crate::position::SnapshotPosition::Prepared(position)),
+                        ..
+                    } => app.view.presented_boundary_for_position(
+                        &app.buffer.document,
+                        app.source_byte_base,
+                        position,
+                    ),
+                    _ => None,
+                })
+                .unwrap_or((native.line_anchor, 0));
+            let mut corpus = super::search::DocumentSearchRows {
+                view: &app.view,
+                document: &app.buffer.document,
+                base: app.source_byte_base,
+                row_range: row_start..row_end,
+                permit: Some(permit),
+            };
+            native.session.rebuild_from(
+                &mut corpus,
+                origin,
+                crate::tui::search_ui::RebuildPurpose::ProjectionReplacement,
+            )?;
+            native.matches = native.session.candidate_rows().to_vec();
+            native.session.capture_selected_anchors(&mut corpus);
+            let mapped_start = self
+                .selected_start
+                .clone()
+                .map(&mut unique_position)
+                .transpose()?
+                .flatten();
+            let mapped_end = self
+                .selected_end
+                .clone()
+                .map(&mut unique_position)
+                .transpose()?
+                .flatten();
+            if let (Some(start), Some(end)) = (mapped_start, mapped_end) {
+                if let (Some(start), Some(end)) = (start.exact, end.exact) {
+                    native.session.restore_unique_occurrence(
+                        &mut corpus,
+                        &(start, end),
+                        Some((self.occurrence_state, self.match_count)),
+                        || permit.check(),
+                    )?;
+                }
+            }
+            native.selected = 0;
+        } else {
+            native.matches =
+                app.checked_search_candidates(native.mode, &native.query, || permit.check())?;
+            native.selected = selected
+                .and_then(|candidate| native.matches.iter().position(|found| *found == candidate))
+                .unwrap_or_else(|| {
+                    initial_search_selection(
+                        &native.matches,
+                        native.origin_candidate,
+                        native.direction < 0,
+                    )
+                });
         }
-        let selected = native.matches.get(native.selected).copied();
+        let selected = if native.mode == SearchMode::Lines {
+            native
+                .occurrences
+                .selected()
+                .map(|occurrence| occurrence.row)
+        } else {
+            native.matches.get(native.selected).copied()
+        };
         let mode = native.mode;
         app.set_search(Some(native));
         if let Some(candidate) = selected {
@@ -238,16 +355,15 @@ mod tests {
 
     #[test]
     fn compact_search_capture_shares_history_and_skips_large_result_vectors() {
-        let mut app = App::new(
-            "* Heading\n- origin\n- needle\n",
-            Path::new("capture.org"),
-            100,
-            30,
-        );
+        let text = format!("* Heading\n- {}\n", "needle ".repeat(100_000));
+        let mut app = App::new(&text, Path::new("capture.org"), 100, 30);
         app.select_line_for_stage(2);
         app.start_search(1);
         app.search_mut().unwrap().query = "needle".into();
         app.refresh_search();
+        assert_eq!(app.search().unwrap().occurrences.occurrences.len(), 100_000);
+        assert!(!app.search().unwrap().session.candidate_rows().is_empty());
+        assert_eq!(app.search().unwrap().occurrences.paint_spans.len(), 100_000);
         let small = crate::alloc_count::count_allocations(|| Capture::new(&app).unwrap()).1;
         let row = app.search().unwrap().matches[0];
         let search = app.search_mut().unwrap();

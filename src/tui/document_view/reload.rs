@@ -956,13 +956,15 @@ mod tests {
         app.search_mut().unwrap().query = "selected".into();
         app.select_search_match(false);
         app.take_search();
-        let byte = app.source_point().unwrap().byte();
+        let position = app.source_point().unwrap();
+        let byte = position.byte();
+        let changed_affinity = match position.affinity() {
+            crate::document::Affinity::Before => crate::document::Affinity::After,
+            crate::document::Affinity::After => crate::document::Affinity::Before,
+        };
         let state = State::capture(&mut app, false);
         assert!(state.still_current(&mut app, false, false));
-        app.point = app
-            .buffer
-            .document
-            .position(byte, crate::document::Affinity::After);
+        app.point = app.buffer.document.position(byte, changed_affinity);
         assert!(!state.still_current(&mut app, false, false));
     }
 
@@ -1010,9 +1012,12 @@ mod tests {
         let position = position.prepared().unwrap();
         assert_eq!(
             new.resolve_position(position).unwrap().line_column(),
-            (1, 3)
+            (1, 11)
         );
-        assert_eq!(position.byte(), new.find("selected").unwrap());
+        assert_eq!(
+            position.byte(),
+            new.find("selected").unwrap() + "selected".len()
+        );
         let repeated = make("* H\nλ selected\n* Again\nλ selected\n");
         let map = Map::new(&state, &repeated, &[], &permit).unwrap();
         assert!(map.unique_mark(saved, &permit).unwrap().is_none());

@@ -89,6 +89,9 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
 
 Finding: [[id:org:01a0eb90-b19b-72b0-89ad-1cf3499e240c][Comment link rewriting]]
 
+The literal-text search result is superseded by
+[[file:../C400/index.org][displayed-text isearch]]; visible link labels are searchable and hidden targets are excluded.
+
 * DONE [#B] Symbol path gaps
 :PROPERTIES:
 :ID:       org:01a0eba6-c2df-73d6-9c3d-21234db92b8c

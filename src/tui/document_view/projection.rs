@@ -446,6 +446,15 @@ impl App {
         let render_width = window::render_width(body_width);
         self.rendered_width = body_width;
         self.rendered_height = height;
+        let previous_occurrence = self
+            .search()
+            .and_then(|search| search.session.selected_anchors.clone());
+        let previous_occurrence_state = self.search().map(|search| {
+            (
+                search.occurrences.state(),
+                search.occurrences.occurrences.len(),
+            )
+        });
         let anchor_line = self.search().and_then(|search| {
             self.view
                 .source_lines
@@ -526,26 +535,57 @@ impl App {
         self.layout_matches = None;
         self.hovered_link = None;
         self.cursor = self.cursor.min(self.view.row_count().saturating_sub(1));
-        if let Some((mode, query)) = self.search().map(|s| (s.mode, s.query.clone())) {
+        if let Some(mode) = self.search().map(|s| s.mode) {
             if mode == SearchMode::Lines {
-                let mut matches = self.search_candidates(mode, &query);
-                let selected = matches
-                    .iter()
-                    .position(|row| *row >= self.cursor)
-                    .unwrap_or(0);
-                if let Some(row) = matches.get(selected) {
-                    self.cursor = *row;
-                }
+                let (start, end) = self.content_range();
+                let mut matches = Vec::new();
                 let origin = anchor_line
                     .and_then(|line| self.view.first_row_at_or_after(line))
                     .unwrap_or(self.search().unwrap().line_anchor);
-                let reverse = self.search().unwrap().direction < 0;
-                let (selected, wrap_start) =
-                    rotate_line_matches(&mut matches, origin, selected, reverse);
+                let origin_boundary = precise_point
+                    .as_ref()
+                    .and_then(|point| {
+                        self.view.presented_boundary_for_position(
+                            &self.buffer.document,
+                            self.source_byte_base,
+                            point,
+                        )
+                    })
+                    .unwrap_or((origin, 0));
+                let mut session = std::mem::take(&mut self.search_mut().unwrap().session);
+                let mut corpus = super::search::DocumentSearchRows {
+                    view: &self.view,
+                    document: &self.buffer.document,
+                    base: self.source_byte_base,
+                    row_range: start..end,
+                    permit: None,
+                };
+                session
+                    .rebuild_from(
+                        &mut corpus,
+                        origin_boundary,
+                        crate::tui::search_ui::RebuildPurpose::ProjectionReplacement,
+                    )
+                    .expect("document reflow cannot be cancelled");
+                matches.clear();
+                matches.extend_from_slice(session.candidate_rows());
+                if let Some((old_start, old_end)) = previous_occurrence {
+                    session
+                        .restore_unique_occurrence(
+                            &mut corpus,
+                            &(old_start, old_end),
+                            previous_occurrence_state,
+                            || Ok(()),
+                        )
+                        .expect("document reflow cannot be cancelled");
+                }
+                let occurrences = &session.occurrences;
+                if let Some(selected) = occurrences.selected() {
+                    self.cursor = selected.row;
+                }
                 let search = self.search_mut().unwrap();
                 search.matches = matches;
-                search.selected = selected;
-                search.wrap_start = wrap_start;
+                search.session = session;
                 search.line_anchor = origin;
             } else if let Some(item) = self.search().and_then(|s| s.matches.get(s.selected)) {
                 let offset = self.outline[*item].offset;

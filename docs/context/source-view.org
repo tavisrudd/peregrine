@@ -62,6 +62,10 @@ document facade. Resize continues to retain source caches and native owners.
   controls get a separate byte-preserving display representation.
 - =src/tui/source_view/interpretation.rs=: buffer source/mode/facts/folds/marks,
   distinct from SourceView's window fields and worker demand.
+  It shares cached copied-line proofs across windows. These facts depend on the
+  immutable raw and prepared display snapshots, survive width changes, and
+  retire with their interpretation. Width-dependent literal geometry remains
+  window-owned.
   It also owns the generic mode runtime, separately from the shared syntax
   service. Literal-mode preparation uses the same provider contract as document
   preparation, but must preserve source bytes; a transformed projection is
@@ -94,6 +98,14 @@ document facade. Resize continues to retain source caches and native owners.
   window-local edits before visibility is rebuilt.
   =src/tui/source_view/projection.rs=: literal-line geometry and source-column
   adaptation for the shared =buffer::LiteralLine= projector.
+  Plain-only search preparation and wrapped projection share =PlainBuilder= for
+  tabs, control characters and Unicode glyph widths. Preparing boundary geometry
+  does not change the searchable text or its occurrence offsets.
+  Coalesced =PlainCanvasSpan= runs map normalized search bytes to the canvas's
+  ANSI-free input bytes. Tab expansion has an explicit replacement span; ordinary
+  text reuses one copied run. This paint correspondence is independent of raw
+  source authority, so a visible link label can be highlighted without inventing
+  a source position for it.
 
 * Current implementation and debt
 - =--zoom= and =ov peek= on a source file select through
@@ -193,11 +205,17 @@ document facade. Resize continues to retain source caches and native owners.
   bare CR retains its existing control policy. Blank lines keep explicit
   boundary authority without painted mouse hits. Raw-byte row lookup preserves exact point across
   sanitized display expansion and resize. Clicks, links, search ranges and landing pulses map
-  through the unwrapped display columns. Search selects the first matched
-  row part, including matches across a wrap. Clipped source rows still land
-  search at the line start; exact search columns are currently supplied only
-  by wrapped literal rows. Marks preserve the source column
-  across resizing and buffer switches.
+  through the unwrapped display columns. Contents search selects individual
+  occurrences, including several on one physical line and matches spanning
+  wrapped parts. The shared occurrence controller supplies selection and counts;
+  the source adapter resolves the selected endpoint through its producer mapping.
+  Each =LiteralRow= retains its byte range in the unwrapped displayed line;
+  these cached ranges clip match paint to wrapped parts without rescanning
+  preceding text. =LiteralLine::source_boundary= accepts only valid UTF-8
+  boundaries proved by a copied or replacement producer, with explicit affinity.
+  Forward search targets the end and backward search the start. Unsupported
+  correspondence cannot supply a guessed source byte. Marks preserve the source
+  column across resizing and buffer switches.
   Geometry is prepared on load; resize reprojects it independently of syntax.
   For buffers over 64 KiB, =WorkerJob= prepares resize geometry with cancellation
   checks between source lines and inside checked literal decoding and wrapping.

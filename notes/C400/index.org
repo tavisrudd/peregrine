@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C400
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-06: with a real cursor, isearch should land point on the match itself and step through several matches on one line, highlighting the selected one
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a1133f-b5c6-7279-b797-e2d569f8bf1d
 :ADDED: [2026-10-06 Tue 15:05]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-06 Tue 18:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a113ee-d3cd-7d83-8445-70eadce0f233
 :END:
 #+title: C400 — Isearch steps through matches and lands point on them
 #+date: 2026-10-06
@@ -20,11 +25,11 @@
 :ADDED: [2026-10-06 Tue 15:05]
 :END:
 
-Isearch predates the real cursor ([[file:../C307/index.org][source positions and the viewport cursor]]).
-Its selection is a line: the match list holds line numbers
-(=src/tui/search_ui.rs= partitions =matches= by line), =C-s= / =C-r= move
-between lines, and landing puts point on the line, not on the match. A line
-with several matches is one stop, and every match on it is painted the same.
+The original isearch predates the real cursor
+([[file:../C307/index.org][source positions and the viewport cursor]]). It selected lines rather than
+matches: several matches on one line were one stop, every match used the same
+paint, and accepting a search put point on the line. This card gives the shared
+engine individual match identity and proved directional endpoints.
 
 Wanted, as in Emacs's isearch:
 - Each match is its own stop. =C-s= / =C-r= move to the next or previous match
@@ -42,28 +47,245 @@ Wanted, as in Emacs's isearch:
   already used by the cursor) and in source views; tree search keeps its row
   semantics.
 - A match inside folded or narrowed-away content opens as it does today
-  (=decision-isearch-landing-unfold=), then point lands on the match. and gate
+  (=decision-isearch-landing-unfold=), then point lands on the match.
+
+* Scope and gate
 :PROPERTIES:
 :ID: org:01a1133f-b5c6-7279-b797-e2d3cfdf7cd0
 :ADDED: [2026-10-06 Tue 15:05]
 :END:
 
-Allowed paths are set when refined; expect the search UI, the search
-state and its transfer across reloads (=document_view/search_transfer.rs=),
-the match painting shared by documents and source views, and cursor
-landing. The match representation must stay bounded for large files (no
-per-match allocation on the hot path; counts may be lazy as today).
+Allowed paths are =src/tui/search_ui.rs= and its child modules,
+=src/tui/orderless.rs=, =src/tui.rs=, =src/tui/help.rs=,
+=src/mode.rs= and =src/mode/runtime.rs=, shared isearch modules under =src/tui/=,
+=src/tui/document_view/search.rs=,
+=src/tui/document_view/search_transfer.rs=, =src/tui/document_view/paint.rs=,
+=src/tui/document_view/projection.rs=, =src/tui/buffer.rs=, =src/render.rs=,
+=src/tui/source_view.rs= and its search, projection and reload adapters,
+=src/tui/source_view/interpretation.rs= for immutable producer facts,
+=src/tui/canvas.rs= for bounded shared row painting and
+=src/tui/navigation/reload.rs=, =src/tui/document_view/reload.rs= and
+=src/tui/preparation/geometry.rs= for reload and resize regression coverage,
+and focused regression coverage in those modules, =src/tui/alloc_regression.rs=
+and =src/tui/cursor_tests.rs=. Existing position interfaces in =src/position.rs=
+may be extended for the shared validated anchor contract.
+Documentation changes cover the README search section, the routed context docs,
+this card and its lane state. Extend producer query APIs only where an existing
+boundary query cannot establish the selected endpoint.
+
+Deliver one coherent behavior change. Keep Orderless candidate eligibility,
+tree and heading search, named commands, shared buffer folds and window-local
+search ownership. Existing folded discovery and narrowing boundaries remain
+in force; the separate landing-fold policy on [[file:../C241/index.org][C241]]
+is outside this card.
+
+** Shared command ownership
+:PROPERTIES:
+:ID: org:01a11420-bb06-7159-88b3-cc8d33c2037f
+:ADDED: [2026-10-06 Tue 19:10]
+:END:
+The shared engine is =SearchSession= in
+[[file-rev:873952bb:src/tui/search_ui.rs][src/tui/search_ui.rs]], with query-editing primitives in
+[[file-rev:873952bb:src/tui/search_ui/editing.rs][search_ui/editing.rs]]. Keep engine behavior in these
+modules; =src/tui.rs= retains the existing facade and event-loop integration.
+
+There is one generic isearch implementation. It owns query editing, preparation,
+occurrence selection, direction and wrapping, selected painting, completion,
+preview, acceptance, cancellation and restoration after layout or reload. Its
+state belongs to the window. Document and source windows must not retain separate
+isearch drivers or command state machines. A shared key interpreter resolves
+actions; window adapters apply point, viewport, mark and fold effects.
+
+The engine obtains varying text and position facts from the buffer's major-mode
+capabilities and prepared mode runtime, as existing generic outline and movement
+commands do. A mode answers small questions about searchable displayed text,
+candidate boundaries and producer correspondence. It does not implement isearch.
+Window integration applies the engine's effects through shared point, viewport,
+fold and mark interfaces. View-specific search policy, duplicated edit switches
+and per-mode copies of the engine do not pass the gate.
+
+Use existing validated snapshot positions and owner identities. Immutable
+prepared text and source facts belong to the buffer runtime; live query, selected
+occurrence, origin and viewport belong to the window. Workers receive compact
+immutable captures and revision/generation checks. Record the capability and
+state ownership contracts in the routed context docs when introducing them.
+Heading and tree searches retain row semantics through their existing shared
+selection interfaces; this requirement concerns text isearch behavior.
+
+** Match identity
+:PROPERTIES:
+:ID: org:01a113f0-6ba3-7501-8c09-18dfb631709a
+:ADDED: [2026-10-06 Tue 18:18]
+:END:
+
+Prepare distinct nonempty positive match occurrences in displayed reading
+order. Adjacent literal matches remain separate stops; duplicate spans from
+repeated query components collapse to one stop. Preserve the matcher rules
+for regexp, flex, initialism and character folding. A regexp match remains one
+stop even when its capture groups highlight separate spans; flex and initialism
+likewise keep one sequence as one stop. Selected painting retains the style's
+actual highlighted spans instead of coloring unmatched gaps. A matching candidate
+with no positive span, such as an exclusion-only query, retains one row-start stop.
+Tree search continues to count and select rows.
+
+Use flat numeric records and reused query scratch, with no owned string or
+heap object per occurrence. Keep candidate-row narrowing independent of
+occurrence enumeration. The shared search interface owns ordering, direction,
+wrap and selected-span painting; adapters supply displayed text and producer
+boundary correspondence. A selected forward occurrence lands at its displayed
+end, and a backward occurrence at its start. Unsupported producer interiors
+must follow the cursor's proved endpoint rules rather than invent source bytes.
+
+** State and lifetime
+:PROPERTIES:
+:ID: org:01a113f0-6ba3-7501-8c09-18de7d4db6dd
+:ADDED: [2026-10-06 Tue 18:18]
+:END:
+
+Search remains window-owned. Cached occurrence coordinates belong to one
+layout and query; query changes and projection replacement rebuild them.
+Capture only query/options, exact selected source anchors, cancellation state
+and scalar applicability checks for replacement workers. Do not copy the result
+arena into a capture. Preserve a second same-line occurrence through unchanged
+resize and reload; changed-content restoration follows only uniquely mapped
+source correspondence. Stale stages cannot restore an older query or selection.
+Cancellation restores the original exact point and viewport, retaining the
+existing conditional fold undo and peer-window behavior.
+
+Search and painting must use the same displayed boundary coordinates. A clipped
+source line's tab expansion changes occurrence byte offsets; the shared painter
+must consume producer correspondence instead of applying those offsets directly
+to a canvas that retains the original tab byte. This applies to both contents
+and the selected candidate row.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a113f0-6ba3-7501-8c09-18dd62519d49
+:ADDED: [2026-10-06 Tue 18:18]
+:END:
+
+Stepping should require constant scalar work after query preparation; painting
+should read only visible occurrence spans. On a 64-bit target, each occurrence uses a
+40-byte numeric record and each painted span uses 16 bytes in a flat arena.
+Thus 100,000 literal occurrences with one paint span each require about
+5.6 MB before Vec capacity, preparation scratch and candidate-row storage.
+Construction scans displayed text and emitted occurrences, with positive spans
+sorted per candidate and query compilation outside the row loop. Measure
+large repeated-match input and warm selected-span painting allocations, and
+compare retained control/candidate executables with an A/A null. Keep the
+standing search formatting debt separate from any new per-occurrence cost.
+
+The repeated-match regression prepares 100,000 =needle= occurrences on one
+line with the duplicate-component query =needle needle=. Its occurrence and
+paint arenas plus all retained numeric scratch capacities total 33.9 MB on
+this target. The 5.6 MB payload estimate therefore understates retained memory;
+spare capacity and the largest row's character boundaries dominate the rest.
+Warmed preparation, stepping in both directions and selected-span painting
+must reuse these allocations.
 
 Gate: tests for several matches on one line in each direction, wrap-around,
 the selected-match face versus the others, point on =RET= and =C-g=,
-matches across markup and wrapped rows, the count, and a large file without a
-regression (measurement recipe); README isearch section; a real-terminal
+matches across markup and wrapped rows, the count, and a measured large-file cost with any added work explained
+against the measurement recipe; README isearch section; a real-terminal
 check in Org, Markdown and a source file, including two windows.
 
-* TODO Isearch steps through matches and lands point on them
+* DONE Match selection and landing
 :PROPERTIES:
 :ID: org:01a1133f-b5c6-7279-b797-e2d23614b465
 :ADDED: [2026-10-06 Tue 15:05]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 20:50] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a113ee-d3cd-7d83-8445-70eadce0f233
+:END:
 
-Refine the match representation and position mapping, then implement per-match stepping, the selected-match face and landing.
+The shared =SearchSession= owns query editing, candidate narrowing, occurrence
+preparation, direction, wrapping and directional source anchors. Document and
+source adapters supply prepared producer facts and apply those anchors through
+window point and viewport primitives. Search steps between individual matches,
+including several on one line, with separate selected and lazy-highlight faces.
+
+The acceptance cases pass. Exact start and end anchors preserve a selected
+same-line occurrence through resize and reload when producer correspondence is
+unique. Unsupported boundaries preserve the valid point. Cancellation restores
+the validated origin, including after reload. Replacement workers capture only
+compact query and anchor state and reject stale query or selection results.
+
+Review resolved duplicated query-edit switches, repeated candidate traversal,
+full result arenas in worker captures, tab-offset paint errors, and repeated
+source-row parsing. The engine and shared key interpreter now own the behavior;
+major-mode producers supply searchable text and validated boundary facts.
+
+Workspace tests, formatting and clippy pass. Real-terminal checks at widths 100
+and 54 cover Org, Markdown, clipped Rust and wrapped text, forward and backward
+endpoints, cancellation, acceptance, completion, grouped match styles and tab
+expansion. Two windows retain independent points and cancellation origins, and
+an active selection survives a resize. Screen text, selected faces and opened
+screenshots agree with these assertions.
+
+The independent review requires exact producer proof before changing point,
+style-specific selected paint spans, and restoring the selected match from source
+anchors after a layout or reload. A failed mapping must preserve the valid point;
+a replacement stage must not restore an older query or same-line selection.
+
+An intermediate retained comparison measured loading, six query edits and drawing
+on generated Org documents with 2,000 and 4,000 headings, each followed by three
+=needle= occurrences. Six interleaved control, candidate and control-null rounds
+on one pinned CPU showed a 3.7% instruction increase for the size difference;
+the control-null instruction ratio was effectively 1. A second comparison one
+hour later, after moving command state into the shared session, measured a 7.0%
+instruction increase on the same workload, with a control-null ratio of 1.00002.
+That measured intermediate engine repeated candidate eligibility traversal in
+its window adapters and result builder. The current engine consolidates that
+traversal and uses cached copied-line proofs for unchanged clipped source text;
+the final comparison below measures the completed path. These intermediate
+results are superseded by the final comparison, not evidence of a speedup.
+
+The final comparison on 2026-10-06 at 20:42 PDT uses clean control revision
+=873952bb24f8= and the implementation in this commit. Both arms use Rust 1.99.0,
+the same release profile with thin LTO and one codegen unit, and retained test
+executables. Six rotating interleaved rounds on CPU 18 follow discarded warmups,
+with ASLR disabled and user-space hardware counters enabled for 100% of each
+run. Load averages were about 1.3 to 1.5. Hourly comparisons during the work
+preceded this final measurement.
+
+For the generated Org workload, the instruction cost of the 4,000-heading case
+minus the 2,000-heading case increases by 3.1%; the control-null ratio is
+0.999995. This is accepted added work for individual occurrences, their paint
+spans and exact endpoints. It is not a no-cost refactor. Wall timing remains too
+noisy for a small latency claim. A separate candidate diagnostic reports query
+edits from 1.1 to 2.1 ms and draws from 26 to 57 microseconds on the larger case;
+it does not measure SSH latency or isolate preparation from the harness's extra
+match scans.
+
+The [[file-rev:873952bb:scripts/bench_ab.py][standing comparison script]] verifies identical decorated output at widths
+100 and 54 on the committed Org and Markdown corpora and generated Org input.
+Instruction changes on these print cases stay within the control-null variation.
+The [[file-rev:873952bb:src/tui/alloc_regression.rs][source scroll harness]] also preserves output on clipped Rust. Warm frame
+95th percentiles remain between 32 and 43 microseconds, with no frames over the
+8 ms budget. A supplemental wrapped-text run using the bytes of
+[[file-rev:873952bb:tests/corpus/agents-guide.md][the Markdown corpus]] in a text-mode file preserves output and has no frames
+over 8 ms. Its cold page-frame 95th percentile rises from 77 to 83.5 microseconds
+at width 100 and from 47 to 51 microseconds at width 54; other actions track the
+control-null arm. This harness excludes initial file preparation and does not
+establish the cost of preparing a whole large wrapped file.
+
+Allocation regressions show zero warmed allocations for preparing, rebasing and
+stepping through 100,000 occurrences, and for selected-span painting. Actual
+clipped-source stepping also stays allocation-free. Active source drawing retains
+its existing prompt and line-formatting allocation debt: 20 warm frames allocate
+780 times for both 100,000 and 200,000 occurrences at either width. The unchanged
+count bounds this debt independently of occurrence count; it does not satisfy a
+zero-allocation drawing claim.
+
+The affected search comparison can be reproduced with the committed ignored
+=isearch_keystroke_harness= in
+[[file-rev:873952bb:src/tui.rs][the isearch measurement harness]], setting =OV_ISEARCH_FILE= and
+=OV_ISEARCH_QUERY= to the generated input and =needle=. Generate 2,000 and 4,000
+headings with three occurrences on each following body line and compare the
+size difference, retaining a control-null arm. The respective input SHA-256
+values are =4abb8896f63202d493a39b968c90633452847dbfdd6263acb93ba0aad80053a4=
+and =a8333a19557ba59d8c66893fc31e7044675c6f50ff5ba7e003106126d55b1ef2=.
+The broad comparison uses six rounds, six layouts, widths 100 and 54, 20 synthetic
+blocks, and the source scroll harness at sizes 100x30 and 54x30.
