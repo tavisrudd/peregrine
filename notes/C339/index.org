@@ -111,6 +111,20 @@ not silently become regexp matching everywhere. Explicit =/foo.*bar/= works
 independently of context. Forced literals ='foo.*bar= and ==foo.*bar= search
 for the punctuation itself, as does upstream's explicit literal style.
 
+Character classes follow the same regexp-style policy. Bare =[abc]= matches
+one character from the set when the context enables regexp matching; =[a-z]=
+uses a range and =[^abc]= excludes the listed characters. Explicit =/[abc]/=
+works in every context. Forced literal forms ='[abc]= and ==[abc]= search for
+the brackets and their contents. Keep the default literal alternative alongside
+the regexp alternative in contexts following upstream Orderless's style union.
+
+Document the supported regex engine rather than promising all Emacs regexp
+syntax: ov currently uses Rust regex and the content backend uses ripgrep.
+Verify class syntax and case behavior against those engines. Cover sets, ranges,
+negated classes, Unicode and escaping, highlighted spans and incomplete classes
+while typing. An invalid bare regex must retain its literal matching alternative;
+explicit raw-regex errors follow the documented live-editing contract.
+
 Cover zero-length, one-character and multi-character cases, Unicode, literal
 punctuation, negation and highlighted ranges. Follow the selected regex engine's
 newline behavior and preserve the separately agreed case policy: bare terms use
