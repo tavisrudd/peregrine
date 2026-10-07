@@ -1,0 +1,100 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C412
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: skip connecting directories while retaining matching directories and ordinary arrow/mouse navigation
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a117a5-ffa0-71c9-a751-3804f6d7d0f9
+:ADDED: [2026-10-07 Wed 11:35]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 11:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C412 — Move through directory matches with C-s and C-r
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a117a5-ffa0-71c9-a751-380380872508
+:ADDED: [2026-10-07 Wed 11:35]
+:END:
+
+C-s and C-r select actual Orderless matches, including matching directories.
+Connecting ancestors remain accessible through arrows and mouse clicks.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a117a5-ffa0-71c9-a751-3802a108f22e
+:ADDED: [2026-10-07 Wed 11:35]
+:END:
+
+Allowed paths are the generated entry controller, shared selection primitive,
+mode and keymap descriptors, command dispatch, help, directory terminal checks,
+and their README, context and user-decision documentation.
+
+One implementation batch preserves shared selection and preview effects. The
+gate requires matching-directory and ancestor coverage, endpoint and empty-result
+checks, allocation coverage, detailed code review, standard code checks and real
+terminal checks at desktop and phone widths.
+
+* DONE Move through directory matches with C-s and C-r
+:PROPERTIES:
+:ID: org:01a117a5-ffa0-71c9-a751-38016f40dc7e
+:ADDED: [2026-10-07 Wed 11:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 11:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+The entry projection must retain match eligibility independently of selectable
+rows. C-s moves forward and C-r backward without wrapping, like the arrow keys,
+but bypasses connecting ancestors. The shared selection primitive still owns
+preview updates and visibility. Prepared match indices keep each movement
+bounded and allocation-free apart from existing selection effects.
+
+Independent code review found and resolved stale eligibility during a pending
+query: match movement waits for the current prepared projection, while ordinary
+row movement retains its existing behavior. The review confirmed that both
+keymaps and named dispatch use the shared selection effects and do not alter
+the ordinary find-file preview path.
+
+The cost estimate is one additional worker-built index per visible match and
+logarithmic lookup per match key. There are no new per-frame scans or key-path
+allocations for eligibility lookup.
+
+Delivered behavior uses explicit match eligibility from the mode adapter and
+worker-prepared indices. Matching directories are included; nonmatching ancestors
+and the root remain available to ordinary row navigation. Selection stops at the
+ends. Both directions use the existing selection, visibility and preview effects.
+
+Validation covers empty queries, matching directories, connecting ancestors,
+endpoints, missing matches, pending-query eligibility and allocation-free lookup.
+The full workspace tests, formatting and warning-free clippy passed. Retained
+release terminal checks passed at 100 and 54 columns and in the right split of a
+100-column frame. Opened desktop and phone screenshots confirmed the selection
+and preview placement. Ordinary find-file and directory preview transitions
+showed no blank or placeholder frames and retained return passed at both widths.
+Independent review also checked the terminal helper: row clicks exclude duplicate
+labels in the preview, and a stale click is retried only after a fresh frame.
+
+The retained comparison uses control 32726e2e07a0 and this implementation with
+Rust 1.99.0 release builds, CPU 18, six rotating control, candidate and A/A orders,
+six corpus paths, disabled address randomization and fully enabled user-mode
+counters. The README corpus SHA-256 is
+=0a9e7a4a3e030dde193d8fb6f571bf2ada6e202da0c855267a2e0f0972ef14be=.
+Output parity passed. Median instruction ratios were 1.00086 at 100 columns and
+1.00196 at 54; these small deltas fall within the observed control path spread
+and null variation. Ordinary file-picker observations retained the same
+coalescing and publication behavior, with final preview medians within half a
+millisecond and key latency variation comparable to the A/A null. This is no
+measurable improvement or demonstrated regression. The comparison checks shared
+paths; the new match eligibility lookup is covered by the allocation regression
+and terminal behavior rather than an instruction-count claim for directory keys.

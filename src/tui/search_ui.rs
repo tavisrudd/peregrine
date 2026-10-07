@@ -940,6 +940,27 @@ pub(super) trait SearchSelection {
     /// A key asks to move the selection, before it moves (or cannot).
     fn selection_key(&mut self) {}
 
+    /// The next query match; generated trees can exclude connecting rows.
+    fn next_matching_index(&self, forward: bool) -> Option<usize> {
+        stepped_index(
+            self.selected_index(),
+            self.match_count(),
+            if forward { 1 } else { -1 },
+            false,
+        )
+        .filter(|index| *index != self.selected_index())
+    }
+
+    /// Move through query matches using the ordinary selection effects.
+    fn step_match(&mut self, forward: bool) -> bool {
+        self.selection_key();
+        let Some(next) = self.next_matching_index(forward) else {
+            return false;
+        };
+        self.select_index(next);
+        true
+    }
+
     /// Select the first or last result. A no-op leaves picker state alone;
     /// in particular, it does not call `selection_key` and restart preview work.
     fn select_endpoint(&mut self, last: bool) -> bool {

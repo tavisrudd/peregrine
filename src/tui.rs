@@ -9576,6 +9576,8 @@ fn run_core(
                         || matches!(
                             command,
                             ViewCommand::EntrySearch
+                                | ViewCommand::EntryNextMatch
+                                | ViewCommand::EntryPreviousMatch
                                 | ViewCommand::EntrySelectRow
                                 | ViewCommand::EntryParent
                                 | ViewCommand::EntryRefresh

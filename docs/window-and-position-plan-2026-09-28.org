@@ -128,6 +128,11 @@ Zoom is per window, including when two windows display the same buffer.
   that directory; a left click changes the focused row and its preview.
   [[file:../notes/C408/index.org][Directory presentation]] and
   [[file:../notes/C409/index.org][mouse selection]] record these contracts.
+- <<decision-directory-match-movement>> User direction, 2026-10-07: C-s and C-r
+  move through actual directory query matches, including directories that match.
+  They skip nonmatching connecting ancestors and stop at the ends. Arrow keys
+  and mouse clicks retain access to those ancestors.
+  [[file:../notes/C412/index.org][Match movement]] records the implementation.
 - <<decision-directory-live-query>> User direction, 2026-10-07: directory mode
   already is a search and has no additional isearch or browsing layer. Its
   Orderless query stays live while the directory buffer is displayed. Escape

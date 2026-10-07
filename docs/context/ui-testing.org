@@ -176,7 +176,9 @@ click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal lin
 =scripts/directory_pointer_check.py= drives single-click selection at 100 and
 54 columns on complete terminal frames. It checks preview updates, keyboard
 continuation from the clicked row, opening and retained return, preview clicks,
-directory contents previews and Enter rerooting. Coordinate identity, stale
+directory contents previews and Enter rerooting. C-s and C-r include matching
+directories and bypass connecting ancestors, while arrows and clicks retain
+those ancestors. Coordinate identity, stale
 projection and failed-presentation admission also require code-level tests.
 Split-window cancellation checks require the directory prompt to disappear;
 origin text in an inactive pane does not prove the active directory has closed.

@@ -630,7 +630,11 @@ Each window owns its always-live query, selection, summary request, viewport and
 auxiliary preview. The directory input map stays active while its entry controller
 is present; there is no separate browsing or document-isearch state. Escape and
 C-g use ordinary bury-buffer navigation and retain the query; C-u clears it.
-Named document search commands reuse the entry interaction. A buffer-wide refresh generation prevents an older window's request
+C-s and C-r use the shared selection primitive to move through actual matches,
+including matching directories, without wrapping. The worker prepares sorted
+selection indices from explicit row match eligibility; connecting ancestors
+remain available to arrows and mouse clicks. Named document search commands reuse
+the entry interaction. A buffer-wide refresh generation prevents an older window's request
 from replacing newer facts. Query replacement and resize cancel the old worker;
 only the current request can publish. Summaries search all accepted facts rather
 than only listed rows, retain ancestors, balance branches and protect selection.

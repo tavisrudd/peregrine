@@ -14,7 +14,13 @@ def click_row(view: Viewer, label: str, column: int = 2) -> None:
     # Click the connector column; filename icons may occupy two terminal cells.
     view.wait_text(label)
     for row, line in enumerate(view.rows(), 1):
-        if label in line:
+        # Wide previews can repeat the label earlier in the same screen row;
+        # narrow directory previews can repeat it above the navigation tree.
+        start = max(0, column - 3)
+        end = start + (view.width // 2 if view.width >= 80 else view.width)
+        tree = line[start:end]
+        at_label = tree.find(label)
+        if at_label >= 0 and any(branch in tree[:at_label] for branch in "├└│"):
             at = f"{column};{row}".encode()
             view.send(b"\x1b[<0;" + at + b"M\x1b[<0;" + at + b"m")
             return
@@ -87,8 +93,48 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         view.send(b"\x07")
         view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
                       "cancel after scrolled click")
+        view.execute("directory-mode")
+        view.wait_text("Find files:")
+        # Wait for the new directory projection, beyond the initial prompt frame.
+        entries = sum(1 for _ in root.rglob("*"))
+        view.wait_text(f"{entries} matches")
+        view.send(b"\x15needle")
+        def selected(label: str) -> bool:
+            return any("›" in line and label in line for line in view.rows())
+        def focus(label: str) -> None:
+            before = view.frames
+            click_row(view, label, tree_column)
+            view.wait_for(lambda text: view.frames > before, "click selection or stale redraw")
+            if not selected(label):
+                click_row(view, label, tree_column)
+            view.wait_for(lambda text: selected(label), f"focused tree row {label}")
+        view.wait_for(lambda text: "3 matches" in text and "needle-alpha.org" in text,
+                      "actual match fixture")
+        focus("needle-alpha.org")
+        view.send(b"\x13")
+        view.wait_for(lambda text: selected("b-needle-dir/"), "C-s includes directory match")
+        view.send(b"\x13")
+        view.wait_for(lambda text: selected("needle-bravo.org"), "C-s skips connecting directory")
+        before = view.frames
+        view.send(b"\x13\x1b[A")
+        view.wait_for(lambda text: view.frames > before and selected("c-context/"),
+                      "last match stays put and Up reaches context")
+        view.send(b"\x12")
+        view.wait_for(lambda text: selected("b-needle-dir/"), "C-r from context reaches match")
+        view.send(b"\x1b[B")
+        view.wait_for(lambda text: selected("c-context/"), "Down reaches context")
+        view.send(b"\x13")
+        view.wait_for(lambda text: selected("needle-bravo.org"), "C-s from context reaches match")
+        focus("c-context/")
+        view.send(b"\x12")
+        view.wait_for(lambda text: selected("b-needle-dir/"), "C-r after context click")
+        view.send(b"\x12")
+        view.wait_for(lambda text: selected("needle-alpha.org"), "C-r skips context in reverse")
+        view.send(b"\x07")
+        view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
+                      "cancel match navigation")
         return {"width": width, "split": split, "click_preview_open_return": "passed",
-                "directory_preview_reroot": "passed"}
+                "directory_preview_reroot": "passed", "match_navigation": "passed"}
 
 
 def main() -> None:
@@ -111,6 +157,10 @@ def main() -> None:
         folder = root / "folder-match"
         folder.mkdir()
         (folder / "child-marker.org").write_text("* Child\nDIRECTORY_CHILD\n")
+        for folder in ("a-context", "b-needle-dir", "c-context"):
+            (root / folder).mkdir()
+        (root / "a-context/needle-alpha.org").write_text("* Needle alpha\nNEEDLE_ALPHA\n")
+        (root / "c-context/needle-bravo.org").write_text("* Needle bravo\nNEEDLE_BRAVO\n")
         print(json.dumps([exercise(args.binary.resolve(), root, width,
                                   scratch / f"session-{width}-{split}", split)
                           for width, split in ((100, False), (54, False), (100, True))],

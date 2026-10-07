@@ -69,6 +69,8 @@ pub(crate) struct EntryRow {
     pub text: String,
     pub highlights: Vec<(usize, usize)>,
     pub level: usize,
+    /// A query match, independently of whether this row is selectable context.
+    pub matched: bool,
     pub target: Option<(PathBuf, bool)>,
 }
 pub(crate) struct EntryProjection {
@@ -140,6 +142,7 @@ impl EntrySnapshot for crate::directory::Facts {
                 | crate::directory::RowKind::DepthLimited => None,
             };
             rows.push(EntryRow {
+                matched: matches!(row.kind, crate::directory::RowKind::Match),
                 target,
                 text: row.text,
                 highlights: row.highlights,
@@ -213,6 +216,7 @@ struct Prepared {
     revision: u64,
     projection: EntryProjection,
     selectable: Vec<usize>,
+    matches: Vec<usize>,
     selected: usize,
 }
 impl Prepared {
@@ -222,6 +226,11 @@ impl Prepared {
             .iter()
             .enumerate()
             .filter_map(|(row, value)| value.target.as_ref().map(|_| row))
+            .collect();
+        let matches = selectable
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| projection.rows[*row].matched.then_some(index))
             .collect();
         let selected = projection
             .selected
@@ -239,6 +248,7 @@ impl Prepared {
             revision,
             projection,
             selectable,
+            matches,
             selected,
         }
     }
@@ -258,6 +268,7 @@ pub(super) struct EntryWindow {
     input_cursor: usize,
     projection: EntryProjection,
     selectable: Vec<usize>,
+    matches: Vec<usize>,
     selected: usize,
     preferred_target: Option<PathBuf>,
     tree: OutlineTree,
@@ -308,6 +319,7 @@ impl EntryWindow {
                 selected: None,
             },
             selectable: Vec::new(),
+            matches: Vec::new(),
             selected: 0,
             preferred_target: None,
             tree: OutlineTree::new(0),
@@ -434,6 +446,7 @@ impl EntryWindow {
         self.preferred_target = None;
         self.projection = prepared.projection;
         retire(std::mem::replace(&mut self.selectable, prepared.selectable));
+        retire(std::mem::replace(&mut self.matches, prepared.matches));
         self.selected = prepared.selected;
         self.tree.range_end = self.projection.rows.len();
         self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
@@ -575,10 +588,13 @@ impl EntryWindow {
     pub(super) fn command(&mut self, command: Command, key: KeyEvent) -> Action {
         match command {
             Command::EntrySelectRow => return Action::Handled,
-            Command::EntrySearch
-            | Command::IsearchForward
-            | Command::IsearchReverse
-            | Command::SearchHeadings => {
+            Command::EntryNextMatch | Command::IsearchForward => {
+                self.step_match(true);
+            }
+            Command::EntryPreviousMatch | Command::IsearchReverse => {
+                self.step_match(false);
+            }
+            Command::EntrySearch | Command::SearchHeadings => {
                 self.previewing = true;
                 self.select_preview();
             }
@@ -806,6 +822,22 @@ impl EntryWindow {
     }
 }
 impl SearchSelection for EntryWindow {
+    fn next_matching_index(&self, forward: bool) -> Option<usize> {
+        // Retained rows may belong to the preceding query while preparation runs.
+        if self.job.is_some() {
+            return None;
+        }
+        if forward {
+            let next = self
+                .matches
+                .partition_point(|index| *index <= self.selected);
+            self.matches.get(next).copied()
+        } else {
+            let next = self.matches.partition_point(|index| *index < self.selected);
+            next.checked_sub(1)
+                .and_then(|index| self.matches.get(index).copied())
+        }
+    }
     fn match_count(&self) -> usize {
         self.selectable.len()
     }
@@ -1021,6 +1053,7 @@ mod tests {
             permit.check()?;
             let matcher = super::super::Orderless::new(query);
             let mut rows = vec![EntryRow {
+                matched: false,
                 text: "root/".to_owned(),
                 highlights: Vec::new(),
                 level: 0,
@@ -1032,6 +1065,7 @@ mod tests {
                 }
                 if matcher.matches(name) {
                     rows.push(EntryRow {
+                        matched: true,
                         text: format!("  {name}/"),
                         highlights: matcher
                             .ranges(name)
@@ -1044,6 +1078,7 @@ mod tests {
                 }
                 if name == "alpha" {
                     rows.push(EntryRow {
+                        matched: false,
                         text: "    10 unlisted".to_owned(),
                         highlights: Vec::new(),
                         level: 2,
@@ -1100,6 +1135,94 @@ mod tests {
     }
     fn key(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    #[test]
+    fn match_movement_skips_context_but_includes_matching_directories() {
+        let fixture = FileFixture::new("match-movement");
+        std::fs::create_dir_all(fixture.0.join("a-context")).unwrap();
+        std::fs::create_dir_all(fixture.0.join("b-needle-dir")).unwrap();
+        std::fs::create_dir_all(fixture.0.join("c-context")).unwrap();
+        for name in ["a-context/needle.org", "c-context/needle.org"] {
+            std::fs::write(fixture.0.join(name), "* Needle\n").unwrap();
+        }
+        let mut entries = fixture.entries();
+        entries.size = (100, 30);
+        entries.schedule();
+        settle(&mut entries);
+        entries.select_index(0);
+        assert_eq!(
+            entries.next_matching_index(true),
+            Some(1),
+            "empty query skips the root"
+        );
+        assert_eq!(entries.next_matching_index(false), None);
+        entries.query = "needle".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        let index = |entries: &EntryWindow, name: &str| {
+            entries
+                .selectable
+                .iter()
+                .position(|row| {
+                    entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.0.join(name)
+                })
+                .unwrap()
+        };
+        let first = index(&entries, "a-context/needle.org");
+        let directory = index(&entries, "b-needle-dir");
+        let context = index(&entries, "c-context");
+        let last = index(&entries, "c-context/needle.org");
+        assert_eq!(entries.matches, vec![first, directory, last]);
+        entries.select_index(first);
+        let query = entries.query.clone();
+        entries.command(Command::EntryNextMatch, key(KeyCode::Null));
+        assert_eq!(entries.selected, directory);
+        assert!(entries.selected_target().unwrap().1);
+        entries.command(Command::EntryNextMatch, key(KeyCode::Null));
+        assert_eq!(entries.selected, last);
+        assert!(!entries.step_match(true), "the last match does not wrap");
+        entries.command(Command::EntryPreviousMatch, key(KeyCode::Null));
+        assert_eq!(entries.selected, directory);
+        entries.command(Command::MenuNext, key(KeyCode::Down));
+        assert_eq!(entries.selected, context, "arrows retain context rows");
+        assert!(entries.step_match(false));
+        assert_eq!(entries.selected, directory);
+        let row = entries.selectable[context];
+        assert!(entries.pointer_select(
+            row,
+            TreeViewport {
+                body_start: 0,
+                height: 30,
+                width: 100,
+            },
+            Instant::now()
+        ));
+        assert_eq!(entries.selected, context, "mouse retains context rows");
+        assert!(entries.step_match(true));
+        assert_eq!(entries.selected, last);
+        entries.select_index(first);
+        assert!(!entries.step_match(false), "the first match does not wrap");
+        assert_eq!(entries.query, query);
+        let (_, allocations) = count_allocations(|| {
+            for _ in 0..100 {
+                assert_eq!(entries.next_matching_index(true), Some(directory));
+                assert_eq!(entries.next_matching_index(false), None);
+            }
+        });
+        assert_eq!(allocations, 0);
+        entries.query = "no-such-match".to_owned();
+        entries.schedule();
+        assert!(
+            !entries.step_match(true),
+            "old-query matches cannot move selection"
+        );
+        assert_eq!(entries.selected, first);
+        settle(&mut entries);
+        assert!(entries.matches.is_empty());
+        assert!(!entries.step_match(true));
+        assert!(!entries.step_match(false));
+        assert_eq!(entries.selected, 0);
     }
 
     #[test]
@@ -1746,6 +1869,7 @@ mod tests {
         let mut entries = window();
         settle(&mut entries);
         entries.projection.rows.push(EntryRow {
+            matched: false,
             text: "… unlisted".to_owned(),
             highlights: Vec::new(),
             level: 1,

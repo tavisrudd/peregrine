@@ -731,6 +731,8 @@ and link labels.
 file's directory. Search starts immediately: type an Orderless query, select
 with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a directory.
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
+`C-s` and `C-r` move through matching files and directories without wrapping.
+Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.
 
@@ -740,7 +742,7 @@ children; unexplored contents and partial scans are marked separately.
 | Left click              | Select a tree row and update its preview                     |
 | `ESC`, `C-g`            | Return to the previous buffer and retain the directory query |
 | `C-u`                   | Clear the query                                              |
-| `C-s`, `C-r`            | Resume the selected preview in the live query                |
+| `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows      |
 | `C-l`                   | Move to the parent directory                                 |
 | `M-h`                   | Toggle hidden entries and refresh                            |
 | `M-i`                   | Toggle ignore rules and refresh                              |

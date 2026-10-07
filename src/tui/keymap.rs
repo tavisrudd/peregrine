@@ -172,6 +172,8 @@ pub(crate) enum Command {
     InputDeleteBackward,
     InputDeleteForward,
     EntrySearch,
+    EntryNextMatch,
+    EntryPreviousMatch,
     EntrySelfInsert,
     EntrySelectRow,
     EntryParent,
@@ -699,12 +701,12 @@ impl Keymap {
         for (key, command) in [
             ("ESC", Command::BuryBuffer),
             ("C-g", Command::BuryBuffer),
-            ("C-r", Command::EntrySearch),
+            ("C-r", Command::EntryPreviousMatch),
             ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
             ("C-l", Command::EntryParent),
             ("M-h", Command::EntryHidden),
             ("M-i", Command::EntryIgnore),
-            ("C-s", Command::EntrySearch),
+            ("C-s", Command::EntryNextMatch),
             ("M-x", Command::Execute),
             ("C-h", Command::Help),
             ("C-x C-f", Command::OpenProjectFile),
@@ -1166,6 +1168,8 @@ impl Command {
             Self::InputDeleteBackward => "delete backward",
             Self::InputDeleteForward => "delete forward",
             Self::EntrySearch => "directory search",
+            Self::EntryNextMatch => "next directory match",
+            Self::EntryPreviousMatch => "previous directory match",
             Self::EntrySelfInsert => "insert search character",
             Self::EntrySelectRow => "select directory row",
             Self::EntryParent => "parent directory",
@@ -1300,6 +1304,8 @@ impl Command {
             Self::InputDeleteBackward => "Delete the character before the cursor.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
+            Self::EntryNextMatch => "Select the next query match, skipping connecting directory rows.",
+            Self::EntryPreviousMatch => "Select the previous query match, skipping connecting directory rows.",
             Self::EntrySelfInsert => "Insert the typed character in the active directory search.",
             Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
             Self::EntryParent => "Browse the parent directory in a separate retained buffer.",
@@ -1370,6 +1376,8 @@ impl Command {
     /// lists them. Each has a name from [`Command::identity`].
     pub(super) const EXECUTABLE: &'static [Command] = &[
         Self::EntrySearch,
+        Self::EntryNextMatch,
+        Self::EntryPreviousMatch,
         Self::EntrySelectRow,
         Self::EntryParent,
         Self::EntryRefresh,
@@ -1631,6 +1639,8 @@ impl Command {
             Self::InputDeleteBackward => Id::in_mode(Mode::Minibuffer, "delete-backward-char"),
             Self::InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
             Self::EntrySearch => Id::global("directory-search"),
+            Self::EntryNextMatch => Id::global("directory-next-match"),
+            Self::EntryPreviousMatch => Id::global("directory-previous-match"),
             Self::EntrySelfInsert => Id::in_mode(Mode::EntrySearch, "self-insert"),
             Self::EntrySelectRow => Id::global("directory-select-row"),
             Self::EntryParent => Id::global("directory-parent"),
@@ -2220,7 +2230,7 @@ mod tests {
         );
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL)),
-            Resolution::Command(Command::EntrySearch)
+            Resolution::Command(Command::EntryNextMatch)
         );
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
@@ -2246,7 +2256,11 @@ mod tests {
                         KeyCode::Char(character),
                         KeyModifiers::CONTROL
                     )),
-                    Resolution::Command(Command::EntrySearch)
+                    Resolution::Command(if character == 's' {
+                        Command::EntryNextMatch
+                    } else {
+                        Command::EntryPreviousMatch
+                    })
                 );
             }
         }
