@@ -42,8 +42,9 @@ viewport elision, rerooting and C-s/C-r match navigation. Mouse, arrows and whee
 retain access to connecting directories. Normal find-file preview remains on the
 same implementation.
 
-The gate requires a documented file/content query grammar, compatibility cases
-from the sessions lexical syntax, recursively filtered matching files with tree
+The gate requires a documented file/content query grammar, explicit raw-regex
+support through /term/ as in asg/sessions, compatibility cases from the sessions
+lexical syntax, recursively filtered matching files with tree
 context, useful match extracts and preview/opening at validated content positions.
 Both query halves must update responsively; replaced searches cancel or supersede
 old results without stale publication. Cover empty and incomplete queries, no
@@ -93,9 +94,13 @@ Reference syntax from the current sessions lexical language:
 - =!term= and =!~term= negate literal and fuzzy terms.
 - A standalone =|= joins adjacent alternatives; other conditions remain ANDed.
 - =^term= and =term$= add anchors.
-- =/pattern/= supplies regex matching with =i=, =m=, =s= and =x= flags. Unknown
-  flags are errors. =//= is literal text, and an unterminated regex becomes a
-  literal during live editing, as in sessions.
+- =/term/= explicitly supplies a raw regex, as requested for parity with
+  asg/sessions. Its body retains regex meaning rather than literal escaping
+  or fuzzy translation. Support the sessions flags =i=, =m=, =s= and =x= and
+  escaped slash delimiters. Unknown flags are errors. =//= is literal text,
+  and an unterminated regex becomes a literal during live editing, as in sessions.
+  Cover raw regexes on their own and combined with literal, fuzzy, OR and negated
+  conditions in the translation regressions.
 
 Specify escaping of the # separator and literal operator characters, content-only
 queries and the transient empty content half before implementation. The broot
