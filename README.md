@@ -733,6 +733,8 @@ with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a director
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
 `C-s` and `C-r` move through matching files and directories without wrapping.
 Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
+The cwd row is mouse-selectable context; automatic selection and keyboard movement
+skip it. An empty directory has no automatic selection or contents preview.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.
 

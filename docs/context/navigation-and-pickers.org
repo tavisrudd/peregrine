@@ -633,7 +633,11 @@ C-g use ordinary bury-buffer navigation and retain the query; C-u clears it.
 C-s and C-r use the shared selection primitive to move through actual matches,
 including matching directories, without wrapping. The worker prepares sorted
 selection indices from explicit row match eligibility; connecting ancestors
-remain available to arrows and mouse clicks. Named document search commands reuse
+remain available to arrows and mouse clicks. The mode supplies a keyboard row
+boundary that excludes the cwd root from automatic fallback, arrows, pages and
+endpoints. Its pointer target remains available, and an explicit root selection
+survives refitting with an empty query. A directory with no eligible children has no automatic
+selection or preview. Named document search commands reuse
 the entry interaction. A buffer-wide refresh generation prevents an older window's request
 from replacing newer facts. Query replacement and resize cancel the old worker;
 only the current request can publish. Summaries search all accepted facts rather

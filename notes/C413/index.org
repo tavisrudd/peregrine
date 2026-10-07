@@ -1,0 +1,89 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C413
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User UX request: empty search must not select cwd automatically or with arrows; retain mouse access
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11803-7533-747d-8320-8147d63bd41d
+:ADDED: [2026-10-07 Wed 13:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 13:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C413 — Keep directory root out of keyboard selection
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11803-7533-747d-8320-81464f054003
+:ADDED: [2026-10-07 Wed 13:17]
+:END:
+
+The directory root is context and remains explicitly selectable by mouse.
+Automatic selection and keyboard row movement skip it, avoiding a duplicate
+contents tree for an empty query.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11803-7533-747d-8320-8145770fddfb
+:ADDED: [2026-10-07 Wed 13:17]
+:END:
+
+Allowed paths are the generated entry controller, shared selection primitive,
+directory pointer terminal check, README, user decisions and routed context docs.
+The gate requires root exclusion for automatic selection, arrows and endpoints,
+mouse access, empty-directory behavior, preservation of matching and context
+navigation, detailed code review, standard checks and desktop/phone UI checks.
+
+* DONE Keep directory root out of keyboard selection
+:PROPERTIES:
+:ID: org:01a11803-7533-747d-8320-8144beb8b2f3
+:ADDED: [2026-10-07 Wed 13:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 13:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+A mode-supplied keyboard boundary excludes the root from generic row movement
+without removing its pointer target. Automatic fallback selects the first
+keyboard row or nothing when there are no children. Explicit mouse selection
+retains the root across refits with an empty query. Shared selection and preview effects remain the
+only implementations. The added key-path boundary checks are constant-time; no
+new per-frame scan or allocation is required.
+
+The mode supplies a keyboard row boundary, converted once by the projection
+worker into a selectable-index boundary. Generic keyboard stepping, wrapping,
+paging and endpoints respect it. Pointer selection retains all real rows and
+uses the same preview and visibility effects. No matching or intermediate
+child directories are excluded. A root-only projection uses no selection and
+omits its marker and preview rather than falling back to the cwd.
+
+Independent code review confirmed the generic default preserves ordinary picker
+movement. The full workspace tests, formatting and warning-free clippy passed.
+Regression coverage includes root exclusion, explicit pointer access, empty roots,
+refit retention with an empty query and unchanged matching-directory navigation.
+Terminal checks passed at 100 and 54 columns and in the right split of a
+100-column frame, including Home, Up, mouse selection and absent matches. Opened
+screenshots confirmed child preview at desktop and phone widths and a single
+unselected root for an empty directory. Ordinary find-file and directory preview
+checks showed no blank or placeholder transition frames or retained-return errors.
+
+The retained release comparison uses control 0fda04025c14 and this implementation
+with Rust 1.99.0, CPU 18, six rotating arms and corpus paths, disabled address
+randomization and fully enabled user-mode counters. The README corpus SHA-256 is
+=76d29736e22bfe4e800697ae8afdec8e08a5c2a75b1ec778480ffc48846e8859=.
+Output parity passed. Median instruction ratios were 0.99879 at 100 columns and
+1.00065 at 54, within the control path spread; the narrow A/A run had an outlier,
+so these are not evidence of a speed improvement. Ordinary file-picker preview
+medians differed by less than a third of a millisecond, key latency varied with
+the null, and publication and coalescing behavior agreed. The shared-path checks
+show no demonstrated regression; directory root policy is validated by semantic
+and real-terminal checks rather than a claimed instruction-cost measurement.

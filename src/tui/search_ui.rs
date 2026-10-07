@@ -936,6 +936,10 @@ pub(super) fn page_key_direction(key: KeyEvent) -> Option<isize> {
 pub(super) trait SearchSelection {
     fn match_count(&self) -> usize;
     fn selected_index(&self) -> usize;
+    /// A context prefix remains pointer-selectable but is skipped by keyboard movement.
+    fn keyboard_selection_start(&self) -> usize {
+        0
+    }
     fn select_index(&mut self, index: usize);
     /// A key asks to move the selection, before it moves (or cannot).
     fn selection_key(&mut self) {}
@@ -965,10 +969,11 @@ pub(super) trait SearchSelection {
     /// in particular, it does not call `selection_key` and restart preview work.
     fn select_endpoint(&mut self, last: bool) -> bool {
         let count = self.match_count();
-        if count == 0 {
+        let start = self.keyboard_selection_start();
+        if count <= start {
             return false;
         }
-        let index = if last { count - 1 } else { 0 };
+        let index = if last { count - 1 } else { start };
         if self.selected_index() == index {
             return false;
         }
@@ -981,9 +986,19 @@ pub(super) trait SearchSelection {
     /// `wrap`; returns whether it moved.
     fn step(&mut self, amount: isize, wrap: bool) -> bool {
         self.selection_key();
-        let Some(next) = stepped_index(self.selected_index(), self.match_count(), amount, wrap)
-        else {
+        let start = self.keyboard_selection_start();
+        let count = self.match_count();
+        if count <= start {
             return false;
+        }
+        let selected = self.selected_index();
+        let next = if selected < start {
+            start
+        } else {
+            let Some(index) = stepped_index(selected - start, count - start, amount, wrap) else {
+                return false;
+            };
+            index + start
         };
         if next == self.selected_index() {
             return false;

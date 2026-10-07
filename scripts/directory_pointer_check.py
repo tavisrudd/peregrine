@@ -10,7 +10,7 @@ import tempfile
 from core_event_check import Viewer
 
 
-def click_row(view: Viewer, label: str, column: int = 2) -> None:
+def click_row(view: Viewer, label: str, column: int = 2, root_row: bool = False) -> None:
     # Click the connector column; filename icons may occupy two terminal cells.
     view.wait_text(label)
     for row, line in enumerate(view.rows(), 1):
@@ -20,7 +20,7 @@ def click_row(view: Viewer, label: str, column: int = 2) -> None:
         end = start + (view.width // 2 if view.width >= 80 else view.width)
         tree = line[start:end]
         at_label = tree.find(label)
-        if at_label >= 0 and any(branch in tree[:at_label] for branch in "├└│"):
+        if at_label >= 0 and (root_row or any(branch in tree[:at_label] for branch in "├└│")):
             at = f"{column};{row}".encode()
             view.send(b"\x1b[<0;" + at + b"M\x1b[<0;" + at + b"m")
             return
@@ -38,6 +38,25 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         tree_column = 53 if split else 2
         view.execute("directory-mode")
         view.wait_text("Find files:")
+        view.wait_for(lambda text: "matches" in text and "Find files:" in text,
+                      "initial directory projection")
+        assert not any("›" in line and "fixture/" in line for line in view.rows())
+        view.send(b"\x1b[H")
+        view.wait_for(lambda text: any("›" in line for line in view.rows()), "keyboard first entry")
+        assert not any("›" in line and "fixture/" in line for line in view.rows())
+        view.send(b"\x1b[A" * 3)
+        before_root = view.frames
+        click_row(view, "fixture/", tree_column, root_row=True)
+        view.wait_for(lambda text: view.frames > before_root, "root click or stale redraw")
+        if not any("›" in line and "fixture/" in line for line in view.rows()):
+            click_row(view, "fixture/", tree_column, root_row=True)
+        view.wait_for(lambda text: any("›" in line and "fixture/" in line for line in view.rows()),
+                      "explicit mouse root selection")
+        before_up = view.frames
+        view.send(b"\x1b[A")
+        view.wait_for(lambda text: view.frames > before_up and
+                      not any("›" in line and "fixture/" in line for line in view.rows()),
+                      "Up leaves root for keyboard selection")
         view.send(b"preview-file")
         view.wait_for(lambda text: "2 matches" in text and "BODY_ALPHA" in text,
                       "filtered file preview")
@@ -130,6 +149,10 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         view.wait_for(lambda text: selected("b-needle-dir/"), "C-r after context click")
         view.send(b"\x12")
         view.wait_for(lambda text: selected("needle-alpha.org"), "C-r skips context in reverse")
+        view.send(b"\x15no-such-entry")
+        view.wait_for(lambda text: "0 matches" in text and "Find files: no-such-entry" in text,
+                      "no matching children")
+        assert not any("›" in line for line in view.rows())
         view.send(b"\x07")
         view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
                       "cancel match navigation")

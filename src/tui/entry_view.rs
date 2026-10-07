@@ -74,6 +74,8 @@ pub(crate) struct EntryRow {
     pub target: Option<(PathBuf, bool)>,
 }
 pub(crate) struct EntryProjection {
+    /// Rows before this boundary are available only through explicit pointer selection.
+    pub keyboard_start_row: usize,
     pub rows: Vec<EntryRow>,
     pub matched: usize,
     pub partial: bool,
@@ -150,6 +152,7 @@ impl EntrySnapshot for crate::directory::Facts {
             });
         }
         Ok(EntryProjection {
+            keyboard_start_row: 1,
             selected: summary.selected.map(|id| self.path(id)),
             matched: summary.matched,
             partial: summary.partial,
@@ -217,6 +220,7 @@ struct Prepared {
     projection: EntryProjection,
     selectable: Vec<usize>,
     matches: Vec<usize>,
+    keyboard_start: usize,
     selected: usize,
 }
 impl Prepared {
@@ -232,6 +236,10 @@ impl Prepared {
             .enumerate()
             .filter_map(|(index, row)| projection.rows[*row].matched.then_some(index))
             .collect();
+        let keyboard_start = selectable
+            .iter()
+            .position(|row| *row >= projection.keyboard_start_row)
+            .unwrap_or(selectable.len());
         let selected = projection
             .selected
             .as_ref()
@@ -243,12 +251,13 @@ impl Prepared {
                         .is_some_and(|target| &target.0 == path)
                 })
             })
-            .unwrap_or(0);
+            .unwrap_or(keyboard_start);
         Self {
             revision,
             projection,
             selectable,
             matches,
+            keyboard_start,
             selected,
         }
     }
@@ -269,6 +278,7 @@ pub(super) struct EntryWindow {
     projection: EntryProjection,
     selectable: Vec<usize>,
     matches: Vec<usize>,
+    keyboard_start: usize,
     selected: usize,
     preferred_target: Option<PathBuf>,
     tree: OutlineTree,
@@ -312,6 +322,7 @@ impl EntryWindow {
             query: String::new(),
             input_cursor: 0,
             projection: EntryProjection {
+                keyboard_start_row: 1,
                 rows: Vec::new(),
                 matched: 0,
                 partial: false,
@@ -320,6 +331,7 @@ impl EntryWindow {
             },
             selectable: Vec::new(),
             matches: Vec::new(),
+            keyboard_start: 0,
             selected: 0,
             preferred_target: None,
             tree: OutlineTree::new(0),
@@ -447,6 +459,7 @@ impl EntryWindow {
         self.projection = prepared.projection;
         retire(std::mem::replace(&mut self.selectable, prepared.selectable));
         retire(std::mem::replace(&mut self.matches, prepared.matches));
+        self.keyboard_start = prepared.keyboard_start;
         self.selected = prepared.selected;
         self.tree.range_end = self.projection.rows.len();
         self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
@@ -770,6 +783,7 @@ impl EntryWindow {
             layout.rects.header.width,
         );
         let mut rows = canvas.region(pair.entries);
+        let has_selection = self.selected_target().is_some();
         self.tree.draw_with_selection(
             &self.projection,
             &mut rows,
@@ -782,7 +796,7 @@ impl EntryWindow {
             TreeDrawing {
                 focused: true,
                 active: layout.active,
-                selection: if self.presentation == EntryPresentation::Navigation {
+                selection: if self.presentation == EntryPresentation::Navigation && has_selection {
                     TreeSelection::Marker
                 } else {
                     TreeSelection::None
@@ -822,6 +836,9 @@ impl EntryWindow {
     }
 }
 impl SearchSelection for EntryWindow {
+    fn keyboard_selection_start(&self) -> usize {
+        self.keyboard_start
+    }
     fn next_matching_index(&self, forward: bool) -> Option<usize> {
         // Retained rows may belong to the preceding query while preparation runs.
         if self.job.is_some() {
@@ -1099,6 +1116,7 @@ mod tests {
                         .find_map(|row| row.target.as_ref().map(|target| target.0.clone()))
                 });
             Ok(EntryProjection {
+                keyboard_start_row: 1,
                 matched: rows
                     .iter()
                     .skip(1)
@@ -1222,7 +1240,74 @@ mod tests {
         assert!(entries.matches.is_empty());
         assert!(!entries.step_match(true));
         assert!(!entries.step_match(false));
-        assert_eq!(entries.selected, 0);
+        assert!(entries.selected_target().is_none());
+    }
+
+    #[test]
+    fn directory_root_requires_pointer_selection_and_empty_roots_have_no_selection() {
+        let fixture = FileFixture::new("root-selection");
+        let mut entries = fixture.entries();
+        entries.size = (54, 20);
+        entries.schedule();
+        settle(&mut entries);
+        let child = entries.selected_target().unwrap().0.clone();
+        assert_eq!(child, fixture.0.join("chosen.org"));
+        for command in [
+            Command::MenuPrevious,
+            Command::SelectionStart,
+            Command::HalfPageUp,
+        ] {
+            entries.command(command, key(KeyCode::Null));
+            assert_eq!(entries.selected_target().unwrap().0, child);
+        }
+        assert!(entries.pointer_select(
+            0,
+            TreeViewport {
+                body_start: 0,
+                height: 20,
+                width: 54,
+            },
+            Instant::now()
+        ));
+        assert_eq!(entries.selected_target().unwrap().0, fixture.0);
+        assert!(entries.preview_target().is_some());
+        entries.schedule();
+        settle(&mut entries);
+        assert_eq!(
+            entries.selected_target().unwrap().0,
+            fixture.0,
+            "explicit root survives refit"
+        );
+        assert!(entries.step(-1, false));
+        assert_eq!(entries.selected_target().unwrap().0, child);
+        assert!(!entries.step(-1, true), "wrapping cannot select the root");
+        std::fs::remove_file(fixture.0.join("chosen.org")).unwrap();
+        let mut empty = fixture.entries();
+        empty.size = (54, 20);
+        empty.schedule();
+        settle(&mut empty);
+        assert!(empty.selected_target().is_none());
+        assert!(empty.preview_target().is_none());
+        for command in [
+            Command::MenuNext,
+            Command::MenuPrevious,
+            Command::SelectionStart,
+            Command::SelectionEnd,
+            Command::PageDown,
+        ] {
+            empty.command(command, key(KeyCode::Null));
+            assert!(empty.selected_target().is_none());
+        }
+        assert!(empty.pointer_select(
+            0,
+            TreeViewport {
+                body_start: 0,
+                height: 20,
+                width: 54,
+            },
+            Instant::now()
+        ));
+        assert_eq!(empty.selected_target().unwrap().0, fixture.0);
     }
 
     #[test]
@@ -1353,6 +1438,16 @@ mod tests {
         window.command(Command::MenuPrevious, key(KeyCode::Up));
         assert_eq!(window.tree.cursor, 1);
         window.select_endpoint(false);
+        assert_eq!(window.tree.cursor, 1);
+        assert!(window.pointer_select(
+            0,
+            TreeViewport {
+                body_start: 0,
+                height: 20,
+                width: 54,
+            },
+            Instant::now()
+        ));
         assert!(matches!(
             window.command(Command::MenuAccept, key(KeyCode::Enter)),
             Action::Handled

@@ -128,6 +128,10 @@ Zoom is per window, including when two windows display the same buffer.
   that directory; a left click changes the focused row and its preview.
   [[file:../notes/C408/index.org][Directory presentation]] and
   [[file:../notes/C409/index.org][mouse selection]] record these contracts.
+- <<decision-directory-root-selection>> User direction, 2026-10-07: the cwd
+  row must not be selected automatically or by keyboard row navigation. It
+  remains accessible by mouse, avoiding an automatic duplicate contents tree.
+  [[file:../notes/C413/index.org][Root selection]] records the implementation.
 - <<decision-directory-match-movement>> User direction, 2026-10-07: C-s and C-r
   move through actual directory query matches, including directories that match.
   They skip nonmatching connecting ancestors and stop at the ends. Arrow keys
