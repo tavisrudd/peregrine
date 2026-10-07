@@ -1,0 +1,159 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C406
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User report: Escape starts isearch and C-g cannot exit directory-mode; direct cancellation must return to the previous buffer.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a116be-ec31-72f4-8ccd-58078e43e927
+:ADDED: [2026-10-07 Wed 07:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 07:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C406 — Make directory Escape and C-g return to the origin
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a116be-ec31-72f4-8ccd-5806a06d3c0b
+:ADDED: [2026-10-07 Wed 07:22]
+:END:
+
+The user reports Escape entering document isearch and C-g failing to leave the
+directory buffer. Directory mode already supplies an Orderless query; it must not
+require a second search state. This corrects the deployed C404 prototype.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a116be-ec31-72f4-8ccd-5805bba69583
+:ADDED: [2026-10-07 Wed 07:22]
+:END:
+
+Allowed paths: directory major/minor keymaps, entry controller and input context,
+frame-owned paired deferred dispatch and named commands that bypass the controller,
+regression tests and directory terminal observer; README, routed context and this
+card. Reuse ordinary bury-buffer navigation to return without losing the query.
+
+Gate: Escape and C-g return in one press with empty or nonempty queries, during
+filtering and pending acceptance, at desktop and phone width. Typing and query
+editing remain live on return. Neither keys nor named isearch commands start a
+document search. Check overlays and window prefixes remain scoped, run normal
+Rust checks and terminal screenshots, and compare affected shared paths.
+
+* DONE Directory cancellation
+:PROPERTIES:
+:ID: org:01a116be-ec31-72f4-8ccd-58047558f75b
+:ADDED: [2026-10-07 Wed 07:22]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-07 Wed 07:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- State "DONE"       from "STARTED" [2026-10-07 Wed 07:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+Remove the separate directory searching flag, bind direct exit through ordinary
+bury-buffer, and cancel queued acceptance before leaving. Keep C-u as query
+clearing. Route search commands to the existing entry query and validate the
+real event-loop transition back to the previous buffer.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a116d4-bfb4-7007-9e1a-ca40b51a8eb7
+:ADDED: [2026-10-07 Wed 07:46]
+:END:
+Directory mode has one always-live Orderless query. Escape and C-g use ordinary
+bury-buffer navigation, retaining query and selection. C-u clears query text;
+slash remains query text and refresh is a named command. Search bindings and
+named document search commands reuse this interaction instead of opening a
+search over the synthetic carrier document.
+
+Rerooting retains the original file return target without adding earlier directory
+roots to ordinary return history. Cancellation discards pending root admission,
+queued acceptance and loading acceptance before returning. Frame dispatch keeps
+each deferred command paired with its event, including events taken during
+pacing or styling holds. Intentional keys, mouse presses, drags and wheel input
+interrupt queued acceptance; releases, hover and resize do not.
+
+The shared controller and frame input own these effects. No new drawing loop,
+filesystem read or allocation was added to input or steady polling. Independent
+review covers deferred provenance, overlay/focus interruptions and reroot return.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a116d4-bfb4-7007-9e1a-ca3fdc753030
+:ADDED: [2026-10-07 Wed 07:46]
+:END:
+Workspace tests, rustfmt and clippy with warnings denied pass. Regressions cover
+cancel bindings, pending acceptance, incidental input, early deferred dispatch
+and one-step file return after reroot at desktop and phone width. The completed-
+frame directory observer checks empty and nonempty cancellation, retained query
+editing, named-search isolation and cancellation after Enter at both widths.
+Private-terminal screen and screenshot checks also cover preview and direct exit.
+
+The first broad debug event run passed desktop routes but its phone log assertion
+missed an older notice after a timing notice occupied the visible rows. This is
+an observer visibility limit, not evidence of a directory failure. The retained
+release candidate passes the complete core event check at both widths.
+
+** Performance evidence
+:PROPERTIES:
+:ID: org:01a116d9-bd59-7249-b175-e8d99eb2c429
+:ADDED: [2026-10-07 Wed 07:52]
+:END:
+Measured on 2026-10-07. The predicted shared-path cost is unchanged: no extra
+matching, drawing loop or allocation, only scalar event provenance and one
+capability check during dispatch. The retained comparison finds no demonstrated
+shared-path regression or improvement.
+
+Both arms use release and rustc 1.99.0 (b940084d7 2026-09-28), retained through
+scripts/retain-bin.sh --tree --tests. Control runtime source is committed
+9dda39a93750; the candidate contains this card's final runtime changes.
+Executable SHA-256 prefixes are 7fb69b35e34cb7ae and a144ed4cb5641e9f.
+Both retention manifests include foreign untracked C342, C343, C344, C345, C347,
+C348, C349 and C350 cards and lane links, plus this card's own notes. Neither
+contains foreign source. Candidate documentation and observer changes are part
+of this card; later notes and table alignment do not change its runtime source.
+
+The interleaved A/A and A/B comparison uses six rounds and six path layouts,
+100×30 and 54×30, CPU 18, ASLR disabled and user-only counters at 100% enabled.
+Print-round one-minute load ranges from 0.69 to 0.76; picker load reaches 1.62.
+Private built-in faces have hash prefixes 646be47d1c434691 and fc2198f1173aa464.
+The coloured corpus is the README, performance fixture and a 40-source-block
+synthetic Org document. SHA-256 of newline-joined name and content-hash pairs is
+6adab8cc372dfbb81cb444d33ac7ba7f2287d805b9a5968203148a1be7bef271.
+
+Per-copy median instruction ratios range from 0.99823 to 1.00001; path-layout
+variation and the null encompass these small differences. Cycle medians range
+from 0.98488 to 1.00221 with broader intervals. Print and source-scroll output
+have parity throughout. Warm scroll p95 medians agree within 0.5 microseconds,
+with no warm frame over 8 ms; occasional cold misses occur in every arm.
+The picker uses 200 files with 100 lines each, 30 Down keys at 12 ms spacing.
+Observed-key p95 is 26.0/27.5/26.6 ms at width 100 and 26.6/28.4/28.9 ms at
+width 54 for control/candidate/null. Every arm coalesces 18 selections and
+publishes 10 previews during the run. Null spread and identical coalescing do not
+support a picker speed claim. These wall observations do not measure a hard
+latency limit or prove directory worker termination time.
+
+Reproduce using committed control 9dda39a93750 and this card's implementation
+commit, retaining both through the same script and toolchain. Set the four path
+variables from the retention outputs; no existing cache artifacts are required.
+
+#+begin_src sh
+# Retain the committed control and its scroll test executable.
+scripts/retain-bin.sh --tests 9dda39a93750
+# Retain the committed candidate and its scroll test executable.
+scripts/retain-bin.sh --tests HEAD
+# Compare coloured output, source scrolling and picker input at both widths.
+choom -n 1000 -- python3 scripts/bench_ab.py "$C406_CONTROL" "$C406_CANDIDATE" --control-tests "$C406_CONTROL_TESTS" --candidate-tests "$C406_CANDIDATE_TESTS" --doc README.md --doc tests/corpus/performance.org --synthetic-blocks 40 --picker --label c406
+# Check direct exit and the single-query interaction through completed frames.
+choom -n 1000 -- python3 scripts/directory_mode_check.py --binary "$C406_CANDIDATE" --files 90 --depth 8 --rounds 1
+#+end_src

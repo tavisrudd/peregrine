@@ -83,12 +83,38 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
         view.resize(width, lambda screen: f"Directory: {reverse}" in screen
                     and "Directory preview body." in screen)
 
-        # Cancellation must clear the query and leave the directory installed.
-        began = time.monotonic()
-        view.send(b"\x07")
+        # Named document search commands reuse the live directory query.
+        for command in ("isearch-forward", "isearch-backward", "consult-outline"):
+            before = view.frames
+            view.execute(command)
+            view.wait_for(lambda screen: view.frames > before and "M-x:" not in screen
+                          and f"Directory: {reverse}" in screen
+                          and "Directory preview body." in screen,
+                          "single directory query")
+
+        view.send(b"\x15")
         view.wait_for(lambda screen: "Directory:" in screen and reverse not in screen,
-                      "cancelled query")
-        cancel_ms = (time.monotonic() - began) * 1000
+                      "cleared query")
+        # Both cancel keys leave directly, retaining query editing on return.
+        for cancel, pending_query in ((b"\x1b", ""), (b"\x07", reverse)):
+            if pending_query:
+                view.send(pending_query.encode())
+                view.wait_for(lambda screen: f"Directory: {pending_query}" in screen
+                              and "1 matches" in screen, "live query after return")
+            began = time.monotonic()
+            view.send(cancel)
+            view.wait_for(lambda screen: "Directory:" not in screen
+                          and "Directory check origin." in screen,
+                          "directory exit to origin")
+            cancel_ms = (time.monotonic() - began) * 1000
+            view.execute("next-buffer")
+            view.wait_for(lambda screen: f"Directory: {pending_query}".rstrip() in screen,
+                          "retained directory query")
+        # A queued Enter must not replace a following cancel key.
+        view.send(b"\x15" + reverse.encode() + b"\r\x07")
+        view.wait_for(lambda screen: "Directory:" not in screen
+                      and "Directory check origin." in screen,
+                      "cancel during pending acceptance")
         return {"initial_ms": initial_ms, "query_ms": query_ms,
                 "preview_ms": preview_ms, "cancel_ms": cancel_ms, **memory}
     finally:

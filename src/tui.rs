@@ -7022,9 +7022,9 @@ fn run_core(
             if !remaining.is_zero() {
                 let pacing = Instant::now();
                 if let Some(input) = runtime.frame.input.deferred_event.take() {
-                    early_event = Some(input);
+                    early_event = Some((input, true));
                 } else if key_input::poll(remaining)? {
-                    early_event = Some(key_input::read()?);
+                    early_event = Some((key_input::read()?, false));
                 }
                 runtime.frame.display.timer.add_paced(pacing.elapsed());
             }
@@ -7061,9 +7061,9 @@ fn run_core(
             if window_held {
                 runtime.frame.display.timer.hold(Instant::now());
                 if let Some(input) = runtime.frame.input.deferred_event.take() {
-                    early_event = Some(input);
+                    early_event = Some((input, true));
                 } else if key_input::poll(CODE_HOLD_POLL)? {
-                    early_event = Some(key_input::read()?);
+                    early_event = Some((key_input::read()?, false));
                 } else {
                     continue;
                 }
@@ -7996,8 +7996,13 @@ fn run_core(
         {
             continue;
         }
-        let mut input = if let Some(input) =
-            early_event.or_else(|| runtime.frame.input.deferred_event.take())
+        let from_deferred = early_event.as_ref().map_or(
+            runtime.frame.input.deferred_event.is_some(),
+            |(_, deferred)| *deferred,
+        );
+        let mut input = if let Some(input) = early_event
+            .map(|(event, _)| event)
+            .or_else(|| runtime.frame.input.deferred_event.take())
         {
             input
         } else {
@@ -8064,6 +8069,16 @@ fn run_core(
             .input(Instant::now(), Trigger::of(&input));
         if ignored_input(&input) {
             continue;
+        }
+        if runtime.navigation.app.entries.is_some()
+            && runtime
+                .frame
+                .input
+                .interrupt_acceptance(&input, from_deferred)
+        {
+            if let Some(entries) = &mut runtime.navigation.app.entries {
+                entries.cancel_accept();
+            }
         }
         // Override keys (`M--` quits) run before startup, overlays, pickers,
         // prompts and searches see the key. Returning drops every job and
@@ -8452,22 +8467,29 @@ fn run_core(
         let mut picker_command = None;
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release {
-                if runtime.frame.input.deferred_command.is_some() {
+                if from_deferred && runtime.frame.input.deferred_command.is_some() {
                     if let Some(service) = &mut runtime.frontend {
                         service.dispatched();
                     }
                 }
-                let resolution = runtime.frame.input.deferred_command.take().map_or_else(
-                    || runtime.frame.input.keymap.feed(key),
-                    KeyResolution::Command,
-                );
+                let resolution = runtime.frame.input.resolve_key(key, from_deferred);
                 runtime.frame.input.which_key_visible = false;
                 runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
                     .then(|| Instant::now() + WHICH_KEY_DELAY);
                 if runtime.frame.input.overlay.is_none() {
                     if let KeyResolution::Command(command) = resolution {
-                        if command == ViewCommand::MenuCancel {
+                        if matches!(
+                            command,
+                            ViewCommand::MenuCancel
+                                | ViewCommand::BuryBuffer
+                                | ViewCommand::KillBuffer
+                        ) {
                             pending_entries = None;
+                        }
+                        if runtime.navigation.app.entries.is_some()
+                            && matches!(command, ViewCommand::BuryBuffer | ViewCommand::KillBuffer)
+                        {
+                            runtime.frame.input.cancel_deferred(ViewCommand::MenuAccept);
                         }
                         let action = runtime
                             .navigation
@@ -9504,6 +9526,13 @@ fn run_core(
                 PaletteAction::Run(command)
                     if command.is_survey()
                         || command.is_window_command()
+                        || runtime.navigation.app.entries.is_some()
+                            && matches!(
+                                command,
+                                ViewCommand::IsearchForward
+                                    | ViewCommand::IsearchReverse
+                                    | ViewCommand::SearchHeadings
+                            )
                         || matches!(
                             command,
                             ViewCommand::EntrySearch

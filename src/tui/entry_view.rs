@@ -235,7 +235,6 @@ pub(super) struct EntryWindow {
     revision: u64,
     query: String,
     input_cursor: usize,
-    pub(super) searching: bool,
     projection: EntryProjection,
     selectable: Vec<usize>,
     selected: usize,
@@ -281,7 +280,6 @@ impl EntryWindow {
             revision: 0,
             query: String::new(),
             input_cursor: 0,
-            searching: true,
             projection: EntryProjection {
                 rows: Vec::new(),
                 matched: 0,
@@ -321,7 +319,6 @@ impl EntryWindow {
         next.buffer = self.buffer.clone();
         next.query = self.query.clone();
         next.input_cursor = self.input_cursor;
-        next.searching = self.searching;
         next.revision = self.revision;
         next.preferred_target = self.selected_target().map(|target| target.0.clone());
         next
@@ -498,8 +495,10 @@ impl EntryWindow {
     }
     pub(super) fn command(&mut self, command: Command, key: KeyEvent) -> Action {
         match command {
-            Command::EntrySearch => {
-                self.searching = true;
+            Command::EntrySearch
+            | Command::IsearchForward
+            | Command::IsearchReverse
+            | Command::SearchHeadings => {
                 self.previewing = true;
                 self.select_preview();
             }
@@ -549,17 +548,9 @@ impl EntryWindow {
             Command::HalfPageUp => {
                 self.page(-1, self.size.1);
             }
-            Command::MenuCancel => {
+            Command::BuryBuffer | Command::KillBuffer => {
                 self.cancel_accept();
-                self.previewing = false;
-                self.preview.clear();
-                if self.query.is_empty() {
-                    self.searching = false;
-                } else {
-                    self.query.clear();
-                    self.input_cursor = 0;
-                    self.schedule();
-                }
+                return Action::Pass;
             }
             Command::EntryParent => {
                 return self
@@ -677,15 +668,11 @@ impl EntryWindow {
         draw_query_prompt_focused(
             &mut prompt,
             0,
-            if self.searching {
-                "Directory: "
-            } else {
-                "Directory (/ search): "
-            },
+            "Directory: ",
             &self.query,
             self.input_cursor,
             layout.rects.modeline.width,
-            layout.active && self.searching,
+            layout.active,
         );
         Ok(())
     }
@@ -765,7 +752,16 @@ impl Opening {
             return Some(());
         }
         match result {
-            Ok((key, buffer)) => nav.switch_buffer(key, buffer, Leave::FORWARD),
+            Ok((key, buffer)) => {
+                // Rerooting replaces the directory interpretation; the ordinary
+                // return history still leads to the file that opened the tree.
+                let leave = if nav.app.entries.is_some() {
+                    Leave::STEP
+                } else {
+                    Leave::FORWARD
+                };
+                nav.switch_buffer(key, buffer, leave);
+            }
             Err(error) => nav.echo(error),
         }
         Some(())
@@ -959,7 +955,7 @@ mod tests {
     }
 
     #[test]
-    fn query_replacement_and_cancel_cannot_publish_old_selection_or_preview() {
+    fn bury_retains_query_and_cancels_pending_acceptance() {
         let mut window = window();
         window.query = "alpha".to_owned();
         window.schedule();
@@ -972,11 +968,22 @@ mod tests {
         );
         window.query = "alpha".to_owned();
         window.schedule();
-        window.command(Command::MenuCancel, key(KeyCode::Esc));
+        window.pending_accept = true;
+        window.accepting = true;
+        assert!(matches!(
+            window.command(Command::BuryBuffer, key(KeyCode::Esc)),
+            Action::Pass
+        ));
+        assert!(!window.pending_accept);
+        assert!(!window.accepting);
         settle(&mut window);
-        assert!(window.query.is_empty());
-        assert!(!window.previewing);
-        assert!(window.preview.frame_layout().is_none());
+        assert_eq!(window.query, "alpha");
+        assert!(!window.take_pending_accept());
+        assert!(!window.accepting);
+        assert_eq!(
+            window.selected_target().unwrap().0,
+            PathBuf::from("/directory-fixture/alpha")
+        );
     }
 
     #[test]
@@ -1248,6 +1255,44 @@ mod tests {
             app.entries.is_none(),
             "replacement preparation must not inherit stale entry facts"
         );
+    }
+
+    #[test]
+    fn rerooting_preserves_the_file_return_target() {
+        let fixture = FileFixture::new("reroot-exit");
+        let start = fixture.0.join("start.org");
+        std::fs::write(&start, "* Start\n").unwrap();
+        let child = fixture.0.join("child");
+        std::fs::create_dir_all(&child).unwrap();
+        for width in [120, 54] {
+            let mut nav = Navigation::new(
+                App::new("* Start\n", &start, width, 30),
+                None,
+                false,
+                start.clone(),
+            );
+            for root in [fixture.0.clone(), child.clone()] {
+                let opening = Opening::start(
+                    &nav,
+                    &crate::mode::DIRECTORY_MODE,
+                    root,
+                    ScreenSize { width, height: 30 },
+                )
+                .unwrap();
+                let due = Instant::now() + Duration::from_secs(3);
+                while opening.poll(&mut nav).is_none() {
+                    assert!(Instant::now() < due);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            assert!(nav.app.entries.is_some());
+            assert!(matches!(
+                nav.bury_buffer(width, 30),
+                Some(super::super::navigation::Visit::Shown)
+            ));
+            assert_eq!(nav.current_path, start);
+            assert!(nav.app.entries.is_none());
+        }
     }
 
     #[test]

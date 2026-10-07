@@ -120,6 +120,12 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-directory-live-query>> User direction, 2026-10-07: directory mode
+  already is a search and has no additional isearch or browsing layer. Its
+  Orderless query stays live while the directory buffer is displayed. Escape
+  and C-g leave the directory buffer directly; C-u clears query text.
+  [[file:../notes/C406/index.org][The cancellation correction]] records the
+  single-query implementation and retained return behavior.
 - <<decision-directory-search-preview>> User direction, 2026-10-06: the
   directory-tree major mode supports navigation, search, preview and opening,
   with the existing Orderless matcher. Once search starts, typing filters

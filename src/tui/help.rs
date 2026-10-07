@@ -219,7 +219,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Directory trees",
-        intro: "The retained directory buffer filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter opens files or reroots at directories; cancelling clears the search before leaving search mode.",
+        intro: "The retained directory buffer filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter opens files or reroots at directories. Escape or C-g returns to the previous buffer and retains the query; C-u clears it. There is one live Orderless query.",
         commands: &[
             Command::EntrySearch,
             Command::EntryParent,

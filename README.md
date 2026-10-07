@@ -734,18 +734,21 @@ Terms match root-relative paths, so `src mode` and `mode src` find the same file
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.
 
-| Key        | Action                                                      |
-|------------|-------------------------------------------------------------|
-| `/`, `C-s` | Start live search                                           |
-| `RET`      | Open the selected file or reroot at the selected directory  |
-| `C-l`      | Move to the parent directory                                |
-| `M-h`      | Toggle hidden entries and refresh                           |
-| `M-i`      | Toggle ignore rules and refresh                             |
-| `C-g`      | Clear the query; with an empty query, leave search          |
-| `g r`      | Refresh outside search (`M-x directory-refresh` also works) |
-| `C-h`      | Show help during directory search                           |
+| Key                     | Action                                                       |
+|-------------------------|--------------------------------------------------------------|
+| `RET`                   | Open the selected file or reroot at the selected directory   |
+| `ESC`, `C-g`            | Return to the previous buffer and retain the directory query |
+| `C-u`                   | Clear the query                                              |
+| `C-s`, `C-r`            | Resume the selected preview in the live query                |
+| `C-l`                   | Move to the parent directory                                 |
+| `M-h`                   | Toggle hidden entries and refresh                            |
+| `M-i`                   | Toggle ignore rules and refresh                              |
+| `M-x directory-refresh` | Refresh directory discovery                                  |
+| `C-h`                   | Show help                                                    |
 
-Search uses the usual minibuffer editing keys. The selected file previews above
+
+The Orderless query is always live and uses the usual minibuffer editing keys.
+There is no separate document isearch or browsing state; `/` is query text. The selected file previews above
 the tree on phone widths and to its right on wider screens. Very short windows
 hide preview. Opening uses the file's ordinary major mode in the current window;
 returning to the directory buffer retains its query and selection. Attached

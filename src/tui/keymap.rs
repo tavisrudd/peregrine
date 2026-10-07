@@ -694,6 +694,9 @@ impl Keymap {
         let file = Scope::Minor(Mode::FindFile);
         let entries = Scope::Minor(Mode::EntrySearch);
         for (key, command) in [
+            ("ESC", Command::BuryBuffer),
+            ("C-g", Command::BuryBuffer),
+            ("C-r", Command::EntrySearch),
             ("C-l", Command::EntryParent),
             ("M-h", Command::EntryHidden),
             ("M-i", Command::EntryIgnore),
@@ -1291,7 +1294,7 @@ impl Command {
             Self::InputKillBackwardWord => "Delete the previous word.",
             Self::InputDeleteBackward => "Delete the character before the cursor.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
-            Self::EntrySearch => "Start live Orderless filtering in the directory tree.",
+            Self::EntrySearch => "Resume the selected preview in the live directory query.",
             Self::EntrySelfInsert => "Insert the typed character in the active directory search.",
             Self::EntryParent => "Browse the parent directory in a separate retained buffer.",
             Self::EntryRefresh => "Refresh shared directory facts while preserving window search state.",
@@ -2154,7 +2157,7 @@ mod tests {
             Resolution::Command(Command::Help)
         );
         assert_eq!(
-            map.feed(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE)),
+            map.feed(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL)),
             Resolution::Command(Command::EntrySearch)
         );
         assert_eq!(
@@ -2162,6 +2165,29 @@ mod tests {
             Resolution::Unbound,
             "directory mode does not inherit Org folding keys"
         );
+    }
+
+    #[test]
+    fn directory_cancel_returns_without_a_second_search_state() {
+        let mut map = Keymap::document_defaults();
+        for minor in [&[][..], &[Mode::Minibuffer, Mode::EntrySearch][..]] {
+            map.set_modes(&crate::mode::DIRECTORY_MODE, minor, &[]);
+            for key in [
+                KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+                KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+            ] {
+                assert_eq!(map.feed(key), Resolution::Command(Command::BuryBuffer));
+            }
+            for character in ['s', 'r'] {
+                assert_eq!(
+                    map.feed(KeyEvent::new(
+                        KeyCode::Char(character),
+                        KeyModifiers::CONTROL
+                    )),
+                    Resolution::Command(Command::EntrySearch)
+                );
+            }
+        }
     }
 
     #[test]

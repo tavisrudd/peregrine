@@ -45,6 +45,46 @@ pub(super) struct FrameInput {
     pub hover_window: Option<window::WindowId>,
 }
 
+impl FrameInput {
+    /// A command belongs to its deferred event, never to terminal input that
+    /// arrived first while the frame was waiting for drawing or readiness.
+    pub(super) fn resolve_key(&mut self, key: KeyEvent, from_deferred: bool) -> KeyResolution {
+        let command = from_deferred
+            .then(|| self.deferred_command.take())
+            .flatten();
+        command.map_or_else(|| self.keymap.feed(key), KeyResolution::Command)
+    }
+
+    /// Only intentional interaction interrupts a queued open. Key releases,
+    /// hover and geometry changes preserve the user's accepted request.
+    pub(super) fn interrupt_acceptance(&mut self, event: &Event, from_deferred: bool) -> bool {
+        let actionable = match event {
+            Event::Key(key) => key.kind != KeyEventKind::Release && key.code != KeyCode::Null,
+            Event::Mouse(mouse) => matches!(
+                mouse.kind,
+                MouseEventKind::Down(_)
+                    | MouseEventKind::Drag(_)
+                    | MouseEventKind::ScrollUp
+                    | MouseEventKind::ScrollDown
+            ),
+            _ => false,
+        };
+        if !from_deferred && actionable {
+            self.cancel_deferred(ViewCommand::MenuAccept);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn cancel_deferred(&mut self, command: ViewCommand) {
+        if self.deferred_command == Some(command) {
+            self.deferred_command = None;
+            self.deferred_event = None;
+        }
+    }
+}
+
 /// The divider being dragged (`VerticalLine`, a window's right edge, or
 /// `CompanionLine`, its tree's), and the pointer's latest column, which the
 /// frame applies at most once per drawn frame.
@@ -958,6 +998,84 @@ mod tests {
     use super::*;
     use std::fs;
     use window::{FrameId, WindowId};
+
+    #[test]
+    fn early_cancel_is_not_replaced_by_deferred_acceptance() {
+        let mut frame = frame(0, 100);
+        frame.input.keymap.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[KeyMode::Minibuffer, KeyMode::EntrySearch],
+            &[],
+        );
+        frame.input.deferred_command = Some(ViewCommand::MenuAccept);
+        frame.input.deferred_event =
+            Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+        assert_eq!(
+            frame
+                .input
+                .resolve_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE), false),
+            KeyResolution::Command(ViewCommand::BuryBuffer)
+        );
+        frame.input.cancel_deferred(ViewCommand::MenuAccept);
+        assert!(frame.input.deferred_command.is_none());
+        assert!(frame.input.deferred_event.is_none());
+        for (key, expected) in [
+            (
+                KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE),
+                ViewCommand::EntrySelfInsert,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT),
+                ViewCommand::Execute,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('h'), KeyModifiers::CONTROL),
+                ViewCommand::Help,
+            ),
+        ] {
+            frame.input.deferred_command = Some(ViewCommand::MenuAccept);
+            frame.input.deferred_event =
+                Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+            // Real input cancels acceptance before overlay or focus dispatch.
+            assert!(frame.input.interrupt_acceptance(&Event::Key(key), false));
+            assert_eq!(
+                frame.input.resolve_key(key, false),
+                KeyResolution::Command(expected)
+            );
+            assert!(frame.input.deferred_event.is_none());
+        }
+        frame.input.deferred_command = Some(ViewCommand::MenuAccept);
+        for event in [
+            Event::Key(KeyEvent::new_with_kind(
+                KeyCode::Enter,
+                KeyModifiers::NONE,
+                KeyEventKind::Release,
+            )),
+            Event::Resize(54, 30),
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Moved,
+                column: 0,
+                row: 0,
+                modifiers: KeyModifiers::NONE,
+            }),
+        ] {
+            assert!(!frame.input.interrupt_acceptance(&event, false));
+            assert_eq!(frame.input.deferred_command, Some(ViewCommand::MenuAccept));
+        }
+        assert!(!frame.input.interrupt_acceptance(
+            &Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            true
+        ));
+        // A deferred event taken early by pacing still consumes its command.
+        frame.input.deferred_command = Some(ViewCommand::BuryBuffer);
+        assert_eq!(
+            frame
+                .input
+                .resolve_key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE), true),
+            KeyResolution::Command(ViewCommand::BuryBuffer)
+        );
+        assert!(frame.input.deferred_command.is_none());
+    }
 
     /// Frames in most tests use a 40-column window minimum, a configured
     /// value, so their geometry stays round; the default has its own tests.

@@ -619,7 +619,9 @@ policy is exercised at both placements, nonzero origins and tiny dimensions.
 =FrameLayout::in_rect= supplies the preview's ordinary header, body and modeline
 geometry inside the auxiliary rectangle. The shared query prompt accepts a
 focus option so a retained inactive window keeps its query viewport without an
-input cursor.
+input cursor. Deferred command dispatch consumes the command only with its
+paired event; early terminal input is resolved through the live keymap. Cancelling
+directory acceptance removes its queued event as well as its pending flag.
 
 * Current implementation and debt
 :PROPERTIES:

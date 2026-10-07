@@ -10,8 +10,9 @@ when a bug report is about what the screen shows.
 =scripts/directory_mode_check.py= uses the same completed-frame PTY observer as
 =scripts/core_event_check.py=. It exercises wide and deep directory fixtures at
 100 and 54 columns, reversed Orderless terms, single-Enter opening while a query
-is pending, retained return with resumed preview, resize and cancellation. It
-prints observed tree, query, preview and cancellation wall latency plus resident
+is pending, retained return with resumed preview, resize, always-live query editing, named-search isolation, and direct return on
+Escape and C-g, including cancellation during pending acceptance. It
+prints observed tree, query, preview and exit wall latency plus resident
 and peak memory. These include observer and scheduling cost; they are not cold
 filesystem or CPU-counter evidence. Run shared-path A/A and A/B comparisons with
 =scripts/bench_ab.py= separately.

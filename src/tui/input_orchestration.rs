@@ -223,12 +223,7 @@ pub(super) fn collect_scroll_burst(
 pub(super) fn window_minor_mode(nav: &Navigation) -> Option<KeyMode> {
     if let Some(view) = &nav.source_view {
         view.input_mode()
-    } else if nav
-        .app
-        .entries
-        .as_ref()
-        .is_some_and(|entries| entries.searching)
-    {
+    } else if nav.app.entries.is_some() {
         Some(KeyMode::EntrySearch)
     } else if nav.app.tree_search().is_some() {
         Some(KeyMode::TreeSearch)
