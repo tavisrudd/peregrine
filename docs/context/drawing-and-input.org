@@ -613,7 +613,7 @@ wake. Tree-only views and viewport previews always answer with point.
 :ID: org:01a11727-4796-7039-807c-2c8a12c86554
 :ADDED: [2026-10-07 Wed 09:16]
 :END:
-=src/tui/entry_pointer.rs= admits named directory row clicks against the last
+[[file-rev:4e9a1cc6:src/tui/entry_pointer.rs][The entry pointer module]] admits named directory row clicks against the last
 successful terminal image. Entry windows stage their owner, provider runtime,
 projection generation, tree top and allocation after drawing; a successful
 =ScreenPresenter= write commits the witness with its presentation serial.

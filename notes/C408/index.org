@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C408
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requests an actual directory tree preview for selected directories, like their fzf-preview tool.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -19,6 +19,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 - Card state WAITING → STARTED [2026-10-07 Wed 10:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 11:21]
+  Note: 4e9a1cc6; reviewed shared tree previews, standard checks, release terminal checks and retained comparison pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -142,10 +146,11 @@ checks worker allocations. Real terminal screenshots were inspected at 100 and
 Enter rerooting, file-preview transitions, opening, retained return and cancellation.
 
 The final full workspace tests, formatting, Clippy with warnings denied and card
-validation pass. Release terminal checks cover ordinary core routes, file and
+validation pass. [[file-rev:4e9a1cc6:src/tui/entry_view.rs][The shared entry
+provider]] and [[file-rev:4e9a1cc6:src/tui/preview.rs][preview preparation capability]]
+implement the reviewed boundary. Release terminal checks cover ordinary core routes, file and
 directory preview transitions, clicks after a covering overlay, scrolled rows,
-opening and retained return. The final release comparison passes; deployment
-follows integration of this verified source.
+opening and retained return. The final release comparison passes.
 
 ** Performance evidence
 :PROPERTIES:
@@ -192,4 +197,6 @@ the twenty-block synthetic corpus hash is
 =943671a3b4226c93ba5577c7be31f476a9b5defab3cf077b4fe01651f4781e05=.
 The committed comparison script reproduces this boundary with =--doc README.md=,
 =--synthetic-blocks 20=, =--picker= and both retained test executables. The measured
-source revision is recorded at closeout.
+source is committed on =4e9a1cc6=. Reproduce by retaining clean =99fe35be= and
+=4e9a1cc6= with tests, then passing them to
+[[file-rev:4e9a1cc6:scripts/bench_ab.py][the retained comparison script]].

@@ -48,8 +48,8 @@ on a second click does not by itself resolve the failure.
 :ADDED: [2026-10-07 Wed 11:08]
 :END:
 
-Reproduce the first editor-link sequence in the existing core event observer at
-width 54: open the linked beta document, return with b, then Alt-click the external
+Reproduce the first editor-link sequence in
+[[file-rev:99fe35be:scripts/core_event_check.py][the core event observer]] at width 54: open the linked beta document, return with b, then Alt-click the external
 editor link. Compare both retained binaries, keep failures in the record, and
 inspect accepted positions, owner replacement and event admission before choosing
 a fix. Paired reruns during initial validation included passing controls and

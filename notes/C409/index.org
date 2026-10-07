@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C409
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requests mouse click support to focus rows in directory mode.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -19,6 +19,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 - Card state WAITING → STARTED [2026-10-07 Wed 10:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 11:21]
+  Note: 4e9a1cc6; named row selection, successful-frame authority, overlay and translated-window regressions pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -148,8 +152,10 @@ mode starts. The retained control reproduced it; [[file:../C411/index.org][the
 separate diagnosis]] retains the failure and does not attribute it to this change.
 The final release pointer and preview checks pass at both widths and in an
 actual right-hand split. The retained shared-path comparison on
-[[file:../C408/index.org][directory presentation]] passes; deployment follows
-integration of this verified source.
+[[file:../C408/index.org][directory presentation]] passes.
+[[file-rev:4e9a1cc6:src/tui/entry_pointer.rs][The reviewed pointer admission]] and
+[[file-rev:4e9a1cc6:scripts/directory_pointer_check.py][terminal regression]] are
+committed on =4e9a1cc6=.
 
 * COMMENT grooming
 :PROPERTIES:
