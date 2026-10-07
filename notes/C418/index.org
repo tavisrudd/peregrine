@@ -1,0 +1,128 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C418
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: recursive content search over current project or directory, like ~/src/fzfx ripgrep mode (file query # content terms within matching files), using content-query syntax from ~/src/sessions/.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11846-a831-75c7-ac58-e15e082fa67d
+:ADDED: [2026-10-07 Wed 14:30]
+:END:
+#+title: C418 — Directory content search
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11846-a831-75c7-ac58-e15d421c1c6d
+:ADDED: [2026-10-07 Wed 14:30]
+:END:
+
+Extend directory-mode with recursive content search across the current project
+or directory. The user's model is an Orderless file query followed by # and a
+content query, as in fzfx, with sessions-style lexical matching for the content.
+Broot's c/ workflow is the interaction reference: keep matching files in their
+directory tree, show useful content extracts, preview matching locations and
+open the chosen file at a match. This belongs in the existing directory mode.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11846-a831-75c7-ac58-e15c3853d669
+:ADDED: [2026-10-07 Wed 14:30]
+:END:
+
+Allowed paths are directory discovery and search facts, the shared entry/query
+interfaces, existing mode/keymap commands, shared preview and opening capabilities,
+required worker/search adapters, focused tests, README and routed documentation.
+Preserve existing path-only directory searches, cwd exclusion, ancestor rows,
+viewport elision, rerooting and C-s/C-r match navigation. Mouse, arrows and wheel
+retain access to connecting directories. Normal find-file preview remains on the
+same implementation.
+
+The gate requires a documented file/content query grammar, compatibility cases
+from the sessions lexical syntax, recursively filtered matching files with tree
+context, useful match extracts and preview/opening at validated content positions.
+Both query halves must update responsively; replaced searches cancel or supersede
+old results without stale publication. Cover empty and incomplete queries, no
+matches, ignored/hidden/binary inputs, large files, Unicode, rapid typing,
+cancellation and root changes. Include independent code review, shared-preview
+regressions, desktop/phone terminal checks and the required performance comparison.
+
+* TODO Extend directory-mode with content search
+:PROPERTIES:
+:ID: org:01a11846-a831-75c7-ac58-e15b4da94d0a
+:ADDED: [2026-10-07 Wed 14:30]
+:END:
+
+The file half uses ov's existing Orderless matcher. Evaluate that predicate
+before reading file contents, then apply the sessions-style content predicate
+only to eligible files. Do not interpret the entire content half as one raw
+ripgrep regular expression. Reuse or extract existing query and selection
+interfaces instead of building another per-view matcher or preview loader.
+
+Reference syntax from the current sessions lexical language:
+- Bare terms are literal substrings; whitespace-separated conditions are ANDed.
+  Lowercase terms ignore case, while terms containing uppercase use smart case.
+- =~term= explicitly requests fuzzy matching.
+- ='word= is an explicit literal; ='word'= adds word boundaries.
+- =!term= and =!~term= negate literal and fuzzy terms.
+- A standalone =|= joins adjacent alternatives; other conditions remain ANDed.
+- =^term= and =term$= add anchors.
+- =/pattern/= supplies regex matching with =i=, =m=, =s= and =x= flags. Unknown
+  flags are errors. =//= is literal text, and an unterminated regex becomes a
+  literal during live editing, as in sessions.
+
+Specify escaping of the # separator and literal operator characters, content-only
+queries and the transient empty content half before implementation. The broot
+c/ form is the inspiration; whether it is also an input alias is a grammar
+decision, not a reason to replace the requested sessions syntax. State the
+matching unit explicitly: sessions predicates apply to records, while ripgrep
+often returns lines. Define whether AND terms and exclusions apply across a
+whole file or one matching region, and how matching spans feed extracts and
+preview navigation. Reconcile sessions path-token operators with the independent
+file query before admitting them. Semantic embeddings and session metadata
+filters are separate scope, rather than implied by lexical syntax reuse.
+
+Example query shape:
+#+begin_example
+src rs # WorkerPermit !cancelled
+Cargo.toml # lazy_static | once_cell
+# /Option<Option/
+#+end_example
+
+Keep file matches in the existing tree summary, including connecting ancestors
+and unlisted counts. Add content-match facts with resource/revision and source
+positions to the existing entry and preview capabilities. Selecting a file
+should expose useful matching text; match navigation and opening use shared
+window commands and validated positions. Define how multiple hits in one file
+are selected and opened without adding a separate isearch layer. The preview
+stays above the tree on phone screens and to its right when wide.
+
+Filesystem reads, query evaluation and any rg child process run through
+WorkerJob/WorkerPermit with cancellation, deadlines and bounded result storage.
+Compile query state outside input/draw loops. Respect the existing listing
+policy and report incomplete discovery or search limits explicitly. Any settings
+are resolved once at startup under [[file:notes/C415/index.org][the environment rule]].
+
+References:
+- [[file-rev:53078ac:~/src/fzfx/src/Fzfx/Core.hs][fzfx query parsing]] defines
+  the file-query # content-query shape and its pending empty-content state.
+- [[file-rev:53078ac:~/src/fzfx/src/Main.hs][fzfx reloadFzfRg]] filters the file
+  list first, then runs rg over those targets with line and column output.
+- [[file-rev:cea97b31:~/src/sessions/docs/query-language.md][The sessions query language]]
+  is the syntax reference, supported by its
+  [[file-rev:cea97b31:~/src/sessions/src/query/tests.rs][query regression cases]].
+- [[https://dystroy.org/blog/broot-c-search/][The broot content-search workflow]]
+  shows a filtered file tree with content extracts, matching-line preview,
+  movement between matched files and opening in context. Name predicates before
+  content predicates avoid reading excluded files.
+- [[file:notes/C404/index.org][The directory-mode spike]] establishes the tree
+  and shared-preview boundary; [[file:notes/C412/index.org][match navigation]]
+  and [[file:notes/C414/index.org][wheel navigation]] define existing movement.
+- [[file:notes/C255/index.org][The completion multitool design]] also mentions
+  seeded ripgrep search; its planning must refer to this directory-mode extension
+  rather than creating a second content-search implementation.
+
+No runtime changes are included in this card creation.
