@@ -794,7 +794,17 @@ mod tests {
         assert!(org.contains(
             "| C-l | core/find-file-parent-directory — Search from the parent directory. (In core/find-file-mode.) |"
         ));
-        assert!(org.contains("| C-n, <down> | core/menu-next — Select the next result. |"));
+        assert!(org.contains("core/menu-next — Select the next result."));
+        assert!(org.contains("<directory-row> <wheel-down>"));
+        assert!(org.contains("<directory-row> <wheel-up>"));
+        let menu_row = org
+            .lines()
+            .find(|line| line.contains("core/menu-next —"))
+            .unwrap();
+        assert!(
+            menu_row.contains("C-n") && menu_row.contains("<down>"),
+            "{menu_row}"
+        );
         assert!(org.contains(
             "| C-a | core/minibuffer-start-of-input — Move to the start of the input. (In core/minibuffer-mode.) |"
         ));

@@ -468,6 +468,20 @@ impl SessionRuntime {
             return OtherWindowInput::Consumed;
         }
         if let Some(burst) = ScrollBurst::from_event(&Event::Mouse(routed.event)) {
+            let reference = self.reference(other.window);
+            if let Some((runtime, mode, entries)) = self.navigation.parked_entry_window(reference) {
+                let changed = entry_pointer::dispatch_window(
+                    mode,
+                    entries,
+                    &mut self.frame.input.keymap,
+                    other,
+                    runtime,
+                    self.frame.display.presenter.presented_serial(),
+                    mouse,
+                );
+                self.frame.display.redraw |= changed;
+                return OtherWindowInput::Consumed;
+            }
             let direction = burst.wheel_direction().unwrap_or(0);
             if self.frame.input.wheel_window != Some(routed.target) {
                 self.frame.input.wheel_ramp = WheelRamp::default();
@@ -675,6 +689,27 @@ impl SessionRuntime {
     /// Paint every other visible window into its columns beside the
     /// selected window's `layout`, sharing its frame rows, then the dividers.
     /// Only the selected window owns the cursor and presented positions.
+    pub(super) fn stage_other_entry_rows(&mut self) {
+        for index in 0..self.frame.display.others.len() {
+            let layout = self.frame.display.others[index];
+            let reference = self.reference(layout.window);
+            if let Some((runtime, _, entries)) = self.navigation.parked_entry_window(reference) {
+                entry_pointer::stage_window(entries, runtime, layout);
+            }
+        }
+    }
+
+    pub(super) fn commit_other_entry_rows(&mut self) {
+        let serial = self.frame.display.presenter.presented_serial();
+        for index in 0..self.frame.display.others.len() {
+            let layout = self.frame.display.others[index];
+            let reference = self.reference(layout.window);
+            if let Some((_, _, entries)) = self.navigation.parked_entry_window(reference) {
+                entry_pointer::commit_window(entries, serial);
+            }
+        }
+    }
+
     pub(super) fn draw_other_windows(&mut self, layout: window::FrameLayout) -> io::Result<()> {
         self.frame.display.others.clear();
         let selected = self.frame.selection.selected();
@@ -2560,6 +2595,167 @@ mod tests {
             session.navigation.app.top, 0,
             "the selected window stays put"
         );
+    }
+
+    #[test]
+    fn wheel_moves_a_parked_directory_without_focus_or_carrier_scroll() {
+        use window::ResponsivePolicy;
+        let fixture = Fixture::new("parked-directory-wheel");
+        let mut session = session(&fixture, 101);
+        let origin = session.frame.selection.selected();
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        session.run_window_command(ViewCommand::OtherWindow);
+        let directory_window = session.frame.selection.selected();
+        let opening = entry_view::Opening::start(
+            &session.navigation,
+            &crate::mode::DIRECTORY_MODE,
+            fixture.root.clone(),
+            session.frame.display.requested,
+        )
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while opening.poll(&mut session.navigation).is_none() {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let local = session.navigation.app.frame_layout();
+        let entries = session.navigation.app.entries.as_mut().unwrap();
+        entries.fit(local);
+        while entries.waiting() {
+            entries.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        session.activate_key_modes();
+        session.run_window_command(ViewCommand::OtherWindow);
+        assert_eq!(session.frame.selection.selected(), origin);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 101,
+            });
+        session.frame.display.canvas = Canvas::new(101, 30);
+        session.frame.display.canvas.begin_frame(101, 30);
+        session
+            .navigation
+            .app
+            .draw_in(&mut session.frame.display.canvas, layout)
+            .unwrap();
+        session.draw_other_windows(layout).unwrap();
+        session.stage_other_entry_rows();
+        session
+            .frame
+            .display
+            .presenter
+            .present(&mut Vec::new(), &mut session.frame.display.canvas)
+            .unwrap();
+        session.commit_other_entry_rows();
+        session.frame.display.presented = layout;
+        let other = session
+            .frame
+            .display
+            .others
+            .iter()
+            .find(|other| other.window == directory_window)
+            .copied()
+            .unwrap();
+        let allocation = ResponsivePolicy::entry_preview(other.rects.body).entries;
+        let wheel = MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: allocation.x as u16,
+            row: allocation.y as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(matches!(
+            session.other_window_input(wheel),
+            OtherWindowInput::Consumed
+        ));
+        let reference = session.reference(directory_window);
+        assert!(session
+            .navigation
+            .parked_entry_window(reference)
+            .unwrap()
+            .2
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("b.org"));
+        assert_eq!(session.frame.selection.selected(), origin);
+        assert_eq!(session.navigation.app.top, 0);
+        let carrier_top = |session: &mut SessionRuntime| {
+            session
+                .navigation
+                .parked_view_mut(reference)
+                .unwrap()
+                .companion_view()
+                .window_rows()
+                .top
+        };
+        assert_eq!(carrier_top(&mut session), 0);
+        assert!(session.other_windows_waiting());
+        while session.other_windows_waiting() {
+            session.poll_other_windows();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        session.draw_other_windows(layout).unwrap();
+        let preview_text: String = (0..30)
+            .map(|row| session.frame.display.canvas.row_text(row))
+            .collect();
+        assert!(preview_text.contains("Beta"), "{preview_text}");
+        let preview = ResponsivePolicy::entry_preview(other.rects.body).preview;
+        session.other_window_input(MouseEvent {
+            column: preview.x as u16,
+            row: preview.y as u16,
+            ..wheel
+        });
+        assert!(session
+            .navigation
+            .parked_entry_window(reference)
+            .unwrap()
+            .2
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("b.org"));
+        let up = MouseEvent {
+            kind: MouseEventKind::ScrollUp,
+            ..wheel
+        };
+        for _ in 0..3 {
+            session.other_window_input(up);
+        }
+        assert!(session
+            .navigation
+            .parked_entry_window(reference)
+            .unwrap()
+            .2
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("a.org"));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                session.stage_other_entry_rows();
+                session.commit_other_entry_rows();
+            }
+        });
+        assert_eq!(allocations, 0);
+        session.frame.display.presenter.invalidate();
+        session.other_window_input(wheel);
+        assert!(session
+            .navigation
+            .parked_entry_window(reference)
+            .unwrap()
+            .2
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("a.org"));
+        assert_eq!(session.frame.selection.selected(), origin);
     }
 
     #[test]

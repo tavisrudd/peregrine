@@ -7233,6 +7233,7 @@ fn run_core(
                 // overlay closes but before the directory is painted again.
                 if runtime.frame.input.overlay.is_none() {
                     entry_pointer::stage(&mut runtime.navigation, layout);
+                    runtime.stage_other_entry_rows();
                 }
                 runtime
                     .frame
@@ -7243,6 +7244,7 @@ fn run_core(
                     &mut runtime.navigation,
                     runtime.frame.display.presenter.presented_serial(),
                 );
+                runtime.commit_other_entry_rows();
                 runtime.frame.display.presented = layout;
                 if runtime.frame.input.deferred_event.is_none() {
                     runtime.frame.input.deferred_event =

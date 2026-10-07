@@ -1,0 +1,102 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C414
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: directory-mode wheel behaves like Up/Down
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a1180e-5d38-7435-bfd8-89934ec2547e
+:ADDED: [2026-10-07 Wed 13:29]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 13:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C414 — Navigate directory rows with the scroll wheel
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1180e-5d38-7435-bfd8-8992671e81bd
+:ADDED: [2026-10-07 Wed 13:29]
+:END:
+
+The wheel over the directory tree moves one selectable row per tick, as
+Up/Down does. It reaches nonmatching connecting directories and skips the cwd.
+Preview and chrome keep their existing pointer behavior. Inactive directory
+panes move their own selection without changing frame focus.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1180e-5d38-7435-bfd8-899115aed230
+:ADDED: [2026-10-07 Wed 13:29]
+:END:
+
+Allowed paths are mode and keymap descriptors, entry pointer dispatch,
+frame coordination, parked-window capability access and generated help, their
+tests, the directory terminal check, README and routed context documentation.
+The gate requires named wheel bindings, one shared movement and preview path,
+real terminal checks at desktop and phone widths, burst and ancestor navigation,
+root exclusion, code review and standard checks.
+
+* DONE Navigate directory rows with the scroll wheel
+:PROPERTIES:
+:ID: org:01a1180e-5d38-7435-bfd8-899025ca2de6
+:ADDED: [2026-10-07 Wed 13:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 14:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+Wheel events resolve through the mode keymap to the existing row movement
+commands. Relative movement uses presented window and allocation authority,
+without requiring exact row identity after each tick; bursts therefore keep
+moving before the next frame. Clicks retain their stricter row identity checks.
+This adds constant-time admission and reuses existing keyboard selection and
+preview effects, with no new per-frame scan or movement implementation.
+
+Review found that inactive directory wheel input previously reached the document
+carrier scroller. The frame now resolves that input through the same entry-window
+command and presentation interfaces. Every painted entry window stages its
+allocation authority, and only a successful terminal frame commits it.
+
+Inactive input resolves the addressed window's maps without replacing focused
+key maps or cancelling a pending prefix such as C-x. The parked provider's
+background readiness includes its auxiliary preview request; the existing
+background poll therefore publishes the selected preview without needing another
+input event. Independent code review covered both boundaries and the stricter
+click mapping remains unchanged.
+
+Real terminal checks passed at 100 and 54 columns and in a split frame.
+They cover a 40-tick burst, reverse movement, connecting directories, cwd
+exclusion, inactive preview completion, keyboard continuation, opening, return
+and rerooting. Screenshots were inspected at both widths. The observer waits
+for the changed modeline before treating a focus switch as complete. Normal
+find-file and directory preview transitions retained whole previews, with no
+blank frames, placeholder flashes or return errors. Formatting, workspace tests,
+Clippy and card validation pass. Warm admission, explicit map lookup and parked
+presentation staging allocate nothing.
+
+The release comparison against the source-equivalent pre-change tree at
+[[file-rev:cff436e0:src/tui/entry_view.rs][the cwd selection boundary]] used Rust
+1.99.0, six interleaved control, candidate and control-null orders, rotated input
+paths and 100% counter coverage. README instruction medians differed by -0.45%
+at 100 columns and +0.05% at 54 columns; synthetic output was identical. The
+README path-layout spread limits attribution, so this is not an improvement
+claim. Normal find-file previews kept the same observed preview and coalescing
+counts; final-preview arrival medians remained about 103 ms, within the null
+variation. These timings include terminal replay and scheduling.
+
+A comparison across the preceding cwd selection and wheel slice against
+[[file-rev:0fda04025c14:src/tui/source_view.rs][the retained source-scroll control]]
+had matching output and no failed or over-budget frames at either width. Warm
+wheel frame medians were about 33 microseconds wide and 29 microseconds narrow.
+That source harness preceded the final parked-preview readiness correction; the
+correction was covered by the final shared-path comparison and the inactive
+terminal and code-level regressions, rather than a repeated full source sweep.

@@ -633,7 +633,11 @@ C-g use ordinary bury-buffer navigation and retain the query; C-u clears it.
 C-s and C-r use the shared selection primitive to move through actual matches,
 including matching directories, without wrapping. The worker prepares sorted
 selection indices from explicit row match eligibility; connecting ancestors
-remain available to arrows and mouse clicks. The mode supplies a keyboard row
+remain available to arrows, mouse clicks and the wheel. Wheel bindings resolve
+to the existing row commands, one row per tick, in focused or inactive entry
+windows; the latter keep frame focus and the active keyboard maps. Parked
+background readiness includes their shared preview requests, so replacement
+previews finish without another input event. The mode supplies a keyboard row
 boundary that excludes the cwd root from automatic fallback, arrows, pages and
 endpoints. Its pointer target remains available, and an explicit root selection
 survives refitting with an empty query. A directory with no eligible children has no automatic
@@ -699,7 +703,11 @@ source-byte cursor or saved-mark correspondence for synthetic rows. The named
 =core/directory-select-row= mouse command uses an entry-window presentation
 witness containing the frame/window owner, live provider runtime, projection
 generation, painted tree top and body allocation. The presenter authorizes it
-only after a successful complete frame. Query, refresh, resize, scroll and owner
+only after a successful complete frame. Relative wheel movement requires the
+same presented owner, runtime and allocation but does not depend on a row
+generation or tree top; a burst therefore keeps moving before the next paint.
+All visible entry windows stage and commit this shared presentation contract.
+Query, refresh, resize, scroll and owner
 changes invalidate old row eligibility. Clicks select through the shared tree
 primitive and ordinary selection effects, without admitting synthetic source
 positions. Preview, chrome and omission rows do not select entries. Deep

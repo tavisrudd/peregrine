@@ -338,6 +338,22 @@ impl Navigation {
             .map(|window| &mut window.view)
     }
 
+    /// Entry capability and provider identity belong to the attached window.
+    pub(in crate::tui) fn parked_entry_window(
+        &mut self,
+        reference: WindowRef,
+    ) -> Option<(
+        super::super::buffer_store::RuntimeId,
+        &'static crate::mode::MajorMode,
+        &mut super::super::entry_view::EntryWindow,
+    )> {
+        let window = self.attached_window_mut(reference).ok()?;
+        let runtime = window.attachment.runtime();
+        let mode = window.view.major_mode();
+        let entries = window.view.entry_window()?;
+        Some((runtime, mode, entries))
+    }
+
     /// The buffer a parked window shows.
     fn parked_key(&self, window: &AttachedWindow) -> Option<BufferKey> {
         let key = self.store.resource_snapshot(window.state.selected_id?)?;

@@ -7,7 +7,7 @@ use super::{
     outline_tree::TreeViewport,
     window::{FrameLayout, ResponsivePolicy, WindowRef},
 };
-use crossterm::event::MouseEvent;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +32,15 @@ impl Presentation {
     fn commit(&mut self, serial: Option<u64>) {
         self.accepted = self.pending.take().zip(serial);
     }
+    /// Relative movement needs the presented allocation, not exact row identities.
+    fn current_allocation(&self, witness: Witness, serial: Option<u64>) -> bool {
+        self.accepted.is_some_and(|(shown, accepted_serial)| {
+            serial == Some(accepted_serial)
+                && shown.owner == witness.owner
+                && shown.runtime == witness.runtime
+                && shown.allocation == witness.allocation
+        })
+    }
     fn current(&self, witness: Witness, serial: Option<u64>) -> bool {
         self.accepted == serial.map(|serial| (witness, serial)) && serial.is_some()
     }
@@ -46,13 +55,41 @@ fn witness(nav: &Navigation, layout: FrameLayout) -> Option<Witness> {
         .displayed_identity
         .as_ref()
         .and_then(ProviderIdentity::runtime)?;
-    Some(Witness {
-        owner: nav.selected_window_ref(),
+    let mut shown = entry_witness(entries, runtime, layout);
+    shown.owner = nav.selected_window_ref();
+    Some(shown)
+}
+
+fn entry_witness(
+    entries: &super::entry_view::EntryWindow,
+    runtime: RuntimeId,
+    layout: FrameLayout,
+) -> Witness {
+    Witness {
+        owner: WindowRef {
+            frame: layout.frame,
+            window: layout.window,
+        },
         runtime,
         generation: entries.pointer_generation(),
         top: entries.tree_top(),
         allocation: ResponsivePolicy::entry_preview(layout.rects.body).entries,
-    })
+    }
+}
+
+/// Stage a painted entry window, whether focused or parked.
+pub(super) fn stage_window(
+    entries: &mut super::entry_view::EntryWindow,
+    runtime: RuntimeId,
+    layout: FrameLayout,
+) {
+    let witness = entry_witness(entries, runtime, layout);
+    entries.pointer_presentation().stage(witness);
+}
+
+/// Commit the same presentation contract for a parked window.
+pub(super) fn commit_window(entries: &mut super::entry_view::EntryWindow, serial: Option<u64>) {
+    entries.pointer_presentation().commit(serial);
 }
 
 /// Stage after drawing, before the terminal write. No source-cell authority is made.
@@ -84,6 +121,44 @@ pub(super) fn dispatch(
     let Some(current) = witness(nav, layout) else {
         return false;
     };
+    let entries = nav.app.entries.as_mut().expect("entry witness owner");
+    dispatch_entries(entries, layout, current, serial, mouse, || {
+        keymap.mouse_command(PointerArea::DirectoryRow, mouse)
+    })
+}
+
+/// Resolve commands for a parked entry window without changing frame focus.
+pub(super) fn dispatch_window(
+    mode: &'static crate::mode::MajorMode,
+    entries: &mut super::entry_view::EntryWindow,
+    keymap: &mut Keymap,
+    layout: FrameLayout,
+    runtime: RuntimeId,
+    serial: Option<u64>,
+    mouse: MouseEvent,
+) -> bool {
+    let current = entry_witness(entries, runtime, layout);
+    dispatch_entries(entries, layout, current, serial, mouse, || {
+        keymap.mouse_command_for(
+            mode,
+            &[
+                super::keymap::Mode::Minibuffer,
+                super::keymap::Mode::EntrySearch,
+            ],
+            PointerArea::DirectoryRow,
+            mouse,
+        )
+    })
+}
+
+fn dispatch_entries(
+    entries: &mut super::entry_view::EntryWindow,
+    layout: FrameLayout,
+    current: Witness,
+    serial: Option<u64>,
+    mouse: MouseEvent,
+    resolve: impl FnOnce() -> Option<Command>,
+) -> bool {
     if current.owner.frame != layout.frame || current.owner.window != layout.window {
         return false;
     }
@@ -101,11 +176,21 @@ pub(super) fn dispatch(
     {
         return false;
     }
-    let Some(Command::EntrySelectRow) = keymap.mouse_command(PointerArea::DirectoryRow, mouse)
-    else {
+    let Some(command) = resolve() else {
         return false;
     };
-    let entries = nav.app.entries.as_mut().expect("entry witness owner");
+    if matches!(command, Command::MenuNext | Command::MenuPrevious) {
+        if entries
+            .pointer_presentation()
+            .current_allocation(current, serial)
+        {
+            entries.command(command, KeyEvent::new(KeyCode::Null, KeyModifiers::NONE));
+        }
+        return true;
+    }
+    if command != Command::EntrySelectRow {
+        return false;
+    }
     if !entries.pointer_rows_ready() || !entries.pointer_presentation().current(current, serial) {
         return true;
     }
@@ -214,6 +299,63 @@ mod tests {
         assert!(
             !map.current(shown, Some(1)),
             "a failed present cannot install rows"
+        );
+    }
+
+    #[test]
+    fn relative_movement_keeps_allocation_authority_through_row_changes() {
+        let [runtime, other] = identities();
+        let shown = record(runtime);
+        let mut map = Presentation::default();
+        map.stage(shown);
+        map.commit(Some(1));
+        let shifted = Witness {
+            generation: 4,
+            top: 5,
+            ..shown
+        };
+        assert!(map.current_allocation(shifted, Some(1)));
+        assert!(!map.current(shifted, Some(1)));
+        for changed in [
+            Witness {
+                runtime: other,
+                ..shown
+            },
+            Witness {
+                allocation: Rect {
+                    width: 48,
+                    ..shown.allocation
+                },
+                ..shown
+            },
+            Witness {
+                owner: WindowRef {
+                    window: super::super::window::WindowId::at(1),
+                    ..shown.owner
+                },
+                ..shown
+            },
+        ] {
+            assert!(!map.current_allocation(changed, Some(1)));
+        }
+        assert!(!map.current_allocation(shown, None));
+        assert!(!map.current_allocation(shown, Some(2)));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(map.current_allocation(shifted, Some(1)));
+            }
+        });
+        assert_eq!(allocations, 0);
+        map.commit(Some(2));
+        assert!(
+            !map.current_allocation(shown, Some(2)),
+            "covering frame clears authority"
+        );
+        map.stage(shown);
+        map.commit(None);
+        assert!(
+            !map.current_allocation(shown, Some(1)),
+            "failed frame clears authority"
         );
     }
 
@@ -364,6 +506,44 @@ mod tests {
                 .unwrap()
                 .0
                 .ends_with("beta.org"));
+            let up = MouseEvent {
+                kind: crossterm::event::MouseEventKind::ScrollUp,
+                ..click(allocation.x, allocation.y)
+            };
+            assert!(dispatch(&mut nav, &mut map, layout, Some(7), up));
+            assert!(nav
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("alpha.org"));
+            let down = MouseEvent {
+                kind: crossterm::event::MouseEventKind::ScrollDown,
+                ..up
+            };
+            assert!(dispatch(&mut nav, &mut map, layout, Some(7), down));
+            assert!(nav
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("beta.org"));
+            assert!(!dispatch(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(7),
+                MouseEvent {
+                    row: layout.rects.modeline.y as u16,
+                    ..down
+                }
+            ));
             // Keyboard movement continues from the clicked entry.
             nav.app.entries.as_mut().unwrap().command(
                 Command::MenuPrevious,

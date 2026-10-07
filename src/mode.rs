@@ -1060,6 +1060,8 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     entries: Some(&crate::directory::DirectorySource),
     keys: &[
         ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
+        ("<directory-row> <wheel-up>", Command::MenuPrevious),
+        ("<directory-row> <wheel-down>", Command::MenuNext),
         ("C-s", Command::EntryNextMatch),
         ("C-r", Command::EntryPreviousMatch),
         ("ESC", Command::BuryBuffer),

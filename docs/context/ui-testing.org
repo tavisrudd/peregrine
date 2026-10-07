@@ -179,7 +179,9 @@ continuation from the clicked row, opening and retained return, preview clicks,
 directory contents previews and Enter rerooting. C-s and C-r include matching
 directories and bypass connecting ancestors, while arrows and clicks retain
 those ancestors. The root is excluded from automatic and keyboard selection
-but remains selectable with an explicit click. Coordinate identity, stale
+but remains selectable with an explicit click. Wheel checks include row bursts,
+connecting ancestors, cwd exclusion and an inactive directory pane whose own
+selection and preview move without changing focus. Coordinate identity, stale
 projection and failed-presentation admission also require code-level tests.
 Split-window cancellation checks require the directory prompt to disappear;
 origin text in an inactive pane does not prove the active directory has closed.

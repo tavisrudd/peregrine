@@ -734,7 +734,9 @@ Terms match root-relative paths, so `src mode` and `mode src` find the same file
 `C-s` and `C-r` move through matching files and directories without wrapping.
 Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
 The cwd row is mouse-selectable context; automatic selection and keyboard movement
-skip it. An empty directory has no automatic selection or contents preview.
+skip it. The wheel moves one row per tick, including connecting directories.
+Over an inactive directory pane, it moves that pane without changing focus.
+An empty directory has no automatic selection or contents preview.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.
 
@@ -742,6 +744,7 @@ children; unexplored contents and partial scans are marked separately.
 |-------------------------|--------------------------------------------------------------|
 | `RET`                   | Open the selected file or reroot at the selected directory   |
 | Left click              | Select a tree row and update its preview                     |
+| Wheel over the tree     | Previous/next row, like Up/Down; skip the cwd row             |
 | `ESC`, `C-g`            | Return to the previous buffer and retain the directory query |
 | `C-u`                   | Clear the query                                              |
 | `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows      |

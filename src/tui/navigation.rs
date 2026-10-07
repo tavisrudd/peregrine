@@ -321,8 +321,23 @@ impl Buffer {
     /// Whether background styling for the view is still on its way.
     pub(super) fn waiting_background(&self) -> bool {
         match self {
-            Buffer::Document(document) => document.app.waiting_for_code_highlighting(),
+            Buffer::Document(document) => {
+                document.app.waiting_for_code_highlighting()
+                    || document
+                        .app
+                        .entries
+                        .as_ref()
+                        .is_some_and(super::entry_view::EntryWindow::waiting)
+            }
             Buffer::Source(view) => view.waiting(),
+        }
+    }
+
+    /// The generated entry controller, when the loaded provider exposes one.
+    pub(super) fn entry_window(&mut self) -> Option<&mut super::entry_view::EntryWindow> {
+        match self {
+            Buffer::Document(document) => document.app.entries.as_mut(),
+            Buffer::Source(_) => None,
         }
     }
 

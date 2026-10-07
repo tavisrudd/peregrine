@@ -621,7 +621,11 @@ Covering overlays do not stage entry rows; their successful frame clears entry
 authority until the tree is painted again. Failed writes and invalidation remove
 serial authority. A newer source frame also
 invalidates a retained directory witness before that directory draws again.
-The frame routes this command before document source-cell admission; generated
+Focused and inactive entry windows use the same command and presentation
+admission. Wheel events use named mode bindings to the ordinary row commands;
+relative movement checks allocation authority while clicks check exact rows.
+Inactive entry movement leaves focus and the frame keyboard maps intact.
+The frame routes these commands before document source-cell admission; generated
 entry rows retain entry identities rather than claiming source-byte positions.
 
 

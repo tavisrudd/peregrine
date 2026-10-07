@@ -10,7 +10,7 @@ import tempfile
 from core_event_check import Viewer
 
 
-def click_row(view: Viewer, label: str, column: int = 2, root_row: bool = False) -> None:
+def tree_at(view: Viewer, label: str, column: int = 2, root_row: bool = False) -> bytes:
     # Click the connector column; filename icons may occupy two terminal cells.
     view.wait_text(label)
     for row, line in enumerate(view.rows(), 1):
@@ -22,9 +22,20 @@ def click_row(view: Viewer, label: str, column: int = 2, root_row: bool = False)
         at_label = tree.find(label)
         if at_label >= 0 and (root_row or any(branch in tree[:at_label] for branch in "├└│")):
             at = f"{column};{row}".encode()
-            view.send(b"\x1b[<0;" + at + b"M\x1b[<0;" + at + b"m")
-            return
-    raise AssertionError(f"missing click row: {label}")
+            return at
+    raise AssertionError(f"missing tree row: {label}")
+
+
+
+def click_row(view: Viewer, label: str, column: int = 2, root_row: bool = False) -> None:
+    at = tree_at(view, label, column, root_row)
+    view.send(b"\x1b[<0;" + at + b"M\x1b[<0;" + at + b"m")
+
+
+def wheel_rows(view: Viewer, label: str, down: bool, column: int = 2, ticks: int = 1) -> None:
+    at = tree_at(view, label, column)
+    button = b"65" if down else b"64"
+    view.send((b"\x1b[<" + button + b";" + at + b"M") * ticks)
 
 
 def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = False) -> dict:
@@ -105,8 +116,31 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         view.send(b"\x15scroll-file")
         view.wait_for(lambda text: "41 matches" in text and "SCROLL_00_BODY" in text,
                       "scrolling fixture")
-        view.send(b"\x0e" * 40)
+        wheel_rows(view, "scroll-file-000.org", True, tree_column, 40)
         view.wait_text("SCROLL_40_BODY")
+        wheel_rows(view, "scroll-file-040.org", False, tree_column, 2)
+        view.wait_text("SCROLL_38_BODY")
+        if split:
+            before = view.frames
+            inactive_background = view.screen.buffer[28][1].bg
+            view.send(b"\x18o")
+            # Prefix and queued preview frames do not prove focus changed.
+            view.wait_for(lambda text: view.frames > before
+                          and view.screen.buffer[28][1].bg != inactive_background,
+                          "focus origin window")
+            wheel_rows(view, "scroll-file-038.org", True, tree_column)
+            view.wait_text("SCROLL_39_BODY")
+            before = view.frames
+            view.send(b"j")
+            view.wait_for(lambda text: view.frames > before, "origin keyboard movement")
+            assert "Find files: scroll-filej" not in view.text()
+            before = view.frames
+            active_background = view.screen.buffer[28][1].bg
+            view.send(b"\x18o")
+            view.wait_for(lambda text: view.frames > before
+                          and view.screen.buffer[28][1].bg != active_background
+                          and "Find files: scroll-file" in text,
+                          "refocus directory")
         click_row(view, "scroll-file-038.org", tree_column)
         view.wait_text("SCROLL_38_BODY")
         view.send(b"\x07")
@@ -135,9 +169,10 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         view.send(b"\x13")
         view.wait_for(lambda text: selected("needle-bravo.org"), "C-s skips connecting directory")
         before = view.frames
-        view.send(b"\x13\x1b[A")
+        view.send(b"\x13")
+        wheel_rows(view, "needle-bravo.org", False, tree_column)
         view.wait_for(lambda text: view.frames > before and selected("c-context/"),
-                      "last match stays put and Up reaches context")
+                      "last match stays put and wheel reaches context")
         view.send(b"\x12")
         view.wait_for(lambda text: selected("b-needle-dir/"), "C-r from context reaches match")
         view.send(b"\x1b[B")
@@ -157,7 +192,7 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
                       "cancel match navigation")
         return {"width": width, "split": split, "click_preview_open_return": "passed",
-                "directory_preview_reroot": "passed", "match_navigation": "passed"}
+                "directory_preview_reroot": "passed", "match_navigation": "passed", "wheel_navigation": "passed"}
 
 
 def main() -> None:

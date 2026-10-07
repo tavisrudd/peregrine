@@ -64,6 +64,8 @@ enum ChordKey {
     /// A button press, numbered as Emacs numbers them: 1 left, 2 middle,
     /// 3 right.
     DownMouse(u8),
+    WheelUp,
+    WheelDown,
 }
 
 /// A screen area that is not a window's text, as a mouse prefix key.
@@ -703,6 +705,8 @@ impl Keymap {
             ("C-g", Command::BuryBuffer),
             ("C-r", Command::EntryPreviousMatch),
             ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
+            ("<directory-row> <wheel-up>", Command::MenuPrevious),
+            ("<directory-row> <wheel-down>", Command::MenuNext),
             ("C-l", Command::EntryParent),
             ("M-h", Command::EntryHidden),
             ("M-i", Command::EntryIgnore),
@@ -996,44 +1000,78 @@ impl Keymap {
         Some(command)
     }
 
-    /// The command a mouse press on `area` runs (`<vertical-line>
-    /// <down-mouse-1>`), looked up through the active maps in the order
+    /// The command a mouse press or wheel event on `area` runs, looked up
+    /// through the active maps in the order
     /// `feed` reads keys. A press ends a pending prefix, as in Emacs.
-    pub(super) fn mouse_command(
-        &mut self,
-        area: PointerArea,
-        mouse: MouseEvent,
-    ) -> Option<Command> {
-        let MouseEventKind::Down(button) = mouse.kind else {
-            return None;
+    fn pointer_keys(area: PointerArea, mouse: MouseEvent) -> Option<[KeyChord; 2]> {
+        let chord = match mouse.kind {
+            MouseEventKind::Down(button) => ChordKey::DownMouse(match button {
+                MouseButton::Left => 1,
+                MouseButton::Middle => 2,
+                MouseButton::Right => 3,
+            }),
+            MouseEventKind::ScrollUp => ChordKey::WheelUp,
+            MouseEventKind::ScrollDown => ChordKey::WheelDown,
+            _ => return None,
         };
-        let button = match button {
-            MouseButton::Left => 1,
-            MouseButton::Middle => 2,
-            MouseButton::Right => 3,
-        };
-        let keys = [
+        Some([
             KeyChord {
                 key: ChordKey::Area(area),
                 modifiers: KeyModifiers::NONE,
             },
             KeyChord {
-                key: ChordKey::DownMouse(button),
+                key: chord,
                 modifiers: chord_modifiers(mouse.modifiers),
             },
-        ];
+        ])
+    }
+
+    pub(super) fn mouse_command(
+        &mut self,
+        area: PointerArea,
+        mouse: MouseEvent,
+    ) -> Option<Command> {
+        let keys = Self::pointer_keys(area, mouse)?;
         self.cancel();
-        let scopes = if self.state.active.is_empty() {
-            &[Scope::Global][..]
+        if self.state.active.is_empty() {
+            self.mouse_binding(&keys, std::iter::once(Scope::Global))
         } else {
-            &self.state.active
-        };
+            self.mouse_binding(&keys, self.state.active.iter().copied())
+        }
+    }
+
+    /// Resolve another window's maps without changing focused maps or pending prefixes.
+    pub(super) fn mouse_command_for(
+        &self,
+        major: &'static MajorMode,
+        minors: &[Mode],
+        area: PointerArea,
+        mouse: MouseEvent,
+    ) -> Option<Command> {
+        let keys = Self::pointer_keys(area, mouse)?;
+        self.mouse_binding(
+            &keys,
+            minors
+                .iter()
+                .rev()
+                .copied()
+                .map(Scope::Minor)
+                .chain(major.lineage_names().map(Scope::Major))
+                .chain(std::iter::once(Scope::Global)),
+        )
+    }
+
+    fn mouse_binding(
+        &self,
+        keys: &[KeyChord],
+        scopes: impl Iterator<Item = Scope>,
+    ) -> Option<Command> {
         for scope in scopes {
             if let Some(command) = self
                 .bindings
                 .maps
-                .get(scope)
-                .and_then(|root| root.at(&keys))
+                .get(&scope)
+                .and_then(|root| root.at(keys))
                 .and_then(|node| node.command)
             {
                 return Some(command);
@@ -1826,6 +1864,14 @@ impl KeyChord {
                 out.push_str("<directory-row>");
                 return out;
             }
+            ChordKey::WheelUp => {
+                out.push_str("<wheel-up>");
+                return out;
+            }
+            ChordKey::WheelDown => {
+                out.push_str("<wheel-down>");
+                return out;
+            }
             ChordKey::DownMouse(button) => {
                 out.push_str(&format!("<down-mouse-{button}>"));
                 return out;
@@ -1964,6 +2010,16 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
     if lower == "directory-row" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::DirectoryRow),
+            modifiers,
+        });
+    }
+    if matches!(lower.as_str(), "wheel-up" | "wheel-down") {
+        return Ok(KeyChord {
+            key: if lower == "wheel-up" {
+                ChordKey::WheelUp
+            } else {
+                ChordKey::WheelDown
+            },
             modifiers,
         });
     }
@@ -2236,6 +2292,100 @@ mod tests {
             map.feed(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
             Resolution::Unbound,
             "directory mode does not inherit Org folding keys"
+        );
+    }
+
+    #[test]
+    fn directory_wheel_resolves_named_row_commands_and_keeps_modifiers() {
+        for minors in [&[][..], &[Mode::Minibuffer, Mode::EntrySearch][..]] {
+            let mut map = Keymap::document_defaults();
+            map.set_modes(&crate::mode::DIRECTORY_MODE, minors, &[]);
+            for (kind, command, label) in [
+                (
+                    MouseEventKind::ScrollUp,
+                    Command::MenuPrevious,
+                    "<wheel-up>",
+                ),
+                (
+                    MouseEventKind::ScrollDown,
+                    Command::MenuNext,
+                    "<wheel-down>",
+                ),
+            ] {
+                let event = MouseEvent {
+                    kind,
+                    column: 4,
+                    row: 5,
+                    modifiers: KeyModifiers::NONE,
+                };
+                assert_eq!(
+                    map.mouse_command(PointerArea::DirectoryRow, event),
+                    Some(command)
+                );
+                assert_eq!(kbd(label).unwrap()[0].label(), label);
+                assert_eq!(
+                    map.mouse_command(
+                        PointerArea::DirectoryRow,
+                        MouseEvent {
+                            modifiers: KeyModifiers::CONTROL,
+                            ..event
+                        }
+                    ),
+                    None
+                );
+            }
+        }
+        let mut normal = Keymap::document_defaults();
+        normal.set_modes(&ORG_MODE, &[], &[]);
+        assert_eq!(
+            normal.mouse_command(
+                PointerArea::DirectoryRow,
+                MouseEvent {
+                    kind: MouseEventKind::ScrollDown,
+                    column: 4,
+                    row: 5,
+                    modifiers: KeyModifiers::NONE,
+                }
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn another_windows_wheel_map_does_not_replace_active_maps_or_allocate() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL)),
+            Resolution::Prefix
+        );
+        let event = MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 4,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        };
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert_eq!(
+                    map.mouse_command_for(
+                        &crate::mode::DIRECTORY_MODE,
+                        &[Mode::Minibuffer, Mode::EntrySearch],
+                        PointerArea::DirectoryRow,
+                        event
+                    ),
+                    Some(Command::MenuNext)
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::OpenProjectFile)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::IsearchForward)
         );
     }
 
