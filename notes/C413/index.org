@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C413
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User UX request: empty search must not select cwd automatically or with arrows; retain mouse access
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 13:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 13:25]
+  Note: Verified cff436e0; keyboard skips cwd and explicit mouse access remains
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
