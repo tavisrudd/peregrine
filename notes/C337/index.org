@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C337
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: support directory link targets by opening Find File on the target directory.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 21:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1148d-12b4-7541-b2f2-159da250dfd3
+- Card state STARTED → DONE [2026-10-06 Tue 21:51]
+  Note: 40bf4cb4: directory picker links and shared source Enter verified
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1148d-12b4-7541-b2f2-159da250dfd3
 :END:
