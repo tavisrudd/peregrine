@@ -1,5 +1,8 @@
 use super::{Children, Facts};
-use crate::{tui::Orderless, worker::WorkerPermit};
+use crate::{
+    search_pattern::{Orderless, QueryOptions},
+    worker::WorkerPermit,
+};
 use std::{collections::VecDeque, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +44,7 @@ pub(super) fn prepare(
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     permit.check()?;
-    let matcher = Orderless::new(query);
+    let matcher = Orderless::with_options(query, QueryOptions::PATH);
     let count = facts.len();
     let mut matches = vec![false; count];
     let mut retained = vec![false; count];

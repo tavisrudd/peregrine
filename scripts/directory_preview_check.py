@@ -34,7 +34,7 @@ def exercise(binary: Path, root: Path, width: int, mode: str,
     view = PreviewViewer(binary, [root / "start.org"], width, scratch)
     try:
         view.wait_text("Origin body.")
-        view.execute("directory-mode" if mode == "directory" else "find-file")
+        view.execute("directory-mode" if mode == "directory" else "find-project-file")
         if mode == "directory":
             view.wait_for(lambda screen: "Find files:" in screen or "Directory:" in screen,
                           "directory query")
@@ -104,7 +104,7 @@ def exercise(binary: Path, root: Path, width: int, mode: str,
         else:
             view.send(b"q")
             view.wait_text("Origin body.")
-            view.execute("find-file")
+            view.execute("find-project-file")
             view.wait_text("Find file")
             view.send(b"preview-file")
             view.wait_text("BODY_ALPHA")

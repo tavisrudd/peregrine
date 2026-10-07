@@ -46,6 +46,7 @@ ov-render = { path = "crates/ov-render" }
 pulldown-cmark = { version = "0.13.0", default-features = false }
 pulldown-latex = "0.8.0"
 regex = "1"
+regex-syntax = "0.8"
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -62,3 +63,6 @@ tree-sitter-toml-ng = "0.7.0"
 tree-sitter-typescript = "0.23.2"
 unicode-width = "0.2"
 url = "2.5"
+
+[dev-dependencies]
+proptest = "1"

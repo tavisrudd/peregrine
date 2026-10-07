@@ -725,7 +725,8 @@ impl FilePicker {
     /// leaves a deferred Enter alone, so background updates
     /// such as a finished scan cannot drop them.
     fn refilter(&mut self, keep: Option<&Path>) {
-        let matcher = Orderless::new(&self.query);
+        let matcher =
+            Orderless::with_options(&self.query, crate::search_pattern::QueryOptions::PATH);
         self.matches = self
             .labels
             .iter()
@@ -805,7 +806,8 @@ impl FilePicker {
         let canvas = &mut candidates;
         let candidates_start = self.candidate_row_start(0);
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
-        let matcher = Orderless::new(&self.query);
+        let matcher =
+            Orderless::with_options(&self.query, crate::search_pattern::QueryOptions::PATH);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let path = &self.candidates[index];
             let crate::mode::Icon {

@@ -277,6 +277,12 @@ impl SearchSession {
             return Ok(());
         }
         let matcher = Orderless::new(&self.query);
+        if !matcher.errors().is_empty() {
+            self.candidate_query.clear();
+            self.candidate_rows.clear();
+            self.candidate_work.clear();
+            return Err(matcher.errors().join("; "));
+        }
         self.candidate_work.clear();
         let narrowed = purpose == RebuildPurpose::QueryEdit
             && narrows_query(&self.candidate_query, &self.query);
@@ -803,8 +809,8 @@ impl MatchedRows {
 
 /// Whether every line matching `query` also matches `previous`: `query`
 /// only adds letters, digits and blanks to it, which every style of the
-/// matcher (literal, regexp, word prefixes) takes as a stricter term or an
-/// added one. Affix characters and regexp syntax can widen a match.
+/// standard matcher takes as a stricter term or an added one. Query operators
+/// and regexp syntax can widen a match and must bypass this optimization.
 pub(super) fn narrows_query(previous: &str, query: &str) -> bool {
     !previous.is_empty()
         && query.starts_with(previous)

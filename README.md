@@ -682,25 +682,63 @@ In a narrowed subtree both searches cover only that subtree.
 
 #### Searching
 
-Every search and picker filters with the same matcher, modelled on Emacs's
-`orderless` with its default affixes. The query is split at spaces into terms;
-a candidate matches when every term matches, in any order, ignoring case. A
-term matches as a literal, as a regular expression, or as word prefixes
-(`fo-ba` matches `foo-bar`). A term that starts or ends with an affix character
-has that character removed and matches by the affix's style instead:
+Every search and picker uses one shared query parser and matcher. Whitespace
+separates conditions that must all match, in any order. `foo bar | baz` means
+`foo AND (bar OR baz)`; adjacent alternatives join with `|`, with or without
+spaces. A leading or trailing `|` is ignored while typing. There is no grouping
+operator; parentheses in bare terms are literal text.
 
-| Affix | Style                                                                 | Example                              |
-|-------|-----------------------------------------------------------------------|--------------------------------------|
-| `&`   | the rest matches the candidate's annotation (see below), not its text | `&project` in `M-x`                  |
-| `!`   | exclude candidates whose text matches the rest                        | `!tree`                              |
-| `=`   | literal only                                                          | `=fo.b` matches the text `fo.b` only |
-| `^`   | literal prefix of the text, after any leading blanks                  | `^src` in `x f`                      |
-| `,`   | initialism: the initials of words, in order                           | `,ff` matches `find-file`            |
-| `~`   | flex: the characters in order, with gaps                              | `~ffl` matches `find-file`           |
-| `%`   | character folding: case and diacritics                                | `%cafe` matches `Café`               |
+Bare terms match as literal substrings **or simple regex**. Simple regex supports
+`.` (one non-newline character), `.*` (zero or more), `.?` (zero or one), and character
+classes such as `[abc]`, `[a-z]` and `[^abc]`. Other regex punctuation stays
+literal. For example, `foo.*bar` can match `foo bar` or the actual text
+`foo.*bar`. An incomplete or invalid bare regex keeps its literal alternative.
 
-An affix character alone is ignored. Only `&` terms look at the annotation;
-every other term matches the text. What each search matches:
+Case is decided independently for each non-regex term: lowercase terms ignore
+case; a term containing uppercase requires that case. `Foo bar` requires `Foo`
+and allows `bar`, `Bar` or `BAR`. Explicit `/regex/` terms are case-sensitive
+unless their flags request otherwise.
+
+| Form             | Meaning                                    | Example                         |
+|------------------|--------------------------------------------|---------------------------------|
+| `term`           | Literal substring or simple regex          | `foo.?bar`                      |
+| `'term`, `=term` | Forced literal substring                   | `=foo.*bar` matches punctuation |
+| `'term'`         | Literal with nonword exterior neighbors    | `'word'` excludes `wording`     |
+| `~term`          | Characters in order, allowing gaps         | `~ffl` matches `find-file`      |
+| `!term`          | Exclude a literal substring                | `!tree`                         |
+| `!~term`         | Exclude a fuzzy match                      | `!~ffl`                         |
+| `^term`          | Literal prefix at the start of the text    | `^src`                          |
+| `term$`          | Literal suffix at the end of the text      | `rs$`                           |
+| `^term$`         | Whole text equals the literal              | `^README.md$`                   |
+| `/pattern/`      | Explicit full regex in Rust/ripgrep syntax | `/foo(bar)+/`                   |
+| `,term`          | Alphanumeric initials in order             | `,ff` matches `find-file`       |
+| `&term`          | Match the candidate's annotation           | `&project` in `M-x`             |
+
+Negation and annotation prefixes can wrap explicit styles: `!/error|panic/`
+excludes either regex alternative, and `&~proj` matches annotation text fuzzily.
+Explicit styles keep their meaning in every context. Find-file and directory
+path searches additionally try word prefixes for bare terms: `fo-ba` matches
+`foo-bar`. Other searches use the standard literal-or-simple-regex default.
+The compiler takes these options explicitly; forced literals bypass them.
+
+Escape spaces and query operators with a backslash: `two\ words` is one term,
+`foo\|bar` searches for a literal pipe, and `\!important` includes the bang.
+Forced literals still need token-separator escaping. `=term` aliases the
+leading-apostrophe literal form; a trailing apostrophe after `=` stays literal.
+Style prefixes alone are ignored while typing. At most 64 negation or annotation
+prefixes may wrap one term. Suffix style markers and `%
+character folding are not operators.
+
+Full regexes can contain spaces. Flags follow the closing slash: `i` ignores
+case, `m` enables line anchors, `s` lets dot match newlines, and `x` ignores
+unescaped regex whitespace. Escape a slash inside the body as `\/`.
+`//` searches for two literal slashes; an unterminated regex is literal while
+being edited. A closed invalid regex or unknown flag matches nothing; contents
+search also reports the compilation error. Use a forced literal for slash-led
+paths that could be read as regex, such as `=/src/main.rs`. Lookaround and
+backreferences require PCRE2 and are not supported by this syntax.
+
+Only `&` conditions inspect annotations; other conditions inspect text:
 
 | Search             | Text                               | Annotation (`&`)                  |
 |--------------------|------------------------------------|-----------------------------------|

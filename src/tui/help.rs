@@ -183,7 +183,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Pickers and the minibuffer",
-        intro: "These keys work in every picker, search and prompt; the query takes Orderless terms: any order, and & ! = ^ , ~ % affixes (see Searching in the README).",
+        intro: "These keys work in every picker, search and prompt. Queries use per-term smart case, literal or simple-regex bare terms, explicit literals, /regex/, OR, negation, anchors, fuzzy matching, initialism and annotations (see Searching in the README).",
         commands: &[
             Command::MenuNext,
             Command::MenuPrevious,

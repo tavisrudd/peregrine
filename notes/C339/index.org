@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C339
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: completion should behave like orderless-smart-case instead of folding everything to lowercase.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a10966-08bc-7647-9822-9add62f74ead
 :ADDED: [2026-10-04 Sun 17:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 15:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 15:30]
+  Note: Shared parser/compiler, syntax reference, property regressions and review gates complete.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C339 — Shared Orderless search syntax
 #+date: 2026-10-04
@@ -44,9 +53,10 @@ implementation.
 :ID: org:01a10966-08ba-7a97-8670-8295720547cd
 :ADDED: [2026-10-04 Sun 17:10]
 :END:
-Allowed paths are the shared matcher, query parser and tests, shared query
-options and existing consumers where policy must be passed explicitly, README
-matching documentation and routed context documents. Include the syntax contract
+Allowed paths are the standalone search-pattern module, syntax parser and tests,
+its module declaration and dependencies, shared query options and existing
+consumers where policy must be passed explicitly, README matching documentation
+and routed context documents. Include the syntax contract
 consumed by directory content search. Keep completion UI, content discovery,
 preview loading and ripgrep execution on their existing owner cards.
 
@@ -67,10 +77,15 @@ Compare affected matching and picker paths and verify desktop and phone behavior
 Document every changed operator and default rather than silently preserving
 conflicting old syntax.
 
-* TODO Shared query syntax
+* DONE Shared query syntax
 :PROPERTIES:
 :ID: org:01a10966-08b9-76d4-95ac-e0940693a4fa
 :ADDED: [2026-10-04 Sun 17:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 15:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 Use the asg lexical contract as the starting point:
 
@@ -170,10 +185,71 @@ contract. They are not implicitly carried over by choosing asg as the baseline.
 Asg semantic segments, session metadata filters and @ path-token operators are
 outside this card unless separately requested.
 
+Keep syntax parsing, validation and pattern compilation together in the standalone
+search-pattern module, separate from the viewer machinery. Its immutable parsed
+query and compiled predicates serve all consumers; picker and directory adapters
+pass options and consume results without interpreting operators. README's Search
+section is the clear user reference for syntax, escaping, precedence, case,
+examples and context defaults.
+
+Use the property-testing approach in the sessions
+[[file-rev:cea97b31:~/src/sessions/src/search/planner/tests/totality.rs][totality tests]]
+and [[file-rev:cea97b31:~/src/sessions/src/search/planner/tests/monotonicity.rs][typing trajectories]]:
+generate valid query shapes and Type, Backspace and Clear sequences, cover
+intermediate syntax and determinism, and preserve shrinking of failing cases.
+Apply those properties to the standalone parser and matcher without a daemon.
+Check Unicode range validity, literal-alias parity, AND order independence, OR
+membership and smart-case independence with an independent oracle where possible.
+
 Use the sessions query regressions as compatibility examples, add coverage for
 ov's aliases and extensions, and exercise each shared consumer's chosen bare-term
 policy. Link downstream content translation to these same parsed predicates;
 C418 owns the matching unit for content, backend translation and hit positions.
+
+** Delivered syntax
+:PROPERTIES:
+:ID: org:01a1187d-1283-711c-ad0c-49629f4b1fe2
+:ADDED: [2026-10-07 Wed 15:30]
+:END:
+
+The standalone search-pattern engine owns parsing, validation, compilation and
+original-coordinate match ranges. TUI adapters pass explicit context options;
+path pickers retain their word-prefix alternative, while document searches use
+the standard literal-or-simple-regex policy. The README Search section is the
+complete user reference. Candidate order and shared preview ownership are
+unchanged.
+
+Independent code review resolved slash-delimiter fallback, Unicode case-folding
+and punctuation-boundary discrepancies against the sessions contract. Generated
+query shapes and shrinking Type, Backspace and Clear trajectories exercise
+intermediate edits, determinism, Unicode range validity and operator composition.
+Compatibility examples cover sessions semantics and ov's explicit extensions.
+
+The workspace tests, formatting and warning-free clippy checks pass. Real-terminal
+checks at desktop and phone widths cover smart case, wildcard/class matching,
+forced literals and explicit regexes. The existing directory and find-file
+preview transition checks show no blank frames or placeholder flashes; opened
+screenshots confirm both responsive preview layouts.
+
+** Performance evidence
+:PROPERTIES:
+:ID: org:01a1187d-1283-711c-ad0c-4961d7a5125c
+:ADDED: [2026-10-07 Wed 15:30]
+:END:
+
+Compared with committed control =60304dea2289=, six interleaved release rounds
+with rotating corpus paths preserve print output at widths 100 and 54. Median
+instruction ratios are 1.000 and 0.998. An affected-path comparison of the existing
+heading-search frame regression at both widths gives a median instruction ratio
+of 1.003, with the A/A null at 1.000. This test includes setup and frame drawing;
+it is not an isolated parser benchmark. The small extra cost is accepted for the
+expanded syntax and per-term case semantics.
+
+Find-file key and final-preview latency remain within the comparison's observed
+noise at both widths. Existing allocation ceilings pass without increases;
+reused matcher operations allocate nothing, and long plain terms do not allocate
+per character during compilation. The comparison does not measure C418 content
+search or claim that compilation belongs in a drawing loop.
 
 * COMMENT grooming
 :PROPERTIES:

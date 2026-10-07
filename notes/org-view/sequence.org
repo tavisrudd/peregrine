@@ -92,7 +92,6 @@ One implementer per group; each card is its own commit.
 - [[file:../C241/index.org][C241]] — Isearch Enter unfolds only the landing match (decided).
 - [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose stay plain (decided).
 - [[file:../C340/index.org][C340]] — Sticky header instead of an empty header line (decided).
-- [[file:../C339/index.org][C339]] — Shared Orderless search syntax.
 - [[file:../C319/index.org][C319]] — Link-preview companion as a toggled minor mode (decided).
 - [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).
 - [[file:../C329/index.org][C329]] — Previous versions and change-view spike.

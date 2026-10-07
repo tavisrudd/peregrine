@@ -23,6 +23,7 @@ mod producer;
 mod query;
 mod render;
 mod resource;
+mod search_pattern;
 mod source_outline;
 #[cfg(test)]
 mod test_fixtures;

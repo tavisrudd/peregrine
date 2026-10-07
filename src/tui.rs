@@ -14081,7 +14081,11 @@ mod tests {
         let matcher = Orderless::new("TODO x. yy");
         assert_eq!(matcher.ranges("xx yy TODO").len(), 3);
         assert!(!Orderless::new("zz xx").matches("xx yy TODO"));
-        assert!(Orderless::new("fo-ba").matches("foo-bar"));
+        assert!(!Orderless::new("fo-ba").matches("foo-bar"));
+        assert!(
+            Orderless::with_options("fo-ba", crate::search_pattern::QueryOptions::PATH)
+                .matches("foo-bar")
+        );
         assert!(!Orderless::new("fo-ba").matches("foo qux bar"));
     }
 
@@ -18616,8 +18620,12 @@ mod tests {
         let app = App::new("One banana again\n\nİstanbul\n", Path::new("x.org"), 80, 24);
         assert_eq!(app.matches("ban aga"), vec![0]);
         assert_eq!(app.matches("aga ban"), vec![0]);
-        assert_eq!(app.matches("i"), vec![0, 2]);
-        assert_eq!(app.matches("!ban i"), vec![2]);
+        assert_eq!(app.matches("i"), vec![0]);
+        assert_eq!(app.matches("!ban i"), Vec::<usize>::new());
+        assert_eq!(app.matches("İ"), vec![2]);
+        assert_eq!(app.matches("one"), vec![0]);
+        assert_eq!(app.matches("One"), vec![0]);
+        assert_eq!(app.matches("ONE"), Vec::<usize>::new());
         assert_eq!(app.matches("^one"), vec![0]);
         assert_eq!(app.matches("^ban"), Vec::<usize>::new());
     }

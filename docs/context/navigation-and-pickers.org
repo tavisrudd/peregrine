@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
+#+routes: src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -276,9 +276,14 @@ geometry alone does not establish old painted candidate or buffer identity.
   file retains the revision for historical loading. Relative, absolute and
   home-relative paths use the same related-repository and host-path mappings.
   An unknown revision does not block an available current file.
-- =src/tui/orderless.rs=: =Orderless=, the one matcher of every search and picker (the
-  Emacs =orderless= styles and affix dispatch), over a =Candidate=: its text plus an
-  optional annotation that only =&= terms match. Highlight ranges come from the same
+- =src/search_pattern.rs= and =src/search_pattern/syntax.rs=: standalone query
+  syntax, validation and pattern compilation shared by every search and picker.
+  The parsed query is an AND of OR groups; terms carry explicit styles and wrappers.
+  =QueryOptions= selects additional bare-term styles; =PATH= adds word prefixes.
+  Literal and simple-regex alternatives use per-term Unicode smart case; explicit
+  regexes use their flags. =Candidate= supplies text and optional annotations.
+  =src/tui/orderless.rs= only re-exports the engine for existing UI imports.
+  Highlight ranges come from the same
   compiled query (=ranges=, =ranges_from=). Occurrence enumeration preserves
   adjacent literal boundaries, deduplicates identical spans and keeps regexp,
   flex and initialism matches separate from their finer highlight spans.
