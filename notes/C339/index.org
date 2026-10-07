@@ -142,7 +142,12 @@ redesigning that interaction.
 Expose bare-term styles as explicit shared compile options. The standard policy
 is literal substring or simple regex: either interpretation may match. Simple
 regex includes the agreed dot constructs and character classes below. Formalize
-that subset and its escaping; arbitrary regex syntax belongs in /pattern/.
+that subset and its escaping. More complicated regex uses the explicit /fancy/
+form, with ripgrep's default Rust-regex syntax rather than Emacs-regexp syntax.
+Do not implicitly enable PCRE2 or promise lookaround and backreferences.
+The documented i/m/s/x flags and escaped slash delimiters still apply. Keep the
+shared matcher and C418 translator consistent on the supported regex dialect;
+report unsupported constructs explicitly rather than changing their meaning.
 A context may enable broader alternatives such as word prefixes or fuzzy
 matching. Document the selected defaults for each existing search and picker.
 Forced literals and explicit operators bypass those alternatives.

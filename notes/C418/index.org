@@ -102,8 +102,9 @@ its ov extensions; this card owns faithful content translation:
 - =!term= and =!~term= negate literal and fuzzy terms.
 - A standalone =|= joins adjacent alternatives; other conditions remain ANDed.
 - =^term= and =term$= add anchors.
-- =/term/= explicitly supplies a raw regex, as requested for parity with
-  asg/sessions. Its body retains regex meaning rather than literal escaping
+- =/term/= (the /fancy/ form) explicitly supplies a more complicated raw regex
+  using ripgrep's default Rust-regex syntax, as requested. Do not implicitly
+  select PCRE2. Its body retains regex meaning rather than literal escaping
   or fuzzy translation. Support the sessions flags =i=, =m=, =s= and =x= and
   escaped slash delimiters. Unknown flags are errors. =//= is literal text,
   and an unterminated regex becomes a literal during live editing, as in sessions.
