@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C407
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User reports flashing Preview placeholder and slower directory previews; requires one shared preview implementation.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 09:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 09:46]
+  Note: aa277d3c: shared lifecycle reviewed; normal file-picker and directory gates pass, baseline rapid-return defect retained on C410.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -142,7 +146,8 @@ Comparison on 2026-10-07 used retained release control =680fc92bec35= and this
 fix's source candidate, built with Rust 1.99.0 (b940084d7). The control executable
 SHA-256 is =e426704ae2a61f4e128d2d5dfdeb083dc17b1b64a8dcfb501df32ef925267d8c=;
 the candidate is =b33bad58cc2811cd7d69d8e3305c48f55003274ba69912938535c69e586a4aa3=.
-The candidate's uncommitted source is this card's implementation; foreign dirty
+The candidate's measured source is [[file-rev:aa277d3c:src/tui/preview.rs][the
+committed shared preview correction]]. At retention, foreign dirty
 content comprises the preexisting C342-C350 cards and lane links, excluding C346,
 and the newly requested C408/C409 planning. No foreign source entered the build.
 
@@ -191,3 +196,21 @@ preexisting unresolved defect is tracked on [[file:../C410/index.org][rapid retu
 diagnosis]]. The comparison records control return failures without counting them
 as successful cancellation; a candidate failure is fatal. The release core event
 check passed at both widths.
+
+To reproduce the shared comparison, retain =680fc92bec35= and =aa277d3c= with
+=scripts/retain-bin.sh REV --tests=. From =aa277d3c=, run the following with a
+Python that supplies pyte:
+
+#+begin_src sh
+# Use committed revisions and the same corpus/size choices.
+choom -n 1000 -- python3 scripts/bench_ab.py \
+  ~/.cache/org-view/bin/org-view-680fc92bec35 \
+  ~/.cache/org-view/bin/org-view-aa277d3c \
+  --control-tests ~/.cache/org-view/bin/org-view-tests-680fc92bec35 \
+  --candidate-tests ~/.cache/org-view/bin/org-view-tests-aa277d3c \
+  --doc README.md --synthetic-blocks 20 --picker --label c407
+# Compare complete preview transition frames; known control returns are recorded.
+choom -n 1000 -- taskset -c 18 python3 scripts/directory_preview_check.py \
+  --control ~/.cache/org-view/bin/org-view-680fc92bec35 \
+  --binary ~/.cache/org-view/bin/org-view-aa277d3c --rounds 6
+#+end_src
