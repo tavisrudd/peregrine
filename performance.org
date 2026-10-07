@@ -19,6 +19,10 @@ this file states the TUI-specific rules, and the current migration state is in t
 context docs routed at the end.
 
 * Frame and input invariants
+
+Settings, including environment-based diagnostic switches, are resolved once at
+startup and passed as explicit state. Input, polling, drawing and per-row paths
+never read environment variables to resolve a setting.
 :PROPERTIES:
 :ID: org:ccfd8055-9201-48e2-9394-c2fdc38dc0af
 :END:
