@@ -35,7 +35,8 @@ open the chosen file at a match. This belongs in the existing directory mode.
 
 Allowed paths are directory discovery and search facts, the shared entry/query
 interfaces, existing mode/keymap commands, shared preview and opening capabilities,
-required worker/search adapters, focused tests, README and routed documentation.
+required ripgrep listing/search adapters, focused tests, README and routed
+documentation.
 Preserve existing path-only directory searches, cwd exclusion, ancestor rows,
 viewport elision, rerooting and C-s/C-r match navigation. Mouse, arrows and wheel
 retain access to connecting directories. Normal find-file preview remains on the
@@ -58,9 +59,31 @@ regressions, desktop/phone terminal checks and the required performance comparis
 
 The file half uses ov's existing Orderless matcher. Evaluate that predicate
 before reading file contents, then apply the sessions-style content predicate
-only to eligible files. Do not interpret the entire content half as one raw
-ripgrep regular expression. Reuse or extract existing query and selection
-interfaces instead of building another per-view matcher or preview loader.
+only to eligible files. The initial content backend is ripgrep: translate the
+parsed sessions-style content query into regexes and an execution plan scoped
+to the matching file list. This is a backend choice; the public query retains
+its lexical syntax. Reuse or extract existing query and selection interfaces
+instead of building another per-view matcher or preview loader.
+
+Enumerate eligible paths with rg --files, using NUL-delimited output and the
+current root's hidden/ignore policy. Apply ov's Orderless file predicate, then
+search only the resulting paths. Pass explicit argument arrays with an option
+terminator and bounded batches; do not turn the query or file list into a shell
+command. Empty file sets must not accidentally launch an unrestricted search.
+Read structured match output into the existing resource and position facts.
+
+The translator escapes literal metacharacters and preserves term-specific
+case, boundaries, anchors, regex flags and live-editing behavior. Multiple rg
+-e patterns express OR, so AND and negation require an explicit plan rather
+than simply passing every term as another pattern. Define the matching unit
+first, then select a faithful regex or staged-search strategy; account for
+multiline terms and fuzzy membership separately from fuzzy ranking. Unsupported
+translations must be explicit, never silently change query meaning.
+
+#+begin_example
+rg --files -> Orderless file filter -> translated content query
+          -> scoped rg search -> directory tree matches and shared preview
+#+end_example
 
 Reference syntax from the current sessions lexical language:
 - Bare terms are literal substrings; whitespace-separated conditions are ANDed.
@@ -114,6 +137,9 @@ References:
 - [[file-rev:cea97b31:~/src/sessions/docs/query-language.md][The sessions query language]]
   is the syntax reference, supported by its
   [[file-rev:cea97b31:~/src/sessions/src/query/tests.rs][query regression cases]].
+- [[https://github.com/BurntSushi/ripgrep/blob/master/GUIDE.md][The ripgrep guide]]
+  documents scoped searching and ignore/binary policy. Validate the translator
+  against the installed rg capabilities as well as sessions query cases.
 - [[https://dystroy.org/blog/broot-c-search/][The broot content-search workflow]]
   shows a filtered file tree with content extracts, matching-line preview,
   movement between matched files and opening in context. Name predicates before
@@ -125,4 +151,5 @@ References:
   seeded ripgrep search; its planning must refer to this directory-mode extension
   rather than creating a second content-search implementation.
 
-No runtime changes are included in this card creation.
+This card records the directory-mode extension and the initial ripgrep backend.
+No runtime changes are included.
