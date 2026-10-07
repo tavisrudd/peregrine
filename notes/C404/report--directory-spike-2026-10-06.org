@@ -1,0 +1,145 @@
+#+title: Directory search spike validation — 2026-10-06
+
+* Outcome
+:PROPERTIES:
+:ID: org:01a114fc-88e1-76fa-93d4-f005bd6998e0
+:ADDED: [2026-10-06 Tue 23:10]
+:END:
+The bounded native directory mode passes its directory acceptance checks. It
+reuses Orderless, shared query editing, tree selection and drawing, and the shared
+preview loader. The recommendation is to retain these interfaces and complete
+canonical generated positions and resource reconstruction on
+[[file:../C405/index.org][production integration]]. This report supports
+[[file:index.org][the spike card]]; it does not claim production readiness.
+
+* Behavior and review
+:PROPERTIES:
+:ID: org:01a114fc-88e1-76fa-93d4-f004fcd03b80
+:ADDED: [2026-10-06 Tue 23:10]
+:END:
+Real private-terminal checks at 100×30 and 54×30 verify matching terms in reversed
+path order, summaries with nonselectable unlisted rows, preview on the right or
+above, retained selection through resizing, single-Enter opening during pending
+filtering, return with resumed preview, and independent queries in two windows.
+Screen text and opened screenshots agree on placement, syntax preview and focus.
+
+Independent implementation and integration reviews found lifecycle defects in
+staged resize, synthetic-resource return, pending acceptance and resumed preview.
+The fixes preserve the entry controller through adoption of the same prepared
+resource, avoid filesystem metadata for memory-only resources, replay acceptance
+once after eligible summary publication, and reload a consumed selected preview
+on return. Regression coverage verifies those boundaries, cancellation and stale
+results, selection protection, caps, omission semantics, empty directories,
+symlinks, control-character labels and raw-byte path identity. The host filesystem
+rejects invalid UTF-8 filenames, so that identity case uses synthetic raw facts.
+
+Workspace tests, rustfmt and clippy with warnings denied pass. Allocation checks
+prove zero warm allocations in prepared tree drawing and responsive geometry.
+The core event check passes at both widths. The broad document frame replay is
+not a clean pass: header-reference and burst-versus-sequential observations are
+reported separately below and are not repairs supplied by this feature.
+
+* Directory observations
+:PROPERTIES:
+:ID: org:01a114fc-88e1-76fa-93d4-f003ca4e1492
+:ADDED: [2026-10-06 Tue 23:10]
+:END:
+The release workload uses 6,000 files across 30 branches and a separate chain of
+64 directories. Each width discards one warm run and measures three fresh viewer
+sessions. Tree time begins with the mode command; query and preview time use
+completed terminal frames. Cancellation here means query clearing, not a bound
+on worker termination. Values are medians in milliseconds, with memory in KiB.
+
+| Tree | Width | First tree | Query | Preview | Clear query | Resident / peak |
+|------+-------+------------+-------+---------+-------------+-----------------|
+| Wide |   100 |       22.6 |  16.5 |    33.3 |         3.4 |   10148 / 10148 |
+| Wide |    54 |       38.3 |  33.5 |    67.4 |         2.6 |     9908 / 9908 |
+| Deep |   100 |       39.2 |  37.5 |    38.3 |         2.3 |     8884 / 8884 |
+| Deep |    54 |       38.0 |  67.7 |    68.1 |         1.6 |     8772 / 8772 |
+
+These are observed wall times on CPU 19, including replay, scheduling and frame
+pacing. They are not cold-filesystem costs, CPU-counter evidence or hard limits.
+Memory is sampled process RSS and high-water RSS; the logical facts cap does not
+cover allocation capacity or transient ignore parsing. The native mode has no
+preexisting control equivalent, so these observations supplement shared-path
+comparisons rather than establish a speedup. Deep inherited-ignore reparsing,
+worker admission under typing bursts and narrow deep-chain presentation remain
+production questions.
+
+* Shared-path comparison
+:PROPERTIES:
+:ID: org:01a114fc-88e1-76fa-93d4-f00274bcd652
+:ADDED: [2026-10-06 Tue 23:10]
+:END:
+The clean control is revision f39a090a4984, retained before source changes. The
+candidate is that revision plus this card's final runtime changes, retained with
+scripts/retain-bin.sh --tree --tests. Both use release and rustc 1.99.0
+(b940084d7 2026-09-28). Executable SHA-256 prefixes are fad4c75817e2e056 and
+6569bb12b5d9a922. Foreign untracked C342, C343, C344, C345, C347, C348, C349 and
+C350 cards and their lane links were present; no foreign source entered the arm.
+
+The interleaved comparison uses six rounds and six path layouts, widths 100 and
+54, CPU 18, ASLR disabled, user-only counters at 100% enabled, and built-in default
+faces (configuration hash prefixes 646be47d1c434691 and fc2198f1173aa464).
+One-minute load ranges from 0.72 to 1.19. Coloured print output and source
+scroll output have parity throughout. The default corpus comprises the README,
+agent-guide and performance fixtures, C1 review, window plan, renderer ADR and
+400-source-block synthetic Org document. README table whitespace was aligned
+after measurement; the receipt uses its pre-alignment text. SHA-256 of
+newline-joined name and content-hash pairs is dd898fafc065f938b4a80a5be012d5ba794746299f45d6aa459d049056780594.
+
+Median candidate/control per-copy instruction ratios range from 0.99929 to
+1.00162. Path variation and the A/A null encompass these small differences; there
+is no demonstrated regression or improvement. Cycle medians range from 0.98774
+to 1.01530 and have broader intervals, so they do not change that conclusion.
+Warm source-scroll p95 medians are 31–46 microseconds and agree with control and
+null within a microsecond; no warm frame exceeds 8 ms. Occasional cold misses
+occur in every arm. The existing picker workload uses 200 files, 100 lines each,
+30 Down keys at 12 ms spacing. Observed-key p95 is 26.7/25.5/27.9 ms at width 100
+and 25.7/28.1/27.5 ms at width 54 for control/candidate/null. Every arm coalesces
+18 selections and publishes 10 previews during the run. The broad paired null
+intervals and identical coalescing do not support a picker speed claim.
+
+The comparison measures the final shared hot-path implementation after lifecycle
+review; it does not diagnose native discovery or prove bounded memory destruction
+latency. Earlier prototype variants are superseded by the retained final runtime.
+
+* Reproduction
+:PROPERTIES:
+:ID: org:01a114fc-88e1-76fa-93d4-f001019656c5
+:ADDED: [2026-10-06 Tue 23:10]
+:END:
+Use committed control f39a090a4984 and the implementation commit that closes this
+card. Retain both through the same script and pinned toolchain, then supply the
+returned executable and test paths to the comparison. No saved local artifacts
+are required. Python needs pyte for the terminal observers.
+
+#+begin_src sh
+# Retain the clean control with its allocation and scroll test binary.
+scripts/retain-bin.sh --tests f39a090a4984
+# Retain the committed candidate with the same profile and toolchain.
+scripts/retain-bin.sh --tests HEAD
+# Set these four variables to the paths returned by the two retention calls.
+choom -n 1000 -- python3 scripts/bench_ab.py "$C404_CONTROL" "$C404_CANDIDATE" --control-tests "$C404_CONTROL_TESTS" --candidate-tests "$C404_CANDIDATE_TESTS" --picker --label c404
+# Observe native directory behavior independently of the shared-path control.
+choom -n 1000 -- taskset -c 19 python3 scripts/directory_mode_check.py --binary "$C404_CANDIDATE" --files 6000 --depth 64 --rounds 3
+#+end_src
+
+* Document frame observations
+:PROPERTIES:
+:ID: org:01a114fc-88e1-76fa-93d4-f000105980f0
+:ADDED: [2026-10-06 Tue 23:10]
+:END:
+The candidate frame replay reports intermittent header-reference discrepancies
+in Org and Markdown scrolling and last-captured burst differences in staged
+changes. Folding, jumps and narrowing have no findings at either width. These
+observations require the completion and classification discipline on
+[[file:../C352/index.org][header synchronization]] and
+[[file:../C311/index.org][staged point investigations]]; screen quiet does not
+prove that a stage and deferred commands have completed. The clean retained
+control reproduces the same classifications and differing rows at both widths:
+Org scroll has four desktop and three phone findings, Markdown desktop has two,
+and each staged case has one. Markdown phone scroll has no finding in either
+arm. This comparison establishes that the reported observations occur without
+the directory changes; it does not establish their cause or settled domain state.
+No document-frame repair or full frame-replay pass is claimed by this spike.

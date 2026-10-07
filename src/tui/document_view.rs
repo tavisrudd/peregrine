@@ -77,6 +77,7 @@ impl App {
 
 pub(super) struct App {
     pub(super) buffer: DocumentInterpretation,
+    pub(super) entries: Option<super::entry_view::EntryWindow>,
     pub(super) frame_id: super::window::FrameId,
     pub(super) window_id: window::WindowId,
     // Projection text and maps describe this window, including partial loads.
@@ -310,6 +311,7 @@ impl App {
                 .is_ok_and(|text| survey.enabled_on_open(text))
         });
         let mut app = Self {
+            entries: None,
             frame_id: window::FrameId(0),
             window_id: window::WindowId::FIRST,
             buffer: DocumentInterpretation {

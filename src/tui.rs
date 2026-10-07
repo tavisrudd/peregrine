@@ -53,6 +53,7 @@ mod mark_ring;
 mod visit_ring;
 use document_view::App;
 use mark_ring::{file_location, promote_mark, FileMark, GlobalMarkRing};
+pub(crate) mod entry_view;
 pub(crate) mod faces;
 mod fatal_signal;
 mod file_info;
@@ -145,7 +146,7 @@ use motion::{
 };
 use narrowing::Narrowing;
 use navigation::{Finished, Follow, Navigation, Opened, PendingVisit, Return};
-use orderless::Orderless;
+pub(crate) use orderless::Orderless;
 use outline_tree::{
     Companion, OutlineTree, SearchAction, TreeEntries, TreeRows, TreeSearch, TreeViewport,
     TreeWindow,
@@ -6342,6 +6343,7 @@ fn run_core(
     let mut pending_source_open: Option<OpenJob> = None;
     // A return by `q` or `b` to a source file that is being read again.
     let mut pending_visit: Option<PendingVisit> = None;
+    let mut pending_entries: Option<entry_view::Opening> = None;
     // When the frame of the source view on screen was first held for its
     // rows' colour (see `buffer::hold_for_styling`).
     let mut source_hold_since: Option<Instant> = None;
@@ -6496,6 +6498,42 @@ fn run_core(
             );
         }
         survey::refresh_lighter(&mut runtime.navigation);
+        if pending_entries.as_ref().is_some_and(|opening| {
+            !runtime.frame.input.overlay.is_none() || !opening.applicable(&runtime.navigation)
+        }) {
+            pending_entries = None;
+        }
+        if pending_entries
+            .as_ref()
+            .is_some_and(|opening| opening.poll(&mut runtime.navigation).is_some())
+        {
+            pending_entries = None;
+            runtime.frame.display.redraw = true;
+        }
+        let entry_layout = runtime.navigation.app.frame_layout();
+        if let Some(entries) = &mut runtime.navigation.app.entries {
+            entries.fit(entry_layout);
+            runtime.frame.display.redraw |= entries.poll();
+            if runtime.frame.input.overlay.is_none()
+                && runtime.frame.input.deferred_event.is_none()
+                && entries.take_pending_accept()
+            {
+                runtime.frame.input.deferred_command = Some(ViewCommand::MenuAccept);
+                runtime.frame.input.deferred_event =
+                    Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+            }
+            if !runtime.frame.input.overlay.is_none() {
+                entries.cancel_accept();
+            } else if let Some((key, buffer)) = entries.take_accept(
+                runtime.frame.display.requested.width,
+                runtime.frame.display.requested.height,
+            ) {
+                runtime
+                    .navigation
+                    .switch_buffer(key, buffer, navigation::Leave::FORWARD);
+                runtime.frame.display.redraw = true;
+            }
+        }
         if !runtime.navigation.staging()
             && runtime
                 .navigation
@@ -7932,6 +7970,19 @@ fn run_core(
         {
             continue;
         }
+        if (pending_entries.is_some()
+            || runtime
+                .navigation
+                .app
+                .entries
+                .as_ref()
+                .is_some_and(entry_view::EntryWindow::waiting))
+            && early_event.is_none()
+            && runtime.frame.input.deferred_event.is_none()
+            && !key_input::poll(Duration::from_millis(16))?
+        {
+            continue;
+        }
         // Coalesced worker wakes are not a count of controller requests.
         // Keep bounded one-request admission running while the queue is ready,
         // while giving already available terminal input its normal turn.
@@ -8413,6 +8464,37 @@ fn run_core(
                 runtime.frame.input.which_key_visible = false;
                 runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
                     .then(|| Instant::now() + WHICH_KEY_DELAY);
+                if runtime.frame.input.overlay.is_none() {
+                    if let KeyResolution::Command(command) = resolution {
+                        if command == ViewCommand::MenuCancel {
+                            pending_entries = None;
+                        }
+                        let action = runtime
+                            .navigation
+                            .app
+                            .entries
+                            .as_mut()
+                            .map(|entries| entries.command(command, key))
+                            .unwrap_or(entry_view::Action::Pass);
+                        match action {
+                            entry_view::Action::Pass => {}
+                            entry_view::Action::Handled => {
+                                runtime.frame.display.redraw = true;
+                                continue;
+                            }
+                            entry_view::Action::Root(root) => {
+                                pending_entries = entry_view::Opening::start(
+                                    &runtime.navigation,
+                                    runtime.navigation.major_mode(),
+                                    root,
+                                    runtime.frame.display.requested,
+                                );
+                                runtime.frame.display.redraw = true;
+                                continue;
+                            }
+                        }
+                    }
+                }
                 match resolution {
                     KeyResolution::Prefix | KeyResolution::Undefined => {
                         runtime.frame.display.redraw = true;
@@ -9383,6 +9465,31 @@ fn run_core(
                         .settle(visit, Return::ModeToggle, &mut pending_visit);
                 }
                 PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
+                    if mode.entries().is_some() {
+                        let root = runtime
+                            .navigation
+                            .app
+                            .entries
+                            .as_ref()
+                            .map(|entries| entries.root().to_owned())
+                            .unwrap_or_else(|| {
+                                runtime
+                                    .navigation
+                                    .key()
+                                    .0
+                                    .parent()
+                                    .unwrap_or(Path::new("."))
+                                    .to_owned()
+                            });
+                        pending_entries = entry_view::Opening::start(
+                            &runtime.navigation,
+                            mode,
+                            root,
+                            runtime.frame.display.requested,
+                        );
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     let visit = runtime.navigation.set_major_mode(
                         mode,
                         runtime.frame.display.requested.width,
@@ -9395,7 +9502,16 @@ fn run_core(
                 // Survey commands go through the key dispatch, which checks
                 // the mode, as `M-x kill-buffer` does.
                 PaletteAction::Run(command)
-                    if command.is_survey() || command.is_window_command() =>
+                    if command.is_survey()
+                        || command.is_window_command()
+                        || matches!(
+                            command,
+                            ViewCommand::EntrySearch
+                                | ViewCommand::EntryParent
+                                | ViewCommand::EntryRefresh
+                                | ViewCommand::EntryHidden
+                                | ViewCommand::EntryIgnore
+                        ) =>
                 {
                     runtime.frame.input.deferred_command = Some(command);
                     runtime.frame.input.deferred_event =

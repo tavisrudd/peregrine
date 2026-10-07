@@ -705,6 +705,7 @@ every other term matches the text. What each search matches:
 | Search             | Text                               | Annotation (`&`)                  |
 |--------------------|------------------------------------|-----------------------------------|
 | `M-x`              | the command name (and `core/name`) | its doc string                    |
+| directory search   | the root-relative path             | none                              |
 | `x f`, `x b`       | the path                           | none                              |
 | `r`, `g m`         | the marked line                    | the file location and the heading |
 | `M-t`, tree search | the heading or symbol path         | none                              |
@@ -723,6 +724,39 @@ and backward search at its start. `RET` keeps that point; `Esc` or `C-g`
 restores the original point and viewport. Search in Org and Markdown follows
 the displayed text and its source correspondence, including formatted text
 and link labels.
+
+### Directory search prototype
+
+`M-x directory-mode` opens a retained directory tree rooted at the current
+file's directory. Search starts immediately: type an Orderless query, select
+with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a directory.
+Terms match root-relative paths, so `src mode` and `mode src` find the same files.
+Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
+children; unexplored contents and partial scans are marked separately.
+
+| Key        | Action                                                      |
+|------------|-------------------------------------------------------------|
+| `/`, `C-s` | Start live search                                           |
+| `RET`      | Open the selected file or reroot at the selected directory  |
+| `C-l`      | Move to the parent directory                                |
+| `M-h`      | Toggle hidden entries and refresh                           |
+| `M-i`      | Toggle ignore rules and refresh                             |
+| `C-g`      | Clear the query; with an empty query, leave search          |
+| `g r`      | Refresh outside search (`M-x directory-refresh` also works) |
+| `C-h`      | Show help during directory search                           |
+
+Search uses the usual minibuffer editing keys. The selected file previews above
+the tree on phone widths and to its right on wider screens. Very short windows
+hide preview. Opening uses the file's ordinary major mode in the current window;
+returning to the directory buffer retains its query and selection. Attached
+windows share discovery facts and keep their own search and preview.
+
+This is a bounded prototype. Discovery stops at 50,000 accepted nodes, 8 MiB of
+logical facts storage or depth 128 and reports partial results. It includes empty
+directories and avoids recursively following symlinks. Hidden and ignored paths,
+known generated directories and binary extensions are excluded by default.
+File operations are outside this mode's scope. Directory CLI startup still uses
+the existing file picker.
 
 ### Outline and folds
 

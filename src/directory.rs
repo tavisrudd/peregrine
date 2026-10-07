@@ -1,0 +1,180 @@
+//! Bounded directory discovery and immutable tree facts.
+//!
+//! Discovery and query projections require a worker permit. Display rows are
+//! prepared once; paths retain their original bytes independently of labels.
+mod scan;
+mod summary;
+
+use crate::worker::WorkerPermit;
+use std::{
+    ops::Range,
+    path::{Path, PathBuf},
+};
+
+pub(crate) use summary::{RowKind, Summary};
+
+pub(crate) struct DirectorySource;
+
+impl crate::tui::entry_view::EntrySource for DirectorySource {
+    fn load(
+        &self,
+        root: &Path,
+        policy: crate::tui::entry_view::EntryPolicy,
+        permit: &WorkerPermit,
+    ) -> Result<std::sync::Arc<dyn crate::tui::entry_view::EntrySnapshot>, String> {
+        Ok(std::sync::Arc::new(Facts::scan(
+            root,
+            Policy {
+                hidden: policy.hidden,
+                no_ignore: policy.no_ignore,
+            },
+            Limits::default(),
+            permit,
+        )?))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Policy {
+    pub(crate) hidden: bool,
+    pub(crate) no_ignore: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Limits {
+    pub(crate) nodes: usize,
+    /// Packed names, labels and node records, excluding allocation capacity.
+    pub(crate) bytes: usize,
+    pub(crate) depth: usize,
+}
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            nodes: 50_000,
+            bytes: 8 * 1024 * 1024,
+            depth: 128,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Limit {
+    Nodes,
+    Bytes,
+    Depth,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EntryKind {
+    Directory,
+    File,
+    Symlink,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Children {
+    Pending,
+    Complete,
+    Unreadable,
+}
+
+#[derive(Debug)]
+struct Node {
+    parent: Option<usize>,
+    name: Range<usize>,
+    label: Range<usize>,
+    kind: EntryKind,
+    children: Range<usize>,
+    state: Children,
+    depth: usize,
+}
+
+#[derive(Debug)]
+pub(crate) struct Facts {
+    pub(crate) root: PathBuf,
+    pub(crate) limit: Option<Limit>,
+    pub(crate) unreadable_directories: usize,
+    nodes: Vec<Node>,
+    names: Vec<u8>,
+    labels: String,
+}
+
+impl Facts {
+    pub(crate) fn scan(
+        root: &Path,
+        policy: Policy,
+        limits: Limits,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
+        scan::scan(root, policy, limits, permit)
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub(crate) fn is_dir(&self, entry: usize) -> bool {
+        self.nodes[entry].kind == EntryKind::Directory
+    }
+
+    pub(crate) fn kind(&self, entry: usize) -> EntryKind {
+        self.nodes[entry].kind
+    }
+
+    /// Raw, unambiguous activation identity, reconstructed only when needed.
+    pub(crate) fn path(&self, entry: usize) -> PathBuf {
+        use std::os::unix::ffi::OsStrExt;
+        let mut chain = Vec::new();
+        let mut node = entry;
+        while let Some(parent) = self.nodes[node].parent {
+            chain.push(node);
+            node = parent;
+        }
+        let mut path = self.root.clone();
+        for node in chain.into_iter().rev() {
+            path.push(std::ffi::OsStr::from_bytes(
+                &self.names[self.nodes[node].name.clone()],
+            ));
+        }
+        path
+    }
+
+    pub(crate) fn label(&self, entry: usize) -> &str {
+        &self.labels[self.nodes[entry].label.clone()]
+    }
+
+    pub(crate) fn partial(&self) -> bool {
+        self.limit.is_some() || self.unreadable_directories != 0
+    }
+
+    pub(crate) fn summary(
+        &self,
+        query: &str,
+        budget: usize,
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<Summary, String> {
+        summary::prepare(self, query, budget, selected, permit)
+    }
+
+    fn relative_label(&self, entry: usize) -> String {
+        let mut chain = Vec::new();
+        let mut node = entry;
+        while let Some(parent) = self.nodes[node].parent {
+            chain.push(node);
+            node = parent;
+        }
+        let mut text = String::new();
+        for node in chain.into_iter().rev() {
+            if !text.is_empty() {
+                text.push('/');
+            }
+            text.push_str(self.label(node));
+        }
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests;

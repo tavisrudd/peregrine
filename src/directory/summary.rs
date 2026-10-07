@@ -1,0 +1,266 @@
+use super::{Children, Facts};
+use crate::{tui::Orderless, worker::WorkerPermit};
+use std::{collections::VecDeque, path::Path};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RowKind {
+    Match,
+    Context,
+    Root,
+    Unlisted(usize),
+    Unexplored,
+}
+
+#[derive(Debug)]
+pub(crate) struct Row {
+    /// Real rows identify an immutable facts entry; omission rows never do.
+    pub(crate) entry: Option<usize>,
+    pub(crate) depth: usize,
+    pub(crate) kind: RowKind,
+    pub(crate) text: String,
+    /// Character offsets in the complete displayed row, as Orderless uses.
+    pub(crate) highlights: Vec<(usize, usize)>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Summary {
+    pub(crate) rows: Vec<Row>,
+    pub(crate) matched: usize,
+    pub(crate) selected: Option<usize>,
+    /// Root entries and a protected selected path may require scrolling.
+    pub(crate) overflow: bool,
+    pub(crate) partial: bool,
+}
+
+pub(super) fn prepare(
+    facts: &Facts,
+    query: &str,
+    budget: usize,
+    selected: Option<&Path>,
+    permit: &WorkerPermit,
+) -> Result<Summary, String> {
+    permit.check()?;
+    let matcher = Orderless::new(query);
+    let count = facts.len();
+    let mut matches = vec![false; count];
+    let mut retained = vec![false; count];
+    let mut highlights = vec![Vec::new(); count];
+    retained[0] = true;
+    let mut matched = 0;
+    for (entry, matching) in matches.iter_mut().enumerate().skip(1) {
+        permit.check()?;
+        let text = facts.relative_label(entry);
+        if !matcher.matches(text.as_str()) {
+            continue;
+        }
+        *matching = true;
+        matched += 1;
+        let ranges = matcher.ranges(&text);
+        let mut chain = Vec::new();
+        let mut node = entry;
+        while let Some(parent) = facts.nodes[node].parent {
+            retained[node] = true;
+            chain.push(node);
+            node = parent;
+        }
+        let mut offset = 0;
+        for node in chain.into_iter().rev() {
+            let end = offset + facts.label(node).chars().count();
+            for &(start, stop) in &ranges {
+                if start < end && stop > offset {
+                    highlights[node].push((start.max(offset) - offset, stop.min(end) - offset));
+                }
+            }
+            offset = end + 1;
+        }
+    }
+    let mut eligible_children = vec![0; count];
+    for entry in 1..count {
+        if retained[entry] {
+            eligible_children[facts.nodes[entry].parent.unwrap()] += 1;
+        }
+    }
+    let mut visible = vec![false; count];
+    visible[0] = true;
+    // Preserve root-level context and entries, matching broot's default
+    // overflow policy. This is separate from descendant summarization.
+    for child in facts.nodes[0].children.clone() {
+        visible[child] = retained[child];
+    }
+    let mut selection_eligible = matches.clone();
+    selection_eligible[0] = query.trim().is_empty();
+    let selected = selected
+        .map(|path| selected_entry(facts, path, &selection_eligible, permit))
+        .transpose()?
+        .flatten()
+        .or_else(|| (1..count).find(|entry| matches[*entry]));
+    if let Some(mut entry) = selected {
+        loop {
+            visible[entry] = true;
+            let Some(parent) = facts.nodes[entry].parent else {
+                break;
+            };
+            entry = parent;
+        }
+    }
+    let mut omitted = eligible_children;
+    for entry in 1..count {
+        if visible[entry] {
+            omitted[facts.nodes[entry].parent.unwrap()] -= 1;
+        }
+    }
+    let indicators = |entry: usize, omitted: &[usize]| -> usize {
+        if !facts.is_dir(entry) {
+            return 0;
+        }
+        usize::from(omitted[entry] != 0)
+            + usize::from(facts.nodes[entry].state != Children::Complete)
+    };
+    let mut used = visible
+        .iter()
+        .enumerate()
+        .filter(|(_, yes)| **yes)
+        .map(|(entry, _)| 1 + indicators(entry, &omitted))
+        .sum::<usize>();
+    let mut level = VecDeque::from([(0, facts.nodes[0].children.start)]);
+    while !level.is_empty() {
+        let mut deeper = VecDeque::new();
+        while let Some((parent, mut cursor)) = level.pop_front() {
+            permit.check()?;
+            let end = facts.nodes[parent].children.end;
+            while cursor < end && !retained[cursor] {
+                cursor += 1;
+            }
+            if cursor == end {
+                continue;
+            }
+            let entry = cursor;
+            level.push_back((parent, cursor + 1));
+            if !visible[parent] {
+                continue;
+            }
+            if !visible[entry] {
+                let removes_parent_indicator = omitted[parent] == 1;
+                let additional =
+                    1 + indicators(entry, &omitted) - usize::from(removes_parent_indicator);
+                if used.saturating_add(additional) > budget {
+                    continue;
+                }
+                visible[entry] = true;
+                omitted[parent] -= 1;
+                used += additional;
+            }
+            if facts.is_dir(entry) {
+                deeper.push_back((entry, facts.nodes[entry].children.start));
+            }
+        }
+        level = deeper;
+    }
+    let mut rows = Vec::with_capacity(used);
+    let mut stack = vec![(0, false)];
+    while let Some((entry, after_children)) = stack.pop() {
+        permit.check()?;
+        let node = &facts.nodes[entry];
+        if after_children {
+            if omitted[entry] != 0 {
+                rows.push(Row {
+                    entry: None,
+                    depth: node.depth + 1,
+                    kind: RowKind::Unlisted(omitted[entry]),
+                    text: format!("{}{} unlisted", "  ".repeat(node.depth + 1), omitted[entry]),
+                    highlights: Vec::new(),
+                });
+            }
+            if facts.is_dir(entry) && node.state != Children::Complete {
+                rows.push(Row {
+                    entry: None,
+                    depth: node.depth + 1,
+                    kind: RowKind::Unexplored,
+                    text: format!("{}… unexplored", "  ".repeat(node.depth + 1)),
+                    highlights: Vec::new(),
+                });
+            }
+            continue;
+        }
+        let indent = node.depth * 2;
+        let mut spans = std::mem::take(&mut highlights[entry]);
+        spans.sort_unstable();
+        spans.dedup();
+        for span in &mut spans {
+            span.0 += indent;
+            span.1 += indent;
+        }
+        rows.push(Row {
+            entry: Some(entry),
+            depth: node.depth,
+            kind: if entry == 0 {
+                RowKind::Root
+            } else if matches[entry] {
+                RowKind::Match
+            } else {
+                RowKind::Context
+            },
+            text: format!(
+                "{}{}{}",
+                "  ".repeat(node.depth),
+                facts.label(entry),
+                if facts.is_dir(entry) { "/" } else { "" }
+            ),
+            highlights: spans,
+        });
+        stack.push((entry, true));
+        for child in node.children.clone().rev() {
+            if visible[child] {
+                stack.push((child, false));
+            }
+        }
+    }
+    Ok(Summary {
+        overflow: rows.len() > budget,
+        rows,
+        matched,
+        selected,
+        partial: facts.partial(),
+    })
+}
+
+/// Selection lookup compares packed names without allocating every full path.
+fn selected_entry(
+    facts: &Facts,
+    path: &Path,
+    retained: &[bool],
+    permit: &WorkerPermit,
+) -> Result<Option<usize>, String> {
+    use std::{os::unix::ffi::OsStrExt, path::Component};
+    let Ok(relative) = path.strip_prefix(&facts.root) else {
+        return Ok(None);
+    };
+    let mut names = Vec::new();
+    for component in relative.components() {
+        match component {
+            Component::Normal(name) => names.push(name.as_bytes()),
+            Component::CurDir => {}
+            _ => return Ok(None),
+        }
+    }
+    for (entry, node) in facts.nodes.iter().enumerate() {
+        permit.check()?;
+        if !retained[entry] || node.depth != names.len() {
+            continue;
+        }
+        let mut current = entry;
+        let mut equal = true;
+        for name in names.iter().rev() {
+            let node = &facts.nodes[current];
+            if *name != &facts.names[node.name.clone()] {
+                equal = false;
+                break;
+            }
+            current = node.parent.unwrap();
+        }
+        if equal {
+            return Ok(Some(entry));
+        }
+    }
+    Ok(None)
+}

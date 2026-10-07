@@ -1,0 +1,363 @@
+use super::*;
+use std::{
+    fs,
+    os::unix::{ffi::OsStringExt, fs::symlink},
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+struct Tree(PathBuf);
+impl Tree {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "ov-directory-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+    fn file(&self, path: &str) {
+        let path = self.0.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "text").unwrap();
+    }
+    fn facts(&self) -> Facts {
+        Facts::scan(
+            &self.0,
+            Policy::default(),
+            Limits::default(),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap()
+    }
+}
+impl Drop for Tree {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn branches_share_rows_and_immediate_omissions_fit_budget() {
+    let tree = Tree::new();
+    for branch in ["alpha", "beta", "gamma"] {
+        for file in 0..10 {
+            tree.file(&format!("{branch}/file{file}.rs"));
+        }
+    }
+    let facts = tree.facts();
+    let summary = facts
+        .summary("", 13, None, &WorkerPermit::for_test())
+        .unwrap();
+    assert_eq!(summary.rows.len(), 13);
+    assert!(!summary.overflow);
+    for branch in ["alpha", "beta", "gamma"] {
+        let parent = (0..facts.len())
+            .find(|entry| facts.label(*entry) == branch)
+            .unwrap();
+        let start = summary
+            .rows
+            .iter()
+            .position(|row| row.entry == Some(parent))
+            .unwrap()
+            + 1;
+        let children = &summary.rows[start..];
+        let end = children
+            .iter()
+            .position(|row| row.depth <= 1)
+            .unwrap_or(children.len());
+        let children = &children[..end];
+        let shown = children
+            .iter()
+            .filter(|row| row.entry.is_some() && row.depth == 2)
+            .count();
+        let omitted = children
+            .iter()
+            .find_map(|row| match row.kind {
+                RowKind::Unlisted(count) if row.depth == 2 => Some(count),
+                _ => None,
+            })
+            .unwrap();
+        assert!(shown >= 1);
+        assert_eq!(shown + omitted, 10);
+    }
+    assert!(summary
+        .rows
+        .iter()
+        .filter(|row| matches!(row.kind, RowKind::Unlisted(_)))
+        .all(|row| row.entry.is_none()));
+}
+
+#[test]
+fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
+    let tree = Tree::new();
+    for file in 0..10 {
+        tree.file(&format!("alpha/file{file}.rs"));
+    }
+    tree.file("alpha/deep/needle.rs");
+    tree.file("beta/other.rs");
+    let facts = tree.facts();
+    let initial = facts
+        .summary("", 6, None, &WorkerPermit::for_test())
+        .unwrap();
+    let needle = (0..facts.len())
+        .find(|entry| facts.label(*entry) == "needle.rs")
+        .unwrap();
+    assert!(!initial.rows.iter().any(|row| row.entry == Some(needle)));
+    let first = facts
+        .summary("needle alpha", 30, None, &WorkerPermit::for_test())
+        .unwrap();
+    let second = facts
+        .summary("alpha needle", 30, None, &WorkerPermit::for_test())
+        .unwrap();
+    assert_eq!(first.matched, 1);
+    assert_eq!(
+        first.rows.iter().map(|row| row.entry).collect::<Vec<_>>(),
+        second.rows.iter().map(|row| row.entry).collect::<Vec<_>>()
+    );
+    for expected in ["alpha", "needle"] {
+        let row = first
+            .rows
+            .iter()
+            .find(|row| row.text.contains(expected))
+            .unwrap();
+        assert!(row.highlights.iter().any(|(start, end)| row
+            .text
+            .chars()
+            .skip(*start)
+            .take(end - start)
+            .collect::<String>()
+            == expected));
+    }
+    assert!(first
+        .rows
+        .iter()
+        .any(|row| row.text.trim() == "deep/" && row.kind == RowKind::Context));
+}
+
+#[test]
+fn no_matches_keeps_root_without_counting_excluded_files() {
+    let tree = Tree::new();
+    tree.file("alpha/file.rs");
+    let facts = tree.facts();
+    let summary = facts
+        .summary("absent", 10, None, &WorkerPermit::for_test())
+        .unwrap();
+    assert_eq!(summary.matched, 0);
+    assert_eq!(summary.rows.len(), 1);
+    assert_eq!(summary.rows[0].kind, RowKind::Root);
+}
+
+#[test]
+fn orderless_negation_and_affixes_keep_existing_matching_semantics() {
+    let tree = Tree::new();
+    tree.file("alpha/needle.rs");
+    tree.file("alpha/test-needle.rs");
+    tree.file("beta/needle.rs");
+    let facts = tree.facts();
+    let summary = facts
+        .summary("=needle !test alpha", 30, None, &WorkerPermit::for_test())
+        .unwrap();
+    assert_eq!(summary.matched, 1);
+    assert_eq!(
+        facts.path(summary.selected.unwrap()),
+        tree.0.join("alpha/needle.rs")
+    );
+    assert!(!summary
+        .rows
+        .iter()
+        .any(|row| row.text.contains("test-needle")));
+}
+
+#[test]
+fn depth_limit_and_worker_cancellation_are_observed() {
+    let tree = Tree::new();
+    tree.file("alpha/deep/needle.rs");
+    let facts = Facts::scan(
+        &tree.0,
+        Policy::default(),
+        Limits {
+            depth: 1,
+            ..Limits::default()
+        },
+        &WorkerPermit::for_test(),
+    )
+    .unwrap();
+    assert_eq!(facts.limit, Some(Limit::Depth));
+    assert!(!(1..facts.len()).any(|entry| facts.label(entry) == "needle.rs"));
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (continue_tx, continue_rx) = std::sync::mpsc::channel();
+    let (result_tx, result_rx) = std::sync::mpsc::channel();
+    let root = tree.0.clone();
+    let job = crate::worker::WorkerJob::spawn("Directory cancellation test", move |permit| {
+        started_tx.send(()).unwrap();
+        continue_rx.recv().unwrap();
+        let result = Facts::scan(&root, Policy::default(), Limits::default(), permit);
+        result_tx.send(result.is_err()).unwrap();
+        Ok(())
+    });
+    started_rx.recv().unwrap();
+    drop(job);
+    continue_tx.send(()).unwrap();
+    assert!(result_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap());
+}
+
+#[test]
+fn empty_directories_and_symlinks_keep_raw_identity() {
+    let tree = Tree::new();
+    fs::create_dir(tree.0.join("empty")).unwrap();
+    symlink(&tree.0, tree.0.join("cycle")).unwrap();
+    fs::write(
+        tree.0
+            .join(std::ffi::OsString::from_vec(vec![b'c', 0x1b, b'x'])),
+        "text",
+    )
+    .unwrap();
+    let facts = tree.facts();
+    assert_eq!(facts.len(), 4);
+    let cycle = (0..facts.len())
+        .find(|entry| facts.label(*entry) == "cycle")
+        .unwrap();
+    assert_eq!(facts.kind(cycle), EntryKind::Symlink);
+    assert!(facts.nodes[cycle].children.is_empty());
+    assert!(!facts.labels.contains('\x1b'));
+    assert!((1..facts.len()).all(|entry| facts.path(entry).exists()));
+}
+
+#[test]
+fn discovery_shares_ignore_hidden_and_generated_exclusions() {
+    let tree = Tree::new();
+    fs::create_dir(tree.0.join(".git")).unwrap();
+    tree.file(".gitignore");
+    fs::write(tree.0.join(".gitignore"), "ignored/\n*.tmp\n").unwrap();
+    tree.file("ignored/file.rs");
+    tree.file("ordinary/a.tmp");
+    tree.file("ordinary/a.rs");
+    tree.file(".secret/a.rs");
+    tree.file("target/a.rs");
+    tree.file("photo.PNG");
+    let facts = tree.facts();
+    assert!(!(1..facts.len()).any(|entry| matches!(
+        facts.label(entry),
+        "ignored" | ".secret" | "target" | "photo.PNG" | "a.tmp"
+    )));
+    let all = Facts::scan(
+        &tree.0,
+        Policy {
+            hidden: true,
+            no_ignore: true,
+        },
+        Limits::default(),
+        &WorkerPermit::for_test(),
+    )
+    .unwrap();
+    assert!((1..all.len()).any(|entry| all.label(entry) == "ignored"));
+    assert!((1..all.len()).any(|entry| all.label(entry) == ".secret"));
+    assert!(
+        !(1..all.len()).any(|entry| matches!(all.label(entry), "target" | "photo.PNG" | ".git"))
+    );
+}
+
+#[test]
+fn limits_report_partial_and_protected_selection_can_overflow() {
+    let tree = Tree::new();
+    for file in 0..12 {
+        tree.file(&format!("branch/file{file}.rs"));
+    }
+    let facts = Facts::scan(
+        &tree.0,
+        Policy::default(),
+        Limits {
+            nodes: 5,
+            ..Limits::default()
+        },
+        &WorkerPermit::for_test(),
+    )
+    .unwrap();
+    assert_eq!(facts.len(), 5);
+    assert_eq!(facts.limit, Some(Limit::Nodes));
+    let summary = facts
+        .summary("", 4, None, &WorkerPermit::for_test())
+        .unwrap();
+    assert!(summary.partial);
+    assert!(summary
+        .rows
+        .iter()
+        .any(|row| row.kind == RowKind::Unexplored));
+    let full = tree.facts();
+    let target = tree.0.join("branch/file9.rs");
+    let summary = full
+        .summary("", 2, Some(&target), &WorkerPermit::for_test())
+        .unwrap();
+    assert!(summary.overflow);
+    assert_eq!(full.path(summary.selected.unwrap()), target);
+    assert!(summary.rows.iter().any(|row| row.entry == summary.selected));
+    let bytes = Facts::scan(
+        &tree.0,
+        Policy::default(),
+        Limits {
+            bytes: std::mem::size_of::<Node>() + 64,
+            ..Limits::default()
+        },
+        &WorkerPermit::for_test(),
+    )
+    .unwrap();
+    assert_eq!(bytes.limit, Some(Limit::Bytes));
+}
+
+#[test]
+fn packed_invalid_names_remain_distinct_when_display_labels_collide() {
+    let mut facts = Facts {
+        root: PathBuf::from("/raw-name-fixture"),
+        limit: None,
+        unreadable_directories: 0,
+        names: vec![b'b', 0xff, b'b', 0xfe],
+        labels: "rootb�b�".to_owned(),
+        nodes: vec![Node {
+            parent: None,
+            name: 0..0,
+            label: 0..4,
+            kind: EntryKind::Directory,
+            children: 1..3,
+            state: Children::Complete,
+            depth: 0,
+        }],
+    };
+    for (name, label) in [(0..2, 4..8), (2..4, 8..12)] {
+        facts.nodes.push(Node {
+            parent: Some(0),
+            name,
+            label,
+            kind: EntryKind::File,
+            children: 0..0,
+            state: Children::Complete,
+            depth: 1,
+        });
+    }
+    assert_eq!(facts.label(1), facts.label(2));
+    assert_ne!(facts.path(1), facts.path(2));
+    let selected = facts.path(2);
+    let summary = facts
+        .summary("", 20, Some(&selected), &WorkerPermit::for_test())
+        .unwrap();
+    assert_eq!(summary.selected, Some(2));
+}
+
+#[test]
+fn changed_query_selects_matching_file_instead_of_retained_context() {
+    let tree = Tree::new();
+    tree.file("alpha/deep/needle.rs");
+    let facts = tree.facts();
+    for previous in [&tree.0, &tree.0.join("alpha")] {
+        let summary = facts
+            .summary("needle", 20, Some(previous), &WorkerPermit::for_test())
+            .unwrap();
+        assert_eq!(
+            facts.path(summary.selected.unwrap()),
+            tree.0.join("alpha/deep/needle.rs")
+        );
+    }
+}

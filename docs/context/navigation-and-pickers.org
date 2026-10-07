@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
+#+routes: src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -20,6 +20,16 @@ focus the tree. Current data/position mappings retain their existing owners;
 geometry alone does not establish old painted candidate or buffer identity.
 
 * Modules
+- =src/directory.rs= and =src/directory/*=: the directory entry capability,
+  immutable raw-name facts, bounded breadth-first discovery and worker-prepared
+  Orderless summaries. Policy excludes hidden, ignored and known junk entries;
+  summaries retain ancestor context and distinguish omission from incomplete
+  discovery.
+- =src/tui/entry_view.rs=: the generic generated-entry controller. Shared buffer
+  facts and refresh generation are separate from each window's query, selection,
+  summary worker and auxiliary preview. Opening admits a memory-only carrier
+  through ordinary navigation; synthetic rows have entry identity without
+  fabricated source-byte correspondence. See the directory prototype below.
 :PROPERTIES:
 :ID:       org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c
 :ADDED:    [2026-09-30 Wed 12:28]
@@ -289,7 +299,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   restart preview work. A failed label worker leaves unknown marks withheld and displays
   a retry hint, without changing either ring. Current source and fundamental
   views label from their retained raw resource text.
-- =src/tui/preview.rs=: the one preview pipeline of every picker (=x f=, =x b=, =*log*=,
+- =src/tui/preview.rs=: the shared loader and readiness pipeline for auxiliary
+  entry previews and every picker (=x f=, =x b=, =*log*=,
   =r=, =g m=), with per-picker knobs in =PreviewOptions=; =src/tui/buffer.rs=: the small traits
   a view implements for it (styled rows, picker panel, fit, landing on a mark,
   highlighting), and =LinkHover=, the link under the pointer in any window. The shared loader that picks a view for a file is =navigation::load_buffer=;
@@ -307,7 +318,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   searches paint into the layout's prompt and candidate rectangles, including
   their supplied candidate budgets. Native hits use the last presented panel
   and explicit Frame target.
-  All query prompts use =search_ui::draw_query_prompt=: labels receive the
+  Query prompts use the shared =search_ui::draw_query_prompt= implementation,
+  with an explicit focus option for attached entry windows. Labels receive the
   frame policy's responsive width, while a borrowed query viewport keeps the
   insertion point visible without building a styled copy of the query. Plain
   echo and confirmation rows continue through =draw_prompt=.
@@ -437,7 +449,9 @@ geometry alone does not establish old painted candidate or buffer identity.
   the document view is complete; partial, unfinished or evicted buffers use
   the ordinary fallible open path. Permission and other metadata errors do not
   qualify as deletion. Generated buffers without a backing file remain owned
-  by their mode's generator. Configured stdin keeps its immutable in-memory
+  by their mode's generator or entry capability. Retained memory-only providers
+  are reused without disk metadata checks; evicted directory providers still
+  need reconstruction through the production integration route. Configured stdin keeps its immutable in-memory
   authority; returning reuses its retained view without consulting disk metadata.
   =q= and =M-x kill-buffer= release the current buffer when its replacement
   is ready, removing it from return history and window switching. Killing
@@ -600,6 +614,54 @@ land saved marks of another snapshot by their saved line, with no rebasing.
   frame panel. Its warmed draw uses eleven allocations per frame with one
   nonempty result, from shared prompt and row formatting; a repeated-frame
   regression holds that existing formatting cost at the measured ceiling.
+
+* Directory search prototype
+
+=core/directory-mode= is a retained generated entry buffer opened from =M-x=.
+It starts from the current file's directory; the CLI directory launcher continues
+to use the file picker. The mode exposes an inherited =EntrySource= factory.
+=src/directory.rs= and its =scan= and =summary= modules supply immutable facts;
+=src/tui/entry_view.rs= supplies the generic entry controller, query editing,
+selection and opening. The controller uses the shared =OutlineTree= row painter,
+=Orderless=, search editor and =SearchSelection= primitives.
+
+Discovery facts and policy belong to an =EntryBuffer= shared by attached windows.
+Each window owns its query, selection, summary request, viewport and auxiliary
+preview. A buffer-wide refresh generation prevents an older window's request
+from replacing newer facts. Query replacement and resize cancel the old worker;
+only the current request can publish. Summaries search all accepted facts rather
+than only listed rows, retain ancestors, balance branches and protect selection.
+Known immediate children omitted from the summary appear as =N unlisted=;
+unreadable or unscanned contents appear as unexplored. Elision rows are not
+selectable. Retained root children or selected ancestor chains can overflow the
+height budget; the shared tree viewport scrolls those rows.
+
+Discovery is breadth first, preserves raw filename bytes independently of safe
+labels, includes empty directories and does not recursively follow symlinks.
+Hidden files, inherited ignore rules, known generated directories and binary
+extensions use the listing policy. The default bounds are 50,000 accepted nodes,
+8 MiB of logical facts storage and depth 128. Capacity overhead and ignore-engine
+transient memory are outside the byte bound. A stopped scan is visibly partial.
+Per-directory ignore walkers reparse inherited ignore inputs; deep-tree discovery
+cost remains a spike limitation rather than a claimed latency bound.
+
+=AuxiliaryPreview= uses the same target preparation, readiness and worker pipeline
+as picker preview, while retaining the directory buffer as the active view.
+It cancels stale targets and geometry. Enter during a pending filter waits for
+the current summary, then accepts once through the named command. Retained
+directory resources bypass disk metadata checks for their synthetic path; return
+resumes the selected preview. Only acceptance admits the loaded preview
+through ordinary buffer switching. The frame's =entry_preview= policy places
+preview to the right from 80 body columns and above on narrow screens with enough
+height. Tiny allocations retain tree space and hide preview. This placement is
+an auxiliary display policy, not a general stacked window split.
+
+Production rollout belongs to a follow-up to [[file:../../notes/C404/index.org][the
+bounded spike]] and [[file:../../notes/C405/index.org][production integration]].
+Directory selection has an entry identity; it does not provide
+source-byte cursor or saved-mark correspondence for synthetic rows. Deep
+indentation can exceed the tree width and clip entry labels; width-aware ancestor
+presentation belongs to production integration.
 
 * Directory launcher
 :PROPERTIES:

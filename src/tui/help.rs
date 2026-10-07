@@ -218,6 +218,19 @@ const AREAS: &[Area] = &[
         mode: Some(Mode::FindFile),
     },
     Area {
+        title: "Directory trees",
+        intro: "The retained directory buffer filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter opens files or reroots at directories; cancelling clears the search before leaving search mode.",
+        commands: &[
+            Command::EntrySearch,
+            Command::EntryParent,
+            Command::EntryRefresh,
+            Command::EntryHidden,
+            Command::EntryIgnore,
+            Command::EntrySelfInsert,
+        ],
+        mode: None,
+    },
+    Area {
         title: "Confirmation window",
         intro: "A web link asks in a small window before it opens, showing the whole link and a countdown; with no answer it says no after 5 seconds. Its buttons can be clicked, and keys it does not bind do nothing while it is open.",
         commands: &[],
@@ -595,6 +608,23 @@ mod tests {
             .into_owned()
     }
 
+    #[test]
+    fn directory_help_groups_entry_commands_without_org_bindings() {
+        let help = help_for("*directory*.org");
+        assert!(help.contains("* Directory trees"));
+        for command in [
+            Command::EntrySearch,
+            Command::EntryParent,
+            Command::EntryRefresh,
+            Command::EntryHidden,
+            Command::EntryIgnore,
+        ] {
+            assert!(help.contains(&command.identity().render(NameDisplay::Qualified)));
+            assert!(area_order(command) < usize::MAX);
+        }
+        assert!(!help.contains("* core/org-mode"));
+    }
+
     /// Doc strings are free text: `*log*` and `*help*` keep their stars.
     #[test]
     fn doc_strings_show_as_typed() {
@@ -709,7 +739,11 @@ mod tests {
         let org = help_for("a.org");
         assert!(org.contains("* Org mode\n"), "{org}");
         assert!(org.contains("| TAB | core/org-cycle — "), "{org}");
-        assert!(org.contains("| ? | core/describe-bindings — "), "{org}");
+        // Help lists the directory search's C-h alias beside the global key.
+        assert!(
+            org.contains("| ?, C-h | core/describe-bindings — "),
+            "{org}"
+        );
         // `k` is Org's next item, so the movement row keeps only the arrow.
         assert!(org.contains("| <down> | core/next-line — "), "{org}");
         assert!(org.contains("| k | core/next-item-or-heading"), "{org}");

@@ -119,6 +119,198 @@ struct Pending {
     since: Instant,
 }
 
+/// The same cancellable loader serves previews that replace the window and
+/// auxiliary previews drawn beside a host that stays installed.
+fn preview_worker() -> LatestWorker<Request, Loaded> {
+    LatestWorker::spawn("Preview", |permit, request: Request| {
+        let buffer = load_preview(permit, &request)?.into_owned(&request.target.key);
+        Ok(Loaded {
+            target: request.target,
+            buffer,
+        })
+    })
+}
+
+fn prepare_candidate(
+    target: Target,
+    buffer: impl IntoOwnedBuffer,
+    kept: Kept,
+    picker: PickerRows,
+) -> Pending {
+    let mut buffer = buffer.into_owned(&target.key);
+    let view = buffer.view_mut();
+    view.set_picker(Some(picker));
+    view.restart_highlighting();
+    Pending {
+        target,
+        buffer,
+        kept,
+        since: Instant::now(),
+    }
+}
+
+/// A preview allocation whose host remains the selected window provider.
+/// Selection and geometry are one request identity: neither an older target
+/// nor a result prepared for an old allocation may become visible or accepted.
+pub(super) struct AuxiliaryPreview {
+    options: PreviewOptions,
+    selected: Option<Target>,
+    size: (usize, usize),
+    worker: Option<LatestWorker<Request, Loaded>>,
+    pending: Option<Pending>,
+    ready: Option<Pending>,
+    error: Option<String>,
+}
+
+impl AuxiliaryPreview {
+    pub(super) fn new(options: PreviewOptions) -> Self {
+        Self {
+            options,
+            selected: None,
+            size: (0, 0),
+            worker: None,
+            pending: None,
+            ready: None,
+            error: None,
+        }
+    }
+
+    fn picker(&self) -> PickerRows {
+        PickerRows {
+            contents_only: true,
+            rows: 0,
+            current_line: self.options.current_line,
+        }
+    }
+
+    pub(super) fn select(&mut self, target: Target, width: usize, height: usize) {
+        if self.size == (width, height)
+            && self.selected.as_ref().is_some_and(|old| old.same(&target))
+            && self.error.is_none()
+        {
+            return;
+        }
+        if let Some(worker) = &mut self.worker {
+            worker.cancel();
+        }
+        self.pending = None;
+        self.ready = None;
+        self.error = None;
+        self.size = (width, height);
+        self.selected = Some(target.clone());
+        let picker = self.picker();
+        self.worker
+            .get_or_insert_with(preview_worker)
+            .request(Request {
+                target,
+                width,
+                height,
+                picker,
+            });
+    }
+
+    pub(super) fn resize(&mut self, width: usize, height: usize) {
+        if self.size != (width, height) {
+            if let Some(target) = self.selected.clone() {
+                self.select(target, width, height);
+            } else {
+                self.size = (width, height);
+            }
+        }
+    }
+
+    /// Return true when visible content or the current failure changes.
+    pub(super) fn poll(&mut self) -> bool {
+        if let Some(result) = self.worker.as_mut().and_then(LatestWorker::poll) {
+            match result {
+                Latest::Current(Ok(loaded))
+                    if self
+                        .selected
+                        .as_ref()
+                        .is_some_and(|target| target.same(&loaded.target)) =>
+                {
+                    self.pending = Some(prepare_candidate(
+                        loaded.target,
+                        loaded.buffer,
+                        Kept::Loaded,
+                        self.picker(),
+                    ));
+                }
+                Latest::Current(Err(error)) => {
+                    self.error = Some(error);
+                    return true;
+                }
+                Latest::Stale(_) | Latest::Current(Ok(_)) => {}
+            }
+        }
+        if let Some(pending) = &mut self.pending {
+            pending.buffer.poll_geometry();
+            pending.buffer.poll_background();
+            let view = pending.buffer.view_mut();
+            if !view.geometry_pending()
+                && (view.visible_rows_styled() || pending.since.elapsed() >= STYLE_HOLD_LIMIT)
+            {
+                self.ready = self.pending.take();
+                return true;
+            }
+        }
+        self.ready
+            .as_mut()
+            .is_some_and(|ready| ready.buffer.poll_geometry() | ready.buffer.poll_background())
+    }
+
+    pub(super) fn ready_for(&self, target: &Target) -> bool {
+        self.ready
+            .as_ref()
+            .is_some_and(|ready| ready.target.same(target))
+    }
+
+    pub(super) fn waiting(&self) -> bool {
+        self.pending.is_some() || self.worker.as_ref().is_some_and(LatestWorker::pending)
+    }
+
+    pub(super) fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    pub(super) fn draw_in(
+        &mut self,
+        canvas: &mut super::canvas::Canvas,
+        layout: super::window::FrameLayout,
+    ) -> std::io::Result<()> {
+        if let Some(ready) = &mut self.ready {
+            ready.buffer.draw_in(canvas, layout)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn frame_layout(&self) -> Option<super::window::FrameLayout> {
+        self.ready.as_ref().map(|ready| ready.buffer.frame_layout())
+    }
+
+    /// Transfer the sole provider to ordinary navigation, with full-document
+    /// completion and companion preparation left to its ordinary install path.
+    pub(super) fn accept(
+        &mut self,
+        width: usize,
+        height: usize,
+    ) -> Option<(BufferKey, OwnedBuffer)> {
+        let mut ready = self.ready.take()?;
+        self.clear();
+        let key = ready.target.key;
+        ready.buffer.view_mut().set_picker(None);
+        Some((key.clone(), ready.buffer.completed(&key.0, width, height)))
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.worker = None;
+        self.pending = None;
+        self.ready = None;
+        self.selected = None;
+        self.error = None;
+    }
+}
+
 /// The preview in the window, and the parts of its buffer the window does
 /// not hold.
 struct Shown {
@@ -320,15 +512,7 @@ impl Preview {
         }
         let (width, height) = nav.window_mut().fitted();
         self.worker
-            .get_or_insert_with(|| {
-                LatestWorker::spawn("Preview", |permit, request: Request| {
-                    let buffer = load_preview(permit, &request)?.into_owned(&request.target.key);
-                    Ok(Loaded {
-                        target: request.target,
-                        buffer,
-                    })
-                })
-            })
+            .get_or_insert_with(preview_worker)
             .request(Request {
                 target: target.clone(),
                 width,
@@ -459,17 +643,7 @@ impl Preview {
     }
 
     fn pending_for(&self, target: Target, buffer: impl IntoOwnedBuffer, kept: Kept) -> Pending {
-        let mut buffer = buffer.into_owned(&target.key);
-        // Configure demand before a buried provider restarts its worker.
-        let view = buffer.view_mut();
-        view.set_picker(Some(self.picker()));
-        view.restart_highlighting();
-        Pending {
-            target,
-            buffer,
-            kept,
-            since: Instant::now(),
-        }
+        prepare_candidate(target, buffer, kept, self.picker())
     }
 
     /// Ready `buffer` for the selection `target` off screen.
@@ -672,4 +846,96 @@ impl Preview {
 
 fn is_mark(target: &Target) -> bool {
     matches!(target.landing, Landing::Mark(_))
+}
+
+#[cfg(test)]
+mod auxiliary_tests {
+    use super::*;
+    use std::borrow::Cow;
+
+    fn target(name: &str) -> Target {
+        Target {
+            key: (format!("{name}.org").into(), None),
+            landing: Landing::Start,
+            text: Some(Arc::new(Projection {
+                origins: None,
+                text: Cow::Owned(format!("* {name}\nPreview body\n")),
+                literals: Default::default(),
+            })),
+        }
+    }
+
+    fn settle(preview: &mut AuxiliaryPreview) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while preview.waiting() {
+            preview.poll();
+            assert!(
+                Instant::now() < deadline,
+                "auxiliary preview did not settle"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(preview.error(), None);
+    }
+
+    #[test]
+    fn a_finished_old_selection_cannot_publish_or_be_accepted() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let old = target("old-selection");
+        let current = target("current-selection");
+        preview.select(old.clone(), 80, 20);
+        preview.worker.as_ref().unwrap().wait_finished();
+        preview.select(current.clone(), 80, 20);
+        assert!(preview.accept(80, 20).is_none());
+        settle(&mut preview);
+        assert!(!preview.ready_for(&old));
+        assert!(preview.ready_for(&current));
+        let (key, _provider) = preview.accept(80, 20).unwrap();
+        assert_eq!(key, current.key);
+        assert!(preview.selected.is_none());
+        assert!(preview.ready.is_none());
+        assert!(preview.worker.is_none());
+    }
+
+    #[test]
+    fn resize_invalidates_ready_and_inflight_geometry() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let selected = target("resized-preview");
+        preview.select(selected.clone(), 80, 20);
+        preview.worker.as_ref().unwrap().wait_finished();
+        preview.resize(32, 10);
+        assert!(preview.accept(32, 10).is_none());
+        settle(&mut preview);
+        assert_eq!(
+            preview.ready.as_mut().unwrap().buffer.view_mut().fitted(),
+            (32, 10)
+        );
+        preview.resize(100, 24);
+        assert!(!preview.ready_for(&selected));
+        assert!(preview.frame_layout().is_none());
+        settle(&mut preview);
+        assert_eq!(
+            preview.ready.as_mut().unwrap().buffer.view_mut().fitted(),
+            (100, 24)
+        );
+    }
+
+    #[test]
+    fn cancelling_releases_ready_and_completed_worker_candidates() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let selected = target("cancelled-preview");
+        preview.select(selected.clone(), 80, 20);
+        preview.worker.as_ref().unwrap().wait_finished();
+        preview.clear();
+        assert!(!preview.poll());
+        assert!(!preview.waiting());
+        assert!(preview.worker.is_none());
+        assert!(preview.accept(80, 20).is_none());
+        preview.select(selected.clone(), 80, 20);
+        settle(&mut preview);
+        assert!(preview.ready_for(&selected));
+        preview.clear();
+        assert!(preview.frame_layout().is_none());
+        assert!(preview.accept(80, 20).is_none());
+    }
 }

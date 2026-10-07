@@ -62,6 +62,17 @@ impl App {
         self.header.set_hover(previous.header.hover());
         self.recenter = previous.recenter;
         previous.carry_current_line(&mut self);
+        if self
+            .buffer
+            .document
+            .shares_prepared(&previous.buffer.document)
+        {
+            self.entries = previous.entries.take();
+            let layout = self.frame_layout();
+            if let Some(entries) = self.entries.as_mut() {
+                entries.fit(layout);
+            }
+        }
         *previous = self;
     }
 

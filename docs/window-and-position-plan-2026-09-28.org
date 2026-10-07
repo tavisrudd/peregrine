@@ -120,6 +120,16 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-directory-search-preview>> User direction, 2026-10-06: the
+  directory-tree major mode supports navigation, search, preview and opening,
+  with the existing Orderless matcher. Once search starts, typing filters
+  immediately, movement selects results and Enter opens, taking roughly the
+  same keystrokes to reach a file as in broot. Preview appears above the
+  directory search on narrow phone screens and to its right on wider screens.
+  The shared frame layout policy resolves placement from the available area.
+  [[file:../notes/C404/index.org][The directory-mode spike]] owns the prototype
+  and remaining binding and geometry choices. This preview arrangement is
+  separate from the summoned outline tree's layout rule.
 - <<decision-viewport-cursor>> User direction, 2026-10-04: cursor movement and
   targeting use viewport cells after wrapping and layout. Concealed source syntax
   consumes no steps. =C-a= and =C-e= address the displayed row. Up/Down retain an

@@ -27,6 +27,57 @@ pub(super) use responsive::{
 };
 pub(super) use tree::{Axis, WindowTree};
 
+/// A searchable entry surface and its independent buffer preview, inside
+/// their owning window's body. Preview dimensions include its own chrome.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct EntryPreviewLayout {
+    pub entries: Rect,
+    pub preview: Rect,
+}
+
+impl ResponsivePolicy {
+    pub(super) fn entry_preview(body: Rect) -> EntryPreviewLayout {
+        const SIDE_BY_SIDE_COLUMNS: usize = 80;
+        const MIN_PREVIEW_ROWS: usize = 4;
+        const MIN_ENTRY_ROWS: usize = 3;
+
+        if body.width >= SIDE_BY_SIDE_COLUMNS && body.height >= MIN_PREVIEW_ROWS {
+            // Multiply after dividing so even extreme rectangle dimensions
+            // cannot overflow. The separator belongs to neither allocation.
+            let entry_width = body.width / 5 * 2;
+            return EntryPreviewLayout {
+                entries: Rect {
+                    width: entry_width,
+                    ..body
+                },
+                preview: Rect {
+                    x: body.x.saturating_add(entry_width).saturating_add(1),
+                    width: body.width.saturating_sub(entry_width + 1),
+                    ..body
+                },
+            };
+        }
+        let preview_height = if body.width > 0 && body.height >= MIN_PREVIEW_ROWS + MIN_ENTRY_ROWS {
+            (body.height / 2)
+                .max(MIN_PREVIEW_ROWS)
+                .min(body.height.saturating_sub(MIN_ENTRY_ROWS))
+        } else {
+            0
+        };
+        EntryPreviewLayout {
+            preview: Rect {
+                height: preview_height,
+                ..body
+            },
+            entries: Rect {
+                y: body.y.saturating_add(preview_height),
+                height: body.height.saturating_sub(preview_height),
+                ..body
+            },
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(super) struct FrameId(pub usize);
 
@@ -641,7 +692,6 @@ impl FrameLayout {
     /// The minimum body preserves the existing document/tree one-row rule;
     /// source contents allow an empty body at tiny terminal heights. Canvas
     /// regions clip either policy to the real frame boundary.
-    #[cfg(test)]
     pub(super) fn in_rect(
         frame: FrameId,
         window: WindowId,
@@ -653,7 +703,10 @@ impl FrameLayout {
             frame,
             window,
             surface: rect,
-            panel: PanelSpace::exact(panel.active, panel.rows),
+            panel: PanelSpace {
+                active: panel.active,
+                capacity: CandidateCapacity::Exact(panel.rows),
+            },
             minimum_body: BodyMinimum(minimum_body),
             companion: false,
             focus_tree: None,
@@ -1156,6 +1209,85 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entry_preview_moves_above_at_phone_width_and_right_at_desktop_width() {
+        let body = Rect {
+            x: 7,
+            y: 3,
+            width: 54,
+            height: 21,
+        };
+        let phone = ResponsivePolicy::entry_preview(body);
+        assert_eq!(phone.preview, Rect { height: 10, ..body });
+        assert_eq!(
+            phone.entries,
+            Rect {
+                y: 13,
+                height: 11,
+                ..body
+            }
+        );
+
+        let desktop_body = Rect { width: 120, ..body };
+        let desktop = ResponsivePolicy::entry_preview(desktop_body);
+        assert_eq!(
+            desktop.entries,
+            Rect {
+                width: 48,
+                ..desktop_body
+            }
+        );
+        assert_eq!(
+            desktop.preview,
+            Rect {
+                x: 56,
+                width: 71,
+                ..desktop_body
+            }
+        );
+    }
+
+    #[test]
+    fn entry_preview_allocations_fit_tiny_and_offset_bodies_without_allocating() {
+        for width in [0, 1, 32, 54, 79, 80, 120] {
+            for height in 0..=12 {
+                let body = Rect {
+                    x: 5,
+                    y: 9,
+                    width,
+                    height,
+                };
+                let pair = ResponsivePolicy::entry_preview(body);
+                for rect in [pair.entries, pair.preview] {
+                    assert!(rect.x >= body.x);
+                    assert!(rect.y >= body.y);
+                    assert!(rect.x + rect.width <= body.x + body.width);
+                    assert!(rect.y + rect.height <= body.y + body.height);
+                }
+                if height < 4 || (width < 80 && height < 7) || width == 0 {
+                    assert_eq!(pair.entries, body);
+                    assert_eq!(pair.preview.height, 0);
+                } else if width < 80 {
+                    assert!(pair.entries.height >= 3);
+                    assert!(pair.preview.height >= 4);
+                    assert_eq!(pair.entries.y, pair.preview.y + pair.preview.height);
+                } else {
+                    assert_eq!(pair.entries.y, pair.preview.y);
+                    assert_eq!(pair.entries.x + pair.entries.width + 1, pair.preview.x);
+                }
+            }
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            std::hint::black_box(ResponsivePolicy::entry_preview(Rect {
+                x: 7,
+                y: 3,
+                width: 120,
+                height: 21,
+            }));
+        });
+        assert_eq!(allocations, 0);
+    }
     use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
 
     #[test]

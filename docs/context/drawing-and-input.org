@@ -608,6 +608,19 @@ wake. Tree-only views and viewport previews always answer with point.
   the next frame); Esc/=C-g= activates the opening stack again, RET keeps and
   saves the shown one.
 
+* Entry preview layout
+
+=ResponsivePolicy::entry_preview= divides a generated entry window's body into
+entries and an auxiliary preview. It resolves placement from the available
+rectangle, keeping the owning window's header, prompt and frame echo outside the
+pair. Wide bodies place preview on the right; narrow bodies place it above. Very
+short bodies omit the auxiliary display so entries retain usable rows. This
+policy is exercised at both placements, nonzero origins and tiny dimensions.
+=FrameLayout::in_rect= supplies the preview's ordinary header, body and modeline
+geometry inside the auxiliary rectangle. The shared query prompt accepts a
+focus option so a retained inactive window keeps its query viewport without an
+input cursor.
+
 * Current implementation and debt
 :PROPERTIES:
 :ID:       org:01a0f3ca-75ed-7fdf-ab3c-1ccecfa44f2e

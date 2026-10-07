@@ -65,7 +65,7 @@ impl OccurrenceScratch {
 
 /// What a search matches: the text, and what a picker shows beside it.
 #[derive(Clone, Copy)]
-pub(super) struct Candidate<'a> {
+pub(crate) struct Candidate<'a> {
     pub text: &'a str,
     pub annotation: Option<&'a str>,
 }
@@ -86,7 +86,7 @@ impl<'a> From<&'a String> for Candidate<'a> {
 }
 
 /// A compiled query.
-pub(super) struct Orderless {
+pub(crate) struct Orderless {
     components: Vec<Component>,
 }
 
@@ -673,14 +673,14 @@ fn is_affix(c: char) -> bool {
 }
 
 impl Orderless {
-    pub(super) fn new(query: &str) -> Self {
+    pub(crate) fn new(query: &str) -> Self {
         Self {
             components: query.split_whitespace().map(Component::new).collect(),
         }
     }
 
     /// Whether the candidate matches every component.
-    pub(super) fn matches<'a>(&self, candidate: impl Into<Candidate<'a>>) -> bool {
+    pub(crate) fn matches<'a>(&self, candidate: impl Into<Candidate<'a>>) -> bool {
         let candidate = candidate.into();
         self.components
             .iter()
@@ -689,7 +689,7 @@ impl Orderless {
 
     /// The character ranges of `text` to highlight: the matches of each
     /// component that matches it. `!` and `&` components highlight nothing.
-    pub(super) fn ranges(&self, text: &str) -> Vec<(usize, usize)> {
+    pub(crate) fn ranges(&self, text: &str) -> Vec<(usize, usize)> {
         self.ranges_from(text, 0)
     }
 

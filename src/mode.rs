@@ -60,6 +60,7 @@ pub(crate) struct MajorMode {
     query_blocks: Option<&'static dyn crate::query::QueryBlocks>,
     query_entries: Option<&'static dyn crate::query::QueryEntries>,
     survey: Option<&'static dyn Survey>,
+    entries: Option<&'static dyn crate::tui::entry_view::EntrySource>,
 }
 
 /// A mode's icon in the modeline and the file pickers.
@@ -91,11 +92,18 @@ impl MajorMode {
         query_blocks: None,
         query_entries: None,
         survey: None,
+        entries: None,
     };
 
     /// The inherited factory is stateless; each interpretation owns its instance.
     pub(crate) fn create_runtime(&'static self, path: &Path) -> runtime::Runtime {
         runtime::Runtime::new(self, path, self.lineage().find_map(|mode| mode.preparation))
+    }
+
+    pub(crate) fn entries(
+        &'static self,
+    ) -> Option<&'static dyn crate::tui::entry_view::EntrySource> {
+        self.lineage().find_map(|mode| mode.entries)
     }
 
     pub(crate) fn query_blocks(&'static self) -> Option<&'static dyn crate::query::QueryBlocks> {
@@ -1036,6 +1044,30 @@ pub(crate) static FILES_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+/// A retained directory overview with Orderless search and auxiliary preview.
+pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
+    name: Name::core("directory-mode"),
+    label: "Directory",
+    doc: Some("Browse a directory tree with Orderless search and file preview"),
+    parent: Some(&SPECIAL_MODE),
+    // The generic document facade supplies the retained provider; directory
+    // entries own the visible rows without inheriting Org commands or queries.
+    document: Some(&crate::document::OrgDocument),
+    entries: Some(&crate::directory::DirectorySource),
+    keys: &[
+        ("/", Command::EntrySearch),
+        ("C-s", Command::EntrySearch),
+        ("RET", Command::MenuAccept),
+        ("<down>", Command::MenuNext),
+        ("<up>", Command::MenuPrevious),
+        ("C-l", Command::EntryParent),
+        ("g r", Command::EntryRefresh),
+        ("M-h", Command::EntryHidden),
+        ("M-i", Command::EntryIgnore),
+    ],
+    ..MajorMode::BASE
+};
+
 /// A commit shown through `git show`.
 pub(crate) static GIT_SHOW_MODE: MajorMode = MajorMode {
     name: Name::core("git-show-mode"),
@@ -1110,6 +1142,7 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &LOG_MODE,
     &HELP_MODE,
     &FILES_MODE,
+    &DIRECTORY_MODE,
     &GIT_SHOW_MODE,
     #[cfg(test)]
     &TALLY_MODE,
@@ -1150,6 +1183,7 @@ static RULES: &[(Pattern, &MajorMode)] = &[
     #[cfg(test)]
     (Pattern::Path(TALLY_PATH), &TALLY_MODE),
     (Pattern::Name(LAUNCHER_NAME), &FILES_MODE),
+    (Pattern::Name("*directory*.org"), &DIRECTORY_MODE),
     (Pattern::Commit, &GIT_SHOW_MODE),
     (Pattern::Extension("org"), &ORG_MODE),
     (Pattern::Extension("org_archive"), &ORG_MODE),
@@ -1387,6 +1421,11 @@ pub(crate) const HIDDEN_EXTENSIONS: &[&str] = &[
     "sqlite3", "iso", "dmg",
 ];
 
+/// Name-only exclusion for discovery; content sniffing belongs to file loading.
+pub(crate) fn excluded_listing_path(path: &Path) -> bool {
+    path.extension().is_some_and(is_hidden_extension)
+}
+
 /// Whether `extension` is in [`HIDDEN_EXTENSIONS`].
 pub(crate) fn is_hidden_extension(extension: &std::ffi::OsStr) -> bool {
     HIDDEN_EXTENSIONS
@@ -1437,6 +1476,19 @@ pub(crate) fn mode_for_resource(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn directory_mode_has_entries_without_org_action_capabilities() {
+        assert!(DIRECTORY_MODE.entries().is_some());
+        assert!(DIRECTORY_MODE.document().is_some());
+        assert!(DIRECTORY_MODE.special().is_some());
+        assert!(DIRECTORY_MODE.query_blocks().is_none());
+        assert!(DIRECTORY_MODE.query_entries().is_none());
+        assert!(DIRECTORY_MODE.survey().is_none());
+        assert!(!DIRECTORY_MODE
+            .lineage_names()
+            .any(|name| name == ORG_MODE.name));
+    }
 
     #[test]
     fn outline_presentation_inherits_a_mode_label() {
@@ -1658,12 +1710,19 @@ mod tests {
         for (_, mode) in RULES {
             assert!(MODES.contains(mode), "{mode:?}");
         }
-        // Every mode a file can be in is a command; special ones are not.
+        // Modes reached by file loading or an entry factory are commands.
         for mode in MODES {
             assert!(!mode.label.is_empty(), "{mode:?}");
-            assert_eq!(mode.doc.is_some(), !mode.is_special(), "{mode:?}");
+            // Ordinary file modes and entry factories are interactive mode
+            // commands; other generated buffers open through their own command.
+            assert_eq!(
+                mode.doc.is_some(),
+                !mode.is_special() || mode.entries().is_some(),
+                "{mode:?}"
+            );
         }
         assert!(commands().any(|mode| mode == &ORG_MODE));
+        assert!(commands().any(|mode| mode == &DIRECTORY_MODE));
         assert!(!commands().any(|mode| mode == &LOG_MODE));
     }
 
@@ -1687,6 +1746,7 @@ mod tests {
                 "src/alloc_count.rs",
                 "src/test_fixtures.rs",
                 "src/query/provider/tests.rs",
+                "src/directory/tests.rs",
                 "src/tui/alloc_regression.rs",
                 "src/tui/cursor_tests.rs",
                 "src/tui/window_model_spike.rs",

@@ -6,6 +6,7 @@ mod cli;
 mod commit_outline;
 #[cfg(test)]
 mod context_routes;
+mod directory;
 mod document;
 mod folds;
 mod frontend;

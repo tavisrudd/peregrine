@@ -1024,6 +1024,19 @@ pub(super) fn draw_query_prompt(
     cursor_byte: usize,
     width: usize,
 ) {
+    draw_query_prompt_focused(canvas, row, label, query, cursor_byte, width, true);
+}
+
+/// Keep an inactive window's query viewport without painting an input cursor.
+pub(super) fn draw_query_prompt_focused(
+    canvas: &mut impl RowCanvas,
+    row: usize,
+    label: &str,
+    query: &str,
+    cursor_byte: usize,
+    width: usize,
+    focused: bool,
+) {
     canvas.clear_row(row);
     let allocation = ResponsivePolicy::query_prompt(QueryPromptRequest {
         allocated_columns: width,
@@ -1061,6 +1074,9 @@ pub(super) fn draw_query_prompt(
         (start, end)
     };
 
+    if !focused {
+        return;
+    }
     if cursor_at_end {
         if rendered_end < query_x + query_width {
             canvas.text_face(row, rendered_end, " ", 1, &faces::MINIBUFFER_CURSOR);
@@ -1758,6 +1774,22 @@ mod tests {
                     .iter()
                     .any(|cell| cell.bg != super::super::canvas::DEFAULT_COLOR));
             }
+        }
+    }
+
+    #[test]
+    fn inactive_query_prompt_keeps_viewport_without_input_cursor() {
+        let query = "a long query with 漢字 near the end";
+        for width in [0, 1, 12, 54] {
+            let mut active = Canvas::new(width, 1);
+            draw_query_prompt(&mut active, 0, "Q: ", query, query.len(), width);
+            let mut inactive = Canvas::new(width, 1);
+            draw_query_prompt_focused(&mut inactive, 0, "Q: ", query, query.len(), width, false);
+            assert_eq!(active.row_text(0), inactive.row_text(0));
+            assert!(inactive
+                .row(0)
+                .iter()
+                .all(|cell| cell.bg == super::super::canvas::DEFAULT_COLOR));
         }
     }
 

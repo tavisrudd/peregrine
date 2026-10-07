@@ -223,6 +223,13 @@ pub(super) fn collect_scroll_burst(
 pub(super) fn window_minor_mode(nav: &Navigation) -> Option<KeyMode> {
     if let Some(view) = &nav.source_view {
         view.input_mode()
+    } else if nav
+        .app
+        .entries
+        .as_ref()
+        .is_some_and(|entries| entries.searching)
+    {
+        Some(KeyMode::EntrySearch)
     } else if nav.app.tree_search().is_some() {
         Some(KeyMode::TreeSearch)
     } else if let Some(search) = nav.app.search() {
@@ -247,7 +254,8 @@ pub(super) fn active_minor_modes(
     minor.map_or_else(Vec::new, |mode| {
         if matches!(
             mode,
-            KeyMode::Isearch
+            KeyMode::EntrySearch
+                | KeyMode::Isearch
                 | KeyMode::HeadingSearch
                 | KeyMode::TreeSearch
                 | KeyMode::MarkSearch

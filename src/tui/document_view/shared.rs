@@ -167,6 +167,10 @@ impl App {
                 .count();
             view.total_source_lines = self.buffer.document.lines().count();
         }
+        view.entries = self
+            .entries
+            .as_ref()
+            .map(super::super::entry_view::EntryWindow::attached);
         view.buffer.shared = self.buffer.shared.clone();
         view.buffer.marks = self.buffer.marks.clone();
         view.fold_generation = u64::MAX;

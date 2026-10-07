@@ -5,6 +5,22 @@ This document covers how to check what the screen shows, in a real terminal driv
 through a private tmux server. Read it before calling any UI-visible change done, and
 when a bug report is about what the screen shows.
 
+* Directory mode
+
+=scripts/directory_mode_check.py= uses the same completed-frame PTY observer as
+=scripts/core_event_check.py=. It exercises wide and deep directory fixtures at
+100 and 54 columns, reversed Orderless terms, single-Enter opening while a query
+is pending, retained return with resumed preview, resize and cancellation. It
+prints observed tree, query, preview and cancellation wall latency plus resident
+and peak memory. These include observer and scheduling cost; they are not cold
+filesystem or CPU-counter evidence. Run shared-path A/A and A/B comparisons with
+=scripts/bench_ab.py= separately.
+
+#+begin_src sh
+# Use a Python environment containing pyte and the candidate binary
+choom -n 1000 -- python3 scripts/directory_mode_check.py --binary target/debug/org-view
+#+end_src
+
 * Recipe
 :PROPERTIES:
 :ID:       org:01a0f3ca-7dec-76c7-83b3-7f7a140285c6

@@ -1,0 +1,597 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C404
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: a new major mode that lists and searches directory trees like broot; investigate its design and implementation route.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a114bc-2cd3-74ad-8cfc-ca0ac6a67930
+:ADDED: [2026-10-06 Tue 22:00]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-06 Tue 22:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C404 — Spike broot-style directory-tree major mode
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a114bc-2cd3-74ad-8cfc-ca0969ee98e7
+:ADDED: [2026-10-06 Tue 22:00]
+:END:
+
+The user wants a new major mode that lists and searches directory trees in the
+same compact, hierarchy-preserving way as broot. The user specifies the existing
+Orderless matching and limits the mode to navigation, search, preview and opening.
+This card scopes a spike to establish the interaction and implementation route
+before building the complete mode.
+
+The prototype is =core/directory-mode=, derived from special mode. It is a
+normal, retained buffer that can occupy either window, with directory entries
+in the contents area. The existing summoned outline tree remains a separate
+window feature. Its delivered commands are documented in the README. The user specifies that,
+once directory search starts, reaching a file should take roughly the same
+keystrokes as in broot: type to filter immediately, move among results when
+needed, and press Enter to open. Orderless supplies the matching semantics.
+
+Related work: [[file:../C111/index.org][large file listing memory]] investigates
+compact directory/name storage, and [[file:../C255/index.org][completion and
+selection design]] owns shared selection interfaces. This spike must reuse their
+applicable contracts without broadening either card or requiring the parked
+renderer migration.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a114bc-2cd3-74ad-8cfc-ca082c20205b
+:ADDED: [2026-10-06 Tue 22:00]
+:END:
+
+The researched contract is accepted for the bounded executable prototype.
+Implementation and validation evidence belongs under the prototype task; the
+research below remains supporting evidence, not a claim of delivered behavior.
+
+For the prototype, allowed areas are mode descriptors and preparation, a small
+directory facts/provider module, shared discovery policy, shared buffer and tree
+interfaces, shared preview, named commands and their keymaps/help, and ordinary
+buffer admission.
+Read each area's current context before editing it. Change shared interfaces or
+add explicit options rather than introducing a private drawing, movement,
+search-editing or preview implementation. Record concrete paths before coding.
+
+Gate: demonstrate one directory buffer with a compact tree, live Orderless path
+filtering, ancestor context, directory rerooting, selection-driven preview through
+the shared preview pipeline, file opening in the current window, and cancellable
+refresh. Preview appears above the directory search on narrow phone screens and
+to its right on wider screens. The shared frame layout policy resolves placement
+from the available area; test both arrangements and resizing between them while
+preserving the query, selection and preview target. Once search starts,
+printable keys update the filter immediately;
+query editing must not require a separate command or submission per change.
+Check representative type-to-file sequences against the broot-style flow while
+preserving Orderless syntax. Matching and highlight spans must agree with the existing Orderless
+implementation; include components matching in different path segments and in
+either order. Preview cancellation restores the origin, acceptance opens the
+selected file, and stale preview results cannot replace a newer selection.
+Record a recommended architecture, ownership contract,
+performance evidence and unresolved choices. A prototype must pass the normal
+code and documentation checks, real-terminal checks at desktop and phone width,
+and the required control/candidate comparison and allocation checks. Stop after
+this bounded prototype and recommendation; production rollout needs a follow-up
+card. File mutation and broot-style file actions are outside this mode's scope.
+Shell directory changes, disk-usage aggregation, Git status, content search and
+broot's expression language are outside this spike.
+
+* DONE Directory mode prototype
+:PROPERTIES:
+:ID: org:01a114bc-2cd3-74ad-8cfc-ca07c0d06370
+:ADDED: [2026-10-06 Tue 22:00]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-06 Tue 22:19] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- State "DONE"       from "STARTED" [2026-10-06 Tue 23:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+Build the smallest vertical slice that can test whether broot-style browsing
+fits the existing generic interfaces. Start from the findings below, then record
+concrete allowed paths, resource admission and any required capability extension.
+
+- Show files and directories, including empty directories, with a root row,
+  ancestor branches and explicit elision rows. A small viewport should show a
+  useful summary rather than simply the first rows of an exhaustive listing.
+- Filter root-relative paths with the existing Orderless matcher as the query
+  changes, retain ancestors of matches,
+  and distinguish actual matches from context and elision rows. Choose a stable
+  initial match using the existing selection policy and preserve manual selection
+  when its path remains eligible. Reuse Orderless syntax and highlight spans; do
+  not add a broot fuzzy matcher or scoring requirement.
+- Enter on a directory changes the root; Enter on a file uses ordinary loading
+  and mode selection in the current window. Provide named parent, filter-clear,
+  refresh, hidden-file and ignore-policy commands. Keep buffer back navigation
+  and directory-root history distinct.
+- Preview the selected file through the shared preview interfaces with explicit
+  options. Check rapid selection changes, cancellation and acceptance, buffer
+  switching and two-window ownership. Place preview above the search tree at
+  narrow phone width and to the right at wider widths, using the shared responsive
+  layout policy. Check screen text and screenshots in both arrangements, including
+  resizing during a pending preview. Directory
+  selection navigates the tree; preview must not consume the directory buffer.
+- Exercise fast query replacement, root changes during scanning, refresh after
+  deletion, permission errors, symlink cycles, invalid UTF-8 names and names with
+  terminal control characters. Display labels must never become path identity.
+- Check retained state through buffer switching and two windows. No filesystem
+  reads, tree-wide matching, row construction or bulk destruction belongs in
+  input, draw or steady polling paths.
+
+** Prototype architecture
+:PROPERTIES:
+:ID: org:01a114d9-332f-7763-b080-0b8c31dbe81a
+:ADDED: [2026-10-06 Tue 22:32]
+:END:
+
+The prototype uses a mode-supplied =EntrySource= capability and immutable directory
+facts. Facts and refresh generation belong to the retained buffer; each attached
+window owns its query, selected path, viewport-sized summary, cancellation ticket
+and auxiliary preview. The shared tree painter consumes prepared labels and match
+spans. Synthetic entry identity is distinct from source-byte cursor authority.
+
+Concrete allowed paths are =Cargo.toml= and =Cargo.lock= for the ignore walker,
+=src/main.rs=, =src/directory.rs= and =src/directory/*= for discovery and summaries,
+=src/mode.rs= for the capability and descriptor, =src/tui/entry_view.rs= for the
+shared entry controller, =src/tui/preview.rs= and =src/tui/window.rs= for auxiliary
+preview and responsive placement, and the existing navigation, document-window,
+Orderless, outline-tree, keymap, help and input-orchestration modules for wiring.
+The [[file-rev:f39a090a:README.md][README]], affected context documents and
+[[file-rev:f39a090a:docs/window-and-position-plan-2026-09-28.org][window plan]]
+record behavior and the user decision. No CLI launcher change is included.
+
+The cost estimate is one bounded discovery per root or refresh, one worker scan
+of accepted facts per changed query or height, and only visible cached rows during
+draw. A warm ordinary window pays one optional capability check; an entry window
+adds one nonblocking revision check and preview poll. Discovery is bounded by
+accepted nodes and logical storage, rather than viewport size. Ignore parsing
+repeats along ancestor paths and remains a measurement risk on deep trees.
+Allocation and retained comparisons will check the cached draw path and ordinary
+preview/render paths affected by the shared-interface changes.
+
+** Delivered prototype
+:PROPERTIES:
+:ID: org:01a114fc-88ce-7550-a324-46de5db454d0
+:ADDED: [2026-10-06 Tue 23:10]
+:END:
+The native mode demonstrates the requested type, select and Enter flow, using the
+existing Orderless matcher and named commands. Its summary shares rows among
+branches, preserves matching ancestors and selection, and distinguishes known
+unlisted children from unexplored contents. Search includes accepted entries
+that were omitted from the initial summary.
+
+The shared preview pipeline places the selected file above the tree at phone
+width and to its right on desktop. Real-terminal screen and screenshot checks
+verify both arrangements, resize, opening and retained return, and independent
+queries in two windows. Enter waits for a pending filter instead of requiring a
+second press. Return resumes preview; staged resize retains the entry controller.
+Generation guards reject stale discovery, summaries and previews. Raw filename
+identity remains independent of terminal-safe labels.
+
+Recommend the native entry capability and shared tree/preview route. The bounded
+prototype is keyboard driven and retains facts only while its provider survives.
+[[file:../C405/index.org][Production integration]] owns canonical entry positions,
+resource reconstruction after eviction, pointer commands, deep-chain readability
+and discovery scaling.
+The byte cap counts logical facts, not process memory; the prototype does not
+promise a hard scan latency or exhaustive results beyond its caps.
+
+[[id:org:01a114fc-88e1-76fa-93d4-f005bd6998e0][Validation and performance evidence]]
+records the checked behavior, shared-path comparison and measurement limits.
+Normal Rust checks and allocation regressions pass. Broader document frame
+observations remain classified separately from directory acceptance.
+
+** Initial findings
+:PROPERTIES:
+:ID: org:01a114bd-499b-77ba-85af-313dd7f3e5c4
+:ADDED: [2026-10-06 Tue 22:01]
+:END:
+The research below records the pre-implementation assessment and broot study.
+The delivered architecture above supersedes its proposed buffer-owned filter: facts
+are shared, while each window keeps an independent query. Canonical generated
+entry positions remain on the production follow-up rather than this prototype.
+
+*** Broot behavior
+:PROPERTIES:
+:ID: org:01a114bd-499b-77ba-85af-313c9056bb21
+:ADDED: [2026-10-06 Tue 22:01]
+:END:
+[[https://dystroy.org/broot/navigation/][Broot navigation]] describes a tree
+summarized to fit the available height, incremental fuzzy filtering with a best
+match, directory rerooting and an interruptible scan that can stop early. A
+separate search-again action requests a complete scan. The prototype should make
+partial scan state visible so a bounded search is never presented as exhaustive.
+
+The user selects [[file-rev:f39a090a:src/tui/orderless.rs][the existing Orderless
+matcher]] for this mode. Reuse its query syntax, matching and highlight spans
+along with the shared query editor and selection primitives. Broot supplies the
+compact tree reference only; its matcher, verb parser and file actions are not
+requirements. Commands remain qualified and discoverable through =M-x=.
+
+*** Viewport trimming study
+:PROPERTIES:
+:ID: org:01a114ca-2b1e-725e-8dbd-8068f9fba922
+:ADDED: [2026-10-06 Tue 22:15]
+:END:
+Broot's [[https://dystroy.org/broot/tree_view/][tree-view documentation]] and its
+[[https://dystroy.org/broot/img/tree_view-basic.png][illustrated directory panel]]
+show sibling directories sharing the available rows. The example gives =src=
+a few file rows followed by =31 unlisted=, =defaults= only =2 unlisted=,
+and deeper directories an ellipsis. This is an overview of several branches,
+not a full depth-first tree cut off at the screen bottom.
+
+Source evidence below was inspected at broot revision
+=41cb4c78d9d7736dfe83c65f8a393fc962e50662=. The relevant files are:
+
+- [[https://github.com/Canop/broot/blob/41cb4c78d9d7736dfe83c65f8a393fc962e50662/src/tree_build/builder.rs][TreeBuilder]]:
+  gathering, match propagation, leaf trimming and omitted-child counts.
+- [[https://github.com/Canop/broot/blob/41cb4c78d9d7736dfe83c65f8a393fc962e50662/src/tree/tree.rs][Tree]]:
+  branch ordering, pruning-row conversion and scrolling.
+- [[https://github.com/Canop/broot/blob/41cb4c78d9d7736dfe83c65f8a393fc962e50662/src/tree/tree_line.rs][TreeLine]]:
+  pruning rows are not selectable.
+- [[https://github.com/Canop/broot/blob/41cb4c78d9d7736dfe83c65f8a393fc962e50662/src/display/displayable_tree.rs][DisplayableTree]]:
+  directories with omitted children receive an ellipsis.
+- [[https://github.com/Canop/broot/blob/41cb4c78d9d7736dfe83c65f8a393fc962e50662/src/browser/browser_state.rs][BrowserState]]:
+  tree-height budget and separate filtered-tree construction.
+
+The observed mechanisms are:
+
+1. The builder targets the tree body height. BrowserState reserves two screen
+   rows for status and input. org-view must instead use the resolved directory
+   body rectangle after preview, modeline and minibuffer reservations.
+2. At each depth, open directories form a queue. Taking one child puts its
+   directory back at the queue's tail, so siblings take turns contributing rows
+   before traversal moves deeper. Each loaded directory's children are ordered
+   alphabetically without case distinctions. This balances branch exposure;
+   it is not equal-height allocation to every subtree.
+3. Gathering stops after enough useful rows, with extra candidates for patterns
+   that carry scores. Those patterns can gather ten times the target rows;
+   once a screenful exists, further gathering also has a 900 ms stopping test.
+   This is not a deadline for the entire operation: loading one directory reads
+   its children before the next outer check, and sparse searches may continue
+   until enough matches or exhaustion. Do not copy this as a latency guarantee.
+4. Matching descendants mark their ancestors as retained context. For incomplete
+   searches, trimming removes low-scoring leaves until the target is reached
+   or there is nothing eligible to remove. A parent becomes eligible only once
+   it has no retained children, preserving every retained child's ancestor path.
+   org-view should preserve that structure with Orderless eligibility and a
+   deterministic presentation policy, without importing broot's fuzzy scoring.
+5. A directory's omitted count comes from its loaded eligible children minus
+   its consumed child cursor; leaf trimming adjusts that cursor. Hidden,
+   ignored and nonmatching files rejected during candidate creation do not
+   contribute. The number is about immediate child candidates left out of this
+   representation, not a recursive count of all undisplayed files.
+6. After ordering retained rows, broot may replace the last displayed leaf child
+   with an “N unlisted” row. Its count includes that replaced child. The row
+   consumes an existing slot rather than adding one beyond the budget. It will
+   not replace the best-scoring row or a child with retained descendants. When
+   replacement is unavailable, the parent retains its omitted count and displays
+   an ellipsis. Pruning rows are skipped by selection; entering the containing
+   directory or refining the search exposes more content.
+7. By default, root children are not trimmed: gathering finishes the root's
+   immediate entries even if the tree then exceeds the screen. Root trimming
+   is optional and is disabled with a search pattern. Complete searches skip
+   the excess-trimming step. The retained result therefore sometimes needs
+   ordinary scrolling; fitting one screen is a target, not an invariant.
+8. Filtering constructs a new tree from the root, rather than matching only
+   previously displayed rows. Previously unlisted descendants can become
+   visible results, with their ancestor chain retained. Presentation pruning
+   must never become the search scope.
+
+The prototype should distinguish these states explicitly:
+
+| State                   | Meaning                                                     |
+|-------------------------+-------------------------------------------------------------|
+| Listed entry            | A real navigable file or directory row.                     |
+| Ancestor context        | A real directory retained to locate a matching descendant.  |
+| Known unlisted children | Eligible immediate children omitted from the summary.       |
+| Unexplored descendants  | Discovery has not established all contents below this node. |
+| Excluded entry          | Hidden, ignore-policy or query exclusion, not row trimming. |
+| Offscreen retained row  | A listed row outside the current scroll viewport.           |
+
+Recommended acceptance additions: use a root with several wide subdirectories
+and confirm that rows are shared across branches; include a deep matching file
+that was initially unlisted and confirm that Orderless reveals its full path;
+verify that omission indicators themselves consume budget, are not file targets,
+and never report a recursive count. Keep scan completeness separate from known
+omission counts. Test root overflow and complete-search overflow as distinct
+cases. Protect the selected real entry during summary replacement and retain its
+preview target when the phone layout reduces tree height. The root-overflow
+policy and exact omission indicator remain choices for the prototype; the study
+does not establish them as additional user decisions.
+
+*** Existing extension points
+:PROPERTIES:
+:ID: org:01a114bd-499b-77ba-85af-313b157b6885
+:ADDED: [2026-10-06 Tue 22:01]
+:END:
+- [[file-rev:f39a090a:src/mode.rs][MajorMode]] already provides inherited capability
+  slots, keymaps and a special-mode parent. Introduce the mode there and open it
+  explicitly through a directory command. Changing =ov DIR= is a later choice:
+  it currently launches the file picker.
+- [[file-rev:f39a090a:src/mode/runtime.rs][Preparation and Provider]] supply
+  per-buffer feature state, cancellable preparation and guarded updates.
+  Their current request-update method has no query or root payload. The spike
+  must establish a small generic request capability rather than putting directory
+  fields or mode-name branches into the event loop.
+- [[file-rev:f39a090a:src/tui/outline_tree.rs][TreeEntries and TreeProjection]]
+  provide cached rows, anchors and dense fold visibility. Reuse or extend these
+  facts and the shared movement/current-line behavior for the contents tree;
+  establish viewport summarization as a generic projection option.
+- [[file-rev:f39a090a:src/tui/file_picker.rs][FilePicker]] retains complete flat
+  paths and labels and owns an overlay. Reusing that whole object would couple
+  the new major mode to picker lifetime and inherit large-listing costs. Extract
+  only genuinely shared discovery, query editing, selection and preview behavior.
+  [[file-rev:f39a090a:src/tui/preview.rs][The shared preview pipeline]] owns loading,
+  readiness, cancellation and acceptance; the directory mode supplies the
+  selected target and explicit presentation options.
+- [[file-rev:f39a090a:src/paths.rs][file_listing_command]] uses =rg --files=,
+  excludes generated directories and binary extensions, and cannot list empty
+  directories. It is insufficient as the sole directory-tree producer. Establish
+  a worker-owned directory traversal with an explicit shared discovery policy;
+  resolve whether binary entries and generated directories should be visible.
+
+*** Ownership and publication
+:PROPERTIES:
+:ID: org:01a114bd-499b-77ba-85af-313a1c6a7768
+:ADDED: [2026-10-06 Tue 22:01]
+:END:
+Proposed ownership:
+
+#+begin_example
+session buffer registry -> directory buffer and mode runtime
+  -> root, accepted filter, scan generation, entry facts, folds
+worker -> bounded directory facts and filtered candidate projection
+window -> point, viewport, zoom, query-edit session, visible tree summary
+frame -> key dispatch, minibuffer, geometry and presentation
+#+end_example
+
+Use path bytes plus entry kind for logical entry identity; indices and sanitized
+labels are local to one immutable snapshot. A synthetic immutable text snapshot
+must prove row-to-entry anchors so existing point and movement can operate on it.
+Refreshing content remaps selection by entry identity, not old row number.
+
+Because filter results change buffer contents, the proposed accepted filter is
+buffer-owned and shared by its windows, like folds. Window query editing can be
+temporary, but committing a filter replaces the shared projection. Independent
+filters require independent buffers. Test this proposal explicitly in the spike.
+
+Capture buffer/runtime identity, root, policy, query and generation before
+scheduling. Publish only to the still-eligible owner; discard superseded results.
+Suspend or close cancels scan work through WorkerJob; traversal checks its permit
+in bounded batches. Keep the last accepted tree while replacement is pending.
+Apply window-width/height summaries against a specific accepted facts revision,
+without making filesystem discovery depend on one window's geometry.
+
+*** Algorithm and evidence
+:PROPERTIES:
+:ID: org:01a114bd-499b-77ba-85af-31396961a074
+:ADDED: [2026-10-06 Tue 22:01]
+:END:
+Prefer a bounded breadth-first traversal and matching-result frontier to collecting
+all absolute paths before showing anything. Store parent indices and packed base
+names, constructing full paths only for activation. Ancestors and partial-state
+facts must survive pruning. Choose explicit node, byte and result bounds before
+coding; report reached limits and provide a complete-search escape hatch.
+
+Compare empty-query summarization, deep sparse matches, wide directories and
+rapid filter replacement on representative trees. Measure first usable display,
+query latency, cancellation delay and retained memory. The comparison must retain
+hierarchy and output correctness; an exhaustive flat-list benchmark alone does
+not establish broot-style usability. No performance measurements or executable
+prototype have been produced in this initial research.
+
+*** Choices for the prototype
+:PROPERTIES:
+:ID: org:01a114bd-499b-77ba-85af-3138489ca793
+:ADDED: [2026-10-06 Tue 22:01]
+:END:
+Recommend a native provider and shared tree projection rather than a broot
+subprocess: broot supplies the compact tree reference, while org-view owns buffer
+identity, Orderless search, preview, navigation and keymaps. Confirm the smallest
+integration path with a
+prototype before committing to this recommendation.
+
+The user specifies immediate type-to-filter interaction once search starts.
+Implement printable input as a named self-insert command in a filtering
+minor-mode keymap, using the shared query editor. Movement selects results and
+Enter opens the selected file or reroots to the selected directory. Keep search
+editing active while navigating results so additional typing refines the filter
+without reentering a command. Preview placement is decided: above the directory
+search at narrow phone width,
+and to its right at wider widths. The shared frame policy owns the breakpoint
+and rectangle allocation; this is a directory-search preview arrangement. Exact
+activation, cancellation and preview bindings remain to be evaluated against the
+existing Emacs-style maps.
+
+Settle hidden/ignored/binary policy and viewport elision behavior from actual
+phone-width use. These choices remain on this card until evidence is available.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a114cd-10ce-74d0-8eaf-7427da4d7f2a
+:ADDED: [2026-10-06 Tue 22:19]
+:END:
+Refinement, 2026-10-06. Origin: the user's directory-tree mode request and
+subsequent clarifications. The research is complete enough to start a bounded
+spike; the prototype, review and validation remain open. This refinement keeps
+the original contract and evidence above intact. It identifies the proposed
+implementation route and acceptance cases for the existing prototype task.
+
+** Settled requirements
+:PROPERTIES:
+:ID: org:01a114cd-10ce-74d0-8eaf-74260ac41402
+:ADDED: [2026-10-06 Tue 22:19]
+:END:
+- This is a retained directory-tree major-mode buffer for navigation, search,
+  preview and opening. Broader file actions are outside its scope.
+- Use the existing Orderless query language, matching and highlight spans.
+  Once search starts, typing filters immediately; moving through results keeps
+  query editing active, and Enter opens the selected file. Reaching a file
+  should require roughly broot's type, select and open sequence.
+- Retain ancestor context while filtering. Search includes entries omitted
+  from the initial visible summary; viewport trimming never defines scope.
+- Preview the selected file through shared infrastructure, above the directory
+  search on a narrow phone screen and to its right on wider screens.
+- Adapt the tree summary to the actual remaining body rectangle. Show useful
+  parts of several branches and indicate omitted entries instead of displaying
+  only the first screenful of a depth-first listing.
+
+** Bounded implementation route
+:PROPERTIES:
+:ID: org:01a114cd-10ce-74d0-8eaf-7425cfac0956
+:ADDED: [2026-10-06 Tue 22:19]
+:END:
+Use three coherent batches under the existing prototype task. Complete each
+batch's relevant checks before continuing. The first batch must settle the
+admission and ownership contract before either UI integration batch begins.
+
+1. Directory facts and summary. Admit a generated directory buffer, collect
+   directory facts on a cancellable worker, and prepare immutable synthetic
+   text with row-to-entry anchors. Implement Orderless eligibility, ancestor
+   closure, deterministic branch sharing and omission accounting as preparation
+   and projection facts. Cover this independently with synthetic trees.
+2. Interactive search and opening. Add the mode descriptor and named commands,
+   reuse query editing and selection primitives, and connect parent navigation,
+   rerooting, refresh and ordinary file activation. Make one end-to-end
+   type-to-file sequence work through the real event loop.
+3. Responsive preview and verification. Extend the shared preview destination
+   and frame layout contracts to keep directory search visible alongside its
+   preview. Exercise narrow, wide and resized layouts, lifecycle races and
+   retained state; then record the architectural recommendation and evidence.
+
+Proposed integration paths, limited to these responsibilities:
+
+| Paths                                                 | Responsibility                                    |
+|-------------------------------------------------------+---------------------------------------------------|
+| “src/directory.rs” and “src/directory/*”              | New directory facts, provider and worker tests.   |
+| “src/main.rs”                                         | New module declaration only.                      |
+| “src/mode.rs” and “src/mode/runtime.rs”               | Descriptor and generic runtime request slot.      |
+| “src/paths.rs”                                        | Shared discovery policy, if extraction is needed. |
+| “src/tui/buffer.rs” and “src/tui/outline_tree.rs”     | Entry capabilities and generic tree projection.   |
+| “src/tui/search_ui.rs” and “src/tui/search_ui/*”      | Shared editing and selection adaptation only.     |
+| “src/tui/preview.rs”                                  | Explicit preview destination and retention.       |
+| “src/tui/window.rs” and “src/tui/window/responsive/*” | Shared placement and rectangle allocation.        |
+| “src/tui/keymap.rs” and “src/tui/help.rs”             | Named commands, bindings and generated help.      |
+| “src/tui/navigation.rs” and “src/tui/navigation/*”    | Buffer admission, activation and retention.       |
+| “src/tui.rs”                                          | Generic dispatch and composition wiring only.     |
+| “src/tui/alloc_regression.rs”                         | Meaningful hot-path allocation coverage.          |
+
+Update README, the routed context documents and the window plan when their
+contracts change. A new directory module needs a context route. These paths are
+proposals for admission, not permission for unrelated refactoring. Avoid changing
+CLI directory-launch behavior or implementing general vertical window splits.
+Read the current renderer, navigation, drawing, background-work, measurement and
+UI-testing context before implementation, plus other docs claiming touched paths.
+
+** Integration questions
+:PROPERTIES:
+:ID: org:01a114cd-10cd-74ec-8689-c00fcdb3263b
+:ADDED: [2026-10-06 Tue 22:19]
+:END:
+The first batch records concrete answers to these questions in its task notes.
+These are implementation decisions, not reasons to stop before investigation.
+
+- Resource admission: use a distinct generated-buffer key and a directory root
+  as its navigation base. Do not feed directory bytes through the ordinary file
+  reader or use sanitized labels as resource identity. Verify buffer retention
+  and ordinary file opening without mode branches scattered through callers.
+- Query ownership: revise the earlier buffer-owned-filter proposal if filtering
+  can remain a window projection over shared directory facts. Prefer window-owned
+  query, selected entry and preview target; buffer-owned root, facts and folds;
+  frame-owned layout. Record whether rerooting creates another directory buffer
+  or changes shared buffer state, and test its effect on a second window.
+- Preview destination: current Preview saves the origin and installs a candidate
+  into its place; PreviewOptions currently only controls current-line highlighting.
+  Side and upper placement require an explicit shared destination/composition
+  capability. Prove cancellation and acceptance through that extension before
+  building directory-specific UI. No copied preview loader or painter.
+- Discovery: share existing hidden and ignore semantics. Include empty directories;
+  do not treat a file-only listing as a complete directory snapshot. Start with
+  existing generated/binary exclusions and record their effect on the overview.
+  Do not follow directory symlinks recursively in this spike. Preserve raw paths,
+  display symlink entries, and classify activation on the worker.
+- Bounds: define node and byte limits, bounded traversal batches, cancellation
+  checks and result-publication tickets before a large-tree run. Keep the last
+  accepted display during work and report partial discovery. A continue-search
+  request may extend discovery without disabling memory or cancellation limits.
+
+** Proposed summary policy
+:PROPERTIES:
+:ID: org:01a114cd-10cd-74ec-8689-c00e700dd20c
+:ADDED: [2026-10-06 Tue 22:19]
+:END:
+Use deterministic sibling ordering and round-robin branch exposure. Orderless
+establishes eligibility, not a new relevance score. Select the first eligible
+real entry using existing selection behavior unless the previous selected path
+survives. Protect the selection and its ancestor chain during summarization.
+
+Reserve every omission row inside the tree budget. Use “N unlisted” only for a
+known count of eligible immediate children omitted from the projection; display
+an ellipsis or partial-state indicator where discovery cannot establish the count.
+Synthetic omission rows are nonselectable and cannot be preview or open targets.
+Ignored or nonmatching entries do not inflate the omission count. Offscreen
+retained rows are distinct from unlisted entries.
+
+Propose broot's root-overflow behavior: preserve root-level eligible entries and
+allow scrolling when they exceed the budget. Preserve a selected deep path even
+if its ancestor chain exceeds the available height; scrolling exposes that chain.
+A wider preview or phone layout change must not lose selection to force a fit.
+Evaluate these policies in the prototype and record any departure before rollout.
+
+** Acceptance cases
+:PROPERTIES:
+:ID: org:01a114cd-10cd-74ec-8689-c00d6e1b99af
+:ADDED: [2026-10-06 Tue 22:19]
+:END:
+| Case                       | Required observation                                           |
+|----------------------------+----------------------------------------------------------------|
+| Balanced empty query       | Several wide sibling branches contribute visible rows.         |
+| Omission accounting        | Indicator fits the budget and counts immediate children.       |
+| Previously unlisted file   | A deep Orderless match appears with its ancestor context.      |
+| Orderless parity           | Reversed components across path segments match identically.    |
+| Type, select, open         | No submit step between edits; Enter opens the chosen file.     |
+| Directory navigation       | Empty directory, reroot and parent all work predictably.       |
+| Root or deep-path overflow | Scrolling works; selected path remains a real entry.           |
+| Narrow and wide preview    | Preview is above or right; directory search stays visible.     |
+| Resize during preview load | Query, selection and target survive; old geometry is rejected. |
+| Rapid query or root change | Obsolete scan results never replace the newer request.         |
+| Preview replacement        | Latest eligible target wins; cancellation keeps the tree.      |
+| Open failure or deletion   | Useful directory state survives with an error message.         |
+| Two windows and revisit    | Window state stays independent and buffer facts are shared.    |
+| Hostile or unreadable path | Controls are sanitized; raw identity and errors survive.       |
+| Bounded large-tree scan    | Limits are visible; cancellation releases owned work.          |
+
+Run normal code and documentation checks for implementation commits. Verify real
+terminal text and opened screenshots at phone and desktop widths, including the
+surrounding navigation and preview behavior. Retain the control before code
+changes and run the required interleaved A/A and A/B release comparisons with
+output parity, affected draw-path coverage and allocation regressions. Measure
+first usable tree, query-to-display latency, cancellation delay and retained
+memory on representative wide and deep trees. Record meaningful results and
+limitations, rather than treating broot's 900 ms stopping test as our target.
+
+** Completion boundary
+:PROPERTIES:
+:ID: org:01a114cd-10cd-74ec-8689-c00c304383c2
+:ADDED: [2026-10-06 Tue 22:19]
+:END:
+Close the spike only after the native prototype demonstrates the settled
+requirements, shared-interface integration passes review, and the acceptance
+cases and required measurements support the recommendation. Record remaining
+production work on a follow-up card. At the time of this refinement, no executable prototype or measurements
+existed. The prototype task above owns implementation evidence; refinement did
+not change queue priority.

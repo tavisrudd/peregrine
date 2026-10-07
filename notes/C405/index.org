@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C405
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C404 bounded spike: canonical entry positions, retained-resource reconstruction, pointer commands and discovery scaling remain before production rollout.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a114e3-f1b1-752a-b16f-de7fc4583ade
+:ADDED: [2026-10-06 Tue 22:44]
+:END:
+#+title: C405 — Complete directory-mode buffer integration
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a114e3-f1b1-752a-b16f-de7e05d46c00
+:ADDED: [2026-10-06 Tue 22:44]
+:END:
+
+The [[file:../C404/index.org][directory-mode spike]] supplies a native retained
+buffer, Orderless path filtering, compact summaries and shared auxiliary preview.
+It intentionally stops before production integration. Its entry rows have raw
+activation identities but no proven source-byte cursor correspondence, and its
+memory-only facts are retained only while their provider remains loaded.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a114e3-f1b1-752a-b16f-de7d95cfb6f9
+:ADDED: [2026-10-06 Tue 22:44]
+:END:
+
+Allowed areas are generated-entry preparation, the shared buffer/point interfaces,
+mode capabilities, navigation retention and resource reconstruction, shared tree
+and pointer commands, discovery policy and background work. Read their current
+context documents before choosing concrete paths. File mutation and general
+vertical window splits remain outside this mode.
+
+Gate: preserve the spike's type, select and open flow at phone and desktop width,
+with tested canonical positions and retained-resource reconstruction; measure
+representative wide/deep discovery, query, cancellation and retained memory.
+Use shared capabilities and the standing allocation, UI and release-comparison
+gates. Do not silently redefine the spike's scan limits as an RSS or latency bound.
+
+* TODO Complete directory-mode buffer integration
+:PROPERTIES:
+:ID: org:01a114e3-f1b1-752a-b16f-de7c94138dff
+:ADDED: [2026-10-06 Tue 22:44]
+:END:
+
+1. Define canonical generated entry text and producer correspondence for point,
+   saved marks and history. The placeholder root resource must not claim row
+   positions it cannot prove. Keep activation paths independent of safe labels.
+2. Reconstruct a directory resource after retained-provider eviction, or adopt
+   a deliberate lifetime policy through the shared provider interface. Restore
+   the root and policy explicitly; never try to read a synthetic file path.
+3. Add pointer navigation through named commands and the shared selection/tree
+   primitives. Inspect general help grouping when minor-mode aliases share a
+   command with global keys; document their scope without misleading bindings.
+4. Improve or justify deep-tree ignore parsing and burst query worker admission
+   using measured costs. Keep actual-match and ancestor-context semantics
+   visible, and review known omission counts versus incomplete discovery.
+5. Exercise refresh after deletion, errors, root re-entry and shared windows,
+   resizing while preview loads, tiny viewports and real SSH-sized terminals.
+   Define readable indentation for ancestor chains wider than the tree. The
+   spike emits two cells per depth and clips the row, so sufficiently deep
+   selected labels disappear even though the preview still identifies the file.
+   Verify root selection when invoked from another generated buffer.
+   Record the production recommendation and any remaining bounded limitations.

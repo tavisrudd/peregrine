@@ -14,6 +14,9 @@ impl App {
         canvas: &mut Canvas,
         layout: window::FrameLayout,
     ) -> io::Result<()> {
+        if let Some(entries) = &mut self.entries {
+            return entries.draw(canvas, layout);
+        }
         window::draw_windows(self, canvas, layout, Instant::now())
     }
 

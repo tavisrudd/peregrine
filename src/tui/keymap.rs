@@ -169,6 +169,12 @@ pub(crate) enum Command {
     InputKillBackwardWord,
     InputDeleteBackward,
     InputDeleteForward,
+    EntrySearch,
+    EntrySelfInsert,
+    EntryParent,
+    EntryRefresh,
+    EntryHidden,
+    EntryIgnore,
     FindFileParentDirectory,
     /// Move the root this many directories toward the selected file, as an
     /// Emacs command takes a numeric argument: `M-o` and `M-1` one, `M-2`
@@ -258,6 +264,7 @@ pub(super) enum Resolution {
 #[allow(dead_code)] // Custom modes are registered by the planned extension host.
 pub(crate) enum Mode {
     Tree,
+    EntrySearch,
     Isearch,
     HeadingSearch,
     TreeSearch,
@@ -280,6 +287,7 @@ impl Mode {
     /// is in `core` (`core/find-file-mode`).
     pub(crate) fn name(self) -> Name {
         Name::core(match self {
+            Self::EntrySearch => "directory-search-mode",
             Self::Tree => "tree-mode",
             Self::Isearch => "isearch-mode",
             Self::HeadingSearch => "heading-search-mode",
@@ -603,6 +611,7 @@ impl Keymap {
         map.bind_kbd_in(Scope::Global, "M-.", Command::FindDefinition)
             .unwrap();
         for mode in [
+            Mode::EntrySearch,
             Mode::Isearch,
             Mode::HeadingSearch,
             Mode::TreeSearch,
@@ -683,6 +692,24 @@ impl Keymap {
             map.bind_kbd_in(input, key, command).unwrap();
         }
         let file = Scope::Minor(Mode::FindFile);
+        let entries = Scope::Minor(Mode::EntrySearch);
+        for (key, command) in [
+            ("C-l", Command::EntryParent),
+            ("M-h", Command::EntryHidden),
+            ("M-i", Command::EntryIgnore),
+            ("C-s", Command::EntrySearch),
+            ("M-x", Command::Execute),
+            ("C-h", Command::Help),
+            ("C-x C-f", Command::OpenProjectFile),
+            ("C-x b", Command::OpenMarkedBuffer),
+            ("C-x 3", Command::SplitWindowRight),
+            ("C-x o", Command::OtherWindow),
+            ("C-x 0", Command::DeleteWindow),
+            ("C-x 1", Command::DeleteOtherWindows),
+            ("C-x +", Command::BalanceWindows),
+        ] {
+            map.bind_kbd_in(entries, key, command).unwrap();
+        }
         map.bind_kbd_in(file, "C-l", Command::FindFileParentDirectory)
             .unwrap();
         for (key, levels) in [("M-o", 1), ("M-1", 1), ("M-2", 2), ("M-3", 3), ("M-4", 4)] {
@@ -1042,6 +1069,10 @@ impl Keymap {
         self.cancel();
         if was_pending {
             Resolution::Undefined
+        } else if self.state.active.contains(&Scope::Minor(Mode::EntrySearch))
+            && typed_char(key).is_some()
+        {
+            Resolution::Command(Command::EntrySelfInsert)
         } else {
             Resolution::Unbound
         }
@@ -1127,6 +1158,12 @@ impl Command {
             Self::InputKillBackwardWord => "delete previous word",
             Self::InputDeleteBackward => "delete backward",
             Self::InputDeleteForward => "delete forward",
+            Self::EntrySearch => "directory search",
+            Self::EntrySelfInsert => "insert search character",
+            Self::EntryParent => "parent directory",
+            Self::EntryRefresh => "refresh directory",
+            Self::EntryHidden => "toggle hidden entries",
+            Self::EntryIgnore => "toggle ignored entries",
             Self::FindFileParentDirectory => "parent directory",
             Self::FindFileChildDirectory(_) => "selected child directory",
             Self::FindFileAnchorDirectory => "selected file directory",
@@ -1254,6 +1291,12 @@ impl Command {
             Self::InputKillBackwardWord => "Delete the previous word.",
             Self::InputDeleteBackward => "Delete the character before the cursor.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
+            Self::EntrySearch => "Start live Orderless filtering in the directory tree.",
+            Self::EntrySelfInsert => "Insert the typed character in the active directory search.",
+            Self::EntryParent => "Browse the parent directory in a separate retained buffer.",
+            Self::EntryRefresh => "Refresh shared directory facts while preserving window search state.",
+            Self::EntryHidden => "Toggle hidden entries in the shared directory discovery policy.",
+            Self::EntryIgnore => "Toggle ignore rules in the shared directory discovery policy.",
             Self::FindFileParentDirectory => "Search from the parent directory.",
             Self::FindFileChildDirectory(_) => "Search one directory down, toward the selected file; M-2 to M-4 go that many levels down, stopping at the selected file's directory. The query and the selected file stay.",
             Self::FindFileAnchorDirectory => "Search again from the selected file's directory.",
@@ -1317,6 +1360,11 @@ impl Command {
     /// The commands `M-x` offers besides the major modes, in the order it
     /// lists them. Each has a name from [`Command::identity`].
     pub(super) const EXECUTABLE: &'static [Command] = &[
+        Self::EntrySearch,
+        Self::EntryParent,
+        Self::EntryRefresh,
+        Self::EntryHidden,
+        Self::EntryIgnore,
         Self::KillBuffer,
         Self::BuryBuffer,
         Self::ToggleFundamentalMode,
@@ -1393,6 +1441,7 @@ impl Command {
     /// list them, but each has a name all the same.
     #[cfg(test)]
     const KEYED: &'static [Command] = &[
+        Self::EntrySelfInsert,
         Self::Quit,
         Self::Start,
         Self::End,
@@ -1571,6 +1620,12 @@ impl Command {
             Self::InputKillBackwardWord => Id::in_mode(Mode::Minibuffer, "backward-kill-word"),
             Self::InputDeleteBackward => Id::in_mode(Mode::Minibuffer, "delete-backward-char"),
             Self::InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
+            Self::EntrySearch => Id::global("directory-search"),
+            Self::EntrySelfInsert => Id::in_mode(Mode::EntrySearch, "self-insert"),
+            Self::EntryParent => Id::global("directory-parent"),
+            Self::EntryRefresh => Id::global("directory-refresh"),
+            Self::EntryHidden => Id::global("directory-toggle-hidden"),
+            Self::EntryIgnore => Id::global("directory-toggle-ignore"),
             Self::FindFileParentDirectory => Id::in_mode(Mode::FindFile, "parent-directory"),
             Self::FindFileChildDirectory(_) => Id::in_mode(Mode::FindFile, "child-directory"),
             Self::FindFileAnchorDirectory => Id::in_mode(Mode::FindFile, "file-directory"),
@@ -2046,6 +2101,70 @@ mod tests {
     }
 
     #[test]
+    fn directory_search_types_global_letters_but_preserves_window_prefixes() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        for character in ['q', 'x', 'g', '?', '/', '界'] {
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE)),
+                Resolution::Command(Command::EntrySelfInsert),
+                "{character} belongs to the search query"
+            );
+        }
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT)),
+            Resolution::Command(Command::Execute)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::Help)
+        );
+        for (suffix, command) in [
+            ('3', Command::SplitWindowRight),
+            ('o', Command::OtherWindow),
+            ('0', Command::DeleteWindow),
+            ('1', Command::DeleteOtherWindows),
+            ('b', Command::OpenMarkedBuffer),
+        ] {
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL)),
+                Resolution::Prefix
+            );
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char(suffix), KeyModifiers::NONE)),
+                Resolution::Command(command)
+            );
+        }
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL)),
+            Resolution::Prefix
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE)),
+            Resolution::Undefined,
+            "undefined prefixes must not insert their suffix"
+        );
+        map.set_modes(&crate::mode::DIRECTORY_MODE, &[], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE)),
+            Resolution::Command(Command::Help)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE)),
+            Resolution::Command(Command::EntrySearch)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
+            Resolution::Unbound,
+            "directory mode does not inherit Org folding keys"
+        );
+    }
+
+    #[test]
     fn bindings_can_replace_defaults_and_resolve_prefixes() {
         let mut map = Keymap::document_defaults();
         assert_eq!(
@@ -2514,6 +2633,7 @@ mod tests {
     fn each_search_menu_inherits_the_same_editing_map() {
         let mut map = Keymap::document_defaults();
         for mode in [
+            Mode::EntrySearch,
             Mode::Isearch,
             Mode::HeadingSearch,
             Mode::TreeSearch,
@@ -2732,6 +2852,7 @@ mod tests {
         }
 
         for mode in [
+            Mode::EntrySearch,
             Mode::Isearch,
             Mode::HeadingSearch,
             Mode::TreeSearch,
@@ -3288,6 +3409,13 @@ mod tests {
         ] {
             map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
             assert_eq!(map.feed(key), Resolution::Command(Command::Recenter));
+        }
+        for (mode, command) in [
+            (Mode::EntrySearch, Command::EntryParent),
+            (Mode::FindFile, Command::FindFileParentDirectory),
+        ] {
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+            assert_eq!(map.feed(key), Resolution::Command(command));
         }
     }
 }

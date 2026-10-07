@@ -244,7 +244,14 @@ impl Buffer {
     /// its rows changed.
     pub(super) fn poll_background(&mut self) -> bool {
         match self {
-            Buffer::Document(document) => document.app.poll_code_highlighting(),
+            Buffer::Document(document) => {
+                let layout = document.app.frame_layout();
+                let entries_changed = document.app.entries.as_mut().is_some_and(|entries| {
+                    entries.fit(layout);
+                    entries.poll()
+                });
+                document.app.poll_code_highlighting() | entries_changed
+            }
             Buffer::Source(view) => view.poll(),
         }
     }
@@ -385,7 +392,8 @@ impl Buffer {
     /// gone. A partial zoom or unfinished preview still needs its source file.
     fn can_restore_missing(&self, key: &BufferKey) -> bool {
         let resource = self.resource_data();
-        let generated = resource.backing_path.is_none() && self.major_mode().generator().is_some();
+        let generated = resource.backing_path.is_none()
+            && (self.major_mode().generator().is_some() || self.major_mode().entries().is_some());
         if resource.revision != key.1
             || (!generated && resource.backing_path.as_deref() != Some(&key.0))
         {
@@ -438,6 +446,11 @@ impl BufferList {
         let resource = entry.buffer.payload().resource_data();
         let reusable = if let Some(authority) = &resource.authority {
             authority.matches(&key.0, key.1.as_deref()) && authority.current() != Some(false)
+        } else if resource.backing_path.is_none()
+            && (entry.buffer.payload().major_mode().generator().is_some()
+                || entry.buffer.payload().major_mode().entries().is_some())
+        {
+            entry.buffer.payload().can_restore_missing(key)
         } else {
             match modified_now(key) {
                 Ok(modified) => entry.modified == modified,
@@ -1323,7 +1336,7 @@ impl Navigation {
     /// Generated and transient buffers, such as `*log*` and the directory
     /// launcher, have no file.
     pub(super) fn is_virtual(&self) -> bool {
-        self.shows_generated() || self.shows_transient()
+        self.shows_generated() || self.shows_transient() || self.major_mode().entries().is_some()
     }
 
     /// Whether the buffer on screen is a transient one, such as the

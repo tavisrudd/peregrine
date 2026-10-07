@@ -1,0 +1,1310 @@
+//! Generic generated entry buffers: immutable facts, window search and previews.
+use super::{
+    canvas::{Canvas, Rect},
+    keymap::Command,
+    motion::{OutlineLevels, PointMotion},
+    navigation::{Buffer, BufferKey, DocumentBuffer, Leave, Navigation, OwnedBuffer},
+    outline_tree::{OutlineTree, TreeEntries, TreeViewport, TreeWindow},
+    preview::{AuxiliaryPreview, Landing, PreviewOptions, Target},
+    search_ui::{draw_query_prompt_focused, edit_query, QueryEdit, SearchSelection},
+    window::{FrameLayout, PanelRequest, ResponsivePolicy, WindowRef},
+    App, ScreenSize,
+};
+use crate::{
+    document::{OutlineDocument, Projection},
+    mode::MajorMode,
+    worker::{WorkerJob, WorkerPermit},
+};
+use crossterm::event::KeyEvent;
+use std::{
+    borrow::Cow,
+    io,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct EntryPolicy {
+    pub hidden: bool,
+    pub no_ignore: bool,
+}
+
+/// Modes supply facts; this controller owns filtering, selection and presentation.
+pub(crate) trait EntrySource: Sync {
+    fn load(
+        &self,
+        root: &Path,
+        policy: EntryPolicy,
+        permit: &WorkerPermit,
+    ) -> Result<Arc<dyn EntrySnapshot>, String>;
+    fn buffer_path(&self, root: &Path) -> PathBuf {
+        root.join("*directory*.org")
+    }
+}
+pub(crate) trait EntrySnapshot: Send + Sync {
+    fn root(&self) -> &Path;
+    fn prepare(
+        &self,
+        query: &str,
+        budget: usize,
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<EntryProjection, String>;
+}
+pub(crate) struct EntryRow {
+    pub text: String,
+    pub highlights: Vec<(usize, usize)>,
+    pub level: usize,
+    pub target: Option<(PathBuf, bool)>,
+}
+pub(crate) struct EntryProjection {
+    pub rows: Vec<EntryRow>,
+    pub matched: usize,
+    pub partial: bool,
+    pub overflow: bool,
+    pub selected: Option<PathBuf>,
+}
+impl OutlineLevels for EntryProjection {
+    fn entry_count(&self) -> usize {
+        self.rows.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self.rows[entry].level
+    }
+}
+impl TreeEntries for EntryProjection {
+    fn styled_row(&self, entry: usize) -> &str {
+        &self.rows[entry].text
+    }
+    fn source_anchor(&self, _entry: usize) -> Option<usize> {
+        // These rows carry entry identities, not proved source-text positions.
+        None
+    }
+    fn prepared_matches(&self, entry: usize) -> Option<&[(usize, usize)]> {
+        Some(&self.rows[entry].highlights)
+    }
+}
+impl EntrySnapshot for crate::directory::Facts {
+    fn root(&self) -> &Path {
+        &self.root
+    }
+    fn prepare(
+        &self,
+        query: &str,
+        budget: usize,
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<EntryProjection, String> {
+        let summary = self.summary(query, budget, selected, permit)?;
+        let mut rows = Vec::with_capacity(summary.rows.len());
+        for row in summary.rows {
+            permit.check()?;
+            let target = match row.kind {
+                crate::directory::RowKind::Root
+                | crate::directory::RowKind::Match
+                | crate::directory::RowKind::Context => row.entry.and_then(|id| {
+                    let path = self.path(id);
+                    match self.kind(id) {
+                        crate::directory::EntryKind::Directory => Some((path, true)),
+                        crate::directory::EntryKind::File => Some((path, false)),
+                        crate::directory::EntryKind::Symlink => {
+                            std::fs::metadata(&path).ok().and_then(|metadata| {
+                                if metadata.is_dir() {
+                                    Some((path, true))
+                                } else if metadata.is_file() {
+                                    Some((path, false))
+                                } else {
+                                    None
+                                }
+                            })
+                        }
+                        crate::directory::EntryKind::Other => None,
+                    }
+                }),
+                crate::directory::RowKind::Unlisted(_) | crate::directory::RowKind::Unexplored => {
+                    None
+                }
+            };
+            rows.push(EntryRow {
+                target,
+                text: row.text,
+                highlights: row.highlights,
+                level: row.depth,
+            });
+        }
+        Ok(EntryProjection {
+            selected: summary.selected.map(|id| self.path(id)),
+            matched: summary.matched,
+            partial: summary.partial,
+            overflow: summary.overflow,
+            rows,
+        })
+    }
+}
+
+// Retired projections and the final discovery owner release their bulk storage
+// on workers, including cancellation and stale-result paths.
+fn retire<T: Send + 'static>(value: T) {
+    if WorkerPermit::current().is_some() {
+        drop(value);
+        return;
+    }
+    drop(WorkerJob::spawn("entry-retire", move |_| {
+        drop(value);
+        Ok(())
+    }));
+}
+impl Drop for EntryProjection {
+    fn drop(&mut self) {
+        if !self.rows.is_empty() {
+            retire(std::mem::take(&mut self.rows));
+        }
+    }
+}
+#[derive(Clone)]
+struct OwnedSnapshot(Arc<RetiredSnapshot>);
+struct RetiredSnapshot(Option<Arc<dyn EntrySnapshot>>);
+impl OwnedSnapshot {
+    fn new(snapshot: Arc<dyn EntrySnapshot>) -> Self {
+        Self(Arc::new(RetiredSnapshot(Some(snapshot))))
+    }
+}
+impl std::ops::Deref for OwnedSnapshot {
+    type Target = Arc<dyn EntrySnapshot>;
+    fn deref(&self) -> &Self::Target {
+        self.0 .0.as_ref().expect("live entry snapshot")
+    }
+}
+impl Drop for RetiredSnapshot {
+    fn drop(&mut self) {
+        if let Some(snapshot) = self.0.take() {
+            retire(snapshot);
+        }
+    }
+}
+
+struct SharedEntries {
+    revision: u64,
+    refresh_generation: u64,
+    snapshot: OwnedSnapshot,
+    policy: EntryPolicy,
+}
+/// Buffer-local immutable discovery authority; queries never share request tickets.
+pub(super) struct EntryBuffer {
+    source: &'static dyn EntrySource,
+    current: Mutex<SharedEntries>,
+}
+struct Prepared {
+    revision: u64,
+    projection: EntryProjection,
+    selectable: Vec<usize>,
+    selected: usize,
+}
+impl Prepared {
+    fn new(revision: u64, projection: EntryProjection) -> Self {
+        let selectable: Vec<_> = projection
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(row, value)| value.target.as_ref().map(|_| row))
+            .collect();
+        let selected = projection
+            .selected
+            .as_ref()
+            .and_then(|path| {
+                selectable.iter().position(|row| {
+                    projection.rows[*row]
+                        .target
+                        .as_ref()
+                        .is_some_and(|target| &target.0 == path)
+                })
+            })
+            .unwrap_or(0);
+        Self {
+            revision,
+            projection,
+            selectable,
+            selected,
+        }
+    }
+}
+
+pub(super) struct EntryWindow {
+    buffer: Arc<EntryBuffer>,
+    snapshot: OwnedSnapshot,
+    revision: u64,
+    query: String,
+    input_cursor: usize,
+    pub(super) searching: bool,
+    projection: EntryProjection,
+    selectable: Vec<usize>,
+    selected: usize,
+    preferred_target: Option<PathBuf>,
+    tree: OutlineTree,
+    job: Option<WorkerJob<Prepared>>,
+    refresh: Option<WorkerJob<OwnedSnapshot>>,
+    refresh_revision: u64,
+    refresh_generation: u64,
+    previewing: bool,
+    refresh_policy: EntryPolicy,
+    size: (usize, usize),
+    preview: AuxiliaryPreview,
+    preview_rect: Rect,
+    accepting: bool,
+    pending_accept: bool,
+    notice: String,
+}
+impl EntryWindow {
+    fn new(
+        source: &'static dyn EntrySource,
+        snapshot: Arc<dyn EntrySnapshot>,
+        policy: EntryPolicy,
+    ) -> Self {
+        Self::from_snapshot(source, OwnedSnapshot::new(snapshot), policy)
+    }
+    fn from_snapshot(
+        source: &'static dyn EntrySource,
+        snapshot: OwnedSnapshot,
+        policy: EntryPolicy,
+    ) -> Self {
+        Self {
+            buffer: Arc::new(EntryBuffer {
+                source,
+                current: Mutex::new(SharedEntries {
+                    revision: 0,
+                    refresh_generation: 0,
+                    snapshot: snapshot.clone(),
+                    policy,
+                }),
+            }),
+            snapshot,
+            revision: 0,
+            query: String::new(),
+            input_cursor: 0,
+            searching: true,
+            projection: EntryProjection {
+                rows: Vec::new(),
+                matched: 0,
+                partial: false,
+                overflow: false,
+                selected: None,
+            },
+            selectable: Vec::new(),
+            selected: 0,
+            preferred_target: None,
+            tree: OutlineTree::new(0),
+            job: None,
+            refresh: None,
+            refresh_revision: 0,
+            refresh_generation: 0,
+            previewing: true,
+            refresh_policy: policy,
+            size: (0, 0),
+            preview: AuxiliaryPreview::new(PreviewOptions::FIND_FILE),
+            preview_rect: Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            },
+            accepting: false,
+            pending_accept: false,
+            notice: String::new(),
+        }
+    }
+    pub(super) fn attached(&self) -> Self {
+        let mut next = Self::from_snapshot(
+            self.buffer.source,
+            self.snapshot.clone(),
+            self.refresh_policy,
+        );
+        next.buffer = self.buffer.clone();
+        next.query = self.query.clone();
+        next.input_cursor = self.input_cursor;
+        next.searching = self.searching;
+        next.revision = self.revision;
+        next.preferred_target = self.selected_target().map(|target| target.0.clone());
+        next
+    }
+    pub(super) fn root(&self) -> &Path {
+        self.snapshot.root()
+    }
+    fn selected_target(&self) -> Option<&(PathBuf, bool)> {
+        self.selectable
+            .get(self.selected)
+            .and_then(|row| self.projection.rows[*row].target.as_ref())
+    }
+    fn schedule(&mut self) {
+        let snapshot = self.snapshot.clone();
+        let query = self.query.clone();
+        let selected = self
+            .selected_target()
+            .map(|target| target.0.clone())
+            .or_else(|| self.preferred_target.clone());
+        let revision = self.revision;
+        let budget = self.size.1.max(1);
+        self.job = Some(WorkerJob::spawn_waking("entry-projection", move |permit| {
+            Ok(Prepared::new(
+                revision,
+                snapshot.prepare(&query, budget, selected.as_deref(), permit)?,
+            ))
+        }));
+    }
+    fn select_preview(&mut self) {
+        if !self.previewing {
+            self.preview.clear();
+            return;
+        }
+        if let Some((path, false)) = self.selected_target() {
+            let target = Target {
+                key: (path.clone(), None),
+                landing: Landing::Start,
+                text: None,
+            };
+            self.preview
+                .select(target, self.preview_rect.width, self.preview_rect.height);
+        } else {
+            self.preview.clear();
+        }
+    }
+    pub(super) fn fit(&mut self, layout: FrameLayout) {
+        let pair = ResponsivePolicy::entry_preview(layout.rects.body);
+        let size = (pair.entries.width, pair.entries.height);
+        self.preview_rect = pair.preview;
+        self.preview.resize(pair.preview.width, pair.preview.height);
+        if self.size != size {
+            self.size = size;
+            self.schedule();
+        }
+    }
+    pub(super) fn poll(&mut self) -> bool {
+        let mut changed = false;
+        if let Some(result) = self.refresh.as_ref().and_then(WorkerJob::poll) {
+            self.refresh = None;
+            match result {
+                Ok(snapshot) => {
+                    if let Ok(mut shared) = self.buffer.current.try_lock() {
+                        if shared.revision == self.refresh_revision
+                            && shared.refresh_generation == self.refresh_generation
+                        {
+                            shared.revision += 1;
+                            shared.snapshot = snapshot;
+                            shared.policy = self.refresh_policy;
+                        }
+                    }
+                }
+                Err(error) => {
+                    self.notice = error;
+                    self.cancel_accept();
+                }
+            }
+            changed = true;
+        }
+        let update = self.buffer.current.try_lock().ok().and_then(|shared| {
+            (shared.revision != self.revision)
+                .then(|| (shared.revision, shared.snapshot.clone(), shared.policy))
+        });
+        if let Some((revision, snapshot, policy)) = update {
+            self.revision = revision;
+            self.snapshot = snapshot;
+            self.refresh_policy = policy;
+            self.schedule();
+            changed = true;
+        }
+        if let Some(result) = self.job.as_ref().and_then(WorkerJob::poll) {
+            self.job = None;
+            match result {
+                Ok(prepared) if prepared.revision == self.revision => {
+                    self.preferred_target = None;
+                    self.projection = prepared.projection;
+                    retire(std::mem::replace(&mut self.selectable, prepared.selectable));
+                    self.selected = prepared.selected;
+                    self.tree.range_end = self.projection.rows.len();
+                    self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
+                    self.keep_visible();
+                    self.select_preview();
+                    self.notice = format!(
+                        "{} matches{}{}",
+                        self.projection.matched,
+                        if self.projection.partial {
+                            " · partial scan"
+                        } else {
+                            ""
+                        },
+                        if self.projection.overflow {
+                            " · scroll"
+                        } else {
+                            ""
+                        }
+                    );
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    self.notice = error;
+                    self.cancel_accept();
+                }
+            }
+            changed = true;
+        }
+        // Acceptance transfers the auxiliary provider into ordinary navigation.
+        // A retained entry window resumes its target when it is polled again.
+        // The warm path checks scalar state and borrows the selected target;
+        // constructing a new Target happens only when a request is absent.
+        if self.previewing
+            && self.job.is_none()
+            && self.refresh.is_none()
+            && self.preview.frame_layout().is_none()
+            && !self.preview.waiting()
+            && self.preview.error().is_none()
+            && self
+                .selected_target()
+                .is_some_and(|(_, directory)| !directory)
+        {
+            self.select_preview();
+            changed = true;
+        }
+        let preview_changed = self.preview.poll();
+        if self.preview.error().is_some() {
+            self.cancel_accept();
+        }
+        changed | preview_changed
+    }
+    fn keep_visible(&mut self) {
+        TreeWindow {
+            tree: &mut self.tree,
+            entries: &self.projection,
+            height: self.size.1,
+        }
+        .keep_point_visible();
+    }
+    fn refresh(&mut self, policy: EntryPolicy) {
+        let Some((revision, generation)) = self.buffer.current.try_lock().ok().map(|mut shared| {
+            shared.refresh_generation += 1;
+            (shared.revision, shared.refresh_generation)
+        }) else {
+            self.notice = "Refresh busy; try again".to_owned();
+            return;
+        };
+        self.refresh_policy = policy;
+        self.refresh_revision = revision;
+        self.refresh_generation = generation;
+        let root = self.root().to_owned();
+        let source = self.buffer.source;
+        self.refresh = Some(WorkerJob::spawn_waking("entry-refresh", move |permit| {
+            source.load(&root, policy, permit).map(OwnedSnapshot::new)
+        }));
+        self.notice = "Refreshing…".to_owned();
+        self.cancel_accept();
+    }
+    pub(super) fn command(&mut self, command: Command, key: KeyEvent) -> Action {
+        match command {
+            Command::EntrySearch => {
+                self.searching = true;
+                self.previewing = true;
+                self.select_preview();
+            }
+            Command::EntrySelfInsert
+            | Command::InputStart
+            | Command::InputEnd
+            | Command::InputBackwardChar
+            | Command::InputForwardChar
+            | Command::InputBackwardWord
+            | Command::InputForwardWord
+            | Command::InputDeleteWord
+            | Command::InputCapitalizeWord
+            | Command::InputLowercaseWord
+            | Command::InputUppercaseWord
+            | Command::InputKillLine
+            | Command::InputKillAll
+            | Command::InputKillBackwardWord
+            | Command::InputDeleteBackward
+            | Command::InputDeleteForward => {
+                if edit_query(&mut self.query, &mut self.input_cursor, key) == QueryEdit::Changed {
+                    self.previewing = true;
+                    self.cancel_accept();
+                    self.schedule();
+                }
+            }
+            Command::MenuNext | Command::LineDown => {
+                self.step(1, false);
+            }
+            Command::MenuPrevious | Command::LineUp => {
+                self.step(-1, false);
+            }
+            Command::MenuNextWrap => {
+                self.step(1, true);
+            }
+            Command::MenuPreviousWrap => {
+                self.step(-1, true);
+            }
+            Command::SelectionStart | Command::Start => {
+                self.select_endpoint(false);
+            }
+            Command::SelectionEnd | Command::End => {
+                self.select_endpoint(true);
+            }
+            Command::HalfPageDown | Command::PageDown => {
+                self.page(1, self.size.1);
+            }
+            Command::HalfPageUp => {
+                self.page(-1, self.size.1);
+            }
+            Command::MenuCancel => {
+                self.cancel_accept();
+                self.previewing = false;
+                self.preview.clear();
+                if self.query.is_empty() {
+                    self.searching = false;
+                } else {
+                    self.query.clear();
+                    self.input_cursor = 0;
+                    self.schedule();
+                }
+            }
+            Command::EntryParent => {
+                return self
+                    .root()
+                    .parent()
+                    .map_or(Action::Handled, |path| Action::Root(path.to_owned()));
+            }
+            Command::EntryRefresh => self.refresh(self.refresh_policy),
+            Command::EntryHidden => {
+                let mut policy = self.refresh_policy;
+                policy.hidden = !policy.hidden;
+                self.refresh(policy);
+            }
+            Command::EntryIgnore => {
+                let mut policy = self.refresh_policy;
+                policy.no_ignore = !policy.no_ignore;
+                self.refresh(policy);
+            }
+            Command::MenuAccept => {
+                if self.job.is_some() || self.refresh.is_some() {
+                    self.pending_accept = true;
+                    return Action::Handled;
+                }
+                self.pending_accept = false;
+                if self.job.is_none() {
+                    if let Some((path, directory)) = self.selected_target() {
+                        if *directory {
+                            return if path == self.root() {
+                                Action::Handled
+                            } else {
+                                Action::Root(path.clone())
+                            };
+                        }
+                        self.previewing = true;
+                        self.select_preview();
+                        self.accepting = true;
+                    }
+                }
+            }
+            _ => return Action::Pass,
+        }
+        Action::Handled
+    }
+    pub(super) fn take_accept(
+        &mut self,
+        width: usize,
+        height: usize,
+    ) -> Option<(BufferKey, OwnedBuffer)> {
+        if !self.accepting || self.job.is_some() || self.refresh.is_some() {
+            return None;
+        }
+        let target = self.selected_target().map(|target| Target {
+            key: (target.0.clone(), None),
+            landing: Landing::Start,
+            text: None,
+        })?;
+        if !self.preview.ready_for(&target) {
+            return None;
+        }
+        self.accepting = false;
+        self.preview.accept(width, height)
+    }
+    pub(super) fn cancel_accept(&mut self) {
+        self.accepting = false;
+        self.pending_accept = false;
+    }
+    pub(super) fn take_pending_accept(&mut self) -> bool {
+        if self.job.is_some() || self.refresh.is_some() {
+            return false;
+        }
+        std::mem::take(&mut self.pending_accept)
+    }
+    pub(super) fn waiting(&self) -> bool {
+        self.job.is_some() || self.refresh.is_some() || self.preview.waiting()
+    }
+    pub(super) fn draw(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
+        let pair = ResponsivePolicy::entry_preview(layout.rects.body);
+        let mut header = canvas.region(layout.rects.header);
+        header.text(0, 0, &self.notice, layout.rects.header.width);
+        let mut rows = canvas.region(pair.entries);
+        self.tree.draw(
+            &self.projection,
+            &mut rows,
+            TreeViewport {
+                body_start: 0,
+                height: pair.entries.height,
+                width: pair.entries.width,
+            },
+            None,
+            true,
+            layout.active,
+        );
+        if let Some(local) = self.preview.frame_layout() {
+            let mut preview = FrameLayout::in_rect(
+                layout.frame,
+                layout.window,
+                pair.preview,
+                PanelRequest::default(),
+                0,
+            );
+            // Readiness uses the same width/height as this auxiliary allocation.
+            let _ = local;
+            preview.active = false;
+            self.preview.draw_in(canvas, preview)?;
+        } else {
+            let mut preview = canvas.region(pair.preview);
+            preview.text(
+                0,
+                0,
+                self.preview.error().unwrap_or("Preview"),
+                pair.preview.width,
+            );
+        }
+        let mut prompt = canvas.region(layout.rects.modeline);
+        draw_query_prompt_focused(
+            &mut prompt,
+            0,
+            if self.searching {
+                "Directory: "
+            } else {
+                "Directory (/ search): "
+            },
+            &self.query,
+            self.input_cursor,
+            layout.rects.modeline.width,
+            layout.active && self.searching,
+        );
+        Ok(())
+    }
+}
+impl SearchSelection for EntryWindow {
+    fn match_count(&self) -> usize {
+        self.selectable.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn selection_key(&mut self) {
+        self.cancel_accept();
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+        self.tree.cursor = self.selectable.get(index).copied().unwrap_or(0);
+        self.cancel_accept();
+        self.previewing = true;
+        self.keep_visible();
+        self.select_preview();
+    }
+}
+pub(super) enum Action {
+    Pass,
+    Handled,
+    Root(PathBuf),
+}
+
+pub(super) struct Opening {
+    origin: BufferKey,
+    window: WindowRef,
+    job: WorkerJob<(BufferKey, Buffer)>,
+}
+impl Opening {
+    pub(super) fn start(
+        nav: &Navigation,
+        mode: &'static MajorMode,
+        root: PathBuf,
+        size: ScreenSize,
+    ) -> Option<Self> {
+        let source = mode.entries()?;
+        let origin = nav.key();
+        let window = nav.selected_window_ref();
+        Some(Self {
+            origin,
+            window,
+            job: WorkerJob::spawn_waking("entry-open", move |permit| {
+                let snapshot = source.load(&root, EntryPolicy::default(), permit)?;
+                let path = source.buffer_path(snapshot.root());
+                let document = OutlineDocument::from_projection(
+                    mode,
+                    Projection::plain(Cow::Owned(format!(
+                        "{}\n",
+                        crate::input_safety::sanitize_label_owned(
+                            snapshot.root().to_string_lossy().into_owned()
+                        )
+                    ))),
+                )?;
+                let mut app = App::from_document(&document, &path, size.width, size.height);
+                let mut entries = EntryWindow::new(source, snapshot, EntryPolicy::default());
+                entries.fit(app.frame_layout());
+                app.entries = Some(entries);
+                Ok((
+                    (path, None),
+                    Buffer::Document(Box::new(DocumentBuffer::new(app, document))),
+                ))
+            }),
+        })
+    }
+    pub(super) fn applicable(&self, nav: &Navigation) -> bool {
+        self.origin == nav.key() && self.window == nav.selected_window_ref()
+    }
+    pub(super) fn poll(&self, nav: &mut Navigation) -> Option<()> {
+        let result = self.job.poll()?;
+        if !self.applicable(nav) {
+            return Some(());
+        }
+        match result {
+            Ok((key, buffer)) => nav.switch_buffer(key, buffer, Leave::FORWARD),
+            Err(error) => nav.echo(error),
+        }
+        Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::alloc_count::count_allocations;
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use std::time::{Duration, Instant};
+
+    struct Source;
+    static SOURCE: Source = Source;
+    struct Snapshot {
+        root: PathBuf,
+        hidden: bool,
+    }
+    impl EntrySource for Source {
+        fn load(
+            &self,
+            root: &Path,
+            policy: EntryPolicy,
+            permit: &WorkerPermit,
+        ) -> Result<Arc<dyn EntrySnapshot>, String> {
+            permit.check()?;
+            Ok(Arc::new(Snapshot {
+                root: root.to_owned(),
+                hidden: policy.hidden,
+            }))
+        }
+    }
+    impl EntrySnapshot for Snapshot {
+        fn root(&self) -> &Path {
+            &self.root
+        }
+        fn prepare(
+            &self,
+            query: &str,
+            _: usize,
+            selected: Option<&Path>,
+            permit: &WorkerPermit,
+        ) -> Result<EntryProjection, String> {
+            permit.check()?;
+            let matcher = super::super::Orderless::new(query);
+            let mut rows = vec![EntryRow {
+                text: "root/".to_owned(),
+                highlights: Vec::new(),
+                level: 0,
+                target: Some((self.root.clone(), true)),
+            }];
+            for name in ["alpha", "beta", ".hidden"] {
+                if name == ".hidden" && !self.hidden {
+                    continue;
+                }
+                if matcher.matches(name) {
+                    rows.push(EntryRow {
+                        text: format!("  {name}/"),
+                        highlights: matcher
+                            .ranges(name)
+                            .into_iter()
+                            .map(|(a, b)| (a + 2, b + 2))
+                            .collect(),
+                        level: 1,
+                        target: Some((self.root.join(name), true)),
+                    });
+                }
+                if name == "alpha" {
+                    rows.push(EntryRow {
+                        text: "    10 unlisted".to_owned(),
+                        highlights: Vec::new(),
+                        level: 2,
+                        target: None,
+                    });
+                }
+            }
+            let selected = selected
+                .filter(|path| {
+                    rows.iter()
+                        .skip(1)
+                        .any(|row| row.target.as_ref().is_some_and(|target| target.0 == *path))
+                })
+                .map(Path::to_owned)
+                .or_else(|| {
+                    rows.iter()
+                        .skip(1)
+                        .find_map(|row| row.target.as_ref().map(|target| target.0.clone()))
+                });
+            Ok(EntryProjection {
+                matched: rows
+                    .iter()
+                    .skip(1)
+                    .filter(|row| row.target.is_some())
+                    .count(),
+                rows,
+                partial: false,
+                overflow: false,
+                selected,
+            })
+        }
+    }
+    fn window() -> EntryWindow {
+        let mut window = EntryWindow::new(
+            &SOURCE,
+            Arc::new(Snapshot {
+                root: PathBuf::from("/directory-fixture"),
+                hidden: false,
+            }),
+            EntryPolicy::default(),
+        );
+        window.size = (54, 20);
+        window.schedule();
+        settle(&mut window);
+        window
+    }
+    fn settle(window: &mut EntryWindow) {
+        let due = Instant::now() + Duration::from_secs(3);
+        while window.waiting() {
+            window.poll();
+            assert!(Instant::now() < due, "entry worker did not settle");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    #[test]
+    fn attached_queries_and_selection_remain_window_local() {
+        let mut first = window();
+        first.select_endpoint(true);
+        let mut second = first.attached();
+        second.size = first.size;
+        second.schedule();
+        settle(&mut second);
+        assert_eq!(
+            second.selected_target().unwrap().0,
+            PathBuf::from("/directory-fixture/beta")
+        );
+        assert!(Arc::ptr_eq(&first.buffer, &second.buffer));
+        first.query = "alpha".to_owned();
+        first.schedule();
+        second.query = "beta".to_owned();
+        second.schedule();
+        settle(&mut first);
+        settle(&mut second);
+        assert_eq!(
+            first.selected_target().unwrap().0,
+            PathBuf::from("/directory-fixture/alpha")
+        );
+        assert_eq!(
+            second.selected_target().unwrap().0,
+            PathBuf::from("/directory-fixture/beta")
+        );
+        assert_eq!(first.query, "alpha");
+        assert_eq!(second.query, "beta");
+    }
+
+    #[test]
+    fn latest_shared_refresh_wins_and_attached_windows_adopt_facts() {
+        let mut first = window();
+        let mut second = first.attached();
+        second.size = first.size;
+        first.query = "alpha".to_owned();
+        first.schedule();
+        settle(&mut first);
+        second.query = "beta".to_owned();
+        second.schedule();
+        settle(&mut second);
+        first.refresh(EntryPolicy {
+            hidden: false,
+            no_ignore: true,
+        });
+        second.refresh(EntryPolicy {
+            hidden: true,
+            no_ignore: false,
+        });
+        settle(&mut first); // Older completion must not publish its policy.
+        assert_eq!(first.buffer.current.lock().unwrap().revision, 0);
+        settle(&mut second);
+        first.poll();
+        settle(&mut first);
+        let shared = first.buffer.current.lock().unwrap();
+        assert_eq!(shared.revision, 1);
+        assert!(shared.policy.hidden);
+        assert!(!shared.policy.no_ignore);
+        assert!(Arc::ptr_eq(&first.snapshot, &second.snapshot));
+        assert_eq!(first.query, "alpha");
+        assert_eq!(second.query, "beta");
+    }
+
+    #[test]
+    fn query_replacement_and_cancel_cannot_publish_old_selection_or_preview() {
+        let mut window = window();
+        window.query = "alpha".to_owned();
+        window.schedule();
+        window.query = "beta".to_owned();
+        window.schedule();
+        settle(&mut window);
+        assert_eq!(
+            window.selected_target().unwrap().0,
+            PathBuf::from("/directory-fixture/beta")
+        );
+        window.query = "alpha".to_owned();
+        window.schedule();
+        window.command(Command::MenuCancel, key(KeyCode::Esc));
+        settle(&mut window);
+        assert!(window.query.is_empty());
+        assert!(!window.previewing);
+        assert!(window.preview.frame_layout().is_none());
+    }
+
+    #[test]
+    fn accept_waits_for_latest_projection_and_new_query_cancels_it() {
+        let mut window = window();
+        window.query = "beta".to_owned();
+        window.schedule();
+        window.command(Command::MenuAccept, key(KeyCode::Enter));
+        assert!(!window.take_pending_accept());
+        settle(&mut window);
+        assert!(window.take_pending_accept());
+        assert!(!window.take_pending_accept());
+        assert!(
+            matches!(window.command(Command::MenuAccept,key(KeyCode::Enter)),Action::Root(path) if path==Path::new("/directory-fixture/beta"))
+        );
+        window.query = "alpha".to_owned();
+        window.input_cursor = 5;
+        window.schedule();
+        window.command(Command::MenuAccept, key(KeyCode::Enter));
+        window.command(Command::EntrySelfInsert, key(KeyCode::Char('x')));
+        settle(&mut window);
+        assert!(!window.take_pending_accept());
+        assert!(!window.accepting);
+    }
+
+    #[test]
+    fn keyboard_selection_skips_omissions_and_root_accept_is_noop() {
+        let mut window = window();
+        assert_eq!(window.tree.cursor, 1);
+        window.command(Command::MenuNext, key(KeyCode::Down));
+        assert_eq!(window.tree.cursor, 3);
+        window.command(Command::MenuPrevious, key(KeyCode::Up));
+        assert_eq!(window.tree.cursor, 1);
+        window.select_endpoint(false);
+        assert!(matches!(
+            window.command(Command::MenuAccept, key(KeyCode::Enter)),
+            Action::Handled
+        ));
+        assert!(window
+            .projection
+            .rows
+            .iter()
+            .enumerate()
+            .all(|(row, _)| window.projection.source_anchor(row).is_none()));
+    }
+
+    #[test]
+    fn prepared_tree_draw_has_zero_warm_allocations() {
+        let mut window = window();
+        window.query = "alpha".to_owned();
+        window.schedule();
+        settle(&mut window);
+        for width in [54, 100] {
+            let mut canvas = Canvas::default();
+            let mut draw = || {
+                canvas.begin_frame(width, 20);
+                window.tree.draw(
+                    &window.projection,
+                    &mut canvas,
+                    TreeViewport {
+                        body_start: 0,
+                        height: 20,
+                        width,
+                    },
+                    None,
+                    true,
+                    true,
+                );
+            };
+            draw();
+            let (_, count) = count_allocations(|| {
+                for _ in 0..20 {
+                    draw();
+                }
+            });
+            assert_eq!(count, 0);
+        }
+    }
+
+    #[test]
+    fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
+        use std::os::unix::{ffi::OsStrExt, fs::symlink};
+        let root = std::env::temp_dir().join(format!("ov-entry-kinds-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("empty")).unwrap();
+        std::fs::write(root.join("file.rs"), "text").unwrap();
+        symlink(root.join("empty"), root.join("directory-link")).unwrap();
+        symlink(root.join("file.rs"), root.join("file-link")).unwrap();
+        symlink(root.join("missing"), root.join("broken-link")).unwrap();
+        let fifo = root.join("pipe");
+        let fifo_name = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+        // mkfifo only creates an inert fixture; the adapter must never open it.
+        assert_eq!(unsafe { libc::mkfifo(fifo_name.as_ptr(), 0o600) }, 0);
+        let permit = WorkerPermit::for_test();
+        let facts = crate::directory::Facts::scan(
+            &root,
+            crate::directory::Policy::default(),
+            crate::directory::Limits::default(),
+            &permit,
+        )
+        .unwrap();
+        let projection = EntrySnapshot::prepare(&facts, "", 40, None, &permit).unwrap();
+        let target = |name: &str| {
+            projection
+                .rows
+                .iter()
+                .find(|row| row.text.trim().trim_end_matches('/') == name)
+                .unwrap()
+                .target
+                .clone()
+        };
+        assert_eq!(
+            target("directory-link"),
+            Some((root.join("directory-link"), true))
+        );
+        assert_eq!(target("file-link"), Some((root.join("file-link"), false)));
+        assert_eq!(target("broken-link"), None);
+        assert_eq!(target("pipe"), None);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn final_snapshot_owner_is_released_on_worker() {
+        struct Probe {
+            source: Snapshot,
+            dropped: std::sync::mpsc::Sender<std::thread::ThreadId>,
+        }
+        impl EntrySnapshot for Probe {
+            fn root(&self) -> &Path {
+                self.source.root()
+            }
+            fn prepare(
+                &self,
+                query: &str,
+                budget: usize,
+                selected: Option<&Path>,
+                permit: &WorkerPermit,
+            ) -> Result<EntryProjection, String> {
+                self.source.prepare(query, budget, selected, permit)
+            }
+        }
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                let _ = self.dropped.send(std::thread::current().id());
+            }
+        }
+        let (send, recv) = std::sync::mpsc::channel();
+        let window = EntryWindow::new(
+            &SOURCE,
+            Arc::new(Probe {
+                source: Snapshot {
+                    root: PathBuf::from("/drop-fixture"),
+                    hidden: false,
+                },
+                dropped: send,
+            }),
+            EntryPolicy::default(),
+        );
+        let ui_thread = std::thread::current().id();
+        drop(window);
+        assert_ne!(
+            recv.recv_timeout(Duration::from_secs(3)).unwrap(),
+            ui_thread
+        );
+    }
+
+    struct FileFixture(PathBuf);
+    impl FileFixture {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("ov-entry-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&root).unwrap();
+            std::fs::write(root.join("chosen.org"), "* Chosen\nPreview body\n").unwrap();
+            Self(root)
+        }
+        fn entries(&self) -> EntryWindow {
+            let facts = crate::directory::Facts::scan(
+                &self.0,
+                crate::directory::Policy::default(),
+                crate::directory::Limits::default(),
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+            EntryWindow::new(
+                &crate::directory::DirectorySource,
+                Arc::new(facts),
+                EntryPolicy::default(),
+            )
+        }
+        fn target(&self) -> Target {
+            Target {
+                key: (self.0.join("chosen.org"), None),
+                landing: Landing::Start,
+                text: None,
+            }
+        }
+    }
+    impl Drop for FileFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn accepting_file_with_zero_area_preview_completes_at_window_size() {
+        let fixture = FileFixture::new("tiny-accept");
+        let mut entries = fixture.entries();
+        entries.size = (54, 1);
+        entries.query = "chosen".to_owned();
+        entries.schedule();
+        entries.command(Command::MenuAccept, key(KeyCode::Enter));
+        assert!(!entries.take_pending_accept());
+        settle(&mut entries);
+        assert!(entries.take_pending_accept());
+        assert!(entries.preview.ready_for(&fixture.target()));
+        entries.command(Command::MenuAccept, key(KeyCode::Enter));
+        let (key, _provider) = entries
+            .take_accept(54, 30)
+            .expect("zero-area preview must remain openable");
+        assert_eq!(key.0, fixture.0.join("chosen.org"));
+        assert!(!entries.accepting);
+    }
+
+    #[test]
+    fn prepared_app_resize_retains_entry_query_selection_and_preview() {
+        let fixture = FileFixture::new("stage-resize");
+        let mode = &crate::mode::DIRECTORY_MODE;
+        let path = fixture.0.join("*directory*.org");
+        let document = OutlineDocument::from_projection(
+            mode,
+            Projection::plain(Cow::Owned("Directory\n".to_owned())),
+        )
+        .unwrap();
+        let mut app = App::from_document(&document, &path, 120, 30);
+        let mut entries = fixture.entries();
+        entries.fit(app.frame_layout());
+        entries.query = "chosen".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        app.entries = Some(entries);
+        for width in [54, 120] {
+            let document = app.buffer.document.clone();
+            let stage_path = path.clone();
+            let stage = WorkerJob::spawn("entry-resize-test", move |permit| {
+                permit.check()?;
+                Ok(App::from_document(&document, &stage_path, width, 30))
+            })
+            .wait_result()
+            .unwrap();
+            app.adopt_stage(stage);
+            let layout = app.frame_layout();
+            let entries = app
+                .entries
+                .as_mut()
+                .expect("same-preparation adoption retains entry controller");
+            assert_eq!(entries.query, "chosen");
+            assert_eq!(
+                entries.selected_target().unwrap().0,
+                fixture.0.join("chosen.org")
+            );
+            settle(entries);
+            assert!(entries.preview.ready_for(&fixture.target()));
+            assert_eq!(
+                entries.preview_rect,
+                ResponsivePolicy::entry_preview(layout.rects.body).preview
+            );
+        }
+        let unrelated = App::new("Different contents\n", &path, 54, 30);
+        app.adopt_stage(unrelated);
+        assert!(
+            app.entries.is_none(),
+            "replacement preparation must not inherit stale entry facts"
+        );
+    }
+
+    #[test]
+    fn opening_file_then_quit_returns_to_retained_directory_state() {
+        let fixture = FileFixture::new("return-directory");
+        let start = fixture.0.join("start.org");
+        std::fs::write(&start, "* Start\n").unwrap();
+        let mut nav = Navigation::new(
+            App::new("* Start\n", &start, 120, 30),
+            None,
+            false,
+            start.clone(),
+        );
+        let opening = Opening::start(
+            &nav,
+            &crate::mode::DIRECTORY_MODE,
+            fixture.0.clone(),
+            ScreenSize {
+                width: 120,
+                height: 30,
+            },
+        )
+        .unwrap();
+        let due = Instant::now() + Duration::from_secs(3);
+        while opening.poll(&mut nav).is_none() {
+            assert!(Instant::now() < due, "directory opening did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let directory_key = nav.key();
+        assert!(nav.is_virtual());
+        assert!(!directory_key.0.exists());
+        let entries = nav.app.entries.as_mut().unwrap();
+        entries.query = "chosen".to_owned();
+        entries.schedule();
+        settle(entries);
+        let facts = entries.snapshot.clone();
+        entries.command(Command::MenuAccept, key(KeyCode::Enter));
+        let (key, provider) = entries.take_accept(120, 30).unwrap();
+        nav.switch_buffer(key, provider, Leave::FORWARD);
+        assert_eq!(nav.current_path, fixture.0.join("chosen.org"));
+        assert!(!nav.is_virtual());
+        let visit = nav.kill_buffer(120, 30).unwrap();
+        assert!(
+            matches!(visit, super::super::navigation::Visit::Shown),
+            "retained directory return must not read its synthetic pathname"
+        );
+        assert_eq!(nav.key(), directory_key);
+        assert!(nav.is_virtual());
+        let entries = nav.app.entries.as_mut().unwrap();
+        assert_eq!(entries.query, "chosen");
+        assert_eq!(
+            entries.selected_target().unwrap().0,
+            fixture.0.join("chosen.org")
+        );
+        assert!(Arc::ptr_eq(&facts, &entries.snapshot));
+        entries.poll();
+        settle(entries);
+        assert!(entries.preview.ready_for(&fixture.target()));
+    }
+}

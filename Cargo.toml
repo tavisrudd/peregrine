@@ -37,6 +37,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "color", "wrap_help"] }
 crossterm = "0.29"
 libc = "0.2"
+ignore = "0.4"
 # Byte searches in the fused render (already in the tree through orgize and regex).
 memchr = "2"
 signal-hook = "0.3"

@@ -76,6 +76,11 @@ support code.
   picker acceptance and tree resize through the real event loop at desktop and
   phone widths; its invocation and screenshot companion are in the
   [[file-rev:16d0846f:docs/context/ui-testing.org][UI-testing recipe]].
+- =scripts/directory_mode_check.py=: completed-frame observations of native
+  directory-mode discovery, query, preview, cancellation and retained memory on
+  wide and deep fixtures. It verifies opening, return and resize during the same
+  run. Its observations include PTY replay and scheduling; the shared renderer,
+  source draw and picker paths still use the retained comparison harness.
 - =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when a =src/**/*.rs= path matches no route.
 
 * Tools

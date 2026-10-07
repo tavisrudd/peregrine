@@ -20,6 +20,10 @@ pub(super) trait TreeEntries: OutlineLevels {
     fn styled_row(&self, entry: usize) -> &str;
     /// Anchor in the buffer's existing coordinate system (byte offset or source line).
     fn source_anchor(&self, entry: usize) -> Option<usize>;
+    /// Prepared character spans, for projections whose search text differs from labels.
+    fn prepared_matches(&self, _entry: usize) -> Option<&[(usize, usize)]> {
+        None
+    }
     fn label_end(&self, entry: usize) -> usize {
         crate::render::visible_width(self.styled_row(entry))
     }
@@ -446,7 +450,9 @@ impl OutlineTree {
             let text = entries.styled_row(row);
             let painted = canvas.text_mapped(y, 0, text, width);
             let selected = row == self.cursor;
-            if let Some(matcher) = &matcher {
+            if let Some(spans) = entries.prepared_matches(row) {
+                canvas.patch_chars(y, spans, match_patch(selected));
+            } else if let Some(matcher) = &matcher {
                 canvas.patch_chars(y, &matcher.ranges(&strip_ansi(text)), match_patch(selected));
             }
             if selected {
