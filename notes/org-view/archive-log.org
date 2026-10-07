@@ -313,6 +313,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-07 Wed 09:46] [[file:../C407/index.org][C407]] — aa277d3c: shared lifecycle reviewed; normal file-picker and directory gates pass, baseline rapid-return defect retained on C410.
 - [2026-10-07 Wed 11:21] [[file:../C408/index.org][C408]] — 4e9a1cc6; reviewed shared tree previews, standard checks, release terminal checks and retained comparison pass.
 - [2026-10-07 Wed 11:21] [[file:../C409/index.org][C409]] — 4e9a1cc6; named row selection, successful-frame authority, overlay and translated-window regressions pass.
+- [2026-10-07 Wed 11:47] [[file:../C412/index.org][C412]] — Implemented and verified in b15690d4; actual directory matches included and context rows remain selectable
 * meta
 :PROPERTIES:
 :LANE:     org-view
