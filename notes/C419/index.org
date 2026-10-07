@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C419
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: support C-d delete-char everywhere input is accepted, including minibuffer and directory-mode
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11894-b387-710c-92cc-bf815bd571ef
+:ADDED: [2026-10-07 Wed 15:56]
+:END:
+#+title: C419 — Shared C-d forward deletion in text inputs
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11894-b387-710c-92cc-bf80713c9b96
+:ADDED: [2026-10-07 Wed 15:56]
+:END:
+
+The user requests Emacs-style =C-d= forward deletion wherever text input is
+accepted, including the minibuffer and directory-mode. A shared
+=InputDeleteForward= command already exists in
+[[file-rev:e1eb275f:src/tui/keymap.rs][the input keymap]]; audit map precedence
+and input dispatch to find contexts where the binding is missing or intercepted.
+Use the existing editing implementation rather than adding separate deletion
+logic for each picker.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11894-b387-710c-92cc-bf7fa113b685
+:ADDED: [2026-10-07 Wed 15:56]
+:END:
+
+Allowed paths are the shared input editor and dispatch, picker and mode keymaps,
+their regression tests, help, README, relevant context documents and this card.
+Read the drawing/input and navigation/picker context documents before changing
+code. Preserve normal-mode bindings outside text-entry contexts.
+
+The gate is consistent deletion of the character after point, including Unicode
+text and a harmless no-op at the end of input, across every text-entry context.
+Check minibuffer prompts, command and file pickers, search input and directory-mode
+in real terminals at desktop and phone widths. Existing Delete and Backspace
+behavior must remain correct. Run the required code and documentation checks.
+
+* TODO Shared C-d forward deletion in text inputs
+:PROPERTIES:
+:ID: org:01a11894-b387-710c-92cc-bf7e12f56299
+:ADDED: [2026-10-07 Wed 15:56]
+:END:
+
+Inventory text-entry keymaps and their dispatch routes. Bind =C-d= to the named
+shared forward-delete command wherever input is editable, and resolve conflicting
+local bindings while preserving non-input commands. Add focused regression
+coverage for shared editing and keymap precedence. Document the binding with the
+other input editing keys and record any deliberately excluded read-only context.
