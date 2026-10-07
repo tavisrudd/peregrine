@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C420
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: experiment with scrolling picker preview content under the mouse while keeping preview extremely fast and adding minimal cost until used
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11899-d167-702b-a5b5-ac2e877a98ff
+:ADDED: [2026-10-07 Wed 16:01]
+:END:
+#+title: C420 — Lazy mouse-wheel scrolling in picker previews
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11899-d167-702b-a5b5-ac2d4c723cb4
+:ADDED: [2026-10-07 Wed 16:01]
+:END:
+
+The user requests an experiment with mouse-wheel scrolling over picker preview
+content. Scrolling should change the preview viewport under the pointer, while
+ordinary preview stays extremely fast. Resolve this through
+[[file-rev:e1eb275f:src/tui/preview.rs][the shared preview pipeline]] and existing
+window movement capabilities. Do not create another preview loader or renderer.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11899-d167-702b-a5b5-ac2c673fb647
+:ADDED: [2026-10-07 Wed 16:01]
+:END:
+
+Allowed paths are shared preview, picker presentation and pointer maps, generic
+window scrolling capabilities, focused tests, README, routed context documents
+and this card. Read navigation/pickers, drawing/input, UI testing, measurement
+and performance contracts before changing code.
+
+Keep this an experiment with explicit ownership and reset behavior. Pointer
+wheel events must be named commands in the relevant map and use last-presented
+preview geometry. Ordinary selection, loading and drawing must acquire no
+additional per-row work, eager content preparation or retained viewport copy.
+Initialize any optional scroll state only when the interaction is used.
+
+The gate is a concrete implementation or measured rejection of the experiment.
+Verify idle and unused preview cost against a retained control, with allocation
+regressions and the required release comparison. Check used scrolling separately.
+Exercise normal find-file and directory previews, desktop and phone placement,
+Org/Markdown/source previews, selection changes, resize, acceptance and cancellation
+in real terminals. Preserve existing preview speed, target identity and opening
+positions; document any unresolved interaction choice before closing the card.
+
+* TODO Lazy mouse-wheel scrolling in picker previews
+:PROPERTIES:
+:ID: org:01a11899-d167-702b-a5b5-ac2b2a3f654a
+:ADDED: [2026-10-07 Wed 16:01]
+:END:
+
+Review how the presented frame identifies the preview body and how the shared
+preview owns its loaded buffer and viewport. Add pointer-addressed wheel commands
+through the existing keymap and generic scrolling interface. Keep scrolling
+independent of candidate selection. Specify whether a changed candidate resets
+manual scrolling, whether returning to a candidate restores it, and how accepting
+uses the searched location versus the manually scrolled viewport. Avoid a cache
+or retained state for unused previews; measure any unavoidable warm-path checks.
+Record the behavior and performance evidence here so the experiment can be
+revised or removed without committing to a permanent interaction policy.
