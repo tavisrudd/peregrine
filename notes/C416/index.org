@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C416
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report: held Up/Down stops immediately within the viewport but continues several lines after release while scrolling at viewport edges in Org and Rust modes; delay appears acceleration-sensitive, unlike mouse wheel.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11839-0b6d-716e-b480-e6cedabcca2d
+:ADDED: [2026-10-07 Wed 14:15]
+:END:
+#+title: C416 — Stop arrow scrolling promptly at viewport edges
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11839-0b6d-716e-b480-e6cd16b7f2c5
+:ADDED: [2026-10-07 Wed 14:15]
+:END:
+
+Holding Up or Down moves point promptly within the viewport and stops as soon
+as the user releases the key. At the top or bottom edge, where movement scrolls
+the viewport, several extra lines continue after release. The user observed
+this in both Org mode and Rust mode. The delay appears sensitive to acceleration;
+mouse-wheel scrolling stops more promptly. Acceleration or queued repeats are
+suspected causes, not established findings.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11839-0b6d-716e-b480-e6cca5b5ef9b
+:ADDED: [2026-10-07 Wed 14:15]
+:END:
+
+Allowed paths are shared input classification, repeat and burst handling, pacing,
+viewport movement and their document and source adapters, regression tests,
+terminal checks and routed context documentation. Keep the fix shared across
+modes. Preserve normal within-viewport point movement and mouse-wheel behavior.
+
+The gate requires reproducing both directions at viewport edges in Org and Rust,
+identifying where extra motion accumulates, and demonstrating that release stops
+movement promptly after short and accelerated holds. Include real terminal checks
+at desktop and phone widths, meaningful input regressions, independent code
+review and the required control comparison.
+
+* TODO Stop arrow scrolling promptly at viewport edges
+:PROPERTIES:
+:ID: org:01a11839-0b6d-716e-b480-e6cbc6cb39ba
+:ADDED: [2026-10-07 Wed 14:15]
+:END:
+
+Compare held-arrow movement inside the viewport with movement that scrolls it,
+in both directions and both reported modes. Track received repeat and release
+events, queued input, applied movement and presentation latency separately so
+terminal repeat backlog is distinguished from synthetic acceleration or delayed
+drawing. Compare mouse-wheel stopping on the same fixtures.
+
+Trace the shared [[file-rev:281b2eb4:src/tui/input_orchestration.rs][input and burst primitives]]
+and [[file-rev:281b2eb4:src/tui.rs][event-loop admission and scrolling]] before changing
+policy. Resolve any diagnostic settings once at startup, as required by
+[[file:notes/C415/index.org][the environment audit]]. Fix the established cause
+without adding per-mode scrolling implementations. Record the tested terminal
+protocol and any limits of release-event availability.
