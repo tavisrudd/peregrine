@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C406
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report: Escape starts isearch and C-g cannot exit directory-mode; direct cancellation must return to the previous buffer.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 07:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 07:52]
+  Note: c5fb1704: one live query, direct cancellation and reroot return verified; release comparison and core event checks pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -116,7 +120,7 @@ shared-path regression or improvement.
 
 Both arms use release and rustc 1.99.0 (b940084d7 2026-09-28), retained through
 scripts/retain-bin.sh --tree --tests. Control runtime source is committed
-9dda39a93750; the candidate contains this card's final runtime changes.
+9dda39a93750; the candidate matches the runtime committed in c5fb1704.
 Executable SHA-256 prefixes are 7fb69b35e34cb7ae and a144ed4cb5641e9f.
 Both retention manifests include foreign untracked C342, C343, C344, C345, C347,
 C348, C349 and C350 cards and lane links, plus this card's own notes. Neither
@@ -143,15 +147,15 @@ publishes 10 previews during the run. Null spread and identical coalescing do no
 support a picker speed claim. These wall observations do not measure a hard
 latency limit or prove directory worker termination time.
 
-Reproduce using committed control 9dda39a93750 and this card's implementation
-commit, retaining both through the same script and toolchain. Set the four path
+Reproduce using committed control 9dda39a93750 and candidate c5fb1704, retaining
+both through the same script and toolchain. Set the four path
 variables from the retention outputs; no existing cache artifacts are required.
 
 #+begin_src sh
 # Retain the committed control and its scroll test executable.
 scripts/retain-bin.sh --tests 9dda39a93750
 # Retain the committed candidate and its scroll test executable.
-scripts/retain-bin.sh --tests HEAD
+scripts/retain-bin.sh --tests c5fb1704
 # Compare coloured output, source scrolling and picker input at both widths.
 choom -n 1000 -- python3 scripts/bench_ab.py "$C406_CONTROL" "$C406_CANDIDATE" --control-tests "$C406_CONTROL_TESTS" --candidate-tests "$C406_CANDIDATE_TESTS" --doc README.md --doc tests/corpus/performance.org --synthetic-blocks 40 --picker --label c406
 # Check direct exit and the single-query interaction through completed frames.
