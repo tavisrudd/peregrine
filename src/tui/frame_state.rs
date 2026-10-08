@@ -469,6 +469,39 @@ impl SessionRuntime {
         }
         if let Some(burst) = ScrollBurst::from_event(&Event::Mouse(routed.event)) {
             let reference = self.reference(other.window);
+            let preview_command =
+                self.navigation
+                    .parked_entry_window(reference)
+                    .and_then(|(_, mode, entries)| {
+                        entries
+                            .preview_contains(other, row, column)
+                            .then(|| {
+                                self.frame.input.keymap.mouse_command_for(
+                                    mode,
+                                    &[keymap::Mode::Minibuffer],
+                                    keymap::PointerArea::PreviewContent,
+                                    mouse,
+                                )
+                            })
+                            .flatten()
+                    });
+            if let Some(command) = preview_command {
+                let serial = self.frame.display.presenter.presented_serial();
+                let size = (
+                    self.frame.display.requested.width,
+                    self.frame.display.requested.height,
+                );
+                let result = self
+                    .navigation
+                    .with_parked_entry_window(reference, |nav, entries| {
+                        entries.preview_pointer(nav, command, row, column, serial, size)
+                    });
+                if let Some(Err(error)) = result {
+                    self.navigation.app.echo_message = Some(error.to_string().into());
+                }
+                self.frame.display.redraw = true;
+                return OtherWindowInput::Consumed;
+            }
             if let Some((runtime, mode, entries)) = self.navigation.parked_entry_window(reference) {
                 let changed = entry_pointer::dispatch_window(
                     mode,
@@ -706,6 +739,7 @@ impl SessionRuntime {
             let reference = self.reference(layout.window);
             if let Some((_, _, entries)) = self.navigation.parked_entry_window(reference) {
                 entry_pointer::commit_window(entries, serial);
+                entries.commit_preview_paint(serial);
             }
         }
     }
@@ -2598,6 +2632,131 @@ mod tests {
     }
 
     #[test]
+    fn parked_rust_preview_hold_advances_before_frame_draw() {
+        use window::ResponsivePolicy;
+        let fixture = Fixture::new("parked-rust-preview-hold");
+        fs::write(
+            fixture.path("preview-file.rs"),
+            (0..100)
+                .map(|line| format!("// ROW_{line:03} preview content\n"))
+                .collect::<String>(),
+        )
+        .unwrap();
+        let mut session = session(&fixture, 160);
+        let origin = session.frame.selection.selected();
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        session.run_window_command(ViewCommand::OtherWindow);
+        let directory_window = session.frame.selection.selected();
+        let opening = entry_view::Opening::start(
+            &session.navigation,
+            &crate::mode::DIRECTORY_MODE,
+            fixture.root.clone(),
+            session.frame.display.requested,
+        )
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while opening.poll(&mut session.navigation).is_none() {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let local = session.navigation.app.frame_layout();
+        let entries = session.navigation.app.entries.as_mut().unwrap();
+        entries.fit(local);
+        while entries.waiting() {
+            entries.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        for character in "preview-file.rs".chars() {
+            session.navigation.app.entries.as_mut().unwrap().command(
+                ViewCommand::EntrySelfInsert,
+                KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE),
+            );
+        }
+        while session.navigation.app.entries.as_ref().unwrap().waiting() {
+            session.navigation.app.entries.as_mut().unwrap().poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        session.activate_key_modes();
+        session.run_window_command(ViewCommand::OtherWindow);
+        assert_eq!(session.frame.selection.selected(), origin);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 160,
+            });
+        session.frame.display.canvas = Canvas::new(160, 30);
+        session.frame.display.canvas.begin_frame(160, 30);
+        session
+            .navigation
+            .app
+            .draw_in(&mut session.frame.display.canvas, layout)
+            .unwrap();
+        session.draw_other_windows(layout).unwrap();
+        session.stage_other_entry_rows();
+        session
+            .frame
+            .display
+            .presenter
+            .present(&mut Vec::new(), &mut session.frame.display.canvas)
+            .unwrap();
+        session.commit_other_entry_rows();
+        session.frame.display.presented = layout;
+        let other = session
+            .frame
+            .display
+            .others
+            .iter()
+            .find(|other| other.window == directory_window)
+            .copied()
+            .unwrap();
+        let preview = ResponsivePolicy::entry_preview(other.rects.body).preview;
+        let reference = session.reference(directory_window);
+        let before = session
+            .navigation
+            .parked_entry_window(reference)
+            .unwrap()
+            .2
+            .preview_top_for_test();
+        let wheel = MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: preview.x as u16,
+            row: preview.y.saturating_add(1) as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(matches!(
+            session.other_window_input(wheel),
+            OtherWindowInput::Consumed
+        ));
+        assert!(session.other_window_geometry_pending());
+        // A held frame cannot reach the post-draw background poll. Its
+        // pre-draw geometry collector must release the auxiliary itself.
+        while session.other_window_geometry_pending() {
+            session.poll_other_window_geometry();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let entries = session.navigation.parked_entry_window(reference).unwrap().2;
+        assert!(entries
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("preview-file.rs"));
+        assert!(entries.preview_top_for_test() > before);
+        assert_eq!(session.frame.selection.selected(), origin);
+        session.draw_other_windows(layout).unwrap();
+        let text: String = (0..30)
+            .map(|row| session.frame.display.canvas.row_text(row))
+            .collect();
+        assert!(text.contains("ROW_001"), "{text}");
+        assert!(!text.contains("ROW_000"), "{text}");
+    }
+
+    #[test]
     fn wheel_moves_a_parked_directory_without_focus_or_carrier_scroll() {
         use window::ResponsivePolicy;
         let fixture = Fixture::new("parked-directory-wheel");
@@ -2706,10 +2865,27 @@ mod tests {
             .map(|row| session.frame.display.canvas.row_text(row))
             .collect();
         assert!(preview_text.contains("Beta"), "{preview_text}");
+        session.stage_other_entry_rows();
+        session
+            .frame
+            .display
+            .presenter
+            .present(&mut Vec::new(), &mut session.frame.display.canvas)
+            .unwrap();
+        session.commit_other_entry_rows();
         let preview = ResponsivePolicy::entry_preview(other.rects.body).preview;
+        let preview_top = |session: &mut SessionRuntime| {
+            session
+                .navigation
+                .parked_entry_window(reference)
+                .unwrap()
+                .2
+                .preview_top_for_test()
+        };
+        let before_preview_top = preview_top(&mut session);
         session.other_window_input(MouseEvent {
             column: preview.x as u16,
-            row: preview.y as u16,
+            row: preview.y.saturating_add(1) as u16,
             ..wheel
         });
         assert!(session
@@ -2721,6 +2897,9 @@ mod tests {
             .unwrap()
             .0
             .ends_with("b.org"));
+        assert!(preview_top(&mut session) > before_preview_top);
+        assert_eq!(session.frame.selection.selected(), origin);
+        assert_eq!(carrier_top(&mut session), 0);
         let up = MouseEvent {
             kind: MouseEventKind::ScrollUp,
             ..wheel

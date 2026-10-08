@@ -334,7 +334,18 @@ impl AuxiliaryPreview {
             shown: Some(shown), ..
         } = &mut self.engine.placement
         {
-            shown.buffer.draw_in(canvas, layout)?;
+            shown
+                .buffer
+                .view_mut()
+                .bind_window(super::window::WindowRef {
+                    frame: layout.frame,
+                    window: layout.window,
+                });
+            let owner = canvas.positions.buffer;
+            canvas.positions.buffer = None;
+            let drawn = shown.buffer.draw_in(canvas, layout);
+            canvas.positions.buffer = owner;
+            drawn?;
         }
         Ok(())
     }
@@ -355,6 +366,10 @@ impl AuxiliaryPreview {
         if !self.ready_for(target) {
             return None;
         }
+        self.engine.reset_interaction(None);
+        self.take_displayed(width, height)
+    }
+    fn take_displayed(&mut self, width: usize, height: usize) -> Option<(BufferKey, OwnedBuffer)> {
         let Placement::Auxiliary { shown, .. } = &mut self.engine.placement else {
             unreachable!("auxiliary placement");
         };
@@ -365,7 +380,54 @@ impl AuxiliaryPreview {
         Some((key.clone(), shown.buffer.completed(&key.0, width, height)))
     }
 
+    #[cfg(test)]
+    pub(super) fn displayed_top_for_test(&self) -> isize {
+        self.engine
+            .auxiliary_shown()
+            .unwrap()
+            .buffer
+            .view()
+            .window_rows()
+            .top
+    }
+    pub(super) fn stage_paint(
+        &mut self,
+        owner: super::buffer_store::BufferId,
+        layout: super::window::FrameLayout,
+    ) {
+        self.engine.pending_paint = None;
+        if let Some(shown) = self.engine.auxiliary_shown() {
+            self.engine.pending_paint = Some((
+                PaintStamp::of(&shown.buffer.view().preview_witness(owner, layout)),
+                layout,
+            ));
+        }
+    }
+    pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
+        self.engine.commit_paint(serial);
+    }
+    pub(super) fn pointer(
+        &mut self,
+        nav: &mut Navigation,
+        command: super::keymap::Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+        size: (usize, usize),
+    ) -> std::io::Result<Option<(BufferKey, OwnedBuffer)>> {
+        let Some(mark) = self.engine.pointer(nav, command, row, column, serial)? else {
+            return Ok(None);
+        };
+        self.engine.interaction = None;
+        let Some((key, mut buffer)) = self.take_displayed(size.0, size.1) else {
+            return Ok(None);
+        };
+        buffer.view_mut().land_on_mark(&mark);
+        Ok(Some((key, buffer)))
+    }
     pub(super) fn clear(&mut self) {
+        self.engine.reset_interaction(None);
+        self.engine.painted = None;
         self.engine.stop_loading(None);
         self.engine.worker = None;
         self.engine.selected = None;
@@ -402,8 +464,52 @@ struct Shown {
 /// is instant and keeps its highlighting.
 const KEPT_LOADS: usize = 4;
 
+/// The painted projection, independent of registry admission. Auxiliary
+/// providers remain provisional until they are used or accepted.
+#[derive(Clone, PartialEq, Eq)]
+struct PaintStamp {
+    window: super::window::WindowRef,
+    snapshot: super::cell_map::Snapshot,
+    body: super::canvas::Rect,
+    top: usize,
+    layout: u64,
+    folds: u64,
+    scope: Option<usize>,
+}
+impl PaintStamp {
+    fn of(witness: &super::cell_map::Witness) -> Self {
+        Self {
+            window: witness.window,
+            snapshot: witness.snapshot.clone(),
+            body: witness.body,
+            top: witness.top,
+            layout: witness.layout,
+            folds: witness.folds,
+            scope: witness.scope,
+        }
+    }
+    fn same_view(&self, witness: &super::cell_map::Witness) -> bool {
+        let mut stamp = Self::of(witness);
+        stamp.top = self.top;
+        *self == stamp
+    }
+}
+struct Painted {
+    stamp: PaintStamp,
+    layout: super::window::FrameLayout,
+    serial: u64,
+}
+struct Interaction {
+    key: BufferKey,
+    origin: super::preview_point::PreviewCheckpoint,
+    points: super::preview_point::PointProjection,
+}
+
 pub(super) struct Preview {
     placement: Placement,
+    painted: Option<Painted>,
+    pending_paint: Option<(PaintStamp, super::window::FrameLayout)>,
+    interaction: Option<Box<Interaction>>,
     options: PreviewOptions,
     /// The window's buffer when the picker opened.
     origin_key: BufferKey,
@@ -439,6 +545,9 @@ impl Preview {
     pub(super) fn new(options: PreviewOptions, origin_key: BufferKey) -> Self {
         Self {
             placement: Placement::Window,
+            painted: None,
+            pending_paint: None,
+            interaction: None,
             options,
             origin_key,
             origin: None,
@@ -456,6 +565,197 @@ impl Preview {
             pending_accept: false,
             error: None,
         }
+    }
+
+    fn displayed_key(&self) -> Option<&BufferKey> {
+        if let Some(shown) = self.auxiliary_shown() {
+            return Some(&shown.target.key);
+        }
+        self.shown
+            .as_ref()
+            .map(|shown| &shown.target.key)
+            .or(self.local_target.as_ref().map(|target| &target.key))
+            .or_else(|| {
+                self.selected
+                    .as_ref()
+                    .filter(|target| target.key == self.origin_key)
+                    .map(|target| &target.key)
+            })
+    }
+    fn reset_interaction(&mut self, nav: Option<&mut Navigation>) {
+        let Some(interaction) = self.interaction.take() else {
+            return;
+        };
+        match &mut self.placement {
+            Placement::Window => {
+                if let Some(nav) = nav {
+                    nav.window_mut()
+                        .restore_preview_checkpoint(&interaction.origin);
+                }
+            }
+            Placement::Auxiliary {
+                shown: Some(shown), ..
+            } => {
+                shown
+                    .buffer
+                    .view_mut()
+                    .restore_preview_checkpoint(&interaction.origin);
+            }
+            Placement::Auxiliary { .. } => {}
+        }
+    }
+    fn stage_paint(
+        &mut self,
+        witness: super::cell_map::Witness,
+        layout: super::window::FrameLayout,
+    ) {
+        self.pending_paint = self
+            .displayed_key()
+            .is_some()
+            .then(|| (PaintStamp::of(&witness), layout));
+    }
+    pub(super) fn stage_window_paint(
+        &mut self,
+        nav: &Navigation,
+        layout: super::window::FrameLayout,
+    ) {
+        self.pending_paint = None;
+        if let Some(witness) = nav.position_witness(layout) {
+            self.stage_paint(witness, layout);
+        }
+    }
+    pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
+        self.painted = self
+            .pending_paint
+            .take()
+            .zip(serial)
+            .map(|((stamp, layout), serial)| Painted {
+                stamp,
+                layout,
+                serial,
+            });
+    }
+    /// Relative wheel movement may continue before another frame is painted;
+    /// exact clicks require the complete same painted projection.
+    pub(super) fn pointer(
+        &mut self,
+        nav: &mut Navigation,
+        command: super::keymap::Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> std::io::Result<Option<FileMark>> {
+        if !matches!(
+            command,
+            super::keymap::Command::PreviewScrollUp
+                | super::keymap::Command::PreviewScrollDown
+                | super::keymap::Command::PreviewOpenPoint
+        ) {
+            return Ok(None);
+        }
+        let Some(painted) = &self.painted else {
+            return Ok(None);
+        };
+
+        if serial != Some(painted.serial)
+            || column < painted.stamp.body.x
+            || column
+                >= painted
+                    .stamp
+                    .body
+                    .x
+                    .saturating_add(painted.stamp.body.width)
+            || row < painted.stamp.body.y
+            || row
+                >= painted
+                    .stamp
+                    .body
+                    .y
+                    .saturating_add(painted.stamp.body.height)
+        {
+            return Ok(None);
+        }
+        let layout = painted.layout;
+        let key = if self.interaction.is_none() {
+            let Some(key) = self.displayed_key().cloned() else {
+                return Ok(None);
+            };
+            Some(key)
+        } else {
+            None
+        };
+        let buffer = if let Placement::Auxiliary { shown, .. } = &mut self.placement {
+            let Some(mut current) = shown.take() else {
+                return Ok(None);
+            };
+            if current.buffer.runtime().is_none() {
+                current.buffer = nav.admit_provider(current.buffer);
+            }
+            let buffer = current.buffer.runtime().expect("admitted preview").buffer;
+            *shown = Some(current);
+            buffer
+        } else {
+            let Some(buffer) = nav
+                .displayed_identity
+                .as_ref()
+                .and_then(|identity| identity.runtime())
+                .map(|runtime| runtime.buffer)
+            else {
+                return Ok(None);
+            };
+            buffer
+        };
+        let view = match &mut self.placement {
+            Placement::Window => nav.window_mut(),
+            Placement::Auxiliary {
+                shown: Some(shown), ..
+            } => shown.buffer.view_mut(),
+            Placement::Auxiliary { .. } => return Ok(None),
+        };
+        let witness = view.preview_witness(buffer, layout);
+
+        let wheel = matches!(
+            command,
+            super::keymap::Command::PreviewScrollUp | super::keymap::Command::PreviewScrollDown
+        );
+        if view.geometry_pending()
+            || !painted.stamp.same_view(&witness)
+            || (!wheel && painted.stamp != PaintStamp::of(&witness))
+        {
+            return Ok(None);
+        }
+        let interaction = self.interaction.get_or_insert_with(|| {
+            Box::new(Interaction {
+                origin: view.preview_checkpoint(key.as_ref().expect("first preview interaction")),
+                key: key.expect("first preview interaction"),
+                points: Default::default(),
+            })
+        });
+        if wheel {
+            view.scroll_preview(if command == super::keymap::Command::PreviewScrollUp {
+                -1
+            } else {
+                1
+            });
+            if let Placement::Auxiliary { ready, shown, .. } = &mut self.placement {
+                *ready = false;
+                if let Some(shown) = shown {
+                    shown.since = Instant::now();
+                }
+            }
+            return Ok(None);
+        }
+        interaction
+            .points
+            .click(view, &interaction.key, &witness, layout, row, column)
+    }
+    /// A click accepts the displayed provider even while another candidate loads.
+    pub(super) fn accept_point(&mut self, nav: &mut Navigation, mark: &FileMark) {
+        self.interaction = None;
+        if let Some((key, buffer)) = self.accept(nav) {
+            nav.accept_picked(key, buffer);
+        }
+        nav.window_mut().land_on_mark(mark);
     }
 
     #[cfg(test)]
@@ -556,6 +856,8 @@ impl Preview {
             }
             if let Some(shown) = &self.shown {
                 if shown.target.same_buffer(&target) {
+                    self.reset_interaction(Some(nav));
+                    let shown = self.shown.as_ref().expect("shown preview");
                     let landed = match &target.landing {
                         Landing::Mark(mark) => nav.window_mut().land_on_mark(mark),
                         _ => shown.target.landing == target.landing,
@@ -817,7 +1119,9 @@ impl Preview {
 
     /// Show `pending` in the window. The window's own buffer moves to the
     /// origin the first time; a preview shown before is put away.
-    fn install(&mut self, nav: Option<&mut Navigation>, pending: Pending) {
+    fn install(&mut self, mut nav: Option<&mut Navigation>, pending: Pending) {
+        self.reset_interaction(nav.as_deref_mut());
+        self.painted = None;
         if let Placement::Auxiliary { shown, ready, .. } = &mut self.placement {
             *ready = true;
             let outgoing = shown.replace(Box::new(pending));
@@ -862,6 +1166,8 @@ impl Preview {
 
     /// Put the window's own buffer back on screen; a preview there is put away.
     fn show_origin(&mut self, nav: &mut Navigation) {
+        self.reset_interaction(Some(nav));
+        self.painted = None;
         let Some(origin) = self.origin.take() else {
             return;
         };
@@ -924,6 +1230,8 @@ impl Preview {
     /// holds only part of a document; its whole text renders in the
     /// background. `None` when the window's own buffer was on screen.
     pub(super) fn accept(&mut self, nav: &mut Navigation) -> Option<(BufferKey, OwnedBuffer)> {
+        self.reset_interaction(Some(nav));
+        self.painted = None;
         self.stop_loading(Some(nav));
         let shown = self.shown.take();
         let origin = self.origin.take();
@@ -990,12 +1298,14 @@ impl Preview {
             .as_ref()
             .map(|shown| &shown.target)
             .or(self.local_target.as_ref());
-        if let Some(Target {
-            landing: Landing::Mark(mark),
-            ..
-        }) = visible_target
-        {
-            nav.window_mut().land_on_mark(mark);
+        if self.interaction.is_none() {
+            if let Some(Target {
+                landing: Landing::Mark(mark),
+                ..
+            }) = visible_target
+            {
+                nav.window_mut().land_on_mark(mark);
+            }
         }
     }
 }
@@ -1020,6 +1330,268 @@ mod auxiliary_tests {
             })),
             preparation: None,
         }
+    }
+
+    fn pointer_host() -> Navigation {
+        let path = std::path::Path::new("preview-pointer-origin.org");
+        Navigation::new(
+            super::super::App::new("* Origin\n", path, 80, 20),
+            None,
+            false,
+            path.to_owned(),
+        )
+    }
+
+    fn long_target(name: &str) -> Target {
+        let mut target = target(name);
+        let text = (0..80)
+            .map(|row| format!("* line {row} α界 body\n"))
+            .collect::<String>();
+        target.text = Some(Arc::new(Projection {
+            text: Cow::Owned(text),
+            literals: Default::default(),
+            origins: None,
+        }));
+        target
+    }
+
+    fn paint_auxiliary(
+        preview: &mut AuxiliaryPreview,
+        nav: &Navigation,
+        serial: u64,
+    ) -> super::super::window::FrameLayout {
+        let layout = preview.frame_layout().unwrap();
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let mut canvas = super::super::canvas::Canvas::new(80, 20);
+        preview.draw_in(&mut canvas, layout).unwrap();
+        preview.stage_paint(owner, layout);
+        preview.commit_paint(Some(serial));
+        layout
+    }
+
+    #[test]
+    fn unrelated_rebound_command_does_not_admit_or_open_preview() {
+        let mut nav = pointer_host();
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(long_target("rebound-preview"), 80, 20);
+        settle(&mut preview);
+        let layout = paint_auxiliary(&mut preview, &nav, 1);
+        assert!(preview
+            .pointer(
+                &mut nav,
+                super::super::keymap::Command::InputStart,
+                layout.rects.body.y,
+                layout.rects.body.x,
+                Some(1),
+                (80, 20)
+            )
+            .unwrap()
+            .is_none());
+        assert!(preview.engine.interaction.is_none());
+        assert!(preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .buffer
+            .runtime()
+            .is_none());
+    }
+
+    #[test]
+    fn unused_preview_presentation_bookkeeping_does_not_allocate() {
+        let nav = pointer_host();
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(long_target("unused-pointer-preview"), 80, 20);
+        settle(&mut preview);
+        let layout = paint_auxiliary(&mut preview, &nav, 1);
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for serial in 2..34 {
+                preview.stage_paint(owner, layout);
+                preview.commit_paint(Some(serial));
+                preview.poll();
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert!(preview.engine.interaction.is_none());
+    }
+
+    #[test]
+    fn auxiliary_wheel_resets_before_acceptance_and_cached_revisit() {
+        use super::super::keymap::Command;
+        let mut nav = pointer_host();
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let first = long_target("wheel-first");
+        let second = long_target("wheel-second");
+        preview.select(first.clone(), 80, 20);
+        settle(&mut preview);
+        let layout = paint_auxiliary(&mut preview, &nav, 1);
+        let original = preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .buffer
+            .view()
+            .window_rows();
+        for _ in 0..5 {
+            assert!(preview
+                .pointer(
+                    &mut nav,
+                    Command::PreviewScrollDown,
+                    layout.rects.body.y,
+                    layout.rects.body.x,
+                    Some(1),
+                    (80, 20)
+                )
+                .unwrap()
+                .is_none());
+        }
+        let scrolled = preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .buffer
+            .view()
+            .window_rows();
+        assert!(scrolled.top > original.top);
+        settle(&mut preview);
+        preview.select(second, 80, 20);
+        settle(&mut preview);
+        preview.select(first, 80, 20);
+        settle(&mut preview);
+        assert!(preview.engine.interaction.is_none());
+        assert_eq!(
+            preview
+                .engine
+                .auxiliary_shown()
+                .unwrap()
+                .buffer
+                .view()
+                .window_rows()
+                .top,
+            original.top
+        );
+        let layout = paint_auxiliary(&mut preview, &nav, 2);
+        preview
+            .pointer(
+                &mut nav,
+                Command::PreviewScrollDown,
+                layout.rects.body.y,
+                layout.rects.body.x,
+                Some(2),
+                (80, 20),
+            )
+            .unwrap();
+        settle(&mut preview);
+        let (_, buffer) = preview.accept(80, 20).unwrap();
+        assert_eq!(buffer.view().window_rows().top, original.top);
+    }
+
+    #[test]
+    fn ordinary_click_accepts_displayed_file_while_new_selection_is_pending() {
+        use super::super::keymap::Command;
+        let mut nav = pointer_host();
+        let origin = (nav.current_path.clone(), None);
+        let mut preview = Preview::new(PreviewOptions::FIND_FILE, origin);
+        let first = long_target("click-displayed");
+        preview.select(first.clone(), &mut nav);
+        preview.settle(&mut nav);
+        let layout = nav.app.frame_layout();
+        preview.stage_window_paint(&nav, layout);
+        preview.commit_paint(Some(1));
+        preview.select(long_target("click-new-selection"), &mut nav);
+        let mark = preview
+            .pointer(
+                &mut nav,
+                Command::PreviewOpenPoint,
+                layout.rects.body.y,
+                layout.rects.body.x,
+                Some(1),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(mark.path, first.key.0);
+        preview.accept_point(&mut nav, &mark);
+        assert_eq!(nav.current_path, first.key.0);
+        assert!(preview.interaction.is_none());
+        assert!(!preview.waiting());
+    }
+
+    #[test]
+    fn ordinary_wheel_cancel_restores_invoking_window() {
+        use super::super::keymap::Command;
+        let mut nav = pointer_host();
+        let origin = nav.current_path.clone();
+        let before = nav.location();
+        let mut preview = Preview::new(PreviewOptions::FIND_FILE, (origin.clone(), None));
+        preview.select(long_target("cancel-wheel"), &mut nav);
+        preview.settle(&mut nav);
+        let layout = nav.app.frame_layout();
+        preview.stage_window_paint(&nav, layout);
+        preview.commit_paint(Some(1));
+        preview
+            .pointer(
+                &mut nav,
+                Command::PreviewScrollDown,
+                layout.rects.body.y,
+                layout.rects.body.x,
+                Some(1),
+            )
+            .unwrap();
+        preview.restore(&mut nav);
+        assert_eq!(nav.current_path, origin);
+        assert_eq!(nav.location(), before);
+        assert!(preview.interaction.is_none());
+    }
+
+    #[test]
+    fn ordinary_keyboard_acceptance_restores_original_mark_landing() {
+        use super::super::keymap::Command;
+        let mut nav = pointer_host();
+        let mut preview = Preview::new(PreviewOptions::FIND_FILE, (nav.current_path.clone(), None));
+        let mut selected = long_target("keyboard-original-landing");
+        selected.landing = Landing::Mark(FileMark::source(
+            &selected.key.0,
+            None,
+            super::super::SourceMark {
+                exact: None,
+                line: 8,
+                column: 1,
+                screen_offset: 0,
+            },
+        ));
+        preview.select(selected.clone(), &mut nav);
+        preview.settle(&mut nav);
+        let before = nav.window_mut().preview_location(&selected.key);
+        let layout = nav.app.frame_layout();
+        preview.stage_window_paint(&nav, layout);
+        preview.commit_paint(Some(1));
+        for _ in 0..12 {
+            preview
+                .pointer(
+                    &mut nav,
+                    Command::PreviewScrollDown,
+                    layout.rects.body.y,
+                    layout.rects.body.x,
+                    Some(1),
+                )
+                .unwrap();
+        }
+        let (key, buffer) = preview.accept(&mut nav).unwrap();
+        nav.accept_picked(key, buffer);
+        assert_eq!(nav.window_mut().preview_location(&selected.key), before);
     }
 
     fn fitted(preview: &mut AuxiliaryPreview) -> (usize, usize) {

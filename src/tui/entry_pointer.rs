@@ -85,6 +85,7 @@ pub(super) fn stage_window(
 ) {
     let witness = entry_witness(entries, runtime, layout);
     entries.pointer_presentation().stage(witness);
+    entries.stage_preview_paint(runtime.buffer, layout);
 }
 
 /// Commit the same presentation contract for a parked window.
@@ -99,6 +100,7 @@ pub(super) fn stage(nav: &mut Navigation, layout: FrameLayout) {
     };
     if let Some(entries) = &mut nav.app.entries {
         entries.pointer_presentation().stage(witness);
+        entries.stage_preview_paint(witness.runtime.buffer, layout);
     }
 }
 

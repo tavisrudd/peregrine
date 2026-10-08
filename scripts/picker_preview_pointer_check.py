@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Check shared picker preview wheel and click behavior on completed PTY frames."""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import tempfile
+
+from core_event_check import Viewer
+
+
+def wheel(view: Viewer, label: str, ticks: int = 8) -> None:
+    view.wait_text(label)
+    for row, line in enumerate(view.rows(), 1):
+        column = line.find(label)
+        if column >= 0:
+            event = f"\x1b[<65;{column + 1};{row}M".encode()
+            # The document's initial padded top can consume a tick without
+            # changing terminal cells. Prime with two, then observe each step.
+            for step in range(ticks - 1):
+                previous = [line for line in view.rows() if "ROW_" in line]
+                before = view.frames
+                view.send(event * (2 if step == 0 else 1))
+                view.wait_for(lambda text: view.frames > before
+                              and [line for line in text.splitlines() if "ROW_" in line] != previous,
+                              "one completed preview wheel step")
+            return
+    raise AssertionError(view.text())
+
+
+def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
+             scratch: Path) -> None:
+    scratch.mkdir()
+    view = Viewer(binary, [root / "start.org"], width, scratch)
+    prompt = "Find files:" if mode == "directory-mode" else "Find file"
+    target = f"preview-file.{suffix}"
+    try:
+        view.wait_text("Origin body.")
+        def enter() -> None:
+            view.execute(mode)
+            view.wait_text(prompt)
+            if mode == "directory-mode":
+                view.send(b"\x15")
+                view.wait_for(lambda text: any(line.strip() == prompt for line in text.splitlines()),
+                              "cleared retained directory query")
+            before_query = view.frames
+            view.send(target.encode())
+            view.wait_for(lambda text: view.frames > before_query and "ROW_000" in text
+                          and (f"{prompt} {target}" in text and text.count(target) >= 3 if mode == "directory-mode"
+                               else target in text and "1/1" in text), "requested preview target")
+        enter()
+        before = view.frames
+        wheel(view, "ROW_000")
+        view.wait_for(lambda text: view.frames > before and "ROW_000" not in text
+                      and "ROW_008" in text and prompt in text,
+                      "wheel moves only preview viewport")
+        # A changed candidate resets manual scroll; cancellation restores origin.
+        view.send(b"\x07")
+        view.wait_for(lambda text: "Origin body." in text and prompt not in text,
+                      "cancel preview after wheel")
+        enter()
+        before = view.frames
+        wheel(view, "ROW_000")
+        view.wait_for(lambda text: view.frames > before and "ROW_000" not in text,
+                      "preview scroll before ordinary acceptance")
+        view.send(b"\r")
+        view.wait_for(lambda text: prompt not in text and "ROW_000" in text,
+                      "Enter keeps ordinary start landing")
+        view.send(b"q")
+        if mode == "directory-mode":
+            view.wait_text(prompt)
+            view.send(b"\x07")
+        view.wait_text("Origin body.")
+        enter()
+        before = view.frames
+        wheel(view, "ROW_000")
+        view.wait_for(lambda text: view.frames > before and "ROW_000" not in text
+                      and "ROW_008" in text, "preview scroll before click")
+        other = 54 if width == 100 else 100
+        view.resize(other, lambda text: prompt in text and "ROW_008" in text)
+        view.resize(width, lambda text: prompt in text and "ROW_008" in text)
+        view.click("ROW_008")
+        view.wait_for(lambda text: prompt not in text and "ROW_008" in text,
+                      "click opens displayed preview at clicked row")
+        other = 54 if width == 100 else 100
+        view.resize(other, lambda text: prompt not in text and "ROW_008" in text)
+        view.send(b"q")
+        if mode == "directory-mode":
+            view.wait_text(prompt)
+            view.send(b"\x07")
+        view.wait_text("Origin body.")
+        print(f"preview pointer {mode} {suffix} {width}x30: wheel, cancel, Enter, click and resize passed")
+    finally:
+        view.close()
+
+
+def directory_tree(binary: Path, root: Path, width: int, scratch: Path) -> None:
+    scratch.mkdir()
+    view = Viewer(binary, [root / "start.org"], width, scratch)
+    try:
+        view.wait_text("Origin body.")
+        view.execute("directory-mode")
+        view.wait_text("Find files:")
+        view.send(b"/preview-folder$/")
+        view.wait_for(lambda text: "1 matches" in text and "child-000.org" in text,
+                      "directory tree preview")
+        for row, line in enumerate(view.rows(), 1):
+            column = line.find("child-000.org")
+            if column >= 0:
+                view.send(f"\x1b[<65;{column + 1};{row}M".encode() * 8)
+                break
+        else:
+            raise AssertionError(view.text())
+        view.wait_for(lambda text: "child-000.org" not in text and "child-008.org" in text
+                      and "1 matches" in text and "Find files:" in text,
+                      "wheel scrolls directory preview tree")
+        before = view.frames
+        view.click("child-008.org")
+        # Entry rows lack source-byte correspondence and cannot open a point.
+        view.send(b"\x0c")
+        view.wait_for(lambda text: view.frames > before and "Find files:" in text
+                      and "child-008.org" in text, "synthetic preview click stays in directory")
+        view.send(b"\x07")
+        view.wait_text("Origin body.")
+        view.execute("directory-mode")
+        view.wait_for(lambda text: "Find files:" in text and "child-000.org" in text,
+                      "return resets preview tree scroll")
+        print(f"directory preview tree {width}x30: wheel, source-point rejection and reset passed")
+    finally:
+        view.close()
+
+
+def inactive_preview(binary: Path, root: Path, scratch: Path) -> None:
+    scratch.mkdir()
+    view = Viewer(binary, [root / "start.org"], 160, scratch)
+    try:
+        view.wait_text("Origin body.")
+        view.execute("split-window-right")
+        view.execute("other-window")
+        view.execute("directory-mode")
+        view.wait_text("Find files:")
+        view.send(b"preview-file.rs")
+        view.wait_for(lambda text: "ROW_000" in text and text.count("preview-file.rs") >= 3,
+                      "right directory preview")
+        before_focus = view.frames
+        inactive_background = view.screen.buffer[28][1].bg
+        view.execute("other-window")
+        view.wait_for(lambda text: view.frames > before_focus
+                      and view.screen.buffer[28][1].bg != inactive_background
+                      and "M-x" not in text and "Find files:" in text and "Origin body." in text,
+                      "left window selected with parked directory")
+        wheel(view, "ROW_000")
+        view.wait_for(lambda text: "ROW_000" not in text and "ROW_008" in text
+                      and "Origin body." in text and "Find files:" in text,
+                      "inactive preview wheel keeps both windows")
+        # Deleting the selected left window proves wheel did not steal focus.
+        view.execute("delete-window")
+        view.wait_for(lambda text: "Origin body." not in text and "Find files:" in text
+                      and "ROW_008" in text, "wheel retained left keyboard focus")
+        view.click("ROW_008")
+        view.wait_for(lambda text: "Find files:" not in text and "ROW_008" in text,
+                      "preview click after inactive scrolling and resize")
+        print("inactive preview: wheel keeps focus, resize and click opening passed")
+    finally:
+        view.close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    args = parser.parse_args()
+    cache = Path.home() / ".cache/org-view/scratch"
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="preview-pointer-", dir=cache) as temporary:
+        scratch = Path(temporary)
+        root = scratch / "project"
+        root.mkdir()
+        (root / ".git").mkdir()
+        (root / "start.org").write_text("* Origin\nOrigin body.\n")
+        for suffix, prefix in (("org", "* "), ("md", "# "), ("rs", "// ")):
+            (root / f"preview-file.{suffix}").write_text("".join(
+                f"{prefix}ROW_{line:03d} preview content\n" for line in range(100)))
+        folder = root / "preview-folder"
+        folder.mkdir()
+        for line in range(80):
+            (folder / f"child-{line:03d}.org").write_text("* Child\n")
+        for width in (100, 54):
+            for mode in ("find-project-file", "directory-mode"):
+                for suffix in ("org", "md", "rs"):
+                    exercise(args.binary.resolve(), root, width, mode, suffix,
+                             scratch / f"view-{width}-{mode}-{suffix}")
+            directory_tree(args.binary.resolve(), root, width, scratch / f"tree-{width}")
+        inactive_preview(args.binary.resolve(), root, scratch / "inactive")
+
+
+if __name__ == "__main__":
+    main()

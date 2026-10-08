@@ -54,6 +54,21 @@ Reproduce: nix Python with pyte/wcwidth, scripts/frame_check.py --binary PATH
 --only org --runs scroll --widths 54. The installed control was retained from
 /nix/store/hw7sj1y1dqj90i8z8vqg3m0fg9l59kqw-org-view-0.1.0.
 
+** Retained preview comparison
+:PROPERTIES:
+:ID: org:01a11930-50d2-70d2-a34f-eff9d7433638
+:ADDED: [2026-10-07 Wed 18:45]
+:END:
+The [[file:../C420/index.org][preview pointer experiment]] reproduces the same
+breadcrumb findings with clean control revision =f48bcb703d8d= and its candidate,
+at exactly the same frames. Org reports four findings at width 100 and three
+at width 54; Markdown reports two at width 100 and none at width 54. The
+findings include held headers outside the fast-scroll allowance and differing
+breadcrumbs for a repeated viewport/point state. Both arms use the same current
+README and generated Org fixture. No content-row or syntax mismatch was found;
+Rust scroll frames pass at both widths. This extends the retained evidence to
+Markdown and width 100 without deciding whether the viewer or checker is wrong.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-7912-7613-8f1e-95653ee1a479

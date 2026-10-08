@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C420
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: experiment with scrolling picker preview content under the mouse while keeping preview extremely fast and adding minimal cost until used
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11899-d167-702b-a5b5-ac2e877a98ff
 :ADDED: [2026-10-07 Wed 16:01]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 17:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C420 — Lazy scrolling and opening from picker previews
 #+date: 2026-10-07
@@ -59,10 +64,15 @@ in real terminals. Verify exact clicked positions with code-level correspondence
 tests, including wrapping and Unicode. Preserve existing preview speed, target
 identity and ordinary keyboard acceptance positions; document any unresolved interaction choice before closing the card.
 
-* TODO Lazy mouse-wheel scrolling in picker previews
+* DONE Lazy mouse-wheel scrolling in picker previews
 :PROPERTIES:
 :ID: org:01a11899-d167-702b-a5b5-ac2b2a3f654a
 :ADDED: [2026-10-07 Wed 16:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 18:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Review how the presented frame identifies the preview body and how the shared
@@ -76,3 +86,147 @@ Record the behavior and performance evidence here so the experiment can be
 revised or removed without committing to a permanent interaction policy.
 Click-to-open uses the clicked source position explicitly; ordinary keyboard
 acceptance keeps its own existing landing policy.
+
+** Implementation contract
+:PROPERTIES:
+:ID: org:01a1190b-665e-71e8-8b71-7cbdbc0d0fc4
+:ADDED: [2026-10-07 Wed 18:05]
+:END:
+
+The experiment uses one coherent implementation batch. Preview owns an optional
+interaction checkpoint and lazily allocated click projection; the displayed
+window retains its live point and viewport. Presented-frame metadata records
+window identity, producer snapshot, folds, scope and allocation without retaining
+another viewport. Wheel commands use the shared window movement capability.
+Clicks paint through the shared producer only when used, prove correspondence
+against the last completed terminal frame, and accept the displayed provider.
+
+Replacing the displayed target restores the checkpoint before caching the outgoing provider.
+Returning to a target therefore starts at its usual landing position. Resize
+preserves manual scrolling while invalidating old click geometry. Enter restores
+the ordinary target landing; cancellation restores the invoking window. A click
+uses its proved source location instead, including while another selection loads.
+Auxiliary providers enter the session registry only on interaction or acceptance.
+Inactive directory previews scroll without selecting their host window.
+
+Unused preview adds constant-sized presented-frame bookkeeping and no per-row
+mapping, source preparation or interaction allocation. Validation covers its
+allocation cost, ordinary preview transitions, exact source positions and the
+control/candidate release comparison. Independent code review checks ownership,
+selected versus displayed identity, stale geometry and shared implementations.
+
+The unused-path cost estimate is tens of scalar reads and writes per presented
+preview, with no row-dependent loop or allocation. At roughly 1–10 ns per
+scalar operation, the expected added CPU work is below a microsecond per frame;
+release measurement checks that estimate against the ordinary preview path.
+
+** Review and behavior
+:PROPERTIES:
+:ID: org:01a11922-19a8-778e-be28-4691ad7e09a6
+:ADDED: [2026-10-07 Wed 18:30]
+:END:
+
+Shared preview selection, loading, painting and acceptance remain one pipeline.
+The preview capability supplies source correspondence, typed checkpoint and row
+movement; text uses shared window motion, generated directory content uses the
+shared tree controller. Unused drawing creates no cell arena, path copy, worker
+or interaction checkpoint. The warmed presentation and idle polling allocation
+regression reports zero added allocations.
+
+Independent review corrected rebinding admission so unrelated commands cannot
+be treated as clicks. It also identified directory tree viewport routing and the
+parked source readiness cycle. Held auxiliary readiness now advances during
+pre-draw geometry collection; an inactive source preview cannot wait for a
+background poll that its own frame hold prevents. Regression and real terminal
+checks cover that lifecycle, focus retention and subsequent click opening.
+
+Exact source tests cover wrapped Unicode, tabs, CRLF, loaded files, offset auxiliary
+allocations, stale geometry and included resources. Keyboard acceptance restores
+the original searched mark; clicking accepts the displayed provider while a new
+selection loads. Empty rows, decorations and synthetic entry rows do not invent
+file byte positions. Text beyond a proved line end uses that end, as ordinary
+pointer positioning does.
+
+
+** Release comparison
+:PROPERTIES:
+:ID: org:01a1192c-32ee-76b5-9098-f2060d1163fe
+:ADDED: [2026-10-07 Wed 18:41]
+:END:
+The experiment is retained: the ordinary preview workload shows no measurable
+regression. This is a neutral result, not a speed improvement. Used wheel and
+click behavior passed the separate correspondence and terminal checks.
+
+The control is clean revision =f48bcb703d8d=. The candidate was that revision
+plus this implementation, retained before commit with the same Rust 1.99.0
+compiler and release profile. Foreign untracked cards C342–C345 and C347–C350
+and their lane links were present in the candidate manifest; they were excluded
+from the implementation and do not enter the Rust build. Both arms used
+=scripts/retain-bin.sh --tests=; the candidate additionally used =--tree=.
+
+The interleaved comparison used CPU 18, ASLR disabled, six rounds and six corpus
+path lengths, with a discarded warm-up and an A/A control in every round.
+Counters were 100% enabled; load average was 2.07–2.39 during print rounds.
+Decorated print output and scroll output matched. Median per-copy instruction
+ratios, after removing process startup with 2N minus N, were:
+
+| Corpus                  | Width | Candidate/control | A/A     |
+|-------------------------+-------+-------------------+---------|
+| Markdown agents guide   |   100 |           0.99889 | 1.00012 |
+| Markdown agents guide   |    54 |           0.99995 | 1.00039 |
+| Org with source blocks  |   100 |           1.00143 | 0.99967 |
+| Org with source blocks  |    54 |           0.99805 | 0.99997 |
+
+These deltas sit within layout and A/A variation. Source scrolling at 100×30
+and 54×30 retained line/output parity, warm frame p95 of 32–46 microseconds and
+zero warm frames above 8 ms. Cold runs occasionally exceeded 8 ms in all arms;
+this change does not remove cold syntax preparation.
+
+The ordinary find-file workload used 200 files, 100 lines, 30 Down keys paced
+12 ms apart, and six rotating rounds at each size. All arms coalesced 18
+selections and published ten intermediate previews per round. Final preview
+median was 102–103 ms; paired candidate/control median ratios were 0.9981 at
+100×30 and 1.0036 at 54×30, within A/A variation. Observed key p95 medians were
+24–26 ms across arms. The warmed unused preview allocation regression adds zero
+allocations. This supports the constant-cost estimate without resolving its
+sub-microsecond size.
+
+Print counters measure renderer work; source scrolling measures ordinary draw
+latency; picker observations include scheduling and terminal replay. They do
+not isolate preview-frame instruction counts or establish a latency bound for
+used click reconstruction. Exact source tests and actual pointer terminal
+checks establish behavior separately.
+
+For reproduction, compare the committed implementation against
+=f48bcb703d8d= with =scripts/bench_ab.py --doc tests/corpus/agents-guide.md
+--widths 100,54 --rounds 6 --layouts 6 --scroll-rounds 6 --picker= and both
+retained test executables. The Markdown corpus SHA256 is
+=4647d2de7b25d49796c9f72416d80f1af483445f760cd3fc3b2ce3810cb03b06=;
+the generated 400-block Org corpus is
+=c43f7e56c65b13a478ce2c05bee6fe35778588cdf6e84d3d8e6451366213bf75=.
+The source scrolling corpus is the committed =src/tui/source_view.rs= at
+SHA256 =93291304433ff489e355921e1e62455ffa20d96cabc0c00f954c70707bd3e6da=.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1192c-32ee-76b5-9098-f2052341544d
+:ADDED: [2026-10-07 Wed 18:41]
+:END:
+Full workspace tests, formatting and clippy passed with zero warnings.
+Independent final code review found no remaining blocking defect. Real terminal
+checks passed for Org, Markdown and Rust in find-file and directory-mode at
+100 and 54 columns, including manual scrolling, resize, cancellation, ordinary
+Enter landing and click opening. Directory previews cover shared tree scrolling,
+synthetic-row rejection and reset. An inactive Rust preview at 160 columns
+retains keyboard focus, survives expansion and opens the clicked point.
+Existing directory pointer behavior and core event checks passed. Private tmux
+screen text and opened screenshots confirmed desktop, phone and opened-file
+presentation. Source correspondence tests cover wrapping, Unicode, tabs, CRLF,
+resource identity, stale geometry and pending selection changes.
+
+The scroll frame checker found no source-frame issue. Org and Markdown
+breadcrumb findings reproduce at the same frames with the retained control;
+the inherited viewer/checker issue remains on
+[[file:../C352/index.org][the header mismatch card]]. No mixed viewport or syntax
+regression was observed in this comparison. The checker is not described as
+passing while those findings remain.

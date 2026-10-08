@@ -800,6 +800,39 @@ impl EntryWindow {
         }
         .keep_point_visible();
     }
+    pub(super) fn preview_rows(&mut self) -> super::motion::WindowRows {
+        TreeWindow {
+            tree: &mut self.tree,
+            entries: &self.projection,
+            height: self.size.1,
+        }
+        .window_rows()
+    }
+    pub(super) fn scroll_preview(&mut self, amount: isize) {
+        TreeWindow {
+            tree: &mut self.tree,
+            entries: &self.projection,
+            height: self.size.1,
+        }
+        .scroll(amount);
+    }
+    pub(super) fn restore_preview_rows(&mut self, saved: super::motion::WindowRows) {
+        let mut view = TreeWindow {
+            tree: &mut self.tree,
+            entries: &self.projection,
+            height: self.size.1,
+        };
+        let mut current = view.window_rows();
+        current.point = saved.point.clamp(
+            current.start,
+            current.end.saturating_sub(1).max(current.start),
+        );
+        current.top = saved.top.clamp(
+            current.start as isize,
+            current.max_top(super::motion::EndRule::Flush) as isize,
+        );
+        view.set_window_rows(current, super::motion::Moved::Wheel);
+    }
     fn clear_query_results(&mut self) {
         let old = std::mem::replace(
             &mut self.projection,
@@ -999,6 +1032,46 @@ impl EntryWindow {
     }
     pub(super) fn poll_interval(&self) -> Duration {
         self.preview.poll_interval()
+    }
+    #[cfg(test)]
+    pub(super) fn preview_top_for_test(&self) -> isize {
+        self.preview.displayed_top_for_test()
+    }
+    pub(super) fn preview_contains(&self, layout: FrameLayout, row: usize, column: usize) -> bool {
+        let rect = self.allocations(layout).preview;
+        (rect.x..rect.x.saturating_add(rect.width)).contains(&column)
+            && (rect.y..rect.y.saturating_add(rect.height)).contains(&row)
+    }
+    pub(super) fn stage_preview_paint(
+        &mut self,
+        owner: super::buffer_store::BufferId,
+        layout: FrameLayout,
+    ) {
+        let mut preview = FrameLayout::in_rect(
+            layout.frame,
+            layout.window,
+            self.allocations(layout).preview,
+            PanelRequest::default(),
+            0,
+        );
+        preview.active = false;
+        self.preview.stage_paint(owner, preview);
+    }
+    pub(super) fn commit_preview_paint(&mut self, serial: Option<u64>) {
+        self.preview.commit_paint(serial);
+    }
+    pub(super) fn preview_pointer(
+        &mut self,
+        nav: &mut super::navigation::Navigation,
+        command: Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+        size: (usize, usize),
+    ) -> io::Result<Option<(super::navigation::BufferKey, OwnedBuffer)>> {
+        self.cancel_accept();
+        self.preview
+            .pointer(nav, command, row, column, serial, size)
     }
     pub(super) fn set_preview_frame_interval(&mut self, interval: Duration) {
         self.preview.set_frame_interval(interval);
@@ -2178,6 +2251,48 @@ mod tests {
             settle(&mut entries);
             assert!(entries.preview.ready_for(&fixture.target()));
         }
+    }
+
+    #[test]
+    fn directory_preview_motion_uses_shared_tree_rows_and_restores_checkpoint() {
+        use super::super::preview_point::PreviewCheckpoint;
+        let fixture = FileFixture::new("directory-preview-motion");
+        for file in 0..80 {
+            std::fs::write(
+                fixture.0.join(format!("entry{file:02}.rs")),
+                "fn entry() {}\n",
+            )
+            .unwrap();
+        }
+        let (key, mut buffer) = prepare_entry_provider(
+            &crate::directory::DirectorySource,
+            &crate::mode::DIRECTORY_MODE,
+            &fixture.0,
+            EntryPolicy::default(),
+            EntryPresentation::Preview,
+            ScreenSize {
+                width: 54,
+                height: 14,
+            },
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        let checkpoint = buffer.view_mut().preview_checkpoint(&key);
+        let PreviewCheckpoint::Viewport(original) = checkpoint else {
+            panic!("generated tree must retain its viewport independently of source marks");
+        };
+        assert!(original.end > original.height);
+        let selected = buffer.entry_window().unwrap().selected;
+        for _ in 0..4 {
+            buffer.view_mut().scroll_preview(1);
+        }
+        let moved = buffer.entry_window().unwrap().preview_rows();
+        assert_eq!(moved.top, original.top + 4);
+        assert_eq!(buffer.entry_window().unwrap().selected, selected);
+        buffer
+            .view_mut()
+            .restore_preview_checkpoint(&PreviewCheckpoint::Viewport(original));
+        assert_eq!(buffer.entry_window().unwrap().preview_rows(), original);
     }
 
     #[test]

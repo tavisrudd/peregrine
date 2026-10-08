@@ -271,7 +271,10 @@ ordinary runner's ownership.
   blocks that only moved again. A worker highlights its whole block before returning any row, so
   a very long block holds the frame for all of it. Picker previews do not
   prefetch offscreen blocks; visible-first results inside a requested block
-  remain [[id:org:01a0ee4a-ac11-7243-a8f4-8dad1119c75d][the Babel highlighting card]]. Source previews emit only requested
+  remain [[id:org:01a0ee4a-ac11-7243-a8f4-8dad1119c75d][the Babel highlighting card]]. Parked auxiliary
+  readiness advances through the buffer's geometry collection before the frame
+  hold is tested, so source preview scrolling can request syntax without blocking
+  the background poll needed to release that hold. Source previews emit only requested
   viewport rows and pause the normal source worker's idle full pass until
   the picker closes. Their readiness hold belongs to the generic preview
   pipeline, after loading returns the provider.

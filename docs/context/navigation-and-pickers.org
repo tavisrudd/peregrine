@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
+#+routes: src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -596,8 +596,8 @@ land saved marks of another snapshot by their saved line, with no rebasing.
   whole file is still read, since accepting the preview keeps it. Candidate
   labels are computed once per candidate and root, not on every keystroke.
   On resize, Preview installs the picker's new panel height before fitting the
-  visible view, then restores its visible mark landing; a pending candidate
-  never moves the displayed point.
+  visible view, then restores its visible mark landing unless manual preview
+  scrolling is active; a pending candidate never moves the displayed point.
   The mark picker caches the match set's single-file and revision format and
   widest line number when filtering changes, so drawing rows does not rescan
   the candidates and same-file line labels remain right-aligned. Single-file
@@ -624,6 +624,49 @@ land saved marks of another snapshot by their saved line, with no rebasing.
   frame panel. Its warmed draw uses eleven allocations per frame with one
   nonempty result, from shared prompt and row formatting; a repeated-frame
   regression holds that existing formatting cost at the measured ceiling.
+
+* Preview pointer experiment
+:PROPERTIES:
+:ID: org:01a1190c-e541-7699-8eed-94404a87b54c
+:ADDED: [2026-10-07 Wed 18:07]
+:END:
+
+The minibuffer map binds =<picker-preview> <wheel-up>= and =<wheel-down>= to
+=core/minibuffer-preview-scroll-up= and =core/minibuffer-preview-scroll-down=.
+=<picker-preview> <down-mouse-1>= calls =core/minibuffer-preview-open-point=.
+The same commands address ordinary file, buffer and mark previews and the
+auxiliary preview of an entry window. Directory contents previews route wheel
+movement through the same =TreeWindow= primitive as other trees. The host tree
+and candidate panel keep their own bindings. An inactive entry preview scrolls
+without changing frame focus; a click selects its window and replays against a
+fresh completed frame.
+
+Preview owns a lazily allocated interaction checkpoint: a source mark for text
+or the shared tree viewport coordinates for generated entry content. It restores
+the checkpoint before
+keyboard acceptance, cancellation or caching a changed target. Returning to a
+target resumes its ordinary landing, rather than retaining manual scroll.
+Resize preserves used manual scrolling and invalidates pointer geometry.
+Click acceptance instead retains the clicked point and accepts the displayed
+provider, even if another selected candidate is loading.
+
+Presented metadata holds the window, producer snapshot, folds, scope, allocation
+and viewport top. No source-cell mapping is built during ordinary preview draw.
+The new =src/tui/preview_point.rs= supplies the shared =PreviewPoint= capability
+and reconstructs cells through =WindowPaint= only on click. Its scratch canvas
+is never a terminal presentation. Complete presenter serial and matching live
+projection authorize the lookup; the ordinary producer proves the cell's source
+boundary. Empty rows and decorative cells, stale geometry and included-resource
+redirects without the preview's own source identity cannot open a file.
+Synthetic directory rows have entry identity but no proved file byte position,
+so clicks there do not fabricate source locations.
+
+Unused preview retains only constant-sized metadata, with no interaction state
+or additional per-row preparation. Auxiliary providers enter the session registry
+on first pointer interaction so their cells never borrow the host buffer identity.
+Target replacement drops the optional scratch projection. The allocation
+regression covers warm stage, commit and idle polling; release comparisons on
+[[file:../../notes/C420/index.org][the experiment card]] record measured limits.
 
 * Directory search prototype
 
@@ -709,6 +752,9 @@ until the replacement is ready. Resize refits the loaded provider rather than
 reading the target again; a geometry or syntax hold preserves the presented frame.
 The active window supplies its frame interval independently of preview pane width.
 Pending previews use the same one-millisecond input polling cadence as file pickers.
+Parked buffer geometry collection advances held auxiliary readiness before redraw;
+waiting until ordinary background collection would leave a scrolled source
+preview holding the frame indefinitely.
 The query prompt is =Find files:=.
 
 Directory targets supply immutable =TargetPreparation= requests to that same
@@ -731,8 +777,9 @@ also handles parked-window teardown. This does not require another preview
 lifecycle implementation. Enter during a pending filter waits for
 the current summary, then accepts once through the named command. Retained
 directory resources bypass disk metadata checks for their synthetic path; return
-resumes the selected preview. Only acceptance admits the loaded preview
-through ordinary buffer switching. The frame's =entry_preview= policy places
+resumes the selected preview. Pointer interaction lazily admits an auxiliary
+provider for source-position identity; acceptance uses ordinary buffer switching.
+The frame's =entry_preview= policy places
 preview to the right from 80 body columns and above on narrow screens with enough
 height. Tiny allocations retain tree space and hide preview. This placement is
 an auxiliary display policy, not a general stacked window split.

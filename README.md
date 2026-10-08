@@ -786,6 +786,8 @@ children; unexplored contents and partial scans are marked separately.
 | `RET`                   | Open the selected file or reroot at the selected directory    |
 | Left click              | Select a tree row and update its preview                      |
 | Wheel over the tree     | Previous/next row, like Up/Down; skip the cwd row             |
+| Wheel over preview      | Scroll preview content without changing the result           |
+| Left click in preview   | Open the displayed file at the clicked source position       |
 | `ESC`, `C-g`            | Return to the previous buffer and retain the directory query  |
 | `C-u`                   | Clear the query                                               |
 | `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows       |
@@ -1302,6 +1304,8 @@ Type [search terms](#searching) to filter paths. These keys work in the picker, 
 | `M-.`                  | Search from the directory `x f` was opened in, or the start directory; again, from the project root (`find-file-toggle-root`)   |
 | `M-h`                  | List and match hidden files and folders, or hide them again (`find-file-toggle-hidden`)                                         |
 | `C-<up>`, `C-<down>`   | Step back or forward through the directories searched from (`find-file-previous-root`, `find-file-next-root`)                   |
+| Wheel over preview     | Scroll preview content without changing the selection                                                                          |
+| Left click in preview  | Open the displayed preview at the clicked source point                                                                          |
 
 #### Preview
 
@@ -1314,6 +1318,20 @@ previous one until then, and once a held key stops only the file it stopped on
 is shown. Source previews highlight only the visible rows and pause lookahead
 and background full-file highlighting until the picker closes. Syntax context
 before a distant location may still need to be parsed.
+
+The wheel over preview content scrolls that preview one display row per tick,
+without changing the selected result or query. Left click opens the displayed
+file at the clicked source position, including after scrolling. Blank rows and
+unmapped content do nothing. Clicking to the right of text uses its line end.
+These experimental bindings also apply to
+`directory-mode` previews, above or beside the tree; inactive directory previews
+scroll without changing focus. The tree and candidate panel keep their usual
+mouse behavior.
+
+Replacing the displayed target resets manual preview scrolling; returning to it
+uses its usual landing. Resize preserves manual scrolling. `RET` keeps its usual
+file or searched-location landing, while cancellation restores the invoking
+window. Preview content interaction prepares its source-cell map only on click.
 
 Minibuffer menus and prompts retain the open buffer's companion visibility.
 `M-x`, `g m`, and previews of another position in that buffer keep its companion.

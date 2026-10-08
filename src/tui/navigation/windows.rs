@@ -354,6 +354,23 @@ impl Navigation {
         Some((runtime, mode, entries))
     }
 
+    /// Temporarily leases a parked entry host while its preview admits a provider.
+    /// The attached window retains its identity, viewport and focus throughout.
+    pub(in crate::tui) fn with_parked_entry_window<T>(
+        &mut self,
+        reference: WindowRef,
+        action: impl FnOnce(&mut Self, &mut super::super::entry_view::EntryWindow) -> T,
+    ) -> Option<T> {
+        self.attached_window_mut(reference).ok()?;
+        let mut window = self.attached_windows.remove(&reference)?;
+        let result = window
+            .view
+            .entry_window()
+            .map(|entries| action(self, entries));
+        self.attached_windows.insert(reference, window);
+        result
+    }
+
     /// The buffer a parked window shows.
     fn parked_key(&self, window: &AttachedWindow) -> Option<BufferKey> {
         let key = self.store.resource_snapshot(window.state.selected_id?)?;

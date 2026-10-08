@@ -229,20 +229,29 @@ impl PresentedCells {
             .map(|_| cursor)
     }
     fn motion_cell(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
-        if !self.known
-            || column < witness.body.x
+        if !self.known {
+            return None;
+        }
+        Self::image_cell(&self.accepted, witness, row, column)
+    }
+    fn image_cell(
+        image: &Image,
+        witness: &Witness,
+        row: usize,
+        column: usize,
+    ) -> Option<CellTarget> {
+        if column < witness.body.x
             || column >= witness.body.x.saturating_add(witness.body.width)
             || row < witness.body.y
             || row >= witness.body.y.saturating_add(witness.body.height)
         {
             return None;
         }
-        let cell = self
-            .accepted
+        let cell = image
             .cells
-            .get(row.checked_mul(self.accepted.width)?.checked_add(column)?)?
+            .get(row.checked_mul(image.width)?.checked_add(column)?)?
             .as_ref()?;
-        (self.accepted.owners.get(cell.owner) == Some(witness)).then_some(CellTarget {
+        (image.owners.get(cell.owner) == Some(witness)).then_some(CellTarget {
             hit: cell.motion_hit,
             column,
             row,
@@ -259,6 +268,30 @@ impl PresentedCells {
         }
         self.cell_at(witness, row, column).or_else(|| {
             self.row_edge(witness, row, true)
+                .filter(|end| column > end.column)
+        })
+    }
+    /// On-demand reconstruction only: the caller separately proves that this
+    /// projection is identical to the last successful terminal presentation.
+    /// This grants no authority to an unpresented or failed terminal frame.
+    pub fn projected_pointer_cell(
+        &self,
+        witness: &Witness,
+        row: usize,
+        column: usize,
+    ) -> Option<CellTarget> {
+        if column < witness.body.x || column >= witness.body.x.saturating_add(witness.body.width) {
+            return None;
+        }
+        Self::image_cell(&self.pending, witness, row, column).or_else(|| {
+            (witness.body.x
+                ..witness
+                    .body
+                    .x
+                    .saturating_add(witness.body.width)
+                    .min(self.pending.width))
+                .rev()
+                .find_map(|at| Self::image_cell(&self.pending, witness, row, at))
                 .filter(|end| column > end.column)
         })
     }

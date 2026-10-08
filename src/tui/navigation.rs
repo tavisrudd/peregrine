@@ -299,7 +299,15 @@ impl Buffer {
         use super::preparation::{advance_stage, release_failed_stage, StageStep};
         match self {
             Buffer::Document(document) => {
-                match advance_stage(&mut document.stage_rx, &mut document.app) {
+                // Auxiliary previews hold the frame while their visible rows
+                // are readied. Advance that owner before the frame hold; the
+                // ordinary background poll runs only after a frame is drawn.
+                let preview_changed = document
+                    .app
+                    .entries
+                    .as_mut()
+                    .is_some_and(|entries| entries.holding_preview_frame() && entries.poll());
+                let stage_changed = match advance_stage(&mut document.stage_rx, &mut document.app) {
                     StageStep::Installed { .. } => true,
                     StageStep::Failed => {
                         release_failed_stage(&mut document.app);
@@ -310,7 +318,8 @@ impl Buffer {
                         false
                     }
                     StageStep::Pending => false,
-                }
+                };
+                stage_changed | preview_changed
             }
             Buffer::Source(view) => {
                 super::buffer::StyledRows::geometry_pending(&**view) && view.poll()
@@ -366,6 +375,12 @@ impl Buffer {
         }
     }
 
+    pub(super) fn view(&self) -> &dyn PreviewView {
+        match self {
+            Self::Document(document) => &document.app,
+            Self::Source(view) => &**view,
+        }
+    }
     /// The view the buffer shows, through the interfaces every view shares.
     pub(super) fn view_mut(&mut self) -> &mut dyn PreviewView {
         match self {

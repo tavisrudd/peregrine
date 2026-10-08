@@ -234,6 +234,14 @@ Zoom is per window, including when two windows display the same buffer.
   and =M-t= from contents must find and select it. Implemented by
   [[file:../notes/C276/index.org][the preamble outline entry card]] for document
   and source buffers; fold visibility is the tree projection's only mapping.
+- <<decision-picker-preview-pointer>> User direction, 2026-10-07: experiment
+  with wheel scrolling over picker preview content and click-to-open at the
+  clicked source point, including after scrolling. Ordinary preview should
+  acquire minimal unused cost and use the existing loader, renderer and motion
+  capabilities. [[file:../notes/C420/index.org][The experiment]] retains
+  constant-sized presented metadata and creates source-cell reconstruction only
+  on click. Replacing displayed targets restores their usual landing; Enter retains its
+  ordinary acceptance policy and cancellation restores the invoking window.
 - <<decision-preview-providers>> User direction, 2026-09-30: every picker
   preview uses one generic control flow and rendering path, with file-type
   providers behind a unified interface. The generic mechanism owns

@@ -221,3 +221,24 @@ control runs six rotating control, candidate and A/A null orders after warm-up;
 control blank frames are observed, while candidate blank frames fail the gate.
 Wall observations include scheduling and terminal replay. Code-level lifecycle
 review and retained instruction comparisons remain separate evidence.
+
+* Preview pointer experiment
+:PROPERTIES:
+:ID: org:01a1190c-e566-776c-ba9e-425ce9af0d43
+:ADDED: [2026-10-07 Wed 18:07]
+:END:
+
+=scripts/picker_preview_pointer_check.py= drives the real event loop at desktop
+and phone widths for Org, Markdown and Rust previews in find-file and directory
+mode. It verifies preview wheel movement, cancellation, ordinary Enter landing,
+click-to-open after scrolling and resize. Directory tree previews exercise
+wheel movement, rejection of synthetic source positions and return reset. A
+split-window case verifies inactive Rust preview scrolling, focus retention,
+expansion and click opening. Code-level tests separately prove raw byte correspondence across wrapping, Unicode, tabs and CRLF, stale-frame
+rejection and displayed-versus-selected acceptance. Private tmux screenshots
+remain required for visual review.
+
+#+begin_src sh
+# Use a Python environment containing pyte.
+choom -n 1000 -- python3 scripts/picker_preview_pointer_check.py --binary target/debug/org-view
+#+end_src

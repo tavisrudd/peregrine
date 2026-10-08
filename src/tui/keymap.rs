@@ -75,6 +75,7 @@ pub(super) enum PointerArea {
     VerticalLine,
     /// A selectable row in a generated directory tree.
     DirectoryRow,
+    PreviewContent,
 }
 
 /// Meta is Alt, as in Emacs.
@@ -173,6 +174,9 @@ pub(crate) enum Command {
     InputKillBackwardWord,
     InputDeleteBackward,
     InputDeleteForward,
+    PreviewScrollUp,
+    PreviewScrollDown,
+    PreviewOpenPoint,
     EntrySearch,
     EntryNextMatch,
     EntryPreviousMatch,
@@ -672,6 +676,14 @@ impl Keymap {
         )
         .unwrap();
         let input = Scope::Minor(Mode::Minibuffer);
+        for (key, command) in [
+            ("<picker-preview> <wheel-up>", Command::PreviewScrollUp),
+            ("<picker-preview> <wheel-down>", Command::PreviewScrollDown),
+            ("<picker-preview> <down-mouse-1>", Command::PreviewOpenPoint),
+        ] {
+            map.bind_kbd_in(input, key, command).unwrap();
+        }
+
         for (key, command) in [
             ("<home>", Command::SelectionStart),
             ("<end>", Command::SelectionEnd),
@@ -1206,6 +1218,9 @@ impl Command {
             Self::InputKillAll => "clear input",
             Self::InputKillBackwardWord => "delete previous word",
             Self::InputDeleteBackward => "delete backward",
+            Self::PreviewScrollUp => "scroll preview up",
+            Self::PreviewScrollDown => "scroll preview down",
+            Self::PreviewOpenPoint => "open preview at mouse point",
             Self::InputDeleteForward => "delete forward",
             Self::EntrySearch => "directory search",
             Self::EntryNextMatch => "next directory match",
@@ -1343,6 +1358,9 @@ impl Command {
             Self::InputKillAll => "Clear the input.",
             Self::InputKillBackwardWord => "Delete the previous word.",
             Self::InputDeleteBackward => "Delete the character before the cursor.",
+            Self::PreviewScrollUp => "Scroll the preview under the mouse upward without changing the candidate.",
+            Self::PreviewScrollDown => "Scroll the preview under the mouse downward without changing the candidate.",
+            Self::PreviewOpenPoint => "Open the displayed preview at the source point under the mouse.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
             Self::EntryNextMatch => "Select the next query match, skipping connecting directory rows.",
@@ -1538,6 +1556,9 @@ impl Command {
         Self::InputKillBackwardWord,
         Self::InputDeleteBackward,
         Self::InputDeleteForward,
+        Self::PreviewScrollUp,
+        Self::PreviewScrollDown,
+        Self::PreviewOpenPoint,
         Self::FindFileParentDirectory,
         Self::FindFileChildDirectory(1),
         Self::FindFileAnchorDirectory,
@@ -1680,6 +1701,9 @@ impl Command {
             Self::InputKillAll => Id::in_mode(Mode::Minibuffer, "clear"),
             Self::InputKillBackwardWord => Id::in_mode(Mode::Minibuffer, "backward-kill-word"),
             Self::InputDeleteBackward => Id::in_mode(Mode::Minibuffer, "delete-backward-char"),
+            Self::PreviewScrollUp => Id::in_mode(Mode::Minibuffer, "preview-scroll-up"),
+            Self::PreviewScrollDown => Id::in_mode(Mode::Minibuffer, "preview-scroll-down"),
+            Self::PreviewOpenPoint => Id::in_mode(Mode::Minibuffer, "preview-open-point"),
             Self::InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
             Self::EntrySearch => Id::global("directory-search"),
             Self::EntryNextMatch => Id::global("directory-next-match"),
@@ -1866,6 +1890,10 @@ impl KeyChord {
                 out.push_str("<vertical-line>");
                 return out;
             }
+            ChordKey::Area(PointerArea::PreviewContent) => {
+                out.push_str("<picker-preview>");
+                return out;
+            }
             ChordKey::Area(PointerArea::DirectoryRow) => {
                 out.push_str("<directory-row>");
                 return out;
@@ -2010,6 +2038,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
     if lower == "vertical-line" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::VerticalLine),
+            modifiers,
+        });
+    }
+    if lower == "picker-preview" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::PreviewContent),
             modifiers,
         });
     }
@@ -2234,6 +2268,57 @@ mod tests {
         assert_eq!(
             kbd("<directory-row> <down-mouse-1>").unwrap()[0].label(),
             "<directory-row>"
+        );
+    }
+
+    #[test]
+    fn preview_pointer_bindings_are_scoped_and_rebindable() {
+        let mut map = Keymap::document_defaults();
+        for (kind, command) in [
+            (MouseEventKind::ScrollUp, Command::PreviewScrollUp),
+            (MouseEventKind::ScrollDown, Command::PreviewScrollDown),
+            (
+                MouseEventKind::Down(MouseButton::Left),
+                Command::PreviewOpenPoint,
+            ),
+        ] {
+            let event = MouseEvent {
+                kind,
+                column: 3,
+                row: 4,
+                modifiers: KeyModifiers::NONE,
+            };
+            assert_eq!(
+                map.mouse_command_for(&ORG_MODE, &[], PointerArea::PreviewContent, event),
+                None
+            );
+            assert_eq!(
+                map.mouse_command_for(
+                    &ORG_MODE,
+                    &[Mode::Minibuffer],
+                    PointerArea::PreviewContent,
+                    event
+                ),
+                Some(command)
+            );
+        }
+        let binding = "<picker-preview> <down-mouse-1>";
+        assert_eq!(kbd(binding).unwrap()[0].label(), "<picker-preview>");
+        map.bind_kbd_in(Scope::Minor(Mode::Minibuffer), binding, Command::InputStart)
+            .unwrap();
+        assert_eq!(
+            map.mouse_command_for(
+                &ORG_MODE,
+                &[Mode::Minibuffer],
+                PointerArea::PreviewContent,
+                MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: 3,
+                    row: 4,
+                    modifiers: KeyModifiers::NONE
+                }
+            ),
+            Some(Command::InputStart)
         );
     }
 

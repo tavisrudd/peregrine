@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 import tempfile
+import time
 
 from core_event_check import Viewer
 
@@ -85,12 +86,16 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
             # A stale click requests a fresh frame without selecting hidden rows.
             click_row(view, "preview-file-bravo.org", tree_column)
         view.wait_text("BODY_BRAVO")
-        # A click in the preview does not change the selected tree row.
+        # A preview click opens its point; returning retains the tree selection.
         before = view.frames
-        row = next(i for i, line in enumerate(view.rows(), 1) if "BODY_BRAVO" in line)
-        column = 55 if width == 100 else 2
-        at = f"{column};{row}".encode()
-        view.send(b"\x1b[<0;" + at + b"M\x1b[<0;" + at + b"m\x1b[A")
+        view.click("BODY_BRAVO")
+        view.wait_for(lambda text: view.frames > before and "Find files:" not in text
+                      and "BODY_BRAVO" in text, "preview click opens displayed file")
+        view.send(b"q")
+        view.wait_for(lambda text: "Find files: preview-file" in text and "BODY_BRAVO" in text,
+                      "preview click return retains selected tree row")
+        before = view.frames
+        view.send(b"\x1b[A")
         view.wait_for(lambda text: view.frames > before and "BODY_ALPHA" in text,
                       "keyboard movement continues from clicked selection")
         click_row(view, "preview-file-bravo.org", tree_column)
@@ -155,12 +160,11 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         def selected(label: str) -> bool:
             return any("›" in line and label in line for line in view.rows())
         def focus(label: str) -> None:
-            before = view.frames
-            click_row(view, label, tree_column)
-            view.wait_for(lambda text: view.frames > before, "click selection or stale redraw")
-            if not selected(label):
+            deadline = time.monotonic() + 8
+            while not selected(label) and time.monotonic() < deadline:
                 click_row(view, label, tree_column)
-            view.wait_for(lambda text: selected(label), f"focused tree row {label}")
+                view._read_frame(min(deadline, time.monotonic() + 0.1))
+            assert selected(label), f"focused tree row {label}\n{view.text()}"
         view.wait_for(lambda text: "3 matches" in text and "needle-alpha.org" in text,
                       "actual match fixture")
         focus("needle-alpha.org")

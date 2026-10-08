@@ -86,6 +86,11 @@ support code.
   pending input, preview acceptance and normal find-file preview at widths 100
   and 54. It complements code review and private-tmux screenshots; it does not
   compare hardware counters.
+- =scripts/picker_preview_pointer_check.py=: completed-frame checks for file
+  and directory preview wheel movement, click opening, original Enter landing,
+  cancellation, used-scroll resize, generated tree viewport reset and inactive
+  window focus. Byte correspondence and unused bookkeeping allocations have
+  separate code regressions; wall observations do not measure instructions.
 - =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when a =src/**/*.rs= path matches no route.
 
 * Tools

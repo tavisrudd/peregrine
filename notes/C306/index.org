@@ -160,6 +160,16 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                 | Input, display and echo state belong to the explicit frame.                                                        |
 | Buffer retention, global marks, log and file observation | SessionRuntime                               | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                       |
 
+The [[file:../C420/index.org][preview pointer experiment]] retains a source mark or tree viewport
+checkpoint in the existing preview session only after interaction. The window
+continues to own live point and viewport. Constant-sized presentation metadata
+has window and producer revision identity; the frame presenter supplies its
+successful serial. Auxiliary providers gain their own registry identity on
+first interaction. Click-only scratch cell reconstruction is not an accepted
+terminal frame. Replacement drops it and restores the outgoing checkpoint;
+keyboard acceptance restores ordinary landing, while click acceptance retains
+the proved source point.
+
 The window's =StageSlot= retains one projection receiver and one transfer job.
 Dropping it cancels the added job. Canonical immutable preparation identity and
 section coverage are distinct from raw resource identity; admission verifies both.

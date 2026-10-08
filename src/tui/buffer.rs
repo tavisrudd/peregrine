@@ -232,12 +232,25 @@ pub(super) trait Highlighting {
 
 /// Everything a picker preview asks of a view.
 pub(super) trait PreviewView:
-    StyledRows + PickerPanel + Fit + LandOnMark + BufferMarks + Highlighting
+    StyledRows
+    + PickerPanel
+    + Fit
+    + LandOnMark
+    + BufferMarks
+    + Highlighting
+    + super::preview_point::PreviewPoint
 {
 }
 
-impl<T: StyledRows + PickerPanel + Fit + LandOnMark + BufferMarks + Highlighting> PreviewView
-    for T
+impl<
+        T: StyledRows
+            + PickerPanel
+            + Fit
+            + LandOnMark
+            + BufferMarks
+            + Highlighting
+            + super::preview_point::PreviewPoint,
+    > PreviewView for T
 {
 }
 

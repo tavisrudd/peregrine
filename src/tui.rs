@@ -86,6 +86,7 @@ mod position_notice;
 mod preparation;
 mod presenter;
 mod preview;
+mod preview_point;
 mod resize_events;
 mod search_ui;
 mod source_view;
@@ -7235,11 +7236,24 @@ fn run_core(
                     entry_pointer::stage(&mut runtime.navigation, layout);
                     runtime.stage_other_entry_rows();
                 }
+                if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
+                    preview.stage_window_paint(&runtime.navigation, layout);
+                }
                 runtime
                     .frame
                     .display
                     .presenter
                     .present(&mut output, &mut runtime.frame.display.canvas)?;
+                let serial = runtime.frame.display.presenter.presented_serial();
+                if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
+                    preview.commit_paint(serial);
+                }
+                if runtime.frame.input.overlay.is_none() {
+                    if let Some(entries) = &mut runtime.navigation.app.entries {
+                        entries.commit_preview_paint(serial);
+                    }
+                }
+
                 entry_pointer::commit(
                     &mut runtime.navigation,
                     runtime.frame.display.presenter.presented_serial(),
@@ -8255,6 +8269,75 @@ fn run_core(
                 .frame
                 .selection
                 .owns(runtime.frame.display.presented));
+            let has_preview = runtime.frame.input.overlay.preview_mut().is_some()
+                || (runtime.frame.input.overlay.is_none()
+                    && runtime.navigation.app.entries.is_some());
+            let preview_command = has_preview
+                .then(|| {
+                    runtime.frame.input.keymap.mouse_command_for(
+                        runtime.navigation.major_mode(),
+                        &[keymap::Mode::Minibuffer],
+                        keymap::PointerArea::PreviewContent,
+                        mouse,
+                    )
+                })
+                .flatten();
+            if let Some(command) = preview_command {
+                let serial = runtime.frame.display.presenter.presented_serial();
+                if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
+                    // The preview itself validates its committed body allocation.
+                    let in_body = runtime.frame.display.presented.rects.body;
+                    if mouse.column as usize >= in_body.x
+                        && (mouse.column as usize) < in_body.x.saturating_add(in_body.width)
+                        && mouse.row as usize >= in_body.y
+                        && (mouse.row as usize) < in_body.y.saturating_add(in_body.height)
+                    {
+                        if let Some(mark) = preview.pointer(
+                            &mut runtime.navigation,
+                            command,
+                            mouse.row as usize,
+                            mouse.column as usize,
+                            serial,
+                        )? {
+                            preview.accept_point(&mut runtime.navigation, &mark);
+                            runtime.frame.input.overlay = Overlay::None;
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
+                } else if runtime.frame.input.overlay.is_none() {
+                    if let Some(mut entries) = runtime.navigation.app.entries.take() {
+                        if entries.preview_contains(
+                            runtime.frame.display.presented,
+                            mouse.row as usize,
+                            mouse.column as usize,
+                        ) {
+                            let opened = entries.preview_pointer(
+                                &mut runtime.navigation,
+                                command,
+                                mouse.row as usize,
+                                mouse.column as usize,
+                                serial,
+                                (
+                                    runtime.frame.display.requested.width,
+                                    runtime.frame.display.requested.height,
+                                ),
+                            )?;
+                            runtime.navigation.app.entries = Some(entries);
+                            if let Some((key, buffer)) = opened {
+                                runtime.navigation.switch_buffer(
+                                    key,
+                                    buffer,
+                                    navigation::Leave::FORWARD,
+                                );
+                            }
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                        runtime.navigation.app.entries = Some(entries);
+                    }
+                }
+            }
             if runtime.frame.input.overlay.is_none()
                 && runtime.navigation.source_view.is_none()
                 && runtime.navigation.app.entries.is_some()
