@@ -394,6 +394,7 @@ pub(crate) trait Document: Sync {
 static WINDOW_KEYS: &[KeyBinding] = &[
     ("RET", Command::OrgEnter),
     ("t", Command::ToggleTree),
+    ("T", Command::HideTree),
     ("r", Command::ShowMarks),
     ("b", Command::PopMark),
     ("[", Command::PreviousBuffer),

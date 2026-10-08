@@ -876,6 +876,7 @@ the existing file picker.
 | Key             | Action                                                                                           |
 |-----------------|--------------------------------------------------------------------------------------------------|
 | `t`             | Show the heading tree; focus it if only one pane fits or it is already open; in the tree, accept |
+| `T`             | Hide the visible heading or symbol tree, keeping the displayed contents position                 |
 | `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point     |
 | `w`             | `widen`: show the whole buffer                                                                   |
 | `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer                |
@@ -902,7 +903,9 @@ focus. From contents, the first `t` opens the tree. When the tree and
 contents fit side by side, focus stays in contents; another `t` focuses the
 open tree. When only one pane fits, the first `t` focuses the tree immediately.
 `q` or `-` (`core/tree-hide`) in the tree hides it and returns to contents,
-keeping the previewed position.
+keeping the previewed position. `T` (`core/tree-hide`) hides a visible tree
+from either pane; from contents it keeps the current point and viewport. It
+does nothing while the tree is hidden.
 Accepting with `t` or Enter keeps the companion open. Without tree movement,
 these focus round trips preserve contents point and viewport.
 Text before the first outline node has a `Front Matter` entry in the buffer's

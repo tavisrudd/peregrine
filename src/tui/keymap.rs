@@ -1327,7 +1327,7 @@ impl Command {
             Self::ToggleTree => "Show the heading or symbol tree; focus it when only one pane fits or it is already open.",
             Self::CancelTree => "Restore the contents position from before tree focus, then focus the contents.",
             Self::AcceptTree => "Keep the tree selection's contents position and focus the contents.",
-            Self::HideTree => "Hide the companion tree and focus contents, keeping the previewed position.",
+            Self::HideTree => "Hide the visible outline tree. From tree focus, keep its previewed position; from contents, keep its current position.",
             Self::ShowMarks => {
                 "Search the global mark ring, previewing each mark; marks in *log* and *help* are left out."
             }
@@ -1877,6 +1877,7 @@ pub(super) struct CommandContext {
     pub owner: Option<CommandOwner>,
     pub entries_live: bool,
     pub tree_focused: bool,
+    pub tree_visible: bool,
     pub narrowed: bool,
     pub survey_active: bool,
     pub survey_readable: bool,
@@ -1898,6 +1899,7 @@ impl CommandContext {
             owner: None,
             entries_live: false,
             tree_focused: false,
+            tree_visible: false,
             narrowed: false,
             survey_active: false,
             survey_readable: mode.survey().is_some() && !mode.is_special(),
@@ -1967,7 +1969,8 @@ impl Command {
             | Self::UnfoldChildren
             | Self::NarrowToSubtree
             | Self::NarrowToSubtreeToggle => outline,
-            Self::CancelTree | Self::AcceptTree | Self::HideTree => outline && context.tree_focused,
+            Self::CancelTree | Self::AcceptTree => outline && context.tree_focused,
+            Self::HideTree => outline && context.tree_visible,
             Self::OrgCycle | Self::OrgShifttab | Self::NextItem | Self::PreviousItem => {
                 document && mode.elements().is_some()
             }
@@ -2924,8 +2927,9 @@ mod tests {
         );
     }
 
-    /// A command that only one minor mode's map binds is named after the
-    /// mode, and the mode lists it; no other command is.
+    /// A command exclusive to one minor map is named after that mode. A
+    /// mode-owned command may also be bound elsewhere, but its owner must
+    /// declare and bind it.
     #[test]
     fn commands_bound_only_in_one_minor_mode_are_named_after_it() {
         let map = Keymap::document_defaults();
@@ -2962,8 +2966,16 @@ mod tests {
                     assert!(mode
                         .commands()
                         .any(|listed| listed.is_same_command(command)));
-                } else {
-                    assert!(id.mode.is_none(), "{keys}: {command:?}");
+                } else if let Some(owner) = id.mode {
+                    assert!(owner
+                        .commands()
+                        .any(|listed| listed.is_same_command(command)));
+                    assert!(
+                        map.bindings(Scope::Minor(owner))
+                            .iter()
+                            .any(|(_, bound)| *bound == command),
+                        "{keys}: {command:?}"
+                    );
                 }
             }
         }
@@ -3556,6 +3568,46 @@ mod tests {
                 map.feed(chord.key_event()),
                 Resolution::Command(Command::KillBuffer)
             );
+        }
+    }
+
+    #[test]
+    fn shifted_t_hides_from_contents_and_input_maps_keep_it_typed() {
+        let mut map = Keymap::document_defaults();
+        for minors in [&[][..], &[Mode::Tree][..]] {
+            map.set_modes(&ORG_MODE, minors, &[]);
+            for key in [
+                KeyEvent::new(KeyCode::Char('T'), KeyModifiers::NONE),
+                KeyEvent::new(KeyCode::Char('t'), KeyModifiers::SHIFT),
+            ] {
+                assert_eq!(map.feed(key), Resolution::Command(Command::HideTree));
+            }
+        }
+
+        for mode in [
+            Mode::EntrySearch,
+            Mode::Isearch,
+            Mode::HeadingSearch,
+            Mode::TreeSearch,
+            Mode::MarkSearch,
+            Mode::FindFile,
+            Mode::BufferSearch,
+            Mode::CommandPalette,
+            Mode::Xref,
+            Mode::ThemePicker,
+        ] {
+            map.set_modes(&crate::mode::DIRECTORY_MODE, &[Mode::Minibuffer, mode], &[]);
+            for key in [
+                KeyEvent::new(KeyCode::Char('T'), KeyModifiers::NONE),
+                KeyEvent::new(KeyCode::Char('t'), KeyModifiers::SHIFT),
+            ] {
+                let expected = if mode == Mode::EntrySearch {
+                    Resolution::Command(Command::EntrySelfInsert)
+                } else {
+                    Resolution::Unbound
+                };
+                assert_eq!(map.feed(key), expected, "{mode:?}");
+            }
         }
     }
 

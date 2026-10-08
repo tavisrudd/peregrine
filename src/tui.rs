@@ -4869,10 +4869,15 @@ fn run_companion_command(
     command: ViewCommand,
     screen: ScreenSize,
 ) -> io::Result<bool> {
-    if matches!(command, ViewCommand::AcceptTree | ViewCommand::HideTree)
-        && companion_view(nav).tree_focused()
-        && nav.staging()
-    {
+    let waits_for_layout = nav.staging()
+        && match command {
+            ViewCommand::AcceptTree => companion_view(nav).tree_focused(),
+            ViewCommand::HideTree => companion_view(nav)
+                .companion()
+                .is_some_and(|tree| tree.shown),
+            _ => false,
+        };
+    if waits_for_layout {
         debug_assert!(nav.stage_wait.is_none());
         nav.stage_wait = Some(command);
         return Ok(true);
@@ -6214,6 +6219,10 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
     context.tree_focused = nav.source_view.as_ref().map_or_else(
         || window::CompanionView::tree_focused(&nav.app),
         window::CompanionView::tree_focused,
+    );
+    context.tree_visible = nav.source_view.as_ref().map_or_else(
+        || window::CompanionView::companion(&nav.app).is_some_and(|tree| tree.shown),
+        |view| window::CompanionView::companion(view).is_some_and(|tree| tree.shown),
     );
     context.narrowed = nav.source_view.as_ref().map_or_else(
         || nav.partial_zoom || nav.app.narrowed_to.is_some(),
@@ -15567,6 +15576,44 @@ mod tests {
     }
 
     #[test]
+    fn hide_tree_from_contents_preserves_position_and_does_not_summon() {
+        use super::window::{self, CompanionView};
+
+        for (path, prefix) in [
+            ("hide-from-contents.org", "*"),
+            ("hide-from-contents.md", "#"),
+        ] {
+            let text = (0..80)
+                .map(|index| format!("{prefix} Heading {index}\nbody\n"))
+                .collect::<String>();
+            let mut app = App::new(&text, Path::new(path), 100, 30);
+            window::focus_companion(&mut app, true, false);
+            window::focus_companion(&mut app, false, false);
+            assert!(app.companion().unwrap().shown);
+            assert!(!app.tree_focused());
+
+            app.move_point(100);
+            assert!(app.top > 0);
+            let point = app.current_mark();
+            let rows = (app.cursor, app.top);
+            app.tree_cache.as_mut().unwrap().cursor = 1;
+
+            assert!(window::companion_command(&mut app, ViewCommand::HideTree));
+            assert!(!app.companion().unwrap().shown);
+            assert!(!app.tree_focused());
+            assert_eq!(app.current_mark(), point);
+            assert_eq!((app.cursor, app.top), rows);
+            assert!(!window::companion_command(&mut app, ViewCommand::HideTree));
+            assert!(!app.companion().unwrap().shown);
+        }
+
+        let mut app = App::new("* First\n", Path::new("hidden.org"), 100, 30);
+        assert!(app.companion().is_none());
+        assert!(!window::companion_command(&mut app, ViewCommand::HideTree));
+        assert!(app.companion().is_none());
+    }
+
+    #[test]
     fn summoned_companion_focus_uses_available_body_rows() {
         use super::window::CompanionView;
         for (height, focused) in [(10, true), (11, false)] {
@@ -15947,6 +15994,61 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn contents_hide_waits_for_staged_geometry_before_hiding() {
+        use super::{
+            navigation::Navigation,
+            window::{self, CompanionView},
+        };
+
+        let text = format!(
+            "* Root\n{}* Child\nchild body\n",
+            "long body text\n".repeat(6000)
+        );
+        let path = Path::new("contents-hide-stage.org");
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, path);
+        let mut app = App::from_document(&document, path, 100, 30);
+        window::focus_companion(&mut app, true, false);
+        window::focus_companion(&mut app, false, false);
+        let point = app.current_mark();
+        let rows = (app.cursor, app.top);
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        super::stage_view_change(&mut nav, (false, Default::default(), None));
+        assert!(nav.app.viewport_preview.is_some());
+
+        assert!(super::run_companion_command(
+            &mut nav,
+            &document,
+            None,
+            ViewCommand::HideTree,
+            super::ScreenSize {
+                width: 100,
+                height: 30,
+            },
+        )
+        .unwrap());
+        assert_eq!(nav.stage_wait, Some(ViewCommand::HideTree));
+        assert!(nav.app.companion().unwrap().shown);
+
+        window::synchronize_companion(&mut nav.app);
+        let next = nav.stage_rx.take().unwrap().recv().unwrap();
+        nav.app.adopt_stage(next);
+        super::run_waiting_command(
+            &mut nav,
+            &document,
+            None,
+            super::ScreenSize {
+                width: 100,
+                height: 30,
+            },
+        );
+        assert!(!nav.app.companion().unwrap().shown);
+        assert!(!nav.app.tree_focused());
+        assert_eq!(nav.app.current_mark(), point);
+        assert_eq!((nav.app.cursor, nav.app.top), rows);
     }
 
     #[test]

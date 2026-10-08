@@ -206,7 +206,8 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. =Command::available= evaluates explicit requirements against immutable
   =CommandContext= facts. M-x constructs this snapshot from the selected window,
-  buffer interpretation and frame when opening, then revalidates owner and
+  its visible companion, buffer interpretation and frame when opening, then
+  revalidates owner and
   eligibility before accepting. Bindings and command names do not grant support.
   Existing picker overlays keep ownership; M-x cannot replace them and strand
   their preview. Pointer or payload-dependent commands remain outside M-x.
@@ -410,9 +411,11 @@ wake. Tree-only views and viewport previews always answer with point.
   focus stays in contents; otherwise the command focuses the tree immediately.
   =CompanionView::companion_beside= exposes the existing frame layout decision.
   Another =t= from contents focuses the open companion. Tree =t= and Enter accept and return
-  to contents with the companion still open; =q= and =-= hide it. Named
-  companion commands dispatch through the shared interface from keys and M-x,
-  including =core/tree-hide=. Tree heading rows and
+  to contents with the companion still open; =q= and =-= hide it from tree focus,
+  while =T= hides it from either pane. From contents, hiding leaves point and
+  viewport untouched; tree focus accepts the selected preview through the
+  existing stage barrier. Named companion commands dispatch through the shared
+  interface from keys and M-x, including =core/tree-hide=. Tree heading rows and
   uncached search labels inherit the contents layout's keyword-marker setting;
   the shared renderer applies it, and the heading-display cache key invalidates
   rows when it changes. Focus entry records the

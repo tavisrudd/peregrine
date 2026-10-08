@@ -410,6 +410,7 @@ mod tests {
         let mut palette = CommandPalette::for_context(&keymap, &context);
         for command in [
             ViewCommand::AcceptTree,
+            ViewCommand::HideTree,
             ViewCommand::Widen,
             ViewCommand::SurveyYes,
             ViewCommand::OtherWindow,
@@ -418,6 +419,7 @@ mod tests {
             assert!(!palette.entries.iter().any(|entry| entry.command == command));
         }
         context.tree_focused = true;
+        context.tree_visible = true;
         context.narrowed = true;
         context.survey_active = true;
         context.multiple_windows = true;
@@ -425,6 +427,7 @@ mod tests {
         palette = CommandPalette::for_context(&keymap, &context);
         for command in [
             ViewCommand::AcceptTree,
+            ViewCommand::HideTree,
             ViewCommand::Widen,
             ViewCommand::SurveyYes,
             ViewCommand::OtherWindow,
@@ -433,10 +436,23 @@ mod tests {
             assert!(palette.entries.iter().any(|entry| entry.command == command));
             assert!(palette.accepts(command, &context));
         }
+        context.tree_focused = false;
+        palette = CommandPalette::for_context(&keymap, &context);
+        assert!(palette
+            .entries
+            .iter()
+            .any(|entry| entry.command == ViewCommand::HideTree));
+        assert!(!palette
+            .entries
+            .iter()
+            .any(|entry| entry.command == ViewCommand::AcceptTree));
         context.narrowed = false;
         assert!(!palette.accepts(ViewCommand::Widen, &context));
         context.mode = &crate::mode::RUST_MODE;
         assert!(!palette.accepts(ViewCommand::OrgCycle, &context));
+        assert!(ViewCommand::HideTree.available(&context));
+        context.tree_visible = false;
+        assert!(!ViewCommand::HideTree.available(&context));
         context.owner.as_mut().unwrap().window.window = WindowId::at(1);
         assert!(!palette.accepts(ViewCommand::Help, &context));
     }

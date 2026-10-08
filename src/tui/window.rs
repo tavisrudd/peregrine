@@ -1052,10 +1052,18 @@ pub(super) fn companion_command(view: &mut dyn CompanionView, command: Command) 
                 }
             }
         }
-        Command::AcceptTree | Command::CancelTree | Command::HideTree if view.tree_focused() => {
-            if command == Command::HideTree {
+        Command::HideTree if view.companion().is_some_and(|tree| tree.shown) => {
+            if view.tree_focused() {
                 view.companion_mut().unwrap().hide_after_accept = true;
+                focus_companion(view, false, false);
+            } else {
+                // Contents already owns point and viewport. Hiding its visible
+                // companion must not accept a stale tree selection or move it.
+                view.companion_mut().unwrap().shown = false;
             }
+            return true;
+        }
+        Command::AcceptTree | Command::CancelTree if view.tree_focused() => {
             focus_companion(view, false, command == Command::CancelTree);
         }
         _ => return false,

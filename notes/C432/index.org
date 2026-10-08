@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C432
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: add Shift-T to hide the outline tree if it is shown.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 22:02]
   Note: Assigned to Luna in task/c432-luna; coordinator owns integration.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 22:38]
+  Note: Shared tree hide reviewed and verified
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -46,10 +50,15 @@ Read the [[file-rev:309fcc4f:docs/context/drawing-and-input.org][input context]]
 before implementation. Verify Org and source outlines at desktop and phone
 widths, with contents and tree focus, and with the tree already hidden.
 
-* TODO Shift-T hides the visible outline tree
+* DONE Shift-T hides the visible outline tree
 :PROPERTIES:
 :ID: org:01a119bf-332c-729c-a8be-01b55fdd85b5
 :ADDED: [2026-10-07 Wed 21:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 22:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Bind Shift-T to the existing shared hide behavior, extending command availability
@@ -57,6 +66,64 @@ for a visible companion tree if needed. Do not toggle the tree open when it is
 hidden. Preserve point and viewport, restore contents focus, and update generated
 help and the user-facing key table. Cover real terminal uppercase-T input and
 ensure T remains ordinary query text in input contexts.
+
+The inherited window map binds =T= to =core/tree-hide=. The shared controller
+hides a visible companion from contents without changing point or viewport; tree
+focus keeps its selected preview through the existing staged acceptance. The
+command is available through M-x only while an outline companion is visible, and
+invoking it with a hidden tree does not summon one. Query regressions cover both
+uppercase terminal encodings across the shared minibuffer maps; directory search
+routes =T= to its ordinary self-insert command.
+
+The added work reads companion visibility once when building the invocation
+snapshot and checks that boolean for hide eligibility. It adds no row or frame
+loop, allocation, filesystem access or worker work. Focused reducer and command
+availability tests passed. Private terminal checks covered Org, Markdown and Rust
+at 100 and 54 columns, including contents focus, tree focus, an already hidden
+tree, isearch input and directory-mode query input; the screenshots were
+inspected at both sizes. The coordinator owns the combined retained comparison
+and final workspace checks.
+
+Independent review checked both focus paths, hidden-tree no-op behavior,
+command eligibility and the pending-layout barrier. The command keeps its
+existing tree-owned name even though the window map also binds it; the naming
+regression now verifies the declared owner instead of forbidding shared
+bindings. Full workspace tests, clippy with warnings denied and formatting
+passed on the combined tree. Combined private terminal checks and inspected
+screenshots at 100 and 54 columns also passed.
+
+The shared release comparison covered this fix and C419 together. The control
+was clean =78a98d7c63a4=; the candidate was =31c69e309c5d= with the two reviewed
+implementation patches and their documentation. Its only unrelated dirty input
+was the C439 lane link. Both used rustc 1.99.0 and the release profile through
+=retain-bin.sh --tests=, with =--tree= for the candidate.
+
+Six interleaved control, candidate and A/A rounds used core 18, disabled ASLR,
+six corpus-path layouts and fully enabled counters. Frozen guide and performance
+corpora plus 30 synthetic source blocks were checked at 100 and 54 columns.
+Corpus hashes were =4647d2de7b25d497=, =31daa470e4bae12f= and
+=d7d93ac50240349d= respectively. Instruction-ratio medians ranged from 0.99885
+to 1.00208, within the null and layout variation, and every print hash matched.
+This is a wash rather than a speed improvement.
+
+Warm source-scroll p95 medians stayed between 32 and 46 microseconds, with no
+frames over 8 ms. Cold samples still include occasional frames over budget on
+both arms. The harness's parity check compares aggregate results, not full
+frame bytes; that limitation remains on
+[[file:../C349/index.org][the scroll-harness card]]. Picker final-preview medians
+were about 102 ms on both arms at both widths, including observer and scheduling
+cost. Key-latency variation overlapped the A/A run, and selection coalescing and
+preview counts agreed. No meaningful regression was found.
+
+The comparison uses the committed
+[[file-rev:31c69e3:scripts/retain-bin.sh][retention script]] and
+[[file-rev:31c69e3:scripts/bench_ab.py][comparison harness]], including retained
+test executables and the picker workload. The ordinary preview implementation
+is unchanged.
+
+Retained release jump-frame checks passed for Org, Markdown and Rust at
+100 and 54 columns. The observer reported no consistency findings; 2% of Org
+rows were outside its reference, so those rows remain unproved by that check.
 
 * COMMENT grooming
 :PROPERTIES:
