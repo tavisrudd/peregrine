@@ -82,7 +82,8 @@ application root as both values, independently of the packet's link cwd.
 :ID: org:01a11a9a-34af-703e-9964-d26f09151559
 :ADDED: [2026-10-08 Thu 01:21]
 :END:
-Explicit C-l requests fresh host bytes. Provider change notifications invalidate
+Explicit =M-x reload-buffer= requests fresh host bytes; =C-l= reloads when a
+stale notice is present and otherwise recenters. Provider change notifications invalidate
 live, unpinned resources. Host replacement uses the existing mode preparation
 and guarded reload publication path, including its window-state transfer.
 Org's query provider still owns evaluation against the accepted host snapshot;
@@ -127,6 +128,23 @@ Record sizes, outstanding requests and retained snapshot bytes have explicit
 bounds. Reads have operation deadlines even when their owning connection is a
 long-lived service. Idle readiness checks allocate nothing after initialization;
 the UI does not decode JSON, probe source paths or wait for the socket.
+
+Initialization may include one =initial_resource= envelope in the ordinary
+=fs.read= format. The socket worker validates its requested and canonical
+addresses against the same provider, its revision, text and negotiated record
+bounds. Configuration clones share the pending envelope without copying its
+text. Exact initial-URI resolution and the first unpinned read can use it
+without controller round trips; ordinary worker loading still validates
+metadata, producer context and snapshot authority. Consuming or discarding
+the envelope shares the resource-generation lock with change invalidation.
+Fresh reads discard it, pinned reads request their revision normally, and
+change notifications invalidate pending or in-flight launch bytes. Subsequent
+reads use the existing snapshot cache and fresh-read protocol.
+
+The outgoing queue wakes the socket worker through a nonblocking local socket
+pair after enqueue. The worker polls both descriptors and drains coalesced
+wakes into a fixed stack buffer, preserving bounded queues and partial writes.
+The cancellation timer remains bounded; output does not wait for its timeout.
 
 Resource-only print connections acknowledge =session.initialize= with
 =mode: print= and a connection identity, without session/frame/window handles.

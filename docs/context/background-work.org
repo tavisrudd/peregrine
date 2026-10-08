@@ -150,6 +150,10 @@ projection receiver -> provenance check -> compact window capture
   the terminal viewer's state.
 - =src/tui/async_open.rs=: viewer-specific open, source readiness and resize
   adapters. Its imports expose the same worker primitives to existing callers.
+  Shared =OpenJob= resolution and opening workers publish their completion
+  before waking the input loop through =WorkerJob::spawn_waking=; their
+  consumers retain ordinary guarded admission, input priority and cancellation
+  instead of waiting for a polling timeout.
 - =src/mode/runtime.rs=: buffer interpretations own optional mode providers.
   Preparation runs with an immutable resource and =WorkerPermit=. Provider
   initialization, polling and activation changes must return immediately;

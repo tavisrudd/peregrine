@@ -51,7 +51,7 @@ impl OpenJob {
         work: impl FnOnce(&WorkerPermit) -> Result<Opened, String> + Send + 'static,
     ) -> Self {
         Self {
-            inner: WorkerJob::spawn(label, work),
+            inner: WorkerJob::spawn_waking(label, work),
             target,
         }
     }

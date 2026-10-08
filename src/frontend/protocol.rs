@@ -2,6 +2,7 @@
 use serde_json::Value;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex};
 const ROOT: &str = "/@ov-frontend";
 const MAX_RECORD: usize = 32 * 1024 * 1024;
 const MAX_PENDING: usize = 32;
@@ -17,6 +18,14 @@ pub(crate) struct Configuration {
     pub(crate) providers: Vec<Provider>,
     pub(crate) record_bytes: usize,
     pub(crate) pending: usize,
+    pub(crate) initial_resource: Option<Arc<InitialResource>>,
+}
+/// One bounded launch envelope, decoded by the socket worker and consumed by
+/// ordinary resource loading. Configuration clones share ownership of its bytes.
+pub(crate) struct InitialResource {
+    pub(crate) uri: String,
+    pub(crate) canonical: String,
+    pub(crate) data: Mutex<Option<Value>>,
 }
 #[derive(Clone)]
 pub(crate) struct Target {
@@ -172,10 +181,49 @@ fn configuration(params: &Value) -> Result<Configuration, String> {
             .map(|value| value.min(maximum))
             .ok_or_else(|| format!("invalid {key}"))
     };
+    let record_bytes = limit("record_bytes", MAX_RECORD, 4096)?;
+    let initial_resource = params
+        .get("initial_resource")
+        .map(|value| {
+            let uri = field(value, "uri", 8192)?;
+            let canonical = value
+                .get("canonical_uri")
+                .map(|_| field(value, "canonical_uri", 8192))
+                .transpose()?
+                .unwrap_or_else(|| uri.clone());
+            virtual_path(&uri).map_err(|error| error.to_string())?;
+            virtual_path(&canonical).map_err(|error| error.to_string())?;
+            let provider = |uri: &str| {
+                providers
+                    .iter()
+                    .position(|provider| provider.scopes.iter().any(|scope| in_scope(uri, scope)))
+            };
+            if provider(&uri).is_none() || provider(&uri) != provider(&canonical) {
+                return Err("initial resource outside its provider scope".to_owned());
+            }
+            field(value, "revision", 256)?;
+            if value["text"]
+                .as_str()
+                .is_none_or(|text| text.len() > 16 * 1024 * 1024)
+                || serde_json::to_vec(value)
+                    .map_err(|error| error.to_string())?
+                    .len()
+                    > record_bytes
+            {
+                return Err("initial resource exceeds negotiated bounds".to_owned());
+            }
+            Ok(Arc::new(InitialResource {
+                uri,
+                canonical,
+                data: Mutex::new(Some(value.clone())),
+            }))
+        })
+        .transpose()?;
     Ok(Configuration {
         providers,
-        record_bytes: limit("record_bytes", MAX_RECORD, 4096)?,
+        record_bytes,
         pending: limit("pending_requests", MAX_PENDING, 1)?,
+        initial_resource,
     })
 }
 
@@ -485,6 +533,61 @@ pub(crate) fn root(path: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    fn initial_parameters() -> Value {
+        json!({
+            "version":1,
+            "providers":[
+                {"id":"cards", "schemes":["vfs"], "scopes":["vfs://cards"], "capabilities":["read", "resolve"]},
+                {"id":"other", "schemes":["cards"], "scopes":["cards:other"], "capabilities":["read", "resolve"]}
+            ],
+            "limits":{"record_bytes":MAX_RECORD, "pending_requests":MAX_PENDING},
+            "initial_resource":{"uri":"vfs://cards/launch", "canonical_uri":"vfs://cards/launch.org",
+                "revision":"launch-version", "text":"* Launch\n"}
+        })
+    }
+
+    #[test]
+    fn initial_resource_rejects_invalid_uri_scope_provider_and_revision() {
+        for (field, value) in [
+            ("uri", json!("file:/tmp/launch.org")),
+            ("uri", json!("vfs://outsiders/launch.org")),
+            ("uri", json!("vfs://cards/launch\n")),
+            ("canonical_uri", json!("cards:other/launch.org")),
+            ("canonical_uri", json!("vfs://outsiders/launch.org")),
+            ("revision", json!("")),
+            ("revision", json!("bad\nrevision")),
+            ("text", Value::Null),
+        ] {
+            let mut params = initial_parameters();
+            params["initial_resource"][field] = value;
+            assert!(configuration(&params).is_err(), "accepted invalid {field}");
+        }
+    }
+
+    #[test]
+    fn initial_resource_respects_record_and_text_bounds() {
+        let mut params = initial_parameters();
+        params["limits"]["record_bytes"] = json!(4096);
+        params["initial_resource"]["text"] = json!("x".repeat(4096));
+        assert!(configuration(&params).err().unwrap().contains("bounds"));
+        params["limits"]["record_bytes"] = json!(MAX_RECORD);
+        params["initial_resource"]["text"] = json!("x".repeat(16 * 1024 * 1024 + 1));
+        assert!(configuration(&params).err().unwrap().contains("bounds"));
+    }
+
+    #[test]
+    fn initial_resource_configuration_clones_share_one_envelope() {
+        let original = configuration(&initial_parameters()).unwrap();
+        let cloned = original.clone();
+        let first = original.initial_resource.unwrap();
+        let second = cloned.initial_resource.unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(first.data.lock().unwrap().take().is_some());
+        assert!(second.data.lock().unwrap().is_none());
+    }
+
     #[test]
     fn registered_uri_identity_preserves_directory_and_scheme() {
         for value in [

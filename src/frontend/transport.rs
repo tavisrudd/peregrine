@@ -91,6 +91,7 @@ impl crate::resource::SnapshotAuthority for Authority {
 pub(crate) struct Client {
     pub(crate) epoch: String,
     outgoing: mpsc::SyncSender<Vec<u8>>,
+    outgoing_wake: UnixStream,
     queued: AtomicUsize,
     controls: mpsc::SyncSender<Request>,
     ready: Mutex<mpsc::Receiver<Request>>,
@@ -137,10 +138,14 @@ impl Connection {
         socket.set_nonblocking(true)?;
         let guard = socket.try_clone()?;
         let (send, outgoing) = mpsc::sync_channel(MAX_PENDING);
+        let (outgoing_wake, wake_reader) = UnixStream::pair()?;
+        outgoing_wake.set_nonblocking(true)?;
+        wake_reader.set_nonblocking(true)?;
         let (controls, ready) = mpsc::sync_channel(MAX_CONTROL);
         let client = Arc::new(Client {
             epoch: super::discriminator("e"),
             outgoing: send,
+            outgoing_wake,
             queued: AtomicUsize::new(0),
             controls,
             ready: Mutex::new(ready),
@@ -155,7 +160,7 @@ impl Connection {
         });
         let service = client.clone();
         let pump = WorkerJob::spawn_service("Frontend socket", move |permit| {
-            let result = pump(socket, outgoing, &service, permit);
+            let result = pump(socket, outgoing, wake_reader, &service, permit);
             service.disconnect(
                 result
                     .as_ref()
@@ -200,6 +205,16 @@ impl Client {
         if let Err(error) = self.outgoing.try_send(record) {
             self.queued.fetch_sub(bytes, Ordering::Relaxed);
             return Err(error.to_string());
+        }
+        // Queue first, then wake the poll. A full wake socket already represents
+        // pending output; producers never wait for the transport worker.
+        loop {
+            match (&self.outgoing_wake).write(&[1]) {
+                Ok(_) => break,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error.to_string()),
+            }
         }
         Ok(())
     }
@@ -325,6 +340,19 @@ impl Client {
                     .map(|_| protocol::field(&message["params"], "revision", 256))
                     .transpose()?;
                 let mut resources = self.resources.lock().unwrap();
+                if let Some(initial) = configuration
+                    .as_ref()
+                    .and_then(|config| config.initial_resource.as_ref())
+                {
+                    if initial.uri == uri || initial.canonical == uri {
+                        let mut data = initial.data.lock().unwrap();
+                        if !revision.as_deref().is_some_and(|revision| {
+                            data.as_ref().and_then(|row| row["revision"].as_str()) == Some(revision)
+                        }) {
+                            *data = None;
+                        }
+                    }
+                }
                 for ((requested, pin), slot) in resources.iter_mut() {
                     if pin.is_some()
                         || (requested != &uri && slot.canonical.as_deref() != Some(uri.as_str()))
@@ -510,6 +538,17 @@ impl Client {
     ) -> io::Result<Value> {
         let operation = Operation::new(permit);
         let provider = self.provider(&operation, uri, false)?;
+        if uri == target {
+            if let Some(initial) = self
+                .registration
+                .get()
+                .and_then(|config| config.initial_resource.as_ref())
+            {
+                if initial.uri == uri && initial.data.lock().unwrap().is_some() {
+                    return Ok(json!({"uri":initial.canonical}));
+                }
+            }
+        }
         self.request_operation(
             &operation,
             "fs.resolve",
@@ -578,7 +617,7 @@ impl Client {
         operation.check()?;
         protocol::virtual_path(uri)?;
         let key = (uri.to_owned(), pin.map(str::to_owned));
-        let generation = {
+        let (generation, initial_result) = {
             let mut resources = self.resources.lock().unwrap();
             if !resources.contains_key(&key) && resources.len() >= MAX_RESOURCES {
                 return Err(io::Error::other("too many virtual resources"));
@@ -598,14 +637,37 @@ impl Client {
             }
             let slot = resources.entry(key.clone()).or_default();
             slot.generation = self.next.fetch_add(1, Ordering::Relaxed);
-            slot.generation
+            // Take the launch envelope under the same lock as generation assignment
+            // and fs.changed, so old bytes cannot acquire a post-change generation.
+            let initial = self
+                .registration
+                .get()
+                .and_then(|config| config.initial_resource.as_ref())
+                .filter(|initial| (initial.uri == uri || initial.canonical == uri) && pin.is_none())
+                .and_then(|initial| {
+                    let data = initial.data.lock().unwrap().take();
+                    if data.is_some() {
+                        // Canonical changes must also supersede an alias while its
+                        // producer context or ordinary snapshot preparation is pending.
+                        slot.canonical = Some(initial.canonical.clone());
+                    }
+                    data
+                })
+                .map(|mut result| {
+                    result["uri"] = json!(uri);
+                    result
+                });
+            (slot.generation, initial.filter(|_| !fresh))
         };
         let provider = self.provider(operation, uri, false)?;
         let mut parameters = json!({"connection":self.epoch,"provider":provider,"uri":uri});
         if let Some(pin) = pin {
             parameters["revision"] = json!(pin);
         }
-        let result = self.request_operation(operation, "fs.read", parameters)?;
+        let result = match initial_result {
+            Some(result) => result,
+            None => self.request_operation(operation, "fs.read", parameters)?,
+        };
         if result["uri"].as_str() != Some(uri) {
             return Err(io::Error::other("fs.read returned a different URI"));
         }
@@ -742,6 +804,7 @@ impl Client {
 fn pump(
     mut socket: UnixStream,
     outgoing: mpsc::Receiver<Vec<u8>>,
+    mut wake_reader: UnixStream,
     client: &Client,
     permit: &WorkerPermit,
 ) -> Result<(), String> {
@@ -749,6 +812,7 @@ fn pump(
     let mut output = Vec::new();
     let mut sent = 0;
     let mut chunk = [0; 8192];
+    let mut wake_bytes = [0; 256];
     while !permit.cancelled() {
         if sent == output.len() {
             output.clear();
@@ -757,23 +821,42 @@ fn pump(
                 output = record;
             }
         }
-        let mut descriptor = libc::pollfd {
-            fd: socket.as_raw_fd(),
-            events: libc::POLLIN
-                | if sent < output.len() {
-                    libc::POLLOUT
-                } else {
-                    0
-                },
-            revents: 0,
-        };
-        // SAFETY: a live socket and one writable poll descriptor.
-        if unsafe { libc::poll(&mut descriptor, 1, 20) } < 0 {
+        let mut descriptors = [
+            libc::pollfd {
+                fd: socket.as_raw_fd(),
+                events: libc::POLLIN
+                    | if sent < output.len() {
+                        libc::POLLOUT
+                    } else {
+                        0
+                    },
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: wake_reader.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        // SAFETY: two live sockets and their writable poll descriptors.
+        if unsafe { libc::poll(descriptors.as_mut_ptr(), descriptors.len() as _, 20) } < 0 {
             if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
                 continue;
             }
             return Err(io::Error::last_os_error().to_string());
         }
+        if descriptors[1].revents & libc::POLLIN != 0 {
+            loop {
+                match wake_reader.read(&mut wake_bytes) {
+                    Ok(0) => return Err("outgoing wake closed".into()),
+                    Ok(_) => {}
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(error) => return Err(error.to_string()),
+                }
+            }
+        }
+        let descriptor = &descriptors[0];
         if sent < output.len() && descriptor.revents & libc::POLLOUT != 0 {
             match socket.write(&output[sent..]) {
                 Ok(0) => return Err("socket write closed".into()),
@@ -820,11 +903,21 @@ mod tests {
     use std::path::Path;
 
     fn connection() -> (Connection, UnixStream) {
+        connection_with_initial(None)
+    }
+    fn connection_with_initial(initial: Option<Value>) -> (Connection, UnixStream) {
         let (viewer, controller) = UnixStream::pair().unwrap();
+        controller
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
         let connection = Connection::from_socket(viewer).unwrap();
-        let control = protocol::decode_control("session.initialize", &json!({
+        let mut parameters = json!({
             "version":1,"providers":[{"id":"cards","schemes":["vfs"],"scopes":["vfs://cards"],"capabilities":["read","resolve","list"]}],"limits":{"record_bytes":MAX_RECORD,"pending_requests":MAX_PENDING}
-        })).unwrap();
+        });
+        if let Some(initial) = initial {
+            parameters["initial_resource"] = initial;
+        }
+        let control = protocol::decode_control("session.initialize", &parameters).unwrap();
         let Control::Initialize(configuration) = control else {
             panic!("initialization");
         };
@@ -857,6 +950,178 @@ mod tests {
                 .read(permit, uri, pin)
                 .map_err(|error| error.to_string())
         })
+    }
+
+    fn launch_resource() -> Value {
+        json!({
+            "uri":"vfs://cards/launch", "canonical_uri":"vfs://cards/launch.org",
+            "revision":"launch-version", "text":"* Launch\n", "mime":"text/org",
+            "navigation":{"directory":"/application/sub", "project_root":"/application"}
+        })
+    }
+
+    #[test]
+    fn initial_resource_resolves_and_reads_without_rpc_with_live_authority() {
+        let (connection, mut controller) = connection_with_initial(Some(launch_resource()));
+        let client = connection.client.clone();
+        let resolved = WorkerJob::spawn("Launch resolve", move |permit| {
+            client
+                .resolve(permit, "vfs://cards/launch", "vfs://cards/launch")
+                .map_err(|error| error.to_string())
+        })
+        .wait_result()
+        .unwrap();
+        assert_eq!(resolved["uri"], "vfs://cards/launch.org");
+        let snapshot = read(connection.client.clone(), "vfs://cards/launch.org", None)
+            .wait_result()
+            .unwrap();
+        assert_eq!(snapshot.text().unwrap(), "* Launch\n");
+        assert_eq!(snapshot.version.as_deref(), Some("launch-version"));
+        assert_eq!(
+            snapshot.navigation.as_ref().unwrap().search_root(),
+            Path::new("/application")
+        );
+        assert!(snapshot.origin.is_none() && snapshot.backing_path.is_none());
+        let authority = snapshot.authority.as_ref().unwrap();
+        assert_eq!(
+            authority.path(),
+            protocol::virtual_path("vfs://cards/launch.org").unwrap()
+        );
+        assert_eq!(authority.current(), Some(true));
+        controller.set_nonblocking(true).unwrap();
+        assert_eq!(
+            controller.read(&mut [0; 1]).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        connection
+            .client
+            .message(json!({"jsonrpc":"2.0", "method":"fs.changed", "params":{
+                "uri":"vfs://cards/launch.org", "revision":"new-version"
+            }}))
+            .unwrap();
+        assert_eq!(authority.current(), Some(false));
+    }
+
+    #[test]
+    fn fresh_read_discards_initial_resource_and_pinned_read_uses_rpc() {
+        for pin in [None, Some("different-version")] {
+            let (connection, mut controller) = connection_with_initial(Some(launch_resource()));
+            let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+            let client = connection.client.clone();
+            let worker = WorkerJob::spawn("Launch bypass", move |permit| {
+                client
+                    .read_fresh(permit, "vfs://cards/launch", pin, pin.is_none())
+                    .map_err(|error| error.to_string())
+            });
+            let requested = request(&mut reader);
+            assert_eq!(requested["method"], "fs.read");
+            assert_eq!(requested["params"]["revision"].as_str(), pin);
+            reply(
+                &mut controller,
+                &requested,
+                json!({
+                    "uri":"vfs://cards/launch", "canonical_uri":"vfs://cards/launch.org",
+                    "revision":pin.unwrap_or("fresh-version"), "text":"* Requested\n"
+                }),
+            );
+            assert_eq!(
+                worker.wait_result().unwrap().text().unwrap(),
+                "* Requested\n"
+            );
+            let initial = connection
+                .client
+                .registration
+                .get()
+                .unwrap()
+                .initial_resource
+                .as_ref()
+                .unwrap();
+            assert_eq!(initial.data.lock().unwrap().is_some(), pin.is_some());
+        }
+    }
+
+    #[test]
+    fn canonical_change_before_initial_read_requires_current_rpc_snapshot() {
+        let (connection, mut controller) = connection_with_initial(Some(launch_resource()));
+        connection
+            .client
+            .message(json!({"jsonrpc":"2.0", "method":"fs.changed", "params":{
+                "uri":"vfs://cards/launch.org", "revision":"changed-version"
+            }}))
+            .unwrap();
+        let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+        let worker = read(connection.client.clone(), "vfs://cards/launch", None);
+        let requested = request(&mut reader);
+        assert_eq!(requested["method"], "fs.read");
+        reply(
+            &mut controller,
+            &requested,
+            json!({
+                "uri":"vfs://cards/launch", "canonical_uri":"vfs://cards/launch.org",
+                "revision":"changed-version", "text":"* Changed\n"
+            }),
+        );
+        assert_eq!(worker.wait_result().unwrap().text().unwrap(), "* Changed\n");
+    }
+
+    #[test]
+    fn canonical_change_during_initial_producer_read_cannot_publish_stale_host() {
+        let mut initial = launch_resource();
+        initial["producer_context"] = json!({"uri":"vfs://cards/context.org"});
+        let (connection, mut controller) = connection_with_initial(Some(initial));
+        let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+        let worker = read(connection.client.clone(), "vfs://cards/launch", None);
+        let requested = request(&mut reader);
+        assert_eq!(requested["params"]["uri"], "vfs://cards/context.org");
+        connection
+            .client
+            .message(json!({"jsonrpc":"2.0", "method":"fs.changed", "params":{
+                "uri":"vfs://cards/launch.org", "revision":"changed-version"
+            }}))
+            .unwrap();
+        reply(
+            &mut controller,
+            &requested,
+            json!({
+                "uri":"vfs://cards/context.org", "revision":"context-version", "text":"* Context\n"
+            }),
+        );
+        assert!(worker.wait_result().err().unwrap().contains("superseded"));
+        let resources = connection.client.resources.lock().unwrap();
+        assert!(resources
+            .get(&("vfs://cards/launch".into(), None))
+            .unwrap()
+            .snapshot
+            .is_none());
+    }
+
+    #[test]
+    fn initial_envelope_metadata_uses_ordinary_read_validation() {
+        let mut initial = launch_resource();
+        initial["navigation"] = json!({"directory":"relative/path"});
+        let (connection, _controller) = connection_with_initial(Some(initial));
+        assert!(read(connection.client.clone(), "vfs://cards/launch", None)
+            .wait_result()
+            .is_err());
+        assert!(connection
+            .client
+            .resources
+            .lock()
+            .unwrap()
+            .values()
+            .all(|slot| slot.snapshot.is_none()));
+    }
+
+    #[test]
+    fn queued_output_records_drain_in_order_without_controller_input() {
+        let (connection, controller) = connection();
+        for index in 0..8 {
+            connection.client.send(json!({"sequence":index})).unwrap();
+        }
+        let mut reader = io::BufReader::new(controller);
+        for index in 0..8 {
+            assert_eq!(request(&mut reader)["sequence"], index);
+        }
     }
 
     #[test]
