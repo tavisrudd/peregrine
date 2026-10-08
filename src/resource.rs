@@ -238,6 +238,14 @@ impl ResourceData {
         })
     }
 
+    /// Known source support, independent of file existence or permissions.
+    pub(crate) fn can_reload(&self) -> bool {
+        self.authority.is_some() || (self.backing_path.is_some() && self.revision.is_none())
+    }
+    pub(crate) fn has_physical_origin(&self) -> bool {
+        self.authority.is_none() || self.origin.is_some()
+    }
+
     pub(crate) fn stale(&self) -> bool {
         self.stale.load(std::sync::atomic::Ordering::Relaxed)
     }
@@ -379,5 +387,29 @@ mod coordinate_tests {
             let resource = ResourceData::new(text.as_bytes().to_vec(), None);
             assert_eq!(resource.line_column(byte), expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod action_support_tests {
+    use super::*;
+    #[test]
+    fn reload_support_requires_a_retained_target_and_a_current_local_revision() {
+        let memory = ResourceData::new(b"text".to_vec(), None);
+        assert!(!memory.can_reload());
+        let local =
+            ResourceData::from_file(b"text".to_vec(), None, std::path::Path::new("local.org"));
+        assert!(local.can_reload());
+        let historical = ResourceData::from_file(
+            b"text".to_vec(),
+            Some("revision".into()),
+            std::path::Path::new("local.org"),
+        );
+        assert!(!historical.can_reload());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            assert!(local.can_reload());
+            assert!(local.has_physical_origin());
+        });
+        assert_eq!(allocations, 0);
     }
 }

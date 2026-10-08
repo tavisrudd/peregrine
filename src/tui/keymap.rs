@@ -1863,6 +1863,201 @@ impl Command {
     }
 }
 
+/// Identity of the live interpretation and window which invoked M-x.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct CommandOwner {
+    pub window: super::window::WindowRef,
+    pub runtime: Option<super::buffer_store::RuntimeId>,
+}
+
+/// Immutable eligibility facts of the owner invoking a command. The palette's
+/// own minibuffer is deliberately absent: it cannot grant its origin a capability.
+pub(super) struct CommandContext {
+    pub mode: &'static MajorMode,
+    pub owner: Option<CommandOwner>,
+    pub entries_live: bool,
+    pub tree_focused: bool,
+    pub narrowed: bool,
+    pub survey_active: bool,
+    pub survey_readable: bool,
+    pub survey_writable: bool,
+    pub update_supported: bool,
+    pub reload_supported: bool,
+    pub link_supported: bool,
+    pub editor_supported: bool,
+    pub info_supported: bool,
+    pub multiple_windows: bool,
+    pub can_split: bool,
+    pub window_input: bool,
+}
+
+impl CommandContext {
+    pub(super) fn for_mode(mode: &'static MajorMode) -> Self {
+        Self {
+            mode,
+            owner: None,
+            entries_live: false,
+            tree_focused: false,
+            narrowed: false,
+            survey_active: false,
+            survey_readable: mode.survey().is_some() && !mode.is_special(),
+            survey_writable: mode.survey().is_some() && !mode.is_special(),
+            update_supported: false,
+            reload_supported: !mode.is_special(),
+            link_supported: !mode.is_special(),
+            editor_supported: !mode.is_special(),
+            info_supported: !mode.is_special(),
+            multiple_windows: false,
+            can_split: false,
+            window_input: true,
+        }
+    }
+}
+
+impl Command {
+    /// Whether this named operation is supported by its invocation owner.
+    /// Exhaustive command metadata keeps new commands from inheriting a blanket
+    /// global permission. This asks pure facts, independently of key bindings.
+    pub(super) fn available(self, context: &CommandContext) -> bool {
+        let mode = context.mode;
+        let entries = context.entries_live && mode.entries().is_some();
+        let ordinary = context.window_input && !entries;
+        let document = ordinary && mode.document().is_some();
+        let outline = ordinary && (mode.document().is_some() || mode.symbols().is_some());
+        match self {
+            Self::SetMajorMode(target) => {
+                context.window_input && (target.entries().is_some() || !mode.is_special())
+            }
+            Self::KillBuffer
+            | Self::BuryBuffer
+            | Self::OpenProjectFile
+            | Self::OpenMarkedBuffer
+            | Self::ShowLog
+            | Self::Help
+            | Self::Suspend
+            | Self::LoadTheme
+            | Self::EnableTheme
+            | Self::DisableTheme
+            | Self::Quit => true,
+            Self::Execute => context.window_input,
+            Self::EntrySearch
+            | Self::EntryNextMatch
+            | Self::EntryPreviousMatch
+            | Self::EntryParent
+            | Self::EntryRefresh
+            | Self::EntryHidden
+            | Self::EntryIgnore
+            | Self::EntryContentScope => context.window_input && entries,
+            Self::IsearchForward | Self::IsearchReverse => context.window_input,
+            Self::SearchHeadings => context.window_input && (entries || outline),
+            Self::FindDefinition => {
+                ordinary && mode.document().is_none() && mode.definitions().is_some()
+            }
+            Self::ToggleTree
+            | Self::NextSibling
+            | Self::PreviousSibling
+            | Self::UpHeading
+            | Self::ToggleFold
+            | Self::FoldEntry
+            | Self::UnfoldEntry
+            | Self::FoldLevel(_)
+            | Self::FoldMoreLevels
+            | Self::FoldFewerLevels
+            | Self::FoldChildren
+            | Self::UnfoldChildren
+            | Self::NarrowToSubtree
+            | Self::NarrowToSubtreeToggle => outline,
+            Self::CancelTree | Self::AcceptTree | Self::HideTree => outline && context.tree_focused,
+            Self::OrgCycle | Self::OrgShifttab | Self::NextItem | Self::PreviousItem => {
+                document && mode.elements().is_some()
+            }
+            Self::ToggleDrawers | Self::OrgCycleKeywordMarkers | Self::OutlineToggleIds => {
+                document && mode.org_source()
+            }
+            Self::OrgToggleLevelNumbers => document,
+            Self::SetFillColumn | Self::FillColumnReset => document,
+            Self::Widen => ordinary && context.narrowed,
+            Self::SurveyMode => document && (context.survey_readable || context.survey_active),
+            Self::SurveyYes | Self::SurveyNo | Self::SurveyOther | Self::SurveyClear => {
+                document && context.survey_active && context.survey_writable
+            }
+            Self::SurveyNextUnanswered | Self::SurveyPreviousUnanswered => {
+                document && context.survey_active && context.survey_readable
+            }
+            Self::UpdateModeContent => ordinary && context.update_supported,
+            Self::ToggleFundamentalMode => ordinary && !mode.is_special(),
+            Self::ReloadBuffer => ordinary && !mode.is_special() && context.reload_supported,
+            Self::EditInEditor => ordinary && !mode.is_special() && context.editor_supported,
+            Self::StoreLink => ordinary && !mode.is_special() && context.link_supported,
+            Self::FileInfo => ordinary && !mode.is_special() && context.info_supported,
+            Self::OrgEnter
+            | Self::ShowMarks
+            | Self::ShowFileMarks
+            | Self::PopMark
+            | Self::ForwardChar
+            | Self::BackwardChar
+            | Self::ForwardWord
+            | Self::BackwardWord
+            | Self::BeginningOfLine
+            | Self::EndOfLine => ordinary,
+            Self::Start | Self::End => context.window_input,
+            Self::SelectionStart
+            | Self::SelectionEnd
+            | Self::MenuNext
+            | Self::MenuPrevious
+            | Self::MenuNextWrap
+            | Self::MenuPreviousWrap
+            | Self::MenuAccept => context.window_input && entries,
+            Self::Recenter | Self::RecenterOrReload => ordinary,
+            Self::LineDown
+            | Self::LineUp
+            | Self::PageDown
+            | Self::HalfPageDown
+            | Self::HalfPageUp
+            | Self::PreviousBuffer
+            | Self::NextBuffer => context.window_input,
+            Self::SplitWindowRight => context.window_input && context.can_split,
+            Self::OtherWindow
+            | Self::DeleteWindow
+            | Self::DeleteOtherWindows
+            | Self::BalanceWindows => context.window_input && context.multiple_windows,
+            // These require a pointer event, a key payload or a live overlay.
+            // M-x cannot restore an overlay it replaces, nor invent that input.
+            Self::MouseDragVerticalLine
+            | Self::MenuCancel
+            | Self::EntrySelectRow
+            | Self::EntrySelfInsert
+            | Self::PreviewScrollUp
+            | Self::PreviewScrollDown
+            | Self::PreviewOpenPoint
+            | Self::InputStart
+            | Self::InputEnd
+            | Self::InputBackwardChar
+            | Self::InputForwardChar
+            | Self::InputBackwardWord
+            | Self::InputForwardWord
+            | Self::InputDeleteWord
+            | Self::InputCapitalizeWord
+            | Self::InputLowercaseWord
+            | Self::InputUppercaseWord
+            | Self::InputKillLine
+            | Self::InputKillAll
+            | Self::InputKillBackwardWord
+            | Self::InputDeleteBackward
+            | Self::InputDeleteForward
+            | Self::FindFileParentDirectory
+            | Self::FindFileChildDirectory(_)
+            | Self::FindFileAnchorDirectory
+            | Self::FindFileToggleRoot
+            | Self::FindFileToggleHidden
+            | Self::FindFilePreviousRoot
+            | Self::FindFileNextRoot
+            | Self::ConfirmYes
+            | Self::ConfirmNo => false,
+        }
+    }
+}
+
 /// A key as Emacs writes it, such as `C-n` or `M-x`.
 pub(super) fn key_label(key: KeyEvent) -> String {
     KeyChord::from(key).label()

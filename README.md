@@ -1379,6 +1379,13 @@ ones are in `core`: `*help*` and the frame reports write `core/next-line` and
 (for now); typing `core/` in `M-x` still matches. The names elsewhere in this
 README are written without the prefix. `M-x` lists only the commands it can start from a prompt,
 which excludes those that need a key sequence or a picker's own keys.
+The list is limited to commands supported by the current major mode, input
+state and resource: directory navigation stays in directory-mode, Org cycling stays in document
+modes, and source outlines retain their fold commands. Tree acceptance requires
+an active tree, survey answers require active survey-mode, and `widen` appears only
+when narrowed. Mode entry remains available where the buffer can change mode;
+special generated buffers keep their mode but can still open directory-mode.
+Close an existing picker or prompt before opening `M-x`; its preview stays intact.
 
 Each major mode is an `M-x` command too (`org-mode`, `markdown-mode`,
 `text-mode`, `fundamental-mode`, `prog-mode` and the languages, such as

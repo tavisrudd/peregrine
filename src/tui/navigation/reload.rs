@@ -177,10 +177,7 @@ impl Navigation {
                 .map(|authority| authority.path().to_owned())
                 .or_else(|| resource.backing_path.clone())?
         };
-        if update.is_none()
-            && ((resource.revision.is_some() && resource.authority.is_none())
-                || self.major_mode().is_special())
-        {
+        if update.is_none() && (!resource.can_reload() || self.major_mode().is_special()) {
             return None;
         }
         let mode = self.major_mode();

@@ -70,6 +70,14 @@ a named command that exits the viewer can close its connection during dispatch.
 Subscriptions are not
 advertised or implemented in this slice.
 
+Known action support comes from immutable resource facts.
+=ResourceData::can_reload= distinguishes a retained provider authority or current
+local backing from immutable memory and pinned local snapshots; the actual reload
+guard and M-x use that same question. =has_physical_origin= distinguishes an opaque
+provider from a source with file coordinates. Point consumers use producer-proved
+origin metadata before offering editor or stored-link actions. These questions
+perform no reads, provider requests or filesystem probes.
+
 * Performance contract
 Record sizes, outstanding requests and retained snapshot bytes have explicit
 bounds. Reads have operation deadlines even when their owning connection is a

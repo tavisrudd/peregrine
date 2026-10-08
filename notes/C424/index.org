@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C424
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: mode-specific commands should not be globally registered; keep registration ownership separate from C423 availability filtering.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11951-2036-7108-95e0-6b589d1d2a95
+:ADDED: [2026-10-07 Wed 19:21]
+:END:
+#+title: C424 — Register mode-specific commands with their modes
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11951-2036-7108-95e0-6b57607356ef
+:ADDED: [2026-10-07 Wed 19:21]
+:END:
+
+Mode-specific commands currently share the global command registry. The user
+wants their registration owned by the relevant major or minor mode.
+[[file:../C423/index.org][Current command availability]] filters M-x separately;
+registration ownership needs an explicit architectural change.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11951-2036-7108-95e0-6b5663a3e3e3
+:ADDED: [2026-10-07 Wed 19:21]
+:END:
+
+Move mode-specific interactive command registration into mode descriptors or
+mode-owned registries. Keep truly global commands and mode-entry commands in
+their appropriate shared registry. Preserve qualified identities, doc strings,
+aliases, keymap resolution, named dispatch and generated help.
+
+Allowed paths are mode and command descriptors, namespace enumeration, keymaps,
+help and palette consumers, focused tests and relevant documentation. Verify
+that foreign mode commands are not globally registered, current-mode commands
+remain discoverable and unbound commands remain callable where supported.
+Keep state-dependent availability independent of registration ownership.
+
+* TODO Register mode-specific commands with their modes
+:PROPERTIES:
+:ID: org:01a11951-2036-7108-95e0-6b5537c1528d
+:ADDED: [2026-10-07 Wed 19:21]
+:END:
+
+Audit global command ownership, define one mode-owned registration contract,
+and migrate major and minor mode commands through it. Consumers must enumerate
+commands through that contract rather than infer ownership from names. Review
+mode inheritance and active minor modes; retain C423 capability and state gates.

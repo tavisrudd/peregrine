@@ -35,6 +35,12 @@ pub(super) struct FileInfo {
 }
 
 impl FileInfo {
+    /// The worker fetches filesystem metadata, never opaque provider metadata.
+    pub(super) fn supported(resource: &crate::resource::ResourceData) -> bool {
+        resource.authority.is_none()
+            && (resource.backing_path.is_some() || resource.revision.is_some())
+    }
+
     pub(super) fn open(path: PathBuf, selected_id: Option<String>) -> Self {
         let label = crate::paths::stdin_name(&path).unwrap_or_else(|| display_home_path(&path));
         let job = WorkerJob::spawn("File info", move |permit| {

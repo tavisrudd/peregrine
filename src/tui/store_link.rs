@@ -22,6 +22,21 @@ use crate::mode::MajorMode;
 use std::{path::Path, sync::Arc};
 
 impl buffer::StorePoint for App {
+    fn link_supported(&self) -> bool {
+        self.source_origin(self.cursor).is_some_and(|origin| {
+            source_supported(
+                self.major_mode,
+                &origin.source.path,
+                &origin.source.resource,
+            )
+            .is_ok()
+        })
+    }
+    fn editor_supported(&self) -> bool {
+        self.source_origin(self.cursor).is_some_and(|origin| {
+            super::external::editor_source_supported(&origin.source.path, &origin.source.resource)
+        })
+    }
     /// Point's line in the file its text came from (an included file's
     /// for included text), and, in the buffer's own text, the outline
     /// heading containing point. Both are read at the cursor's row, the
@@ -55,6 +70,21 @@ impl buffer::StorePoint for App {
     }
 }
 
+/// Shared known source validation, without clipboard or filesystem effects.
+pub(super) fn source_supported(
+    mode: &'static MajorMode,
+    path: &Path,
+    resource: &crate::resource::ResourceData,
+) -> Result<(), &'static str> {
+    if mode.is_special() || crate::paths::is_stdin_buffer(path) || !resource.has_physical_origin() {
+        return Err("This buffer has no file to link to");
+    }
+    if path.to_string_lossy().chars().any(char::is_control) {
+        return Err("The file name has control characters: no link stored");
+    }
+    Ok(())
+}
+
 /// The link to `place` in a buffer of `mode`, with the context the copy
 /// keeps, or why there is none.
 pub(super) fn store_link(
@@ -65,11 +95,7 @@ pub(super) fn store_link(
         return Err("This buffer has no file to link to");
     }
     let place = place.ok_or("Point has no file position yet")?;
-    if crate::paths::is_stdin_buffer(&place.path)
-        || place.resource.authority.is_some() && place.resource.origin.is_none()
-    {
-        return Err("This buffer has no file to link to");
-    }
+    source_supported(mode, &place.path, &place.resource)?;
     let path = std::path::absolute(&place.path).unwrap_or_else(|_| place.path.clone());
     let path = super::normalize_path(&path);
     if path.to_string_lossy().chars().any(char::is_control) {

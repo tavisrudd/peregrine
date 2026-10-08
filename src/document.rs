@@ -635,6 +635,14 @@ impl OutlineDocument {
         self.prepared.diagnostics.claim()
     }
 
+    /// Whether this document is a proved unchanged view of the whole host.
+    pub(crate) fn copies_whole_resource(
+        &self,
+        resource: &Arc<crate::resource::ResourceData>,
+    ) -> bool {
+        self.origins().copies_whole(resource, self.len())
+    }
+
     pub(crate) fn origins(&self) -> &origins::Origins {
         &self.prepared.origins
     }

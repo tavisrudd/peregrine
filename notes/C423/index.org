@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C423
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: directory-next-match and other directory-mode commands must not appear in M-x for other modes
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11949-1794-731d-88ef-a9eb1aaa5d04
 :ADDED: [2026-10-07 Wed 19:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 19:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C423 — Show only currently valid commands in M-x
 #+date: 2026-10-07
@@ -38,10 +43,15 @@ questions in the mode/window model, focused tests, README, context docs and this
 card. Validate document, source, generated entry buffers and active overlays;
 do not add command-name or file-type special cases in the palette.
 
-* TODO Show only currently valid commands in M-x
+* DONE Show only currently valid commands in M-x
 :PROPERTIES:
 :ID: org:01a11949-1794-731d-88ef-a9e8ef6c9d65
 :ADDED: [2026-10-07 Wed 19:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 19:50] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Audit where commands declare their owner and capabilities and where handlers
@@ -50,3 +60,251 @@ filter M-x through it. Regressions must cover directory commands outside their
 mode, other major-mode commands, and state-dependent commands; entering a mode
 must remain discoverable. Record any unsupported availability category before
 closing the card.
+
+** Availability audit
+:PROPERTIES:
+:ID: org:01a1194b-4be1-739e-b71c-9021f86d52ab
+:ADDED: [2026-10-07 Wed 19:15]
+:END:
+The current palette lists every command in the executable and minor-mode
+registries. It never asks whether the invoking window can run the command.
+[[file-rev:4203bd75:src/tui/command_palette.rs][CommandPalette::entries]] only
+receives the major-mode descriptor and the keymap for binding labels.
+
+Command ownership is incomplete as an availability rule.
+[[file-rev:4203bd75:src/tui/keymap.rs][Command::identity]] records the owner of
+minor-mode commands, but directory navigation, Org cycling, outline movement
+and fill-column commands have global identities. Keymap membership is also
+insufficient: an unbound command can remain valid, and a user can bind an
+unsupported command. Preserve command names and aliases; add eligibility data
+instead of changing names to infer ownership.
+
+The handlers currently reject unsupported operations after selection. Examples
+include tree accept without tree focus, survey answers without active survey
+mode, definition lookup without a source buffer, cycling without a document
+outline and fill-column changes without a document capability. Directory mode
+intentionally reuses named document search commands as its entry search, so
+hiding all document search names there would remove supported behavior.
+
+** Proposed shared contract
+:PROPERTIES:
+:ID: org:01a1194b-4be1-739e-b71c-902095912a76
+:ADDED: [2026-10-07 Wed 19:15]
+:END:
+Give every registered command an exhaustive, explicit availability rule in
+command metadata. Evaluate it through one pure query against an invocation
+context supplied by the selected window and frame. The palette filters through
+that query before constructing entries; it contains no command-name, mode-name,
+file-extension or view-kind cases.
+
+The context borrows the selected major-mode descriptor and contains small facts
+from existing window and frame interfaces: entry navigation, source point,
+outline and element capabilities, tree focus, narrowing, active survey state,
+active input owner and window-layout feasibility. Existing mode capabilities
+answer static questions. Add small capability questions where the existing
+interface cannot distinguish support, rather than matching descriptor identity
+or scanning text in the palette.
+
+Keep the query independent of key bindings and free of mutation, filesystem
+access, environment reads, pattern compilation and worker requests. Construct
+it when opening the palette, before installing the palette overlay or changing
+picker geometry. Revalidate the accepted command against the current selected
+window after clearing the palette; background preparation or a mode replacement
+must not let a stale entry act on a different owner. A capability being supported
+but temporarily staged is still valid if existing dispatch queues that command.
+
+Availability means the operation is supported in this state, rather than a
+promise that it changes something. Keep searches when they currently have zero
+matches and movement at an edge. Hide commands whose only possible outcome is
+an unsupported-mode rejection. State gates include tree accept/leave/hide only
+with tree focus, survey answers only with active supported survey mode, and
+widen only when narrowing exists. Pointer-only commands require an addressed
+pointer event and must not become executable through M-x merely because a
+preview is visible.
+
+** Scope and dispatch risks
+:PROPERTIES:
+:ID: org:01a1194b-4be1-739e-b71c-901f4724c967
+:ADDED: [2026-10-07 Wed 19:15]
+:END:
+- Directory commands require the entry capability and its live controller.
+  Directory mode remains an available entry command from other modes.
+- Document cycling needs element interpretation; source symbol folding and
+  outline movement must remain available through their own shared capabilities.
+  Rust should retain symbol folding without acquiring Org cycling or drawers.
+- Generated buffers may inherit Org rendering without every Org operation being
+  meaningful. Check each command's actual capability, rather than hiding all
+  commands for generated buffers or granting everything to rendered documents.
+- Mode-entry commands remain discoverable wherever their existing factory or
+  interpretation route is valid. Do not filter them to the current lineage.
+- Minibuffer, find-file, confirmation and preview commands currently appear in
+  M-x even without their state. Exclude commands lacking their input owner.
+  M-x replaces the frame overlay rather than stacking it, so offering commands
+  of a displaced picker requires restoring that same picker before dispatch.
+  Do not claim overlay-command support from active keymap membership alone.
+- Survey commands are already replayed as named commands. Directory commands
+  mostly follow that route, but directory content-scope is a minor command
+  omitted from the existing named replay arm. Verify its dispatch before making
+  it visible in the directory palette.
+- The preparation runtime exposes provider presence and a mutating update
+  request, but provider presence does not prove manual updates are supported.
+  Add a pure support question on the provider if update-mode-content is gated;
+  never call request_update as an availability probe.
+- Heading-display options currently mutate shared display policy. Decide their
+  eligibility from the feature they affect, preserving supported outline ID
+  display across modes; do not assume the Org-prefixed name establishes scope.
+
+** Acceptance matrix
+:PROPERTIES:
+:ID: org:01a1194b-4be1-739e-b71c-901e508e3771
+:ADDED: [2026-10-07 Wed 19:15]
+:END:
+Cover Org and Markdown documents, Rust with symbols, fundamental source text,
+a generated log buffer and directory entries. In each, verify qualified-name
+matching and still-valid mode entry alongside exclusion of unsupported commands.
+Exercise tree focus, narrowed/wide state and active/inactive survey state. Check
+an overlay invocation context independently from the palette overlay itself;
+commands that cannot survive overlay replacement must stay excluded. Verify
+that a rebound key neither grants capability nor removes a valid unbound
+command, and that a stale palette selection is rejected before effects.
+
+** Implementation and review
+:PROPERTIES:
+:ID: org:01a11954-4e65-759d-a10d-f8902bd58f03
+:ADDED: [2026-10-07 Wed 19:25]
+:END:
+The palette now asks one exhaustive =Command::available= query using immutable
+facts from the selected window, interpretation runtime and frame. Neither
+command names nor key bindings determine availability. The invoking WindowRef
+and RuntimeId are retained, and acceptance rechecks both owner identity and
+current eligibility after releasing the palette panel. No source scan, filesystem
+operation, environment lookup or worker request is used to build these facts.
+
+Static mode capabilities distinguish document cycling, source outline folding,
+fill-column control, definition lookup and entry navigation. Runtime facts gate
+tree acceptance, widening, survey answers, manual mode refresh and feasible
+window splitting. The query-provider support question uses scalar atomic state;
+it never probes eligibility by scheduling an update.
+
+Survey support asks the generic validated source origins whether the prepared
+whole document copies the retained host snapshot unchanged. The constant-time
+question recognizes producer-proved owned text as well as borrowed text. It
+rejects sections, snapshot replacements, expanded includes and generated buffers
+without scanning questions. Read-only historical and controller documents keep
+survey navigation; answer mutation separately requires local backing metadata.
+
+Independent review caught directory movement that the ordinary cursor handler
+could not perform. Arrow, page and endpoint commands accepted from its palette
+now defer by command identity to the existing entry controller. In particular,
+scroll-up-command no longer synthesizes a space that directory search could
+insert into its query. Directory recenter commands are excluded because their
+handler only recenters the hidden document carrier.
+
+M-x refuses to replace an existing frame picker or prompt, preserving its
+preview and cancellation checkpoint. Commands needing a pointer coordinate,
+self-insert payload or displaced overlay stay out of the list. Active internal
+search and completion input likewise do not grant ordinary window commands
+through the palette. This deliberately does not add stacked prompts or another
+preview cancellation implementation. Directory query state remains available
+through its safe named entry commands, including content-scope selection.
+
+Generated buffers keep their existing interpretation; ordinary mode-entry
+commands are excluded where the handler rejects reinterpretation. Entry factory
+commands remain available there. Existing names and registrations remain
+unchanged. [[file:../C424/index.org][Command registry ownership]] is the separate
+followup requested by the user.
+
+** Validation and limits
+:PROPERTIES:
+:ID: org:01a11954-4e65-759d-a10d-f88ffb7d39eb
+:ADDED: [2026-10-07 Wed 19:25]
+:END:
+Focused palette tests pass across Org, Markdown, Rust, fundamental text,
+generated log and directory capabilities. They cover qualified names, supported
+unbound mode entry, unsupported rebound commands, state changes and changed
+window ownership before acceptance. Checking the complete availability inventory
+allocates nothing. Full workspace tests, formatting and warning-free Clippy pass.
+The completed terminal checker verifies mode and state filtering at desktop and phone widths,
+including qualified names and continued ordinary find-file preview after M-x
+is refused over its live picker. Private terminal screenshots were opened and
+inspected.
+
+The shared C422 and C423 release comparison used the clean C421 revision as
+control, six interleaved rounds and an A/A null across six heap layouts. Decorated
+output remained identical. Median instruction ratios ranged from 0.9993 to 1.0034;
+the largest change stayed within the observed layout and null spread. Warm source
+arrow, page and wheel frames remained within 1 microsecond of control medians
+at 100 and 54 columns, with no warm frame over 8 milliseconds. This comparison
+covers shared rendering and movement, rather than proving zero cost for opening
+the command palette. Its availability inventory and source-support questions
+have allocation regressions and perform no filesystem or environment reads.
+
+Existing non-entry command execution still contains synthetic-key replay.
+[[file:../C141/index.org][Named command dispatch]] owns its replacement; the
+older [[file:../C164/index.org][dispatch card]] was merged there. Rebinding a
+synthetic replay key can still change the operation it invokes. The availability
+query is independent of that key and does not claim to repair all dispatch.
+
+Resource action support is resolved through retained source facts. Reload requires
+a current local backing snapshot or a controller authority; a pinned historical
+file without an authority cannot reload. Link and editor support require a proved
+source position with a physical origin, excluding stdin and opaque providers.
+The existing actions reuse the extracted resource and link validation questions.
+File information remains scoped to filesystem metadata resources, including
+historical file paths, rather than pretending to fetch opaque provider metadata.
+
+These questions do not guarantee runtime success: file disappearance, permissions,
+clipboard availability and an external editor can still fail when invoked. The
+palette rejects known resource incompatibility without an existence or writability
+syscall. Cross-resource tests cover local, historical, origin-published controller,
+opaque provider and unproved point cases.
+
+
+** Independent code review
+:PROPERTIES:
+:ID: org:01a11952-7aaf-72f2-9c6d-1c0902d306d4
+:ADDED: [2026-10-07 Wed 19:23]
+:END:
+
+The review compared the exhaustive eligibility match with named command dispatch,
+shared entry actions, mode replacement guards and window splitting. Mode traits
+provide the existing document, symbol, definition and survey capabilities; the
+context gathers retained facts without parsing queries or scheduling workers.
+
+The first implementation exposed ordinary mode replacement in special buffers,
+although [[file-rev:9219dc34:src/tui/navigation.rs][the mode preparation guard]]
+rejects that operation. Entry factories remain valid there, but reinterpretation
+commands need the same special-buffer restriction as execution. The launcher
+also needs its existing transient-buffer restriction in split eligibility.
+
+Directory arrow and page commands need named entry dispatch. Direct cursor
+dispatch bypasses the entry controller, and replaying a space for page movement
+edits the directory query instead. Entry endpoints and result selection have
+valid entry actions independently of their original minibuffer bindings.
+Recenter commands currently move the hidden document carrier rather than the
+entry tree and should not be advertised for that view.
+
+The final code review confirms the corrected special-mode and transient-window
+guards, named directory movement and exclusion of unsupported entry recentering.
+Palette acceptance rechecks the invoking window and interpretation identity.
+M-x preserves an existing external picker or prompt rather than replacing its
+preview owner. Query editing and pointer commands remain excluded because the
+palette cannot provide their input payloads.
+
+Survey eligibility uses the existing constant-time whole-host provenance proof.
+It does not scan question text, read files or schedule work. Revision and controller
+resources retain read-only question navigation while answer-writing commands
+require a local backing resource. Generated and expanded documents do not acquire
+survey support merely by inheriting an Org mode descriptor.
+
+The resource refinement shares reload support with the actual replacement guard
+and source support with link validation. Borrowed point-origin facts establish
+editor and link eligibility without constructing marks or formatting line text.
+File information requires a filesystem metadata resource; controller identities
+normally address URI resources, not filesystem paths. File existence and
+permissions remain action-time checks rather than palette filesystem work.
+
+The review found no new behavior duplication or work in the query-editing hot path.
+Ordinary commands that still replay keys retain the existing rebinding limitation
+tracked on [[file:../C141/index.org][the named dispatch card]]. Production integration
+checks and real terminal acceptance passed for this eligibility boundary.

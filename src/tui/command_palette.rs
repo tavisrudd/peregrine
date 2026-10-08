@@ -2,7 +2,7 @@
 
 use super::buffer::{PickerPanel, PickerRows};
 use super::help::keys_of;
-use super::keymap::{CommandName, Keymap, NameDisplay, Namespace};
+use super::keymap::{CommandContext, CommandName, Keymap, NameDisplay, Namespace};
 use super::orderless::Candidate;
 use super::search_ui::SearchSelection;
 use super::window::{FrameLayout, ResponsivePolicy};
@@ -12,6 +12,7 @@ use super::{
     selection_counter, App, Orderless, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view};
+#[cfg(test)]
 use crate::mode::MajorMode;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use std::io;
@@ -32,11 +33,13 @@ struct Entry {
 
 /// Every command `M-x` offers: the fixed ones, then each major mode that is
 /// a command, which sets the buffer's mode.
-fn entries(keymap: &Keymap, mode: &'static MajorMode) -> Vec<Entry> {
+fn entries(keymap: &Keymap, context: &CommandContext) -> Vec<Entry> {
+    let mode = context.mode;
     let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
     Namespace::CORE
         .commands()
         .chain(modes)
+        .filter(|command| command.available(context))
         .map(|command| Entry::new(command, command.identity(), keys_of(keymap, mode, command)))
         .collect()
 }
@@ -69,6 +72,7 @@ pub(super) enum Action {
 
 pub(super) struct CommandPalette {
     entries: Vec<Entry>,
+    owner: Option<super::keymap::CommandOwner>,
     pub(super) query: String,
     pub(super) input_cursor: usize,
     matches: Vec<usize>,
@@ -90,15 +94,26 @@ impl SearchSelection for CommandPalette {
 impl CommandPalette {
     /// The palette for a buffer in `mode`, listing the keys `keymap` binds
     /// there.
+    #[cfg(test)]
     pub(super) fn new(keymap: &Keymap, mode: &'static MajorMode) -> Self {
-        let entries = entries(keymap, mode);
+        Self::for_context(keymap, &CommandContext::for_mode(mode))
+    }
+
+    pub(super) fn for_context(keymap: &Keymap, context: &CommandContext) -> Self {
+        let entries = entries(keymap, context);
         Self {
             matches: (0..entries.len()).collect(),
             entries,
+            owner: context.owner,
             query: String::new(),
             input_cursor: 0,
             selected: 0,
         }
+    }
+
+    /// Recheck against the selected owner after the palette releases its panel.
+    pub(super) fn accepts(&self, command: ViewCommand, context: &CommandContext) -> bool {
+        self.owner == context.owner && command.available(context)
     }
 
     pub(super) fn rows(&self, height: usize) -> usize {
@@ -334,6 +349,179 @@ mod tests {
 
     fn palette_for(mode: &'static crate::mode::MajorMode) -> CommandPalette {
         CommandPalette::new(&Keymap::document_defaults(), mode)
+    }
+
+    #[test]
+    fn palette_lists_capabilities_instead_of_command_names_or_bindings() {
+        use crate::mode::{DIRECTORY_MODE, LOG_MODE, RUST_MODE, TEXT_MODE};
+        for (mode, cycle, folds, fill, directory) in [
+            (&ORG_MODE, true, true, true, false),
+            (&MARKDOWN_MODE, true, true, true, false),
+            (&RUST_MODE, false, true, false, false),
+            (&TEXT_MODE, false, false, false, false),
+            (&LOG_MODE, true, true, true, false),
+            (&DIRECTORY_MODE, false, false, false, true),
+        ] {
+            let mut context = super::CommandContext::for_mode(mode);
+            context.entries_live = directory;
+            let mut map = Keymap::document_defaults();
+            // Binding an unsupported command must not grant its capability.
+            map.bind_kbd("C-x C-z", ViewCommand::EntryNextMatch)
+                .unwrap();
+            let palette = CommandPalette::for_context(&map, &context);
+            let has = |command| palette.entries.iter().any(|entry| entry.command == command);
+            assert_eq!(has(ViewCommand::OrgCycle), cycle, "{}", mode.label);
+            assert_eq!(has(ViewCommand::FoldEntry), folds, "{}", mode.label);
+            assert_eq!(has(ViewCommand::SetFillColumn), fill, "{}", mode.label);
+            assert_eq!(
+                has(ViewCommand::EntryNextMatch),
+                directory,
+                "{}",
+                mode.label
+            );
+            assert_eq!(has(ViewCommand::Recenter), !directory);
+            assert_eq!(has(ViewCommand::SelectionStart), directory);
+            assert!(!has(ViewCommand::EntrySelectRow));
+            assert!(!has(ViewCommand::PreviewOpenPoint));
+            assert!(!has(ViewCommand::FindFileToggleRoot));
+            assert!(!has(ViewCommand::InputDeleteForward));
+            // All loader mode-entry commands remain discoverable, unbound too.
+            for entry_mode in crate::mode::commands() {
+                assert_eq!(
+                    has(ViewCommand::SetMajorMode(entry_mode)),
+                    entry_mode.entries().is_some() || !mode.is_special()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
+        use crate::tui::window::{FrameId, WindowId};
+        let mut context = super::CommandContext::for_mode(&ORG_MODE);
+        context.owner = Some(crate::tui::keymap::CommandOwner {
+            window: crate::tui::window::WindowRef {
+                frame: FrameId(0),
+                window: WindowId::at(0),
+            },
+            runtime: None,
+        });
+        let keymap = Keymap::document_defaults();
+        let mut palette = CommandPalette::for_context(&keymap, &context);
+        for command in [
+            ViewCommand::AcceptTree,
+            ViewCommand::Widen,
+            ViewCommand::SurveyYes,
+            ViewCommand::OtherWindow,
+            ViewCommand::UpdateModeContent,
+        ] {
+            assert!(!palette.entries.iter().any(|entry| entry.command == command));
+        }
+        context.tree_focused = true;
+        context.narrowed = true;
+        context.survey_active = true;
+        context.multiple_windows = true;
+        context.update_supported = true;
+        palette = CommandPalette::for_context(&keymap, &context);
+        for command in [
+            ViewCommand::AcceptTree,
+            ViewCommand::Widen,
+            ViewCommand::SurveyYes,
+            ViewCommand::OtherWindow,
+            ViewCommand::UpdateModeContent,
+        ] {
+            assert!(palette.entries.iter().any(|entry| entry.command == command));
+            assert!(palette.accepts(command, &context));
+        }
+        context.narrowed = false;
+        assert!(!palette.accepts(ViewCommand::Widen, &context));
+        context.mode = &crate::mode::RUST_MODE;
+        assert!(!palette.accepts(ViewCommand::OrgCycle, &context));
+        context.owner.as_mut().unwrap().window.window = WindowId::at(1);
+        assert!(!palette.accepts(ViewCommand::Help, &context));
+    }
+
+    #[test]
+    fn read_only_survey_keeps_navigation_and_hides_answer_mutations() {
+        let mut context = super::CommandContext::for_mode(&ORG_MODE);
+        context.survey_active = true;
+        context.survey_writable = false;
+        let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context);
+        let has = |command| palette.entries.iter().any(|entry| entry.command == command);
+        assert!(has(ViewCommand::SurveyMode));
+        assert!(has(ViewCommand::SurveyNextUnanswered));
+        assert!(has(ViewCommand::SurveyPreviousUnanswered));
+        assert!(!has(ViewCommand::SurveyYes));
+        assert!(!has(ViewCommand::SurveyOther));
+        assert!(!has(ViewCommand::SurveyClear));
+    }
+
+    #[test]
+    fn resource_incompatibilities_hide_actions_without_hiding_ordinary_file_commands() {
+        let mut context = super::CommandContext::for_mode(&ORG_MODE);
+        let actions = [
+            ViewCommand::ReloadBuffer,
+            ViewCommand::StoreLink,
+            ViewCommand::FileInfo,
+        ];
+        assert!(actions.iter().all(|command| command.available(&context)));
+        context.reload_supported = false;
+        context.link_supported = false;
+        context.editor_supported = false;
+        context.info_supported = false;
+        let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context);
+        for action in actions {
+            assert!(!palette.entries.iter().any(|entry| entry.command == action));
+        }
+        assert!(!ViewCommand::EditInEditor.available(&context));
+        assert!(ViewCommand::IsearchForward.available(&context));
+        assert!(ViewCommand::RecenterOrReload.available(&context));
+    }
+
+    #[test]
+    fn availability_inventory_checks_allocate_nothing() {
+        use crate::alloc_count::count_allocations;
+        let context = super::CommandContext::for_mode(&ORG_MODE);
+        let check = || {
+            ViewCommand::named()
+                .chain(crate::mode::commands().map(ViewCommand::SetMajorMode))
+                .filter(|command| command.available(&context))
+                .count()
+        };
+        let expected = check();
+        let (accepted, allocations) = count_allocations(check);
+        assert_eq!(accepted, expected);
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn qualified_directory_commands_and_content_scope_keep_safe_named_dispatch() {
+        let mut context = super::CommandContext::for_mode(&crate::mode::DIRECTORY_MODE);
+        context.entries_live = true;
+        let mut palette = CommandPalette::for_context(&Keymap::document_defaults(), &context);
+        for (query, command) in [
+            ("core/directory-next-match", ViewCommand::EntryNextMatch),
+            (
+                "directory-search-content-scope",
+                ViewCommand::EntryContentScope,
+            ),
+        ] {
+            palette.query = query.to_owned();
+            palette.refresh();
+            assert_eq!(palette.selected_command(), Some(command));
+        }
+        assert!(ViewCommand::IsearchForward.available(&context));
+        assert!(ViewCommand::PageDown.available(&context));
+        context.window_input = false; // A frame overlay, not the directory query, owns input.
+        let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context);
+        assert!(!palette
+            .entries
+            .iter()
+            .any(|entry| entry.command == ViewCommand::EntryNextMatch));
+        assert!(!palette
+            .entries
+            .iter()
+            .any(|entry| entry.command == ViewCommand::FindFileToggleRoot));
     }
 
     #[test]
@@ -669,7 +857,10 @@ mod tests {
     fn every_command_reachable_from_m_x_appears_with_its_doc_and_key() {
         let keymap = Keymap::document_defaults();
         let palette = palette_for(&ORG_MODE);
-        for command in ViewCommand::EXECUTABLE {
+        for command in ViewCommand::EXECUTABLE
+            .iter()
+            .filter(|command| command.available(&super::CommandContext::for_mode(&ORG_MODE)))
+        {
             let name = command.identity().render(NameDisplay::DropCore);
             let entry = palette
                 .entries
@@ -749,7 +940,10 @@ mod tests {
                 ("outline-narrow-to-subtree$", ViewCommand::NarrowToSubtree),
                 ("widen$", ViewCommand::Widen),
             ] {
-                let mut palette = palette_for(mode);
+                let mut context = super::CommandContext::for_mode(mode);
+                context.narrowed = command == ViewCommand::Widen;
+                let mut palette =
+                    CommandPalette::for_context(&Keymap::document_defaults(), &context);
                 for ch in query.chars() {
                     palette.handle(
                         key(KeyCode::Char(ch)),

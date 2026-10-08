@@ -94,6 +94,19 @@ fn unique_line<'a>(
     Ok(found)
 }
 impl Origins {
+    /// A constant-time proof that all prepared bytes copy this whole snapshot.
+    /// The run was validated when prepared; querying it never compares text.
+    pub(crate) fn copies_whole(&self, resource: &Arc<ResourceData>, length: usize) -> bool {
+        let [run] = self.0.as_slice() else {
+            return false;
+        };
+        run.prepared.start == 0
+            && run.prepared.end == length
+            && length == resource.bytes.len()
+            && matches!(run.mapping, Mapping::Copied { start: 0 })
+            && Arc::ptr_eq(&run.source.resource, resource)
+    }
+
     /// Malformed, overlapping or out-of-bounds provider runs are rejected.
     pub(crate) fn new(text: &str, runs: Vec<Run>) -> Result<Self, String> {
         let value = Self(Arc::new(runs));
@@ -744,4 +757,23 @@ mod tests {
         assert!(anchor.validate("short").is_err());
     }
     use std::path::Path;
+}
+
+#[cfg(test)]
+mod whole_host_tests {
+    use super::*;
+    #[test]
+    fn whole_host_proof_accepts_owned_identity_and_rejects_sections_or_other_snapshots() {
+        let resource = ResourceData::new(b"* Question\n- [ ] Answer\n".to_vec(), None);
+        let owned = resource.text().unwrap().to_owned();
+        assert_ne!(owned.as_ptr(), resource.text().unwrap().as_ptr());
+        let proof = Origins::identity(&owned, std::path::Path::new("survey.org"), resource.clone());
+        let (whole, allocations) =
+            crate::alloc_count::count_allocations(|| proof.copies_whole(&resource, owned.len()));
+        assert!(whole);
+        assert_eq!(allocations, 0);
+        assert!(!proof.copies_whole(&resource, 4));
+        let replacement = ResourceData::new(owned.into_bytes(), None);
+        assert!(!proof.copies_whole(&replacement, replacement.bytes.len()));
+    }
 }

@@ -1527,6 +1527,11 @@ impl SourceView {
         self.search().is_none() && self.picker.is_none() && self.tree_search().is_none()
     }
 
+    /// Whether this window has a symbol narrowing to widen.
+    pub(super) fn narrowed(&self) -> bool {
+        self.zoom.is_some()
+    }
+
     pub(super) fn input_mode(&self) -> Option<super::keymap::Mode> {
         use super::keymap::Mode;
         if self.picker.is_some() {
@@ -5692,6 +5697,23 @@ fn source_link_line(view: &SourceView) -> Option<(&str, usize)> {
 }
 
 impl buffer::StorePoint for SourceView {
+    fn link_supported(&self) -> bool {
+        super::store_link::source_supported(
+            self.buffer.major_mode,
+            &self.buffer.path,
+            &self.buffer.resource,
+        )
+        .is_ok()
+    }
+    fn editor_supported(&self) -> bool {
+        let path = self
+            .buffer
+            .resource
+            .origin
+            .as_ref()
+            .map_or(self.buffer.path.as_path(), |origin| origin.path.as_path());
+        super::external::editor_source_supported(path, &self.buffer.resource)
+    }
     /// A source buffer has no headings: point's line only, or with the
     /// tree focused the selected symbol's line, as accepting it would land.
     fn point_place(&self) -> Option<buffer::PointPlace> {

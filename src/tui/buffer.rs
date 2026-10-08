@@ -121,6 +121,13 @@ pub(super) struct PointHeading {
 /// Point's place in its file. A buffer that shows no file position, or
 /// one still being prepared, answers `None`.
 pub(super) trait StorePoint {
+    /// Scalar source support; neither query formats a mark or scans line text.
+    fn link_supported(&self) -> bool {
+        false
+    }
+    fn editor_supported(&self) -> bool {
+        false
+    }
     fn point_place(&self) -> Option<PointPlace> {
         None
     }

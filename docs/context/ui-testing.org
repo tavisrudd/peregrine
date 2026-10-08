@@ -5,6 +5,22 @@ This document covers how to check what the screen shows, in a real terminal driv
 through a private tmux server. Read it before calling any UI-visible change done, and
 when a bug report is about what the screen shows.
 
+* Command availability
+:PROPERTIES:
+:ID: org:01a1195a-1337-71ef-b068-26873caba78e
+:ADDED: [2026-10-07 Wed 19:31]
+:END:
+=scripts/command_availability_check.py= checks M-x eligibility in ordinary Org,
+source and directory windows at desktop and phone widths. It verifies state-only
+commands stay absent without their owner and that M-x leaves an active file picker
+and its preview intact. Code-level tests additionally cover Markdown, fundamental
+text, generated buffers, narrowing, survey state, owner changes and rebinding.
+
+#+begin_src sh
+# Use a Python environment containing pyte and the candidate binary.
+choom -n 1000 -- python3 scripts/command_availability_check.py --binary target/debug/org-view
+#+end_src
+
 * Directory mode
 :PROPERTIES:
 :ID: org:01a11726-f2c4-72f5-b9a7-794284f6c46c

@@ -203,7 +203,13 @@ wake. Tree-only views and viewport previews always answer with point.
   Candidate-row caches remain separate from occurrence identity. Search point
   follows the selected endpoint while its query cursor stays in the minibuffer.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
-  maps. Bind new keys here; a major mode's own keys are in its descriptor in
+  maps. =Command::available= evaluates explicit requirements against immutable
+  =CommandContext= facts. M-x constructs this snapshot from the selected window,
+  buffer interpretation and frame when opening, then revalidates owner and
+  eligibility before accepting. Bindings and command names do not grant support.
+  Existing picker overlays keep ownership; M-x cannot replace them and strand
+  their preview. Pointer or payload-dependent commands remain outside M-x.
+  Bind new keys here; a major mode's own keys are in its descriptor in
   =src/mode.rs=, and the keymap searches the maps of the mode and its parents.
   The shared =C-v= and =M-v= aliases resolve to the existing half-page commands
   in both window defaults and the minibuffer map. Those commands adapt back to

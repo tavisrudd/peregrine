@@ -301,6 +301,14 @@ pub(super) struct EditorLaunch {
     pub(super) terminal: bool,
 }
 
+/// Pure source compatibility. File existence remains a launch-time check.
+pub(super) fn editor_source_supported(
+    path: &Path,
+    resource: &crate::resource::ResourceData,
+) -> bool {
+    !crate::paths::is_stdin_buffer(path) && resource.has_physical_origin()
+}
+
 /// Build the editor command for `path` at `line` and `column` from
 /// `OV_EDITOR`, `FZFX_EDITOR`, `EDITOR` (the first that is set and not
 /// blank) or `emacsclient --no-wait`. `var` reads the environment.

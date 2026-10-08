@@ -240,6 +240,41 @@ struct Landing {
     message: String,
 }
 
+/// Pure survey support facts, independent of question scans or write attempts.
+#[derive(Default)]
+pub(super) struct Support {
+    pub readable: bool,
+    pub writable: bool,
+}
+impl Support {
+    fn for_document(
+        mode: &'static crate::mode::MajorMode,
+        document: &OutlineDocument,
+        resource: &Arc<ResourceData>,
+    ) -> Self {
+        let readable = mode.survey().is_some()
+            && !mode.is_special()
+            && document.copies_whole_resource(resource);
+        Self {
+            readable,
+            writable: readable
+                && resource.revision.is_none()
+                && resource.authority.is_none()
+                && resource.backing_path.is_some(),
+        }
+    }
+}
+pub(super) fn support(nav: &Navigation) -> Support {
+    if nav.source_view.is_some() {
+        return Support::default();
+    }
+    Support::for_document(
+        nav.app.major_mode,
+        &nav.app.buffer.document,
+        &nav.app.buffer.resource,
+    )
+}
+
 /// Whether `core/survey-mode` is on in the buffer on screen: toggled by
 /// hand, else asked for by the file. Cheap: it runs for every input.
 pub(super) fn active(nav: &Navigation) -> bool {
@@ -592,6 +627,118 @@ mod tests {
 
     fn answered(source: &str, index: usize, answer: Option<Answer>) -> String {
         edit(source, &survey_facts(source), index, answer.as_ref())
+    }
+
+    #[test]
+    fn command_support_uses_whole_host_proof_and_preserves_read_only_navigation() {
+        use crate::mode::{LOG_MODE, ORG_MODE};
+        use crate::resource::{OriginDescriptor, SnapshotAuthority};
+        struct Controller;
+        impl SnapshotAuthority for Controller {
+            fn path(&self) -> &Path {
+                Path::new("controller.org")
+            }
+            fn matches(&self, _: &Path, _: Option<&str>) -> bool {
+                true
+            }
+            fn current(&self) -> Option<bool> {
+                Some(true)
+            }
+            fn read(
+                &self,
+                _: &crate::worker::WorkerPermit,
+                _: bool,
+            ) -> io::Result<Arc<ResourceData>> {
+                panic!("support query must not read a controller")
+            }
+        }
+        let mut opaque =
+            ResourceData::from_backend(SURVEY.as_bytes().to_vec(), None, "version".into());
+        Arc::get_mut(&mut opaque).unwrap().authority = Some(Arc::new(Controller));
+        assert!(opaque.can_reload());
+        assert!(!opaque.has_physical_origin());
+        assert!(!super::super::external::editor_source_supported(
+            Path::new("opaque:"),
+            &opaque
+        ));
+        assert!(super::super::store_link::source_supported(
+            &ORG_MODE,
+            Path::new("opaque:"),
+            &opaque
+        )
+        .is_err());
+        assert!(!super::super::file_info::FileInfo::supported(&opaque));
+        for (revision, controller, writable) in [
+            (false, false, true),
+            (true, false, false),
+            (false, true, false),
+        ] {
+            let path = Path::new("survey.org");
+            let mut resource = ResourceData::from_file(
+                SURVEY.as_bytes().to_vec(),
+                revision.then(|| "commit".to_owned()),
+                path,
+            );
+            if controller {
+                let data = Arc::get_mut(&mut resource).unwrap();
+                data.authority = Some(Arc::new(Controller));
+                data.origin = Some(Arc::new(OriginDescriptor {
+                    path: path.to_owned(),
+                    cwd: Path::new(".").to_owned(),
+                    repository: None,
+                    link_repository: None,
+                }));
+            }
+            let document =
+                OutlineDocument::from_resource(&ORG_MODE, resource.clone(), path).unwrap();
+            let (support, allocations) = crate::alloc_count::count_allocations(|| {
+                Support::for_document(&ORG_MODE, &document, &resource)
+            });
+            assert!(support.readable);
+            assert_eq!(support.writable, writable);
+            assert_eq!(allocations, 0);
+            let navigation = Navigation::new(
+                App::from_document(&document, path, 100, 30),
+                None,
+                false,
+                path.to_owned(),
+            );
+            let live = super::support(&navigation);
+            assert!(live.readable);
+            assert_eq!(live.writable, writable);
+            assert_eq!(resource.can_reload(), !revision || controller);
+            assert_eq!(
+                super::super::file_info::FileInfo::supported(&resource),
+                !controller
+            );
+            assert!(super::super::buffer::StorePoint::link_supported(
+                &navigation.app
+            ));
+            assert!(super::super::buffer::StorePoint::editor_supported(
+                &navigation.app
+            ));
+            assert!(!Support::for_document(&LOG_MODE, &document, &resource).readable);
+            let expanded = OutlineDocument::from_prepared(
+                &ORG_MODE,
+                resource.clone(),
+                "* Included question\n- [ ] Answer\n".to_owned().into(),
+                Default::default(),
+            );
+            assert!(!Support::for_document(&ORG_MODE, &expanded, &resource).readable);
+            let unmapped = Navigation::new(
+                App::from_document(&expanded, path, 100, 30),
+                None,
+                false,
+                path.to_owned(),
+            );
+            assert!(!super::super::buffer::StorePoint::link_supported(
+                &unmapped.app
+            ));
+            assert!(!super::super::buffer::StorePoint::editor_supported(
+                &unmapped.app
+            ));
+            assert!(!Support::for_document(&ORG_MODE, &document.section(0..4), &resource).readable);
+        }
     }
 
     #[test]

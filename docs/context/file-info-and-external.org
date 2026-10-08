@@ -53,6 +53,11 @@ represent expanded blocks from several documents.
   sanitization remains a separate display step.
 - =src/tui/external.rs=: terminal enter/leave, the editor handoff and =C-z= suspend
   that share it, editor command parsing, and the URL opener.
+  M-x eligibility uses shared pure source support questions for editor handoff
+  and stored links, and =FileInfo::supported= for filesystem metadata. These
+  consume retained resource and point correspondence rather than attempting
+  launch, metadata reads or clipboard formatting. Opaque resources without a
+  physical origin and stdin are excluded from those file operations.
 
 * Current implementation and debt
 :PROPERTIES:

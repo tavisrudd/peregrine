@@ -517,6 +517,9 @@ impl Provider for Queries {
             cache.due
         })
     }
+    fn supports_update(&self) -> bool {
+        self.enabled()
+    }
     fn request_update(&self) -> runtime::RequestUpdate {
         use std::sync::atomic::Ordering;
         if !self.active.load(Ordering::Acquire) || !self.enabled() {

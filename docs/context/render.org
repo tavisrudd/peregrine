@@ -17,6 +17,13 @@ last-presented body allocation. Clipped eligibility is separate from original
 row origin; current projection/top/preview data remain with their existing
 owners. This changes hit geometry, not projection or source-position identity.
 
+The prepared document exposes a constant-time whole-host correspondence question
+through its validated source origins. One full copied run identifies the retained
+host snapshot and byte range; queries do not compare text or build source facts.
+Command availability uses this proof to distinguish survey navigation in a whole
+host document from expanded includes or generated content. Survey answer mutation
+adds local-file metadata requirements separately.
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f

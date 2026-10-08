@@ -102,6 +102,10 @@ pub(crate) trait Provider: Send + Sync {
     }
     /// Request derived content without replacing the loaded host. Implementations
     /// decide eligibility before minting their scheduling ticket.
+    /// Pure eligibility query; never schedules work or polls a worker.
+    fn supports_update(&self) -> bool {
+        false
+    }
     fn request_update(&self) -> RequestUpdate {
         RequestUpdate::Unsupported
     }
@@ -492,6 +496,14 @@ impl Runtime {
         }
         self.0.context.wake();
         None
+    }
+    pub(crate) fn supports_update(&self) -> bool {
+        self.0.active.load(Ordering::Acquire)
+            && self
+                .0
+                .provider
+                .as_ref()
+                .is_some_and(|provider| provider.supports_update())
     }
     pub(crate) fn request_update(&self) -> RequestUpdate {
         if !self.0.active.load(Ordering::Acquire) {

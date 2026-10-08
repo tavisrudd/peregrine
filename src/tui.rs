@@ -6173,6 +6173,62 @@ struct ScreenSize {
 }
 
 /// Key bindings and M-x invoke the same major-mode opening behavior.
+/// Resolve immutable command eligibility from the selected owners, before the
+/// palette replaces their input state. No preparation or text scan occurs here.
+fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandContext {
+    let nav = &runtime.navigation;
+    let mut context = keymap::CommandContext::for_mode(nav.major_mode());
+    context.owner = Some(keymap::CommandOwner {
+        window: window::WindowRef {
+            frame: runtime.frame.selection.id(),
+            window: runtime.frame.selection.selected(),
+        },
+        runtime: nav
+            .displayed_identity
+            .as_ref()
+            .and_then(buffer_store::ProviderIdentity::runtime),
+    });
+    context.window_input = runtime.frame.input.overlay.is_none()
+        && nav
+            .input_mode()
+            .is_none_or(|mode| matches!(mode, KeyMode::Tree | KeyMode::EntrySearch));
+    context.entries_live = nav.source_view.is_none() && nav.app.entries.is_some();
+    context.tree_focused = nav.source_view.as_ref().map_or_else(
+        || window::CompanionView::tree_focused(&nav.app),
+        window::CompanionView::tree_focused,
+    );
+    context.narrowed = nav.source_view.as_ref().map_or_else(
+        || nav.partial_zoom || nav.app.narrowed_to.is_some(),
+        SourceView::narrowed,
+    );
+    context.survey_active = survey::active(nav);
+    let survey = survey::support(nav);
+    context.survey_readable = survey.readable;
+    context.survey_writable = survey.writable;
+    let resource = nav
+        .source_view
+        .as_ref()
+        .map_or(&nav.app.buffer.resource, |view| &view.buffer.resource);
+    let point: &dyn buffer::StorePoint = nav
+        .source_view
+        .as_ref()
+        .map_or(&nav.app as &dyn buffer::StorePoint, |view| view);
+    context.reload_supported = resource.can_reload();
+    context.link_supported = point.link_supported();
+    context.editor_supported = point.editor_supported();
+    context.info_supported = file_info::FileInfo::supported(resource);
+    context.update_supported = nav
+        .source_view
+        .as_ref()
+        .map_or(&nav.app.buffer.runtime, |view| &view.buffer.runtime)
+        .supports_update();
+    context.multiple_windows = runtime.frame.selection.windows().len() > 1;
+    context.can_split = !nav.shows_transient()
+        && !context.multiple_windows
+        && runtime.frame.display.surface.width > 2 * runtime.frame.selection.min_columns();
+    context
+}
+
 fn run_major_mode_command(
     navigation: &mut Navigation,
     mode: &'static crate::mode::MajorMode,
@@ -8741,9 +8797,16 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::Execute) => {
-                        let palette = CommandPalette::new(
+                        if !runtime.frame.input.overlay.is_none() {
+                            runtime
+                                .navigation
+                                .echo("Close the current prompt before M-x".to_owned());
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                        let palette = CommandPalette::for_context(
                             &runtime.frame.input.keymap,
-                            runtime.navigation.major_mode(),
+                            &command_context(&runtime),
                         );
                         palette.adjust_viewport(
                             &mut runtime.navigation.app,
@@ -8934,9 +8997,10 @@ fn run_core(
                         );
                         let launch = if (runtime.navigation.source_view.is_none()
                             && editor_origin.is_none())
-                            || source_resource.as_ref().is_some_and(|resource| {
-                                resource.authority.is_some() && resource.origin.is_none()
-                            }) {
+                            || source_resource
+                                .as_ref()
+                                .is_some_and(|resource| !resource.has_physical_origin())
+                        {
                             Err(io::Error::new(
                                 io::ErrorKind::NotFound,
                                 "This row has no source file position",
@@ -9520,13 +9584,23 @@ fn run_core(
             }
         }
         if let Some(mut palette) = runtime.frame.input.overlay.take_command_palette() {
-            match palette.handle(
+            let action = palette.handle(
                 input,
                 &mut runtime.navigation.app,
                 &mut runtime.navigation.source_view,
                 runtime.frame.display.requested.height,
                 runtime.frame.display.presented,
-            ) {
+            );
+            if let PaletteAction::Run(command) = action {
+                if !palette.accepts(command, &command_context(&runtime)) {
+                    runtime
+                        .navigation
+                        .echo("Command is no longer available here".to_owned());
+                    runtime.frame.display.redraw = true;
+                    continue;
+                }
+            }
+            match action {
                 PaletteAction::Keep => {
                     runtime.frame.input.overlay = Overlay::CommandPalette(palette)
                 }
@@ -9609,6 +9683,23 @@ fn run_core(
                             .echo("This command works only in core/tree-mode".to_owned());
                     }
                 }
+                PaletteAction::Run(command)
+                    if runtime.navigation.app.entries.is_some()
+                        && matches!(
+                            command,
+                            ViewCommand::LineDown
+                                | ViewCommand::LineUp
+                                | ViewCommand::PageDown
+                                | ViewCommand::HalfPageDown
+                                | ViewCommand::HalfPageUp
+                                | ViewCommand::SelectionStart
+                                | ViewCommand::SelectionEnd
+                        ) =>
+                {
+                    runtime.frame.input.deferred_command = Some(command);
+                    runtime.frame.input.deferred_event =
+                        Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+                }
                 PaletteAction::Run(
                     command @ (ViewCommand::ForwardChar
                     | ViewCommand::BackwardChar
@@ -9682,6 +9773,7 @@ fn run_core(
                                 | ViewCommand::EntryRefresh
                                 | ViewCommand::EntryHidden
                                 | ViewCommand::EntryIgnore
+                                | ViewCommand::EntryContentScope
                         ) =>
                 {
                     runtime.frame.input.deferred_command = Some(command);
