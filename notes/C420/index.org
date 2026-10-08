@@ -10,7 +10,7 @@
 :ID: org:01a11899-d167-702b-a5b5-ac2e877a98ff
 :ADDED: [2026-10-07 Wed 16:01]
 :END:
-#+title: C420 — Lazy mouse-wheel scrolling in picker previews
+#+title: C420 — Lazy scrolling and opening from picker previews
 #+date: 2026-10-07
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -24,7 +24,10 @@ The user requests an experiment with mouse-wheel scrolling over picker preview
 content. Scrolling should change the preview viewport under the pointer, while
 ordinary preview stays extremely fast. Resolve this through
 [[file-rev:e1eb275f:src/tui/preview.rs][the shared preview pipeline]] and existing
-window movement capabilities. Do not create another preview loader or renderer.
+window movement capabilities. Clicking a point in preview content should open
+the previewed file in the invoking window and land at that point, including
+after manual preview scrolling. Use the shared acceptance and source-position
+capabilities. Do not create another preview loader or renderer.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,23 +36,28 @@ window movement capabilities. Do not create another preview loader or renderer.
 :END:
 
 Allowed paths are shared preview, picker presentation and pointer maps, generic
-window scrolling capabilities, focused tests, README, routed context documents
+window scrolling, hit testing and opening capabilities, focused tests, README, routed context documents
 and this card. Read navigation/pickers, drawing/input, UI testing, measurement
 and performance contracts before changing code.
 
 Keep this an experiment with explicit ownership and reset behavior. Pointer
-wheel events must be named commands in the relevant map and use last-presented
-preview geometry. Ordinary selection, loading and drawing must acquire no
+wheel and click events must be named commands in the relevant map and use
+last-presented preview geometry. A click resolves the displayed point through
+existing correspondence to a validated source position and accepts the previewed
+file there. Guard against stale frames, replaced targets and changed resources;
+blank space or an unproved position must not fabricate a file location. Ordinary selection, loading and drawing must acquire no
 additional per-row work, eager content preparation or retained viewport copy.
 Initialize any optional scroll state only when the interaction is used.
 
 The gate is a concrete implementation or measured rejection of the experiment.
 Verify idle and unused preview cost against a retained control, with allocation
-regressions and the required release comparison. Check used scrolling separately.
+regressions and the required release comparison. Check used scrolling and click-to-open separately.
 Exercise normal find-file and directory previews, desktop and phone placement,
-Org/Markdown/source previews, selection changes, resize, acceptance and cancellation
-in real terminals. Preserve existing preview speed, target identity and opening
-positions; document any unresolved interaction choice before closing the card.
+Org/Markdown/source previews, selection changes, resize, click-to-open before
+and after scrolling, acceptance and cancellation
+in real terminals. Verify exact clicked positions with code-level correspondence
+tests, including wrapping and Unicode. Preserve existing preview speed, target
+identity and ordinary keyboard acceptance positions; document any unresolved interaction choice before closing the card.
 
 * TODO Lazy mouse-wheel scrolling in picker previews
 :PROPERTIES:
@@ -58,11 +66,13 @@ positions; document any unresolved interaction choice before closing the card.
 :END:
 
 Review how the presented frame identifies the preview body and how the shared
-preview owns its loaded buffer and viewport. Add pointer-addressed wheel commands
-through the existing keymap and generic scrolling interface. Keep scrolling
+preview owns its loaded buffer and viewport. Add pointer-addressed wheel and click-to-open commands through the existing
+keymap, generic scrolling, presented-position mapping and acceptance interfaces. Keep scrolling
 independent of candidate selection. Specify whether a changed candidate resets
 manual scrolling, whether returning to a candidate restores it, and how accepting
 uses the searched location versus the manually scrolled viewport. Avoid a cache
 or retained state for unused previews; measure any unavoidable warm-path checks.
 Record the behavior and performance evidence here so the experiment can be
 revised or removed without committing to a permanent interaction policy.
+Click-to-open uses the clicked source position explicitly; ordinary keyboard
+acceptance keeps its own existing landing policy.
