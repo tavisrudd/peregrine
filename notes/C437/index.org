@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C437
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: make x d directory-mode the default picker when ov starts with no arguments or a directory argument.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-08 Thu 10:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 10:53]
+  Note: Shared startup admission, lifecycle and terminal/performance gates verified in 0a092f29
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -84,6 +88,7 @@ control; all scan and filesystem work follows worker rules.
 :ADDED: [2026-10-08 Thu 10:37]
 :END:
 
+[[file-rev:0a092f29:src/tui/entry_view.rs][Shared entry admission]] serves both startup forms.
 No-argument startup uses directory-mode at the invocation's project root, with
 cwd as the fallback. An explicit directory remains the initial root. Both retain
 the shared project and invocation endpoints for =M-.=. The root-only seed and
@@ -172,12 +177,12 @@ are at most one microsecond, with no warm frame exceeding the eight-millisecond
 budget. This comparison checks shared rendering and movement, not the complete
 terminal input loop or directory scan latency.
 
-The committed benchmark supports =--startup-only= for the separate startup
+The [[file-rev:0a092f29:scripts/bench_ab.py][committed benchmark]] supports =--startup-only= for the separate startup
 surface comparison and =--picker-only --picker-files 50000 --picker-lines 1
 --picker-keys 30 --picker-query file-= for normal find-file. Retain the source
-implementation named by the closeout and the [[file-rev:d3a5131f:src/tui/entry_view.rs][C438 control]]
+implementation at =0a092f29= and the [[file-rev:d3a5131f:src/tui/entry_view.rs][C438 control]]
 with the pinned toolchain; use six rounds at widths 100 and 54 under the shared
-build lock. The [[file-rev:c5635004:docs/context/measurement.org][comparison recipe]] defines
+build lock. The [[file-rev:0a092f29:docs/context/measurement.org][comparison recipe]] defines
 counter, allocation and drawing checks separately.
 
 * COMMENT grooming
