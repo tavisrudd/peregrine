@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C438
+:LANE:     org-view
+:TODO_STATE: NEXT
+:MODE:     CONTRACT
+:ORIGIN:   User request: x d should initially start at the project root like x f; add M-. to toggle between project root and cwd like x f.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a119ef-e780-76bc-a4c8-501a51af3916
+:ADDED: [2026-10-07 Wed 22:15]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-07 Wed 22:15]
+  Note: User-selected next after C419/C432, ahead of C436.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C438 — Start directory-mode at project root and toggle with M-.
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119ef-e780-76bc-a4c8-5019c5055aca
+:ADDED: [2026-10-07 Wed 22:15]
+:END:
+
+The user wants =x d= to start at the project root and bind =M-.= to toggle between
+that root and the invocation directory, following =x f=. The current directory
+entry admission starts at the current file's directory. Existing
+[[file-rev:2afe045a:src/tui/file_picker.rs][file-picker root selection and toggle]]
+supply the reference behavior, including frontend roots and no-project cases.
+
+Use the same meaning of cwd/home as x f for the invocation context; do not
+substitute the moving tree root as the remembered toggle endpoint.
+[[file:../C437/index.org][Startup directory-mode]] will consume this shared policy
+when it replaces the CLI file-picker launcher.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119ef-e780-76bc-a4c8-5018e84fde69
+:ADDED: [2026-10-07 Wed 22:15]
+:END:
+
+Allowed areas: shared picker root policy, directory-mode opening/entry controller,
+mode keymap and named command eligibility, focused tests, README/help and routed
+navigation/resource/input context. Preserve entry buffer lifetime and auxiliary
+preview ownership.
+
+Gate: starting x d inside a project selects its root; M-. alternates reliably
+between that root and the remembered invocation directory. No-project and
+already-at-project-root cases follow x f's explicit behavior. Ordinary x f root
+selection and toggling remain correct.
+
+* TODO Start directory-mode at project root and toggle with M-.
+:PROPERTIES:
+:ID: org:01a119ef-e780-76bc-a4c8-50178212daa8
+:ADDED: [2026-10-07 Wed 22:15]
+:END:
+
+Inspect and reuse the existing x f root/default-directory contract. Share a small
+root-policy helper or capability where necessary, instead of copying project
+lookup or frontend-root behavior. Resolve filesystem/project facts on permitted
+startup/opening workers and retain both endpoints; toggling must not resolve
+environment settings or repeatedly probe the filesystem on input.
+
+Expose a named directory command in its own input map for M-., with correct M-x
+availability and generated help. Reuse the ordinary entry reroot operation,
+including query/selection reset semantics matching x f, cancellation of old work,
+new discovery identity and preservation of the invoking buffer/history origin.
+
+Cover nested paths, project root equal to invocation directory, no project,
+frontend/mounted roots, repeated toggles after Enter rerooting, pending scans and
+content queries, and cancellation/opening after a toggle. Check real desktop and
+phone sessions and ordinary x f neighbors; retain preview speed and warmed input
+allocation behavior. Run repository checks and an affected-path comparison.

@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C437
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: make x d directory-mode the default picker when ov starts with no arguments or a directory argument.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a119ee-6525-723c-9396-915b6c55a0fc
+:ADDED: [2026-10-07 Wed 22:13]
+:END:
+#+title: C437 — Use directory-mode as the default startup picker
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119ee-6525-723c-9396-915a4f98d068
+:ADDED: [2026-10-07 Wed 22:13]
+:END:
+
+The user wants =ov= without file arguments and =ov DIR= to open directory-mode,
+the same window used by =x d=. These launches currently use
+[[file-rev:2afe045a:src/cli.rs][the CLI directory picker dispatch]] and
+[[file-rev:2afe045a:src/tui.rs][run_file_picker]]. Keep one directory controller,
+query editor, preview and file-opening path.
+
+[[file:../C438/index.org][Project root and M-.]] defines directory-mode's root
+policy separately. Apply that shared policy to startup once delivered; this card
+changes launcher admission and lifetime, not matching or content-search syntax.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119ee-6525-723c-9396-91590c3bc78c
+:ADDED: [2026-10-07 Wed 22:13]
+:END:
+
+Allowed areas: CLI launcher policy, generic major-mode admission, directory entry
+opening and initial navigation/root ownership, focused tests, README and routed
+navigation/resource/startup context. Do not duplicate the directory window or
+preview implementation.
+
+Gate: no-argument and directory-argument launches show directory-mode immediately,
+with the ordinary search/preview/navigation behavior. Explicit file arguments and
+CLI output errors remain correct. Cancellation exits a launcher that has no
+invoking file; accepting a file gives it a sensible root and return history.
+
+* TODO Use directory-mode as the default startup picker
+:PROPERTIES:
+:ID: org:01a119ee-6525-723c-9396-9158a7485f6f
+:ADDED: [2026-10-07 Wed 22:13]
+:END:
+
+Replace the file-picker startup surface with existing directory-mode admission.
+Preserve the explicit directory argument as the launch location and resolve
+no-argument cwd from the startup facts. Use the generic opening/provider contract
+and shared entry controller rather than constructing a special browser.
+
+Define initial-buffer and origin ownership explicitly: no synthetic empty picker
+should remain in history after acceptance, and cancellation from the initial
+window should finish the viewer. Preserve ordinary x d cancellation back to its
+invoking file. Subsequent file navigation must use existing root/history rules.
+
+Check no args, relative/absolute directory args, empty and ignored directories,
+pending scan/query, file acceptance and cancellation, explicit file args and
+nonterminal/output-flag failures. Verify both widths in real terminals with opened
+screenshots. Measure startup/first-frame and unused-preview cost against a retained
+control; all scan and filesystem work follows worker rules.
