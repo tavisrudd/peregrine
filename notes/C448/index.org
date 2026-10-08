@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C448
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: profile empty-query directory-mode startup, compare with x f, and use nested 1K, 5K and 10K file trees rather than a flat 50K corpus.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11ca8-0f39-710b-aae3-feb0205b01fa
 :ADDED: [2026-10-08 Thu 10:55]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 11:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C448 — Profile empty-query directory startup on nested trees
 #+date: 2026-10-08
@@ -89,3 +94,31 @@ lock and pinned CPU. Verify the expected tree/omission rows and file selection a
 regression check, not the directory workload. Record meaningful conclusions and
 reproduction from committed fixtures/scripts; stop with a justified optimization
 proposal or a measured bounded fix and its independent review.
+
+** Finish plan and cost model
+:PROPERTIES:
+:ID: org:01a11ccb-d4a5-74ec-aa8b-3984b83470dd
+:ADDED: [2026-10-08 Thu 11:34]
+:END:
+
+Deliver two bounded batches: the shared nested fixture and profiling harnesses,
+then the reviewed measurements and resulting optimization proposal. This card
+does not implement the storage or allocator changes on C111.
+
+The initial cost model predicts full discovery proportional to accepted files
+and directories, with an additional setup cost for every directory walker.
+Empty-query preparation reconstructs relative paths and ancestor chains for each
+accepted node; its work grows with the sum of path depths. Summary preparation
+also visits full discovery arrays and matching ancestor chains. Viewport folding
+should primarily reduce final row formatting and drawing, not those earlier
+phases. At 10K files, avoiding two temporary ancestor vectors and one relative
+label per node could remove roughly 30K allocation events; this is a hypothesis
+for measurement, not an accepted optimization.
+
+Test-only phase measurement uses the production scan, query, summary and provider
+methods. Completed terminal frames measure actual startup and ordinary picker
+admission separately. A fixed accepted-node count distinguishes complete facts
+from the root-only seed; selected body text proves preview arrival. CPU time of
+the measured thread, allocations and retained capacity complement whole-process
+instruction and memory evidence. Parallel phases are reported separately rather
+than added to terminal latency.

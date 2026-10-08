@@ -1,0 +1,556 @@
+#!/usr/bin/env python3
+"""Compare nested-directory startup and picker readiness through complete PTY frames.
+
+This measures end-to-end process startup and UI readiness for a deterministic
+nested tree. Hardware counters cover the normal retained viewer process from
+launch through normal exit; they do not isolate filesystem scanning or sorting.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+import tempfile
+import unittest
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO))
+from core_event_check import HEIGHT, Viewer  # noqa: E402
+from directory_tree_fixture import CACHE, prepare_cached  # noqa: E402
+from scripts.bench_ab import ARMS, ORDERS, picker_observation  # noqa: E402
+
+PERF_EVENTS = ("instructions:u,cycles:u,branches:u,branch-misses:u,"
+               "page-faults,minor-faults")
+ROUTES = ("no-argument", "explicit-directory", "x-d", "x-f")
+WIDTHS = (100, 54)
+FILE_COUNTS = (1_000, 5_000, 10_000)
+PROFILE_CACHE = Path.home() / ".cache/org-view"
+
+
+class TimedViewer(Viewer):
+    """Viewer that timestamps only complete synchronized terminal frames."""
+
+    def __init__(self, binary: Path, *args, **kwargs):
+        self.binary = Path(binary)
+        self.observed_frames: list[dict] = []
+        super().__init__(binary, *args, **kwargs)
+
+    def _read_frame(self, deadline: float) -> bool:
+        if not super()._read_frame(deadline):
+            return False
+        self.observed_frames.append({"at_ns": time.perf_counter_ns(), "text": self.text()})
+        return True
+
+    def observed_at(self, predicate) -> int:
+        for frame in reversed(self.observed_frames):
+            if predicate(frame["text"]):
+                return frame["at_ns"]
+        raise AssertionError("ready screen has no recorded complete frame")
+
+
+def search_prompt(text: str) -> bool:
+    return "Search:" in text
+
+
+def tree_listing_ready(text: str, expected_nodes: int) -> bool:
+    expected = str(expected_nodes)
+    return (search_prompt(text) and re.search(rf"\b{expected} matches\b", text) is not None
+            and "limited scan" not in text
+            and re.search(r"\b\d+ unlisted\b", text) is not None)
+
+
+def tree_preview_ready(text: str, expected_nodes: int, marker: str) -> bool:
+    return tree_listing_ready(text, expected_nodes) and marker in text
+
+
+def picker_initial_ready(text: str, expected_files: int, source_marker: str) -> bool:
+    observed = picker_observation(text.splitlines())
+    if observed is None:
+        return False
+    selected, total, previews, query = observed
+    return (selected == 1 and total == expected_files and not previews
+            and query == "" and source_marker in text)
+
+
+def picker_fresh_preview_ready(text: str, expected_files: int, marker: str,
+                               source_marker: str) -> bool:
+    observed = picker_observation(text.splitlines())
+    if observed is None:
+        return False
+    selected, total, previews, query = observed
+    return (selected == 2 and total == expected_files and previews == {0}
+            and query == "" and marker in text and source_marker not in text)
+
+
+def process_memory_kb(pid: int, binary: Path) -> dict | None:
+    """Read RSS/HWM from the viewer process beneath the perf/session wrappers."""
+    target = str(binary.resolve())
+    pending = [pid]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        proc = Path("/proc") / str(current)
+        try:
+            children = (proc / "task" / str(current) / "children").read_text().split()
+            pending.extend(int(child) for child in children)
+            first_arg = (proc / "cmdline").read_bytes().split(b"\0", 1)[0].decode(errors="replace")
+            if str(Path(first_arg).resolve()) != target:
+                continue
+            status = (proc / "status").read_text()
+        except (FileNotFoundError, ProcessLookupError, PermissionError, ValueError):
+            continue
+        fields = {name: int(value) for name, value in
+                  re.findall(r"^(VmRSS|VmHWM):\s+(\d+) kB$", status, re.MULTILINE)}
+        if fields:
+            return fields
+    return None
+
+
+def perf_prefix(counter_path: Path, cpu: int, aslr: bool) -> list[str]:
+    prefix = []
+    if counter_path is not None:
+        prefix.extend(("perf", "stat", "-x;", "-o", str(counter_path),
+                       "-e", PERF_EVENTS, "--"))
+    if not aslr:
+        prefix.extend(("setarch", "-R"))
+    prefix.extend(("taskset", "-c", str(cpu), "choom", "-n", "1000", "--"))
+    return prefix
+
+
+def parse_counters(path: Path) -> dict:
+    counters = {}
+    enabled = {}
+    for line in path.read_text().splitlines():
+        fields = line.split(";")
+        if len(fields) < 5 or not fields[2]:
+            continue
+        event = fields[2].split(":", 1)[0]
+        if event not in {name.split(":", 1)[0] for name in PERF_EVENTS.split(",")}:
+            continue
+        if not fields[0] or fields[0].startswith("<"):
+            raise RuntimeError(f"counter {event} was not counted: {line}")
+        counters[event] = int(float(fields[0].replace(",", "")))
+        enabled[event] = float(fields[4].rstrip("%")) if fields[4] else 100.0
+        if enabled[event] < 100.0:
+            raise RuntimeError(f"counter {event} was multiplexed ({enabled[event]}%): {line}")
+    required = {name.split(":", 1)[0] for name in PERF_EVENTS.split(",")}
+    if missing := required - counters.keys():
+        raise RuntimeError(f"perf counters missing {sorted(missing)} in {path}")
+    return {"counters": counters, "enabled_percent": enabled}
+
+
+def wait_ready(viewer: TimedViewer, predicate, description: str,
+               timeout: float) -> tuple[int, dict | None]:
+    viewer.wait_for(predicate, description, timeout)
+    return viewer.observed_at(predicate), process_memory_kb(viewer.process.pid, viewer.binary)
+
+
+def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
+              output: Path, cpu: int, aslr: bool, use_perf: bool,
+              timeout: float, faces: Path) -> dict:
+    root = Path(manifest["root"])
+    source = Path(manifest["source"])
+    counter_path = output.with_suffix(".perf.csv")
+    prefix = perf_prefix(counter_path if use_perf else None, cpu, aslr)
+    args_by_route = {
+        "no-argument": ([], manifest["invocation_dir"]),
+        "explicit-directory": ([str(root)], manifest["invocation_dir"]),
+        "x-d": (None, str(root)),
+        "x-f": (None, str(root)),
+    }
+    arguments, cwd = args_by_route[route]
+    files = [] if arguments == [] else [source]
+    runtime_root = output.parent / "runtime" / output.name
+    runtime_root.mkdir(parents=True, exist_ok=True)
+    viewer = TimedViewer(binary, files, width, runtime_root,
+                         arguments=arguments, cwd=Path(cwd),
+                         command_prefix=prefix,
+                         extra_env={"OV_FACES": str(faces.resolve())})
+    started = viewer.started_ns
+    milestones: dict[str, object] = {}
+    source_ready_ns = None
+    initial_selection = None
+    try:
+        if route in ("x-d", "x-f"):
+            viewer.wait_for(
+                lambda text: manifest["source_marker"] in text
+                and picker_observation(text.splitlines()) is None,
+                "explicit source body", timeout)
+            source_ready_ns = viewer.observed_at(
+                lambda text: manifest["source_marker"] in text)
+            route_started = time.perf_counter_ns()
+            viewer.send(b"xd" if route == "x-d" else b"xf")
+        else:
+            route_started = started
+
+        if route == "x-f":
+            prompt_ns, prompt_rss = wait_ready(
+                viewer, lambda text: picker_observation(text.splitlines()) is not None,
+                "find-file prompt", timeout)
+            listing_ns, listing_rss = wait_ready(
+                viewer, lambda text: picker_initial_ready(
+                    text, manifest["accepted_files"], manifest["source_marker"]),
+                "complete file picker with its reused source preview", timeout)
+            milestones = {
+                "prompt_ms": (prompt_ns - route_started) / 1e6,
+                "listing_ms": (listing_ns - route_started) / 1e6,
+                "rss_prompt_kb": prompt_rss,
+                "rss_listing_kb": listing_rss,
+            }
+            initial_selection = picker_observation(viewer.rows())
+            if initial_selection is None:
+                raise AssertionError("file picker prompt disappeared after its ready frame")
+            fresh_started_ns = time.perf_counter_ns()
+            viewer.send(b"\x1b[B")
+            fresh_ns, fresh_rss = wait_ready(
+                viewer, lambda text: picker_fresh_preview_ready(
+                    text, manifest["accepted_files"], manifest["preview_marker"],
+                    manifest["source_marker"]),
+                "fresh preview for the second picker entry", timeout)
+            milestones["fresh_preview_ms"] = (fresh_ns - fresh_started_ns) / 1e6
+            milestones["rss_fresh_preview_kb"] = fresh_rss
+            viewer.send(b"\x1b")
+            viewer.wait_for(
+                lambda text: manifest["source_marker"] in text
+                and picker_observation(text.splitlines()) is None,
+                "source restored from find-file picker", timeout)
+            milestones["rss_overlay_closed_kb"] = process_memory_kb(
+                viewer.process.pid, viewer.binary)
+            viewer.send(b"q")
+        else:
+            prompt_ns, prompt_rss = wait_ready(
+                viewer, search_prompt, "directory Search prompt", timeout)
+            listing_ns, listing_rss = wait_ready(
+                viewer, lambda text: tree_listing_ready(text, manifest["accepted_nodes"]),
+                "complete tree listing", timeout)
+            preview_ns, preview_rss = wait_ready(
+                viewer, lambda text: tree_preview_ready(
+                    text, manifest["accepted_nodes"], manifest["preview_marker"]),
+                "complete tree listing and selected-file preview", timeout)
+            milestones = {
+                "prompt_ms": (prompt_ns - route_started) / 1e6,
+                "listing_ms": (listing_ns - route_started) / 1e6,
+                "listing_preview_ms": (preview_ns - route_started) / 1e6,
+                "rss_prompt_kb": prompt_rss,
+                "rss_listing_kb": listing_rss,
+                "rss_listing_preview_kb": preview_rss,
+            }
+            if route in ("x-d",):
+                viewer.send(b"\x07")
+                viewer.wait_for(
+                    lambda text: manifest["source_marker"] in text and not search_prompt(text),
+                    "source restored from directory search", timeout)
+                milestones["rss_overlay_closed_kb"] = process_memory_kb(
+                    viewer.process.pid, viewer.binary)
+                viewer.send(b"q")
+            else:
+                viewer.send(b"\x07")
+
+        try:
+            returncode = viewer.process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            raise TimeoutError(f"{route} did not exit normally after its readiness milestones") from error
+        if returncode != 0:
+            raise RuntimeError(f"{route} viewer/perf process exited {returncode}")
+        counters = parse_counters(counter_path) if use_perf else None
+        first_frame_ms = ((viewer.observed_frames[0]["at_ns"] - started) / 1e6
+                          if viewer.observed_frames else None)
+        source_ready_ms = ((source_ready_ns - started) / 1e6
+                           if source_ready_ns is not None else None)
+        milestones["first_frame_ms"] = first_frame_ms
+        milestones["source_ready_ms"] = source_ready_ms
+        return {
+            "route": route, "width": width, "rows": rows,
+            "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+            "route_elapsed_ms": (time.perf_counter_ns() - route_started) / 1e6,
+            "first_frame_ms": first_frame_ms,
+            "source_ready_ms": source_ready_ms,
+            "milestones": milestones,
+            "picker_initial_selection": (initial_selection[0]
+                                          if initial_selection is not None else None),
+            "picker_initial_selected_type": ("recent-source" if route == "x-f" else None),
+            "picker_initial_preview_reused": (route == "x-f"),
+            "picker_fresh_selection": (2 if route == "x-f" else None),
+            "normal_exit_code": returncode,
+            "perf": counters,
+        }
+    finally:
+        viewer.close()
+        shutil.rmtree(runtime_root, ignore_errors=True)
+
+
+def summary_stats(values: list[float | int | None]) -> dict | None:
+    present = [float(value) for value in values if value is not None]
+    if not present:
+        return None
+    return {"median": statistics.median(present), "min": min(present),
+            "max": max(present), "n": len(present)}
+
+
+def paired_ratios(rows: list[dict], metric: str, arm: str) -> dict:
+    indexed = {(row["case"], row["round"], row["arm"]): row
+               for row in rows if row["round"] >= 0}
+    ratios = []
+    cases = sorted({row["case"] for row in rows})
+    for case in cases:
+        for round_index in sorted({row["round"] for row in rows if row["case"] == case and row["round"] >= 0}):
+            numerator = indexed.get((case, round_index, arm))
+            denominator = indexed.get((case, round_index, "control"))
+            if numerator is None or denominator is None:
+                continue
+            a = numerator["milestones"].get(metric)
+            b = denominator["milestones"].get(metric)
+            if a is not None and b:
+                ratios.append(a / b)
+    return summary_stats(ratios) or {"n": 0}
+
+
+def paired_counter_ratios(rows: list[dict], event: str, arm: str) -> dict:
+    indexed = {(row["case"], row["round"], row["arm"]): row
+               for row in rows if row["round"] >= 0}
+    ratios = []
+    for (case, round_index, current_arm), numerator in indexed.items():
+        if current_arm != arm:
+            continue
+        denominator = indexed.get((case, round_index, "control"))
+        if not denominator or not numerator["perf"] or not denominator["perf"]:
+            continue
+        a = numerator["perf"]["counters"].get(event)
+        b = denominator["perf"]["counters"].get(event)
+        if a is not None and b:
+            ratios.append(a / b)
+    return summary_stats(ratios) or {"n": 0}
+
+
+def memory_summary(rows: list[dict], arm: str) -> dict:
+    checkpoints = sorted({name for row in rows for name in row["milestones"]
+                          if name.startswith("rss_")})
+    return {
+        checkpoint: {
+            field: summary_stats([
+                row["milestones"][checkpoint].get(field)
+                for row in rows if row["arm"] == arm and row["round"] >= 0
+                and isinstance(row["milestones"].get(checkpoint), dict)
+            ])
+            for field in ("VmRSS", "VmHWM")
+        }
+        for checkpoint in checkpoints
+    }
+
+
+def counter_summary(rows: list[dict], arm: str) -> dict:
+    events = ("instructions", "cycles", "branches", "branch-misses",
+              "page-faults", "minor-faults")
+    return {
+        event: summary_stats([
+            row["perf"]["counters"].get(event) for row in rows
+            if row["arm"] == arm and row["round"] >= 0 and row["perf"]
+        ])
+        for event in events
+    }
+
+
+def execute(args) -> Path:
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = args.out or (PROFILE_CACHE / "directory-profile" / f"{stamp}-{os.getpid()}")
+    out.mkdir(parents=True, exist_ok=False)
+    faces = out / "faces.toml"
+    faces.write_text("# C448 profile uses built-in default faces.\n")
+    manifests = {count: prepare_cached(count, args.cache) for count in args.files}
+    binaries = {"control": args.control, "candidate": args.candidate,
+                "control-null": args.control}
+    for name, binary in binaries.items():
+        if not binary.is_file():
+            raise FileNotFoundError(f"{name} binary does not exist: {binary}")
+
+    raw_path = out / "raw.jsonl"
+    raw_rows: list[dict] = []
+    load_start = os.getloadavg()
+    total_rounds = args.rounds
+    if total_rounds < len(ORDERS) or total_rounds % len(ORDERS):
+        raise ValueError(f"--rounds must be a positive multiple of {len(ORDERS)}")
+    PROFILE_CACHE.mkdir(parents=True, exist_ok=True)
+    with (PROFILE_CACHE / "build.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with raw_path.open("w") as raw:
+            for file_count, manifest in manifests.items():
+                for width in args.widths:
+                    for route in args.routes:
+                        case = f"files={file_count} width={width} route={route}"
+                        schedule = [(-1, arm) for arm in ARMS]
+                        schedule.extend((round_index, arm)
+                                        for round_index in range(total_rounds)
+                                        for arm in ORDERS[round_index % len(ORDERS)])
+                        for round_index, arm in schedule:
+                            sample_path = out / f"{file_count}-{width}-{route}-{round_index}-{arm}"
+                            row = run_route(
+                                binaries[arm], manifest, route, width, HEIGHT,
+                                sample_path, args.cpu, args.aslr, not args.no_perf,
+                                args.timeout, faces)
+                            row.update({"case": case, "files": file_count, "arm": arm,
+                                        "round": round_index, "loadavg": os.getloadavg()[0]})
+                            raw_rows.append(row)
+                            raw.write(json.dumps(row, sort_keys=True) + "\n")
+                            raw.flush()
+
+    milestones = ("first_frame_ms", "source_ready_ms", "prompt_ms", "listing_ms",
+                  "listing_preview_ms", "fresh_preview_ms")
+    summary = {
+        "schema": 1,
+        "control": str(args.control.resolve()),
+        "candidate": str(args.candidate.resolve()),
+        "files": {str(count): manifest for count, manifest in manifests.items()},
+        "widths": list(args.widths), "routes": list(args.routes),
+        "rounds_per_case": total_rounds, "arm_orders": [list(order) for order in ORDERS],
+        "counter_scope": "process tree launched beneath perf through normal exit; includes setarch/taskset/choom startup, viewer, child tasks, source loading, route work and shutdown",
+        "perf_enabled": not args.no_perf,
+        "cpu": args.cpu,
+        "aslr_enabled": args.aslr,
+        "cache_policy": "warm filesystem cache; no cache flush; fixture setup and verification outside measured intervals",
+        "loadavg_start": load_start, "loadavg_end": os.getloadavg(),
+        "summary": {},
+    }
+    for case in sorted({row["case"] for row in raw_rows}):
+        case_rows = [row for row in raw_rows if row["case"] == case]
+        summary["summary"][case] = {
+            "arms": {
+                arm: {metric: summary_stats([
+                    row["milestones"].get(metric) for row in case_rows
+                    if row["arm"] == arm and row["round"] >= 0])
+                      for metric in milestones if any(metric in row["milestones"] for row in case_rows)}
+                for arm in ARMS
+            },
+            "candidate_over_control": {
+                metric: paired_ratios(case_rows, metric, "candidate")
+                for metric in milestones if any(metric in row["milestones"] for row in case_rows)
+            },
+            "control_null_over_control": {
+                metric: paired_ratios(case_rows, metric, "control-null")
+                for metric in milestones if any(metric in row["milestones"] for row in case_rows)
+            },
+            "memory_kb": {arm: memory_summary(case_rows, arm) for arm in ARMS},
+            "perf": {
+                "arms": {
+                    arm: counter_summary(case_rows, arm)
+                    for arm in ARMS
+                },
+                "candidate_over_control": {
+                    event: paired_counter_ratios(case_rows, event, "candidate")
+                    for event in ("instructions", "cycles", "branches", "branch-misses",
+                                  "page-faults", "minor-faults")
+                },
+                "control_null_over_control": {
+                    event: paired_counter_ratios(case_rows, event, "control-null")
+                    for event in ("instructions", "cycles", "branches", "branch-misses",
+                                  "page-faults", "minor-faults")
+                },
+                "enabled_min_percent": min((percent
+                    for row in case_rows if row["perf"]
+                    for percent in row["perf"]["enabled_percent"].values()), default=None),
+            },
+        }
+    (out / "receipt.json").write_text(json.dumps(summary, indent=2) + "\n")
+    text = [f"receipt: {out / 'receipt.json'}",
+            f"counter scope: {summary['counter_scope']}",
+            f"perf={not args.no_perf} rounds={total_rounds} loadavg={load_start} -> {summary['loadavg_end']}"]
+    for case, result in summary["summary"].items():
+        text.append(f"{case}: candidate/control ratios {json.dumps(result['candidate_over_control'], sort_keys=True)}")
+    (out / "summary.txt").write_text("\n".join(text) + "\n")
+    print("\n".join(text))
+    return out
+
+
+class ReadinessTests(unittest.TestCase):
+    def test_tree_readiness_requires_full_count_and_preview(self):
+        full = "Search: 1447 matches\n1000 unlisted\nOV_PREVIEW_000000"
+        self.assertTrue(tree_listing_ready(full, 1_447))
+        self.assertTrue(tree_preview_ready(full, 1_447, "OV_PREVIEW_000000"))
+        self.assertFalse(tree_listing_ready("Search: 1000 matches\n1000 unlisted", 1_447))
+        self.assertFalse(tree_listing_ready("Search: 11447 matches\n1000 unlisted", 1_447))
+        self.assertFalse(tree_listing_ready(full + " limited scan", 1_447))
+        self.assertFalse(tree_preview_ready("Search: 1,447 matches\n1000 unlisted",
+                                            1_447, "OV_PREVIEW_000000"))
+
+    def test_picker_readiness_distinguishes_reused_source_from_fresh_preview(self):
+        initial = "header\nOV_SOURCE_C448\n1/1000 Find file:"
+        fresh = "header\nOV_PREVIEW_000000\n2/1000 Find file:"
+        stale_and_fresh = "OV_SOURCE_C448\n" + fresh
+        self.assertTrue(picker_initial_ready(initial, 1_000, "OV_SOURCE_C448"))
+        self.assertFalse(picker_initial_ready(initial, 1_001, "OV_SOURCE_C448"))
+        self.assertFalse(picker_initial_ready(fresh, 1_000, "OV_SOURCE_C448"))
+        self.assertTrue(picker_fresh_preview_ready(
+            fresh, 1_000, "OV_PREVIEW_000000", "OV_SOURCE_C448"))
+        self.assertFalse(picker_fresh_preview_ready(
+            stale_and_fresh, 1_000, "OV_PREVIEW_000000", "OV_SOURCE_C448"))
+
+    def test_counters_record_enabled_fraction_and_reject_multiplexing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "perf.csv"
+            names = ["instructions", "cycles", "branches", "branch-misses",
+                     "page-faults", "minor-faults"]
+            path.write_text("".join(f"100;;{name};1.0;100.00%\n" for name in names))
+            parsed = parse_counters(path)
+            self.assertEqual(parsed["counters"]["instructions"], 100)
+            self.assertEqual(parsed["enabled_percent"]["cycles"], 100)
+            path.write_text(path.read_text().replace("100.00%", "99.00%", 1))
+            with self.assertRaisesRegex(RuntimeError, "multiplexed"):
+                parse_counters(path)
+
+    def test_summaries_exclude_warmups_and_keep_memory_checkpoints_separate(self):
+        rows = [
+            {"arm": "control", "round": -1,
+             "milestones": {"rss_prompt_kb": {"VmRSS": 100, "VmHWM": 110}},
+             "perf": {"counters": {"instructions": 1}}},
+            {"arm": "control", "round": 0,
+             "milestones": {"rss_prompt_kb": {"VmRSS": 200, "VmHWM": 220},
+                            "rss_listing_kb": {"VmRSS": 300, "VmHWM": 330}},
+             "perf": {"counters": {"instructions": 2}}},
+        ]
+        memory = memory_summary(rows, "control")
+        self.assertEqual(memory["rss_prompt_kb"]["VmRSS"]["median"], 200)
+        self.assertEqual(memory["rss_prompt_kb"]["VmHWM"]["median"], 220)
+        self.assertEqual(memory["rss_listing_kb"]["VmRSS"]["median"], 300)
+        self.assertEqual(counter_summary(rows, "control")["instructions"]["median"], 2)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("control", type=Path)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--files", type=int, nargs="+", choices=FILE_COUNTS, default=FILE_COUNTS)
+    parser.add_argument("--widths", type=int, nargs="+", choices=WIDTHS, default=WIDTHS)
+    parser.add_argument("--routes", nargs="+", choices=ROUTES, default=ROUTES,
+                        help="limit a diagnostic rerun to selected startup or picker routes")
+    parser.add_argument("--rounds", type=int, default=6,
+                        help="measured rounds per case; must be a positive multiple of six")
+    parser.add_argument("--cpu", type=int, default=18)
+    parser.add_argument("--aslr", action="store_true", help="leave address randomization enabled")
+    parser.add_argument("--no-perf", action="store_true", help="functional smoke without counters")
+    parser.add_argument("--timeout", type=float, default=45.0)
+    parser.add_argument("--cache", type=Path, default=CACHE)
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    execute(args)
+    return 0
+
+
+if __name__ == "__main__":
+    if "--test" in sys.argv:
+        sys.argv.remove("--test")
+        unittest.main(argv=sys.argv)
+    else:
+        raise SystemExit(main())

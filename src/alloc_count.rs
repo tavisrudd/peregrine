@@ -64,7 +64,7 @@ pub(crate) fn count_allocations<R>(work: impl FnOnce() -> R) -> (R, u64) {
 
 /// CPU time the current thread has used. Unlike wall time it does not grow
 /// while the thread waits for a core on a loaded machine.
-fn thread_cpu_time() -> std::time::Duration {
+pub(crate) fn thread_cpu_time() -> std::time::Duration {
     let mut now = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,

@@ -3,6 +3,8 @@
 //! Discovery and query projections require a worker permit. Display rows are
 //! prepared once; paths retain their original bytes independently of labels.
 pub(crate) mod content;
+#[cfg(test)]
+pub(crate) mod profile_harness;
 mod query;
 mod scan;
 mod summary;

@@ -41,7 +41,8 @@ class Viewer:
 
     def __init__(self, binary: Path, files: list[Path], width: int, root: Path,
                  *, arguments: list[str] | None = None, pass_fds: tuple[int, ...] = (),
-                 cwd: Path | None = None):
+                 cwd: Path | None = None, command_prefix: list[str] | None = None,
+                 extra_env: dict[str, str] | None = None):
         self.width = width
         self.height = HEIGHT
         self.root = root
@@ -76,12 +77,17 @@ class Viewer:
             "FZFX_EDITOR": "",
             "EDITOR": "",
             "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE": "",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "RIPGREP_CONFIG_PATH": "/dev/null",
+            **(extra_env or {}),
         }
         Path(env["HOME"]).mkdir(exist_ok=True)
         Path(env["XDG_CONFIG_HOME"]).mkdir(exist_ok=True)
+        self.started_ns = time.perf_counter_ns()
         self.process = subprocess.Popen(
-            [str(binary), "--tui", *(arguments if arguments is not None
-                                     else [str(path) for path in files])],
+            [*(command_prefix or []), str(binary), "--tui",
+             *(arguments if arguments is not None else [str(path) for path in files])],
             stdin=slave,
             stdout=slave,
             stderr=slave,

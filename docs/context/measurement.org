@@ -494,6 +494,95 @@ diagnostic figures, not a terminal frame-latency claim.
   [[file-rev:36b0f90d:docs/source-scroll-profile-2026-09-27.org][the source-scroll profile]],
   including the limits of its exploratory measurements.
 
+* Nested directory startup
+:PROPERTIES:
+:ID: org:01a11cd2-1f05-777d-9238-37c1f36db69e
+:ADDED: [2026-10-08 Thu 11:41]
+:END:
+
+=scripts/directory_tree_fixture.py= creates cached, content-addressed project
+trees with 1,000, 5,000 or 10,000 accepted files, 447 accepted directories,
+and a valid Git root whose ignore rules exclude =.gitignore= itself and the
+ignored/target sentinels. The topology combines 64 wide
+sibling directories, a 40-level chain and a balanced four-way tree of depth
+four. The invocation directory is a real nested directory inside the project;
+the source file and the first selected preview have distinct body markers.
+Fixture verification runs before measurement and is outside every timed
+interval.
+
+=scripts/directory_startup_profile.py= compares three interleaved arms
+(control, candidate and a control null) across six rotating orders, with one
+discarded warm-up per arm and case. It measures no-argument project discovery,
+an explicit directory argument, ordinary =x d= and ordinary =x f= at
+100×30 and 54×30. The first completed frame, prompt, full tree summary and
+selected-file preview are separate milestones. A tree is scan-ready only when
+its exact accepted-node count is present, no limited-scan notice remains and
+the summary includes an unlisted row. The file picker listing is ready when
+its exact file count appears while the recently opened source's already-shown
+body remains the initial preview. The harness records that preview reuse, then
+sends Down and measures the fresh preview for the next file separately. These
+are end-to-end UI readiness observations; they do not isolate scan or sorting time.
+Frames end at the synchronized-output marker. Startup wall timings begin before
+the normal command prefix is launched, so they include =setarch=, =taskset= and
+=choom=; =--no-perf= omits only the outer =perf= process. Route timings for
+=x d= and =x f= begin at the input send after the source body is presented.
+The frame timestamp is when the local Python observer has consumed and
+emulated the complete PTY frame; it includes host scheduling and observer
+work, not terminal paint or SSH transport.
+
+The default counter run wraps the normal retained release viewer in =perf stat=,
+then =setarch=, =taskset= and =choom=. It records instruction, cycle, branch,
+branch-miss and page-fault counters plus each counter's enabled fraction.
+Counters cover the command tree launched beneath =perf= through normal viewer
+exit, including wrapper startup, the viewer, child tasks, source loading, the
+selected route and shutdown. These are whole-command comparisons, not isolated
+directory-scan costs. The harness records viewer-process RSS/HWM at
+readiness milestones and after dismissing the picker overlay; that sample is
+diagnostic and does not prove that an allocator released memory. The fixture
+is reused with the host's normal filesystem cache; it does not flush caches.
+The receipt retains each arm's observations, paired control ratios, A/A-null
+ratios, load averages, fixture manifest and counter scope.
+
+#+begin_src sh
+# Use the release binaries retained before and after the change.
+# Collect six-round frame and route timing without perf's observer overhead.
+python3 scripts/directory_startup_profile.py CONTROL CANDIDATE \
+  --files 1000 5000 10000 --widths 100 54 --rounds 6 --no-perf
+# Repeat the same workload to collect process-tree hardware counters.
+python3 scripts/directory_startup_profile.py CONTROL CANDIDATE \
+  --files 1000 5000 10000 --widths 100 54 --rounds 6
+# Check fixture verification and readiness parser behavior without launching viewers.
+python3 -m unittest scripts.directory_tree_fixture scripts.directory_startup_profile
+#+end_src
+
+=scripts/directory_phase_profile.py= runs ignored release tests against those
+same verified fixtures. It uses the actual responsive tree allocation from the
+shared provider factory, then samples discovery, empty-query parsing/matching
+and summary projection through their existing implementations. The provider
+test separately measures root resolution, a selected-metadata probe, complete
+provider preparation, shared canvas drawing and directory-preview preparation.
+The metadata probe warms the selected path; it is not the asynchronous metadata
+job's latency. Normal selected-file preview readiness uses the shared preview
+engine. Its remaining wait begins after provider collection and can exclude work
+that already finished. It is not end-to-end preview latency.
+
+Each phase records current-thread CPU time, wall time and allocation events.
+These test-only counters are absent from the shipped executable and exclude
+concurrent workers. Phase samples are attribution runs with fresh test processes,
+not retained control/candidate comparisons. Independent phase wall times must
+not be added to provider or PTY latency. Fact counts, retained arena capacity,
+partial status and summary rows distinguish accepted discovery from visible rows.
+The optional syscall counts run separately under =strace=; traced timing is
+excluded. Both drivers acquire the host build lock and pin their children to the
+selected CPU. Diagnostic settings are captured once before workers and loops.
+
+#+begin_src sh
+# Retain the release test executable, then profile six fresh processes per case.
+scripts/retain-bin.sh --tests
+choom -n 1000 -- python3 scripts/directory_phase_profile.py RETAINED_TESTS \
+  --rounds 6 --syscalls --output ~/.cache/org-view/directory-phases.json
+#+end_src
+
 * Invariants this area leans on
 :PROPERTIES:
 :ID:       org:01a0f3ca-7848-7dff-9337-bd1181d9ddbe

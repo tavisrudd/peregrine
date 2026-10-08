@@ -2154,6 +2154,9 @@ impl Opening {
 }
 
 #[cfg(test)]
+mod profile_harness;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::alloc_count::count_allocations;
