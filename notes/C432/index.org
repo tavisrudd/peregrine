@@ -51,3 +51,39 @@ for a visible companion tree if needed. Do not toggle the tree open when it is
 hidden. Preserve point and viewport, restore contents focus, and update generated
 help and the user-facing key table. Cover real terminal uppercase-T input and
 ensure T remains ordinary query text in input contexts.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a119e3-7e3a-7561-b149-2fd2a9f1f81e
+:ADDED: [2026-10-07 Wed 22:01]
+:END:
+Refinement for implementation, 2026-10-07.
+
+Current findings: =HideTree= is already the named =core/tree-hide= command, but
+its eligibility and the shared =companion_command= reducer require tree focus.
+The inherited window map supplies lowercase t only. Uppercase T therefore needs
+both a binding and a shared hide path that accepts a visible, unfocused tree.
+The command context currently records focus but not companion visibility.
+
+Implementation route: reuse =HideTree= and the shared
+[[file-rev:2afe045a:src/tui/window.rs][companion controller]], with a small
+visibility capability/fact if command eligibility needs it. Bind uppercase T in
+the inherited window map and tree map as required by precedence. Keep existing
+q/minus behavior, accept/cancel distinctions and staged preview barriers. From
+contents, hiding must preserve point and viewport; from tree focus, it must keep
+the selected previewed position and focus contents. A hidden companion must not
+be allocated or summoned. No document/source-specific hide implementation.
+
+Acceptance: Org, Markdown and Rust at 100 and 54 columns, contents and tree focus,
+hidden trees, unchanged and moved tree selection, and pending staged preview.
+Check both uppercase-T terminal encodings handled by the existing key normalizer.
+Assert help/keymap and M-x eligibility agree with visible companion state.
+T must remain query text in M-x, find-file, native/tree search and directory-mode;
+a generated directory tree is not an outline companion. Inspect private-terminal
+screenshots, including ordinary preview behavior around these transitions.
+
+Delivery is one shared binding/visibility batch. The coordinator reviews and
+integrates the patch; the concurrent C419 card owns Control-d and editor changes.
+Use an isolated worktree for overlapping keymap/docs paths, guarded cargo for all
+builds, and no independent hardware-counter run or deployment. The coordinator
+owns the combined performance comparison and final checks.

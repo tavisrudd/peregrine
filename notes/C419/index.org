@@ -56,3 +56,38 @@ shared forward-delete command wherever input is editable, and resolve conflictin
 local bindings while preserving non-input commands. Add focused regression
 coverage for shared editing and keymap precedence. Document the binding with the
 other input editing keys and record any deliberately excluded read-only context.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a119e3-7e2d-7257-a758-3533da9a9da4
+:ADDED: [2026-10-07 Wed 22:01]
+:END:
+Refinement for implementation, 2026-10-07.
+
+Current findings: the shared minibuffer map already binds C-d to
+=InputDeleteForward=. The shared editor recognizes Delete but does not recognize
+a raw Control-d event. Directory dispatch passes the original key to that editor,
+whereas the existing =palette_event= adapter can synthesize Delete for named
+input commands. Audit native document/source search and plain text prompts for
+the same raw-event boundary before choosing the fix.
+
+Implementation route: preserve one forward-delete operation in
+[[file-rev:2afe045a:src/tui/search_ui/editing.rs][the shared editor]]. Reuse that
+Delete arm for Control-d where raw input reaches it; do not copy deletion into
+picker controllers. Verify named-command dispatch remains authoritative where
+it already normalizes input. Change a map only if the inventory proves a missing
+binding. Leave non-input Control-d behavior unchanged.
+
+Acceptance: delete ASCII and multibyte characters at the start and middle without
+moving point, and leave an end-of-input Control-d harmless. Prove the actual
+entry dispatch, native Org/source search, M-x, find-file and plain prompts, with
+Delete and Backspace neighbors and input-map precedence. Exercise the real event
+loop at 100 and 54 columns and inspect private-terminal screenshots. Preserve
+file-picker preview readiness and directory cancellation.
+
+Delivery is one small shared-editing batch with focused regressions and input
+key documentation. The coordinator reviews and integrates the patch. Do not
+change tree visibility or commands owned by the concurrent C432 card. Use an
+isolated worktree because keymap tests, README and context updates may overlap.
+Do not run hardware counters or deployment independently; the coordinator owns
+one combined comparison and final validation. All builds use guarded cargo.
