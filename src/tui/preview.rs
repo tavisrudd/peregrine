@@ -821,9 +821,10 @@ impl Preview {
     pub(super) fn accept_point(&mut self, nav: &mut Navigation, mark: &FileMark) {
         self.interaction = None;
         if let Some((key, buffer)) = self.accept(nav) {
-            nav.accept_picked(key, buffer);
+            if nav.accept_picked(key, buffer) {
+                nav.window_mut().land_on_mark(mark);
+            }
         }
-        nav.window_mut().land_on_mark(mark);
     }
 
     #[cfg(test)]

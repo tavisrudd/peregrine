@@ -43,6 +43,11 @@ pub(crate) trait EntrySource: Sync {
         policy: EntryPolicy,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String>;
+    /// A cheap immutable starting snapshot for launchers that can be shown
+    /// while the full provider is prepared in the background.
+    fn seed(&self, _root: &Path, _policy: EntryPolicy) -> Option<Arc<dyn EntrySnapshot>> {
+        None
+    }
     fn load_preview(
         &self,
         root: &Path,
@@ -85,6 +90,71 @@ pub(crate) trait EntrySnapshot: Send + Sync {
         _permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         Ok(None)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum EntryRootStart {
+    Project,
+    Explicit(PathBuf),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EntryLaunch {
+    pub(crate) mode: &'static MajorMode,
+    pub(crate) invocation_directory: PathBuf,
+    pub(crate) root: EntryRootStart,
+}
+
+impl EntryLaunch {
+    pub(super) fn admit(
+        self,
+        nav: &mut Navigation,
+        size: ScreenSize,
+    ) -> Result<Option<Opening>, String> {
+        let source = self
+            .mode
+            .entries()
+            .ok_or_else(|| "Launcher mode does not provide entries".to_owned())?;
+        let seed_root = match &self.root {
+            EntryRootStart::Project => &self.invocation_directory,
+            EntryRootStart::Explicit(root) => root,
+        };
+        if let Some((key, buffer)) =
+            prepare_seed_provider(source, self.mode, seed_root, EntryPolicy::default(), size)?
+        {
+            if !nav.switch_buffer(key, buffer, Leave::REPLACE) {
+                return Err("Could not install the directory launcher".to_owned());
+            }
+            if let Some(entries) = nav.app.entries.as_mut() {
+                entries.launch_retry = Some(self.clone());
+            }
+        }
+        Ok(Opening::start_launcher(
+            nav,
+            self,
+            EntryPolicy::default(),
+            size,
+        ))
+    }
+
+    fn with_root(&self, root: PathBuf) -> Self {
+        Self {
+            root: EntryRootStart::Explicit(root),
+            ..self.clone()
+        }
+    }
+
+    pub(super) fn retry(
+        self,
+        nav: &mut Navigation,
+        policy: EntryPolicy,
+        size: ScreenSize,
+    ) -> Option<Opening> {
+        if let Some(entries) = nav.app.entries.as_mut() {
+            entries.begin_launcher_retry();
+        }
+        Opening::start_launcher(nav, self, policy, size)
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -616,6 +686,7 @@ enum EntryPresentation {
 struct EntryProviderOptions {
     presentation: EntryPresentation,
     root_policy: Option<super::root_policy::RootPolicy>,
+    invocation: EntryInvocation,
 }
 
 pub(super) struct EntryWindow {
@@ -661,6 +732,17 @@ pub(super) struct EntryWindow {
     theme: u64,
     pointer_generation: u64,
     pointer_presentation: super::entry_pointer::Presentation,
+    opening_pending: bool,
+    unprepared: bool,
+    invocation: EntryInvocation,
+    launch_retry: Option<EntryLaunch>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum EntryInvocation {
+    #[default]
+    Buffer,
+    Launcher,
 }
 impl EntryWindow {
     fn from_snapshot(
@@ -737,6 +819,10 @@ impl EntryWindow {
             theme: super::faces::generation(),
             pointer_generation: 0,
             pointer_presentation: Default::default(),
+            opening_pending: false,
+            unprepared: false,
+            invocation: EntryInvocation::Buffer,
+            launch_retry: None,
         }
     }
     pub(super) fn attached(&self) -> Self {
@@ -755,6 +841,7 @@ impl EntryWindow {
         next.input_cursor = self.input_cursor;
         next.revision = self.revision;
         next.presentation = self.presentation;
+        next.invocation = self.invocation;
         next.previewing = self.previewing;
         next.preview_placement = self.preview_placement;
         next.theme = self.theme;
@@ -782,6 +869,9 @@ impl EntryWindow {
         })
     }
     fn schedule(&mut self) {
+        if self.opening_pending || self.unprepared {
+            return;
+        }
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.projection_generation = self.projection_generation.wrapping_add(1);
         self.job = None;
@@ -891,7 +981,7 @@ impl EntryWindow {
         }
     }
     fn select_metadata(&mut self) {
-        if self.presentation == EntryPresentation::Preview {
+        if self.opening_pending || self.presentation == EntryPresentation::Preview {
             return;
         }
         let selected = self.selected_target().map(|(path, _)| path);
@@ -999,6 +1089,9 @@ impl EntryWindow {
         }
     }
     pub(super) fn poll(&mut self) -> bool {
+        if self.opening_pending {
+            return false;
+        }
         let mut changed = false;
         let theme = super::faces::generation();
         if self.theme != theme {
@@ -1108,6 +1201,62 @@ impl EntryWindow {
         }
         changed | preview_changed
     }
+    fn fail_opening(&mut self, error: String) {
+        self.opening_pending = false;
+        self.unprepared = true;
+        self.notice = error;
+        self.projection = EntryProjection {
+            keyboard_start_row: 0,
+            rows: Vec::new(),
+            matched: 0,
+            partial: false,
+            overflow: false,
+            selected: None,
+        };
+        self.selectable.clear();
+        self.matches.clear();
+        self.selected = 0;
+        self.previewing = false;
+    }
+    fn begin_launcher_retry(&mut self) {
+        self.opening_pending = true;
+        self.unprepared = true;
+        self.notice = "Opening…".to_owned();
+        self.clear_query_results();
+        self.cancel_accept();
+    }
+    pub(super) fn cancel_opening(&mut self) {
+        if self.opening_pending {
+            self.opening_pending = false;
+            self.unprepared = true;
+        }
+    }
+    pub(super) fn opening_pending(&self) -> bool {
+        self.opening_pending
+    }
+    fn launch_retry(&self) -> Option<EntryLaunch> {
+        self.launch_retry.clone()
+    }
+    pub(super) fn launcher_invocation(&self) -> bool {
+        self.invocation == EntryInvocation::Launcher
+    }
+    pub(super) fn command_text(&mut self, command: Command, text: &str) -> Action {
+        if command != Command::EntrySelfInsert {
+            return Action::Pass;
+        }
+        if self.opening_pending || self.presentation != EntryPresentation::Navigation {
+            return Action::Pass;
+        }
+        if super::search_ui::insert_paste(&mut self.query, &mut self.input_cursor, text)
+            != QueryEdit::Changed
+        {
+            return Action::Handled;
+        }
+        self.cancel_accept();
+        self.previewing = true;
+        self.schedule();
+        Action::Handled
+    }
     fn keep_visible(&mut self) {
         TreeWindow {
             tree: &mut self.tree,
@@ -1180,6 +1329,7 @@ impl EntryWindow {
             return;
         };
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
+        self.unprepared = false;
         self.job = None;
         self.query_job = None;
         self.query_key = None;
@@ -1262,27 +1412,57 @@ impl EntryWindow {
                 return Action::Pass;
             }
             Command::EntryParent => {
-                return self
-                    .root()
-                    .parent()
-                    .map_or(Action::Handled, |path| Action::Root(path.to_owned()));
+                return self.root().parent().map_or(Action::Handled, |path| {
+                    self.launch_retry().map_or_else(
+                        || Action::Root(path.to_owned()),
+                        |launch| {
+                            Action::RetryLauncher(
+                                launch.with_root(path.to_owned()),
+                                self.refresh_policy,
+                            )
+                        },
+                    )
+                });
             }
             Command::EntryToggleRoot => {
                 return if self.root_policy().is_some() {
                     Action::ToggleRoot
+                } else if self.unprepared {
+                    self.launch_retry().map_or(Action::Handled, |launch| {
+                        Action::RetryLauncher(launch, self.refresh_policy)
+                    })
                 } else {
                     Action::Handled
                 };
             }
-            Command::EntryRefresh => self.refresh(self.refresh_policy),
+            Command::EntryRefresh => {
+                if self.unprepared {
+                    if let Some(launch) = self.launch_retry() {
+                        return Action::RetryLauncher(launch, self.refresh_policy);
+                    }
+                }
+                self.refresh(self.refresh_policy);
+            }
             Command::EntryHidden => {
                 let mut policy = self.refresh_policy;
                 policy.hidden = !policy.hidden;
+                if self.unprepared {
+                    if let Some(launch) = self.launch_retry() {
+                        self.refresh_policy = policy;
+                        return Action::RetryLauncher(launch, policy);
+                    }
+                }
                 self.refresh(policy);
             }
             Command::EntryIgnore => {
                 let mut policy = self.refresh_policy;
                 policy.no_ignore = !policy.no_ignore;
+                if self.unprepared {
+                    if let Some(launch) = self.launch_retry() {
+                        self.refresh_policy = policy;
+                        return Action::RetryLauncher(launch, policy);
+                    }
+                }
                 self.refresh(policy);
             }
             Command::EntryContentScope => {
@@ -1580,6 +1760,7 @@ pub(super) enum Action {
     Pass,
     Handled,
     Root(PathBuf),
+    RetryLauncher(EntryLaunch, EntryPolicy),
     ToggleRoot,
 }
 
@@ -1629,15 +1810,52 @@ fn prepare_entry_provider(
     size: ScreenSize,
     permit: &WorkerPermit,
 ) -> Result<(BufferKey, Buffer), String> {
-    let EntryProviderOptions {
-        presentation,
-        root_policy,
-    } = options;
-    let snapshot = if presentation == EntryPresentation::Preview {
+    let snapshot = if options.presentation == EntryPresentation::Preview {
         source.load_preview(root, policy, permit)?
     } else {
         source.load(root, policy, permit)?
     };
+    let (key, mut buffer) = assemble_entry_provider(source, mode, snapshot, policy, options, size)?;
+    let Buffer::Document(document) = &mut buffer else {
+        unreachable!("entry providers use a document buffer")
+    };
+    let app = &mut document.app;
+    let layout = app.frame_layout();
+    let entries = app.entries.as_mut().expect("assembled entry window");
+    let pair = entries.allocations(layout);
+    let options = entries.search_options;
+    let query = match Arc::clone(&entries.snapshot).prepare_query("", options, permit)? {
+        Some(query) => query,
+        None => Arc::new(LegacyQuery {
+            snapshot: entries.snapshot.clone(),
+            query: String::new(),
+        }),
+    };
+    let facts = OwnedQuery::new(query);
+    let projection = facts.project(pair.entries.height.max(1), pair.entries.width, None, permit)?;
+    entries.query_key = Some(QueryKey {
+        revision: 0,
+        query: String::new(),
+        options,
+    });
+    entries.query_facts = Some(facts);
+    entries.install_projection(Prepared::new(0, projection));
+    Ok((key, buffer))
+}
+
+fn assemble_entry_provider(
+    source: &'static dyn EntrySource,
+    mode: &'static MajorMode,
+    snapshot: Arc<dyn EntrySnapshot>,
+    policy: EntryPolicy,
+    options: EntryProviderOptions,
+    size: ScreenSize,
+) -> Result<(BufferKey, Buffer), String> {
+    let EntryProviderOptions {
+        presentation,
+        root_policy,
+        invocation,
+    } = options;
     let path = source.buffer_path(snapshot.root());
     let document = OutlineDocument::from_projection(
         mode,
@@ -1656,6 +1874,7 @@ fn prepare_entry_provider(
         policy,
         root_policy,
     );
+    entries.invocation = invocation;
     entries.presentation = presentation;
     entries.previewing = presentation == EntryPresentation::Navigation;
     let pair = entries.allocations(app.frame_layout());
@@ -1664,28 +1883,46 @@ fn prepare_entry_provider(
     entries
         .preview
         .resize(pair.preview.width, pair.preview.height);
-    let options = entries.search_options;
-    let query = match Arc::clone(&entries.snapshot).prepare_query("", options, permit)? {
-        Some(query) => query,
-        None => Arc::new(LegacyQuery {
-            snapshot: entries.snapshot.clone(),
-            query: String::new(),
-        }),
-    };
-    let facts = OwnedQuery::new(query);
-    let projection = facts.project(pair.entries.height.max(1), pair.entries.width, None, permit)?;
-    entries.query_key = Some(QueryKey {
-        revision: 0,
-        query: String::new(),
-        options,
-    });
-    entries.query_facts = Some(facts);
-    entries.install_projection(Prepared::new(0, projection));
     app.entries = Some(entries);
     Ok((
         (path, None),
         Buffer::Document(Box::new(DocumentBuffer::new(app, document))),
     ))
+}
+
+fn prepare_seed_provider(
+    source: &'static dyn EntrySource,
+    mode: &'static MajorMode,
+    root: &Path,
+    policy: EntryPolicy,
+    size: ScreenSize,
+) -> Result<Option<(BufferKey, Buffer)>, String> {
+    let Some(snapshot) = source.seed(root, policy) else {
+        return Ok(None);
+    };
+    let (key, mut buffer) = assemble_entry_provider(
+        source,
+        mode,
+        snapshot,
+        policy,
+        EntryProviderOptions {
+            invocation: EntryInvocation::Launcher,
+            ..EntryProviderOptions::default()
+        },
+        size,
+    )?;
+    let Buffer::Document(document) = &mut buffer else {
+        unreachable!("entry providers use a document buffer")
+    };
+    let entries = document
+        .app
+        .entries
+        .as_mut()
+        .expect("assembled entry window");
+    entries.opening_pending = true;
+    entries.unprepared = true;
+    entries.previewing = false;
+    Ok(Some((key, buffer)))
 }
 
 pub(super) struct Opening {
@@ -1696,11 +1933,71 @@ pub(super) struct Opening {
     job: WorkerJob<(BufferKey, Buffer)>,
 }
 impl Opening {
+    pub(super) fn start_launcher(
+        nav: &Navigation,
+        launch: EntryLaunch,
+        policy: EntryPolicy,
+        size: ScreenSize,
+    ) -> Option<Self> {
+        let mode = launch.mode;
+        let source = mode.entries()?;
+        let origin = nav.key();
+        let window = nav.selected_window_ref();
+        let invocation_directory = launch.invocation_directory.clone();
+        let requested_root = match &launch.root {
+            EntryRootStart::Project => invocation_directory.clone(),
+            EntryRootStart::Explicit(root) => root.clone(),
+        };
+        Some(Self {
+            origin,
+            window,
+            requested_root: requested_root.clone(),
+            root_policy: None,
+            job: WorkerJob::spawn_waking("entry-launch", move |permit| {
+                let root_policy = source.navigation_roots(
+                    &invocation_directory.join("*launcher*"),
+                    None,
+                    permit,
+                )?;
+                let root = match &launch.root {
+                    EntryRootStart::Project => root_policy.as_ref().map_or_else(
+                        || invocation_directory.clone(),
+                        |policy| policy.initial_root().to_owned(),
+                    ),
+                    EntryRootStart::Explicit(root) => root.clone(),
+                };
+                let (key, buffer) = prepare_entry_provider(
+                    source,
+                    mode,
+                    &root,
+                    policy,
+                    EntryProviderOptions {
+                        root_policy,
+                        invocation: EntryInvocation::Launcher,
+                        ..EntryProviderOptions::default()
+                    },
+                    size,
+                    permit,
+                )?;
+                Ok((key, buffer))
+            }),
+        })
+    }
+    #[cfg(test)]
     pub(super) fn start(
         nav: &Navigation,
         mode: &'static MajorMode,
         root: PathBuf,
         size: ScreenSize,
+    ) -> Option<Self> {
+        Self::start_with_invocation(nav, mode, root, size, EntryInvocation::Buffer)
+    }
+    fn start_with_invocation(
+        nav: &Navigation,
+        mode: &'static MajorMode,
+        root: PathBuf,
+        size: ScreenSize,
+        invocation: EntryInvocation,
     ) -> Option<Self> {
         let source = mode.entries()?;
         let origin = nav.key();
@@ -1717,7 +2014,10 @@ impl Opening {
                     mode,
                     &root,
                     EntryPolicy::default(),
-                    EntryProviderOptions::default(),
+                    EntryProviderOptions {
+                        invocation,
+                        ..EntryProviderOptions::default()
+                    },
                     size,
                     permit,
                 )
@@ -1770,8 +2070,13 @@ impl Opening {
         root_policy: Option<super::root_policy::RootPolicy>,
         size: ScreenSize,
     ) -> Option<Self> {
+        let invocation = nav
+            .app
+            .entries
+            .as_ref()
+            .map_or(EntryInvocation::Buffer, |entries| entries.invocation);
         if root_policy.is_none() {
-            return Self::start(nav, mode, root, size);
+            return Self::start_with_invocation(nav, mode, root, size, invocation);
         }
         let source = mode.entries()?;
         let origin = nav.key();
@@ -1791,6 +2096,7 @@ impl Opening {
                     EntryPolicy::default(),
                     EntryProviderOptions {
                         root_policy: job_policy,
+                        invocation,
 
                         ..EntryProviderOptions::default()
                     },
@@ -1826,9 +2132,22 @@ impl Opening {
                 } else {
                     Leave::FORWARD
                 };
-                nav.switch_buffer(key, buffer, leave);
+                if !nav.switch_buffer(key, buffer, leave) {
+                    if let Some(entries) = &mut nav.app.entries {
+                        if entries.opening_pending() {
+                            entries.fail_opening("Could not install the directory view".to_owned());
+                        }
+                    }
+                }
             }
-            Err(error) => nav.echo(error),
+            Err(error) => {
+                if let Some(entries) = &mut nav.app.entries {
+                    if entries.opening_pending() {
+                        entries.fail_opening(error.clone());
+                    }
+                }
+                nav.echo(error);
+            }
         }
         Some(())
     }
@@ -2668,6 +2987,389 @@ mod tests {
     impl Drop for FileFixture {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn directory_seed_is_unprepared_and_uses_the_complete_buffer_key() {
+        let fixture = FileFixture::new("launcher-seed");
+        let source = &crate::directory::DirectorySource;
+        let (seed_key, seed_buffer) = prepare_seed_provider(
+            source,
+            &crate::mode::DIRECTORY_MODE,
+            &fixture.0,
+            EntryPolicy::default(),
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+        )
+        .unwrap()
+        .unwrap();
+        let Buffer::Document(seed_document) = seed_buffer else {
+            panic!("directory seed is a document provider")
+        };
+        let seed = seed_document.app.entries.as_ref().unwrap();
+        assert!(seed.opening_pending());
+        assert!(seed.unprepared);
+        assert!(seed.projection.rows.is_empty());
+        assert!(seed.query_facts.is_none());
+        assert!(seed.query_job.is_none());
+        assert!(seed.job.is_none());
+        assert!(seed.refresh.is_none());
+        assert!(seed.metadata_job.is_none());
+        assert!(!seed.preview.waiting());
+
+        let (full_key, _full_buffer) = prepare_entry_provider(
+            source,
+            &crate::mode::DIRECTORY_MODE,
+            &fixture.0,
+            EntryPolicy::default(),
+            EntryProviderOptions::default(),
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        assert_eq!(seed_key, full_key);
+    }
+
+    #[test]
+    fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
+        let fixture = FileFixture::new("launcher-roots");
+        let nested = fixture.0.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::create_dir_all(fixture.0.join(".git")).unwrap();
+        let origin = fixture.0.join("origin.org");
+        std::fs::write(&origin, "* Origin\n").unwrap();
+        let size = ScreenSize {
+            width: 54,
+            height: 30,
+        };
+
+        for (name, invocation, root_start, expected_root, expected_project) in [
+            (
+                "project",
+                nested.clone(),
+                EntryRootStart::Project,
+                fixture.0.clone(),
+                Some(fixture.0.clone()),
+            ),
+            (
+                "explicit",
+                fixture.0.clone(),
+                EntryRootStart::Explicit(nested.clone()),
+                nested.clone(),
+                Some(fixture.0.clone()),
+            ),
+        ] {
+            let mut nav = Navigation::new(
+                App::new("* Origin\n", &origin, size.width, size.height),
+                None,
+                false,
+                origin.clone(),
+            );
+            let launch = EntryLaunch {
+                mode: &crate::mode::DIRECTORY_MODE,
+                invocation_directory: invocation.clone(),
+                root: root_start,
+            };
+            let opening = launch.admit(&mut nav, size).unwrap().unwrap();
+            let seed_key = nav.key();
+            let seed_runtime = nav
+                .displayed_identity
+                .as_ref()
+                .unwrap()
+                .runtime()
+                .unwrap()
+                .buffer;
+            assert!(nav.app.entries.as_ref().unwrap().opening_pending());
+            poll_opening(&mut nav, opening);
+            assert_eq!(nav.app.entries.as_ref().unwrap().root(), expected_root);
+            let policy = nav.app.entries.as_ref().unwrap().root_policy().unwrap();
+            assert_eq!(policy.invocation_directory, invocation);
+            assert_eq!(policy.project_root, expected_project);
+            assert!(nav.store.resource_snapshot(seed_runtime).is_none());
+            if name == "explicit" {
+                assert_eq!(
+                    nav.key(),
+                    seed_key,
+                    "an explicit DIR keeps its resource key"
+                );
+            } else {
+                assert_ne!(nav.key(), seed_key, "project root changes the provider key");
+            }
+            assert!(!nav.buffer_paths().contains(&seed_key.0));
+        }
+
+        let outside = FileFixture::new("launcher-no-project");
+        let mut nav = Navigation::new(
+            App::new("* Origin\n", &origin, size.width, size.height),
+            None,
+            false,
+            origin,
+        );
+        let opening = EntryLaunch {
+            mode: &crate::mode::DIRECTORY_MODE,
+            invocation_directory: outside.0.clone(),
+            root: EntryRootStart::Project,
+        }
+        .admit(&mut nav, size)
+        .unwrap()
+        .unwrap();
+        let seed_key = nav.key();
+        let seed_runtime = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        poll_opening(&mut nav, opening);
+        assert_eq!(nav.key(), seed_key);
+        assert!(nav.store.resource_snapshot(seed_runtime).is_none());
+        assert_eq!(nav.app.entries.as_ref().unwrap().root(), outside.0);
+        assert_eq!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .root_policy()
+                .unwrap()
+                .project_root,
+            None
+        );
+    }
+
+    #[test]
+    fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
+        let fixture = FileFixture::new("launcher-retry");
+        let nested = fixture.0.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::create_dir_all(fixture.0.join(".git")).unwrap();
+        let broken_root = fixture.0.join("temporary-file-root");
+        std::fs::write(&broken_root, "not a directory").unwrap();
+        let origin = fixture.0.join("origin.org");
+        std::fs::write(&origin, "* Origin\n").unwrap();
+        let size = ScreenSize {
+            width: 54,
+            height: 30,
+        };
+        let mut nav = Navigation::new(
+            App::new("* Origin\n", &origin, size.width, size.height),
+            None,
+            false,
+            origin,
+        );
+        let request = EntryLaunch {
+            mode: &crate::mode::DIRECTORY_MODE,
+            invocation_directory: nested.clone(),
+            root: EntryRootStart::Explicit(broken_root.clone()),
+        };
+        let first_opening = request.admit(&mut nav, size).unwrap().unwrap();
+        poll_opening(&mut nav, first_opening);
+        {
+            let failed_seed = nav.app.entries.as_ref().unwrap();
+            assert!(failed_seed.unprepared);
+            assert!(failed_seed.root_policy().is_none());
+        }
+
+        std::fs::remove_file(&broken_root).unwrap();
+        std::fs::create_dir(&broken_root).unwrap();
+
+        let (retry, policy) = {
+            let entries = nav.app.entries.as_mut().unwrap();
+            assert!(entries.unprepared);
+            match entries.command(Command::EntryRefresh, key(KeyCode::Null)) {
+                Action::RetryLauncher(request, policy) => (request, policy),
+                _ => panic!("failed launcher refresh must retry its saved launch"),
+            }
+        };
+        let opening = retry.retry(&mut nav, policy, size).unwrap();
+        assert!(nav.app.entries.as_ref().unwrap().opening_pending());
+        poll_opening(&mut nav, opening);
+
+        let entries = nav.app.entries.as_ref().unwrap();
+        assert_eq!(entries.root(), broken_root);
+        let policy = entries.root_policy().unwrap();
+        assert_eq!(policy.invocation_directory, nested);
+        assert_eq!(policy.project_root, Some(fixture.0.clone()));
+        assert_eq!(policy.toggle_target(entries.root()), Ok(nested.as_path()));
+    }
+
+    #[test]
+    fn cancelled_seed_never_runs_a_query_and_explicit_refresh_retries_discovery() {
+        let fixture = FileFixture::new("launcher-cancel");
+        let (_, seed_buffer) = prepare_seed_provider(
+            &crate::directory::DirectorySource,
+            &crate::mode::DIRECTORY_MODE,
+            &fixture.0,
+            EntryPolicy::default(),
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+        )
+        .unwrap()
+        .unwrap();
+        let Buffer::Document(document) = seed_buffer else {
+            panic!("directory seed is a document provider")
+        };
+        let mut entries = document.app.entries.unwrap();
+        entries.cancel_opening();
+        entries.query = "chosen".to_owned();
+        entries.schedule();
+        assert!(!entries.opening_pending());
+        assert!(entries.unprepared);
+        assert!(entries.query_job.is_none());
+        assert!(entries.job.is_none());
+        assert!(entries.refresh.is_none());
+
+        entries.refresh(EntryPolicy::default());
+        assert!(!entries.unprepared);
+        assert!(entries.refresh.is_some());
+        settle(&mut entries);
+        assert!(entries.selected_target().is_some());
+    }
+
+    #[test]
+    fn launcher_paste_replays_as_query_text_after_seed_admission() {
+        let fixture = FileFixture::new("launcher-paste");
+        let mut entries = fixture.entries();
+        entries.invocation = EntryInvocation::Launcher;
+        assert!(matches!(
+            entries.command_text(Command::EntrySelfInsert, "chosen\nfile"),
+            Action::Handled
+        ));
+        assert_eq!(entries.query, "chosenfile");
+        assert_eq!(entries.input_cursor, "chosenfile".len());
+        assert!(entries.query_job.is_some());
+    }
+
+    #[test]
+    fn failed_seed_keeps_pasted_query_without_searching_seed_facts() {
+        let fixture = FileFixture::new("launcher-failed-paste");
+        let (_, seed_buffer) = prepare_seed_provider(
+            &crate::directory::DirectorySource,
+            &crate::mode::DIRECTORY_MODE,
+            &fixture.0,
+            EntryPolicy::default(),
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+        )
+        .unwrap()
+        .unwrap();
+        let Buffer::Document(document) = seed_buffer else {
+            panic!("directory seed is a document provider")
+        };
+        let mut entries = document.app.entries.unwrap();
+        entries.fail_opening("temporary scan failure".to_owned());
+
+        assert!(matches!(
+            entries.command_text(Command::EntrySelfInsert, "query\ntext"),
+            Action::Handled
+        ));
+        assert_eq!(entries.query, "querytext");
+        assert!(entries.query_job.is_none());
+        assert!(entries.job.is_none());
+        assert!(entries.projection.rows.is_empty());
+        assert!(!entries.preview.waiting());
+    }
+
+    #[test]
+    fn ordinary_directory_search_accepts_paste_through_shared_query_editor() {
+        let fixture = FileFixture::new("ordinary-paste");
+        let mut entries = fixture.entries();
+        assert_eq!(entries.invocation, EntryInvocation::Buffer);
+        assert!(matches!(
+            entries.command_text(Command::EntrySelfInsert, "chosen\nfile"),
+            Action::Handled
+        ));
+        assert_eq!(entries.query, "chosenfile");
+        assert_eq!(entries.input_cursor, "chosenfile".len());
+        assert!(entries.query_job.is_some());
+    }
+
+    #[test]
+    fn failed_ordinary_reroot_keeps_the_complete_entry_view() {
+        let fixture = FileFixture::new("reroot-failure-keeps-view");
+        let origin = fixture.0.join("origin.org");
+        std::fs::write(&origin, "* Origin\n").unwrap();
+        let mut nav = Navigation::new(App::new("* Origin\n", &origin, 54, 30), None, false, origin);
+        let size = ScreenSize {
+            width: 54,
+            height: 30,
+        };
+        let first =
+            Opening::start(&nav, &crate::mode::DIRECTORY_MODE, fixture.0.clone(), size).unwrap();
+        poll_opening(&mut nav, first);
+        let entries = nav.app.entries.as_mut().unwrap();
+        entries.query = "chosen".to_owned();
+        entries.schedule();
+        settle(entries);
+        let target = entries.selected_target().unwrap().0.clone();
+        let rows = entries.projection.rows.len();
+        assert!(rows > 0);
+
+        let missing = fixture.0.join("missing-root");
+        let opening = Opening::start(&nav, &crate::mode::DIRECTORY_MODE, missing, size).unwrap();
+        poll_opening(&mut nav, opening);
+        let entries = nav.app.entries.as_ref().unwrap();
+        assert_eq!(entries.query, "chosen");
+        assert_eq!(entries.selected_target().unwrap().0, target);
+        assert_eq!(entries.projection.rows.len(), rows);
+        assert!(!entries.unprepared);
+    }
+
+    #[test]
+    fn launcher_accept_records_root_only_after_the_shared_accept_succeeds() {
+        let fixture = FileFixture::new("launcher-accept");
+        let origin = fixture.0.join("origin.org");
+        std::fs::write(&origin, "* Origin\n").unwrap();
+        let size = ScreenSize {
+            width: 100,
+            height: 30,
+        };
+        let mut nav = Navigation::new(
+            App::new("* Origin\n", &origin, size.width, size.height),
+            None,
+            false,
+            origin.clone(),
+        );
+        let opening = EntryLaunch {
+            mode: &crate::mode::DIRECTORY_MODE,
+            invocation_directory: fixture.0.clone(),
+            root: EntryRootStart::Explicit(fixture.0.clone()),
+        }
+        .admit(&mut nav, size)
+        .unwrap()
+        .unwrap();
+        assert!(!nav.permits_split());
+        poll_opening(&mut nav, opening);
+        let path = fixture.0.join("chosen.org");
+        let document = OutlineDocument::from_projection(
+            &crate::mode::ORG_MODE,
+            Projection::plain(Cow::Borrowed("* Chosen\n")),
+        )
+        .unwrap();
+        let buffer = Buffer::Document(Box::new(DocumentBuffer::new(
+            App::from_document(&document, &path, size.width, size.height),
+            document,
+        )));
+        assert!(nav.accept_picked((path.clone(), None), buffer));
+        assert_eq!(nav.take_launcher_accepted_root(), Some(path.clone()));
+        assert!(nav.app.entries.is_none());
+    }
+
+    fn poll_opening(nav: &mut Navigation, opening: Opening) {
+        let due = Instant::now() + Duration::from_secs(3);
+        while opening.poll(nav).is_none() {
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
         }
     }
 

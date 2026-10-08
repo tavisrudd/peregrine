@@ -21,6 +21,19 @@ pub(crate) use summary::{RowKind, Summary};
 pub(crate) struct DirectorySource;
 
 impl crate::tui::entry_view::EntrySource for DirectorySource {
+    fn seed(
+        &self,
+        root: &Path,
+        policy: crate::tui::entry_view::EntryPolicy,
+    ) -> Option<std::sync::Arc<dyn crate::tui::entry_view::EntrySnapshot>> {
+        Some(std::sync::Arc::new(Facts::seed(
+            root,
+            Policy {
+                hidden: policy.hidden,
+                no_ignore: policy.no_ignore,
+            },
+        )))
+    }
     fn selection_metadata(&self) -> bool {
         true
     }
@@ -142,6 +155,34 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
+    /// The initial directory row is useful before discovery finishes. It has
+    /// the same root label and pending-child state as a full scan.
+    pub(crate) fn seed(root: &Path, policy: Policy) -> Self {
+        let label = crate::input_safety::sanitize_label_owned(
+            root.file_name()
+                .unwrap_or(root.as_os_str())
+                .to_string_lossy()
+                .into_owned(),
+        );
+        Self {
+            root: root.to_owned(),
+            policy,
+            limit: None,
+            unreadable_directories: 0,
+            nodes: vec![Node {
+                parent: None,
+                name: 0..0,
+                label: 0..label.len(),
+                kind: EntryKind::Directory,
+                children: 0..0,
+                state: Children::Pending,
+                depth: 0,
+            }],
+            names: Vec::new(),
+            labels: label,
+        }
+    }
+
     pub(crate) fn scan(
         root: &Path,
         policy: Policy,

@@ -149,6 +149,26 @@ pub(in crate::tui) fn edit_query(
     }
 }
 
+/// Insert one terminal paste payload into a query through the shared Unicode
+/// editor. Control characters are omitted, and the cursor remains a byte
+/// boundary in the resulting UTF-8 string.
+pub(in crate::tui) fn insert_paste(
+    query: &mut String,
+    cursor: &mut usize,
+    text: &str,
+) -> QueryEdit {
+    let insertion: String = text
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect();
+    if insertion.is_empty() {
+        return QueryEdit::Ignored;
+    }
+    query.insert_str(*cursor, &insertion);
+    *cursor += insertion.len();
+    QueryEdit::Changed
+}
+
 pub(in crate::tui) fn char_to_byte(text: &str, index: usize) -> usize {
     text.char_indices()
         .nth(index)
@@ -287,8 +307,23 @@ pub(crate) fn complete_search_word_at(
 
 #[cfg(test)]
 mod tests {
-    use super::{change_next_word_case, edit_query, QueryEdit, WordCase};
+    use super::{change_next_word_case, edit_query, insert_paste, QueryEdit, WordCase};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    #[test]
+    fn paste_inserts_sanitized_unicode_at_the_shared_query_cursor() {
+        let mut query = "a界z".to_owned();
+        let mut cursor = "a界".len();
+        assert_eq!(
+            insert_paste(&mut query, &mut cursor, "🙂\n\u{1b}b"),
+            QueryEdit::Changed
+        );
+        assert_eq!((query.as_str(), cursor), ("a界🙂bz", "a界🙂b".len()));
+        assert_eq!(
+            insert_paste(&mut query, &mut cursor, "\n\u{1b}"),
+            QueryEdit::Ignored
+        );
+    }
 
     #[test]
     fn forward_delete_removes_one_unicode_character_and_stops_at_end() {

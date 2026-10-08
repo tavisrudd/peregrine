@@ -109,10 +109,11 @@ wake. Tree-only views and viewport previews always answer with point.
   the wrong fold.
 - =src/tui/cursor_tests.rs=: shared runtime cursor regression fixtures.
 - =src/tui/search_ui/editing.rs=: shared Unicode character/word boundaries,
-  word-case editing and selected-word completion. Forward deletion accepts both
-  =C-d= and =Delete= in the same editor, including direct entry-window routes.
-  Search UI and parent imports preserve the existing callers; query state and
-  input dispatch stay with their search and picker owners.
+  word-case editing, selected-word completion and sanitized terminal-paste
+  insertion. Forward deletion accepts both =C-d= and =Delete= in the same
+  editor, including direct entry-window routes. Search UI and parent imports
+  preserve the existing callers; query state and input dispatch stay with their
+  search and picker owners.
 - [[file-rev:4c5918ff:src/tui/preparation/geometry.rs][src/tui/preparation/geometry.rs]]: window-owned staged layout preparation,
   compact native search restoration and guarded publication. Window changes retry
   one retained candidate; preparation replacement discards it.
@@ -242,6 +243,9 @@ wake. Tree-only views and viewport previews always answer with point.
   (=<down-mouse-1>=). =Keymap::mouse_command= looks a press up through the
   active maps in =feed='s order, so a minibuffer map shadows the global
   =<vertical-line> <down-mouse-1>= binding of =core/mouse-drag-vertical-line=.
+  Terminal paste is a synthetic =<paste>= chord resolved through those same
+  scopes, override map and prefix state; directory search binds it to the named
+  =EntrySelfInsert= command.
 - =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
   keys of the buffer it was opened from first, then a heading per area.

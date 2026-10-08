@@ -3,7 +3,7 @@
 mod editing;
 pub(super) use editing::char_to_byte;
 use editing::complete_search_word_at;
-pub(super) use editing::{edit_query, QueryEdit};
+pub(super) use editing::{edit_query, insert_paste, QueryEdit};
 
 use super::{
     canvas::{Patch, RowCanvas},

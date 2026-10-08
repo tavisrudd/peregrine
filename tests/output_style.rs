@@ -174,7 +174,7 @@ fn a_directory_is_an_error_without_a_terminal_or_with_an_output_flag() {
         assert_eq!(output.status, Some(2), "{args:?}: {}", output.stderr);
         assert!(output.stdout.is_empty(), "{args:?}");
         assert!(
-            output.stderr.contains("a directory opens the file picker"),
+            output.stderr.contains("a directory opens directory search"),
             "{args:?}: {}",
             output.stderr
         );

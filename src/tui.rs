@@ -6132,8 +6132,8 @@ pub(super) fn take_terminal_input() -> io::Result<()> {
     key_input::use_controlling_terminal()
 }
 
-pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
-    let launcher = directory.join(crate::mode::LAUNCHER_NAME);
+pub(super) fn run_directory_launcher(launch: entry_view::EntryLaunch) -> io::Result<()> {
+    let launcher = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_projection(
         crate::mode::placeholder_mode(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
@@ -6145,7 +6145,7 @@ pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
         None,
         false,
         Startup {
-            launch_from_directory: true,
+            entry_launch: Some(launch),
             ..Startup::default()
         },
     )
@@ -6155,7 +6155,7 @@ pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
 struct Startup<'a> {
     initial_mode_runtime: Option<crate::mode::runtime::Runtime>,
     initial_source_job: Option<WorkerJob<SourceView>>,
-    launch_from_directory: bool,
+    entry_launch: Option<entry_view::EntryLaunch>,
     duplicate: Option<&'a crate::paths::DuplicateId>,
     extra_files: &'a [PathBuf],
     frontend_uri: Option<String>,
@@ -6247,7 +6247,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
         .map_or(&nav.app.buffer.runtime, |view| &view.buffer.runtime)
         .supports_update();
     context.multiple_windows = runtime.frame.selection.windows().len() > 1;
-    context.can_split = !nav.shows_transient()
+    context.can_split = nav.permits_split()
         && !context.multiple_windows
         && runtime.frame.display.surface.width > 2 * runtime.frame.selection.min_columns();
     context
@@ -6288,7 +6288,7 @@ fn run_core(
     let Startup {
         initial_mode_runtime,
         initial_source_job,
-        launch_from_directory,
+        mut entry_launch,
         duplicate,
         extra_files,
         mut frontend_uri,
@@ -6414,7 +6414,10 @@ fn run_core(
     let deferred_event: Option<Event> = None;
     let deferred_command: Option<ViewCommand> = None;
     let start_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    let mut root_path = start_path.clone();
+    let mut root_path = entry_launch.as_ref().map_or_else(
+        || start_path.clone(),
+        |launch| launch.invocation_directory.clone(),
+    );
     // What the window shows, its history and mark ring, and the buffers it
     // has left. Every file switch goes through `Navigation::switch_buffer`.
     let mut nav = Navigation::new_initial(
@@ -6440,22 +6443,15 @@ fn run_core(
     // the file is shown or the command has run.
     let typeahead: VecDeque<Event> = VecDeque::new();
     // The one minibuffer menu or panel over the window, if any.
-    let overlay = if launch_from_directory {
-        let mut picker =
-            FilePicker::from_directory(path.parent().unwrap_or(Path::new(".")), nav.key());
-        picker.adjust_viewport(&mut nav, screen.height);
-        Overlay::FilePicker(Box::new(picker))
-    } else {
-        Overlay::None
-    };
+    let overlay = Overlay::None;
     let mut pending_source_open: Option<OpenJob> = None;
     // A return by `q` or `b` to a source file that is being read again.
     let mut pending_visit: Option<PendingVisit> = None;
-    let mut pending_entries: Option<entry_view::Opening> = None;
+    let mut pending_entries: Option<entry_view::Opening>;
     // When the frame of the source view on screen was first held for its
     // rows' colour (see `buffer::hold_for_styling`).
     let mut source_hold_since: Option<Instant> = None;
-    let mut recent_files = if launch_from_directory {
+    let mut recent_files = if entry_launch.is_some() {
         Vec::new()
     } else {
         vec![root_path.clone()]
@@ -6468,10 +6464,10 @@ fn run_core(
     for problem in config.problems {
         messages.push_warning(format!("Config: {problem}"));
     }
-    if launch_from_directory {
+    if entry_launch.is_some() {
         messages.push(format!(
             "Choose a file in {}",
-            display_home_path(path.parent().unwrap_or(Path::new(".")))
+            display_home_path(&root_path)
         ));
     } else if pending_initial_source.is_some() {
         messages.push(format!("Opening {}…", display_home_path(&start_path)));
@@ -6564,6 +6560,15 @@ fn run_core(
             },
         },
     };
+    pending_entries = entry_launch.take().and_then(|launch| {
+        match launch.admit(&mut runtime.navigation, runtime.frame.display.requested) {
+            Ok(opening) => opening,
+            Err(error) => {
+                runtime.navigation.echo(error);
+                None
+            }
+        }
+    });
     loop {
         // SIGHUP or SIGTERM: return like a quit, which drops every job and
         // restores the terminal; `run_interactive` then kills the children.
@@ -6647,6 +6652,9 @@ fn run_core(
             !runtime.frame.input.overlay.is_none() || !opening.applicable(&runtime.navigation)
         }) {
             pending_entries = None;
+            if let Some(entries) = &mut runtime.navigation.app.entries {
+                entries.cancel_opening();
+            }
         }
         if pending_entries
             .as_ref()
@@ -6680,11 +6688,12 @@ fn run_core(
                 runtime.frame.display.requested.width,
                 runtime.frame.display.requested.height,
             ) {
-                runtime
-                    .navigation
-                    .switch_buffer(key, buffer, navigation::Leave::FORWARD);
+                runtime.navigation.accept_picked(key, buffer);
                 runtime.frame.display.redraw = true;
             }
+        }
+        if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
+            root_path = root;
         }
         if !runtime.navigation.staging()
             && runtime
@@ -6715,7 +6724,14 @@ fn run_core(
         {
             runtime.release_window_wait();
         }
-        if !runtime.frame.display.initial_resource.pending()
+        let launcher_opening = runtime
+            .navigation
+            .app
+            .entries
+            .as_ref()
+            .is_some_and(|entries| entries.launcher_invocation() && entries.opening_pending());
+        if !launcher_opening
+            && !runtime.frame.display.initial_resource.pending()
             && pending_initial_source.is_none()
             && runtime.navigation.stage_wait.is_none()
             && runtime.frame.input.window_wait.is_none()
@@ -8336,6 +8352,9 @@ fn run_core(
         if override_quits(&mut runtime.frame.input.keymap, &input) {
             return Ok(());
         }
+        if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
+            root_path = root;
+        }
         // C-l repaints the whole runtime.frame.display.requested only in a document or source view;
         // in a minibuffer or picker it keeps its own meaning (the file
         // picker's parent directory, recentering a search).
@@ -8401,6 +8420,44 @@ fn run_core(
                 .is_some_and(|pending| {
                     runtime.frame.input.deferred_command == Some(pending.command)
                 });
+        let launcher_opening = runtime
+            .navigation
+            .app
+            .entries
+            .as_ref()
+            .is_some_and(|entries| entries.launcher_invocation() && entries.opening_pending());
+        if launcher_opening {
+            let bury = match &input {
+                Event::Key(key) if key.kind != KeyEventKind::Release => runtime
+                    .frame
+                    .input
+                    .keymap
+                    .command_in(keymap::Scope::Minor(keymap::Mode::EntrySearch), *key)
+                    .is_some_and(|command| {
+                        matches!(command, ViewCommand::BuryBuffer | ViewCommand::KillBuffer)
+                    }),
+                _ => false,
+            };
+            if bury {
+                return Ok(());
+            }
+            match typeahead_input(&input) {
+                TypeaheadInput::Quit | TypeaheadInput::Queue => {
+                    if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
+                        runtime.frame.input.typeahead.push_back(input);
+                    }
+                }
+                TypeaheadInput::Resize(width, height) => {
+                    runtime
+                        .navigation
+                        .app
+                        .record_resize(width as usize, height as usize);
+                    runtime.frame.display.redraw = true;
+                }
+                TypeaheadInput::Ignore => {}
+            }
+            continue;
+        }
         if runtime.frame.display.initial_resource.pending()
             || pending_initial_source.is_some()
             || runtime.navigation.stage_wait.is_some()
@@ -8524,11 +8581,7 @@ fn run_core(
                             )?;
                             runtime.navigation.app.entries = Some(entries);
                             if let Some((key, buffer)) = opened {
-                                runtime.navigation.switch_buffer(
-                                    key,
-                                    buffer,
-                                    navigation::Leave::FORWARD,
-                                );
+                                runtime.navigation.accept_picked(key, buffer);
                             }
                             runtime.frame.display.redraw = true;
                             continue;
@@ -8802,6 +8855,21 @@ fn run_core(
                     .then(|| Instant::now() + WHICH_KEY_DELAY);
                 if runtime.frame.input.overlay.is_none() {
                     if let KeyResolution::Command(command) = resolution {
+                        if runtime
+                            .navigation
+                            .app
+                            .entries
+                            .as_ref()
+                            .is_some_and(entry_view::EntryWindow::launcher_invocation)
+                            && matches!(
+                                command,
+                                ViewCommand::BuryBuffer
+                                    | ViewCommand::KillBuffer
+                                    | ViewCommand::Quit
+                            )
+                        {
+                            return Ok(());
+                        }
                         if matches!(
                             command,
                             ViewCommand::MenuCancel
@@ -8841,6 +8909,16 @@ fn run_core(
                                     runtime.navigation.major_mode(),
                                     root,
                                     root_policy,
+                                    runtime.frame.display.requested,
+                                );
+                                runtime.frame.display.redraw = true;
+                                continue;
+                            }
+                            entry_view::Action::RetryLauncher(launch, policy) => {
+                                runtime.cancel_entry_acceptance();
+                                pending_entries = launch.retry(
+                                    &mut runtime.navigation,
+                                    policy,
                                     runtime.frame.display.requested,
                                 );
                                 runtime.frame.display.redraw = true;
@@ -10073,6 +10151,32 @@ fn run_core(
                         runtime.frame.input.overlay = Overlay::MarkPicker(Box::new(picker))
                     }
                     Err(message) => runtime.navigation.app.echo_message = Some(message.into()),
+                }
+                runtime.frame.display.redraw = true;
+                continue;
+            }
+        }
+        if let Event::Paste(text) = &input {
+            if runtime.frame.input.overlay.is_none() {
+                match runtime.frame.input.keymap.feed_paste() {
+                    keymap::Resolution::Command(command) => {
+                        let action = runtime
+                            .navigation
+                            .app
+                            .entries
+                            .as_mut()
+                            .map_or(entry_view::Action::Pass, |entries| {
+                                entries.command_text(command, text)
+                            });
+                        if matches!(action, entry_view::Action::Pass) {
+                            runtime.frame.input.deferred_command = Some(command);
+                            runtime.frame.input.deferred_event =
+                                Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+                        }
+                    }
+                    keymap::Resolution::Prefix
+                    | keymap::Resolution::Unbound
+                    | keymap::Resolution::Undefined => {}
                 }
                 runtime.frame.display.redraw = true;
                 continue;

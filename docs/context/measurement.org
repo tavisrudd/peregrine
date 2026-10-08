@@ -289,10 +289,24 @@ corpus is content-addressed under the performance cache; the receipt records
 its hash, dimensions, key schedule, binary provenance and per-round load.
 Generated files live in a short =f/= root inside the digest directory, keeping
 the picker prompt wide enough for query input at phone width.
-Each run also records startup-to-full-listing-and-initial-preview arrival,
-measured from process launch to the first complete PTY frame with the full
-candidate count and the first file's body marker. This covers scan/merge and
-preview readiness together; it does not isolate sort cost.
+Each arm opens the first corpus file explicitly, waits for its body marker in a
+complete PTY frame, then invokes =x f= with the ordinary key sequence. This keeps
+the measured workload a find-file picker even when directory-mode becomes the
+default for directory arguments. =source_ready_ms= records process launch to
+that source frame as a diagnostic. =listing_ready_ms= starts immediately before
+=x f= and ends at the first complete picker frame with the full candidate count
+and the first file's body marker. It covers the find-file scan/merge and initial
+preview together, not sort cost in isolation.
+
+=--startup-only= measures the independent no-argument startup boundary using a
+small project with four visible files. At 100 and 54 columns, each arm records
+the first completed terminal frame, the first usable prompt and the frame that
+shows all four names. Every size discards one warm-up and runs six interleaved
+control, candidate and control-null rounds. The control's =Find file= surface
+and the candidate's =Search= surface differ, so this reports timing distributions
+and paired timing ratios without asserting frame or output parity. The scan-ready
+figure means all fixture names reached one PTY frame; it is not a large-tree
+throughput measure or an isolated filesystem-scan time.
 
 =--picker-query= additionally types the given query after the navigation keys,
 one character per configured interval. It accepts ASCII letters, digits and
@@ -339,6 +353,12 @@ nix shell --impure --expr \
   --command choom -n 1000 -- python3 scripts/bench_ab.py \
   ~/.cache/org-view/bin/org-view-<control> \
   ~/.cache/org-view/bin/org-view-<candidate> --picker-only --label picker
+# Compare no-argument startup separately; prompt surfaces are intentionally not parity-checked.
+nix shell --impure --expr \
+  'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+  --command choom -n 1000 -- python3 scripts/bench_ab.py \
+  ~/.cache/org-view/bin/org-view-<control> \
+  ~/.cache/org-view/bin/org-view-<candidate> --startup-only --label startup
 # Check observation, percentile, arm-order and failure handling regressions.
 python3 -m unittest scripts.bench_ab.PickerTests
 #+end_src

@@ -40,8 +40,16 @@ each response, and reports observed selection latency percentiles, previews
 published during the run, and final preview latency. ``--picker-query`` also
 types a query at the same pace and reports each observed query-prefix frame,
 coalesced edits, and the final preview frame. Coalesced inputs have no latency
-sample. Both modes report startup-to-full-listing-plus-initial-preview arrival.
-The control, candidate and A/A null use the same arm rotation.
+sample. Picker listing readiness starts immediately before ``x f`` after an
+explicit source body is presented; it ends at the full-listing-plus-initial-
+preview frame. ``source_ready_ms`` separately measures process launch to that
+body frame. The control, candidate and A/A null use the same arm rotation.
+
+``--startup-only`` separately compares startup's first terminal frame, first
+input prompt and a small-fixture scan-ready frame at 100 and 54 columns. The
+control's file-picker prompt and candidate's directory Search prompt are
+different surfaces; the report records their timings without output-parity
+claims. Six interleaved A/A rounds use the same arm rotation.
 
 The run fails (exit 1) when output hashes or scroll parity differ between
 arms, when an arm has no scroll results for a case, or when a scroll run
@@ -102,6 +110,7 @@ ARMS = ("control", "candidate", "control-null")
 ORDERS = list(itertools.permutations(ARMS))
 SCROLL_LINE = re.compile(r"^(arrow|page|wheel) (cold|warm)( sweep)? size=(\S+) .*$")
 FRAME_END = b"\x1b[?2026l"
+PICKER_START_KEYS = b"xf"
 
 
 def picker_observation(display: list[str]) -> tuple[int, int, set[int], str] | None:
@@ -127,6 +136,26 @@ def picker_ready(frame: dict, selected: int, total: int, preview: int, query: st
     """Require one exact visible body marker for the expected settled selection."""
     return (frame["selected"] == selected and frame["total"] == total
             and frame["previews"] == [preview] and frame["query"] == query)
+
+
+def picker_source_presented(display: list[str], marker: str) -> bool:
+    """Require the explicit startup file's body before invoking x f."""
+    return (any(marker in line for line in display)
+            and picker_observation(display) is None)
+
+
+def startup_prompt_surface(display: list[str]) -> str | None:
+    text = "\n".join(display)
+    if "Search:" in text:
+        return "directory-search"
+    if "Find file" in text:
+        return "find-file"
+    return None
+
+
+def startup_scan_ready(display: list[str], names: list[str]) -> bool:
+    return (startup_prompt_surface(display) is not None
+            and all(any(name in line for line in display) for name in names))
 
 
 def percentiles(values: list[float]) -> dict | None:
@@ -189,9 +218,10 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
         os.setsid()
         fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
 
+    source = root / "file-000000.org"
     command = [*([] if args.aslr else ["setarch", "-R"]), "taskset", "-c", str(args.cpu),
-               "choom", "-n", "1000", "--", str(binary), "--tui", str(root)]
-    started_ns = time.perf_counter_ns()
+               "choom", "-n", "1000", "--", str(binary), "--tui", str(source)]
+    spawned_ns = time.perf_counter_ns()
     try:
         process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave,
                                    env={**env, "TERM": "xterm-256color"},
@@ -240,6 +270,11 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
 
     try:
         with capture.open("wb") as terminal:
+            while not picker_source_presented(screen.display, "OV_PREVIEW_000000"):
+                read_frames(.1)
+            source_ready_ns = time.perf_counter_ns()
+            picker_started_ns = time.perf_counter_ns()
+            os.write(master, PICKER_START_KEYS)
             while not any(picker_ready(frame, 1, args.picker_files, 0, "")
                           for frame in read_frames(.1)):
                 pass
@@ -314,7 +349,8 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
                 "previews_during_run": sorted(previews_during),
                 "final_selection": args.picker_keys + 1, "final_preview": args.picker_keys,
                 "final_preview_ms": (landed - sent[-1]) / 1e6,
-                "listing_ready_ms": (initial_ready["at_ns"] - started_ns) / 1e6,
+                "source_ready_ms": (source_ready_ns - spawned_ns) / 1e6,
+                "listing_ready_ms": (initial_ready["at_ns"] - picker_started_ns) / 1e6,
                 "query_latency_ms": query_latencies,
                 "query_edits": len(query_sent),
                 "coalesced_query_edits": len(query_sent) - len(query_observed),
@@ -331,6 +367,157 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
         os.close(master)
+
+
+def startup_run(args, binary: Path, root: Path, names: list[str],
+                size: tuple[int, int], env: dict, label: str) -> dict:
+    """Measure no-argument prompt and small-fixture listing arrival, without parity assumptions."""
+    import pyte
+
+    cols, rows = size
+    screen = pyte.Screen(cols, rows)
+    stream = pyte.Stream(screen)
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+    def child_terminal():
+        os.setsid()
+        fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+
+    command = [*([] if args.aslr else ["setarch", "-R"]), "taskset", "-c", str(args.cpu),
+               "choom", "-n", "1000", "--", str(binary), "--tui"]
+    started_ns = time.perf_counter_ns()
+    try:
+        process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave,
+                                   cwd=root, env={**env, "TERM": "xterm-256color"},
+                                   preexec_fn=child_terminal)
+    except BaseException:
+        os.close(master)
+        raise
+    finally:
+        os.close(slave)
+
+    pending = bytearray()
+    deadline = time.monotonic() + args.timeout
+    first_frame_ns = None
+    prompt_ns = None
+    scan_ns = None
+    surface = None
+    last_text = ""
+    try:
+        while scan_ns is None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(
+                    f"startup {label} {cols}x{rows} did not show its prompt and all fixture files\n"
+                    + last_text)
+            if not select.select([master], [], [], min(.1, remaining))[0]:
+                continue
+            chunk = os.read(master, 1 << 20)
+            if not chunk:
+                raise RuntimeError(f"startup {label} closed its terminal before scan readiness\n{last_text}")
+            pending.extend(chunk)
+            while (end := pending.find(FRAME_END)) >= 0:
+                end += len(FRAME_END)
+                stream.feed(decoder.decode(bytes(pending[:end])))
+                del pending[:end]
+                now = time.perf_counter_ns()
+                display = list(screen.display)
+                last_text = "\n".join(display)
+                if first_frame_ns is None:
+                    first_frame_ns = now
+                current_surface = startup_prompt_surface(display)
+                if current_surface and prompt_ns is None:
+                    surface = current_surface
+                    prompt_ns = now
+                if startup_scan_ready(display, names):
+                    if prompt_ns is None:
+                        raise RuntimeError(f"startup {label} listed entries before an input prompt")
+                    scan_ns = now
+                    break
+        return {"command": command, "surface": surface,
+                "first_frame_ms": (first_frame_ns - started_ns) / 1e6,
+                "prompt_ready_ms": (prompt_ns - started_ns) / 1e6,
+                "scan_ready_ms": (scan_ns - started_ns) / 1e6}
+    finally:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+        os.close(master)
+
+
+def run_startup_comparison(args, arms: dict[str, Path], out: Path, env: dict) -> dict:
+    fixture = Path(tempfile.mkdtemp(prefix="startup-corpus-", dir=CACHE))
+    project = fixture / "project"
+    project.mkdir()
+    (project / ".git").mkdir()
+    names = [f"startup-{index:02}.org" for index in range(4)]
+    for index, name in enumerate(names):
+        (project / name).write_text(f"* Startup {index}\nStartup fixture body {index}.\n")
+    results = {}
+    try:
+        with (out / "raw-startup.jsonl").open("w") as raw:
+            for size in ((100, 30), (54, 30)):
+                key = f"{size[0]}x{size[1]}"
+                samples = {arm: [] for arm in ARMS}
+                failures = []
+                load_samples = []
+                for round_index in range(-1, args.rounds):
+                    order = ARMS if round_index < 0 else ORDERS[round_index % len(ORDERS)]
+                    load_samples.append(os.getloadavg()[0])
+                    for arm in order:
+                        try:
+                            row = startup_run(args, arms[arm], project, names, size, env,
+                                             f"{arm} round {round_index}")
+                        except (OSError, RuntimeError, TimeoutError) as error:
+                            failures.append({"round": round_index, "arm": arm, "error": str(error)})
+                            row = {"error": str(error)}
+                        raw.write(json.dumps({"round": round_index, "size": key,
+                                              "arm": arm, **row}) + "\n")
+                        raw.flush()
+                        if round_index >= 0 and "error" not in row:
+                            samples[arm].append({"round": round_index, **row})
+                    print(f"startup {key} round {round_index + 1}/{args.rounds} "
+                          f"order={','.join(order)} load1={load_samples[-1]:.2f}", file=sys.stderr)
+                comparisons = {}
+                if not failures:
+                    for metric in ("first_frame_ms", "prompt_ready_ms", "scan_ready_ms"):
+                        by_round = {arm: {row["round"]: row[metric]
+                                          for row in rows} for arm, rows in samples.items()}
+                        paired = sorted(set(by_round["control"]) & set(by_round["candidate"])
+                                        & set(by_round["control-null"]))
+                        comparisons[metric] = {
+                            "candidate_over_control": ratios(
+                                [by_round["candidate"][i] for i in paired],
+                                [by_round["control"][i] for i in paired]),
+                            "null_over_control": ratios(
+                                [by_round["control-null"][i] for i in paired],
+                                [by_round["control"][i] for i in paired]),
+                        }
+                results[key] = {
+                    "complete": not failures and all(len(rows) == args.rounds
+                                                       for rows in samples.values()),
+                    "failures": failures,
+                    "load1_per_round": load_samples,
+                    "comparison": comparisons,
+                    "arms": {arm: {
+                        "surfaces": sorted({row["surface"] for row in rows}),
+                        **{metric: percentiles([row[metric] for row in rows])
+                           for metric in ("first_frame_ms", "prompt_ready_ms", "scan_ready_ms")},
+                    } for arm, rows in samples.items()},
+                }
+    finally:
+        shutil.rmtree(fixture)
+    return {"fixture_names": names, "fixture_entries": len(names),
+            "readiness": "all four fixture filenames visible in a complete PTY frame",
+            "sizes": results}
 
 
 def run_picker(args, arms, out, env) -> dict:
@@ -392,6 +579,7 @@ def run_picker(args, arms, out, env) -> dict:
                                 "key_latency_ms": percentiles([latency for row in values
                                                                for latency in row["key_latency_ms"]]),
                                 "final_preview_ms": percentiles([row["final_preview_ms"] for row in values]),
+                                "source_ready_ms": percentiles([row["source_ready_ms"] for row in values]),
                                 "listing_ready_ms": percentiles([row["listing_ready_ms"] for row in values]),
                                 "query_latency_ms": percentiles([latency for row in values
                                                                   for latency in row["query_latency_ms"]]),
@@ -449,6 +637,22 @@ class PickerTests(unittest.TestCase):
         self.assertTrue(picker_ready(frame, 1, 20, 0, "file-"))
         self.assertFalse(picker_ready(frame, 1, 20, 0, "file"))
 
+    def test_picker_source_marker_precedes_xf_transition(self):
+        self.assertTrue(picker_source_presented(
+            ["OV_PREVIEW_000000", "source body"], "OV_PREVIEW_000000"))
+        self.assertFalse(picker_source_presented(
+            ["OV_PREVIEW_000000", "1/20 Find file: "], "OV_PREVIEW_000000"))
+        self.assertFalse(picker_source_presented(["source body"], "OV_PREVIEW_000000"))
+        self.assertEqual(PICKER_START_KEYS, b"xf")
+
+    def test_startup_readiness_keeps_surfaces_distinct_and_requires_fixture(self):
+        names = ["startup-00.org", "startup-01.org"]
+        self.assertEqual(startup_prompt_surface(["Search: "]), "directory-search")
+        self.assertEqual(startup_prompt_surface(["Find file:"]), "find-file")
+        self.assertTrue(startup_scan_ready(["Search: ", *names], names))
+        self.assertFalse(startup_scan_ready(["Find file:", names[0]], names))
+        self.assertIsNone(startup_prompt_surface(["initializing"]))
+
     def test_missing_prompt_is_not_a_selection(self):
         self.assertIsNone(picker_observation(["2/20", "OV_PREVIEW_000001"]))
 
@@ -469,7 +673,7 @@ class PickerTests(unittest.TestCase):
         def sample(args, binary, root, size, capture, env):
             calls.append(str(binary))
             return {"key_latency_ms": [1, 2], "final_preview_ms": 3,
-                    "listing_ready_ms": 10,
+                    "source_ready_ms": 5, "listing_ready_ms": 10,
                     "previews_during_run": [1, 2], "coalesced_selections": 1,
                     "query_latency_ms": [2, 3], "coalesced_query_edits": 1,
                     "query_final_preview_ms": 4}
@@ -499,7 +703,7 @@ class PickerTests(unittest.TestCase):
 
         def no_query_frames(args, binary, root, size, capture, env):
             return {"key_latency_ms": [1], "final_preview_ms": 3,
-                    "listing_ready_ms": 10,
+                    "source_ready_ms": 5, "listing_ready_ms": 10,
                     "previews_during_run": [], "coalesced_selections": 0,
                     "query_latency_ms": [], "coalesced_query_edits": args.picker_files,
                     "query_final_preview_ms": None}
@@ -946,6 +1150,8 @@ def main() -> int:
                         help="measure plain --print output (default: --print --pretty with CLICOLOR_FORCE=1)")
     parser.add_argument("--picker", action="store_true", help="also measure find-file keys and previews (requires pyte)")
     parser.add_argument("--picker-only", action="store_true", help="measure picker without print/perf or scroll runs")
+    parser.add_argument("--startup-only", action="store_true",
+                        help="compare no-argument first-frame, prompt and small-list readiness at 100/54 columns")
     parser.add_argument("--picker-files", type=int, default=200)
     parser.add_argument("--picker-lines", type=int, default=100)
     parser.add_argument("--picker-keys", type=int, default=30)
@@ -959,6 +1165,15 @@ def main() -> int:
                         help="exit 0 even when parity fails, an arm is missing, or a scroll/picker run fails")
     args = parser.parse_args()
     args.picker = args.picker or args.picker_only
+    if args.startup_only:
+        if args.picker or args.control_tests or args.candidate_tests:
+            parser.error("--startup-only cannot be combined with picker or scroll-test modes")
+        if args.rounds != 6 or args.widths != [100, 54]:
+            parser.error("--startup-only uses exactly six rounds at 100 and 54 columns")
+        try:
+            import pyte  # noqa: F401
+        except ImportError:
+            parser.error("--startup-only requires pyte; see docs/context/measurement.org")
     if args.picker:
         if (not 1 <= args.picker_keys < args.picker_files or args.picker_lines < 1
                 or not math.isfinite(args.picker_interval_ms) or args.picker_interval_ms <= 0):
@@ -988,10 +1203,45 @@ def main() -> int:
     docs = [REPO / doc for doc in DEFAULT_DOCS] if args.docs is None else [doc.resolve() for doc in args.docs]
     if args.layouts < 1:
         parser.error("--layouts must be at least 1")
-    corpus_dir, corpus = (None, []) if args.picker_only else prepare_corpus(docs, args.synthetic_blocks, out, args.layouts)
     arms = {"control": args.control.resolve(), "candidate": args.candidate.resolve(),
             "control-null": args.control.resolve()}
     environment, faces = benchmark_environment(out)
+
+    if args.startup_only:
+        startup = run_startup_comparison(args, arms, out, environment)
+        receipt = {
+            "command": sys.argv,
+            "harness": {"path": str(Path(__file__).resolve()),
+                        "sha256": sha256_file(Path(__file__)), "python": sys.version},
+            "host": {"node": platform.node(), "kernel": platform.release(),
+                     "cpu": args.cpu, "loadavg_start": os.getloadavg()},
+            "arms": {"control": manifest_row(arms["control"]),
+                     "candidate": manifest_row(arms["candidate"])},
+            "startup": startup,
+            "rounds": args.rounds,
+            "sizes": ["100x30", "54x30"],
+        }
+        (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        lines = [f"receipt: {out / 'receipt.json'}",
+                 "startup readiness is a PTY observation, not output parity; control file-picker "
+                 "and candidate directory-search surfaces differ",
+                 startup["readiness"]]
+        for size, result in startup["sizes"].items():
+            lines.append(f"{size} complete={result['complete']} failures={result['failures']}")
+            for arm, values in result["arms"].items():
+                lines.append(f"{size} {arm} surfaces={values['surfaces']} "
+                             f"first_frame={values['first_frame_ms']} "
+                             f"prompt_ready={values['prompt_ready_ms']} "
+                             f"scan_ready={values['scan_ready_ms']}")
+            lines.append(f"{size} paired round timing ratios: "
+                         f"{json.dumps(result['comparison'], sort_keys=True)}")
+        summary = "\n".join(lines) + "\n"
+        (out / "summary.txt").write_text(summary)
+        print(summary)
+        return 0 if all(result["complete"] for result in startup["sizes"].values()) else 1
+
+    corpus_dir, corpus = ((None, []) if args.picker_only else
+                          prepare_corpus(docs, args.synthetic_blocks, out, args.layouts))
 
     load_start = os.getloadavg()
     print_results, loads, enabled_min = ({}, [], None) if args.picker_only else run_print(args, arms, corpus, out, environment)
@@ -1073,7 +1323,8 @@ def main() -> int:
             if args.rounds == 1:
                 lines.append("one-round picker smoke only; not comparative performance evidence")
         lines.append("picker PTY arrival latency_ms (p50/p95/p99), observed selections only; "
-                     "listing readiness includes startup scan/merge and initial preview; "
+                     "source readiness is from process launch and listing readiness from x f; "
+                     "the latter includes scan/merge and initial preview; "
                      "preview counts exclude initial/final settling:")
         if args.picker_query:
             lines.append(f"query={args.picker_query!r}; every result must match all "

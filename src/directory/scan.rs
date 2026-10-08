@@ -13,32 +13,11 @@ pub(super) fn scan(
     if !root.is_dir() {
         return Err("Directory root is unavailable".to_owned());
     }
-    let label = crate::input_safety::sanitize_label_owned(
-        root.file_name()
-            .unwrap_or(root.as_os_str())
-            .to_string_lossy()
-            .into_owned(),
-    );
-    if limits.nodes == 0 || label.len() + std::mem::size_of::<Node>() > limits.bytes {
+    let mut facts = Facts::seed(root, policy);
+    let label = facts.label(0).len();
+    if limits.nodes == 0 || label + std::mem::size_of::<Node>() > limits.bytes {
         return Err("Directory limits cannot hold the root".to_owned());
     }
-    let mut facts = Facts {
-        root: root.to_owned(),
-        policy,
-        limit: None,
-        unreadable_directories: 0,
-        nodes: vec![Node {
-            parent: None,
-            name: 0..0,
-            label: 0..label.len(),
-            kind: EntryKind::Directory,
-            children: 0..0,
-            state: Children::Pending,
-            depth: 0,
-        }],
-        names: Vec::new(),
-        labels: label,
-    };
     let mut queue = VecDeque::from([0]);
     while let Some(parent) = queue.pop_front() {
         permit.check()?;

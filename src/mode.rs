@@ -1041,7 +1041,7 @@ pub(crate) static HELP_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
-/// `*files*`: the directory launcher behind the file picker.
+/// `*files*`: the inert CLI shell replaced by the directory entry launcher.
 pub(crate) static FILES_MODE: MajorMode = MajorMode {
     name: Name::core("files-mode"),
     label: "Files",
@@ -1307,6 +1307,11 @@ pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
 /// participates in mode loading or invokes a feature preparation capability.
 pub(crate) fn placeholder_mode() -> &'static MajorMode {
     &FUNDAMENTAL_MODE
+}
+
+/// The entry mode used for launches without an initial file.
+pub(crate) fn launcher_mode() -> &'static MajorMode {
+    &DIRECTORY_MODE
 }
 
 /// The other mode for the fundamental/standard toggle. File rules stay here.

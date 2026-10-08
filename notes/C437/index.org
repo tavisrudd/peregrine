@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C437
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: make x d directory-mode the default picker when ov starts with no arguments or a directory argument.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a119ee-6525-723c-9396-915b6c55a0fc
 :ADDED: [2026-10-07 Wed 22:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 10:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C437 — Use directory-mode as the default startup picker
 #+date: 2026-10-07
@@ -46,10 +51,15 @@ with the ordinary search/preview/navigation behavior. Explicit file arguments an
 CLI output errors remain correct. Cancellation exits a launcher that has no
 invoking file; accepting a file gives it a sensible root and return history.
 
-* TODO Use directory-mode as the default startup picker
+* DONE Use directory-mode as the default startup picker
 :PROPERTIES:
 :ID: org:01a119ee-6525-723c-9396-9158a7485f6f
 :ADDED: [2026-10-07 Wed 22:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 10:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Replace the file-picker startup surface with existing directory-mode admission.
@@ -67,6 +77,108 @@ pending scan/query, file acceptance and cancellation, explicit file args and
 nonterminal/output-flag failures. Verify both widths in real terminals with opened
 screenshots. Measure startup/first-frame and unused-preview cost against a retained
 control; all scan and filesystem work follows worker rules.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a11c97-8a7e-73ed-a5e6-685c19aa53d6
+:ADDED: [2026-10-08 Thu 10:37]
+:END:
+
+No-argument startup uses directory-mode at the invocation's project root, with
+cwd as the fallback. An explicit directory remains the initial root. Both retain
+the shared project and invocation endpoints for =M-.=. The root-only seed and
+the complete listing use one entry-provider assembly and the ordinary preview;
+the seed starts no query, projection, preview or selection-metadata work.
+
+The entry window owns its launcher role and initial admission barrier. Search
+input queues in order while discovery runs; named Escape and C-g exit immediately.
+Terminal paste uses the named self-insert command and shared Unicode query editor.
+Successful keyboard or preview-click acceptance closes the ephemeral provider,
+records no launcher history, and establishes the accepted file as the viewer root.
+An ordinary =x d= still returns to its invoking file.
+
+A failed initial opening keeps an empty, editable seed and its error notice.
+The retained launch request lets refresh, visibility changes and rerooting retry
+through the same worker-side root resolver. Successful admission consumes that
+request. Failed reroots of complete directory windows preserve their current
+listing, query and selection. Startup launchers cannot split before accepting a file.
+
+** Code review
+:PROPERTIES:
+:ID: org:01a11c97-8a7e-73ed-a5e6-685b830293cf
+:ADDED: [2026-10-08 Thu 10:37]
+:END:
+
+Independent source review examined same-key provider replacement, runtime disposal,
+selected versus displayed preview state, input ordering, failed installation,
+retry cancellation and every acceptance route. It found and resolved incomplete
+root recovery, completed-listing loss on failed reroot, pasted-input loss after
+failure, and named input dispatch gaps. Split safety also includes the existing
+overlay command barriers. The ownership ledger records the launcher, retry and
+accepted-root effect lifetimes.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a11c9e-b405-748e-8150-2282e9cd7157
+:ADDED: [2026-10-08 Thu 10:45]
+:END:
+
+Formatting, the complete workspace test suite, warning-free Clippy, card checks
+and the benchmark harness tests pass on the integrated source. Architecture
+guards verify loader-owned mode selection and owning-mode command enumeration;
+self-insert remains unavailable to payloadless =M-x= execution. Existing warm
+entry drawing, modeline and metadata allocation regressions remain green.
+
+Real terminal checks pass at desktop and phone widths for no-argument startup,
+explicit relative and absolute roots, empty and ignored directories, query and
+paste input, acceptance and cancellation, root toggling, overlay restoration
+and the no-origin split restriction. All keyboard and preview-click acceptance
+paths consume launcher lifetime and make =q= exit from the first file. Ordinary
+directory windows, content queries, preview pointer interaction across Org,
+Markdown and source modes, and controlled frontend startup remain correct.
+Private terminal screenshots were opened at both widths.
+
+The startup checker sends input once after the first complete Search frame.
+It does not hold the in-process scanner or prove an input arrived before discovery
+finished; held admission and failed-seed behavior are covered by provider tests.
+
+** Release comparison
+:PROPERTIES:
+:ID: org:01a11ca1-3f07-739c-ab0d-e4d9e8f33da1
+:ADDED: [2026-10-08 Thu 10:48]
+:END:
+
+Six interleaved control, candidate and control-null rounds compare the C438 source
+control with this implementation at widths 100 and 54, pinned to one CPU. Startup
+prompt arrival is comparable to the previous launcher: desktop medians are
+6.1 ms versus 6.3 ms, and phone medians are 6.8 ms versus 7.0 ms. The small-fixture
+listing medians are 36 ms versus 24 ms on desktop and about 41 ms in both phone
+arms. These are terminal observations of different picker surfaces, not output
+parity or a general directory-discovery bound.
+
+The normal find-file comparison explicitly opens a source before invoking =x f=,
+with 50,000 files, paced movement and query input. All selections and previews
+complete correctly. Full-listing medians are 224.8 ms versus 223.7 ms on desktop
+and 240.7 ms versus 241.1 ms on phone. Final preview medians remain about 102 ms
+in both arms, including the existing settling policy. Paired listing and preview
+ratios remain near one within the control-null spread. This does not isolate file
+I/O, deep discovery or sort cost.
+
+The final print and drawing comparison reuses the clean pre-batch control at
+=3e5c8fc0=. All print hashes and scroll correspondence checks agree, with fully
+enabled hardware counters. Median instruction ratios range from 0.9985 to 1.0028.
+Warm arrow, page and wheel frames stay around 30–39 microseconds; p95 changes
+are at most one microsecond, with no warm frame exceeding the eight-millisecond
+budget. This comparison checks shared rendering and movement, not the complete
+terminal input loop or directory scan latency.
+
+The committed benchmark supports =--startup-only= for the separate startup
+surface comparison and =--picker-only --picker-files 50000 --picker-lines 1
+--picker-keys 30 --picker-query file-= for normal find-file. Retain the source
+implementation named by the closeout and the [[file-rev:d3a5131f:src/tui/entry_view.rs][C438 control]]
+with the pinned toolchain; use six rounds at widths 100 and 54 under the shared
+build lock. The [[file-rev:c5635004:docs/context/measurement.org][comparison recipe]] defines
+counter, allocation and drawing checks separately.
 
 * COMMENT grooming
 :PROPERTIES:

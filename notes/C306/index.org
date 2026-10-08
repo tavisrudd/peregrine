@@ -189,6 +189,17 @@ preserve the same endpoints. An opening applies only to its captured buffer and
 window and retains its requested root, so another pending =M-.= toggle starts at
 that request. Rerooting cancels deferred acceptance before replacing work.
 
+The CLI directory launcher retains its invocation role on the entry window.
+Its root-only seed is replaced by the full provider under ordinary buffer
+admission and records no history; cancellation drops that seed runtime. Opening
+workers remain scoped to the captured buffer and window. Only a successful
+launcher file acceptance publishes one frame-consumed root effect, and failed
+installation leaves the launcher and its selection authoritative. The seed
+retains its immutable launch request until full admission succeeds; refresh,
+hidden/ignore changes and reroot retry through the same worker-side endpoint
+resolver. Retry re-arms both startup input barriers, while failed ordinary
+reroots preserve their already-complete query and selection.
+
 Prepared content-match spans belong to the shared preview's pending or shown
 provider, keyed by target query, scope and immutable loaded resource. Replacement
 cancels preparation. A canvas borrows the spans only during that provider's draw;

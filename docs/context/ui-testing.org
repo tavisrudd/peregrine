@@ -301,6 +301,28 @@ Its first search input is sent once, without retrying a lost initial query.
 choom -n 1000 -- python3 scripts/directory_chrome_check.py --binary target/debug/org-view
 #+end_src
 
+* Directory startup
+:PROPERTIES:
+:ID: org:01a11c84-afca-74f2-b17c-9633f9ce0c00
+:ADDED: [2026-10-08 Thu 10:17]
+:END:
+
+=scripts/startup_directory_check.py= checks the startup directory launcher at
+100 and 54 columns from both a nested working directory and explicit relative
+and absolute directory arguments. It verifies the first Search frame, ignored
+and empty roots, query and paste input from the live prompt, file
+acceptance consuming the launcher, the find-file overlay, bracketed paste in
+the launcher and ordinary =x d=, both preview click paths, and that a no-origin
+launcher cannot split. The checker also confirms ordinary =x d= cancellation
+still restores its source. It does not hold the in-process directory scanner;
+the admission tests cover pending query/Enter and open failures. Explicit file
+arguments and frontend socket startup remain covered separately.
+
+#+begin_src sh
+# Use Python with pyte and the candidate binary.
+choom -n 1000 -- python3 scripts/startup_directory_check.py --binary target/debug/org-view
+#+end_src
+
 * Socket startup
 [[file:../../notes/C438/index.org][Directory root admission validation]] checks project/invocation toggles,
 remembered endpoints after Enter rerooting, query reset, command availability,

@@ -39,6 +39,22 @@ impl Drop for Tree {
 }
 
 #[test]
+fn seed_and_scan_share_root_facts_without_discovery_in_seed() {
+    let tree = Tree::new();
+    tree.file("child.org");
+    let seed = Facts::seed(&tree.0, Policy::default());
+    assert_eq!(seed.len(), 1);
+    assert_eq!(seed.root, tree.0);
+    assert_eq!(seed.nodes[0].state, Children::Pending);
+    assert_eq!(seed.path(0), tree.0);
+
+    let full = tree.facts();
+    assert_eq!(full.root, seed.root);
+    assert_eq!(full.label(0), seed.label(0));
+    assert!(full.len() > seed.len());
+}
+
+#[test]
 fn branches_share_rows_and_immediate_omissions_fit_budget() {
     let tree = Tree::new();
     for branch in ["alpha", "beta", "gamma"] {

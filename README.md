@@ -51,8 +51,8 @@ Small files to try each feature by hand, with the keys to try, are listed in
 ### Command line
 
 ```sh
-ov                         # open the file picker at the current directory
-ov ~/notes/                # open the file picker at a directory
+ov                         # search the project, or the current directory
+ov ~/notes/                # search a directory
 ov document.org
 ov first.org second.md code.rs
 ov document.org --tree
@@ -137,12 +137,13 @@ anchor glyph; a bare URL stays as typed. `--plain` also applies to
 
 #### Directory
 
-`ov DIR` (and `ov` alone, which means the current directory) opens the project file
-picker (`x f`, `find-file-mode`) searching from `DIR`, as Emacs's `find-file` on a
-directory lists it; `M-.` switches to the project root above it. No document is open
-behind the picker: the window shows an empty `*files*` buffer until a file is chosen,
-and the echo area says "Choose a file in DIR". Choosing a file opens it as the window's
-first buffer, as if `ov FILE` had been run, so `q` from it quits. `Esc` or `C-g` in the picker quits the viewer. A directory needs a
+`ov` opens directory search at the project root, or at the current directory when no
+project is found. `ov DIR` starts at that explicit directory. Both use the directory
+mode search and preview; the prompt is ready while the full directory listing loads.
+Pasted text enters the query with control characters omitted.
+`M-.` toggles between the project root and invocation directory when available. Choosing
+a file opens it as the window's first buffer, as if `ov FILE` had been run, so `q` from
+it quits. `Esc` or `C-g` in the launcher quits the viewer. A directory needs a
 terminal and cannot be combined with `--print`, `--plain`, `--pretty`, `--tree`,
 `--zoom`, `--search`, `--bench` or a `--jump` that is not an Org ID: each is an error.
 With `--jump id:ORG-ID` a directory is searched for the file holding that ID instead
@@ -878,16 +879,15 @@ is ready. Files and directories preview above the tree on phone widths and to it
 on wider screens. Directory previews show a bounded contents tree through three
 levels. Connected branches, mode icons and dimmed omission rows keep the tree
 readable as the query narrows it. Very short windows hide preview. Opening uses the file's ordinary
-major mode in the current window; returning to the directory buffer retains its
-query and selection. Attached windows share discovery facts and keep their own
-search and preview.
+major mode in the current window and closes the departing directory view. Attached
+windows share discovery facts and keep their own search and preview until they leave.
 
 This is a bounded prototype. Discovery stops at 50,000 accepted nodes, 8 MiB of
 logical facts storage or depth 128 and reports partial results. It includes empty
 directories and avoids recursively following symlinks. Hidden and ignored paths,
 known generated directories and binary extensions are excluded by default.
-File operations are outside this mode's scope. Directory CLI startup still uses
-the existing file picker.
+File operations are outside this mode's scope. Directory CLI startup uses this
+same search window; accepting its first file establishes the viewer's root.
 
 ### Outline and folds
 

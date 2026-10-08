@@ -695,8 +695,12 @@ It starts at the resolved project root, falling back to the invocation directory
 =M-.= toggles between those retained endpoints. With no project root the command
 stays at the invocation directory. Project discovery runs on the opening worker
 through the =EntrySource= navigation capability. =SessionRuntime= revokes both
-entry acceptance and deferred frame Enter before replacement openings. The CLI directory launcher
-continues to use the file picker. The mode exposes an inherited =EntrySource= factory.
+entry acceptance and deferred frame Enter before replacement openings. The CLI
+launcher uses the same =DirectorySource=, query controller, preview and provider
+assembly. It installs a root-only pending seed synchronously, then replaces that
+provider with worker-prepared facts without retaining seed history. Input queues
+in order until admission; a failed or cancelled opening leaves an unprepared seed
+that does not query incomplete facts. The mode exposes an inherited =EntrySource= factory.
 =src/directory.rs= and its =scan= and =summary= modules supply immutable facts;
 =src/tui/entry_view.rs= supplies the generic entry controller, query editing,
 selection and opening. The controller uses the shared =OutlineTree= row painter,
@@ -711,8 +715,9 @@ C-g return through shared navigation and close the departing directory view;
 C-u clears the query. Opening a file also closes the view, so =q= returns directly
 to the invoking buffer. Rerooting preserves that origin. A new admission starts
 a fresh query. The mode descriptor supplies =closes_on_departure= independently
-of launcher transient restrictions, so splitting and parked preview interactions
-remain available. The unique provider lease transfers to a surviving attached
+of launcher transient restrictions. Ordinary directory windows can split; a
+no-origin startup launcher cannot split until it accepts a file. Parked preview
+interactions remain available in both roles. The unique provider lease transfers to a surviving attached
 window; its independent query and viewport remain live. The final departing view
 releases the registry resource and auxiliary workers. Ephemeral views never enter
 return history or the window buffer order. Picker preview displacement is not
@@ -861,11 +866,19 @@ Preview drawing, matching and ordinary filesystem buffers have no additional wor
 :ADDED:    [2026-09-30 Wed 15:10]
 :END:
 
-=ov DIR= and =ov= alone go through =tui::run_file_picker=: an empty =*files*= buffer
-(=FILES_MODE=) behind a =FilePicker::from_directory= that searches from the directory
-itself (=M-.= reaches the project root), Esc quits, and a picked file becomes the root
-buffer. =Cli::directory_picker_error= in =src/cli.rs= rejects output flags and a missing
-terminal.
+=ov= starts the directory launcher at the resolved project root, falling back to the
+invocation directory. =ov DIR= uses =DIR= as its initial root while retaining the
+invocation and discovered project endpoints for =M-.=. =EntryLaunch::admit= installs
+the shared directory provider's root-only seed before starting its full scan. The
+seed and completed provider use the same key when their roots agree; replacing the
+seed kills its transient runtime and records no buffer or file history. Launcher
+input queues in FIFO order while the opening worker resolves roots and discovery;
+the query prompt is already visible, and =q= remains query text. The seed keeps
+the original launch request until full admission succeeds, so refresh and policy
+changes retry endpoint resolution on the opening worker. =Esc= and =C-g= use the
+directory-search map's named bury command to exit. A successful file accept closes
+the launcher and makes that file the session root. Directory argument output flags
+and a missing terminal remain CLI errors.
 
 * Invariants this area leans on
 :PROPERTIES:

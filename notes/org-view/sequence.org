@@ -65,7 +65,6 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 Live status is managed by `c`. Clean up this list as work is done.
 
-- [[file:../C437/index.org][C437]] — Directory-mode startup launcher.
 
 ** 1. Real bugs
 :PROPERTIES:

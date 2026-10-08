@@ -1081,6 +1081,11 @@ impl SessionRuntime {
 
     fn split_window_right(&mut self) -> bool {
         let surface = self.frame.display.surface;
+        if !self.navigation.permits_split() {
+            self.navigation
+                .echo("This launcher cannot be split into another window".to_owned());
+            return false;
+        }
         if self.frame.selection.windows().len() >= 2 {
             self.navigation
                 .echo("Only two windows side by side for now".to_owned());

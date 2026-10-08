@@ -530,6 +530,13 @@ impl Leave {
         step: false,
         kill: false,
     };
+    /// Replace the inert startup shell without recording it in navigation.
+    pub(super) const REPLACE: Self = Self {
+        history: false,
+        point: false,
+        step: false,
+        kill: true,
+    };
     /// `b` and the mark picker: `q` comes back to the file left, but the
     /// point does not join the ring the mark came from.
     pub(super) const TO_MARK: Self = Self {
@@ -788,6 +795,7 @@ pub(super) struct Navigation {
     generated_at: HashMap<PathBuf, u64>,
     /// `core/survey-mode` toggles by buffer and a write's pending landing.
     pub(super) survey: super::survey::SurveyState,
+    launcher_accepted_root: Option<PathBuf>,
 }
 
 impl std::ops::Deref for Navigation {
@@ -1159,6 +1167,7 @@ impl Navigation {
             mode_views: BufferList::default(),
             generated_at: HashMap::new(),
             survey: Default::default(),
+            launcher_accepted_root: None,
         };
         if nav.selected_id.is_some() {
             nav.attach_window(
@@ -1385,6 +1394,15 @@ impl Navigation {
         // The buffer's mode, not the window's: a picker preview may be on
         // screen in its place.
         mode_for(&self.current_path).is_transient()
+    }
+
+    pub(super) fn permits_split(&self) -> bool {
+        !self.shows_transient()
+            && !self
+                .app
+                .entries
+                .as_ref()
+                .is_some_and(super::entry_view::EntryWindow::launcher_invocation)
     }
 
     /// Move the marks of the buffer on screen to the global ring, and with
@@ -1955,7 +1973,7 @@ impl Navigation {
         key: BufferKey,
         next: impl IntoOwnedBuffer,
         leave: Leave,
-    ) {
+    ) -> bool {
         // The frontend bootstrap has no user content or navigation history.
         // Its first installed resource replaces it rather than burying it.
         let leave = if self.current_path == Path::new("*frontend*") {
@@ -1969,7 +1987,7 @@ impl Navigation {
         let next = next.into_owned(&key);
         if !self.installable(&next) {
             self.echo("Prepared buffer is no longer live".to_owned());
-            return;
+            return false;
         }
         let ephemeral = self.major_mode().closes_on_departure();
         let left = (!leave.kill && !self.shows_transient() && !ephemeral).then(|| self.location());
@@ -1994,6 +2012,7 @@ impl Navigation {
         }
         self.show(key, next);
         self.record_shown(left, leave.step);
+        true
     }
 
     /// Keep the window's buffer order after a switch: the buffer left keeps
@@ -3010,9 +3029,19 @@ impl Navigation {
 
     /// Accept a buffer from the file picker, which has put back what the
     /// window showed when it opened: show `next` as `key`.
-    pub(super) fn accept_picked(&mut self, key: BufferKey, next: impl IntoOwnedBuffer) {
+    pub(super) fn accept_picked(&mut self, key: BufferKey, next: impl IntoOwnedBuffer) -> bool {
+        let launcher = self
+            .app
+            .entries
+            .as_ref()
+            .is_some_and(super::entry_view::EntryWindow::launcher_invocation);
         let landing = !self.is_virtual() && !is_generated(&key.0);
-        self.switch_buffer(key, next, Leave::FORWARD);
+        if !self.switch_buffer(key, next, Leave::FORWARD) {
+            return false;
+        }
+        if launcher {
+            self.launcher_accepted_root = Some(self.current_path.clone());
+        }
         if landing {
             if let Some(view) = &mut self.source_view {
                 view.record_landing_mark();
@@ -3020,6 +3049,11 @@ impl Navigation {
                 self.app.record_link_landing();
             }
         }
+        true
+    }
+
+    pub(super) fn take_launcher_accepted_root(&mut self) -> Option<PathBuf> {
+        self.launcher_accepted_root.take()
     }
 }
 

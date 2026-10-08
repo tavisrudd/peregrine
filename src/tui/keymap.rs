@@ -60,6 +60,7 @@ pub(super) struct KeyChord {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum ChordKey {
     Key(KeyCode),
+    Paste,
     Area(PointerArea),
     /// A button press, numbered as Emacs numbers them: 1 left, 2 middle,
     /// 3 right.
@@ -719,6 +720,7 @@ impl Keymap {
         let file = Scope::Minor(Mode::FindFile);
         let entries = Scope::Minor(Mode::EntrySearch);
         for (key, command) in [
+            ("<paste>", Command::EntrySelfInsert),
             ("ESC", Command::BuryBuffer),
             ("C-g", Command::BuryBuffer),
             ("C-r", Command::EntryPreviousMatch),
@@ -1010,12 +1012,16 @@ impl Keymap {
     /// any overlay, picker or prompt handler sees the key. A match drops a
     /// pending prefix.
     pub(super) fn override_command(&mut self, key: KeyEvent) -> Option<Command> {
+        self.override_chord(KeyChord::from(key))
+    }
+
+    fn override_chord(&mut self, chord: KeyChord) -> Option<Command> {
         let command = self
             .bindings
             .maps
             .get(&Scope::Override)?
             .children
-            .get(&KeyChord::from(key))?
+            .get(&chord)?
             .command?;
         self.cancel();
         Some(command)
@@ -1136,11 +1142,30 @@ impl Keymap {
     }
 
     pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {
-        if let Some(command) = self.override_command(key) {
+        let resolution = self.feed_chord(key.into());
+        if resolution == Resolution::Unbound
+            && self.state.active.contains(&Scope::Minor(Mode::EntrySearch))
+            && typed_char(key).is_some()
+        {
+            Resolution::Command(Command::EntrySelfInsert)
+        } else {
+            resolution
+        }
+    }
+
+    pub(super) fn feed_paste(&mut self) -> Resolution {
+        self.feed_chord(KeyChord {
+            key: ChordKey::Paste,
+            modifiers: KeyModifiers::NONE,
+        })
+    }
+
+    fn feed_chord(&mut self, chord: KeyChord) -> Resolution {
+        if let Some(command) = self.override_chord(chord) {
             return Resolution::Command(command);
         }
         let was_pending = !self.state.pending.is_empty();
-        self.state.pending.push(key.into());
+        self.state.pending.push(chord);
         let resolution = self.resolve_sequence(&self.state.pending);
         if matches!(resolution, Resolution::Command(_)) {
             self.cancel();
@@ -1152,10 +1177,6 @@ impl Keymap {
         self.cancel();
         if was_pending {
             Resolution::Undefined
-        } else if self.state.active.contains(&Scope::Minor(Mode::EntrySearch))
-            && typed_char(key).is_some()
-        {
-            Resolution::Command(Command::EntrySelfInsert)
         } else {
             Resolution::Unbound
         }
@@ -1247,7 +1268,7 @@ impl Command {
             Self::EntrySearch => "directory search",
             Self::EntryNextMatch => "next directory match",
             Self::EntryPreviousMatch => "previous directory match",
-            Self::EntrySelfInsert => "insert search character",
+            Self::EntrySelfInsert => "insert search text",
             Self::EntrySelectRow => "select directory row",
             Self::EntryParent => "parent directory",
             Self::EntryToggleRoot => "toggle project root",
@@ -1389,7 +1410,7 @@ impl Command {
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
             Self::EntryNextMatch => "Select the next query match, skipping connecting directory rows.",
             Self::EntryPreviousMatch => "Select the previous query match, skipping connecting directory rows.",
-            Self::EntrySelfInsert => "Insert the typed character in the active directory search.",
+            Self::EntrySelfInsert => "Insert typed or pasted text in the active directory search.",
             Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
             Self::EntryParent => "Browse the parent directory in a fresh temporary view.",
             Self::EntryToggleRoot => "Switch the directory view between the project root and the directory where it was opened.",
@@ -1548,7 +1569,6 @@ impl Command {
     /// list them, but each has a name all the same.
     #[cfg(test)]
     const KEYED: &'static [Command] = &[
-        Self::EntrySelfInsert,
         Self::Quit,
         Self::Start,
         Self::End,
@@ -1569,6 +1589,7 @@ impl Command {
     /// The commands only one minor mode's map binds: their names carry
     /// the mode (`find-file-toggle-root`).
     const MODAL: &'static [Command] = &[
+        Self::EntrySelfInsert,
         Self::InputStart,
         Self::InputEnd,
         Self::InputBackwardChar,
@@ -2135,6 +2156,10 @@ impl KeyChord {
                 out.push_str("<wheel-down>");
                 return out;
             }
+            ChordKey::Paste => {
+                out.push_str("<paste>");
+                return out;
+            }
             ChordKey::DownMouse(button) => {
                 out.push_str(&format!("<down-mouse-{button}>"));
                 return out;
@@ -2289,6 +2314,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
             } else {
                 ChordKey::WheelDown
             },
+            modifiers,
+        });
+    }
+    if lower == "paste" {
+        return Ok(KeyChord {
+            key: ChordKey::Paste,
             modifiers,
         });
     }
@@ -2625,6 +2656,50 @@ mod tests {
             map.feed(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
             Resolution::Unbound,
             "directory mode does not inherit Org folding keys"
+        );
+    }
+
+    #[test]
+    fn directory_search_resolves_terminal_paste_through_self_insert() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        assert_eq!(
+            map.feed_paste(),
+            Resolution::Command(Command::EntrySelfInsert)
+        );
+
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL,)),
+            Resolution::Prefix
+        );
+        assert_eq!(map.feed_paste(), Resolution::Undefined);
+
+        map.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+        assert_eq!(map.feed_paste(), Resolution::Unbound);
+
+        map.bind_kbd_in(Scope::Override, "<paste>", Command::Quit)
+            .unwrap();
+        assert_eq!(map.feed_paste(), Resolution::Command(Command::Quit));
+        let mut rebound = Keymap::document_defaults();
+        rebound.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        rebound
+            .bind_kbd_in(
+                Scope::Minor(Mode::EntrySearch),
+                "<paste>",
+                Command::EntryRefresh,
+            )
+            .unwrap();
+        assert_eq!(
+            rebound.feed_paste(),
+            Resolution::Command(Command::EntryRefresh)
         );
     }
 

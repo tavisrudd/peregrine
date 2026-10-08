@@ -233,7 +233,7 @@ impl Cli {
         Ok(())
     }
 
-    /// Why a directory argument cannot open the file picker, if it cannot: a
+    /// Why a directory argument cannot open the directory launcher: a
     /// flag that asks for output or a position in a document, or no terminal
     /// to show the picker on (the default without one is plain output, which a
     /// directory cannot give).
@@ -252,12 +252,12 @@ impl Cli {
         .find_map(|(given, name)| given.then_some(name));
         if let Some(flag) = flag {
             return Err(format!(
-                "a directory opens the file picker and cannot be used with {flag} \
+                "a directory opens directory search and cannot be used with {flag} \
                  (only --jump id:ORG-ID takes a directory)"
             ));
         }
         if !terminal {
-            return Err("a directory opens the file picker and needs a terminal".to_owned());
+            return Err("a directory opens directory search and needs a terminal".to_owned());
         }
         Ok(())
     }
@@ -488,7 +488,11 @@ pub(crate) fn run() {
             eprintln!("org-view: could not read current directory: {error}");
             process::exit(1);
         });
-        if let Err(error) = tui::run_file_picker(&directory) {
+        if let Err(error) = tui::run_directory_launcher(tui::entry_view::EntryLaunch {
+            mode: crate::mode::launcher_mode(),
+            invocation_directory: directory,
+            root: tui::entry_view::EntryRootStart::Project,
+        }) {
             eprintln!("org-view: {error}");
             process::exit(1);
         }
@@ -509,7 +513,15 @@ pub(crate) fn run() {
                 eprintln!("org-view: {message}");
                 process::exit(2);
             }
-            if let Err(error) = tui::run_file_picker(&directory) {
+            let invocation_directory = env::current_dir().unwrap_or_else(|error| {
+                eprintln!("org-view: could not read current directory: {error}");
+                process::exit(1);
+            });
+            if let Err(error) = tui::run_directory_launcher(tui::entry_view::EntryLaunch {
+                mode: crate::mode::launcher_mode(),
+                invocation_directory,
+                root: tui::entry_view::EntryRootStart::Explicit(directory),
+            }) {
                 eprintln!("org-view: {error}");
                 process::exit(1);
             }

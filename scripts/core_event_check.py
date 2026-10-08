@@ -40,7 +40,8 @@ class Viewer:
     """One viewer session whose screen advances only at completed frames."""
 
     def __init__(self, binary: Path, files: list[Path], width: int, root: Path,
-                 *, arguments: list[str] | None = None, pass_fds: tuple[int, ...] = ()):
+                 *, arguments: list[str] | None = None, pass_fds: tuple[int, ...] = (),
+                 cwd: Path | None = None):
         self.width = width
         self.height = HEIGHT
         self.root = root
@@ -87,6 +88,7 @@ class Viewer:
             env=env,
             preexec_fn=attach_terminal,
             pass_fds=pass_fds,
+            cwd=cwd,
         )
         os.close(slave)
         self.screen = pyte.Screen(width, self.height)

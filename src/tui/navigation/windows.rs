@@ -386,7 +386,7 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> bool {
-        if self.shows_transient() || self.attach_window(reference, width, height).is_err() {
+        if !self.permits_split() || self.attach_window(reference, width, height).is_err() {
             return false;
         }
         let mark = self.location();
