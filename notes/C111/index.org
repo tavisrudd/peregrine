@@ -32,6 +32,12 @@ fixtures and findings when evaluating the listing representation. Its viewport
 and startup measurements complement this card's distinct resident-memory-after-close
 gate; the profiling does not depend on completing this implementation.
 
+The [[id:org:01a11ceb-7ff3-76a1-80fb-11afe1903e9d][completed nested-tree memory profile]] finds about 1.12 MB of logical
+packed facts at 10K files, with about 1.82 MB of retained arena capacity. Immediate
+ready/closed process samples are about 9.5/8.1 MiB for directory-mode and 14/13 MiB
+for find-file. These samples support investigating compact listing storage;
+they do not establish this card's large-listing allocator-release gate.
+
 Investigation (under the task below) shows that nothing in org-view owns
 the listing after the picker closes: glibc keeps the freed heap pages
 resident. The fix therefore has two parts: hand freed memory back to the

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C448
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: profile empty-query directory-mode startup, compare with x f, and use nested 1K, 5K and 10K file trees rather than a flat 50K corpus.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-08 Thu 11:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 12:33]
+  Note: Harness 704f64a5; reviewed findings and optimization proposal recorded in the startup report.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -39,6 +43,9 @@ it does not explain directory startup work on nested trees. The current
 Establish which work folding actually avoids rather than treating visible row
 count as the amount of filesystem work.
 
+The requested populated early viewport and initial root-selection behavior belong
+to [[file:../C449/index.org][progressive directory admission]].
+
 This is related to [[file:../C111/index.org][large listing memory]]. Share nested-tree
 fixtures, allocation profiles and representation findings with that card's compact
 listing work. This profiling can proceed before its implementation; C111's large
@@ -64,11 +71,26 @@ with phase profiles, complete-frame readiness checks, instruction/CPU and memory
 evidence, correctness, cancellation and the control-null spread. Explain the
 dominant work, whether viewport folding avoids it, and concrete next steps.
 
-* TODO Profile empty-query directory startup on nested trees
+* DONE Profile empty-query directory startup on nested trees
 :PROPERTIES:
 :ID: org:01a11ca8-0f39-710b-aae3-fead06c5fa44
 :ADDED: [2026-10-08 Thu 10:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 12:33] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+The harness is committed at =704f64a5=. The
+[[id:org:01a11ceb-7ff3-76a1-80fb-11b208a41ba0][completed profile]] covers all four opening routes, nested 1K/5K/10K trees,
+desktop and phone layouts, cancellation, shared preview, phase allocations and
+CPU, complete-command counters, memory and the separate flat find-file regression.
+Discovery takes 93–99% of measured phase CPU; viewport folding does not avoid
+the full scan. Reusing inherited ignore matchers is the leading next proposal.
+Normal preview and picker runtime code remain unchanged. Full workspace tests,
+Clippy, formatting and harness tests passed for the committed implementation.
+
 
 Generate deterministic mixed-depth trees at 1K, 5K and 10K files with balanced
 branches, a deeper chain and wide siblings. Record topology and logical counts;

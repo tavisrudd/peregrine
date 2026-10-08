@@ -1,0 +1,247 @@
+#+title: Empty-query directory startup — 2026-10-08
+
+* Findings
+:PROPERTIES:
+:ID: org:01a11ceb-7ff3-76a1-80fb-11b208a41ba0
+:ADDED: [2026-10-08 Thu 12:09]
+:END:
+
+Viewport folding does not avoid discovery. Directory-mode scans every accepted
+directory and file, prepares empty-query eligibility over that snapshot, then
+chooses the visible rows. The nested fixtures produce 27 tree rows at 100×30 and
+14 at 54×30, while discovery retains 1,448, 5,448 or 10,448 facts, including the
+root. Every main scan completes within its bounds.
+
+Discovery consumes 93–99% of measured scan, query and projection CPU time.
+Repeated per-directory ignore-walker setup is the leading optimization target.
+The empty-query path also has avoidable allocations, but fixing it alone would
+save only about 3 ms on this 10K-file fixture. Drawing is already much smaller.
+
+The expectation of a substantially faster first listing is not met. Large
+directory workloads do use fewer user-mode instructions than find-file, but the
+directory scan's filesystem work and frame publication still determine when the
+tree appears. The instruction comparison is for complete commands and does not
+attribute that saving to folding alone.
+
+No runtime optimization ships on this card. The delivered work is the
+[[file-rev:704f64a5:scripts/directory_tree_fixture.py][nested fixture]],
+[[file-rev:704f64a5:scripts/directory_startup_profile.py][terminal comparison]] and
+[[file-rev:704f64a5:scripts/directory_phase_profile.py][phase profiler]], with this
+analysis and a bounded next proposal. The Rust instrumentation is test-only.
+
+* Discovery and query costs
+:PROPERTIES:
+:ID: org:01a11ceb-7ff3-76a1-80fb-11b1cf73dbc5
+:ADDED: [2026-10-08 Thu 12:09]
+:END:
+
+Each fixture has 447 directories, a 40-level chain, 64 wide siblings and a
+balanced four-way tree. Files occupy different depths, with a maximum accepted
+depth of 42. All fixtures have a valid Git root and controlled ignore rules;
+the ignore file ignores itself so both pickers accept the same files despite
+their different default hidden-file policies. The source and fresh preview have
+distinct body markers. Contents and topology are verified before timing.
+
+Six fresh-process samples follow one discarded warm-up per size and width.
+The table gives median current-thread CPU time for the actual production methods
+at the wide allocation; phone phase times are similar.
+
+| Accepted files | Discovery | Empty query | Summary | Discovery allocations | Query allocations |
+|----------------+-----------+-------------+---------+-----------------------+-------------------|
+|          1,000 |   45.6 ms |     0.40 ms | 0.19 ms |               287,859 |             9,453 |
+|          5,000 |   48.9 ms |     1.50 ms | 0.46 ms |               311,865 |            36,003 |
+|         10,000 |   53.3 ms |     2.95 ms | 0.82 ms |               341,932 |            69,230 |
+
+Allocations count events, including reallocations, rather than allocated bytes.
+The allocator and CPU clocks count only the measured thread, excluding other
+workers. Phase runs are independent attribution samples; their wall times are
+not added to provider or terminal latency.
+
+[[file-rev:704f64a5:src/directory/scan.rs][Discovery]] starts a fresh depth-one
+ignore walker for each of the 448 directories, including the root. Separate
+syscall-count runs at 1K and 10K make the same 44,538 =statx= calls, 5,726
+=readlink= calls and 896 =getdents64= calls. Of the metadata probes, 40,940
+return an error. These counts include small test-process startup costs, and
+traced timing is excluded. They support the repeated-ancestor/ignore-probe
+diagnosis; they do not assign all scan CPU to any one helper.
+
+With directory topology fixed, adding 9K files adds about 7.7 ms of discovery
+CPU and 54,073 allocation events. A simple linear model estimates about 45 ms
+of fixed topology work, rather than a 45 ms cost intrinsic to every project.
+Directory count, nesting and ignore complexity need their own variation before
+generalizing that estimate.
+
+[[file-rev:704f64a5:src/directory/query.rs][Empty-query preparation]] still builds
+relative labels and ancestor chains for every node, even though there are no
+path highlights. The initial estimate of roughly 30K avoidable allocation events
+at 10K was low: the complete query phase records 69,230, reflecting path/vector
+growth across mixed depths. The
+[[file-rev:704f64a5:src/directory/summary.rs][summary]] also visits full-tree arrays
+and matching ancestors; only final row formatting is viewport bounded.
+
+The actual shared provider factory uses about 46, 51 and 57 ms of worker CPU.
+An isolated selected-metadata probe takes about 0.055 ms and warms that path;
+it is not the asynchronous metadata job's latency. First shared canvas drawing
+takes about 0.05–0.09 ms, excluding presenter writes and the event loop. A separate
+bounded preview of the balanced directory takes about 2.1–2.2 ms of provider
+preparation; its depth-three limit and geometry differ from the main tree.
+That figure is not a general directory-preview latency claim.
+
+* Startup and picker readiness
+:PROPERTIES:
+:ID: org:01a11ceb-7ff3-76a1-80fb-11b0af360ef4
+:ADDED: [2026-10-08 Thu 12:09]
+:END:
+
+The following are median input-to-completed-frame listing times in the timing
+run without =perf=. Both ordinary pickers start from the same displayed source
+and project root.
+
+| Files | Wide x d | Wide x f | Phone x d | Phone x f |
+|-------+----------+----------+-----------+-----------|
+|  1,000 |  49.1 ms |  36.2 ms |   70.2 ms |   70.8 ms |
+|  5,000 |  53.9 ms |  54.6 ms |   70.4 ms |   71.9 ms |
+| 10,000 |  60.2 ms |  55.6 ms |   70.9 ms |   74.5 ms |
+
+The directory prompt in an ordinary =x d= opening arrives with the prepared
+tree. Startup's root-only prompt arrives sooner: most no-argument and explicit
+directory cases have medians around 6–8 ms, including launch wrappers. Full
+startup listings are generally around 54–67 ms. The initial wide 5K no-argument
+sample was noisy, with a 98 ms listing median and a 6% displaced listing null.
+A targeted six-round repeat gave 62 ms and a null near 1.01. The original sample
+is not evidence of a runtime regression or improvement.
+
+Directory-mode initially selects =000-preview.org=. Its preview is usually
+presented another 16 ms later at wide width and 33 ms later at phone width.
+Find-file initially retains the recent source and its existing preview; the
+harness verifies the complete listing with that source, then times Down to the
+fresh file separately. Fresh preview medians are about 18 ms wide and 35 ms
+phone. These observations include frame pacing, scheduling and local terminal
+emulation; they are not isolated loading CPU or physical display measurements.
+
+Separate hardware-counter runs include wrappers, the viewer, child processes
+such as =rg=, source loading, the measured interaction and normal exit.
+Counters are user-mode where applicable and run 100% enabled.
+
+| Files | Wide x d instructions | Wide x f instructions |
+|-------+-----------------------+-----------------------|
+|  1,000 |           170 million |            72 million |
+|  5,000 |           218 million |           280 million |
+| 10,000 |           280 million |           549 million |
+
+Phone instruction totals are similar. Candidate/control instruction medians
+span 0.9983–1.0022; null medians span 0.9967–1.0023. This test-only change shows
+no meaningful runtime instruction regression. Kernel filesystem work is not
+represented by the user-mode instruction counter; the thread CPU and syscall
+evidence explain why fewer instructions do not imply a proportionately earlier
+tree frame. Some terminal timing outliers have a large null spread, so small
+wall-time differences are not interpreted as improvements.
+
+* Memory and related work
+:PROPERTIES:
+:ID: org:01a11ceb-7ff3-76a1-80fb-11afe1903e9d
+:ADDED: [2026-10-08 Thu 12:09]
+:END:
+
+Packed discovery has logical storage of about 0.146, 0.578 and 1.118 MB.
+Retained node/name/label arena capacity is about 0.212, 0.848 and 1.819 MB in these
+runs. Root paths, query arrays, projections, ignore-engine temporaries and
+allocator overhead are outside those figures. Capacity depends on growth order.
+
+At 10K, ordinary directory-mode's ready process RSS is about 9.3–9.5 MiB and its
+post-close sample about 7.9–8.1 MiB. Find-file is about 14 MiB ready and 13 MiB after
+close. These are immediate viewer-process samples, not exact live-ownership or
+allocator-release proofs. The compact directory representation is relevant to
+[[file:../C111/index.org][C111]], but its large-listing memory-after-close gate
+needs its own workload, settled sampling and declared tolerance.
+
+* Review and correctness
+:PROPERTIES:
+:ID: org:01a11ceb-7ff3-76a1-80fb-11ae2622a314
+:ADDED: [2026-10-08 Thu 12:09]
+:END:
+
+Independent review checked actual scan/query/projection paths, shared provider
+and preview use, phase boundaries, concurrent work, fixture policy and observer
+lifecycle. Resolved findings include startup timestamps accidentally including
+fixture setup, warm-ups entering counter summaries, pooled memory checkpoints,
+incorrect find-file initial-selection assumptions and mixed stale/fresh preview
+markers. The final observer requires exact accepted counts, no main partial-scan
+notice, omission rows and the correct selected body. It rejects mixed previews.
+
+All four launch/opening routes completed at both widths and every fixture size,
+then cancelled or exited normally. Additional 10K terminal checks cancelled
+startup while discovery was still pending and searched, previewed and accepted
+a nested file; quitting then exited without returning to an ephemeral directory
+buffer. Wide and phone screenshots confirmed the tree/preview allocation and
+omission presentation.
+
+The separate flat 50K find-file regression retained its ordinary source-to-=x f=
+boundary. Listing, query and preview completed in all arms at both widths.
+Listing medians were about 223 ms wide and 242 ms phone; final preview medians
+were about 102 ms, with candidate/null ratios near 1.0. The phone key-latency
+median ratio was about 1.07, within its 0.92–1.09 paired range and noisy null;
+there is no runtime input-path change on this card. This workload is not the
+nested directory throughput measurement.
+
+Formatting, full workspace tests, Clippy with zero warnings, Python harness tests
+and card checks pass. Normal find-file and directory runtime implementations
+are unchanged.
+
+* Optimization proposal
+:PROPERTIES:
+:ID: org:01a11ceb-7ff3-76a1-80fb-11ad030fa4d9
+:ADDED: [2026-10-08 Thu 12:09]
+:END:
+
+First investigate sharing inherited ignore matchers across breadth-first
+directory enumeration. Preserve current raw identities, ordering, ignore rules,
+accepted-node/byte/depth limits, cancellation and partial-state semantics. Measure
+the same fixtures and verify accepted-path parity. A recursive walk or upstream
+incremental matcher may provide reuse, but replacing the walker without those
+checks is not an accepted implementation plan.
+
+Next add an empty-file-predicate fast path to the existing query preparation:
+preserve root eligibility and content/pending-content semantics while avoiding
+relative-label and highlight-chain construction when no term needs them. The
+measured ceiling for that whole phase is about 3 ms here, so it is secondary to
+discovery. Treat a viewport-first progressive discovery design separately: it
+would change when input becomes available and what =unlisted= can truthfully
+count, rather than merely optimize the existing complete snapshot.
+
+Keep shared preview loading and its no-content-query path unchanged. Further
+summary or canvas micro-optimization is not justified by this profile.
+
+* Reproduction and limits
+:PROPERTIES:
+:ID: org:01a11ceb-7ff3-76a1-80fb-11ac18d1b49b
+:ADDED: [2026-10-08 Thu 12:09]
+:END:
+
+Control source is =b5c81a8e=; measured candidate Rust source is equivalent to
+the committed harness at =704f64a5=. Both retained executables use Rust 1.99.0
+=(b940084d7)= and the release profile. The tests are retained separately; no
+instrumentation is enabled in the normal binary. Runs take the host build lock,
+pin children to CPU 18, disable address randomization and use private default
+configuration. Counter-run load averages started near 4.8 and ended near 3.2.
+
+Warm Linux filesystem caches are used without flushing. Verification reads the
+fixture before measuring. This is not cold storage, network filesystem or SSH
+transport evidence. The fixed directory topology isolates growth in file count;
+it does not span all directory shapes or ignore configurations. The six-round
+timing samples diagnose startup/admission, rather than establish a latency floor.
+
+#+begin_src sh
+# Retain the committed control and candidate, including their release tests.
+scripts/retain-bin.sh b5c81a8e --tests
+scripts/retain-bin.sh 704f64a5 --tests
+# Use Python with pyte; each driver serializes under the host build lock.
+choom -n 1000 -- python3 scripts/directory_startup_profile.py CONTROL CANDIDATE --no-perf
+choom -n 1000 -- python3 scripts/directory_startup_profile.py CONTROL CANDIDATE
+# Attribute stages and count syscalls separately from untraced timings.
+choom -n 1000 -- python3 scripts/directory_phase_profile.py CANDIDATE_TESTS \
+  --syscalls --output ~/.cache/org-view/directory-phases.json
+# Keep the flat find-file regression independent of nested-tree startup.
+flock ~/.cache/org-view/build.lock choom -n 1000 -- python3 scripts/bench_ab.py \
+  CONTROL CANDIDATE --picker-only --picker-files 50000 --picker-query file- --rounds 6
+#+end_src
