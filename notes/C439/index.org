@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C439
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report: C-x 3 unfolds the current Org buffer; both windows should retain its folds.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a119f6-a949-74e1-8f0c-5fee487cedc6
+:ADDED: [2026-10-07 Wed 22:22]
+:END:
+#+title: C439 — Preserve Org folds when splitting a window
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119f6-a949-74e1-8f0c-5fed49d96b55
+:ADDED: [2026-10-07 Wed 22:22]
+:END:
+
+The user reports that =C-x 3= unfolds the current window's Org buffer.
+Splitting should preserve its folds, and the new window should display the same
+fold state. Folds belong to the shared buffer; creating a window must not reset
+that authority or introduce an independent fold copy.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119f6-a949-74e1-8f0c-5fecec61b16e
+:ADDED: [2026-10-07 Wed 22:22]
+:END:
+
+Trace the split and attachment path in
+[[file-rev:d42e65e1:src/tui/navigation/windows.rs][navigation windows]] and
+[[file-rev:d42e65e1:src/tui/frame_state.rs][frame state]], including canonical fold
+publication and projection adoption. Allowed changes cover that shared window
+and fold lifecycle, regression tests, and affected context documentation.
+
+The gate is a regression test and desktop/phone terminal checks showing that
+=C-x 3= preserves closed headings and bodies in the original and new windows.
+Both windows must continue to share subsequent fold changes, while point and
+viewport remain window-owned. Include nested folds and window switching and
+joining; do not add per-window fold ownership to work around the defect.
+
+* TODO Preserve Org folds when splitting a window
+:PROPERTIES:
+:ID: org:01a119f6-a949-74e1-8f0c-5feb9602a01d
+:ADDED: [2026-10-07 Wed 22:22]
+:END:
+
+Reproduce the reset with an Org buffer containing closed nested headings.
+Identify whether attaching the new window or publishing its initial projection
+replaces canonical folds. Preserve existing shared fold authority during split,
+and verify that the new window receives the current folds without reopening
+hidden content as a side effect of restoring point. Keep the fix within the
+shared window/buffer APIs.
