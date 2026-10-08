@@ -20,7 +20,16 @@
 :ADDED: [2026-10-08 Thu 09:13]
 :END:
 
-Prepare upstream crossterm input polling patch
+The user wants an upstream patch for the dependency changes behind
+[[file:../C443/index.org][the terminal input fix]]. Ov currently uses a vendored
+crossterm 0.29 with its level-triggered Unix terminal backend. That avoids
+stranding readable input when a worker wake and terminal readiness overlap.
+
+The local corrections make zero-timeout polling consume buffered or readable
+input, prevent a blocking terminal's second read from waiting on an incomplete
+escape sequence, and preserve finite deadlines without repeated sub-millisecond
+zero polls. Prepare these as a small upstream contribution rather than keeping
+an unexplained local fork indefinitely.
 
 * Scope and gate
 :PROPERTIES:
