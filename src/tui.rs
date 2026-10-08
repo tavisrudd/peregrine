@@ -6266,12 +6266,17 @@ fn run_major_mode_command(
             .as_ref()
             .map(|entries| entries.root().to_owned())
             .unwrap_or_else(|| {
-                navigation
-                    .key()
-                    .0
-                    .parent()
-                    .unwrap_or(Path::new("."))
-                    .to_owned()
+                navigation.filesystem_navigation_context().map_or_else(
+                    || {
+                        navigation
+                            .key()
+                            .0
+                            .parent()
+                            .unwrap_or(Path::new("."))
+                            .to_owned()
+                    },
+                    |context| context.search_root().to_owned(),
+                )
             });
         *pending_entries = entry_view::Opening::start(navigation, mode, root, size);
         return;

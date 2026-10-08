@@ -823,6 +823,20 @@ positions. Preview, chrome and omission rows do not select entries. Deep
 indentation can exceed the tree width and clip entry labels; width-aware ancestor
 presentation belongs to production integration.
 
+* Provider filesystem navigation
+:PROPERTIES:
+:ID: org:01a11a9a-34be-73e4-ae78-6a0fe3fe9f10
+:ADDED: [2026-10-08 Thu 01:21]
+:END:
+The accepted selected resource may lend immutable filesystem navigation context
+through =Navigation::filesystem_navigation_context=. File and buffer picker
+construction consumes it once; project files use its project root or directory,
+and M-. uses those retained values. Directory-mode activation uses the same
+search root unless an existing entry view already supplies an explicit root.
+Physical link/source coordinates do not override this policy. Explicit directory
+launchers and provider-root traversal keep their chosen roots. Preview drawing,
+matching and ordinary filesystem buffers have no additional work.
+
 * Directory launcher
 :PROPERTIES:
 :ID:       org:01a0f412-9a10-7b11-8c3d-4e5f60718293
@@ -895,6 +909,10 @@ Content excerpts show line numbers with =search-line-number=. Match facts retain
 source bytes for accurate landing; displayed rows omit character columns.
 
 * Content occurrence view
+:PROPERTIES:
+:ID: org:01a11a9a-34be-73e4-ae78-6a0eba4b88d0
+:ADDED: [2026-10-08 Thu 01:21]
+:END:
 The shared entry search options retain the window's tree/occurrence policy
 independently of its matching scope. The mode-local content-view command on
 =M-t= changes that option and cancels pending acceptance. Workers enumerate

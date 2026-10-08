@@ -130,6 +130,44 @@ impl OriginDescriptor {
     }
 }
 
+/// Default filesystem navigation policy for a resource. These paths provide no
+/// source-position, editor or freshness authority.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NavigationContext {
+    pub(crate) directory: std::path::PathBuf,
+    pub(crate) project_root: Option<std::path::PathBuf>,
+}
+
+impl NavigationContext {
+    pub(crate) fn decode(value: &serde_json::Value) -> std::io::Result<Self> {
+        let path = |key| -> std::io::Result<std::path::PathBuf> {
+            let value = value[key]
+                .as_str()
+                .filter(|value| !value.contains('\0') && value.len() <= 8192)
+                .ok_or_else(|| std::io::Error::other("invalid resource navigation path"))?;
+            let path = std::path::PathBuf::from(value);
+            if !path.is_absolute() || crate::frontend::is_virtual(&path) {
+                return Err(std::io::Error::other(
+                    "navigation paths must be absolute filesystem paths",
+                ));
+            }
+            Ok(path)
+        };
+        Ok(Self {
+            directory: path("directory")?,
+            project_root: value
+                .get("project_root")
+                .filter(|value| !value.is_null())
+                .map(|_| path("project_root"))
+                .transpose()?,
+        })
+    }
+
+    pub(crate) fn search_root(&self) -> &std::path::Path {
+        self.project_root.as_deref().unwrap_or(&self.directory)
+    }
+}
+
 pub(crate) struct ResourceData {
     pub(crate) bytes: Arc<ResourceBytes>,
     pub(crate) line_starts: Arc<Vec<usize>>,
@@ -138,6 +176,7 @@ pub(crate) struct ResourceData {
     pub(crate) version: Option<Arc<str>>,
     pub(crate) authority: Option<Arc<dyn SnapshotAuthority>>,
     pub(crate) origin: Option<Arc<OriginDescriptor>>,
+    pub(crate) navigation: Option<Arc<NavigationContext>>,
     pub(crate) mime: Option<Arc<str>>,
     pub(crate) name: Option<Arc<str>>,
     pub(crate) modified: Option<std::time::SystemTime>,
@@ -227,6 +266,7 @@ impl ResourceData {
             version: None,
             authority: None,
             origin: None,
+            navigation: None,
             mime: None,
             name: None,
             modified: file_stamp.as_ref().and_then(|stamp| stamp.modified),
@@ -411,5 +451,47 @@ mod action_support_tests {
             assert!(local.has_physical_origin());
         });
         assert_eq!(allocations, 0);
+    }
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn navigation_context_validates_only_bounded_absolute_filesystem_paths() {
+        let context = NavigationContext::decode(&json!({
+            "directory": "/checkout/sub", "project_root": "/checkout"
+        }))
+        .unwrap();
+        assert_eq!(context.search_root(), std::path::Path::new("/checkout"));
+        let directory_only =
+            NavigationContext::decode(&json!({"directory":"/checkout/sub"})).unwrap();
+        assert_eq!(
+            directory_only.search_root(),
+            std::path::Path::new("/checkout/sub")
+        );
+        assert_eq!(
+            directory_only,
+            NavigationContext::decode(&json!({
+                "directory":"/checkout/sub", "project_root":null
+            }))
+            .unwrap()
+        );
+        for invalid in [
+            json!(null),
+            json!({}),
+            json!({"directory":"cards:project"}),
+            json!({"directory":crate::frontend::virtual_path("cards:project/packet.org").unwrap()}),
+            json!({"directory":"relative"}),
+            json!({"directory":12}),
+            json!({"directory":"/checkout", "project_root":"relative"}),
+            json!({"directory":"/checkout", "project_root":12}),
+            json!({"directory":"/bad\u{0000}path"}),
+            json!({"directory":format!("/{}", "a".repeat(8192))}),
+        ] {
+            assert!(NavigationContext::decode(&invalid).is_err(), "{invalid}");
+        }
     }
 }

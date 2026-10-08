@@ -938,6 +938,15 @@ projections match; fold projections are buffer-owned (an indirect buffer
 gives a second fold state over the same source) and zoom projections remain
 window-owned.
 
+The accepted immutable resource also owns optional filesystem navigation policy,
+separate from its origin and canonical address. Loading workers validate the
+provider's directory and project root; guarded buffer admission installs them
+with the resource. Filesystem command construction consumes the selected
+buffer's policy once, while explicit roots retain precedence. Resource
+replacement replaces this policy; preview candidates cannot change the origin
+buffer's defaults. This policy lends no source-position or editor authority.
+[[file:../notes/C441/index.org][Provider navigation context]] records the contract.
+
 Socket startup has a frame-owned initial-resource presentation gate. The gate
 retains the provisional buffer ID and an initialization deadline; only the UI
 owner clears it after a different selected buffer has been installed. Provider

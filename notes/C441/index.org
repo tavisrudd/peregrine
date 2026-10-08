@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C441
 :LANE:     org-view
-:TODO_STATE: NEXT
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: x f and related open/search commands from cards: buffers should default to the normal project root rather than the VFS
 :CREATED_BY: gpt-6.1-sol-medium
@@ -13,6 +13,14 @@
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-07 Wed 22:36]
   Note: User-selected after C416
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state NEXT → STARTED [2026-10-08 Thu 01:13]
+  Note: User-selected final card: generic provider filesystem navigation context
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 01:36]
+  Note: Project filesystem defaults verified; producer counterpart 692c2bc.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -60,11 +68,68 @@ Validate root selection through focused generic tests and terminal acceptance
 at desktop and phone widths. Read the routed navigation/resource context and
 performance rules before implementation.
 
-* TODO Project-root navigation from provider buffers
+* DONE Project-root navigation from provider buffers
 :PROPERTIES:
 :ID: org:01a11a00-95e4-7415-b53c-19f908f21433
 :ADDED: [2026-10-07 Wed 22:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 01:36] \\
+  Shared resource navigation context, producer contract and terminal acceptance verified.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+The resource owns immutable filesystem navigation policy separately from source
+origin and producer context. Shared command construction consumes it once;
+ordinary previews retain the same loader and painting paths.
+
+The cost estimate is no added per-row or per-frame operations. Provider loading
+validates two bounded paths once, and opening a picker clones the retained
+context and paths once. No environment lookup, filesystem probe or provider
+request is added to the context lookup. The allocation regression checks that
+repeated accepted-buffer lookups allocate nothing. The retained comparison checks
+ordinary preview latency and output/instruction parity against the pre-change
+control; functional terminal acceptance checks the new provider path.
+
+The bounded producer counterpart landed in agentic-workflow at =692c2bc=.
+Originless generated resources, including overview listings, publish the selected
+application root without changing packet link cwd or original-source metadata.
+Native all-features and no-default-features tests, strict Clippy, formatting and
+the Python raw-provider contracts passed. Independent review resolved reserved
+VFS-path admission and lossy non-UTF-8 path publication before acceptance.
+
+The viewer's workspace tests, strict Clippy and formatting passed. Resource
+regressions cover bounded absolute filesystem-path validation, snapshot
+replacement, physical-origin isolation and retained history. Picker tests cover
+published project/home defaults, directory-only contexts, explicit provider roots
+and unchanged filesystem defaults. Repeated context lookup allocates nothing.
+
+The committed =scripts/provider_navigation_check.py= passed against the native
+producer and retained release candidate at widths 100 and 54. It covers overview,
+single-card and combined packets from a project subdirectory, explicit root
+selection from an unrelated cwd, file opening and return, directory content
+search and explicitly opened provider overviews. Private-terminal screenshots
+of the filesystem picker and directory content results were opened and inspected
+at both widths. Source-query context, links and editor coordinates keep their
+existing producer authority.
+
+The retained release comparison used clean =07ba3f7e= against this card's source,
+Rust 1.99.0, core 18, disabled address randomization and six interleaved rounds
+across six path layouts with an A/A null. The workload was the comparison
+script's document corpus plus 400 generated source blocks (source SHA-256
+=c43f7e56c65b13a478ce2c05bee6fe35778588cdf6e84d3d8e6451366213bf75=),
+source scrolling and the ordinary 200-file picker at widths 100 and 54.
+All counters were fully enabled, and
+printed output and scroll results matched. Median instruction ratios ranged
+from 0.99959 to 1.00211, within the observed layout and null variation; this is a
+wash. Warm source frame p95 stayed in tens of microseconds, while cold syntax
+preparation occasionally crossed eight milliseconds in both arms. Ordinary
+picker preview arrivals remained about 102 milliseconds with the same
+coalescing: median candidate/control ratios were 1.00758 at width 100 and
+0.99658 at width 54, within observer/null variation. No preview slowdown is
+attributed to this change. These local terminal arrival timings do not measure
+SSH or physical display latency.
 
 Analysis at =d531bcde=:
 
@@ -97,3 +162,29 @@ checkout from the basename embedded in =cards:<project>/<label>.org=.
 Retain explicit VFS browsing as a user-selected operation. The C195 listing
 restriction in agentic-workflow controls which command buffers appear there;
 it does not make =cards:= the default filesystem search root.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a11a96-b1fc-714b-9fd9-439bae1e7baa
+:ADDED: [2026-10-08 Thu 01:17]
+:END:
+The implementation is one bounded admission across the generic resource
+contract, its filesystem-navigation consumers and the card producer. An optional
+=fs.read.navigation= object carries an absolute =directory= and optional absolute
+=project_root=. Workers validate these bounded paths once and retain them with
+the immutable resource snapshot. They provide navigation policy only; they do
+not grant physical source positions, disk freshness or editor authority.
+
+Generated card packets publish the application's selected project root as both
+values. Packet cwd remains dedicated to link resolution. The file picker and
+new directory-mode activation use the accepted buffer's context; explicit
+directory/provider roots still win. Existing filesystem buffers without this
+metadata retain their current defaults. Root toggles use the same context.
+
+Focused tests cover decoding, default and explicit root precedence, replacement
+metadata and absence of fabricated origin. Producer tests cover overview, single
+and combined packets, subdirectory invocation, explicit root and shared notes.
+Terminal acceptance exercises file discovery, directory content search and
+explicit provider-resource browsing at widths 100 and 54. Independent review and a retained
+control/candidate picker comparison precede admission; the change adds no work
+to preview painting or per-row matching.

@@ -1744,6 +1744,14 @@ impl Navigation {
         .then_some(resource)
     }
 
+    /// Borrow navigation policy from the accepted selected resource, never a
+    /// candidate preview. Resolution performs no filesystem or provider reads.
+    pub(super) fn filesystem_navigation_context(
+        &self,
+    ) -> Option<Arc<crate::resource::NavigationContext>> {
+        self.resource_snapshot()?.0.navigation.clone()
+    }
+
     fn resource_snapshot(
         &self,
     ) -> Option<(
@@ -7476,6 +7484,10 @@ mod tests {
         );
         let data = Arc::get_mut(&mut resource).unwrap();
         data.authority = Some(Arc::new(Authority(address.clone())));
+        data.navigation = Some(Arc::new(crate::resource::NavigationContext {
+            directory: files.root.clone(),
+            project_root: Some(files.root.clone()),
+        }));
         data.origin = Some(Arc::new(OriginDescriptor {
             path: files.a.clone(),
             cwd: files.root.clone(),
@@ -7492,16 +7504,28 @@ mod tests {
         let app = App::from_prepared(&prepared, &address, WIDTH, HEIGHT);
         let mut nav = Navigation::new(app, None, false, address.clone());
         let id = nav.selected_id;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                let context = nav.filesystem_navigation_context().unwrap();
+                assert_eq!(context.search_root(), files.root);
+            }
+        });
+        assert_eq!(allocations, 0);
         assert_eq!(nav.location().path, address);
         assert_eq!(
             nav.app.source_origin(nav.app.cursor).unwrap().source.path,
             files.a
         );
         nav.follow_now(&files.link(&files.b, None)).unwrap();
+        assert!(nav.filesystem_navigation_context().is_none());
         assert_eq!(nav.file_history.last().unwrap().path, address);
         assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
         assert_eq!(nav.current_path, address);
         assert_eq!(nav.selected_id, id);
+        assert_eq!(
+            nav.filesystem_navigation_context().unwrap().search_root(),
+            files.root
+        );
         assert!(Arc::ptr_eq(nav.app.buffer.document.resource(), &resource));
         assert_eq!(
             nav.app.source_origin(nav.app.cursor).unwrap().source.path,

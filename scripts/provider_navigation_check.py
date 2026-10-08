@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""Exercise card navigation context through the real c -> ov terminal path.
+
+Requires Python with ``pyte``. Run from a checkout after the card producer
+publishes ``fs.read.navigation`` for generated packets::
+
+    python3 scripts/provider_navigation_check.py --root /path/to/org-view \
+      --ov-binary target/debug/org-view --single-card C441 \
+      --combined-cards C441 C416
+
+The script invokes ``c next``, ``c CARD`` and ``c CARD CARD`` in a PTY at
+desktop and phone widths, then checks project file and directory search, root
+toggling, cancellation and return to the originating card packet. Set
+``--c-binary`` and ``--ov-binary`` to test non-installed builds.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import pty
+import select
+import shlex
+import shutil
+import signal
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+
+try:
+    import pyte
+except ImportError as error:
+    raise SystemExit("provider_navigation_check.py needs pyte") from error
+
+
+FRAME_END = b"\x1b[?2026l"
+HEIGHT = 30
+WIDTHS = (100, 54)
+
+
+class Terminal:
+    """Run one c command and observe complete terminal frames."""
+
+    def __init__(self, command: list[str], *, cwd: Path, width: int,
+                 scratch: Path, ov_binary: Path):
+        self.width = width
+        self.height = HEIGHT
+        self.cwd = cwd
+        self.master, slave = pty.openpty()
+        self.set_size(slave, width, self.height)
+
+        def attach_terminal() -> None:
+            os.setsid()
+            fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+
+        stub_dir = scratch / "bin"
+        stub_dir.mkdir(parents=True, exist_ok=True)
+        viewer = stub_dir / "ov"
+        viewer.write_text(
+            "#!/bin/sh\nexec " + shlex.quote(str(ov_binary.resolve())) + " \"$@\"\n"
+        )
+        viewer.chmod(0o755)
+        opener_log = scratch / "open.log"
+        for name in ("xdg-open", "emacsclient"):
+            stub = stub_dir / name
+            stub.write_text(
+                "#!/bin/sh\nprintf '%s %s\\n' " + shlex.quote(name) + " \"$*\" >> "
+                + shlex.quote(str(opener_log)) + "\n"
+            )
+            stub.chmod(0o755)
+        env = {
+            **os.environ,
+            "HOME": str(scratch / "home"),
+            "XDG_CONFIG_HOME": str(scratch / "config"),
+            "PATH": f"{stub_dir}:{os.environ.get('PATH', '')}",
+            "TERM": "xterm-256color",
+            "OV_EDITOR": "",
+            "FZFX_EDITOR": "",
+            "EDITOR": "",
+            "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE": "",
+        }
+        Path(env["HOME"]).mkdir(exist_ok=True)
+        Path(env["XDG_CONFIG_HOME"]).mkdir(exist_ok=True)
+        self.process = subprocess.Popen(
+            command,
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            cwd=cwd,
+            env=env,
+            preexec_fn=attach_terminal,
+        )
+        os.close(slave)
+        self.screen = pyte.Screen(width, self.height)
+        self.stream = pyte.ByteStream(self.screen)
+        self.pending = bytearray()
+        self.frames = 0
+
+    @staticmethod
+    def set_size(fd: int, width: int, height: int) -> None:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ,
+                    struct.pack("HHHH", height, width, 0, 0))
+
+    def rows(self) -> list[str]:
+        return [line.rstrip() for line in self.screen.display]
+
+    def text(self) -> str:
+        return "\n".join(self.rows())
+
+    def read_frame(self, deadline: float) -> bool:
+        while time.monotonic() < deadline:
+            end = self.pending.find(FRAME_END)
+            if end >= 0:
+                end += len(FRAME_END)
+                frame = bytes(self.pending[:end])
+                del self.pending[:end]
+                self.stream.feed(frame)
+                self.frames += 1
+                return True
+            remaining = max(0, deadline - time.monotonic())
+            if not select.select([self.master], [], [], min(remaining, 0.1))[0]:
+                if self.process.poll() is not None:
+                    return False
+                continue
+            try:
+                data = os.read(self.master, 1 << 16)
+            except OSError:
+                return False
+            if not data:
+                return False
+            self.pending.extend(data)
+        return False
+
+    def wait_for(self, predicate, description: str, timeout: float = 15.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if predicate(self.text()):
+                return
+            if not self.read_frame(deadline):
+                break
+        raise AssertionError(
+            f"width {self.width}: timed out waiting for {description}; "
+            f"process={self.process.poll()} frames={self.frames}\n{self.text()}"
+        )
+
+    def wait_screen(self, description: str = "initial card packet") -> None:
+        self.wait_for(lambda screen: bool(screen.strip()), description)
+
+    def send(self, data: bytes) -> None:
+        os.write(self.master, data)
+
+    def resize(self, width: int) -> None:
+        before = self.frames
+        self.width = width
+        self.set_size(self.master, width, self.height)
+        os.kill(self.process.pid, signal.SIGWINCH)
+        self.screen.resize(self.height, width)
+        self.wait_for(lambda _screen: self.frames > before,
+                      f"completed frame after resize to {width}")
+
+    def close(self) -> None:
+        try:
+            os.killpg(self.process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            self.process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            self.process.wait()
+        else:
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        os.close(self.master)
+
+    def __enter__(self) -> Terminal:
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
+
+
+def c_command(c_binary: Path, root: Path, operation: list[str],
+              explicit_root: bool) -> list[str]:
+    command = [str(c_binary)]
+    if explicit_root:
+        command.extend(["--root", str(root)])
+    return [*command, *operation]
+
+
+def send_key_sequence(view: Terminal, sequence: bytes, expected: str,
+                      description: str) -> None:
+    before = view.frames
+    view.send(sequence)
+    view.wait_for(lambda screen: view.frames > before and expected in screen,
+                  description)
+
+
+def exercise(c_binary: Path, ov_binary: Path, root: Path, invocation_dir: Path,
+             operation: list[str], explicit_root: bool, width: int, scratch: Path,
+             project_file_query: str, content_query: str,
+             expected_file: str, expected_content_path: str) -> None:
+    scratch.mkdir(parents=True)
+    launch_dir = invocation_dir
+    if explicit_root:
+        launch_dir = scratch / "unrelated-caller"
+        launch_dir.mkdir(parents=True)
+    command = c_command(c_binary, root, operation, explicit_root)
+    original = Terminal(command, cwd=launch_dir, width=width,
+                        scratch=scratch, ov_binary=ov_binary)
+    try:
+        original.wait_screen(f"initial generated packet for {' '.join(operation)}")
+        source_snapshot = original.text()
+
+        # x f must search from the producer-supplied application root even
+        # though the c process itself was launched from an application subdir.
+        before = original.frames
+        original.send(b"xf")
+        original.wait_for(lambda screen: original.frames > before
+                          and "Find file" in screen,
+                          "project file picker")
+        original.send(b"\x15")
+        original.send(project_file_query.encode())
+        original.wait_for(lambda screen: expected_file in screen,
+                          f"project file {expected_file}")
+        original.wait_for(lambda screen: prompt_contains(
+            screen, "Find file", project_file_query),
+            "project file query in picker prompt")
+        # M-. moves between the launch directory and project root. The card
+        # producer publishes the application root as both navigation fields,
+        # so the root command remains stable from a subdirectory.
+        before = original.frames
+        original.send(b"\x1b.")
+        original.wait_for(lambda screen: original.frames > before
+                          and "Find file" in screen,
+                          "file picker after project-root toggle")
+        original.send(b"\x1b")
+        original.wait_for(lambda screen: packet_active(screen, source_snapshot),
+                          "cancel back to source packet")
+
+        # Opening an ordinary project file and returning with q must retain
+        # the generated card buffer as the previous source.
+        before = original.frames
+        original.send(b"xf")
+        original.wait_for(lambda screen: original.frames > before
+                          and "Find file" in screen,
+                          "second project file picker")
+        original.send(b"\x15")
+        original.send(project_file_query.encode())
+        original.wait_for(lambda screen: expected_file in screen,
+                          f"select {expected_file} for opening")
+        original.wait_for(lambda screen: prompt_contains(
+            screen, "Find file", project_file_query),
+            "repeated project file query in picker prompt")
+        original.send(b"\r")
+        original.wait_for(lambda screen: "Install" in screen
+                          and "Find file" not in screen,
+                          "open ordinary project file")
+        original.send(b"q")
+        original.wait_for(lambda screen: packet_active(screen, source_snapshot),
+                          "q back to original generated card packet")
+
+        # x d opens the shared directory source; searching file contents must
+        # return a path anchored under the producer-supplied project root.
+        before = original.frames
+        original.send(b"xd")
+        original.wait_for(lambda screen: original.frames > before
+                          and "Search:" in screen,
+                          "directory mode")
+        original.send(b"\x15")
+        original.send(content_query.encode())
+        original.wait_for(lambda screen: expected_content_path in screen
+                          and "line content" in screen,
+                          f"directory content result {expected_content_path}")
+        original.wait_for(lambda screen: prompt_contains(
+            screen, "Search:", content_query),
+            "directory content query in search prompt")
+        original.send(b"\x1b")
+        original.wait_for(lambda screen: packet_active(screen, source_snapshot),
+                          "directory cancel back to source packet")
+
+        # Keep the same generated resource open across width changes and prove
+        # the UI remains responsive at both supported terminal shapes.
+        original.resize(54 if width == 100 else 100)
+        original.resize(width)
+    finally:
+        original.close()
+
+
+def exercise_explicit_provider(c_binary: Path, ov_binary: Path, root: Path,
+                               invocation_dir: Path, width: int,
+                               scratch: Path) -> None:
+    """Keep explicit provider browsing rooted in its provider namespace."""
+    scratch.mkdir(parents=True)
+    launch_dir = scratch / "unrelated-caller"
+    launch_dir.mkdir(parents=True)
+    command = c_command(c_binary, root,
+                        ["fs", "view", "--ov", str(ov_binary), "cards:waiting/"],
+                        explicit_root=True)
+    view = Terminal(command, cwd=launch_dir, width=width,
+                    scratch=scratch, ov_binary=ov_binary)
+    try:
+        view.wait_for(lambda screen: "waiting/" in screen,
+                      "explicit cards:waiting/ provider overview")
+        snapshot = view.text()
+        before = view.frames
+        view.send(b"xf")
+        view.wait_for(lambda screen: view.frames > before
+                      and "Find file" in screen,
+                      "file picker from explicit provider overview")
+        view.send(b"\x15")
+        view.send(b"README.md")
+        view.wait_for(lambda screen: "README.md" in screen,
+                      "project file search from explicit provider overview")
+        view.wait_for(lambda screen: prompt_contains(
+            screen, "Find file", "README.md"),
+            "project file query from explicit provider overview")
+        view.send(b"\x1b")
+        view.wait_for(lambda screen: packet_active(screen, snapshot),
+                      "cancel back to explicit provider overview and cards links")
+    finally:
+        view.close()
+
+
+def packet_present(screen: str, snapshot: str) -> bool:
+    """Use visible packet prose, not the modeline or transient echo line."""
+    candidates = [line.strip() for line in snapshot.splitlines()
+                  if len(line.strip()) >= 18 and " | " not in line]
+    return any(line in screen for line in candidates[:8])
+
+
+def packet_active(screen: str, snapshot: str) -> bool:
+    return ("Find file" not in screen and "Search:" not in screen
+            and packet_present(screen, snapshot))
+
+
+def prompt_contains(screen: str, prompt: str, query: str) -> bool:
+    return any(prompt in line and query in line for line in screen.splitlines())
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True,
+                        help="application checkout selected by c")
+    parser.add_argument("--c-binary", type=Path,
+                        default=Path(shutil.which("c") or "c"))
+    parser.add_argument("--ov-binary", type=Path, required=True)
+    parser.add_argument("--single-card", default="C441")
+    parser.add_argument("--combined-cards", nargs=2,
+                        default=["C441", "C416"], metavar=("CARD", "CARD"))
+    parser.add_argument("--project-file-query", default="README.md")
+    parser.add_argument("--content-query", default="AGENTS.md # Emacs-style UX")
+    parser.add_argument("--expected-file", default="README.md")
+    parser.add_argument("--expected-content-path", default="AGENTS.md")
+    parser.add_argument("--scratch", type=Path,
+                        default=Path.home() / ".cache/org-view/c441-pty")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    c_binary = args.c_binary.resolve()
+    ov_binary = args.ov_binary.resolve()
+    for binary in (c_binary, ov_binary):
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            parser.error(f"executable not found: {binary}")
+    # Start below the application root to ensure generated navigation context
+    # supplies the project root instead of inheriting the caller's directory.
+    invocation_dir = root / "src"
+    if not invocation_dir.is_dir():
+        parser.error(f"project subdirectory does not exist: {invocation_dir}")
+    if not (root / args.expected_content_path).is_file():
+        parser.error(f"content-search fixture does not exist: {root / args.expected_content_path}")
+    scenarios = [
+        (["next"], False),
+        ([args.single_card], True),
+        (list(args.combined_cards), False),
+    ]
+    args.scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="provider-navigation-",
+                                     dir=args.scratch) as temporary:
+        run_root = Path(temporary)
+        for width in WIDTHS:
+            for index, (operation, explicit_root) in enumerate(scenarios):
+                exercise(c_binary, ov_binary, root, invocation_dir, operation,
+                         explicit_root,
+                         width, run_root / f"{width}-{index}",
+                         args.project_file_query, args.content_query,
+                         args.expected_file, args.expected_content_path)
+            exercise_explicit_provider(c_binary, ov_binary, root, invocation_dir,
+                                       width, run_root / f"{width}-provider")
+    print("C441 navigation PTY acceptance passed at 100 and 54 columns")
+
+
+if __name__ == "__main__":
+    main()

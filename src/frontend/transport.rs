@@ -631,6 +631,11 @@ impl Client {
             .map(crate::resource::OriginDescriptor::decode)
             .transpose()?
             .map(Arc::new);
+        let navigation = result
+            .get("navigation")
+            .map(crate::resource::NavigationContext::decode)
+            .transpose()?
+            .map(Arc::new);
         let producer = if let Some(context) = result.get("producer_context") {
             if !allow_context {
                 return Err(io::Error::other("nested producer context is unsupported"));
@@ -719,6 +724,7 @@ impl Client {
             at,
         }));
         data.origin = origin;
+        data.navigation = navigation;
         data.mime = result["mime"].as_str().map(Arc::from);
         data.name = result["name"]
             .as_str()
@@ -811,6 +817,7 @@ mod tests {
     use super::protocol::Control;
     use super::*;
     use std::io::BufRead;
+    use std::path::Path;
 
     fn connection() -> (Connection, UnixStream) {
         let (viewer, controller) = UnixStream::pair().unwrap();
@@ -889,6 +896,60 @@ mod tests {
             .unwrap();
         assert!(Arc::ptr_eq(&a, &cached));
         assert_ne!(a.text().unwrap(), b.text().unwrap());
+    }
+
+    #[test]
+    fn navigation_metadata_is_snapshot_policy_without_source_authority() {
+        let (connection, mut controller) = connection();
+        let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+        let first = read(connection.client.clone(), "vfs://cards/packet.org", None);
+        let first_request = request(&mut reader);
+        reply(
+            &mut controller,
+            &first_request,
+            json!({
+                "uri":"vfs://cards/packet.org", "revision":"one", "text":"* Packet\n",
+                "navigation":{"directory":"/application/sub", "project_root":"/application"}
+            }),
+        );
+        let original = first.wait_result().unwrap();
+        assert_eq!(
+            original.navigation.as_ref().unwrap().search_root(),
+            Path::new("/application")
+        );
+        assert!(original.origin.is_none());
+        assert!(original.backing_path.is_none() && original.file_stamp.is_none());
+        assert!(!original.has_physical_origin());
+        assert_eq!(
+            original.authority.as_ref().unwrap().path(),
+            protocol::virtual_path("vfs://cards/packet.org").unwrap()
+        );
+        let client = connection.client.clone();
+        let fresh = WorkerJob::spawn("Fresh navigation", move |permit| {
+            client
+                .read_fresh(permit, "vfs://cards/packet.org", None, true)
+                .map_err(|error| error.to_string())
+        });
+        let fresh_request = request(&mut reader);
+        reply(
+            &mut controller,
+            &fresh_request,
+            json!({
+                "uri":"vfs://cards/packet.org", "revision":"two", "text":"* New packet\n",
+                "navigation":{"directory":"/elsewhere"}
+            }),
+        );
+        let replaced = fresh.wait_result().unwrap();
+        assert_eq!(
+            replaced.navigation.as_ref().unwrap().search_root(),
+            Path::new("/elsewhere")
+        );
+        assert_eq!(
+            original.navigation.as_ref().unwrap().search_root(),
+            Path::new("/application")
+        );
+        assert!(!Arc::ptr_eq(&original, &replaced));
+        connection.client.disconnect("fixture done");
     }
 
     #[test]

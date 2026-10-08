@@ -96,6 +96,11 @@ support code.
   pending input, preview acceptance and normal find-file preview at widths 100
   and 54. It complements code review and private-tmux screenshots; it does not
   compare hardware counters.
+- =scripts/provider_navigation_check.py=: completed-frame acceptance against the
+  actual card producer for project roots, explicit root selection and generated
+  provider overview/single/combined packets. It verifies file and directory
+  search and retained provider navigation at widths 100 and 54; it does not
+  collect runtime counters or claim preview latency.
 - =scripts/directory_occurrence_check.py=: completed-frame checks of content
   view switching, occurrence landing, resize, whole-file policy, cancellation
   and unchanged filename-only previews at desktop and phone widths.

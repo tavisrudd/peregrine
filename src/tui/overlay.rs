@@ -225,14 +225,22 @@ fn project_file_picker(
         nav.current_revision.as_deref(),
     );
     let recent: Vec<_> = recent_files.iter().rev().cloned().collect();
-    let mut picker = FilePicker::new(&current.path, &recent, nav.key());
+    let context = nav.filesystem_navigation_context();
+    let mut picker =
+        FilePicker::with_navigation(&current.path, &recent, nav.key(), context.as_deref());
     picker.adjust_viewport(nav, height);
     picker
 }
 
 fn marked_buffer_picker(nav: &mut Navigation, height: usize) -> FilePicker {
     let paths = nav.buffer_paths();
-    let mut picker = FilePicker::marked_buffers(&nav.current_path, &paths, nav.key());
+    let context = nav.filesystem_navigation_context();
+    let mut picker = FilePicker::marked_buffers_with_navigation(
+        &nav.current_path,
+        &paths,
+        nav.key(),
+        context.as_deref(),
+    );
     picker.adjust_viewport(nav, height);
     picker
 }

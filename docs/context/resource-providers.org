@@ -5,6 +5,10 @@ This area owns registered resource addresses and immutable loading envelopes.
 It does not own buffer interpretation, window state or command execution.
 
 * Modules
+:PROPERTIES:
+:ID: org:01a11a9a-34af-703e-9964-d272519772e2
+:ADDED: [2026-10-08 Thu 01:21]
+:END:
 - =src/frontend.rs= exposes the current connection and generic resource routing.
 - =src/frontend/protocol.rs= validates provider registration, bounded protocol
   records and resource addresses. Schemes are controller data; cards and lane
@@ -29,6 +33,10 @@ one-byte overflow probe so a file exactly at the ceiling is valid. A growing
 file cannot bypass that ceiling; oversize input fails without publishing bytes.
 
 * Resource authority
+:PROPERTIES:
+:ID: org:01a11a9a-34af-703e-9964-d27100161ab5
+:ADDED: [2026-10-08 Thu 01:21]
+:END:
 A resource address differs from a buffer identity. Aliases resolve to a canonical
 address before admission. A requested historical revision is distinct from the
 provider's opaque content version, connection identity and request generation.
@@ -46,7 +54,33 @@ their resolved mount namespace for links and navigation; editor handoff uses
 the physical origin. History keeps a host resource address even when its source
 coordinates refer to another notes repository.
 
+* Filesystem navigation context
+:PROPERTIES:
+:ID: org:01a11a9a-34af-703e-9964-d27045ff8c2b
+:ADDED: [2026-10-08 Thu 01:21]
+:END:
+An optional =fs.read.navigation= object supplies an absolute =directory= and
+optional absolute =project_root=. Resource loading workers validate bounded,
+NUL-free paths without probing them. The immutable =ResourceData= snapshot owns
+this policy separately from origin, producer context and canonical address.
+The UI accepts it only with the ordinary resource publication; a replacement
+snapshot replaces the policy, and retained history keeps its original policy.
+No new mutable cache or cancellation owner is introduced.
+
+Default filesystem commands borrow the accepted selected buffer's context,
+never a displayed candidate preview or physical member's source origin. The
+shared file picker retains directory and project for root toggles; new entry-mode
+activation uses the published search root. Explicit directories and provider
+browsing retain precedence. Navigation metadata grants no source coordinates,
+physical origin, disk stamp or editor authority. Providers without it retain
+existing address-based defaults. Generated card packets publish their selected
+application root as both values, independently of the packet's link cwd.
+
 * Refresh contract
+:PROPERTIES:
+:ID: org:01a11a9a-34af-703e-9964-d26f09151559
+:ADDED: [2026-10-08 Thu 01:21]
+:END:
 Explicit C-l requests fresh host bytes. Provider change notifications invalidate
 live, unpinned resources. Host replacement uses the existing mode preparation
 and guarded reload publication path, including its window-state transfer.
@@ -84,6 +118,10 @@ origin metadata before offering editor or stored-link actions. These questions
 perform no reads, provider requests or filesystem probes.
 
 * Performance contract
+:PROPERTIES:
+:ID: org:01a11a9a-34af-703e-9964-d26e250e94cb
+:ADDED: [2026-10-08 Thu 01:21]
+:END:
 Record sizes, outstanding requests and retained snapshot bytes have explicit
 bounds. Reads have operation deadlines even when their owning connection is a
 long-lived service. Idle readiness checks allocate nothing after initialization;

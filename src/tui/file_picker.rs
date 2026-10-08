@@ -313,8 +313,18 @@ impl FilePicker {
 
     /// Find file from `current`, listing `recent` first; `origin` is the
     /// buffer on screen.
+    #[cfg(test)]
     pub(super) fn new(current: &Path, recent: &[PathBuf], origin: BufferKey) -> Self {
-        Self::starting_at(current, recent, origin, None)
+        Self::with_navigation(current, recent, origin, None)
+    }
+
+    pub(super) fn with_navigation(
+        current: &Path,
+        recent: &[PathBuf],
+        origin: BufferKey,
+        navigation: Option<&crate::resource::NavigationContext>,
+    ) -> Self {
+        Self::starting_at(current, recent, origin, None, navigation)
     }
 
     /// A picker for the buffer `current`, searching from `root` when given
@@ -324,12 +334,19 @@ impl FilePicker {
         recent: &[PathBuf],
         origin: BufferKey,
         root: Option<PathBuf>,
+        navigation: Option<&crate::resource::NavigationContext>,
     ) -> Self {
-        let project = crate::frontend::root(current).or_else(|| project_root(current));
-        let home = crate::frontend::directory(current)
+        let project = navigation.map_or_else(
+            || crate::frontend::root(current).or_else(|| project_root(current)),
+            |context| context.project_root.clone(),
+        );
+        let home = navigation
+            .map(|context| context.directory.clone())
+            .or_else(|| crate::frontend::directory(current))
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
         let root = root
+            .or_else(|| navigation.map(|context| context.search_root().to_owned()))
             .or_else(|| related_map(current, &super::link_repo_roots(current)).alt_root)
             .or_else(|| project.clone())
             .or_else(|| current.parent().map(Path::to_owned))
@@ -389,16 +406,36 @@ impl FilePicker {
             &[],
             origin,
             Some(directory.to_owned()),
+            None,
         )
     }
 
+    #[cfg(test)]
     pub(super) fn marked_buffers(current: &Path, marks: &[PathBuf], origin: BufferKey) -> Self {
-        let project = crate::frontend::root(current).or_else(|| project_root(current));
-        let home = current
-            .parent()
-            .map_or_else(|| PathBuf::from("."), Path::to_owned);
+        Self::marked_buffers_with_navigation(current, marks, origin, None)
+    }
+
+    pub(super) fn marked_buffers_with_navigation(
+        current: &Path,
+        marks: &[PathBuf],
+        origin: BufferKey,
+        navigation: Option<&crate::resource::NavigationContext>,
+    ) -> Self {
+        let project = navigation.map_or_else(
+            || crate::frontend::root(current).or_else(|| project_root(current)),
+            |context| context.project_root.clone(),
+        );
+        let home = navigation.map_or_else(
+            || {
+                current
+                    .parent()
+                    .map_or_else(|| PathBuf::from("."), Path::to_owned)
+            },
+            |context| context.directory.clone(),
+        );
         let root = project
             .clone()
+            .or_else(|| navigation.map(|context| context.directory.clone()))
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
         let candidates = buffer_candidates(marks);
@@ -2918,6 +2955,70 @@ mod tests {
             .filter(|path| path.ends_with("notes/plan.org"))
             .count();
         assert_eq!(plans, 1, "{:?}", picker.candidates);
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn published_navigation_overrides_virtual_defaults_and_keeps_explicit_roots() {
+        let root = toggle_fixture("provider-navigation");
+        let home = root.join("notes/deep");
+        let navigation = crate::resource::NavigationContext {
+            directory: home.clone(),
+            project_root: Some(root.clone()),
+        };
+        let current = crate::frontend::virtual_path("cards:other-project/packet.org").unwrap();
+        let target = root.join("top.md");
+        let mut picker = FilePicker::with_navigation(
+            &current,
+            std::slice::from_ref(&target),
+            test_origin(),
+            Some(&navigation),
+        );
+        assert_eq!(picker.root, root);
+        assert_eq!(picker.home, home);
+        assert_eq!(picker.selected_path(), Some(target.as_path()));
+        assert!(picker.toggle_root().unwrap());
+        assert_eq!(picker.root, home);
+        assert!(picker.toggle_root().unwrap());
+        assert_eq!(picker.root, root);
+        let explicit = crate::frontend::root(&current).unwrap();
+        let explicit_picker = FilePicker::starting_at(
+            &current,
+            &[],
+            test_origin(),
+            Some(explicit.clone()),
+            Some(&navigation),
+        );
+        assert_eq!(explicit_picker.root, explicit);
+        assert_eq!(explicit_picker.project, Some(root.clone()));
+        let launcher = FilePicker::from_directory(&explicit, test_origin());
+        assert_eq!(launcher.root, explicit);
+        let default = FilePicker::with_navigation(&current, &[], test_origin(), None);
+        assert_eq!(default.root, explicit);
+        let marks = FilePicker::marked_buffers_with_navigation(
+            &current,
+            &[current.clone(), target],
+            test_origin(),
+            Some(&navigation),
+        );
+        assert_eq!(marks.root, root);
+        assert_eq!(marks.match_count(), 2);
+        drop((picker, explicit_picker, launcher, default, marks));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn directory_only_navigation_does_not_infer_a_project_from_the_resource_uri() {
+        let root = toggle_fixture("directory-only-navigation");
+        let navigation = crate::resource::NavigationContext {
+            directory: root.join("notes/deep"),
+            project_root: None,
+        };
+        let current = crate::frontend::virtual_path("cards:project/single.org").unwrap();
+        let picker = FilePicker::with_navigation(&current, &[], test_origin(), Some(&navigation));
+        assert_eq!(picker.root, navigation.directory);
+        assert_eq!(picker.home, navigation.directory);
+        assert!(picker.project.is_none());
+        drop(picker);
         fs::remove_dir_all(root).unwrap();
     }
 }

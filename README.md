@@ -1302,6 +1302,12 @@ to show the full label and query.
 `x f` or `C-x C-f` opens a project file picker. Recently viewed files appear first; `rg`
 fills in the other project files in the background, honoring Git ignore rules.
 
+Generated controller buffers can supply a filesystem navigation context. For
+`cards:` packets, `x f` and `x d` start at the application project selected by `c`,
+including an explicit `c --root`; the notes directory and packet link directory
+do not change that root. File-picker root toggles use the supplied directory and
+project root. Explicit provider resources and links retain their addresses.
+
 Dot files and dot folders are listed inside a project (a `.git` at or above the picker's
 root) and left out elsewhere, such as a scan of `~` or `/usr`, where they would be most of
 the list; the prompt then ends in `hidden off`. `M-h` lists and matches them, or hides them
