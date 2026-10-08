@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C451
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User screenshot: scrolling down and back up hides the directory root
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-08 Thu 13:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 14:20]
+  Note: deaa009e: root visibility and clear-focus restoration verified with full checks, review, terminal checks and retained comparison
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -93,7 +97,7 @@ projection scheduling during refitting; both are resolved. Regression coverage
 includes all clear methods, pending requery, attachment, shared discovery
 publication, tiny viewport heights and allocation-free repeated reveal.
 
-The completed-frame [[file-rev:9ecf9cbc:scripts/directory_mode_check.py][directory checker]] now covers scroll-back root visibility and clear restoration
+The completed-frame [[file-rev:deaa009e:scripts/directory_mode_check.py][directory checker]] now covers scroll-back root visibility and clear restoration
 in wide and deep fixtures at 100 and 54 columns. Private tmux screen text and
 opened screenshots confirm root clicking, first-child focus after scroll-back,
 and root focus with blank preview after every clear method. Normal Org, Markdown
@@ -110,7 +114,7 @@ The cost estimate is a few scalar comparisons per selection, no additional draw
 work and no steady-path allocation. Six interleaved control, candidate and
 control-null rounds at 100 by 30 and 54 by 30 used retained release executables
 built with Rust 1.99.0 on CPU 18, address randomization disabled. The control is
-9ecf9cbc; the candidate contains this card's implementation and documentation,
+9ecf9cbc; the candidate contains [[file-rev:deaa009e:src/tui/entry_view.rs][this card's implementation]] and documentation,
 with no foreign source changes. Retention uses the shared release target and
 includes test executables for the scrolling harness.
 

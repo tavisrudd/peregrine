@@ -340,6 +340,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-08 Thu 12:33] [[file:../C448/index.org][C448]] — Harness 704f64a5; reviewed findings and optimization proposal recorded in the startup report.
 - [2026-10-08 Thu 13:19] [[file:../C449/index.org][C449]] — Implemented and verified in 0689fbd4
 - [2026-10-08 Thu 13:34] [[file:../C450/index.org][C450]] — Implemented and verified in 089ac030
+- [2026-10-08 Thu 14:20] [[file:../C451/index.org][C451]] — deaa009e: root visibility and clear-focus restoration verified with full checks, review, terminal checks and retained comparison
 * meta
 :PROPERTIES:
 :LANE:     org-view
