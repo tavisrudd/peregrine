@@ -72,3 +72,41 @@ The gate should cover multiple matching lines, repeated terms on one line,
 negation and smart case, line versus file scope, bounds and cancellation,
 selection retention, opening and preview on phone and desktop layouts. The
 existing tree behavior and filename-only fast paths must remain unchanged.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a11a2d-885f-74e5-98c6-51e4b98c9541
+:ADDED: [2026-10-07 Wed 23:22]
+:END:
+
+** Accepted presentation
+:PROPERTIES:
+:ID: org:01a11a2d-885f-74e5-98c6-51e3a2c25ccf
+:ADDED: [2026-10-07 Wed 23:22]
+:END:
+The user selected lines with positive-term hits in whole-file scope, and one
+file-level result for exclusion-only queries. Line scope retains one result per
+physical line satisfying the complete predicate. Repeated positive terms on a
+line do not duplicate rows. The mode-local =M-t= command will toggle tree and
+flat occurrence views without replacing the query or matching scope. Without
+active content terms the existing tree and preview fast paths remain unchanged.
+
+** Implementation route
+:PROPERTIES:
+:ID: org:01a11a2d-885e-7642-bae8-3303f9a04c5b
+:ADDED: [2026-10-07 Wed 23:22]
+:END:
+The content worker enumerates occurrences only when requested, within separate
+file, occurrence and retained-byte bounds. Query facts retain each file's first
+hit for the tree plus the bounded occurrence records for a flat grouped list.
+Path labels are selectable context; C-s and C-r visit matching occurrence rows.
+The shared entry controller retains path and validated source-hint identity
+across projection changes, with its existing query generation rejecting stale
+work. Selecting another occurrence in a loaded file reuses the shared preview
+and resolves its new landing against the retained resource stamp.
+
+This is one coherent implementation and acceptance batch. Workers own matching,
+formatting and syntax preparation; the UI owns selection and view policy. New
+work is absent from filename-only previews and no source text is retained in
+result records. Coverage includes line/file semantics, exclusion-only and
+zero-width predicates, bounds, cancellation, stale hints and exact opening.
