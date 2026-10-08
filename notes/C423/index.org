@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C423
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: directory-next-match and other directory-mode commands must not appear in M-x for other modes
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 19:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 19:51]
+  Note: 12971176
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -173,6 +177,9 @@ command, and that a stale palette selection is rejected before effects.
 :ID: org:01a11954-4e65-759d-a10d-f8902bd58f03
 :ADDED: [2026-10-07 Wed 19:25]
 :END:
+The [[file-rev:12971176:src/tui/command_palette.rs][command palette implementation]] and its
+regressions are committed in =12971176=.
+
 The palette now asks one exhaustive =Command::available= query using immutable
 facts from the selected window, interpretation runtime and frame. Neither
 command names nor key bindings determine availability. The invoking WindowRef
@@ -229,8 +236,10 @@ including qualified names and continued ordinary find-file preview after M-x
 is refused over its live picker. Private terminal screenshots were opened and
 inspected.
 
-The shared C422 and C423 release comparison used the clean C421 revision as
-control, six interleaved rounds and an A/A null across six heap layouts. Decorated
+The shared C422 and C423 release comparison measured =9219dc34= against
+=12971176=, using six interleaved rounds and an A/A null across six heap layouts.
+The committed [[file-rev:12971176:scripts/bench_ab.py][comparison script]] runs both
+decorated document output and the release source-scroll harness. Decorated
 output remained identical. Median instruction ratios ranged from 0.9993 to 1.0034;
 the largest change stayed within the observed layout and null spread. Warm source
 arrow, page and wheel frames remained within 1 microsecond of control medians

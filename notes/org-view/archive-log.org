@@ -320,6 +320,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-07 Wed 16:06] [[file:../C418/index.org][C418]] — Shared syntax, scoped content search and validated preview landing; review, code checks, terminals and release comparison passed
 - [2026-10-07 Wed 18:46] [[file:../C420/index.org][C420]] — Implemented and validated in b7131c0d
 - [2026-10-07 Wed 19:13] [[file:../C421/index.org][C421]] — Implemented and verified in the C421 commit
+- [2026-10-07 Wed 19:51] [[file:../C422/index.org][C422]] — 30e5c5fa
+- [2026-10-07 Wed 19:51] [[file:../C423/index.org][C423]] — 12971176
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C422
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: directory-mode buffers must close when opening files or exiting with C-g or Escape; do this next
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 19:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 19:51]
+  Note: 30e5c5fa
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -66,6 +70,9 @@ attached windows usable, and cancel auxiliary workers when the last view closes.
 :ID: org:01a11968-9c93-76f1-be11-1fefe088c188
 :ADDED: [2026-10-07 Wed 19:47]
 :END:
+The [[file-rev:30e5c5fa:src/tui/navigation.rs][shared navigation implementation]] and its
+regressions are committed in =30e5c5fa=.
+
 Directory navigation closes the departing window on file acceptance, rerooting
 and cancellation. It does not enter return history or buffer order. An attached
 peer retains its independent query and provider lease; final deletion releases
@@ -79,8 +86,10 @@ preview pointer checks pass at desktop and phone widths, including normal Org,
 Markdown and Rust find-file previews. Private terminal screenshots were opened
 and inspected. Full workspace tests, formatting and warning-free Clippy pass.
 
-The shared C422 and C423 release comparison used the clean C421 revision as
-control, six interleaved rounds and an A/A null across six heap layouts. Decorated
+The shared C422 and C423 release comparison measured =9219dc34= against
+=12971176=, using six interleaved rounds and an A/A null across six heap layouts.
+The committed [[file-rev:12971176:scripts/bench_ab.py][comparison script]] runs both
+decorated document output and the release source-scroll harness. Decorated
 output remained identical. Median instruction ratios ranged from 0.9993 to 1.0034;
 the largest change stayed within the observed layout and null spread. Warm source
 arrow, page and wheel frames remained within 1 microsecond of control medians
