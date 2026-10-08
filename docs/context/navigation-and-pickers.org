@@ -875,8 +875,9 @@ the frame paints only the selected window's prompt in its final minibuffer row.
 An overlay temporarily replaces it without copying or clearing its state.
 Selecting another window hides the prompt until its owner is selected again.
 Tree and preview use the complete window body. Selection path and metadata use
-the shared modeline cache; query/echo composition belongs to the frame. Metadata
-is fetched only for the selected
+the shared modeline cache, with the directory entry's presentation omitting the
+major-mode name while retaining its mode identity and metadata; query/echo
+composition belongs to the frame. Metadata is fetched only for the selected
 filesystem entry through the shared file-info reader, independently of auxiliary
 preview loading. A new selection or refresh drops the preceding metadata job and
 clears its details. Publication checks the selected raw path and snapshot revision.

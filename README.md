@@ -788,9 +788,10 @@ An empty directory has no automatic selection or contents preview.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.
 Directory-mode is a window whose persistent search uses the frame minibuffer.
-The modeline shows the selected path, octal permissions and local modification time
-when space permits. Selection metadata loads separately from the contents preview;
-symlinks show their target metadata. `M-x` uses the standard minibuffer and hides
+Its modeline shows the selected path, octal permissions and local modification
+time when space permits, without a major-mode name caption. Selection metadata
+loads separately from the contents preview; symlinks show their target metadata.
+`M-x` uses the standard minibuffer and hides
 the directory query until it closes, then restores its text and cursor position.
 Selecting another window hides the prompt until the directory window is selected
 again. Echo messages use spare space to the right; the query and cursor take

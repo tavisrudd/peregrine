@@ -45,10 +45,15 @@ Gate: directory-mode omits the mode-name suffix at desktop and phone widths,
 while selection details and ordinary modelines remain correct. Warm drawing
 allocates nothing for unchanged modelines.
 
-* TODO Hide directory-mode modeline mode label
+* DONE Hide directory-mode modeline mode label
 :PROPERTIES:
 :ID: org:01a11c46-da83-754b-8b7b-9ab766ebbab8
 :ADDED: [2026-10-08 Thu 09:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 09:48] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Use an explicit shared modeline presentation option, retaining the current
@@ -56,6 +61,35 @@ default for other callers. Keep the major mode descriptor and selected-file
 metadata intact. Verify ANSI-stripped modeline output at narrow and wide widths,
 unchanged ordinary mode names, cache behavior and file hitboxes. Check real
 terminal screens and opened screenshots at widths 100 and 54.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a11c6a-ec0f-702a-9f24-f2c5f7e90919
+:ADDED: [2026-10-08 Thu 09:48]
+:END:
+Directory-mode uses an explicit shared modeline option to omit its major-mode
+caption. The mode identity, selected path, permissions, modification time and
+hitboxes remain intact. Ordinary source, Org and picker preview modelines retain
+their default captions. The option is part of the modeline cache key; narrow
+minor-mode fallback does not create empty parentheses.
+
+** Review and validation
+:PROPERTIES:
+:ID: org:01a11c6a-ec0f-702a-9f24-f2c41401ee0b
+:ADDED: [2026-10-08 Thu 09:48]
+:END:
+Independent code review confirmed that the option changes only presentation,
+uses the existing formatter and cache, and leaves auxiliary preview modelines
+unchanged. Focused checks cover narrow widths, metadata, cache invalidation,
+ordinary mode captions, file hitboxes and zero allocations on warmed modelines.
+The integrated workspace tests, formatting and clippy pass without warnings.
+
+Real terminals and opened screenshots at widths 100 and 54 show selection
+metadata without the Directory caption, while Rust and Org previews retain their
+mode names. Directory chrome checks cover M-x, prompt/cursor restoration, split
+window query ownership and disposal. The combined release retains ordinary
+find-file preview latency. This scalar formatter option adds no per-row work;
+the next directory admission comparison also covers the combined drawing path.
 
 * COMMENT grooming
 :PROPERTIES:

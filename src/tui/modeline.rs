@@ -136,6 +136,27 @@ fn modeline_parts(path: &str, mode: &'static MajorMode, columns: usize) -> (Stri
     modeline_parts_with_status(path, mode, columns, false)
 }
 const STALE: &str = " (stale)";
+
+/// Immutable presentation choices for the shared modeline formatter.
+#[derive(Clone, Copy)]
+pub(super) struct ModelineOptions<'a> {
+    pub(super) stale: bool,
+    pub(super) minor: &'a str,
+    pub(super) details: &'a str,
+    pub(super) show_major_mode_name: bool,
+}
+
+impl Default for ModelineOptions<'_> {
+    fn default() -> Self {
+        Self {
+            stale: false,
+            minor: "",
+            details: "",
+            show_major_mode_name: true,
+        }
+    }
+}
+
 fn modeline_parts_with_status(
     path: &str,
     mode: &'static MajorMode,
@@ -196,7 +217,12 @@ pub(super) fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
 
 /// Writes the modeline of the buffer at `path` in `mode` to `output`.
 #[cfg(test)]
-fn write_modeline(output: &mut String, path: &str, mode: &'static MajorMode, columns: usize) {
+fn write_modeline_default(
+    output: &mut String,
+    path: &str,
+    mode: &'static MajorMode,
+    columns: usize,
+) {
     write_modeline_with_status(output, path, mode, columns, false, "");
 }
 /// `minor` is the lighters of the buffer's minor modes, written after the
@@ -210,7 +236,17 @@ fn write_modeline_with_status(
     stale: bool,
     minor: &str,
 ) {
-    write_modeline_with_details(output, path, mode, columns, stale, minor, "");
+    write_modeline(
+        output,
+        path,
+        mode,
+        columns,
+        ModelineOptions {
+            stale,
+            minor,
+            ..ModelineOptions::default()
+        },
+    );
 }
 
 fn modeline_detail_allocation(columns: usize, details: &str) -> (&str, usize) {
@@ -222,37 +258,51 @@ fn modeline_detail_allocation(columns: usize, details: &str) -> (&str, usize) {
     }
 }
 
-fn write_modeline_with_details(
+fn write_modeline(
     output: &mut String,
     path: &str,
     mode: &'static MajorMode,
     columns: usize,
-    stale: bool,
-    minor: &str,
-    details: &str,
+    options: ModelineOptions<'_>,
 ) {
-    let (details, columns) = modeline_detail_allocation(columns, details);
+    let (details, columns) = modeline_detail_allocation(columns, options.details);
     let detail_space = if details.is_empty() { "" } else { " " };
-    let (path, padding) = modeline_parts_with_status(path, mode, columns, stale);
-    let status_cells =
-        ResponsivePolicy::modeline_status_cells(columns, if stale { STALE.len() } else { 0 });
-    let status = if stale && status_cells < STALE.len() {
+    let (path, padding) = modeline_parts_with_status(path, mode, columns, options.stale);
+    let status_cells = ResponsivePolicy::modeline_status_cells(
+        columns,
+        if options.stale { STALE.len() } else { 0 },
+    );
+    let status = if options.stale && status_cells < STALE.len() {
         std::borrow::Cow::Owned(shorten_label(STALE, status_cells))
     } else {
-        std::borrow::Cow::Borrowed(if stale { STALE } else { "" })
+        std::borrow::Cow::Borrowed(if options.stale { STALE } else { "" })
     };
     let padding = padding.saturating_sub(status_cells);
-    let label = mode.label;
-    let space = if minor.is_empty() { "" } else { " " };
-    let named = visible_width(label) + space.len() + visible_width(minor);
-    let (fill, open, label, space, minor, close) =
-        if let Some(fill) = ResponsivePolicy::modeline_name(padding, named) {
-            (fill, "(", label, space, minor, ") ")
-        } else if let Some(fill) = ResponsivePolicy::modeline_name(padding, visible_width(label)) {
-            (fill, "(", label, "", "", ") ")
-        } else {
-            (padding, "", "", "", "", "")
-        };
+    let label = if options.show_major_mode_name {
+        mode.label
+    } else {
+        ""
+    };
+    let space = if options.minor.is_empty() || label.is_empty() {
+        ""
+    } else {
+        " "
+    };
+    let named = visible_width(label) + space.len() + visible_width(options.minor);
+    let label_only_fill = if label.is_empty() {
+        None
+    } else {
+        ResponsivePolicy::modeline_name(padding, visible_width(label))
+    };
+    let (fill, open, label, space, minor, close) = if label.is_empty() && options.minor.is_empty() {
+        (padding, "", "", "", "", "")
+    } else if let Some(fill) = ResponsivePolicy::modeline_name(padding, named) {
+        (fill, "(", label, space, options.minor, ") ")
+    } else if let Some(fill) = label_only_fill {
+        (fill, "(", label, "", "", ") ")
+    } else {
+        (padding, "", "", "", "", "")
+    };
     let _ = std::fmt::Write::write_fmt(
         output,
         format_args!(
@@ -278,7 +328,7 @@ pub(super) struct ModelineCache {
     /// The minor-mode lighters `text` was written with.
     minor: String,
     details: String,
-    key: Option<(&'static MajorMode, usize, u64, bool)>,
+    key: Option<(&'static MajorMode, usize, u64, bool, bool)>,
     text: String,
 }
 
@@ -303,25 +353,55 @@ impl ModelineCache {
         minor: &str,
         details: &str,
     ) -> &str {
+        self.text_with_options(
+            path,
+            mode,
+            columns,
+            ModelineOptions {
+                stale,
+                minor,
+                details,
+                ..ModelineOptions::default()
+            },
+        )
+    }
+
+    pub(super) fn text_with_options(
+        &mut self,
+        path: &str,
+        mode: &'static MajorMode,
+        columns: usize,
+        options: ModelineOptions<'_>,
+    ) -> &str {
         let generation = faces::generation();
-        let current = self.key.is_some_and(|(shown, width, theme, old_stale)| {
-            std::ptr::eq(shown, mode)
-                && width == columns
-                && theme == generation
-                && old_stale == stale
-        }) && self.path == path
-            && self.minor == minor
-            && self.details == details;
+        let current = self
+            .key
+            .is_some_and(|(shown, width, theme, old_stale, show_mode)| {
+                std::ptr::eq(shown, mode)
+                    && width == columns
+                    && theme == generation
+                    && old_stale == options.stale
+                    && show_mode == options.show_major_mode_name
+            })
+            && self.path == path
+            && self.minor == options.minor
+            && self.details == options.details;
         if !current {
             self.text.clear();
-            write_modeline_with_details(&mut self.text, path, mode, columns, stale, minor, details);
+            write_modeline(&mut self.text, path, mode, columns, options);
             self.path.clear();
             self.path.push_str(path);
             self.minor.clear();
-            self.minor.push_str(minor);
+            self.minor.push_str(options.minor);
             self.details.clear();
-            self.details.push_str(details);
-            self.key = Some((mode, columns, generation, stale));
+            self.details.push_str(options.details);
+            self.key = Some((
+                mode,
+                columns,
+                generation,
+                options.stale,
+                options.show_major_mode_name,
+            ));
         }
         &self.text
     }
@@ -367,13 +447,15 @@ mod tests {
         }
         let mut cache = ModelineCache::default();
         for width in [54, 100] {
-            let row = super::super::strip_ansi(cache.text_with_details(
+            let row = super::super::strip_ansi(cache.text_with_options(
                 Selection.modeline_path(),
                 Selection.modeline_mode(),
                 width,
-                false,
-                "",
-                Selection.modeline_details(),
+                ModelineOptions {
+                    details: Selection.modeline_details(),
+                    show_major_mode_name: false,
+                    ..ModelineOptions::default()
+                },
             ));
             let details = row.find("0640").unwrap();
             assert!(!modeline_filename_hit(
@@ -424,6 +506,82 @@ mod tests {
     }
 
     #[test]
+    fn directory_modeline_hides_only_its_mode_caption_and_keeps_metadata() {
+        let directory = &crate::mode::DIRECTORY_MODE;
+        let mut cache = ModelineCache::default();
+        let options = ModelineOptions {
+            details: "0644 2026-10-07 12:30",
+            show_major_mode_name: false,
+            ..ModelineOptions::default()
+        };
+
+        for width in (0..=16).chain([54, 100]) {
+            let plain = super::super::strip_ansi(cache.text_with_options(
+                "src/selected.rs",
+                directory,
+                width,
+                options,
+            ));
+            assert!(
+                visible_width(&plain) <= width.saturating_sub(1),
+                "{width}: {plain}"
+            );
+            assert!(!plain.contains("(Directory)"), "{width}: {plain}");
+            if width >= 54 {
+                assert!(plain.contains("0644 2026-10-07 12:30"), "{width}: {plain}");
+                assert!(plain.contains("selected.rs"), "{width}: {plain}");
+            }
+
+            let (_, count) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    cache.text_with_options("src/selected.rs", directory, width, options);
+                }
+            });
+            assert_eq!(count, 0, "warm width {width}");
+
+            // Changing only the presentation option must invalidate the cache.
+            let ordinary = super::super::strip_ansi(cache.text_with_options(
+                "src/selected.rs",
+                directory,
+                width,
+                ModelineOptions {
+                    show_major_mode_name: true,
+                    ..options
+                },
+            ));
+            if width >= 54 {
+                assert!(ordinary.contains("(Directory)"), "{width}: {ordinary}");
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_mode_names_and_minor_lighters_keep_default_presentation() {
+        let mut cache = ModelineCache::default();
+        for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+            let plain = super::super::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
+            assert!(plain.contains(mode.label), "{plain}");
+        }
+        for width in (0..=16).chain([54, 100]) {
+            let plain = super::super::strip_ansi(cache.text_with_options(
+                "selected.rs",
+                &crate::mode::DIRECTORY_MODE,
+                width,
+                ModelineOptions {
+                    minor: "Survey 3/10",
+                    show_major_mode_name: false,
+                    ..ModelineOptions::default()
+                },
+            ));
+            assert!(!plain.contains("()"), "{width}: {plain}");
+            assert!(!plain.contains("Directory"), "{width}: {plain}");
+            if width >= 54 {
+                assert!(plain.contains("Survey 3/10"), "{width}: {plain}");
+            }
+        }
+    }
+
+    #[test]
     fn formatted_modeline_keeps_glyph_and_name_fit_boundaries() {
         let mode = &crate::mode::ORG_MODE;
         let glyph = mode.icon().glyph;
@@ -438,7 +596,7 @@ mod tests {
         let mut first = None;
         for columns in 0..30 {
             let mut output = String::new();
-            write_modeline(&mut output, "界.org", mode, columns);
+            write_modeline_default(&mut output, "界.org", mode, columns);
             let text = super::super::strip_ansi(&output);
             let (_, padding) = modeline_parts("界.org", mode, columns);
             assert_eq!(

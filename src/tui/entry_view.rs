@@ -1479,13 +1479,15 @@ impl EntryWindow {
         } else {
             &self.selection_label
         };
-        let status = self.modeline.text_with_details(
+        let status = self.modeline.text_with_options(
             label,
             self.buffer.mode,
             rect.width,
-            false,
-            "",
-            &self.metadata_details,
+            super::modeline::ModelineOptions {
+                details: &self.metadata_details,
+                show_major_mode_name: false,
+                ..super::modeline::ModelineOptions::default()
+            },
         );
         let mut bar = canvas.region(rect);
         bar.patch(
