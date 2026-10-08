@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C447
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User: create a patch to upstream for the vendored crossterm fixes from C443
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11c4a-b1e4-707e-8c65-953b0fae907b
+:ADDED: [2026-10-08 Thu 09:13]
+:END:
+#+title: C447 — Prepare upstream crossterm input polling patch
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11c4a-b1e4-707e-8c65-953adb3c9a5a
+:ADDED: [2026-10-08 Thu 09:13]
+:END:
+
+Prepare upstream crossterm input polling patch
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11c4a-b1e4-707e-8c65-9539b611dd35
+:ADDED: [2026-10-08 Thu 09:13]
+:END:
+
+Allowed areas: an isolated crossterm checkout, minimal upstream-ready changes
+and regression tests, patch artifacts and this card. Compare the upstream
+version available when work starts before preparing the patch. Keep incidental
+compiler cleanup and ov-specific configuration out of the upstream diff.
+
+Gate: a reviewable patch against the appropriate upstream revision, with a
+small standalone reproducer, focused tests, clear rationale and validation.
+Record any fixes already present upstream. Keep the deployed vendored dependency
+until an upstream version actually provides the needed behavior.
+
+* TODO Prepare upstream crossterm input polling patch
+:PROPERTIES:
+:ID: org:01a11c4a-b1e4-707e-8c65-95387c89ca13
+:ADDED: [2026-10-08 Thu 09:13]
+:END:
+
+Inspect current upstream code and contribution requirements. Reduce the local
+change to the necessary behavior fixes, splitting independently reviewable
+changes if appropriate. Include buffered/readable zero-poll regressions,
+blocking-terminal partial-sequence regressions and finite-wait tests without
+timing-fragile performance gates. Verify ordinary indefinite waits, wake/resize
+handling and terminal cleanup. Prepare the patch and a concise upstream issue
+or pull-request draft as reviewable artifacts. Posting or sending that draft
+requires an explicit instruction to publish it.
