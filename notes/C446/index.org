@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C446
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: in directory-mode do not show the (Directory) mode on the right of the modeline
 :CREATED_BY: gpt-6.1-sol-medium
@@ -15,6 +15,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 - Card state NEXT → STARTED [2026-10-08 Thu 09:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 09:48]
+  Note: Implemented and verified in the preceding C446 commit.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
