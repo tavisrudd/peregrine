@@ -65,8 +65,11 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 Live status is managed by `c`. Clean up this list as work is done.
 
-- [[file:../C438/index.org][C438]] — User-selected next after C419 and C432:
-  directory-mode project root and M-. toggle.
+- [[file:../C440/index.org][C440]] — User-selected next after C419 and C432:
+  socket startup modeline flicker.
+- [[file:../C430/index.org][C430]] — User-selected after C440:
+  directory content occurrence view toggle.
+- [[file:../C438/index.org][C438]] — Directory-mode project root and M-. toggle.
 - [[file:../C436/index.org][C436]] — Shorter-directory-path ranking in the file picker.
 
 ** 1. Real bugs

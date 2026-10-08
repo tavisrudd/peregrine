@@ -1,0 +1,105 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C440
+:LANE:     org-view
+:TODO_STATE: NEXT
+:MODE:     CONTRACT
+:ORIGIN:   User: ov briefly shows *frontend* in the modeline when launched from c; investigate and record a fix card with analysis
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a119f1-8e6e-7942-ac32-400f04c56100
+:ID: org:01a119fc-103c-7515-b046-958fd0e893b9
+:ADDED: [2026-10-07 Wed 22:28]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-07 Wed 22:31]
+  Note: User-selected next after current WIP
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C440 — Socket startup modeline flicker
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119fc-103c-7515-b046-958e8b6cc9cd
+:ADDED: [2026-10-07 Wed 22:28]
+:END:
+
+When =c= launches socket-controlled ov, the modeline briefly shows
+=*frontend*= before the generated command buffer appears. The user confirmed
+that transient label. This is an internal startup buffer escaping into the
+visible frame.
+
+The installed viewer reproduces the placeholder in a 100-column terminal:
+before controller initialization, its modeline shows =*frontend*= with
+=Fundamental= as the mode. This terminal observation establishes the early
+placeholder paint; the replacement sequence below is traced in source.
+
+Read the controller resource context and drawing/input context before working
+the fix. The implementation must remain generic to socket providers; card
+discovery and generated command naming belong to =c=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119fc-103c-7515-b046-958d3e27cc27
+:ADDED: [2026-10-07 Wed 22:28]
+:END:
+
+Allowed paths: frontend startup and event-loop coordination, generic initial
+resource loading/publication, focused regression and terminal fixtures, relevant
+resource-provider and drawing context docs, and this card. Preserve concurrent
+work in the same modules.
+
+Gate: socket startup never presents the internal =*frontend*= buffer or its
+=Fundamental= modeline. The first usable document frame uses the installed
+resource's name and major mode. Delayed initialization and delayed reads remain
+responsive; provider failure, timeout and disconnect produce a useful result
+without revealing the placeholder or hanging. Ordinary file/stdin startup,
+source loading, live reload and controller snapshots keep their contracts.
+
+Test completed terminal frames at desktop and phone widths with immediate and
+delayed provider replies. Assert that no intermediate frame contains the
+placeholder label, rather than checking only the settled frame. Run the routed
+UI acceptance, allocation and performance checks for any event-loop change.
+
+* TODO Socket startup modeline flicker
+:PROPERTIES:
+:ID: org:01a119fc-103c-7515-b046-958c45c1c8a7
+:ADDED: [2026-10-07 Wed 22:28]
+:END:
+
+Startup analysis, based on committed =31c69e3= and the installed viewer:
+
+- [[file-rev:31c69e3:src/cli.rs][CLI frontend dispatch]] connects the inherited
+  socket and calls =tui::run_frontend= for interactive launches.
+- [[file-rev:31c69e3:src/tui.rs][run_frontend and run_core]] create an empty
+  projection in =placeholder_mode= at path =*frontend*=, then enter the ordinary
+  interactive loop with =Startup::frontend_uri= retaining the requested URI.
+- [[file-rev:31c69e3:src/mode.rs][placeholder_mode]] returns the fundamental
+  mode. [[file-rev:31c69e3:src/tui/modeline.rs][Modeline labels]] expose the
+  placeholder path until a loaded resource supplies its own name.
+- =run_core= initializes =redraw=true=. Its frame presentation occurs before
+  the frontend service block processes =session.initialize=. Only after that
+  block marks the service initialized does it consume =frontend_uri= and start
+  =resolve_resource=. The placeholder can therefore be painted before the
+  initial resource request even starts.
+- The provider read and mode preparation complete asynchronously. The existing
+  =finish_open= and guarded visit publication then install the requested
+  resource and request another frame. That changes both contents and modeline,
+  producing the reported flash even with a fast producer.
+
+The command-only listing change in agentic-workflow C195 does not address this:
+=fs.list= changes picker contents, while this placeholder is created locally by
+ov before an =fs.read= response is installed. Producer-side readiness polling
+also cannot undo a frame ov has already presented.
+
+Implementation route: use an explicit initial-resource presentation readiness
+condition in the generic startup/publication path. Service initialization and
+worker completions must continue while the internal placeholder is withheld.
+Keep its storage available if needed for session/window construction, but do
+not admit its modeline to a visible frame. Release the first usable frame only
+after the selected requested resource and its mode are installed; account for
+both document and source preparation. Preserve cancellation, errors, shutdown
+and snapshot =busy= semantics. Do not fix the symptom by renaming the placeholder
+or adding a fixed delay.
