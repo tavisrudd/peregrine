@@ -24,6 +24,9 @@
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
 * Context
+The query-row placement is superseded by [[file:../C431/index.org][the frame
+minibuffer query]]. Selection metadata and modeline ownership remain as described.
+
 :PROPERTIES:
 :ID: org:01a11996-b151-777a-aafe-741dab134165
 :ADDED: [2026-10-07 Wed 20:37]

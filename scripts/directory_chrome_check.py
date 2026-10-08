@@ -10,7 +10,10 @@ from core_event_check import Viewer
 
 
 def query_row(view: Viewer) -> int:
-    return next(row for row, text in enumerate(view.rows()) if "Search:" in text)
+    row = view.height - 1
+    assert "Search:" in view.rows()[row], view.text()
+    assert all("Search:" not in text for text in view.rows()[:row]), view.text()
+    return row
 
 
 def metadata_row(view: Viewer, permissions: str, stamp: str) -> int:
@@ -33,12 +36,12 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, stamp: str) ->
         # Send initial input once: a failed admission must remain a failed check.
         view.send(b"alpha.rs")
         view.wait_for(lambda text: "Search: alpha.rs" in text
-                      and "PREVIEW_ALPHA" in text and "0640" in text and stamp in text,
+                      and "PREVIEW_ALPHA" in text and "0640" in text and stamp in text
+                      and any("alpha.rs" in row and "(Rust)" in row for row in view.rows()),
                       "alpha selection and worker metadata")
         prompt = query_row(view)
         status = metadata_row(view, "0640", stamp)
-        assert prompt + 1 == status < view.height - 1, view.text()
-        assert "Search:" not in view.rows()[-1], view.text()
+        assert status + 1 == prompt == view.height - 1, view.text()
         assert "alpha.rs" in view.rows()[status], view.text()
         assert not any(view.screen.buffer[row][column].underscore
                        for row in range(view.height - 1) for column in range(width)), view.text()
@@ -48,14 +51,10 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, stamp: str) ->
         assert cursor_bg != bar_bg, view.text()
 
         view.send(b"\x1bx")
-        view.wait_for(lambda text: "M-x:" in text
-                      and query_cursor(view, "alpha.rs") != cursor_bg,
-                      "palette owns input and directory cursor disappears")
-        assert "Search: alpha.rs" in view.text(), view.text()
+        view.wait_for(lambda text: "M-x:" in text and "Search:" not in text,
+                      "palette replaces directory query in the frame minibuffer")
         status = metadata_row(view, "0640", stamp)
         assert view.screen.buffer[status][width - 1].bg == bar_bg, view.text()
-        assert all(view.screen.buffer[query_row(view)][column].bg != cursor_bg
-                   for column in range(width)), view.text()
         mx_row = next(row for row, text in enumerate(view.rows()) if "M-x:" in text)
         mx_label = view.rows()[mx_row].index("M-x:")
         assert view.screen.buffer[mx_row][mx_label].fg == prompt_fg, view.text()
@@ -66,6 +65,37 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, stamp: str) ->
                       and "Search: alpha.rs" in text
                       and query_cursor(view, "alpha.rs") == cursor_bg,
                       "closing palette restores directory query cursor")
+
+        before_command = view.frames
+        view.execute("directory-next-match")
+        view.wait_for(lambda text: view.frames > before_command and "M-x:" not in text and "Search: alpha.rs" in view.rows()[-1]
+                      and query_cursor(view, "alpha.rs") == cursor_bg,
+                      "executing a directory command restores its persistent query")
+
+        # An overwide pending-content query leaves no room for optional echo text.
+        long_query = "q" * (width * 2) + " #"
+        view.send(b"\x15" + long_query.encode())
+        view.wait_for(lambda text: "0 matches" in text and "Search:" in view.rows()[-1]
+                      and "#" in view.rows()[-1]
+                      and any(view.screen.buffer[view.height - 1][column].bg == cursor_bg
+                              for column in range(width)), "clipped long query retains its end cursor")
+        assert "enter content query" not in view.rows()[-1], view.text()
+        assert len(view.rows()[-1]) <= width, view.text()
+        view.send(b"\x1bx")
+        view.wait_for(lambda text: "M-x:" in text and "Search:" not in text,
+                      "palette replaces a clipped persistent query")
+        view.send(b"\x07")
+        view.wait_for(lambda text: "Search:" in view.rows()[-1] and "#" in view.rows()[-1]
+                      and any(view.screen.buffer[view.height - 1][column].bg == cursor_bg
+                              for column in range(width)), "cancel restores clipped query and cursor")
+        view.send(b"\x01")
+        view.wait_for(lambda text: view.rows()[-1].startswith("Search: q")
+                      and view.screen.buffer[view.height - 1][len("Search: ")].bg == cursor_bg,
+                      "beginning of long query is editable at the minibuffer edge")
+        view.send(b"\x05")
+        view.wait_for(lambda text: "#" in view.rows()[-1]
+                      and any(view.screen.buffer[view.height - 1][column].bg == cursor_bg
+                              for column in range(width)), "end of clipped query returns without overflow")
 
         view.send(b"\x15beta.rs")
         view.wait_for(lambda text: "Search: beta.rs" in text
@@ -93,14 +123,42 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, stamp: str) ->
                       and "Search:" in text and "0 matches" in text,
                       "enter empty directory resets search")
         prompt = query_row(view)
-        assert prompt + 1 < view.height - 1, view.text()
-        assert "0640" not in view.rows()[prompt + 1], view.text()
-        assert "0600" not in view.rows()[prompt + 1], view.text()
-        assert stamp not in view.rows()[prompt + 1], view.text()
+        assert prompt == view.height - 1, view.text()
+        assert "0640" not in view.rows()[prompt - 1], view.text()
+        assert "0600" not in view.rows()[prompt - 1], view.text()
+        assert stamp not in view.rows()[prompt - 1], view.text()
         view.send(b"\x07")
         view.wait_for(lambda text: "CHROME_ORIGIN" in text and "Search:" not in text,
                       "empty-root C-g returns to origin")
         print(f"directory chrome {width}x30: metadata, modeline, palette cursor and lifecycle passed")
+
+
+def focus_exercise(binary: Path, root: Path, scratch: Path) -> None:
+    scratch.mkdir()
+    with Viewer(binary, [root / "start.org"], 160, scratch) as view:
+        view.wait_text("CHROME_ORIGIN")
+        view.execute("split-window-right")
+        view.execute("other-window")
+        view.execute("directory-mode")
+        view.wait_text("Search:")
+        view.send(b"alpha.rs")
+        view.wait_for(lambda text: "Search: alpha.rs" in view.rows()[-1]
+                      and "1 matches" in text and "PREVIEW_ALPHA" in text
+                      and any("alpha.rs" in row and "(Rust)" in row for row in view.rows()),
+                      "selected directory owns the frame query")
+        cursor = query_cursor(view, "alpha.rs")
+        view.execute("other-window")
+        view.wait_for(lambda text: "M-x:" not in text and "Search:" not in text
+                      and "CHROME_ORIGIN" in text and "PREVIEW_ALPHA" in text,
+                      "ordinary selected window hides the parked directory query")
+        view.execute("other-window")
+        view.wait_for(lambda text: "Search: alpha.rs" in view.rows()[-1]
+                      and query_cursor(view, "alpha.rs") == cursor,
+                      "refocusing directory restores retained text and cursor")
+        view.send(b"\x07")
+        view.wait_for(lambda text: "Search:" not in text and "CHROME_ORIGIN" in text,
+                      "split directory cancellation releases the frame minibuffer")
+        print("directory chrome split: selected-window query ownership and restoration passed")
 
 
 def main() -> None:
@@ -126,6 +184,7 @@ def main() -> None:
             os.utime(path, (modified, modified))
         for width in (100, 54):
             exercise(args.binary.resolve(), root, width, scratch / str(width), stamp)
+        focus_exercise(args.binary.resolve(), root, scratch / "focus")
 
 
 if __name__ == "__main__":

@@ -848,13 +848,18 @@ The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 
 :ID: org:01a119a6-d96c-772b-b53d-3c83e82e8b68
 :ADDED: [2026-10-07 Wed 20:55]
 :END:
-Directory navigation reserves a window-local query row above the ordinary modeline.
-Selection path and metadata use the shared modeline cache; the frame minibuffer
-and echo remain outside the window. Metadata is fetched only for the selected
+Directory navigation lends a borrowed =MinibufferPrompt= through the small
+=WindowInput= capability. Query text and byte cursor stay in its entry window;
+the frame paints only the selected window's prompt in its final minibuffer row.
+An overlay temporarily replaces it without copying or clearing its state.
+Selecting another window hides the prompt until its owner is selected again.
+Tree and preview use the complete window body. Selection path and metadata use
+the shared modeline cache; query/echo composition belongs to the frame. Metadata
+is fetched only for the selected
 filesystem entry through the shared file-info reader, independently of auxiliary
 preview loading. A new selection or refresh drops the preceding metadata job and
 clears its details. Publication checks the selected raw path and snapshot revision.
-Preview-only directory trees reserve neither search row nor selection modeline.
+Preview-only directory trees expose no input prompt or selection modeline.
 
 * Content preview highlighting
 :PROPERTIES:

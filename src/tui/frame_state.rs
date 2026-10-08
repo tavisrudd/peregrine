@@ -3,6 +3,41 @@
 //! presentation, minibuffer dispatch and the echo line composed from those intents.
 use super::*;
 
+/// The selected window lends its persistent query to the frame's last row.
+/// Overlays replace this draw without taking or copying the window's state.
+pub(super) fn draw_minibuffer_prompt(
+    canvas: &mut Canvas,
+    rect: canvas::Rect,
+    prompt: window::MinibufferPrompt<'_>,
+    echo: Option<&str>,
+) {
+    if rect.height == 0 {
+        return;
+    }
+    canvas.without_attributes(prompt.suppressed_attrs, |canvas| {
+        let mut row = canvas.region(rect);
+        let occupied = search_ui::draw_query_prompt_focused(
+            &mut row,
+            0,
+            prompt.label,
+            prompt.query,
+            prompt.cursor_byte,
+            rect.width,
+            true,
+        );
+        let label_columns = window::ResponsivePolicy::query_prompt(window::QueryPromptRequest {
+            allocated_columns: rect.width,
+            label_columns: visible_width(prompt.label),
+        })
+        .label_columns;
+        row.patch(0, 0, label_columns, canvas::Patch::face(&prompt.label_face));
+        if let Some(echo) = echo {
+            let tail = window::ResponsivePolicy::minibuffer_echo(rect.width, occupied);
+            row.text_face(0, tail.start, echo, tail.len(), &faces::SEARCH_RESULT);
+        }
+    });
+}
+
 pub(super) struct SessionRuntime {
     pub navigation: Navigation,
     pub frontend: Option<frontend::Service>,
@@ -1064,6 +1099,83 @@ impl SessionRuntime {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn frame_minibuffer_prioritizes_query_and_cursor_over_echo() {
+        for width in [0, 1, 2, 7, 8, 12, 54, 100] {
+            for query in [
+                "",
+                "λ界",
+                "a long query that exceeds the available minibuffer columns",
+            ] {
+                for cursor_byte in [0, query.len()] {
+                    let mut canvas = Canvas::new(width + 6, 6);
+                    let rect = canvas::Rect {
+                        x: 3,
+                        y: 5,
+                        width,
+                        height: 1,
+                    };
+                    let prompt = window::MinibufferPrompt {
+                        label: "Search: ",
+                        query,
+                        cursor_byte,
+                        label_face: faces::DIRECTORY_SEARCH_PROMPT,
+                        suppressed_attrs: ov_render::Face::UNDERLINE,
+                    };
+                    draw_minibuffer_prompt(&mut canvas, rect, prompt, Some("echo"));
+                    assert!(canvas.row(5)[..3]
+                        .iter()
+                        .all(|cell| cell.glyph == u32::from(' ')));
+                    assert!(canvas.row(5)[3 + width..]
+                        .iter()
+                        .all(|cell| cell.glyph == u32::from(' ')));
+                    assert!(canvas
+                        .row(5)
+                        .iter()
+                        .all(|cell| cell.attrs & ov_render::Face::UNDERLINE == 0));
+                    if width > 0 {
+                        let cursor = canvas.style_of(&faces::MINIBUFFER_CURSOR);
+                        assert!(
+                            canvas.row(5)[3..3 + width]
+                                .iter()
+                                .any(|cell| cell.bg == cursor.bg),
+                            "width {width}, query {query:?}"
+                        );
+                    }
+                }
+            }
+        }
+        let mut canvas = Canvas::new(54, 3);
+        let rect = canvas::Rect {
+            x: 0,
+            y: 2,
+            width: 54,
+            height: 1,
+        };
+        let mut prompt = window::MinibufferPrompt {
+            label: "Search: ",
+            query: "λ界",
+            cursor_byte: "λ界".len(),
+            label_face: faces::DIRECTORY_SEARCH_PROMPT,
+            suppressed_attrs: ov_render::Face::UNDERLINE,
+        };
+        draw_minibuffer_prompt(&mut canvas, rect, prompt, Some("echo"));
+        assert!(canvas.row_text(2).contains("Search: λ界   echo"));
+        prompt.query =
+            "this query fills the minibuffer and must keep its cursor visible at the end";
+        prompt.cursor_byte = prompt.query.len();
+        draw_minibuffer_prompt(&mut canvas, rect, prompt, Some("echo"));
+        assert!(!canvas.row_text(2).contains("echo"));
+        let mut draw = || draw_minibuffer_prompt(&mut canvas, rect, prompt, Some("echo"));
+        draw();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                draw();
+            }
+        });
+        assert_eq!(allocations, 0, "warm frame minibuffer draw");
+    }
+
     use super::*;
     use std::fs;
     use window::{FrameId, WindowId};

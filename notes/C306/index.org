@@ -172,9 +172,15 @@ the proved source point.
 
 Directory selection metadata belongs to the entry window, keyed by raw selected
 path and discovery revision. Only its cancellable worker reads filesystem facts;
-selection, refresh and disposal revoke old work. Frame input ownership controls
-its query cursor independently of selected-window styling.
-[[file:../C426/index.org][Directory window chrome]] records the implementation.
+selection, refresh and disposal revoke old work. The entry window retains query
+text and byte cursor, lending them through
+=WindowInput= only for frame drawing. The frame displays the selected owner's
+prompt in its standard minibuffer, replacing it while an overlay owns input.
+No prompt snapshot is retained by the frame. Focus, cancellation and disposal
+therefore cannot leave a sibling or closed owner's query visible. Frame input
+ownership controls the cursor independently of selected-window styling.
+[[file:../C426/index.org][Directory window chrome]] and
+[[file:../C431/index.org][the frame query prompt]] record the implementation.
 
 Prepared content-match spans belong to the shared preview's pending or shown
 provider, keyed by target query, scope and immutable loaded resource. Replacement

@@ -970,6 +970,14 @@ impl motion::CursorWindow for App {
     }
 }
 
+impl window::WindowInput for App {
+    fn minibuffer_prompt(&self) -> Option<window::MinibufferPrompt<'_>> {
+        self.entries
+            .as_ref()
+            .and_then(entry_view::EntryWindow::minibuffer_prompt)
+    }
+}
+
 impl window::WindowPaint for App {
     fn reconcile_cursor(
         &mut self,
@@ -7319,13 +7327,31 @@ fn run_core(
                         .is_some_and(|(message, _)| left_echo == Some(message.as_str()))
                         && pulse.active(Instant::now())
                 });
-                draw_echo_area_in(
-                    &mut runtime.frame.display.canvas,
-                    layout.echo,
-                    which_key.as_deref(),
-                    echo_visible.then_some(runtime.frame.echo.line.as_str()),
-                    shown_echo_pulse,
-                );
+                let prompt = runtime
+                    .frame
+                    .input
+                    .overlay
+                    .is_none()
+                    .then(|| runtime.navigation.window().minibuffer_prompt())
+                    .flatten();
+                if let Some(prompt) = prompt {
+                    frame_state::draw_minibuffer_prompt(
+                        &mut runtime.frame.display.canvas,
+                        layout.echo,
+                        prompt,
+                        which_key
+                            .as_deref()
+                            .or(echo_visible.then_some(runtime.frame.echo.line.as_str())),
+                    );
+                } else {
+                    draw_echo_area_in(
+                        &mut runtime.frame.display.canvas,
+                        layout.echo,
+                        which_key.as_deref(),
+                        echo_visible.then_some(runtime.frame.echo.line.as_str()),
+                        shown_echo_pulse,
+                    );
+                }
                 let writing = Instant::now();
                 // Covered entry rows cannot authorize a later click after the
                 // overlay closes but before the directory is painted again.

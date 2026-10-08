@@ -78,6 +78,14 @@ pub(in crate::tui) enum RightNoticeDecision {
 }
 
 impl ResponsivePolicy {
+    /// Query and cursor consume their full width before echo receives space.
+    pub(in crate::tui) fn minibuffer_echo(
+        allocated_columns: usize,
+        occupied_columns: usize,
+    ) -> std::ops::Range<usize> {
+        occupied_columns.saturating_add(2).min(allocated_columns)..allocated_columns
+    }
+
     pub(in crate::tui) fn query_prompt(request: QueryPromptRequest) -> QueryPromptAllocation {
         let label_columns = request
             .label_columns

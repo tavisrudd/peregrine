@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C431
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User direction: move the directory search prompt to the standard minibuffer; M-x temporarily replaces it and echo may use spare space to the right.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a119b9-5c04-7572-89bd-575774697111
 :ADDED: [2026-10-07 Wed 21:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 21:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C431 — Directory query in the frame minibuffer
 #+date: 2026-10-07
@@ -38,10 +43,15 @@ responsive geometry, echo allocation, command overlays, tests and current docs.
 Use one frame-owned input allocation and shared query renderer, rather than a
 second minibuffer implementation. Preserve query editing and directory commands.
 
-* TODO Directory query in the frame minibuffer
+* DONE Directory query in the frame minibuffer
 :PROPERTIES:
 :ID: org:01a119b9-5c04-7572-89bd-5754ed37a95a
 :ADDED: [2026-10-07 Wed 21:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 21:42] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Expose the selected directory window's retained query through a generic input
@@ -58,3 +68,84 @@ must dispose the ephemeral directory view and restore the invoking window.
 The gate covers M-x execute/cancel, query cursor restoration and long queries,
 phone/desktop layouts, splits and focus, echo clipping, directory wheel and mouse,
 normal find-file previews, and warm allocation and retained release comparisons.
+
+** Implementation and cost
+:PROPERTIES:
+:ID: org:01a119c5-b145-70d5-8402-51524c224896
+:ADDED: [2026-10-07 Wed 21:29]
+:END:
+The window retains its query and cursor; the frame borrows them through a small
+=WindowInput= capability when no overlay owns input. M-x and other overlays
+replace this draw without taking or copying the query. The generic query renderer
+reports occupied columns including its cursor, and the frame policy assigns only
+remaining columns to echo. The directory body releases its previous prompt row.
+
+The added warm work is one default-none capability call and scalar tail allocation.
+A directory prompt uses the existing viewport/cursor painter; it introduces no
+query copy, filesystem work, parsing, worker or new preview path. A focused
+allocation regression covers the composed query and echo after warmup.
+
+** Review and interaction coverage
+:PROPERTIES:
+:ID: org:01a119ca-f30d-76c8-aa63-5f523adf7749
+:ADDED: [2026-10-07 Wed 21:34]
+:END:
+Independent code review confirms the frame borrows only the selected window's
+input, retains no query snapshot and delegates viewport/cursor painting to the
+shared renderer. Desktop and phone screenshots show the last-row search prompt,
+selection modeline, responsive contents preview and M-x replacement without
+cursor duplication or paint residue.
+
+Completed-frame checks cover M-x cancellation and command execution, query cursor
+restoration, overwide input, split focus changes, directory clicks and wheel,
+content queries and opening/return. Ordinary find-file and directory previews pass
+Org, Markdown and Rust pointer cases at both widths, including inactive preview
+focus, resize and click opening. The normal picker observer now requires the
+actual contents modeline's filename and major mode, matching the existing
+directory readiness proof; a candidate filename alone could admit an older preview.
+
+Workspace tests, formatting and warning-free Clippy pass. Warm window metadata
+polling and composed minibuffer draws remain allocation-free. Tiny and offset
+allocations, Unicode input, cursor boundaries and optional echo clipping have
+focused regression coverage.
+
+** Release comparison
+:PROPERTIES:
+:ID: org:01a119cf-c16c-73c6-bce0-57e3207a2c1b
+:ADDED: [2026-10-07 Wed 21:40]
+:END:
+The control is clean revision =ff1634d033a3=; the candidate is this card's source
+change, retained from the working tree. Both use release builds with Rust 1.99.0.
+Six interleaved rounds include an A/A null, six input path layouts, CPU 18,
+address randomization disabled and counters fully enabled. The corpus is the
+committed agent guide and performance fixtures plus 30 synthetic source blocks,
+at 100 and 54 columns. Print and scroll output parity pass.
+
+Print instruction medians change by approximately 0.1% on the small documents.
+The synthetic source-block workload changes by +0.51% at desktop width and
++0.26% at phone width; its ranges overlap the control's input-layout spread and
+null variation. The print path is unchanged; this result is accepted as a small
+measured variation, not a speed improvement. Warm source-scroll p95 remains at
+or below 0.046 ms, with no warm frame above 8 ms. Cold cases show occasional
+budget misses on the control, candidate and null.
+
+Ordinary find-file final preview medians are approximately 102 ms on both arms,
+with identical preview and coalesced-selection counts. Key latency varies within
+the noisy null ranges. These are local PTY arrival observations including input
+pacing and scheduling, not a guarantee for cold filesystem or content searches.
+
+Reproduce from the committed control and this implementation revision using
+=scripts/retain-bin.sh --tests= and =scripts/bench_ab.py= with the two files under
+=tests/corpus/=, =--synthetic-blocks 30= and =--picker=. The candidate's retained
+manifest includes unrelated untracked card files; they were not implementation
+inputs and are excluded from this commit.
+
+The broader frame sweep reproduces the existing Org and Markdown breadcrumb
+findings on the retained control: four desktop and three phone Org findings,
+and two desktop Markdown findings. Their headings and mismatch classes agree;
+frame indices vary with scheduling. These remain on
+[[file:../C352/index.org][the header consistency card]]. Source scrolling is clean.
+An initial debug source-jump sweep reports late colour arrival; comparing that
+with a release control is inconclusive because the syntax worker has a bounded
+hold. Matched retained release source-jump checks pass at both widths on both
+arms. This card does not change syntax readiness or that hold bound.

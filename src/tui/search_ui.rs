@@ -1162,6 +1162,7 @@ pub(super) fn draw_query_prompt(
 }
 
 /// Keep an inactive window's query viewport without painting an input cursor.
+/// Returns the occupied columns, including the cursor, for a shared echo tail.
 pub(super) fn draw_query_prompt_focused(
     canvas: &mut impl RowCanvas,
     row: usize,
@@ -1170,7 +1171,7 @@ pub(super) fn draw_query_prompt_focused(
     cursor_byte: usize,
     width: usize,
     focused: bool,
-) {
+) -> usize {
     canvas.clear_row(row);
     let allocation = ResponsivePolicy::query_prompt(QueryPromptRequest {
         allocated_columns: width,
@@ -1180,7 +1181,7 @@ pub(super) fn draw_query_prompt_focused(
     let query_x = allocation.label_columns;
     let query_width = allocation.query_columns;
     if query_width == 0 {
-        return;
+        return allocation.label_columns;
     }
 
     let cursor = floor_char_boundary(query, cursor_byte.min(query.len()));
@@ -1209,7 +1210,7 @@ pub(super) fn draw_query_prompt_focused(
     };
 
     if !focused {
-        return;
+        return rendered_end;
     }
     if cursor_at_end {
         if rendered_end < query_x + query_width {
@@ -1240,6 +1241,10 @@ pub(super) fn draw_query_prompt_focused(
             canvas.text_face(row, query_x, " ", 1, &faces::MINIBUFFER_CURSOR);
         }
     }
+    rendered_end
+        .saturating_add(usize::from(cursor_at_end))
+        .max(query_x + 1)
+        .min(width)
 }
 
 fn query_cursor_columns(

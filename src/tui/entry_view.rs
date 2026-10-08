@@ -11,7 +11,7 @@ use super::{
         AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, SourceHint,
         Target, TargetPreparation,
     },
-    search_ui::{draw_query_prompt_focused, edit_query, QueryEdit, SearchSelection},
+    search_ui::{edit_query, QueryEdit, SearchSelection},
     window::{EntryPreviewPlacement, FrameLayout, PanelRequest, ResponsivePolicy, WindowRef},
     App, ScreenSize,
 };
@@ -746,15 +746,20 @@ impl EntryWindow {
     pub(super) fn modeline_details(&self) -> &str {
         &self.metadata_details
     }
-    fn search_rect(&self, layout: FrameLayout) -> Rect {
-        ResponsivePolicy::entry_search(layout.rects.body).1
+    pub(super) fn minibuffer_prompt(&self) -> Option<super::window::MinibufferPrompt<'_>> {
+        (self.presentation == EntryPresentation::Navigation).then_some(
+            super::window::MinibufferPrompt {
+                label: "Search: ",
+                query: &self.query,
+                cursor_byte: self.input_cursor,
+                label_face: super::faces::DIRECTORY_SEARCH_PROMPT,
+                suppressed_attrs: ov_render::Face::UNDERLINE,
+            },
+        )
     }
     pub(super) fn allocations(&self, layout: FrameLayout) -> super::window::EntryPreviewLayout {
         if self.presentation == EntryPresentation::Navigation {
-            ResponsivePolicy::entry_preview(
-                ResponsivePolicy::entry_search(layout.rects.body).0,
-                self.preview_placement,
-            )
+            ResponsivePolicy::entry_preview(layout.rects.body, self.preview_placement)
         } else {
             super::window::EntryPreviewLayout {
                 entries: layout.rects.body,
@@ -1306,28 +1311,6 @@ impl EntryWindow {
             let mut preview = canvas.region(pair.preview);
             preview.text(0, 0, error, pair.preview.width);
         }
-        let prompt_rect = self.search_rect(layout);
-        let mut prompt = canvas.region(prompt_rect);
-        draw_query_prompt_focused(
-            &mut prompt,
-            0,
-            "Search: ",
-            &self.query,
-            self.input_cursor,
-            prompt_rect.width,
-            layout.active && layout.input_active,
-        );
-        let label_columns = ResponsivePolicy::query_prompt(super::window::QueryPromptRequest {
-            allocated_columns: prompt_rect.width,
-            label_columns: 7,
-        })
-        .label_columns;
-        prompt.patch(
-            0,
-            0,
-            label_columns,
-            super::canvas::Patch::face(&super::faces::DIRECTORY_SEARCH_PROMPT),
-        );
         let rect = layout.rects.modeline;
         let label = if self.selection_label.is_empty() {
             &self.root_label
@@ -2061,7 +2044,7 @@ mod tests {
     }
 
     #[test]
-    fn directory_chrome_keeps_search_above_modeline_and_overlay_owns_cursor() {
+    fn directory_window_exports_borrowed_input_without_painting_a_local_prompt() {
         let fixture = FileFixture::new("window-chrome");
         for width in [54, 100] {
             let mut entries = fixture.entries();
@@ -2070,33 +2053,35 @@ mod tests {
                 FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
             entries.fit(layout);
             settle(&mut entries);
-            let prompt = entries.search_rect(layout);
-            assert_eq!(prompt.y + prompt.height, layout.rects.modeline.y);
-            assert!(
-                entries.allocations(layout).entries.y + entries.allocations(layout).entries.height
-                    <= prompt.y
-            );
             let mut canvas = Canvas::new(width, 30);
-            entries.draw(&mut canvas, layout).unwrap();
-            assert!(canvas.row_text(prompt.y).contains("Search:"));
-            let status = canvas.row_text(layout.rects.modeline.y);
-            assert!(status.contains("chosen.org"), "{status}");
-            assert!(status.contains(&entries.metadata_details), "{status}");
-            assert!(!entries.metadata_details.is_empty());
-            let cursor = canvas.style_of(&super::super::faces::MINIBUFFER_CURSOR);
-            assert!(canvas.row(prompt.y).iter().any(|cell| cell.bg == cursor.bg));
-            layout.input_active = false;
-            canvas.begin_frame(width, 30);
-            entries.draw(&mut canvas, layout).unwrap();
-            assert!(!canvas.row(prompt.y).iter().any(|cell| cell.bg == cursor.bg));
-            let active = canvas.style_of(&super::super::faces::MODELINE_BAR);
-            assert_eq!(canvas.row(layout.rects.modeline.y)[width - 1].bg, active.bg);
-            layout.input_active = true;
-            canvas.begin_frame(width, 30);
-            entries.draw(&mut canvas, layout).unwrap();
-            assert!(canvas.row(prompt.y).iter().any(|cell| cell.bg == cursor.bg));
+            for input_active in [true, false, true] {
+                layout.input_active = input_active;
+                canvas.begin_frame(width, 30);
+                let input = entries.minibuffer_prompt().unwrap();
+                assert_eq!(input.label, "Search: ");
+                assert_eq!(input.query.as_ptr(), entries.query.as_ptr());
+                assert_eq!(input.cursor_byte, entries.input_cursor);
+                assert_eq!(
+                    input.label_face,
+                    super::super::faces::DIRECTORY_SEARCH_PROMPT
+                );
+                assert_eq!(input.suppressed_attrs, ov_render::Face::UNDERLINE);
+                entries.draw(&mut canvas, layout).unwrap();
+                let status = canvas.row_text(layout.rects.modeline.y);
+                assert!(status.contains("chosen.org"), "{status}");
+                assert!(status.contains(&entries.metadata_details), "{status}");
+                assert!(!entries.metadata_details.is_empty());
+                let cursor = canvas.style_of(&super::super::faces::MINIBUFFER_CURSOR);
+                for row in 0..30 {
+                    assert!(!canvas.row_text(row).contains("Search:"));
+                    assert!(!canvas.row(row).iter().any(|cell| cell.bg == cursor.bg));
+                }
+                let active = canvas.style_of(&super::super::faces::MODELINE_BAR);
+                assert_eq!(canvas.row(layout.rects.modeline.y)[width - 1].bg, active.bg);
+            }
             let mut draw = || {
                 canvas.begin_frame(width, 30);
+                assert!(entries.minibuffer_prompt().is_some());
                 entries.draw(&mut canvas, layout).unwrap();
                 entries.poll();
             };
@@ -2106,26 +2091,17 @@ mod tests {
                     draw();
                 }
             });
-            assert_eq!(allocations, 0, "warm entry chrome and metadata polling");
+            assert_eq!(
+                allocations, 0,
+                "warm entry modeline, borrowed input and metadata polling"
+            );
         }
     }
 
     #[test]
-    fn entry_search_geometry_is_bounded_and_preview_trees_reserve_no_prompt() {
+    fn entry_navigation_uses_whole_body_and_preview_trees_export_no_input() {
         let mut entries = window();
-        for height in 0..8 {
-            let body = Rect {
-                x: 4,
-                y: 3,
-                width: 54,
-                height,
-            };
-            let (content, prompt) = ResponsivePolicy::entry_search(body);
-            assert_eq!(content.height + prompt.height, height);
-            assert_eq!(prompt.y, content.y + content.height);
-            assert_eq!(prompt.y + prompt.height, body.y + height);
-        }
-        let layout = FrameLayout::single(
+        let mut layout = FrameLayout::single(
             ScreenSize {
                 width: 54,
                 height: 30,
@@ -2133,8 +2109,21 @@ mod tests {
             PanelRequest::default(),
             1,
         );
+        for height in 0..8 {
+            layout.rects.body = Rect {
+                x: 4,
+                y: 3,
+                width: 54,
+                height,
+            };
+            let expected =
+                ResponsivePolicy::entry_preview(layout.rects.body, entries.preview_placement);
+            assert_eq!(entries.allocations(layout).entries, expected.entries);
+            assert_eq!(entries.allocations(layout).preview, expected.preview);
+        }
         entries.presentation = EntryPresentation::Preview;
         assert_eq!(entries.allocations(layout).entries, layout.rects.body);
+        assert!(entries.minibuffer_prompt().is_none());
         assert!(entries.metadata_job.is_none());
     }
 
@@ -2430,7 +2419,7 @@ mod tests {
             assert_eq!(
                 entries.preview_rect,
                 ResponsivePolicy::entry_preview(
-                    ResponsivePolicy::entry_search(layout.rects.body).0,
+                    layout.rects.body,
                     EntryPreviewPlacement::Responsive
                 )
                 .preview

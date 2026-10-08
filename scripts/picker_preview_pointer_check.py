@@ -47,8 +47,8 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
             before_query = view.frames
             view.send(target.encode())
             view.wait_for(lambda text: view.frames > before_query and "ROW_000" in text
-                          and (f"{prompt} {target}" in text and "1 matches" in text
-                               and any(target in line and f"({preview_mode})" in line for line in view.rows()) if mode == "directory-mode"
+                          and any(target in line and f"({preview_mode})" in line for line in view.rows())
+                          and (f"{prompt} {target}" in text and "1 matches" in text if mode == "directory-mode"
                                else target in text and "1/1" in text), "requested preview target")
         enter()
         before = view.frames
@@ -144,11 +144,11 @@ def inactive_preview(binary: Path, root: Path, scratch: Path) -> None:
         view.execute("other-window")
         view.wait_for(lambda text: view.frames > before_focus
                       and view.screen.buffer[28][1].bg != inactive_background
-                      and "M-x" not in text and "Search:" in text and "Origin body." in text,
+                      and "M-x" not in text and "Search:" not in text and "Origin body." in text,
                       "left window selected with parked directory")
         wheel(view, "ROW_000")
         view.wait_for(lambda text: "ROW_000" not in text and "ROW_008" in text
-                      and "Origin body." in text and "Search:" in text,
+                      and "Origin body." in text and "Search:" not in text,
                       "inactive preview wheel keeps both windows")
         # Deleting the selected left window proves wheel did not steal focus.
         view.execute("delete-window")

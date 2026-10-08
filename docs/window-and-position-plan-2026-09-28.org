@@ -139,8 +139,9 @@ Zoom is per window, including when two windows display the same buffer.
   directory window and metadata modeline. M-x temporarily replaces the prompt;
   closing it restores the query and cursor. Spare columns may display echo text,
   with query visibility taking priority on narrow screens.
-  [[file:../notes/C431/index.org][Minibuffer placement]] records the next layout
-  change and supersedes the initial placement above the modeline.
+  [[file:../notes/C431/index.org][Minibuffer placement]] records the implemented
+  borrowed window-input capability and supersedes
+  the initial placement above the modeline.
 - <<decision-directory-content-colours>> User direction, 2026-10-07: content
   previews use the shared isearch match faces. Contents excerpts beside the tree
   start farther right and receive bounded shared syntax highlighting on a worker.

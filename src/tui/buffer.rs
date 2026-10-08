@@ -245,6 +245,7 @@ pub(super) trait PreviewView:
     + LandOnMark
     + BufferMarks
     + Highlighting
+    + super::window::WindowInput
     + super::preview_point::PreviewPoint
 {
 }
@@ -256,6 +257,7 @@ impl<
             + LandOnMark
             + BufferMarks
             + Highlighting
+            + super::window::WindowInput
             + super::preview_point::PreviewPoint,
     > PreviewView for T
 {

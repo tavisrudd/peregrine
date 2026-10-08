@@ -5916,6 +5916,8 @@ impl super::motion::CursorWindow for SourceView {
     }
 }
 
+impl super::window::WindowInput for SourceView {}
+
 impl super::window::WindowPaint for SourceView {
     fn reconcile_cursor(
         &mut self,

@@ -139,8 +139,9 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
             view.send(b"\x18o")
             # Prefix and queued preview frames do not prove focus changed.
             view.wait_for(lambda text: view.frames > before
-                          and view.screen.buffer[28][1].bg != inactive_background,
-                          "focus origin window")
+                          and view.screen.buffer[28][1].bg != inactive_background
+                          and "Search:" not in text,
+                          "focus origin window hides parked directory query")
             wheel_rows(view, "scroll-file-038.org", True, tree_column)
             view.wait_text("SCROLL_39_BODY")
             before = view.frames

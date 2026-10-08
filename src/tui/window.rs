@@ -27,6 +27,23 @@ pub(super) use responsive::{
 };
 pub(super) use tree::{Axis, WindowTree};
 
+/// Borrowed window input displayed in the frame minibuffer. The window
+/// retains the query and cursor while a frame overlay temporarily owns input.
+#[derive(Clone, Copy)]
+pub(super) struct MinibufferPrompt<'a> {
+    pub label: &'static str,
+    pub query: &'a str,
+    pub cursor_byte: usize,
+    pub label_face: faces::FaceId,
+    pub suppressed_attrs: u16,
+}
+
+pub(super) trait WindowInput {
+    fn minibuffer_prompt(&self) -> Option<MinibufferPrompt<'_>> {
+        None
+    }
+}
+
 /// A searchable entry surface and its independent buffer preview, inside
 /// their owning window's body. Preview dimensions include its own chrome.
 #[derive(Clone, Copy, Debug)]
@@ -43,20 +60,6 @@ pub(crate) enum EntryPreviewPlacement {
 }
 
 impl ResponsivePolicy {
-    /// Window-local persistent search above the ordinary modeline.
-    pub(super) fn entry_search(body: Rect) -> (Rect, Rect) {
-        let height = usize::from(body.height > 0);
-        let content = Rect {
-            height: body.height.saturating_sub(height),
-            ..body
-        };
-        let prompt = Rect {
-            y: body.y.saturating_add(content.height),
-            height,
-            ..body
-        };
-        (content, prompt)
-    }
     pub(super) fn entry_preview(
         body: Rect,
         placement: EntryPreviewPlacement,

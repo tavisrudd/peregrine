@@ -946,10 +946,15 @@ readiness gate. Pending auxiliary loads use the shared preview poll interval.
 :ADDED: [2026-10-07 Wed 20:55]
 :END:
 FrameLayout separates selected-window styling (=active=) from keyboard input
-ownership (=input_active=). A frame overlay suppresses the directory query cursor
-without dimming its window; cancellation restores it. =entry_search= carves one
-bounded row from the entry body before shared preview allocations are resolved.
-The ordinary modeline and final echo positions remain unchanged. Shared modeline
+ownership (=input_active=). A frame overlay replaces the selected window's
+borrowed minibuffer prompt
+without dimming its window; cancellation restores the query and cursor. The
+entry body reserves no query row. =draw_minibuffer_prompt= uses the existing
+query viewport renderer, whose occupied-column result includes the cursor.
+=ResponsivePolicy::minibuffer_echo= assigns only remaining columns to echo,
+with a two-cell gap and no reduction of the query viewport.
+The ordinary modeline and final minibuffer/echo positions remain unchanged.
+Shared modeline
 cache keys include optional selection details; filename hit widths reserve the
 same details budget as painting. Warm directory chrome and idle metadata polling
 have a zero-allocation regression.
@@ -977,3 +982,9 @@ text/style writers, including its auxiliary preview. The draw-local option is
 restored after errors and does not apply to ordinary directory previews in
 find-file. It adds no second cell traversal. The independently customizable
 =directory-search-prompt= face shares the minibuffer prompt's built-in properties.
+
+The generic =WindowInput= capability defaults to no prompt. Directory navigation
+exports a borrowed descriptor; ordinary source views and preview-only entry
+trees export none. Frame drawing reads only its selected view when no overlay
+owns input. Warm minibuffer composition, including long Unicode queries and
+optional right-hand echo, has a zero-allocation regression.
