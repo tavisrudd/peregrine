@@ -734,7 +734,11 @@ boundary that excludes the cwd root from fallback after admission, arrows, pages
 and endpoints. First admission explicitly selects the root. Its preview remains
 blank and tree geometry uses the full body until selection moves to a child.
 Its pointer target remains available, and an explicit root selection survives
-refitting with an empty query. An empty directory retains its initial root
+refitting with an empty query. Returning to the first keyboard-selectable child
+reveals the preceding root when both rows fit. Clearing a textual query prefers
+the snapshot capability for initial selection, restoring root focus, top zero
+and blank preview. This preference survives attachment and discovery publication;
+a later selection or query supersedes it before projection publication. An empty directory retains its initial root
 selection and has no preview. Named document search commands reuse
 the entry interaction. A buffer-wide refresh generation prevents an older window's request
 from replacing newer facts. Query replacement cancels query and projection work; resize and theme changes

@@ -890,7 +890,10 @@ impl EntryWindow {
         next.preview_placement = self.preview_placement;
         next.theme = self.theme;
         next.pointer_generation = self.pointer_generation;
-        next.preferred_target = self.selected_identity();
+        next.preferred_target = self
+            .preferred_target
+            .clone()
+            .or_else(|| self.selected_identity());
         next
     }
     pub(super) fn root(&self) -> &Path {
@@ -956,8 +959,9 @@ impl EntryWindow {
             return;
         };
         let selected = self
-            .selected_identity()
-            .or_else(|| self.preferred_target.clone());
+            .preferred_target
+            .clone()
+            .or_else(|| self.selected_identity());
         let revision = self.revision;
         let generation = self.projection_generation;
         let budget = self.size.1.max(1);
@@ -1349,12 +1353,13 @@ impl EntryWindow {
         Action::Handled
     }
     fn keep_visible(&mut self) {
+        let first_selectable = self.selectable.get(self.keyboard_start).copied();
         TreeWindow {
             tree: &mut self.tree,
             entries: &self.projection,
             height: self.size.1,
         }
-        .keep_point_visible();
+        .keep_point_visible_with_start_context(first_selectable);
     }
     pub(super) fn preview_rows(&mut self) -> super::motion::WindowRows {
         TreeWindow {
@@ -1470,9 +1475,18 @@ impl EntryWindow {
             | Command::InputKillBackwardWord
             | Command::InputDeleteBackward
             | Command::InputDeleteForward => {
+                let had_query = !self.query.is_empty();
                 if edit_query(&mut self.query, &mut self.input_cursor, key) == QueryEdit::Changed {
                     self.previewing = true;
                     self.cancel_accept();
+                    if had_query && self.query.trim().is_empty() {
+                        self.preferred_target =
+                            self.snapshot.initial_selection().map(|path| EntryIdentity {
+                                path: path.to_owned(),
+                                location: None,
+                                matched: false,
+                            });
+                    }
                     self.schedule();
                 }
             }
@@ -1854,17 +1868,27 @@ impl SearchSelection for EntryWindow {
     }
     fn selection_key(&mut self) {
         self.cancel_accept();
+        if self.preferred_target.take().is_some() {
+            self.schedule();
+        }
     }
     fn select_index(&mut self, index: usize) {
+        let had_preference = self.preferred_target.take().is_some();
         self.selected = index;
         self.tree.cursor = self.selectable.get(index).copied().unwrap_or(0);
         self.cancel_accept();
         self.previewing = true;
+        let generation = self.projection_generation;
         if let Some(layout) = self.fitted_layout {
             self.fit(layout);
         }
         self.keep_visible();
         self.select_preview();
+        // A pending projection must retain this newer selection rather than
+        // the identity captured before the user's movement or click.
+        if self.projection_generation == generation && (had_preference || self.job.is_some()) {
+            self.schedule();
+        }
     }
 }
 pub(super) enum Action {
@@ -2759,6 +2783,109 @@ mod tests {
     }
 
     #[test]
+    fn returning_to_first_child_reveals_root_without_selecting_it() {
+        let mut window = window();
+        window.tree.top = 1;
+        window.command(Command::MenuNext, key(KeyCode::Down));
+        window.command(Command::MenuPrevious, key(KeyCode::Up));
+        assert_eq!(window.tree.cursor, 1);
+        assert_eq!(window.tree.top, 0);
+        assert!(window.pointer_select(
+            0,
+            TreeViewport {
+                body_start: 0,
+                height: 20,
+                width: 54
+            },
+            Instant::now(),
+        ));
+        assert_eq!(window.tree.cursor, 0);
+    }
+
+    #[test]
+    fn query_clear_restores_root_and_newer_input_overrides_pending_restore() {
+        let fixture = FileFixture::new("query-clear-root");
+        for width in [100, 54] {
+            for clear in [
+                Command::InputKillAll,
+                Command::InputDeleteBackward,
+                Command::InputKillLine,
+            ] {
+                let mut entries = incomplete_window(&fixture);
+                entries.size = (width, 27);
+                entries.query = "chosen".to_owned();
+                entries.input_cursor = entries.query.len();
+                entries.schedule();
+                settle(&mut entries);
+                assert_eq!(
+                    entries.selected_target().unwrap().0,
+                    fixture.0.join("chosen.org")
+                );
+                match clear {
+                    Command::InputKillAll => {
+                        entries.command(
+                            clear,
+                            KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL),
+                        );
+                    }
+                    Command::InputDeleteBackward => {
+                        for _ in 0..6 {
+                            entries.command(clear, key(KeyCode::Backspace));
+                        }
+                    }
+                    _ => {
+                        entries.command(
+                            Command::InputStart,
+                            KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL),
+                        );
+                        entries.command(
+                            clear,
+                            KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL),
+                        );
+                    }
+                }
+                assert!(entries.query.is_empty());
+                let mut attached = entries.attached();
+                attached.size = entries.size;
+                attached.schedule();
+                settle(&mut entries);
+                settle(&mut attached);
+                for window in [&entries, &attached] {
+                    assert_eq!(window.selected_target(), Some(&(fixture.0.clone(), true)));
+                    assert_eq!(window.tree.top, 0);
+                    assert!(window.preview_target().is_none());
+                }
+                // Clear again, but move before the replacement projection lands.
+                entries.query = "chosen".to_owned();
+                entries.input_cursor = 6;
+                entries.schedule();
+                settle(&mut entries);
+                entries.command(
+                    Command::InputKillAll,
+                    KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL),
+                );
+                entries.command(Command::MenuNext, key(KeyCode::Down));
+                settle(&mut entries);
+                assert_eq!(
+                    entries.selected_target().unwrap().0,
+                    fixture.0.join("chosen.org")
+                );
+                entries.command(Command::EntrySelfInsert, key(KeyCode::Char('c')));
+                entries.command(
+                    Command::InputKillAll,
+                    KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL),
+                );
+                entries.command(Command::EntrySelfInsert, key(KeyCode::Char('c')));
+                settle(&mut entries);
+                assert_eq!(
+                    entries.selected_target().unwrap().0,
+                    fixture.0.join("chosen.org")
+                );
+            }
+        }
+    }
+
+    #[test]
     fn failed_replacement_keeps_preview_and_reports_error() {
         let mut window = window();
         let ready = Target {
@@ -3353,6 +3480,14 @@ mod tests {
                 &WorkerPermit::for_test(),
             )
             .unwrap();
+        root_peer.query = "chosen".to_owned();
+        root_peer.input_cursor = 6;
+        root_peer.schedule();
+        settle(&mut root_peer);
+        root_peer.command(
+            Command::InputKillAll,
+            KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL),
+        );
         sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
         let due = Instant::now() + Duration::from_secs(3);
         while !root_peer.snapshot.discovery_complete() {

@@ -38,7 +38,9 @@ choom -n 1000 -- python3 scripts/command_availability_check.py --binary target/d
 =scripts/directory_mode_check.py= uses the same completed-frame PTY observer as
 =scripts/core_event_check.py=. It exercises wide and deep directory fixtures at
 100 and 54 columns, reversed Orderless terms, single-Enter opening while a query
-is pending, return to the invoking file with a fresh subsequent search, resize, always-live query editing, named-search isolation, and direct return on
+is pending, root visibility after arrow and wheel traversal, root-focus restoration
+through C-u, Backspace and C-a C-k, return to the invoking file with a fresh
+subsequent search, resize, always-live query editing, named-search isolation, and direct return on
 Escape and C-g, including cancellation during pending acceptance. It
 prints observed tree, query, preview and exit wall latency plus resident
 and peak memory. These include observer and scheduling cost; they are not cold

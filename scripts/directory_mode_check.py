@@ -59,6 +59,41 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
         view.wait_for(lambda screen: "Search:" in screen and any(branch in screen for branch in ("├", "└")),
                       "usable directory tree", timeout=20)
         initial_ms = (time.monotonic() - began) * 1000
+        root_label = start.parent.name + "/"
+        def root_focused(screen: str) -> bool:
+            return any("›" in row and root_label in row for row in view.rows())
+
+        view.wait_for(root_focused, "initial root focus")
+        # Traverse beyond the viewport, then return to the first child.
+        for mouse in (False, True):
+            view.send(b"\x1b[B")
+            view.wait_for(lambda screen: not root_focused(screen), "first child selection")
+            # Finish observing the root-to-child preview layout before choosing
+            # the mouse coordinate; narrow previews occupy the upper rows.
+            while view._read_frame(time.monotonic() + 0.15):
+                pass
+            tree_row = next(row for row, line in enumerate(view.rows(), 1)
+                            if "├" in line or "└" in line)
+            down = f"\x1b[<65;2;{tree_row}M".encode() if mouse else b"\x1b[B"
+            before = view.frames
+            view.send(down * 50)
+            view.wait_for(lambda screen: view.frames > before and not root_focused(screen),
+                          "scroll away from root")
+            before = view.frames
+            up = f"\x1b[<64;2;{tree_row}M".encode() if mouse else b"\x1b[A"
+            view.send(up * 100)
+            view.wait_for(lambda screen: view.frames > before and
+                          any(root_label in row and "›" not in row for row in view.rows()),
+                          "root remains visible above first child")
+
+        for clear in (b"\x15", b"\x7f" * len(query), b"\x01\x0b"):
+            view.send(query.encode())
+            view.wait_for(lambda screen: f"Search: {query}" in screen and
+                          "Directory preview body." in screen, "query before clear")
+            view.send(clear)
+            view.wait_for(lambda screen: root_focused(screen) and
+                          "Directory preview body." not in screen and "matches" not in screen,
+                          "clear restores root with blank preview")
         began = time.monotonic()
         view.send(query.encode())
         view.wait_for(lambda screen: f"Search: {query}" in screen

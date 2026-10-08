@@ -515,9 +515,20 @@ pub(super) trait PointMotion {
     /// Keeps point inside the rows and on screen, after a jump put it
     /// anywhere.
     fn keep_point_visible(&mut self) {
+        self.keep_point_visible_with_start_context(None);
+    }
+
+    /// Reveal preceding context at the first selectable row, when it fits
+    /// alongside point. Selection eligibility remains the caller's policy.
+    fn keep_point_visible_with_start_context(&mut self, first_selectable: Option<usize>) {
         let end = self.motion_options().end;
         let mut rows = self.window_rows();
         rows.reveal(end);
+        if first_selectable.is_some_and(|first| rows.point <= first)
+            && rows.point.saturating_sub(rows.start) < rows.rows()
+        {
+            rows.top = rows.start as isize;
+        }
         self.set_window_rows(rows, Moved::Point);
     }
 
@@ -876,6 +887,32 @@ mod tests {
         fn recenter_cycle(&mut self) -> &mut RecenterCycle {
             &mut self.1
         }
+    }
+
+    #[test]
+    fn start_context_reveal_preserves_point_and_respects_window_height() {
+        for height in [0, 1, 2, 20] {
+            let mut window = Window(rows(1, 1, 100, height), RecenterCycle::default());
+            window.keep_point_visible_with_start_context(Some(1));
+            assert_eq!(window.0.point, 1);
+            assert_eq!(window.0.top, if height >= 2 { 0 } else { 1 });
+        }
+        let mut window = Window(rows(2, 2, 100, 20), RecenterCycle::default());
+        window.keep_point_visible_with_start_context(Some(1));
+        assert_eq!(window.0.top, 2);
+        window.0.start = 5;
+        window.0.point = 6;
+        window.0.top = 6;
+        window.keep_point_visible_with_start_context(Some(6));
+        assert_eq!(window.0.top, 5);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                window.0.top = 6;
+                window.keep_point_visible_with_start_context(Some(6));
+                assert_eq!(window.0.top, 5);
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     #[test]

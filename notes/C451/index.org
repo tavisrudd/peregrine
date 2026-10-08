@@ -1,0 +1,142 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C451
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User screenshot: scrolling down and back up hides the directory root
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11d4f-f47d-7699-8b24-991ffdc3cb07
+:ADDED: [2026-10-08 Thu 13:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 13:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C451 — Keep directory root visible after scrolling back to the top
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11d4f-f47d-7699-8b24-991e3c1e1180
+:ADDED: [2026-10-08 Thu 13:59]
+:END:
+
+After moving down through directory rows, returning to the first child leaves
+the root above the viewport. Keep that context row visible and clickable.
+Clearing a search with C-u, Backspace or C-a C-k must restore the initial root
+selection, top-of-tree viewport and blank preview.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11d4f-f47d-7699-8b24-991d823c4517
+:ADDED: [2026-10-08 Thu 13:59]
+:END:
+
+Allowed paths: shared row movement, entry controller, relevant tests, directory
+terminal checker, README and routed context docs. Preserve keyboard exclusion
+of the root after admission; it must remain visible for mouse selection.
+
+Gate: arrows and wheel return to a viewport containing the root; clearing via
+each input path restores root focus, top zero and blank preview at desktop and
+phone widths. Cover pending query and discovery replacement, narrow heights,
+normal previews and warm-path allocations. Run full checks, independent review,
+terminal screenshots and an affected-path retained comparison before closeout.
+
+* DONE Keep directory root visible after scrolling back to the top
+:PROPERTIES:
+:ID: org:01a11d4f-f47d-7699-8b24-991c252a1aa9
+:ADDED: [2026-10-08 Thu 13:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 14:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+Add a generic bounded start-context option to point reveal. Entry navigation
+supplies its first keyboard-selectable row; reaching it reveals the preceding
+context when both fit. Clearing a query explicitly prefers the source capability
+for initial selection before preparing the empty projection. Resize and ordinary
+mouse selection must not reset focus.
+
+The change adds constant work per selection, with no row traversal, allocation
+or environment lookup. It should preserve normal preview and movement costs.
+
+** Selection and viewport contract
+:PROPERTIES:
+:ID: org:01a11d5d-d51c-73ec-a5f2-d4fee69d175e
+:ADDED: [2026-10-08 Thu 14:14]
+:END:
+
+Returning to the first keyboard-selectable child exposes the preceding root
+when both rows fit. The shared point-reveal option preserves selection eligibility
+and ordinary window defaults. Clearing a textual query uses the snapshot's
+initial-selection capability to restore root focus and blank preview.
+
+The preference belongs to the window and survives attachment and shared discovery
+publication. Newer navigation, including a key at the current endpoint, revokes
+it. Projection generation checks reject stale captures; geometry refitting avoids
+submitting a duplicate replacement projection.
+
+** Review and functional evidence
+:PROPERTIES:
+:ID: org:01a11d5d-d51c-73ec-a5f2-d4fde08e938c
+:ADDED: [2026-10-08 Thu 14:14]
+:END:
+
+Independent code review found a pending-clear selection race and redundant
+projection scheduling during refitting; both are resolved. Regression coverage
+includes all clear methods, pending requery, attachment, shared discovery
+publication, tiny viewport heights and allocation-free repeated reveal.
+
+The completed-frame [[file-rev:9ecf9cbc:scripts/directory_mode_check.py][directory checker]] now covers scroll-back root visibility and clear restoration
+in wide and deep fixtures at 100 and 54 columns. Private tmux screen text and
+opened screenshots confirm root clicking, first-child focus after scroll-back,
+and root focus with blank preview after every clear method. Normal Org, Markdown
+and Rust previews pass wheel, cancellation, Enter, pointer opening and resize,
+including inactive panes, through the shared preview checker.
+
+** Performance acceptance
+:PROPERTIES:
+:ID: org:01a11d63-8b53-7619-ac3e-ca6ab9dad279
+:ADDED: [2026-10-08 Thu 14:20]
+:END:
+
+The cost estimate is a few scalar comparisons per selection, no additional draw
+work and no steady-path allocation. Six interleaved control, candidate and
+control-null rounds at 100 by 30 and 54 by 30 used retained release executables
+built with Rust 1.99.0 on CPU 18, address randomization disabled. The control is
+9ecf9cbc; the candidate contains this card's implementation and documentation,
+with no foreign source changes. Retention uses the shared release target and
+includes test executables for the scrolling harness.
+
+Decorated README output is identical. Its corpus SHA-256 is
+056f7b95614575eea128aa90760cdac0dbdbc69a3073497e11094a39cdba78c9.
+Median instruction ratios are 1.00142 at width 100 and 0.99926 at width 54;
+null medians are 1.00001 with all counters fully enabled. These renderer counters
+are shared-path smoke evidence, not isolated directory movement costs.
+
+The source scrolling harness preserves visited lines and warm output with no
+failures. Warm candidate p95 frame times range from 32.5 to 49 microseconds,
+with no warm frames over 8 milliseconds. The wide warm page case changes from
+45.5 to 49 microseconds while other cases vary in both directions; these small
+wall differences do not establish an improvement. Cold staging occasionally
+exceeds the budget in every arm and is unchanged by this work.
+
+The ordinary file-picker comparison uses 200 files, 100 lines per file, 30 keys
+at 12 millisecond intervals and the all-match query =file-=. Its corpus SHA-256 is
+5e02b478692b056d16be9b8334dd0ff35db8a741e599391c4b62db0600c519d4.
+Both widths complete with no failures. Final-preview medians remain about
+102 milliseconds in all arms, with matching coalescing and previews shown.
+These PTY arrival timings include scheduling and emulation, not SSH transport
+or isolated rendering CPU time. The comparison shows no material shared-path
+regression; repeated context reveal separately asserts zero UI allocations.
+
+Workspace tests, formatting, clippy with warnings denied and card validation
+pass. Reproduce the comparison with the committed control and this card's fix,
+retaining both with tests, then run the existing benchmark driver with README,
+zero synthetic blocks, six print and scroll rounds, and picker query =file-=.

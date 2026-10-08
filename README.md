@@ -786,6 +786,9 @@ Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
 The starting directory is selected initially, with a blank preview and the tree
 using the full window body. Moving to a child enables the normal preview pane.
 Keyboard movement skips the root thereafter; mouse clicks can select it again.
+Returning to the first child reveals the root above it when both rows fit.
+Clearing the query with `C-u`, Backspace or `C-a C-k` restores the initial root
+selection, top-of-tree viewport and blank preview.
 The wheel moves one row per tick, including connecting directories.
 Over an inactive directory pane, it moves that pane without changing focus.
 An empty directory keeps its root selected with no contents preview.

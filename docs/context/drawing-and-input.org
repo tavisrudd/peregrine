@@ -573,6 +573,9 @@ wake. Tree-only views and viewport previews always answer with point.
   visual-cell preference and persistent body-relative goal; the viewport cursor
   engine owns cursor commands. Page, wheel, recenter and structural operations
   retain the existing shared =PointMotion= and =OutlineMotion= interfaces.
+  Point reveal accepts an optional first-selectable row to retain preceding
+  start context when it fits alongside point. This changes viewport visibility
+  without changing selection eligibility; ordinary callers keep their defaults.
 
 - =src/tui/document_outline.rs=: document outline data construction, parent and
   preamble entries, retained tree label adapters, heading path presentation and
