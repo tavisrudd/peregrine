@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C421
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: file terms # content terms should change directory-mode preview to above the results
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 18:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 19:13]
+  Note: Implemented and verified in the C421 commit
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -88,3 +92,6 @@ above the result tree on desktop and phone.
 The requested ephemeral directory lifetime and general M-x command availability
 are separate follow-ups on [[file:../C422/index.org][directory closure]] and
 [[file:../C423/index.org][command availability]].
+
+Implemented in [[file-rev:4203bd75:src/tui/entry_view.rs][the shared entry
+controller]] and [[file-rev:4203bd75:src/tui.rs][major-mode command dispatch]].
