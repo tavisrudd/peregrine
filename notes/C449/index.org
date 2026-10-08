@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C449
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: populated initial tree, root selection and blank root preview
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-08 Thu 12:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 13:19]
+  Note: Implemented and verified in 0689fbd4
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -124,7 +128,8 @@ by [[file:../C448/index.org][the startup profile]]. A project summary is deferre
 :END:
 
 Release comparison used the clean C448 closeout at =fb307c2b006f= and this
-card's owned working-tree changes, built with Rust 1.99.0 and the shared release
+card's implementation at =0689fbd4=, retained before commit with only owned
+changes, built with Rust 1.99.0 and the shared release
 target. The retained candidate executable hash is
 =f6f529d863fe9d564b271e14c54902b5e44e92168116b2474eaa7e08c4c97f87=.
 There were no foreign changed files in the candidate. Six interleaved rotating
@@ -173,7 +178,7 @@ matching normal find-file rather than the rejected zero-dimension variant's
 are superseded by the reviewed fixes described above.
 
 Use the committed startup comparison and phase profiler described in
-[[file-rev:fb307c2b:docs/context/measurement.org][the measurement context]], with
+[[file-rev:0689fbd4:docs/context/measurement.org][the measurement context]], with
 =--candidate-root-first= for this candidate and =--control-root-first= when both
 revisions use root-first admission. No early-tree ratio is a claim that total
 recursive scanning has been removed.
