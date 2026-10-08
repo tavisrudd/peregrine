@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C441
+:LANE:     org-view
+:TODO_STATE: NEXT
+:MODE:     CONTRACT
+:ORIGIN:   User: x f and related open/search commands from cards: buffers should default to the normal project root rather than the VFS
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a119f1-8e6e-7942-ac32-400f04c56100
+:ID: org:01a11a00-95e4-7415-b53c-19fc9d338820
+:ADDED: [2026-10-07 Wed 22:33]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-07 Wed 22:36]
+  Note: User-selected after C416
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C441 — Project-root navigation from provider buffers
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11a00-95e4-7415-b53c-19fbca9b9e20
+:ADDED: [2026-10-07 Wed 22:33]
+:END:
+
+The user wants =x f= and related file-opening and project-search commands from
+=cards:= buffers to start in the normal filesystem project root. They currently
+default to the provider namespace. This is separate from the startup modeline
+flicker tracked in [[file:../C440/index.org][C440]].
+
+Keep generated buffers socket-backed, but make their default filesystem
+navigation context match the application project that launched =c=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11a00-95e4-7415-b53c-19fa3d6500dc
+:ADDED: [2026-10-07 Wed 22:33]
+:END:
+
+Allowed paths: generic resource navigation context, frontend resource metadata,
+shared picker and directory-command root selection, focused tests, relevant
+resource-provider/navigation docs, and this card. If the producer must supply
+new metadata, coordinate a bounded counterpart in agentic-workflow rather than
+teaching ov about card layouts or project-name URI segments.
+
+Gate: =x f= and related filesystem open/search commands invoked from generated
+=cards:= buffers start at the application's real project root and discover its
+ordinary files. Cover overview, single-card and combined packets, invocation
+from a project subdirectory, explicit =c --root=, and external/shared notes.
+The root must be the application project, not a card directory, notes store or
+synthetic VFS path. Root toggles and directory/content search use the same
+default context. Preserve explicit provider browsing, provider reads, links,
+source-query context and editor coordinates. Ordinary filesystem buffers keep
+their existing root selection.
+
+Validate root selection through focused generic tests and terminal acceptance
+at desktop and phone widths. Read the routed navigation/resource context and
+performance rules before implementation.
+
+* TODO Project-root navigation from provider buffers
+:PROPERTIES:
+:ID: org:01a11a00-95e4-7415-b53c-19f908f21433
+:ADDED: [2026-10-07 Wed 22:33]
+:END:
+
+Analysis at =d531bcde=:
+
+- [[file-rev:d531bcde:src/tui/overlay.rs][project_file_picker]] derives a current
+  location and calls the shared =FilePicker::new=.
+- [[file-rev:d531bcde:src/tui/file_picker.rs][FilePicker::starting_at]] computes
+  its project with =frontend::root(current).or_else(|| project_root(current))=.
+  For a virtual location, the provider root wins before normal filesystem
+  discovery. Its home directory likewise prefers =frontend::directory=.
+- [[file-rev:d531bcde:src/frontend/protocol.rs][Provider root and directory]]
+  derive synthetic paths from the URI scheme; the root of a =cards:= resource
+  is =cards:=, not the application's physical checkout.
+- [[file-rev:d531bcde:src/resource.rs][ResourceData]] separates provider authority
+  from optional physical origin and producer context. Generated command packets
+  deliberately omit physical origin. In the =c= producer, packet cwd is used
+  for relative-link resolution but is not a published project-navigation root.
+  Single-card packet cwd can also be the card directory, so that value alone
+  would not satisfy the requested project-root default.
+
+Implementation route: resolve a generic buffer navigation context independently
+of its resource address and source-position authority. Reuse a trustworthy real
+application project root when available, or extend the provider resource
+contract to carry that root explicitly. A launch-directory fallback must not
+override an explicit remote project selection. Feed the context into shared
+picker/directory root selection, including root toggles and content-search
+entry points; inspect related commands for the same virtual-path assumption.
+Do not fabricate a physical file origin for a generated packet or infer the
+checkout from the basename embedded in =cards:<project>/<label>.org=.
+
+Retain explicit VFS browsing as a user-selected operation. The C195 listing
+restriction in agentic-workflow controls which command buffers appear there;
+it does not make =cards:= the default filesystem search root.
