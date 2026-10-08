@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C452
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C198 in agentic-workflow: unchanged retained ov control rejects fs.changed publication for originless Markdown with Transformed mode content requires explicit source origins
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11cca-eaad-77f1-8b41-1e340090b964
+:ID: org:01a11d7d-6214-72bd-8b47-1f9d022b9721
+:ADDED: [2026-10-08 Thu 14:48]
+:END:
+#+title: C452 — Repair automatic refresh of originless Markdown resources
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11d7d-6214-72bd-8b47-1f9cf78b9f4c
+:ADDED: [2026-10-08 Thu 14:48]
+:END:
+
+C198 startup verification reproduced an existing failure in unchanged retained
+org-view 4e740eb1fbd7. An originless text/markdown resource opens and explicitly
+reloads successfully, but fs.changed triggers: "Transformed mode content
+requires explicit source origins". The accepted buffer remains unchanged.
+This occurs at 120 columns; it is independent of initialization bootstrap.
+The temporary reproduction uses the frontend startup Provider fixture and
+publishes v1, explicitly reloads v2, then sends fs.changed for v3.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11d7d-6214-72bd-8b47-1f9b522b8a67
+:ADDED: [2026-10-08 Thu 14:48]
+:END:
+
+Inspect shared resource reload, mode preparation and source-origin validation
+before naming implementation paths. Include focused frontend contracts and
+resource-provider context updates when needed.
+
+Gate: originless Markdown accepts a watched replacement at desktop and phone
+widths through ordinary guarded publication. Preserve resource authority,
+revision freshness and explicit origin requirements for actual transformed
+source mappings. Prove the regression against the retained control.
+
+* TODO Repair automatic refresh of originless Markdown resources
+:PROPERTIES:
+:ID: org:01a11d7d-6214-72bd-8b47-1f9a695206dc
+:ADDED: [2026-10-08 Thu 14:48]
+:END:
+
+Add a regression for an originless Markdown resource receiving fs.changed
+following an explicit reload. Locate the incorrect transformed-content guard,
+fix the shared reload path and verify both widths and stale-result rejection.
