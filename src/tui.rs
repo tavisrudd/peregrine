@@ -2182,6 +2182,14 @@ impl App {
     }
 
     fn reveal_mark_ancestors(&mut self, local_line: usize) {
+        if self.reveal_line_ancestors(local_line, true) {
+            self.reflow(self.width, self.height);
+        }
+    }
+
+    /// Mutate folds without publishing an intermediate layout. Callers can
+    /// combine restoration and reveal before reflowing once.
+    fn reveal_line_ancestors(&mut self, local_line: usize, reveal_target_heading: bool) -> bool {
         let target_offset = self.facts.source_line_offsets[local_line - 1];
         let mut unfold = false;
         let outline_end = self
@@ -2191,15 +2199,15 @@ impl App {
         // The innermost heading holds the target in its body, unless the
         // target is the heading line itself.
         let mut own_body = next.is_some_and(|index| self.outline[index].offset < target_offset);
+        if !own_body && !reveal_target_heading {
+            next = next.and_then(|index| self.outline[index].parent);
+        }
         while let Some(index) = next {
             unfold |= self.folded.reveal(self.outline[index].offset, own_body);
             own_body = false;
             next = self.outline[index].parent;
         }
-        unfold |= self.reveal_folded_elements(&[local_line]);
-        if unfold {
-            self.reflow(self.width, self.height);
-        }
+        unfold | self.reveal_folded_elements(&[local_line])
     }
 
     fn pop_mark(&mut self) -> bool {
@@ -17902,6 +17910,113 @@ mod tests {
         );
         assert!(!super::run_search_stage(&mut nav, false));
         assert!(nav.stage_rx.is_none());
+    }
+
+    #[test]
+    fn isearch_accept_keeps_only_the_selected_context_and_peer_edits() {
+        for width in [100, 54] {
+            for direction in [1, -1] {
+                let source = "* Root\n** First\nA *needle* here.\n** Second\nAnother *needle* here.\n* Peer\nUnrelated body.\n* Closed\nUnrelated body.\n";
+                let mut app = App::new(source, Path::new("accept.org"), width, 24);
+                let [root, first, second, peer_key, closed] =
+                    ["Root", "First", "Second", "Peer", "Closed"]
+                        .map(|title| outline_offset(&app, title));
+                app.folded.extend([root, first, second, peer_key]);
+                app.reflow(width, 24);
+                let mut peer = app.attached_view(width, 24, None);
+                app.start_search(direction);
+                for ch in "needle".chars() {
+                    app.edit_search(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+                }
+                app.move_search_match(1, true);
+                let selected = app.source_point().unwrap().clone();
+                let selected_heading = if selected.byte() < second {
+                    first
+                } else {
+                    second
+                };
+                let other = if selected_heading == first {
+                    second
+                } else {
+                    first
+                };
+                peer.folded.remove(&peer_key);
+                peer.folded.insert(closed);
+                // A different fold kind on a search-touched key must also survive.
+                peer.folded.set(other, Some(crate::folds::Fold::Children));
+                peer.synchronize_buffer_state();
+                app.edit_search(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                assert!(app.search().is_none());
+                assert_eq!(app.source_point(), Some(&selected));
+                assert!(!app.folded.contains(&root));
+                assert!(!app.folded.contains(&selected_heading));
+                assert_eq!(app.folded.get(other), Some(crate::folds::Fold::Children));
+                assert!(!app.folded.contains(&peer_key));
+                assert!(app.folded.contains(&closed));
+                assert!(cursor_text(&app).contains("needle"));
+                peer.refresh_buffer_state();
+                assert_eq!(peer.folded, app.folded);
+            }
+        }
+    }
+
+    #[test]
+    fn isearch_accept_refolds_other_numeric_matches_in_every_stage_state() {
+        for stage in [0, 1, 2] {
+            let mut nav = folded_search_window();
+            let original = nav.app.folded.clone();
+            nav.app.start_search(1);
+            type_query(&mut nav, "marker25");
+            if stage > 0 {
+                assert!(super::run_search_stage(&mut nav, false));
+                if stage == 2 {
+                    land_stage(&mut nav);
+                }
+            }
+            nav.app
+                .edit_search(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            let mut expected = original;
+            expected.remove(&outline_offset(&nav.app, "Heading 25"));
+            assert_eq!(nav.app.folded, expected, "stage state {stage}");
+            assert_eq!(cursor_text(&nav.app).trim(), "Body marker25");
+            assert!(nav.app.search().is_none());
+            assert!(!super::run_search_stage(&mut nav, false));
+            assert!(nav.stage_rx.is_none());
+        }
+    }
+
+    #[test]
+    fn isearch_accept_preserves_heading_body_folds_and_nested_element_landing() {
+        let source =
+            "* Root\n** First\n- item\n  needle first\n** Second\n- item\n  needle second\n";
+        for query in ["First", "needle"] {
+            let mut app = App::new(source, Path::new("elements.org"), 54, 24);
+            let [root, first, second] =
+                ["Root", "First", "Second"].map(|title| outline_offset(&app, title));
+            let first_item = source.find("- item").unwrap();
+            let second_item = source.rfind("- item").unwrap();
+            app.folded
+                .extend([root, first, second, first_item, second_item]);
+            app.reflow(54, 24);
+            app.start_search(1);
+            for ch in query.chars() {
+                app.edit_search(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            let selected = app.source_point().unwrap().clone();
+            app.edit_search(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            assert_eq!(app.source_point(), Some(&selected));
+            assert!(!app.folded.contains(&root));
+            assert!(app.folded.contains(&second));
+            assert!(app.folded.contains(&second_item));
+            if query == "First" {
+                assert_eq!(app.folded.get(first), Some(crate::folds::Fold::Subtree));
+                assert!(app.folded.contains(&first_item));
+            } else {
+                assert!(!app.folded.contains(&first));
+                assert!(!app.folded.contains(&first_item));
+                assert!(cursor_text(&app).contains("needle first"));
+            }
+        }
     }
 
     #[test]

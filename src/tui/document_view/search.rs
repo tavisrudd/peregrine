@@ -317,17 +317,42 @@ impl App {
             search_ui::SearchKeyAction::Cancel => self.cancel_search(),
             search_ui::SearchKeyAction::Accept => {
                 self.land_search_stage();
+                self.refresh_buffer_state();
                 if let Some(mut search) = self.take_search() {
                     let row = search
                         .session
                         .selected_boundary()
                         .map(|boundary| boundary.row);
+                    let mut landing_line = None;
                     if let crate::tui::search_ui::SearchFinish::Accepted(Some(
                         crate::position::SnapshotPosition::Prepared(position),
                     )) = search.session.finish(true)
                     {
                         if let Some(row) = row {
+                            landing_line =
+                                position
+                                    .byte()
+                                    .checked_sub(self.source_byte_base)
+                                    .map(|byte| {
+                                        self.facts
+                                            .source_line_offsets
+                                            .partition_point(|start| *start <= byte)
+                                    });
                             self.install_search_point(row, position);
+                        }
+                    }
+                    if search.mode == SearchMode::Lines {
+                        let before = self.folded.clone();
+                        search
+                            .fold_undo
+                            .undo(&mut self.folded, self.source_byte_base);
+                        if let Some(line) = landing_line.filter(|line| *line > 0) {
+                            self.reveal_line_ancestors(line, false);
+                        }
+                        if self.folded != before {
+                            // Point retains the selected source boundary across
+                            // the layout that removes other matches' reveals.
+                            self.reflow(self.width, self.height);
                         }
                     }
                     self.push_mark_if_point_changed(search.origin_mark);

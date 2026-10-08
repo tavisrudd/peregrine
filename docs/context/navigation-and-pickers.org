@@ -59,6 +59,15 @@ geometry alone does not establish old painted candidate or buffer identity.
   Replacement projections rebuild the arena; exact source anchors carry the
   selected match across uniquely proved correspondence. Cancellation restores
   the original window checkpoint and only its attributable fold changes.
+  Document contents acceptance undoes search-owned fold reveals and opens only
+  the selected source line’s context through the shared line-reveal primitive.
+  Conditional undo preserves unrelated peer edits; the selected prepared point
+  survives the final reflow. A heading-line match keeps its own body folded.
+  Document cancellation can lose its restored viewport to a retained cursor
+  visibility capture ([[file:../../notes/C453/index.org][cancellation restoration]]).
+  Staged incremental publication can also lose hidden body matches
+  ([[file:../../notes/C454/index.org][staged matching]]); whole-query startup
+  and code-level staged acceptance checks isolate the Enter policy from that defect.
   Closing the search releases its arenas. Worker captures retain scalar search
   state and source anchors, then publication checks the current query, selection,
   resource and prepared revision before installation.

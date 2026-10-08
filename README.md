@@ -769,8 +769,9 @@ matches (`2/7`), and tree search counts rows. A query with no positive matches,
 such as `!tree`, has one stop at the start of each matching line.
 
 Point follows the selected match: forward search leaves it at the match's end,
-and backward search at its start. `RET` keeps that point; `Esc` or `C-g`
-restores the original point and viewport. Search in Org and Markdown follows
+and backward search at its start. `RET` keeps that point and only the selected
+match’s context unfolded; other search reveals are undone, preserving unrelated
+fold edits. `Esc` or `C-g` restores the original point and viewport. Search in Org and Markdown follows
 the displayed text and its source correspondence, including formatted text
 and link labels.
 

@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C454
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Agent terminal finding during C241, reproduced on retained control fe6c261ab8a4
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11dbc-4ddc-7073-aa61-2ac59bf9b864
+:ID: org:01a11dc4-ffc3-744c-bec2-9dc26918baf3
+:ADDED: [2026-10-08 Thu 16:06]
+:END:
+#+title: C454 — Staged isearch loses distant body matches during typing
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11dc4-ffc3-744c-bec2-9dc1d220aaeb
+:ADDED: [2026-10-08 Thu 16:06]
+:END:
+
+On a 3,000-heading Org document with =#+STARTUP: overview= and bodies
+=Some text for heading N=, type =Some heading 2999= one character at a time,
+waiting for each updated prompt. The final query reports =0/0= and the view
+remains near Heading 29. Typing =heading 2999= can retain heading-title matches
+while losing the body match. The retained control at =fe6c261ab8a4= and the
+C241 candidate reproduce the same behavior at desktop width.
+
+The failure happens before Enter and is independent of
+[[file:../C241/index.org][landing-only acceptance]]. Investigate full-view
+search caches and query restoration across staged publication; a precise
+causal attribution has not yet been established.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11dc4-ffc3-744c-bec2-9dc03217bca7
+:ADDED: [2026-10-08 Thu 16:06]
+:END:
+
+Allowed paths: document search reveal caches, stage publication and native
+search transfer, their regressions, and affected documentation. Read the
+render, drawing/input, background-work, navigation and measurement contexts
+before implementation.
+
+Gate: synchronous and staged documents agree on all heading and body matches
+while typing, refining and deleting a numeric query at desktop and phone
+widths. Publication must not replace whole-document candidates with only the
+currently folded projection’s rows. Preserve peer fold edits and cancellation.
+
+* TODO Staged isearch loses distant body matches during typing
+:PROPERTIES:
+:ID: org:01a11dc4-ffc3-744c-bec2-9dbf66694654
+:ADDED: [2026-10-08 Thu 16:06]
+:END:
+
+Reproduce the loss with a deterministic held-publication regression, then
+identify which cache or restored query loses hidden body rows. Check both
+slow staged publication between characters and a fast burst. Add real-terminal
+coverage that waits for content readiness as well as prompt readiness.

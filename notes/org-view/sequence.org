@@ -90,7 +90,6 @@ One implementer per group; each card is its own commit.
 :END:
 
 - [[file:../C336/index.org][C336]] — ov fix-org-links (decided contract).
-- [[file:../C241/index.org][C241]] — Isearch Enter unfolds only the landing match (decided).
 - [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose stay plain (decided).
 - [[file:../C340/index.org][C340]] — Sticky header instead of an empty header line (decided).
 - [[file:../C319/index.org][C319]] — Link-preview companion as a toggled minor mode (decided).

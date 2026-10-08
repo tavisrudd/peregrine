@@ -213,6 +213,10 @@ wake. Tree-only views and viewport previews always answer with point.
   supply the major mode's prepared text and proved source endpoints.
   Candidate-row caches remain separate from occurrence identity. Search point
   follows the selected endpoint while its query cursor stays in the minibuffer.
+  Contents-search acceptance restores attributable folds and reveals only the
+  selected source line. Mark and search landing share =reveal_line_ancestors=;
+  its fold-only mutation permits one reflow after restoration and reveal.
+
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. =Command::available= evaluates explicit requirements against immutable
   =CommandContext= facts. M-x constructs this snapshot from the selected window,

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C241
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   2026-09-30 tmux check of C43: same on the deployed build
 :CREATED_BY: opus-5.5-medium
@@ -22,8 +22,11 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state WAITING → STARTED [2026-10-08 Thu 15:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11dbc-4ddc-7073-aa61-2ac59bf9b864
 :END:
-#+title: C241 — Isearch leaves non-matching headings unfolded
+#+title: C241 — Isearch Enter keeps only landing context
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -33,35 +36,25 @@
 :ADDED:    [2026-09-30 Wed 14:19]
 :END:
 
-On a folded document, typing an isearch query one key at a time leaves headings unfolded that
-the final query does not match. A large synthetic Org document used =#+STARTUP: overview= with
-headings named Heading N and bodies containing Some text for heading N. Typing =heading 2999=
-revealed nearby headings 2996–2998, which stayed open after Enter. The behavior also occurred
-before [[file:../C43/index.org][staged relayout]]. This is an agent terminal
-finding, rather than a recorded user decision about accepted fold policy.
+Enter after document contents search now retains only the landing match’s
+context. Acceptance reverses search-owned reveals with conditional =FoldUndo=,
+then uses the shared source-line reveal primitive to open the landing line’s
+ancestors and hiding elements. Unrelated peer fold edits survive. The selected
+prepared source position and affinity survive the final reflow; a heading-title
+match retains its own heading fold.
 
-Current [[file-rev:d0bc2cd6:src/tui/document_view/search.rs][refresh_search]] undoes
-search-attributed fold changes before revealing the current query, preserving
-unrelated peer edits. Small-fixture and large staged terminal checks confirm
-that narrowing to =heading 2999= folds the earlier numeric headings again;
-the original accumulation defect no longer reproduces.
+The original defect was accumulated reveals while narrowing a numeric query
+on a folded document. Query refresh already undoes superseded search-owned
+reveals. This card implements the remaining user decision, 2026-10-05:
+[[file-rev:594ae78c:docs/window-and-position-plan-2026-09-28.org::decision-isearch-landing-unfold][Enter keeps only the landing context]].
+Search restoration and publication retain the conditional ownership established
+by [[file:../C296/index.org][native search transfer]]; acceptance does not assign
+a wholesale origin-fold snapshot.
 
-RET retains the folds revealed for every match of the final query: accepting
-=heading 299= leaves all matching headings open, while accepting =heading 2999=
-leaves only that heading open. Whether acceptance should keep all final matches
-or only the landing match's ancestors remains a product-policy question, not a
-requirement established by the original defect. [[file:../C296/index.org][Shared state transfer]] preserves
-conditional fold undo and search cancellation state across publication; do not
-replace that with wholesale origin-fold assignment.
-
-User decision, 2026-10-05 ([[file-rev:594ae78c:docs/window-and-position-plan-2026-09-28.org][window plan]]
-=decision-isearch-landing-unfold=): Enter after incremental search keeps only
-the landing match's context unfolded, as Emacs does (isearch with
-=search-invisible= set to =open= keeps open only the text holding point on
-exit). Route: in the RET path of
-[[file-rev:7da1fe09:src/tui/document_view/search.rs][document search]], undo
-the search-owned reveals, then reveal the landing heading's ancestors through
-the existing =FoldUndo= ownership.
+Terminal validation exposed independent defects in the retained control:
+[[file:../C453/index.org][cancellation viewport restoration]] and
+[[file:../C454/index.org][staged incremental body matching]]. They remain separate
+work; this fix changes Enter acceptance.
 
 * Scope and gate
 :PROPERTIES:
@@ -79,26 +72,65 @@ the existing =FoldUndo= ownership.
   leaves one heading open, not every match), keeping unrelated peer fold
   edits; a regression covers it. Use desktop and phone terminal checks.
 
-* TODO Reveal only current matches
+* DONE Reveal only current matches
 :PROPERTIES:
 :ID:       org:01a0f430-0e2f-7c1c-ad82-31eb7d0ebe91
 :ADDED:    [2026-09-30 Wed 14:19]
 :END:
-Current search restores the expected folds when the query narrows or stops
-matching. Small and staged documents agree at desktop and phone widths:
-=heading 2999= reveals that match without leaving neighboring headings open.
-Backspace restores matching folds, and cancellation restores the original view.
-The existing tests also cover stage replacement and preserving a peer's fold
-edits; these checks passed.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 16:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11dbc-4ddc-7073-aa61-2ac59bf9b864
+:END:
 
-Enter retains every match of the accepted query. A broad =heading 299= query
-therefore leaves several headings open; =heading 2999= leaves only its match
-open. This is a policy choice rather than the original accumulation defect.
+Acceptance now reverses attributable reveals and opens only the selected source
+line’s context. Mark landing keeps its existing heading-opening behavior through
+an explicit option on the same fold mutation primitive. Search acceptance
+combines undo and reveal before reflowing once when the final folds differ.
+No new drawing loop or per-mode search implementation was added.
 
-The original reveal-accumulation defect is resolved. What remains is the RET
-policy the user chose on 2026-10-05 (see Context): keep only the landing
-match's context unfolded. Do not change search restoration or replace
-=FoldUndo= with wholesale origin-fold assignment.
+Regressions cover queued, running and completed search stages, broad numeric
+matches, both directions, exact formatted-text source endpoints, nested list
+folds, heading-title landings, shared fold publication and unrelated peer edits.
+The independent review found no remaining correctness issue. Formatting,
+workspace tests, Clippy with warnings denied and card validation pass.
+
+Desktop and phone terminal checks cover numeric heading queries typed one key
+at a time, Backspace, fold cancellation and broad-query Enter acceptance on
+small and staged documents. Screenshots confirm that only the selected body is
+revealed after acceptance. Slow incremental body matching and cancellation
+viewport restoration have the preexisting failures linked in Context; the
+staged body acceptance check admits its complete query at startup to isolate
+Enter from that matching defect.
+
+The frame observer reports no findings for jumps, folding or narrowing at
+100 and 54 columns. Both the control and candidate report the same staged
+burst-versus-sequential difference: the final top row is Heading 42 rather than
+the body of Heading 41, at both widths. This is existing evidence under
+[[file:../C311/index.org][staged burst point preservation]], and the observer’s
+settle heuristic remains subject to
+[[file:../C369/index.org][the controller barrier gate]].
+
+Performance estimate: Enter adds conditional undo over touched folds, one
+existing element-reveal scan and, when other matches must close, one additional
+reflow. Work is per acceptance, not per frame. The expected added cost is one
+warm reflow, roughly 1–2 ms for the small staged fixture. On a roughly 90 KB folded fixture
+with 400 headings and 200-character body tails, six rotating release control,
+candidate and control-null rounds after warmup observed median Enter-to-frame
+times of 2.28 versus 3.64 ms at 100 columns and 1.48 versus 3.15 ms at 54 columns.
+Whole-command user instruction ratios were 1.153 and 1.171, with null ratios
+within 0.00001 of 1.0 and counters fully enabled. These counts include startup,
+search admission, acceptance and shutdown; the increase pays for the new fold
+policy and does not isolate Enter. The local frame timings include scheduling
+and terminal replay, not SSH or physical display. Larger documents can pay more
+for the existing synchronous acceptance reflow.
+
+The retained =bench_ab.py= comparison on the frozen performance corpus at both
+widths has output parity and instruction medians of 1.00055 and 0.99995, inside
+the control’s layout variation. That comparison covers unchanged serialization;
+the terminal measurement above covers the changed acceptance path. Both arms
+use Rust 1.99.0 release, pinned core 18, address randomization disabled and
+control revision =fe6c261ab8a4= against this fix.
 
 * COMMENT grooming
 :PROPERTIES:

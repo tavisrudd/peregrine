@@ -792,7 +792,10 @@ Zoom is per window, including when two windows display the same buffer.
   link, and exit codes 0, 1 and 2 (user decision 2026-10-05).
 - <<decision-isearch-landing-unfold>> Enter after incremental search keeps
   only the landing match's context unfolded, as Emacs does; other matches'
-  reveals are undone (user decision 2026-10-05, card C241).
+  reveals are undone (user decision 2026-10-05,
+  [[file:../notes/C241/index.org][landing-only isearch acceptance]]).
+  Document acceptance implements this with conditional fold undo and the shared
+  source-line reveal primitive; unrelated peer folds and exact point survive.
 - <<decision-isearch-major-mode-facts>> Isearch has one generic implementation.
   Major-mode capabilities supply the varying searchable text and position facts;
   individual modes do not implement their own search command behavior (user

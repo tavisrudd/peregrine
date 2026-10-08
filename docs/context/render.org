@@ -369,7 +369,9 @@ inputs count toward the query byte budget.
   Visibility commands admit their canonical fold edits on the UI before worker
   preparation. Failed stages discard pending projections without restoring an
   obsolete shared fold snapshot. Search cancellation reverses its own fold edits
-  while preserving unrelated changes from another window.
+  while preserving unrelated changes from another window. Contents-search
+  acceptance uses that same conditional undo, then reveals only the selected
+  source line’s ancestors and hiding elements before a single final reflow.
   Construction lives in =src/tui/document_view.rs=;
   shared title-row helpers remain in =src/tui.rs=. Geometry requests resolve
   through frame-owned =ResponsivePolicy= to the existing =FrameLayout=; renderer

@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C453
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Agent terminal finding during C241: cancellation refolds but fails to retain its origin viewport
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11dbc-4ddc-7073-aa61-2ac59bf9b864
+:ID: org:01a11dc4-ff7c-76b6-bd6a-f60ff0463302
+:ADDED: [2026-10-08 Thu 16:06]
+:END:
+#+title: C453 — Isearch cancellation leaves viewport near the match
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11dc4-ff7b-72c5-9d42-94f828569a14
+:ADDED: [2026-10-08 Thu 16:06]
+:END:
+
+On a 300-heading Org document with =#+STARTUP: overview=, start at Heading 0,
+search for =heading 299=, then cancel with =C-g=. Folds return to overview,
+but the next frame shows headings 278–299 instead of the origin viewport.
+The retained control at =fe6c261ab8a4= reproduces this terminal finding.
+
+[[file-rev:fe6c261a:src/tui/document_view/search.rs][cancel_search]] reflows
+while point still names the search match, then restores the origin point and
+viewport without retiring the visibility capture. The next draw reconciles
+that captured match through
+[[file-rev:fe6c261a:src/tui/cursor_visibility.rs][cursor visibility restoration]].
+This is independent of [[file:../C241/index.org][Enter fold acceptance]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11dc4-ff7b-72c5-9d42-94f7eba8b202
+:ADDED: [2026-10-08 Thu 16:06]
+:END:
+
+Allowed paths: document search cancellation and shared cursor visibility
+admission, their regressions, and affected documentation. Preserve conditional
+fold undo and unrelated peer edits.
+
+Gate: after cancellation, every completed desktop and phone frame retains the
+origin point and viewport, including a search that refolds its hidden match.
+Cover synchronous and staged documents and publication during search.
+
+* TODO Isearch cancellation leaves viewport near the match
+:PROPERTIES:
+:ID: org:01a11dc4-ff7b-72c5-9d42-94f653cf92cb
+:ADDED: [2026-10-08 Thu 16:06]
+:END:
+
+Retire the searched-point visibility capture when cancellation restores its
+checkpoint. Use the existing explicit-motion or restoration contract rather
+than adding a second cursor owner. Add a regression through the next draw;
+asserting cancel_search fields alone misses the defect.
