@@ -182,6 +182,13 @@ ownership controls the cursor independently of selected-window styling.
 [[file:../C426/index.org][Directory window chrome]] and
 [[file:../C431/index.org][the frame query prompt]] record the implementation.
 
+Directory navigation retains an immutable root policy in the shared entry
+buffer: the invocation directory and optional project root. The opening worker
+resolves project facts through the entry source; rerooting and attached windows
+preserve the same endpoints. An opening applies only to its captured buffer and
+window and retains its requested root, so another pending =M-.= toggle starts at
+that request. Rerooting cancels deferred acceptance before replacing work.
+
 Prepared content-match spans belong to the shared preview's pending or shown
 provider, keyed by target query, scope and immutable loaded resource. Replacement
 cancels preparation. A canvas borrows the spans only during that provider's draw;

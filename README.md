@@ -775,8 +775,9 @@ and link labels.
 
 ### Directory search prototype
 
-`x d` or `M-x directory-mode` opens a temporary directory tree rooted at the current
-file's directory. Search starts immediately: type an Orderless query, select
+`x d` or `M-x directory-mode` opens a temporary directory tree at the project
+root, or at the invocation directory when there is no project. `M-.` switches
+between those remembered roots. Search starts immediately: type an Orderless query, select
 with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a directory.
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
 `C-s` and `C-r` move through matching files and directories without wrapping.
@@ -803,7 +804,7 @@ the directory keeps its own view until it leaves.
 
 | Key                     | Action                                                        |
 |-------------------------|---------------------------------------------------------------|
-| `x d`                   | Open directory-mode from the current file directory           |
+| `x d`                   | Open directory-mode at the project root or invocation directory |
 | `RET`                   | Open the selected file or reroot at the selected directory    |
 | Left click              | Select a tree row and update its preview                      |
 | Wheel over the tree     | Previous/next row, like Up/Down; skip the cwd row             |
@@ -813,6 +814,7 @@ the directory keeps its own view until it leaves.
 | `C-u`                   | Clear the query                                               |
 | `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows       |
 | `C-l`                   | Move to the parent directory                                  |
+| `M-.`                   | Toggle between the project root and invocation directory      |
 | `M-h`                   | Toggle hidden entries and refresh                             |
 | `M-i`                   | Toggle ignore rules and refresh                               |
 | `M-s`                   | Toggle content conditions between one line and the whole file |

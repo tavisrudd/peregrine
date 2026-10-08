@@ -55,6 +55,15 @@ pub(crate) trait EntrySource: Sync {
     fn selection_metadata(&self) -> bool {
         false
     }
+    /// Resolve the immutable endpoints for an `x d` directory opening.
+    fn navigation_roots(
+        &self,
+        _file_location: &Path,
+        _navigation: Option<&crate::resource::NavigationContext>,
+        _permit: &WorkerPermit,
+    ) -> Result<Option<super::root_policy::RootPolicy>, String> {
+        Ok(None)
+    }
     fn buffer_path(&self, root: &Path) -> PathBuf {
         root.join("*directory*.org")
     }
@@ -448,6 +457,7 @@ struct SharedEntries {
 pub(super) struct EntryBuffer {
     source: &'static dyn EntrySource,
     mode: &'static MajorMode,
+    root_policy: Option<super::root_policy::RootPolicy>,
     current: Mutex<SharedEntries>,
 }
 struct Prepared {
@@ -595,10 +605,17 @@ struct Queried {
     facts: OwnedQuery,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum EntryPresentation {
+    #[default]
     Navigation,
     Preview,
+}
+
+#[derive(Default)]
+struct EntryProviderOptions {
+    presentation: EntryPresentation,
+    root_policy: Option<super::root_policy::RootPolicy>,
 }
 
 pub(super) struct EntryWindow {
@@ -651,6 +668,7 @@ impl EntryWindow {
         mode: &'static MajorMode,
         snapshot: OwnedSnapshot,
         policy: EntryPolicy,
+        root_policy: Option<super::root_policy::RootPolicy>,
     ) -> Self {
         let root_label =
             crate::input_safety::sanitize_label_owned(crate::paths::display_path(snapshot.root()));
@@ -665,6 +683,7 @@ impl EntryWindow {
             buffer: Arc::new(EntryBuffer {
                 source,
                 mode,
+                root_policy,
                 current: Mutex::new(SharedEntries {
                     revision: 0,
                     refresh_generation: 0,
@@ -726,6 +745,7 @@ impl EntryWindow {
             self.buffer.mode,
             self.snapshot.clone(),
             self.refresh_policy,
+            None,
         );
         next.buffer = self.buffer.clone();
         next.query = self.query.clone();
@@ -744,6 +764,9 @@ impl EntryWindow {
     }
     pub(super) fn root(&self) -> &Path {
         self.snapshot.root()
+    }
+    pub(super) fn root_policy(&self) -> Option<&super::root_policy::RootPolicy> {
+        self.buffer.root_policy.as_ref()
     }
     pub(super) fn selected_target(&self) -> Option<&(PathBuf, bool)> {
         self.selectable
@@ -1244,6 +1267,13 @@ impl EntryWindow {
                     .parent()
                     .map_or(Action::Handled, |path| Action::Root(path.to_owned()));
             }
+            Command::EntryToggleRoot => {
+                return if self.root_policy().is_some() {
+                    Action::ToggleRoot
+                } else {
+                    Action::Handled
+                };
+            }
             Command::EntryRefresh => self.refresh(self.refresh_policy),
             Command::EntryHidden => {
                 let mut policy = self.refresh_policy;
@@ -1550,6 +1580,7 @@ pub(super) enum Action {
     Pass,
     Handled,
     Root(PathBuf),
+    ToggleRoot,
 }
 
 struct EntryPreparation {
@@ -1573,7 +1604,11 @@ impl TargetPreparation for EntryPreparation {
             self.mode,
             &self.root,
             self.policy,
-            EntryPresentation::Preview,
+            EntryProviderOptions {
+                presentation: EntryPresentation::Preview,
+
+                ..EntryProviderOptions::default()
+            },
             ScreenSize {
                 width: request.width,
                 height: request.height,
@@ -1590,10 +1625,14 @@ fn prepare_entry_provider(
     mode: &'static MajorMode,
     root: &Path,
     policy: EntryPolicy,
-    presentation: EntryPresentation,
+    options: EntryProviderOptions,
     size: ScreenSize,
     permit: &WorkerPermit,
 ) -> Result<(BufferKey, Buffer), String> {
+    let EntryProviderOptions {
+        presentation,
+        root_policy,
+    } = options;
     let snapshot = if presentation == EntryPresentation::Preview {
         source.load_preview(root, policy, permit)?
     } else {
@@ -1610,8 +1649,13 @@ fn prepare_entry_provider(
         ))),
     )?;
     let mut app = App::from_document(&document, &path, size.width, size.height);
-    let mut entries =
-        EntryWindow::from_snapshot(source, mode, OwnedSnapshot::new(snapshot), policy);
+    let mut entries = EntryWindow::from_snapshot(
+        source,
+        mode,
+        OwnedSnapshot::new(snapshot),
+        policy,
+        root_policy,
+    );
     entries.presentation = presentation;
     entries.previewing = presentation == EntryPresentation::Navigation;
     let pair = entries.allocations(app.frame_layout());
@@ -1647,6 +1691,8 @@ fn prepare_entry_provider(
 pub(super) struct Opening {
     origin: BufferKey,
     window: WindowRef,
+    requested_root: PathBuf,
+    root_policy: Option<super::root_policy::RootPolicy>,
     job: WorkerJob<(BufferKey, Buffer)>,
 }
 impl Opening {
@@ -1659,21 +1705,109 @@ impl Opening {
         let source = mode.entries()?;
         let origin = nav.key();
         let window = nav.selected_window_ref();
+        let requested_root = root.clone();
         Some(Self {
             origin,
             window,
+            requested_root,
+            root_policy: None,
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
                 prepare_entry_provider(
                     source,
                     mode,
                     &root,
                     EntryPolicy::default(),
-                    EntryPresentation::Navigation,
+                    EntryProviderOptions::default(),
                     size,
                     permit,
                 )
             }),
         })
+    }
+    pub(super) fn start_project(
+        nav: &Navigation,
+        mode: &'static MajorMode,
+        size: ScreenSize,
+    ) -> Option<Self> {
+        let source = mode.entries()?;
+        let origin = nav.key();
+        let window = nav.selected_window_ref();
+        let file_location = nav.location().path;
+        let navigation = nav.filesystem_navigation_context();
+        Some(Self {
+            origin,
+            window,
+            requested_root: file_location.parent().unwrap_or(Path::new(".")).to_owned(),
+            root_policy: None,
+            job: WorkerJob::spawn_waking("entry-open", move |permit| {
+                let root_policy =
+                    source.navigation_roots(&file_location, navigation.as_deref(), permit)?;
+                let root = root_policy.as_ref().map_or_else(
+                    || file_location.parent().unwrap_or(Path::new(".")).to_owned(),
+                    |policy| policy.initial_root().to_owned(),
+                );
+                let (key, buffer) = prepare_entry_provider(
+                    source,
+                    mode,
+                    &root,
+                    EntryPolicy::default(),
+                    EntryProviderOptions {
+                        root_policy,
+
+                        ..EntryProviderOptions::default()
+                    },
+                    size,
+                    permit,
+                )?;
+                Ok((key, buffer))
+            }),
+        })
+    }
+    pub(super) fn reroot(
+        nav: &Navigation,
+        mode: &'static MajorMode,
+        root: PathBuf,
+        root_policy: Option<super::root_policy::RootPolicy>,
+        size: ScreenSize,
+    ) -> Option<Self> {
+        if root_policy.is_none() {
+            return Self::start(nav, mode, root, size);
+        }
+        let source = mode.entries()?;
+        let origin = nav.key();
+        let window = nav.selected_window_ref();
+        let requested_root = root.clone();
+        let job_policy = root_policy.clone();
+        Some(Self {
+            origin,
+            window,
+            requested_root,
+            root_policy,
+            job: WorkerJob::spawn_waking("entry-open", move |permit| {
+                let (key, buffer) = prepare_entry_provider(
+                    source,
+                    mode,
+                    &root,
+                    EntryPolicy::default(),
+                    EntryProviderOptions {
+                        root_policy: job_policy,
+
+                        ..EntryProviderOptions::default()
+                    },
+                    size,
+                    permit,
+                )?;
+                Ok((key, buffer))
+            }),
+        })
+    }
+    pub(super) fn requested_toggle_root(&self) -> Option<Result<PathBuf, &'static str>> {
+        Some(
+            self.root_policy
+                .as_ref()?
+                .toggle_target(&self.requested_root)
+                .map(Path::to_owned),
+        )
     }
     pub(super) fn applicable(&self, nav: &Navigation) -> bool {
         self.origin == nav.key() && self.window == nav.selected_window_ref()
@@ -1718,6 +1852,7 @@ mod tests {
                 &crate::mode::DIRECTORY_MODE,
                 OwnedSnapshot::new(snapshot),
                 policy,
+                None,
             )
         }
     }
@@ -2664,6 +2799,137 @@ mod tests {
         }
     }
 
+    #[test]
+    fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot() {
+        let fixture = FileFixture::new("project-root-policy");
+        std::fs::create_dir(fixture.0.join(".git")).unwrap();
+        let invocation = fixture.0.join("nested");
+        let child = invocation.join("child");
+        std::fs::create_dir_all(&child).unwrap();
+        let start = invocation.join("start.org");
+        std::fs::write(&start, "* Start\n").unwrap();
+        std::fs::write(child.join("chosen.org"), "* Chosen\n").unwrap();
+        let size = ScreenSize {
+            width: 100,
+            height: 30,
+        };
+        let mut nav = Navigation::new(
+            App::new("* Start\n", &start, size.width, size.height),
+            None,
+            false,
+            start.clone(),
+        );
+
+        let opening = Opening::start_project(&nav, &crate::mode::DIRECTORY_MODE, size).unwrap();
+        let due = Instant::now() + Duration::from_secs(3);
+        while opening.poll(&mut nav).is_none() {
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let entries = nav.app.entries.as_ref().unwrap();
+        let policy = entries.root_policy().unwrap().clone();
+        assert_eq!(entries.root(), fixture.0);
+        assert_eq!(policy.invocation_directory, invocation);
+        assert_eq!(policy.project_root.as_deref(), Some(fixture.0.as_path()));
+
+        let entries = nav.app.entries.as_mut().unwrap();
+        entries.query = "child".to_owned();
+        entries.schedule();
+        assert!(matches!(
+            entries.command(Command::MenuAccept, key(KeyCode::Enter)),
+            Action::Handled
+        ));
+        assert!(entries.pending_accept);
+        assert!(matches!(
+            entries.command(Command::EntryToggleRoot, key(KeyCode::Char('.'))),
+            Action::ToggleRoot
+        ));
+        entries.cancel_accept();
+        assert!(!entries.pending_accept);
+
+        // A second toggle while the first root scan is pending starts from
+        // that request, so it returns to the project's root endpoint.
+        let first = Opening::reroot(
+            &nav,
+            &crate::mode::DIRECTORY_MODE,
+            invocation.clone(),
+            Some(policy.clone()),
+            size,
+        )
+        .unwrap();
+        assert_eq!(first.requested_toggle_root(), Some(Ok(fixture.0.clone())));
+        let second = Opening::reroot(
+            &nav,
+            &crate::mode::DIRECTORY_MODE,
+            fixture.0.clone(),
+            Some(policy.clone()),
+            size,
+        )
+        .unwrap();
+        drop(first);
+        let due = Instant::now() + Duration::from_secs(3);
+        while second.poll(&mut nav).is_none() {
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(nav.app.entries.as_ref().unwrap().root(), fixture.0);
+
+        let entries = nav.app.entries.as_mut().unwrap();
+        let child_index = entries
+            .selectable
+            .iter()
+            .position(|row| {
+                entries.projection.rows[*row]
+                    .target
+                    .as_ref()
+                    .is_some_and(|target| target.0 == child)
+            })
+            .expect("child directory row");
+        entries.select_index(child_index);
+        assert!(matches!(
+            entries.command(Command::MenuAccept, key(KeyCode::Enter)),
+            Action::Root(ref path) if path == &child
+        ));
+        let opening = Opening::reroot(
+            &nav,
+            &crate::mode::DIRECTORY_MODE,
+            child.clone(),
+            Some(policy.clone()),
+            size,
+        )
+        .unwrap();
+        let due = Instant::now() + Duration::from_secs(3);
+        while opening.poll(&mut nav).is_none() {
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let entries = nav.app.entries.as_ref().unwrap();
+        assert_eq!(entries.root_policy(), Some(&policy));
+        assert_eq!(
+            policy.toggle_target(entries.root()),
+            Ok(invocation.as_path())
+        );
+
+        let opening = Opening::reroot(
+            &nav,
+            &crate::mode::DIRECTORY_MODE,
+            invocation.clone(),
+            Some(policy.clone()),
+            size,
+        )
+        .unwrap();
+        let due = Instant::now() + Duration::from_secs(3);
+        while opening.poll(&mut nav).is_none() {
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let entries = nav.app.entries.as_ref().unwrap();
+        assert_eq!(
+            policy.toggle_target(entries.root()),
+            Ok(fixture.0.as_path())
+        );
+    }
+
     fn directory_navigation(fixture: &FileFixture) -> Navigation {
         let start = fixture.0.join("start.org");
         std::fs::write(&start, "* Start\n").unwrap();
@@ -2909,7 +3175,11 @@ mod tests {
             &crate::mode::DIRECTORY_MODE,
             &fixture.0,
             EntryPolicy::default(),
-            EntryPresentation::Preview,
+            EntryProviderOptions {
+                presentation: EntryPresentation::Preview,
+
+                ..EntryProviderOptions::default()
+            },
             ScreenSize {
                 width: 54,
                 height: 14,
@@ -2946,7 +3216,11 @@ mod tests {
             &crate::mode::DIRECTORY_MODE,
             &fixture.0,
             EntryPolicy::default(),
-            EntryPresentation::Preview,
+            EntryProviderOptions {
+                presentation: EntryPresentation::Preview,
+
+                ..EntryProviderOptions::default()
+            },
             ScreenSize {
                 width: 80,
                 height: 20,

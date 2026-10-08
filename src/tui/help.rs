@@ -223,13 +223,14 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Directory trees",
-        intro: "The retained directory buffer filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter opens files or reroots at directories. Escape or C-g returns to the previous buffer and retains the query; C-u clears it. There is one live Orderless query.",
+        intro: "The temporary directory view starts at the project root or invocation directory; M-. toggles between them. It filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter opens files or reroots at directories. Escape or C-g closes the view and returns to its invoking buffer. The query remains while this view is active, including under overlays; C-u clears it. A new x d starts fresh.",
         commands: &[
             Command::EntrySearch,
             Command::EntryNextMatch,
             Command::EntryPreviousMatch,
             Command::EntrySelectRow,
             Command::EntryParent,
+            Command::EntryToggleRoot,
             Command::EntryRefresh,
             Command::EntryHidden,
             Command::EntryIgnore,
@@ -627,6 +628,7 @@ mod tests {
             Command::EntryPreviousMatch,
             Command::EntrySelectRow,
             Command::EntryParent,
+            Command::EntryToggleRoot,
             Command::EntryRefresh,
             Command::EntryHidden,
             Command::EntryIgnore,

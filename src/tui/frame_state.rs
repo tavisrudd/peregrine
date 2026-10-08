@@ -253,6 +253,15 @@ impl FrameDisplay {
 }
 
 impl SessionRuntime {
+    /// A replacement entry opening revokes both its window's pending acceptance
+    /// and the frame command that could commit that old selection.
+    pub(super) fn cancel_entry_acceptance(&mut self) {
+        self.frame.input.cancel_deferred(ViewCommand::MenuAccept);
+        if let Some(entries) = self.navigation.app.entries.as_mut() {
+            entries.cancel_accept();
+        }
+    }
+
     /// `q` on a window's last buffer in a split: delete the window and kill
     /// its buffer unless another window shows it.
     pub(super) fn quit_window(&mut self) -> WindowChange {

@@ -69,9 +69,10 @@ No new mutable cache or cancellation owner is introduced.
 
 Default filesystem commands borrow the accepted selected buffer's context,
 never a displayed candidate preview or physical member's source origin. The
-shared file picker retains directory and project for root toggles; new entry-mode
-activation uses the published search root. Explicit directories and provider
-browsing retain precedence. Navigation metadata grants no source coordinates,
+shared root policy retains invocation and project endpoints for the file picker
+and directory-mode. Directory-mode opens at the project root or invocation
+directory and toggles between them. Explicit directories and provider browsing
+retain precedence. Navigation metadata grants no source coordinates,
 physical origin, disk stamp or editor authority. Providers without it retain
 existing address-based defaults. Generated card packets publish their selected
 application root as both values, independently of the packet's link cwd.

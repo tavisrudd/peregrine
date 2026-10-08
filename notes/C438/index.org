@@ -56,10 +56,15 @@ between that root and the remembered invocation directory. No-project and
 already-at-project-root cases follow x f's explicit behavior. Ordinary x f root
 selection and toggling remain correct.
 
-* TODO Start directory-mode at project root and toggle with M-.
+* DONE Start directory-mode at project root and toggle with M-.
 :PROPERTIES:
 :ID: org:01a119ef-e780-76bc-a4c8-50178212daa8
 :ADDED: [2026-10-07 Wed 22:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 10:09] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Inspect and reuse the existing x f root/default-directory contract. Share a small
@@ -78,6 +83,60 @@ frontend/mounted roots, repeated toggles after Enter rerooting, pending scans an
 content queries, and cancellation/opening after a toggle. Check real desktop and
 phone sessions and ordinary x f neighbors; retain preview speed and warmed input
 allocation behavior. Run repository checks and an affected-path comparison.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a11c7d-6ced-735f-95b3-1e4b4c0a902d
+:ADDED: [2026-10-08 Thu 10:09]
+:END:
+Directory-mode starts at the project root, falling back to its invocation
+directory. Its named =core/directory-search-toggle-root= command binds =M-.= and
+uses the same endpoint rule and no-project/equal-root messages as find-file.
+Entering another directory does not change the remembered invocation endpoint.
+A second toggle during an opening uses that pending request's root.
+
+The shared root policy honors accepted navigation metadata before frontend
+defaults and local discovery; directory-only metadata does not infer a project.
+Directory discovery runs on the opening worker with cancellation checks between
+ancestors. The immutable endpoints belong to the shared entry buffer and survive
+attachments and reroots. Source capabilities opt into root resolution; ordinary
+previews do not resolve it. File-picker constructor and marked-buffer defaults
+retain their existing behavior.
+
+Replacement openings revoke window acceptance and the frame's deferred Enter
+through one SessionRuntime coordination method. A superseded content query or
+preview therefore cannot accept its old selection after a root change. Rerooting
+keeps the invoking file's return history, while admission starts a fresh query.
+
+** Review and validation
+:PROPERTIES:
+:ID: org:01a11c7d-6cec-70c8-8d39-a176c8cb7b9f
+:ADDED: [2026-10-08 Thu 10:09]
+:END:
+Independent code review verified shared endpoint semantics, metadata authority,
+projection-aware location capture, immutable ownership, pending-request identity,
+worker cancellation, mode command availability and preservation of the preceding
+ranking/modeline changes. Tests cover nested roots, missing and equal endpoints,
+frontend roots, directory-only metadata, repeated pending toggles and Enter
+rerooting. Warm endpoint lookup allocates nothing. Full workspace tests, formatting
+and clippy pass without warnings.
+
+Real terminals at widths 100 and 54 confirm project/home toggles, fresh queries,
+child rerooting, mode-only M-x availability, acceptance and cancellation, and
+ordinary find-file behavior. The deterministic held-ripgrep check presses Enter
+then M-. during content preparation: releasing the old scan cannot open a file.
+Opened screenshots show the correct remembered root, responsive preview and
+selection metadata without the Directory caption.
+
+A six-round interleaved release comparison against =3e5c8fc0= preserved all print
+and source-scroll output. Median print instruction ratios were 0.9952–1.0028.
+Warmed arrow/page/wheel frame medians were 29–39 microseconds and matched the
+control/null results; all scroll correctness checks passed. The comparison uses
+fully enabled counters and the existing retained source-scroll harness at widths
+100 and 54. It validates the integrated drawing/printing boundary, not project
+filesystem traversal latency. C436 separately records the large-list picker and
+ordinary preview comparison. Project work adds no per-row or per-frame parsing,
+filesystem checks or environment reads.
 
 * COMMENT grooming
 :PROPERTIES:

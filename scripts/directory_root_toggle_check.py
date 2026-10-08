@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""Check directory-mode root toggles against file-picker root behavior.
+
+The fixture is a nested source file in a small project. Completed PTY frames
+verify root changes, query reset, command availability and return to the source
+window at desktop and phone widths.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import time
+from unittest.mock import patch
+
+from core_event_check import Viewer
+
+
+TOGGLE_ROOT = b"\x1b."
+
+
+def listing_has(view: Viewer, label: str) -> bool:
+    return any(label in row for row in view.rows())
+
+
+def prompt_query(view: Viewer) -> str | None:
+    for row_index, row in enumerate(view.rows()):
+        start = row.find("Search:")
+        if start < 0:
+            continue
+        query_start = start + len("Search: ")
+        if view.screen.cursor.y == row_index:
+            return row[query_start:min(view.screen.cursor.x, len(row))].strip()
+        return row[query_start:].strip()
+    return None
+
+
+def wait_query(view: Viewer, query: str, description: str) -> None:
+    view.wait_for(lambda _text: prompt_query(view) == query, description)
+
+
+def palette_command(view: Viewer, command: str, available: bool) -> None:
+    view.send(b"\x1bx")
+    view.wait_text("M-x:")
+    query = f"/{command}$/"
+    view.send(query.encode())
+    count = "1/1" if available else "0/0"
+    view.wait_for(lambda text: any(count in row and "M-x:" in row and query in row
+                                  for row in text.splitlines()),
+                  f"{command} available={available}")
+    view.send(b"\x07")
+    view.wait_for(lambda text: "M-x:" not in text, "close command palette")
+
+
+def exercise_project(binary: Path, project: Path, width: int, scratch: Path) -> None:
+    scratch.mkdir()
+    start = project / "nested" / "start.org"
+    with Viewer(binary, [start], width, scratch) as view:
+        view.wait_text("ROOT_TOGGLE_ORIGIN")
+        palette_command(view, "directory-search-toggle-root", False)
+
+        view.send(b"xd")
+        view.wait_for(lambda text: "Search:" in text and listing_has(view, "OUTSIDE.org")
+                      and listing_has(view, "INSIDE.org"), "project-root directory view")
+        palette_command(view, "directory-search-toggle-root", True)
+
+        # A normal query is discarded when the remembered nested directory is selected.
+        view.send(b"OUTSIDE")
+        wait_query(view, "OUTSIDE", "project query")
+        view.wait_text("OUTSIDE.org")
+        view.send(TOGGLE_ROOT)
+        view.wait_for(lambda _text: prompt_query(view) == ""
+                      and listing_has(view, "INSIDE.org")
+                      and not listing_has(view, "OUTSIDE.org"), "toggle to invocation directory")
+
+        # Content-query state is also replaced when the root changes.
+        view.send(b"INSIDE # INSIDE_CONTENT_MARK")
+        wait_query(view, "INSIDE # INSIDE_CONTENT_MARK", "content query")
+        view.wait_text("INSIDE_CONTENT_MARK")
+        view.send(TOGGLE_ROOT)
+        view.wait_for(lambda _text: prompt_query(view) == ""
+                      and listing_has(view, "OUTSIDE.org")
+                      and listing_has(view, "INSIDE.org"), "content query reset at project root")
+
+        # Enter reroots the same entry controller; M-. still uses the original home.
+        view.send(b"child")
+        wait_query(view, "child", "child-directory query")
+        view.wait_text("child/")
+        view.send(b"\r")
+        view.wait_for(lambda text: "Search:" in text and listing_has(view, "CHILD.org")
+                      and "Search: child" not in text, "enter child directory")
+        view.send(TOGGLE_ROOT)
+        view.wait_for(lambda _text: prompt_query(view) == ""
+                      and listing_has(view, "INSIDE.org")
+                      and not listing_has(view, "OUTSIDE.org"),
+                      "child reroot toggles to remembered invocation directory")
+
+        # The command overlay must neither replace nor discard the live query owner.
+        view.send(b"INSIDE")
+        wait_query(view, "INSIDE", "directory query before M-x")
+        palette_command(view, "directory-search-toggle-root", True)
+        wait_query(view, "INSIDE", "directory query restored after M-x")
+
+        view.send(b"\x07")
+        view.wait_for(lambda text: "Search:" not in text and "ROOT_TOGGLE_ORIGIN" in text,
+                      "directory cancellation returns to source")
+
+        # Opening from the project root still returns to the invoking source.
+        view.send(b"xd")
+        view.wait_text("Search:")
+        view.send(b"OUTSIDE")
+        wait_query(view, "OUTSIDE", "file acceptance query")
+        view.wait_text("OUTSIDE.org")
+        view.send(b"\r")
+        view.wait_text("OUTSIDE_CONTENT_MARK")
+        view.wait_for(lambda text: "Search:" not in text and "OUTSIDE_CONTENT_MARK" in text,
+                      "file acceptance closes directory mode")
+        view.send(b"q")
+        view.wait_for(lambda text: "ROOT_TOGGLE_ORIGIN" in text and "Search:" not in text,
+                      "opened file returns to invoking source")
+
+        # Ordinary x f keeps its project/home toggle policy.
+        view.send(b"xf")
+        view.wait_text("Find file")
+        view.wait_text("OUTSIDE.org")
+        view.send(TOGGLE_ROOT)
+        view.wait_for(lambda text: "Find file" in text and "INSIDE.org" in text
+                      and "OUTSIDE.org" not in text, "x f toggles to invocation directory")
+        view.send(TOGGLE_ROOT)
+        view.wait_for(lambda text: "Find file" in text and "OUTSIDE.org" in text,
+                      "x f toggles back to project root")
+        view.send(b"\x07")
+        view.wait_for(lambda text: "Find file" not in text and "ROOT_TOGGLE_ORIGIN" in text,
+                      "x f cancel restores source")
+        print(f"directory root toggle {width}x30: roots, reset, M-x and return passed")
+
+
+def exercise_pending_acceptance(binary: Path, project: Path, width: int,
+                                scratch: Path) -> None:
+    """Hold the content prefilter while Enter and M-. arrive in order."""
+    scratch.mkdir()
+    wrapper_dir = scratch / "rg-wrapper"
+    wrapper_dir.mkdir()
+    real_rg = shutil.which("rg")
+    if real_rg is None:
+        raise RuntimeError("directory root toggle check needs ripgrep")
+    hold = scratch / "hold-content-rg"
+    started = scratch / "content-rg-started"
+    hold.touch()
+    wrapper = wrapper_dir / "rg"
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        "case \"$*\" in\n"
+        "  *--files-with-matches*)\n"
+        "    printf '%s\\n' \"$$\" > \"$OV_RG_STARTED\"\n"
+        "    while [ -e \"$OV_RG_HOLD\" ]; do sleep 0.02; done\n"
+        "    ;;\n"
+        "esac\n"
+        "\"$OV_RG_REAL\" \"$@\"\n"
+        "status=$?\n"
+        ": > \"$OV_RG_FINISHED\"\n"
+        "exit \"$status\"\n")
+    wrapper.chmod(0o755)
+    environment = {
+        "PATH": f"{wrapper_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+        "OV_RG_REAL": real_rg,
+        "OV_RG_HOLD": str(hold),
+        "OV_RG_STARTED": str(started),
+        "OV_RG_FINISHED": str(scratch / "content-rg-finished"),
+    }
+    with patch.dict(os.environ, environment):
+        view = Viewer(binary, [project / "nested" / "start.org"], width, scratch)
+    try:
+        view.wait_text("ROOT_TOGGLE_ORIGIN")
+        view.send(b"xd")
+        view.wait_text("Search:")
+        query = "INSIDE # INSIDE_CONTENT_MARK"
+        view.send(query.encode())
+        wait_query(view, query, "pending content query")
+
+        deadline = time.monotonic() + 8
+        while not started.exists() and time.monotonic() < deadline:
+            view._read_frame(min(deadline, time.monotonic() + 0.1))
+        assert started.exists(), f"content rg was not held\n{view.text()}"
+
+        # Keep the scan blocked until both ordered input events have been sent.
+        view.send(b"\r" + TOGGLE_ROOT)
+        view.wait_for(lambda _text: prompt_query(view) == ""
+                      and listing_has(view, "INSIDE.org")
+                      and not listing_has(view, "OUTSIDE.org"),
+                      "root change wins over pending acceptance")
+        rg_pid = int(started.read_text())
+        before_release = view.frames
+        hold.unlink(missing_ok=True)
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            try:
+                os.kill(rg_pid, 0)
+            except ProcessLookupError:
+                break
+            view._read_frame(min(deadline, time.monotonic() + 0.1))
+        else:
+            raise AssertionError(f"held content rg did not finish\n{view.text()}")
+        view.wait_for(lambda text: view.frames > before_release and prompt_query(view) == ""
+                      and listing_has(view, "INSIDE.org")
+                      and not listing_has(view, "OUTSIDE.org"),
+                      "released stale scan does not accept old selection")
+        print(f"directory pending acceptance {width}x30: reroot supersedes Enter")
+    finally:
+        hold.unlink(missing_ok=True)
+        view.close()
+
+
+def exercise_error(binary: Path, start: Path, width: int, scratch: Path,
+                   expected: str) -> None:
+    scratch.mkdir()
+    with Viewer(binary, [start], width, scratch) as view:
+        view.wait_text("ROOT_TOGGLE_ORIGIN")
+        view.send(b"xd")
+        view.wait_text("Search:")
+        before = view.frames
+        view.send(TOGGLE_ROOT)
+        view.wait_for(lambda text: view.frames > before and expected in text,
+                      f"directory root error {expected}")
+        view.send(b"\x07")
+        view.wait_text("ROOT_TOGGLE_ORIGIN")
+        view.send(b"xf")
+        view.wait_text("Find file")
+        before = view.frames
+        view.send(TOGGLE_ROOT)
+        view.wait_for(lambda text: view.frames > before and expected in text,
+                      f"file-picker root error {expected}")
+        view.send(b"\x07")
+        view.wait_for(lambda text: "Find file" not in text and "ROOT_TOGGLE_ORIGIN" in text,
+                      "file-picker cancel after root error")
+
+
+def fixture(root: Path) -> tuple[Path, Path, Path]:
+    project = root / "project"
+    (project / ".git").mkdir(parents=True)
+    nested = project / "nested"
+    child = nested / "child"
+    child.mkdir(parents=True)
+    (project / "OUTSIDE.org").write_text("* Outside\nOUTSIDE_CONTENT_MARK\n")
+    (nested / "INSIDE.org").write_text("* Inside\nINSIDE_CONTENT_MARK\n")
+    (child / "CHILD.org").write_text("* Child\nCHILD_CONTENT_MARK\n")
+    start = nested / "start.org"
+    start.write_text("* Start\nROOT_TOGGLE_ORIGIN\n")
+    equal = project / "equal.org"
+    equal.write_text("* Equal\nROOT_TOGGLE_ORIGIN\n")
+    no_project = root / "no-project"
+    no_project.mkdir()
+    no_project_start = no_project / "start.org"
+    no_project_start.write_text("* No project\nROOT_TOGGLE_ORIGIN\n")
+    return project, equal, no_project_start
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    args = parser.parse_args()
+    cache = Path.home() / ".cache/org-view/scratch"
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="directory-root-toggle-", dir=cache) as temporary:
+        root = Path(temporary)
+        project, equal, no_project = fixture(root)
+        binary = args.binary.resolve()
+        for width in (100, 54):
+            exercise_project(binary, project, width, root / f"project-{width}")
+            exercise_pending_acceptance(binary, project, width,
+                                        root / f"pending-{width}")
+            exercise_error(binary, equal, width, root / f"equal-{width}",
+                           "The project root is this directory")
+            exercise_error(binary, no_project, width, root / f"no-project-{width}",
+                           "No project root above this directory")
+
+
+if __name__ == "__main__":
+    main()

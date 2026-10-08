@@ -24,6 +24,17 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
     fn selection_metadata(&self) -> bool {
         true
     }
+    fn navigation_roots(
+        &self,
+        file_location: &Path,
+        navigation: Option<&crate::resource::NavigationContext>,
+        permit: &WorkerPermit,
+    ) -> Result<Option<crate::tui::root_policy::RootPolicy>, String> {
+        crate::tui::root_policy::RootPolicy::resolve(file_location, navigation, |path| {
+            crate::document::project_root_with_permit(path, permit)
+        })
+        .map(Some)
+    }
     fn load(
         &self,
         root: &Path,

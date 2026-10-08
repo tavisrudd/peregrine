@@ -183,6 +183,7 @@ pub(crate) enum Command {
     EntrySelfInsert,
     EntrySelectRow,
     EntryParent,
+    EntryToggleRoot,
     EntryRefresh,
     EntryHidden,
     EntryIgnore,
@@ -729,6 +730,7 @@ impl Keymap {
             ("M-i", Command::EntryIgnore),
             ("M-s", Command::EntryContentScope),
             ("M-t", Command::EntryContentView),
+            ("M-.", Command::EntryToggleRoot),
             ("C-s", Command::EntryNextMatch),
             ("M-x", Command::Execute),
             ("C-h", Command::Help),
@@ -1248,6 +1250,7 @@ impl Command {
             Self::EntrySelfInsert => "insert search character",
             Self::EntrySelectRow => "select directory row",
             Self::EntryParent => "parent directory",
+            Self::EntryToggleRoot => "toggle project root",
             Self::EntryRefresh => "refresh directory",
             Self::EntryHidden => "toggle hidden entries",
             Self::EntryIgnore => "toggle ignored entries",
@@ -1389,6 +1392,7 @@ impl Command {
             Self::EntrySelfInsert => "Insert the typed character in the active directory search.",
             Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
             Self::EntryParent => "Browse the parent directory in a fresh temporary view.",
+            Self::EntryToggleRoot => "Switch the directory view between the project root and the directory where it was opened.",
             Self::EntryRefresh => "Refresh shared directory facts while preserving window search state.",
             Self::EntryHidden => "Toggle hidden entries in the shared directory discovery policy.",
             Self::EntryIgnore => "Toggle ignore rules in the shared directory discovery policy.",
@@ -1462,6 +1466,7 @@ impl Command {
         Self::EntryPreviousMatch,
         Self::EntrySelectRow,
         Self::EntryParent,
+        Self::EntryToggleRoot,
         Self::EntryRefresh,
         Self::EntryHidden,
         Self::EntryIgnore,
@@ -1733,6 +1738,7 @@ impl Command {
             Self::EntrySelfInsert => Id::in_mode(Mode::EntrySearch, "self-insert"),
             Self::EntrySelectRow => Id::global("directory-select-row"),
             Self::EntryParent => Id::global("directory-parent"),
+            Self::EntryToggleRoot => Id::in_mode(Mode::EntrySearch, "toggle-root"),
             Self::EntryRefresh => Id::global("directory-refresh"),
             Self::EntryHidden => Id::global("directory-toggle-hidden"),
             Self::EntryIgnore => Id::global("directory-toggle-ignore"),
@@ -1967,6 +1973,7 @@ impl Command {
             | Self::EntryNextMatch
             | Self::EntryPreviousMatch
             | Self::EntryParent
+            | Self::EntryToggleRoot
             | Self::EntryRefresh
             | Self::EntryHidden
             | Self::EntryIgnore
@@ -2925,6 +2932,23 @@ mod tests {
         assert_eq!(
             map.feed(key),
             Resolution::Command(Command::FindFileToggleRoot)
+        );
+    }
+
+    #[test]
+    fn directory_toggle_root_is_mode_only_named_and_shadows_global_xref() {
+        let key = KeyEvent::new(KeyCode::Char('.'), KeyModifiers::ALT);
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        assert_eq!(map.feed(key), Resolution::Command(Command::EntryToggleRoot));
+        assert!(Command::named().any(|command| command == Command::EntryToggleRoot));
+        assert_eq!(
+            Command::EntryToggleRoot.identity().mode,
+            Some(Mode::EntrySearch)
         );
     }
 

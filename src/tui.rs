@@ -81,6 +81,7 @@ mod navigation;
 mod orderless;
 mod outline_tree;
 mod overlay;
+pub(crate) mod root_policy;
 use crate::panic_report;
 mod position_notice;
 mod preparation;
@@ -6260,25 +6261,17 @@ fn run_major_mode_command(
     pending_visit: &mut Option<PendingVisit>,
 ) {
     if mode.entries().is_some() {
-        let root = navigation
-            .app
-            .entries
-            .as_ref()
-            .map(|entries| entries.root().to_owned())
-            .unwrap_or_else(|| {
-                navigation.filesystem_navigation_context().map_or_else(
-                    || {
-                        navigation
-                            .key()
-                            .0
-                            .parent()
-                            .unwrap_or(Path::new("."))
-                            .to_owned()
-                    },
-                    |context| context.search_root().to_owned(),
-                )
-            });
-        *pending_entries = entry_view::Opening::start(navigation, mode, root, size);
+        if let Some(entries) = navigation.app.entries.as_ref() {
+            let root_policy = entries.root_policy().cloned();
+            let root = root_policy.as_ref().map_or_else(
+                || entries.root().to_owned(),
+                |policy| policy.initial_root().to_owned(),
+            );
+            *pending_entries =
+                entry_view::Opening::reroot(navigation, mode, root, root_policy, size);
+        } else {
+            *pending_entries = entry_view::Opening::start_project(navigation, mode, size);
+        }
         return;
     }
     let visit = navigation.set_major_mode(mode, size.width, size.height);
@@ -8836,12 +8829,61 @@ fn run_core(
                                 continue;
                             }
                             entry_view::Action::Root(root) => {
-                                pending_entries = entry_view::Opening::start(
+                                runtime.cancel_entry_acceptance();
+                                let root_policy = runtime
+                                    .navigation
+                                    .app
+                                    .entries
+                                    .as_ref()
+                                    .and_then(|entries| entries.root_policy().cloned());
+                                pending_entries = entry_view::Opening::reroot(
                                     &runtime.navigation,
                                     runtime.navigation.major_mode(),
                                     root,
+                                    root_policy,
                                     runtime.frame.display.requested,
                                 );
+                                runtime.frame.display.redraw = true;
+                                continue;
+                            }
+                            entry_view::Action::ToggleRoot => {
+                                runtime.cancel_entry_acceptance();
+                                let target = pending_entries
+                                    .as_ref()
+                                    .filter(|opening| opening.applicable(&runtime.navigation))
+                                    .and_then(entry_view::Opening::requested_toggle_root)
+                                    .or_else(|| {
+                                        runtime.navigation.app.entries.as_ref().and_then(
+                                            |entries| {
+                                                entries.root_policy().map(|policy| {
+                                                    policy
+                                                        .toggle_target(entries.root())
+                                                        .map(Path::to_owned)
+                                                })
+                                            },
+                                        )
+                                    });
+                                match target {
+                                    Some(Ok(root)) => {
+                                        let root_policy = runtime
+                                            .navigation
+                                            .app
+                                            .entries
+                                            .as_ref()
+                                            .and_then(|entries| entries.root_policy().cloned());
+                                        pending_entries = entry_view::Opening::reroot(
+                                            &runtime.navigation,
+                                            runtime.navigation.major_mode(),
+                                            root,
+                                            root_policy,
+                                            runtime.frame.display.requested,
+                                        );
+                                    }
+                                    Some(Err(message)) => {
+                                        runtime.navigation.echo(message.to_owned());
+                                    }
+                                    None => {}
+                                }
                                 runtime.frame.display.redraw = true;
                                 continue;
                             }
@@ -8892,6 +8934,9 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::SetMajorMode(mode)) => {
+                        if mode.entries().is_some() {
+                            runtime.cancel_entry_acceptance();
+                        }
                         run_major_mode_command(
                             &mut runtime.navigation,
                             mode,
@@ -9864,6 +9909,9 @@ fn run_core(
                         .settle(visit, Return::ModeToggle, &mut pending_visit);
                 }
                 PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
+                    if mode.entries().is_some() {
+                        runtime.cancel_entry_acceptance();
+                    }
                     run_major_mode_command(
                         &mut runtime.navigation,
                         mode,
@@ -9891,6 +9939,7 @@ fn run_core(
                                 | ViewCommand::EntryPreviousMatch
                                 | ViewCommand::EntrySelectRow
                                 | ViewCommand::EntryParent
+                                | ViewCommand::EntryToggleRoot
                                 | ViewCommand::EntryRefresh
                                 | ViewCommand::EntryHidden
                                 | ViewCommand::EntryIgnore

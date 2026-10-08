@@ -155,11 +155,8 @@ pub(super) enum Action {
 pub(super) struct FilePicker {
     kind: PickerKind,
     root: PathBuf,
-    /// The directory the picker was opened in: the directory of the buffer
-    /// it came from, or the start directory of the directory launcher.
-    home: PathBuf,
-    /// The project root above `home`, if it has one.
-    project: Option<PathBuf>,
+    /// The remembered invocation and project endpoints for this picker.
+    root_policy: super::root_policy::RootPolicy,
     candidates: Vec<PathBuf>,
     /// Display label of each candidate, computed once per candidate and root.
     labels: Vec<String>,
@@ -439,19 +436,14 @@ impl FilePicker {
         root: Option<PathBuf>,
         navigation: Option<&crate::resource::NavigationContext>,
     ) -> Self {
-        let project = navigation.map_or_else(
-            || crate::frontend::root(current).or_else(|| project_root(current)),
-            |context| context.project_root.clone(),
-        );
-        let home = navigation
-            .map(|context| context.directory.clone())
-            .or_else(|| crate::frontend::directory(current))
-            .or_else(|| current.parent().map(Path::to_owned))
-            .unwrap_or_else(|| PathBuf::from("."));
+        let root_policy = super::root_policy::RootPolicy::resolve(current, navigation, |path| {
+            Ok::<_, std::convert::Infallible>(project_root(path))
+        })
+        .expect("infallible root discovery");
         let root = root
             .or_else(|| navigation.map(|context| context.search_root().to_owned()))
             .or_else(|| related_map(current, &super::link_repo_roots(current)).alt_root)
-            .or_else(|| project.clone())
+            .or_else(|| root_policy.project_root.clone())
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
         let mut candidates = Vec::new();
@@ -487,8 +479,7 @@ impl FilePicker {
         Self {
             kind: PickerKind::ProjectFiles,
             root,
-            home,
-            project,
+            root_policy,
             labels,
             candidates,
             candidate_ranks,
@@ -531,23 +522,17 @@ impl FilePicker {
         origin: BufferKey,
         navigation: Option<&crate::resource::NavigationContext>,
     ) -> Self {
-        let project = navigation.map_or_else(
-            || crate::frontend::root(current).or_else(|| project_root(current)),
-            |context| context.project_root.clone(),
-        );
-        let home = navigation.map_or_else(
-            || {
-                current
-                    .parent()
-                    .map_or_else(|| PathBuf::from("."), Path::to_owned)
-            },
-            |context| context.directory.clone(),
-        );
-        let root = project
-            .clone()
-            .or_else(|| navigation.map(|context| context.directory.clone()))
-            .or_else(|| current.parent().map(Path::to_owned))
-            .unwrap_or_else(|| PathBuf::from("."));
+        let mut root_policy =
+            super::root_policy::RootPolicy::resolve(current, navigation, |path| {
+                Ok::<_, std::convert::Infallible>(project_root(path))
+            })
+            .expect("infallible root discovery");
+        if navigation.is_none() {
+            root_policy.invocation_directory = current
+                .parent()
+                .map_or_else(|| PathBuf::from("."), Path::to_owned);
+        }
+        let root = root_policy.initial_root().to_owned();
         let candidates = buffer_candidates(marks);
         let matches = (0..candidates.len()).collect();
         let labels = candidates
@@ -557,8 +542,7 @@ impl FilePicker {
         Self {
             kind: PickerKind::MarkedBuffers,
             root,
-            home,
-            project,
+            root_policy,
             labels,
             candidates,
             candidate_ranks: Vec::new(),
@@ -790,17 +774,11 @@ impl FilePicker {
         if !matches!(self.kind, PickerKind::ProjectFiles) {
             return Ok(false);
         }
-        let Some(project) = self.project.clone() else {
-            return Err("No project root above this directory".to_owned());
-        };
-        if project == self.home {
-            return Err("The project root is this directory".to_owned());
-        }
-        let target = if self.root == self.home {
-            project
-        } else {
-            self.home.clone()
-        };
+        let target = self
+            .root_policy
+            .toggle_target(&self.root)
+            .map_err(str::to_owned)?
+            .to_owned();
         Ok(self.change_root(self.new_search(target), RootChange::New))
     }
 
@@ -1977,7 +1955,7 @@ mod tests {
         let file = dir.join("a.md");
         fs::write(&file, "# A\n").unwrap();
         let mut picker = FilePicker::new(&file, &[], test_origin());
-        if picker.project.is_none() {
+        if picker.root_policy.project_root.is_none() {
             assert!(picker.toggle_root().is_err());
         }
         fs::remove_dir_all(dir).unwrap();
@@ -3692,7 +3670,7 @@ mod tests {
             Some(&navigation),
         );
         assert_eq!(picker.root, root);
-        assert_eq!(picker.home, home);
+        assert_eq!(picker.root_policy.invocation_directory, home);
         assert_eq!(picker.selected_path(), Some(target.as_path()));
         assert!(picker.toggle_root().unwrap());
         assert_eq!(picker.root, home);
@@ -3707,7 +3685,7 @@ mod tests {
             Some(&navigation),
         );
         assert_eq!(explicit_picker.root, explicit);
-        assert_eq!(explicit_picker.project, Some(root.clone()));
+        assert_eq!(explicit_picker.root_policy.project_root, Some(root.clone()));
         let launcher = FilePicker::from_directory(&explicit, test_origin());
         assert_eq!(launcher.root, explicit);
         let default = FilePicker::with_navigation(&current, &[], test_origin(), None);
@@ -3734,8 +3712,11 @@ mod tests {
         let current = crate::frontend::virtual_path("cards:project/single.org").unwrap();
         let picker = FilePicker::with_navigation(&current, &[], test_origin(), Some(&navigation));
         assert_eq!(picker.root, navigation.directory);
-        assert_eq!(picker.home, navigation.directory);
-        assert!(picker.project.is_none());
+        assert_eq!(
+            picker.root_policy.invocation_directory,
+            navigation.directory
+        );
+        assert!(picker.root_policy.project_root.is_none());
         drop(picker);
         fs::remove_dir_all(root).unwrap();
     }

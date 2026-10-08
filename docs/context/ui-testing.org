@@ -302,6 +302,17 @@ choom -n 1000 -- python3 scripts/directory_chrome_check.py --binary target/debug
 #+end_src
 
 * Socket startup
+[[file:../../notes/C438/index.org][Directory root admission validation]] checks project/invocation toggles,
+remembered endpoints after Enter rerooting, query reset, command availability,
+ordinary find-file behavior and return history at both widths. A gated content
+prefilter makes Enter followed by M-. deterministic; releasing old work must not
+open the old selection. It also checks missing/equal-project messages.
+
+#+begin_src sh
+# Check root navigation and cancellation on completed terminal frames.
+choom -n 1000 -- python3 scripts/directory_root_toggle_check.py --binary target/debug/org-view
+#+end_src
+
 The =frontend_startup_check.py= checker observes every completed frame for Org,
 Markdown and source resources at 100 and 54 columns. Immediate and withheld
 initialization/read replies verify that the internal buffer is never presented.

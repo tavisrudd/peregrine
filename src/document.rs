@@ -1784,12 +1784,32 @@ fn looks_like_commit(label: &str) -> bool {
 }
 
 pub(crate) fn project_root(path: &Path) -> Option<PathBuf> {
-    let mut ancestor = path.parent()?;
+    project_root_with(path, || Ok(())).ok().flatten()
+}
+
+pub(crate) fn project_root_with_permit(
+    path: &Path,
+    permit: &crate::worker::WorkerPermit,
+) -> Result<Option<PathBuf>, String> {
+    project_root_with(path, || permit.check())
+}
+
+fn project_root_with(
+    path: &Path,
+    mut check: impl FnMut() -> Result<(), String>,
+) -> Result<Option<PathBuf>, String> {
+    let Some(mut ancestor) = path.parent() else {
+        return Ok(None);
+    };
     loop {
+        check()?;
         if ancestor.join(".git").exists() {
-            return Some(ancestor.to_owned());
+            return Ok(Some(ancestor.to_owned()));
         }
-        ancestor = ancestor.parent()?;
+        let Some(parent) = ancestor.parent() else {
+            return Ok(None);
+        };
+        ancestor = parent;
     }
 }
 
