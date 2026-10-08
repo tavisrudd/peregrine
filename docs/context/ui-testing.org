@@ -198,7 +198,9 @@ choom -n 1000 -- python3 scripts/directory_pointer_check.py --binary target/debu
 :END:
 The completed-frame content check drives file/content queries, the experimental
 matching-unit command, match movement, resize, pending input and opening/return
-at desktop and phone widths. It also revisits normal find-file preview. Shared
+at desktop and phone widths. It also verifies =x d= entry, full-width preview
+above content results, responsive placement after removing the separator, tree
+clicks, and preview wheel/click opening. It also revisits normal find-file preview. Shared
 loader regression tests separately prove source locations across Org, Markdown
 and source modes; terminal text alone does not prove exact byte correspondence.
 

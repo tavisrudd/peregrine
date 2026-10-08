@@ -1052,7 +1052,7 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
         glyph: "󰉋",
         face: faces::LINK,
     }),
-    doc: Some("Browse a directory tree with Orderless search and file or directory preview"),
+    doc: Some("Browse a directory tree with Orderless search and file or directory preview."),
     parent: Some(&SPECIAL_MODE),
     // The generic document facade supplies the retained provider; directory
     // entries own the visible rows without inheriting Org commands or queries.
@@ -1128,6 +1128,10 @@ impl Generator for TallyBuffer {
         )
     }
 }
+
+/// The named directory command and its startup key binding are loader data.
+pub(crate) const OPEN_DIRECTORY: Command = Command::SetMajorMode(&DIRECTORY_MODE);
+pub(crate) const COMMAND_BINDINGS: &[(&str, Command)] = &[("x d", OPEN_DIRECTORY)];
 
 /// Every major mode, as the keymap binds their maps.
 pub(crate) static MODES: &[&MajorMode] = &[

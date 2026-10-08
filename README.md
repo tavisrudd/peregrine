@@ -768,7 +768,7 @@ and link labels.
 
 ### Directory search prototype
 
-`M-x directory-mode` opens a retained directory tree rooted at the current
+`x d` or `M-x directory-mode` opens a retained directory tree rooted at the current
 file's directory. Search starts immediately: type an Orderless query, select
 with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a directory.
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
@@ -783,6 +783,7 @@ children; unexplored contents and partial scans are marked separately.
 
 | Key                     | Action                                                        |
 |-------------------------|---------------------------------------------------------------|
+| `x d`                   | Open directory-mode from the current file directory           |
 | `RET`                   | Open the selected file or reroot at the selected directory    |
 | Left click              | Select a tree row and update its preview                      |
 | Wheel over the tree     | Previous/next row, like Up/Down; skip the cwd row             |
@@ -811,6 +812,10 @@ the halves. Use `\#` for a literal separator in a filename query; `#` inside
 `/[#]/` or bare `[#]` remains part of that term. A trailing separator, such as
 `src #`, keeps path filtering active while waiting for content text and starts
 no content scan. Further `#` characters belong to the content query.
+
+Content queries place the preview above the results at every width, giving both
+the file content and matching lines the full window width. Removing the content
+separator restores the usual responsive placement.
 
 By default, all content conditions must hold on one line. `foo bar !baz` needs
 both `foo` and `bar` on that line and rejects the line if it contains `baz`;

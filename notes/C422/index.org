@@ -1,0 +1,108 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C422
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: directory-mode buffers must close when opening files or exiting with C-g or Escape; do this next
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11947-e730-70ec-ad2f-5a7b9b54df85
+:ADDED: [2026-10-07 Wed 19:11]
+:END:
+#+title: C422 — Close ephemeral directory-mode buffers on acceptance and cancellation
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11947-e730-70ec-ad2f-5a7af327cee2
+:ADDED: [2026-10-07 Wed 19:11]
+:END:
+
+Close ephemeral directory-mode buffers on acceptance and cancellation
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11947-e730-70ec-ad2f-5a79fd7f5c79
+:ADDED: [2026-10-07 Wed 19:11]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Close ephemeral directory-mode buffers on acceptance and cancellation
+:PROPERTIES:
+:ID: org:01a11947-e730-70ec-ad2f-5a7896f93875
+:ADDED: [2026-10-07 Wed 19:11]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
+
+** Lifecycle research
+:PROPERTIES:
+:ID: org:01a11949-6f83-732f-a1de-9f4d1597d146
+:ADDED: [2026-10-07 Wed 19:13]
+:END:
+
+Directory-mode currently enters through
+[[file-rev:cbb2e97e:src/tui/entry_view.rs][Opening::poll]]. Its first opening records
+ordinary forward history; rerooting uses =Leave::STEP= to preserve the original
+return target. File acceptance through Enter and C420 preview clicks both call
+[[file-rev:cbb2e97e:src/tui/navigation.rs][Navigation::switch_buffer]] with
+=Leave::FORWARD=. Consequently the directory is buried, enters return history
+and window buffer order, and is reopened by =q=. Escape and =C-g= bind the
+ordinary bury command, which also retains the directory. Dropping its controller
+cancels the query, projection and preview jobs through their existing owners.
+
+The shared navigation layer already separates history, mark recording, stepping
+and killing in =Leave=. It has a transient capability, but using that capability
+unchanged is unsafe: =shows_transient= also refuses window splitting and parked
+window selection in
+[[file-rev:cbb2e97e:src/tui/navigation/windows.rs][the window lifecycle]]. Directory
+windows currently support both operations, including inactive preview scrolling.
+Furthermore =shows_transient= selects a mode from the resource path, so it is not
+a suitable generic buffer-lifetime contract for explicit mode admission.
+
+A bounded implementation should express close-on-departure as mode capability
+data, distinct from the launcher-only transient restriction. Generic navigation
+should omit ephemeral providers from return history and buffer order, and dispose
+of their outgoing provider instead of burying it when the replacement is ready.
+This covers Enter, preview click, Escape, =C-g= and reroot through one lifecycle
+boundary. First admission still records the invoking file; reroot and accepted
+files must retain that origin history. Cancellation should use existing return
+preparation so a missing or failed origin load does not destroy the active view.
+An ordinary overlay picker still restores its origin on cancellation; closing the
+overlay itself must not close an underlying directory buffer merely previewed by
+that overlay.
+
+Attached windows need an explicit disposal rule. Prefer closing the departing
+window's directory interpretation while keeping an independently attached window
+live until it also leaves. Existing unconditional =forget_killed_buffer= kills
+the canonical resource and adopts orphaned windows into the replacement, so it
+must not be reused blindly for that policy. Retained histories and buffer rings
+must not contain a dead directory, and the last attached owner must release its
+provider and auxiliary workers. This lifetime rule belongs in the shared
+navigation contract, not a directory-specific opener or copied acceptance path.
+
+Suggested allowed paths are =src/mode.rs=, =src/tui/navigation.rs=,
+=src/tui/navigation/windows.rs=, =src/tui/entry_view.rs= and =src/tui.rs=; keep
+=src/tui/preview.rs= unchanged unless its shared origin restoration needs a
+capability hook. Update README, navigation and background context, the window
+ownership plan, and the existing directory content and pointer terminal scripts.
+Those scripts currently require =q= to return to the retained directory; the new
+gate must instead assert return to the invoking file and fresh state on =x d=.
+
+Acceptance should cover Enter and C420 click opening at the correct content or
+clicked point; =q= afterward returning directly to the invoking file; Escape and
+=C-g= restoring it with no directory in buffer order or retained provider cache;
+several reroots retaining that same origin; cancellation while query or preview
+work is pending; failed acceptance preserving the live directory; and two attached
+windows retaining independent point, query and focus until their respective
+close. Repeat desktop and phone terminal coverage and ordinary find-file preview
+cancellation, including find-file opened from a directory. Check registered owner
+release and worker cancellation, not only visible screen text.

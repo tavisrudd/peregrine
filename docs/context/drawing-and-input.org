@@ -648,8 +648,11 @@ entry rows retain entry identities rather than claiming source-byte positions.
 =ResponsivePolicy::entry_preview= divides a generated entry window's body into
 entries and an auxiliary preview. It resolves placement from the available
 rectangle, keeping the owning window's header, prompt and frame echo outside the
-pair. Wide bodies place preview on the right; narrow bodies place it above. Very
-short bodies omit the auxiliary display so entries retain usable rows. This
+pair. Responsive placement puts preview to the right in wide bodies and above
+in narrow bodies. An explicit query preference puts it above at every width.
+The entry pointer witness uses these actual allocations, including query-driven
+placement, rather than reconstructing the responsive default. Very short bodies
+omit the auxiliary display so entries retain usable rows. This
 policy is exercised at both placements, nonzero origins and tiny dimensions.
 =FrameLayout::in_rect= supplies the preview's ordinary header, body and modeline
 geometry inside the auxiliary rectangle. The shared query prompt accepts a

@@ -12,7 +12,7 @@ use super::{
         Target, TargetPreparation,
     },
     search_ui::{draw_query_prompt_focused, edit_query, QueryEdit, SearchSelection},
-    window::{FrameLayout, PanelRequest, ResponsivePolicy, WindowRef},
+    window::{EntryPreviewPlacement, FrameLayout, PanelRequest, ResponsivePolicy, WindowRef},
     App, ScreenSize,
 };
 use crate::{
@@ -79,6 +79,9 @@ pub(crate) struct EntrySearchOptions {
     pub(crate) scope: crate::search_pattern::syntax::MatchScope,
 }
 pub(crate) trait EntryQuery: Send + Sync {
+    fn preview_placement(&self) -> EntryPreviewPlacement {
+        EntryPreviewPlacement::Responsive
+    }
     fn status(&self) -> &str {
         ""
     }
@@ -175,6 +178,13 @@ struct DirectoryQueryProjection {
     facts: crate::directory::QueryFacts,
 }
 impl EntryQuery for DirectoryQueryProjection {
+    fn preview_placement(&self) -> EntryPreviewPlacement {
+        if self.facts.pending_content() || self.facts.content_scope().is_some() {
+            EntryPreviewPlacement::Above
+        } else {
+            EntryPreviewPlacement::Responsive
+        }
+    }
     fn status(&self) -> &str {
         if self.facts.pending_content() {
             " · enter content query"
@@ -387,6 +397,13 @@ impl OwnedQuery {
     fn status(&self) -> &str {
         self.0 .0.as_ref().expect("live entry query").status()
     }
+    fn preview_placement(&self) -> EntryPreviewPlacement {
+        self.0
+             .0
+            .as_ref()
+            .expect("live entry query")
+            .preview_placement()
+    }
 }
 impl Drop for RetiredQuery {
     fn drop(&mut self) {
@@ -431,6 +448,7 @@ pub(super) struct EntryWindow {
     refresh_revision: u64,
     refresh_generation: u64,
     previewing: bool,
+    preview_placement: EntryPreviewPlacement,
     refresh_policy: EntryPolicy,
     size: (usize, usize),
     preview: AuxiliaryPreview,
@@ -490,6 +508,7 @@ impl EntryWindow {
             refresh_revision: 0,
             refresh_generation: 0,
             previewing: true,
+            preview_placement: EntryPreviewPlacement::Responsive,
             refresh_policy: policy,
             size: (0, 0),
             preview: AuxiliaryPreview::new(PreviewOptions::FIND_FILE),
@@ -524,6 +543,7 @@ impl EntryWindow {
         next.revision = self.revision;
         next.presentation = self.presentation;
         next.previewing = self.previewing;
+        next.preview_placement = self.preview_placement;
         next.theme = self.theme;
         next.pointer_generation = self.pointer_generation;
         next.preferred_target = self.selected_target().map(|target| target.0.clone());
@@ -634,9 +654,9 @@ impl EntryWindow {
             self.preview.clear();
         }
     }
-    fn allocations(&self, layout: FrameLayout) -> super::window::EntryPreviewLayout {
+    pub(super) fn allocations(&self, layout: FrameLayout) -> super::window::EntryPreviewLayout {
         if self.presentation == EntryPresentation::Navigation {
-            ResponsivePolicy::entry_preview(layout.rects.body)
+            ResponsivePolicy::entry_preview(layout.rects.body, self.preview_placement)
         } else {
             super::window::EntryPreviewLayout {
                 entries: layout.rects.body,
@@ -683,6 +703,9 @@ impl EntryWindow {
         );
     }
     pub(super) fn fit(&mut self, layout: FrameLayout) {
+        if let Some(facts) = &self.query_facts {
+            self.preview_placement = facts.preview_placement();
+        }
         let pair = self.allocations(layout);
         let size = (pair.entries.width, pair.entries.height);
         self.preview_rect = pair.preview;
@@ -2096,7 +2119,11 @@ mod tests {
             assert!(entries.preview.ready_for(&fixture.target()));
             assert_eq!(
                 entries.preview_rect,
-                ResponsivePolicy::entry_preview(layout.rects.body).preview
+                ResponsivePolicy::entry_preview(
+                    layout.rects.body,
+                    EntryPreviewPlacement::Responsive
+                )
+                .preview
             );
         }
         let unrelated = App::new("Different contents\n", &path, 54, 30);
@@ -2518,6 +2545,57 @@ mod tests {
             Buffer::Document(document) => document.app.point_place().unwrap(),
         }
     }
+    #[test]
+    fn content_query_placement_tracks_prepared_syntax_and_refits_shared_preview() {
+        let fixture = FileFixture::new("content-preview-placement");
+        std::fs::write(fixture.0.join("hash#hit.rs"), "// needle\n").unwrap();
+        let mut entries = fixture.entries();
+        let app = App::new("* Origin\n", &fixture.0.join("start.org"), 120, 30);
+        let layout = app.frame_layout();
+        entries.fit(layout);
+        settle(&mut entries);
+        for query in ["#", "# needle", "hash # needle", "hash\\#hit", "/#/", "[#]"] {
+            entries.query = query.to_owned();
+            entries.schedule();
+            settle(&mut entries);
+            let facts = entries.query_facts.as_ref().unwrap().0.clone();
+            entries.fit(layout);
+            let pair = entries.allocations(layout);
+            let above = matches!(query, "#" | "# needle" | "hash # needle");
+            assert_eq!(
+                pair.preview.width == layout.rects.body.width,
+                above,
+                "{query}"
+            );
+            if above {
+                assert_eq!(pair.entries.y, pair.preview.y + pair.preview.height);
+            } else {
+                assert_eq!(pair.preview.y, pair.entries.y);
+                assert!(pair.preview.x > pair.entries.x);
+            }
+            settle(&mut entries);
+            assert!(Arc::ptr_eq(
+                &facts,
+                &entries.query_facts.as_ref().unwrap().0
+            ));
+        }
+        // Pending replacement retains the last fitted policy, without re-parsing.
+        entries.query = "# needle".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        entries.fit(layout);
+        let mut attached = entries.attached();
+        attached.fit(layout);
+        assert_eq!(attached.preview_placement, EntryPreviewPlacement::Above);
+        entries.query = "hash".to_owned();
+        entries.schedule();
+        entries.fit(layout);
+        assert_eq!(entries.preview_placement, EntryPreviewPlacement::Above);
+        settle(&mut entries);
+        entries.fit(layout);
+        assert_eq!(entries.preview_placement, EntryPreviewPlacement::Responsive);
+    }
+
     #[test]
     fn directory_content_scope_and_preview_acceptance_share_the_normal_loader() {
         let fixture = FileFixture::new("content-landing");

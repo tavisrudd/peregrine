@@ -596,6 +596,9 @@ impl Keymap {
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-z", Command::Suspend).unwrap();
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
+        for &(keys, command) in crate::mode::COMMAND_BINDINGS {
+            map.bind_kbd(keys, command).unwrap();
+        }
         map.bind_kbd("C-x C-f", Command::OpenProjectFile).unwrap();
         map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("C-x b", Command::OpenMarkedBuffer).unwrap();
@@ -1578,9 +1581,7 @@ impl Command {
         Self::SelectionEnd,
     ];
 
-    /// Every command with a fixed identity, that is every command but the
-    /// major modes: the ones `M-x` offers, the modal ones and the keyed
-    /// ones.
+    /// Every command, including the major-mode commands exposed by the loader.
     #[cfg(test)]
     pub(super) fn all() -> impl Iterator<Item = Self> {
         Self::EXECUTABLE
@@ -1588,6 +1589,7 @@ impl Command {
             .chain(Self::MODAL)
             .chain(Self::KEYED)
             .copied()
+            .chain(crate::mode::commands().map(Self::SetMajorMode))
     }
 
     /// The commands `M-x` lists: the ones it can run.
@@ -2319,6 +2321,19 @@ mod tests {
                 }
             ),
             Some(Command::InputStart)
+        );
+    }
+
+    #[test]
+    fn x_d_opens_the_named_directory_mode_command() {
+        let mut map = Keymap::document_defaults();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+            Resolution::Prefix
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE)),
+            Resolution::Command(Command::SetMajorMode(&crate::mode::DIRECTORY_MODE))
         );
     }
 
@@ -3686,7 +3701,7 @@ mod tests {
         let mut map = Keymap::document_defaults();
         map.set_modes(&ORG_MODE, &[], &[]);
         map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
-        let full = map.which_key(200).unwrap();
+        let full = map.which_key(1024).unwrap();
         assert!(!full.contains('…'), "{full}");
         let entries: Vec<&str> = full.split_once("→  ").unwrap().1.split("   ·   ").collect();
         for width in [100, 54, 30, 12, 6, 1, 0] {
@@ -3721,7 +3736,7 @@ mod tests {
             map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
             Resolution::Prefix
         );
-        let hint = map.which_key(200).unwrap();
+        let hint = map.which_key(1024).unwrap();
         assert!(hint.contains("z quit"), "{hint}");
         assert!(hint.contains("f project file"), "{hint}");
         assert_eq!(

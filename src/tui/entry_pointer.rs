@@ -5,7 +5,7 @@ use super::{
     keymap::{Command, Keymap, PointerArea},
     navigation::Navigation,
     outline_tree::TreeViewport,
-    window::{FrameLayout, ResponsivePolicy, WindowRef},
+    window::{FrameLayout, WindowRef},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 use std::time::Instant;
@@ -73,7 +73,7 @@ fn entry_witness(
         runtime,
         generation: entries.pointer_generation(),
         top: entries.tree_top(),
-        allocation: ResponsivePolicy::entry_preview(layout.rects.body).entries,
+        allocation: entries.allocations(layout).entries,
     }
 }
 
@@ -444,7 +444,11 @@ mod tests {
             });
             let mut canvas = Canvas::new(width + offset, 30);
             nav.app.draw_in(&mut canvas, layout).unwrap();
-            let allocation = ResponsivePolicy::entry_preview(layout.rects.body).entries;
+            let allocation = super::super::window::ResponsivePolicy::entry_preview(
+                layout.rects.body,
+                super::super::window::EntryPreviewPlacement::Responsive,
+            )
+            .entries;
             let row = (allocation.y..allocation.y + allocation.height)
                 .find(|row| canvas.row_text(*row).contains("beta.org"))
                 .unwrap();
@@ -570,7 +574,11 @@ mod tests {
         use crate::tui::keymap::Mode;
         let (_fixture, mut nav) = directory(100);
         let layout = nav.app.frame_layout();
-        let allocation = ResponsivePolicy::entry_preview(layout.rects.body).entries;
+        let allocation = super::super::window::ResponsivePolicy::entry_preview(
+            layout.rects.body,
+            super::super::window::EntryPreviewPlacement::Responsive,
+        )
+        .entries;
         let mut map = Keymap::document_defaults();
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,

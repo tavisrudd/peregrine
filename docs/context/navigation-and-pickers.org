@@ -670,7 +670,10 @@ regression covers warm stage, commit and idle polling; release comparisons on
 
 * Directory search prototype
 
-=core/directory-mode= is a retained generated entry buffer opened from =M-x=.
+=core/directory-mode= is a retained generated entry buffer opened from =M-x=
+or the global =x d= binding. The loader supplies the named mode-command
+binding as startup data. Keys and the command palette share the same major-mode
+opening dispatch, including generated entry providers.
 It starts from the current file's directory; the CLI directory launcher continues
 to use the file picker. The mode exposes an inherited =EntrySource= factory.
 =src/directory.rs= and its =scan= and =summary= modules supply immutable facts;
@@ -781,7 +784,11 @@ resumes the selected preview. Pointer interaction lazily admits an auxiliary
 provider for source-position identity; acceptance uses ordinary buffer switching.
 The frame's =entry_preview= policy places
 preview to the right from 80 body columns and above on narrow screens with enough
-height. Tiny allocations retain tree space and hide preview. This placement is
+height. Prepared entry queries may request placement above; directory content
+queries, including an empty content half after the separator, use that preference
+at every width. The window applies it during fit and retains its previous
+preference while replacement query facts are pending. Removing the separator
+restores responsive placement. Tiny allocations retain tree space and hide preview. This placement is
 an auxiliary display policy, not a general stacked window split.
 
 Production rollout belongs to a follow-up to [[file:../../notes/C404/index.org][the

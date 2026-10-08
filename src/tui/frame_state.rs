@@ -2714,7 +2714,11 @@ mod tests {
             .find(|other| other.window == directory_window)
             .copied()
             .unwrap();
-        let preview = ResponsivePolicy::entry_preview(other.rects.body).preview;
+        let preview = ResponsivePolicy::entry_preview(
+            other.rects.body,
+            super::window::EntryPreviewPlacement::Responsive,
+        )
+        .preview;
         let reference = session.reference(directory_window);
         let before = session
             .navigation
@@ -2821,7 +2825,11 @@ mod tests {
             .find(|other| other.window == directory_window)
             .copied()
             .unwrap();
-        let allocation = ResponsivePolicy::entry_preview(other.rects.body).entries;
+        let allocation = ResponsivePolicy::entry_preview(
+            other.rects.body,
+            super::window::EntryPreviewPlacement::Responsive,
+        )
+        .entries;
         let wheel = MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: allocation.x as u16,
@@ -2873,7 +2881,11 @@ mod tests {
             .present(&mut Vec::new(), &mut session.frame.display.canvas)
             .unwrap();
         session.commit_other_entry_rows();
-        let preview = ResponsivePolicy::entry_preview(other.rects.body).preview;
+        let preview = ResponsivePolicy::entry_preview(
+            other.rects.body,
+            super::window::EntryPreviewPlacement::Responsive,
+        )
+        .preview;
         let preview_top = |session: &mut SessionRuntime| {
             session
                 .navigation

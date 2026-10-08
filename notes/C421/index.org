@@ -1,0 +1,90 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C421
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: file terms # content terms should change directory-mode preview to above the results
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a1193c-7206-7301-bbef-a9103bc3d3ea
+:ADDED: [2026-10-07 Wed 18:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 18:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C421 — Place content-search previews above directory results
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1193c-7206-7301-bbef-a90fb7a27658
+:ADDED: [2026-10-07 Wed 18:59]
+:END:
+
+Directory queries with an actual content separator should show their preview
+above the results at every width. Path-only queries retain responsive placement.
+Use the existing shared preview and layout policy. The user also requests
+=x d= to open directory-mode through its named command. The prepared syntax facts
+distinguish separators from escaped hashes and hashes inside regexes or classes.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1193c-7206-7301-bbef-a90ec1663c5c
+:ADDED: [2026-10-07 Wed 18:59]
+:END:
+
+Allowed paths are src/mode.rs, src/tui.rs, src/tui/window.rs, src/tui/entry_view.rs, src/tui/entry_pointer.rs,
+existing frame-state geometry tests, src/tui/keymap.rs, src/tui/help.rs, focused terminal
+checks, README, navigation/pickers and drawing/input context, and this card.
+
+The gate covers wide and phone placement, adding and removing the separator,
+pending empty content, protected hashes, resize, preview wheel/click behavior,
+and ordinary find-file. No parser or preview implementation is duplicated.
+
+* DONE Place content-search previews above directory results
+:PROPERTIES:
+:ID: org:01a1193c-7206-7301-bbef-a90d9569ff7c
+:ADDED: [2026-10-07 Wed 18:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 19:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+Add a generic preview placement preference to prepared entry queries and feed
+it through the existing frame policy. Apply geometry changes through fit, retain
+the previous preference while a replacement query is pending, and use the
+existing preview resize and pointer authority. Verify the combined change with
+code checks, geometry/allocation regressions and real terminal screenshots.
+
+This is a bounded scalar layout-policy change with no new renderer, row loop,
+loader or worker. The additional warm work is a constant preference read and
+comparison; layout remains allocation-free. A broad retained performance
+comparison is not needed for this small policy choice; focused allocation and
+behavior checks cover the changed boundary.
+
+The shortcut uses the loader's named mode command as startup binding data.
+Direct keys and M-x now share major-mode opening dispatch; this closes the
+previous palette-only dispatch gap without adding a separate directory opener.
+Command inventory checks include the loader's mode commands, and which-key
+coverage accommodates the additional prefix choice.
+
+Full workspace tests, formatting and clippy pass with zero warnings. Geometry
+and allocation tests cover responsive and above placements, tiny rectangles and
+offset bodies. Prepared syntax tests cover pending content, active content,
+escaped hashes, regexes and character classes, retention during replacement and
+attached windows. Independent code review confirmed shared mode dispatch and
+actual pointer allocations. Real terminal checks pass at 100 and 54 columns,
+including x d, separator transitions, result clicks, preview scrolling and
+point opening, matching-unit changes, resize, ordinary acceptance and normal
+find-file. Opened private tmux screenshots confirm full-width content preview
+above the result tree on desktop and phone.
+
+The requested ephemeral directory lifetime and general M-x command availability
+are separate follow-ups on [[file:../C422/index.org][directory closure]] and
+[[file:../C423/index.org][command availability]].

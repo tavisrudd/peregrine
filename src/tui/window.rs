@@ -35,13 +35,26 @@ pub(super) struct EntryPreviewLayout {
     pub preview: Rect,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum EntryPreviewPlacement {
+    #[default]
+    Responsive,
+    Above,
+}
+
 impl ResponsivePolicy {
-    pub(super) fn entry_preview(body: Rect) -> EntryPreviewLayout {
+    pub(super) fn entry_preview(
+        body: Rect,
+        placement: EntryPreviewPlacement,
+    ) -> EntryPreviewLayout {
         const SIDE_BY_SIDE_COLUMNS: usize = 80;
         const MIN_PREVIEW_ROWS: usize = 4;
         const MIN_ENTRY_ROWS: usize = 3;
 
-        if body.width >= SIDE_BY_SIDE_COLUMNS && body.height >= MIN_PREVIEW_ROWS {
+        if placement == EntryPreviewPlacement::Responsive
+            && body.width >= SIDE_BY_SIDE_COLUMNS
+            && body.height >= MIN_PREVIEW_ROWS
+        {
             // Multiply after dividing so even extreme rectangle dimensions
             // cannot overflow. The separator belongs to neither allocation.
             let entry_width = body.width / 5 * 2;
@@ -1218,7 +1231,7 @@ mod tests {
             width: 54,
             height: 21,
         };
-        let phone = ResponsivePolicy::entry_preview(body);
+        let phone = ResponsivePolicy::entry_preview(body, EntryPreviewPlacement::Responsive);
         assert_eq!(phone.preview, Rect { height: 10, ..body });
         assert_eq!(
             phone.entries,
@@ -1230,7 +1243,8 @@ mod tests {
         );
 
         let desktop_body = Rect { width: 120, ..body };
-        let desktop = ResponsivePolicy::entry_preview(desktop_body);
+        let desktop =
+            ResponsivePolicy::entry_preview(desktop_body, EntryPreviewPlacement::Responsive);
         assert_eq!(
             desktop.entries,
             Rect {
@@ -1249,6 +1263,36 @@ mod tests {
     }
 
     #[test]
+    fn above_entry_preview_keeps_full_width_and_bounds_without_allocations() {
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [0, 1, 54, 80, 120] {
+                for height in 0..=30 {
+                    let body = Rect {
+                        x: 7,
+                        y: 3,
+                        width,
+                        height,
+                    };
+                    let pair = ResponsivePolicy::entry_preview(body, EntryPreviewPlacement::Above);
+                    assert_eq!(pair.entries.width, body.width);
+                    assert_eq!(pair.preview.width, body.width);
+                    assert_eq!(pair.entries.x, body.x);
+                    assert_eq!(pair.preview.x, body.x);
+                    assert_eq!(pair.entries.y, pair.preview.y + pair.preview.height);
+                    assert_eq!(pair.entries.height + pair.preview.height, body.height);
+                    if width == 0 || height < 7 {
+                        assert_eq!(pair.preview.height, 0);
+                    } else {
+                        assert!(pair.preview.height >= 4);
+                        assert!(pair.entries.height >= 3);
+                    }
+                }
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
     fn entry_preview_allocations_fit_tiny_and_offset_bodies_without_allocating() {
         for width in [0, 1, 32, 54, 79, 80, 120] {
             for height in 0..=12 {
@@ -1258,7 +1302,7 @@ mod tests {
                     width,
                     height,
                 };
-                let pair = ResponsivePolicy::entry_preview(body);
+                let pair = ResponsivePolicy::entry_preview(body, EntryPreviewPlacement::Responsive);
                 for rect in [pair.entries, pair.preview] {
                     assert!(rect.x >= body.x);
                     assert!(rect.y >= body.y);
@@ -1279,12 +1323,15 @@ mod tests {
             }
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            std::hint::black_box(ResponsivePolicy::entry_preview(Rect {
-                x: 7,
-                y: 3,
-                width: 120,
-                height: 21,
-            }));
+            std::hint::black_box(ResponsivePolicy::entry_preview(
+                Rect {
+                    x: 7,
+                    y: 3,
+                    width: 120,
+                    height: 21,
+                },
+                EntryPreviewPlacement::Responsive,
+            ));
         });
         assert_eq!(allocations, 0);
     }

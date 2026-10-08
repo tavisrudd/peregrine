@@ -6172,6 +6172,35 @@ struct ScreenSize {
     height: usize,
 }
 
+/// Key bindings and M-x invoke the same major-mode opening behavior.
+fn run_major_mode_command(
+    navigation: &mut Navigation,
+    mode: &'static crate::mode::MajorMode,
+    size: ScreenSize,
+    pending_entries: &mut Option<entry_view::Opening>,
+    pending_visit: &mut Option<PendingVisit>,
+) {
+    if mode.entries().is_some() {
+        let root = navigation
+            .app
+            .entries
+            .as_ref()
+            .map(|entries| entries.root().to_owned())
+            .unwrap_or_else(|| {
+                navigation
+                    .key()
+                    .0
+                    .parent()
+                    .unwrap_or(Path::new("."))
+                    .to_owned()
+            });
+        *pending_entries = entry_view::Opening::start(navigation, mode, root, size);
+        return;
+    }
+    let visit = navigation.set_major_mode(mode, size.width, size.height);
+    navigation.settle(visit, Return::ModeSwitch, pending_visit);
+}
+
 fn run_core(
     source: &OutlineDocument,
     path: &Path,
@@ -8685,6 +8714,17 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::SetMajorMode(mode)) => {
+                        run_major_mode_command(
+                            &mut runtime.navigation,
+                            mode,
+                            runtime.frame.display.requested,
+                            &mut pending_entries,
+                            &mut pending_visit,
+                        );
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::ToggleFundamentalMode) => {
                         if !cancelled_mode_toggle {
                             let visit = runtime.navigation.toggle_fundamental_mode(
@@ -9612,39 +9652,13 @@ fn run_core(
                         .settle(visit, Return::ModeToggle, &mut pending_visit);
                 }
                 PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
-                    if mode.entries().is_some() {
-                        let root = runtime
-                            .navigation
-                            .app
-                            .entries
-                            .as_ref()
-                            .map(|entries| entries.root().to_owned())
-                            .unwrap_or_else(|| {
-                                runtime
-                                    .navigation
-                                    .key()
-                                    .0
-                                    .parent()
-                                    .unwrap_or(Path::new("."))
-                                    .to_owned()
-                            });
-                        pending_entries = entry_view::Opening::start(
-                            &runtime.navigation,
-                            mode,
-                            root,
-                            runtime.frame.display.requested,
-                        );
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    let visit = runtime.navigation.set_major_mode(
+                    run_major_mode_command(
+                        &mut runtime.navigation,
                         mode,
-                        runtime.frame.display.requested.width,
-                        runtime.frame.display.requested.height,
+                        runtime.frame.display.requested,
+                        &mut pending_entries,
+                        &mut pending_visit,
                     );
-                    runtime
-                        .navigation
-                        .settle(visit, Return::ModeSwitch, &mut pending_visit);
                 }
                 // Survey commands go through the key dispatch, which checks
                 // the mode, as `M-x kill-buffer` does.
