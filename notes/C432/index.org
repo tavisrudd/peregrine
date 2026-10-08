@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C432
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: add Shift-T to hide the outline tree if it is shown.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a119bf-332c-729c-a8be-01b8dedf3cf5
 :ADDED: [2026-10-07 Wed 21:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 22:02]
+  Note: Assigned to Luna in task/c432-luna; coordinator owns integration.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C432 — Shift-T hides the visible outline tree
 #+date: 2026-10-07
