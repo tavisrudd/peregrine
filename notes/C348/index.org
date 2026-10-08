@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C348
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C341 read-only review: query classification disagrees with canonical COMMENT visibility
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a51-0285-7723-a329-95cb55ed9d59
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+#+title: C348 — Exclude bare COMMENT subtrees from native queries
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10a51-0284-762e-b8d1-77dca50b6810
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+[[file-rev:f440f2e3:src/query.rs][OrgQueries::entries]] hides titles beginning with COMMENT followed by a space,
+but accepts the exact title COMMENT and its descendants. Canonical
+[[file-rev:f440f2e3:src/document/structure.rs][SourceFacts classification]] already recognizes both forms. The first visible file-record
+landing can consequently point into an otherwise hidden subtree.
+
+Origin: user-requested whole-codebase review, confirmed by static inspection.
+[[file:../C218/index.org][Remaining structural consumers]] owns broader reuse of
+canonical source facts. Keep this repair to the common classification seam and
+query landing; do not rebuild or duplicate the full structural parser.
+
+- [[id:org:01a10a45-adfc-7947-8fba-4a1894cb4a20][Review finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a51-0283-71ca-8183-03118d16d112
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Allowed paths: src/query.rs, src/document/structure.rs and src/org_scan.rs only
+for a shared heading-classification predicate, focused query/structure tests,
+render context and query documentation where behavior needs clarification,
+and this card.
+
+Gate: Bare and prefixed COMMENT subtrees yield no native query entries. File
+results land on the first permitted content position. Query and canonical
+structure share comment recognition while preserving existing metadata policy.
+
+* TODO Exclude bare COMMENT subtrees from native queries
+:PROPERTIES:
+:ID: org:01a10a51-0282-77f7-85ad-843f8571302e
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Extract the small canonical comment-title predicate and consume it in the query
+scanner and SourceFacts classification. Keep subtree hiding until a same-level
+or shallower visible heading. Preserve the query's existing metadata extraction,
+case policy and ambiguous-file-metadata errors; do not accidentally change them
+by replacing its distinct metadata handling with the whole canonical predicate.
+
+Regressions cover bare COMMENT, COMMENT with a label, hidden descendants,
+resumption at visible siblings, literal blocks and file-record landing. Cover
+a file whose headings are all hidden: retain its existing fallback anchor and
+never choose a hidden heading as visible content. Check file metadata still
+works under COMMENT meta. Existing marker budgets and cancellation stay intact.
+Run repository checks, affected query comparison and desktop/phone acceptance
+of the generated landing. This is independent of C342's budget redesign but
+shares query.rs, so implementations must be serialized.

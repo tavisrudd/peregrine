@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C347
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C341 read-only review: scalar-width link intervals activate the wrong adjacent emoji link
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a51-00f0-74e8-b09b-633eabf84747
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+#+title: C347 — Align link hit geometry with painted Unicode clusters
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10a51-00f0-729e-ad86-598097eca868
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+[[file-rev:f440f2e3:src/render.rs][RowIndex]] advances link columns by Unicode scalar width, while
+[[file-rev:f440f2e3:src/tui/canvas.rs][Canvas]] joins
+emoji and expands emoji presentation selectors. Adjacent links after a family
+emoji can therefore select a different target from the one painted.
+
+Origin: user-requested whole-codebase review, confirmed by static inspection.
+=render::continues_glyph=, =glyph_len= and =visible_width= already supply shared
+geometry primitives, but Canvas owns additional incremental advancement state.
+[[file:../C307/index.org][Source correspondence]] owns source-boundary authority;
+this card repairs target intervals without widening that mapping contract.
+[[file:../C175/index.org][Emoji screenshots]] remains a separate observer issue.
+
+- [[id:org:01a10a45-adfc-7d0e-a38f-c94019e2eff5][Review finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a51-00ef-753e-9ba5-1f25a69b22a9
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Allowed paths: shared render geometry, src/render.rs row/link indexing,
+src/tui/canvas.rs only for extracting the common advancement seam, necessary
+link-hit adapters, focused tests, render/navigation/drawing context, and this card.
+
+Gate: Painted glyphs and link intervals advance through one shared geometry
+contract without a second parser. Hover and selection agree for joined emoji,
+presentation selectors and clipped rows. Preserve source witnesses and warm
+allocation bounds.
+
+* TODO Align link hit geometry with painted Unicode clusters
+:PROPERTIES:
+:ID: org:01a10a51-00ee-749f-badd-a2d1a8b06d9f
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Use the existing glyph helpers and extract incremental column advancement where
+necessary so RowIndex and Canvas consume one contract. A scalar sum, a copied
+Canvas decoder, or a repeated width calculation over growing row prefixes is
+not an acceptable repair. Preserve ANSI parsing and link-marker bookkeeping;
+formatting boundaries must not create extra displayed columns inside a glyph.
+
+Cover adjacent linked family emoji and ASCII labels, heart plus FE0F, skin-tone
+emoji, combining text, row wrapping, clipped wide glyphs and wrapped table links.
+Assert painted cells, hover and activated target together at phone and desktop
+widths; an ANSI-stripped label assertion alone misses the defect. Retain C213's
+wrapped-table continuation behavior. Compare draw and row-index construction
+costs and add a warmed allocation regression for any new frame/row loop.
+Coordinate the shared seam with C307 before changing its copied-cell decoder;
+complete repository and terminal checks.

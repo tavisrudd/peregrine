@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C343
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C341 read-only review: unbounded pipe queues and retained output can exhaust memory before deadlines
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a50-faf3-78ab-b91f-94a4d8226f47
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+#+title: C343 — Bound captured subprocess output
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10a50-faf2-7947-a05a-9f073041283c
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+[[file-rev:f440f2e3:src/worker.rs][spawn_pipe_reader]] uses an unbounded chunk channel. =run_command= retains every
+stdout chunk and drains stderr only after the child finishes. A streaming
+callback does not disable stdout retention or bound queued stderr.
+
+Origin: user-requested whole-codebase review, confirmed by static inspection.
+Existing callback callers include query file discovery and xref; ordinary capture
+also feeds file pickers, Git reads and file information. Their successful data
+must remain complete.
+
+- [[id:org:01a10a45-ae01-7fa7-ae0c-1b44e286b565][Review finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a50-faf1-7e1a-9ba6-e99ffb307f78
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Allowed paths: src/worker.rs, subprocess callers only to specify capture needs,
+focused worker/caller tests, background and measurement context, and this card.
+
+Gate: One shared capture policy bounds queued and retained bytes for both pipes,
+including the exit drain. Both streams progress while the child runs. Overflow
+is an explicit unsuccessful outcome; successful consumers never receive silently
+truncated data. Deadline, cancellation and kill-before-reap cleanup remain valid.
+
+* TODO Bound captured subprocess output
+:PROPERTIES:
+:ID: org:01a10a50-faf0-763d-a280-a80384f3a46e
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Implement one worker capture policy and migrate affected callers in the same
+coherent batch. Separate full stdout capture from callback-only stdout where
+callers already accumulate or parse the stream. Give diagnostic stderr a bounded
+policy with an explicit truncation indicator when an excerpt is retained.
+
+Set data limits from callers' existing contracts, documenting the choice for
+uncapped consumers; do not impose a small universal ceiling that quietly changes
+valid Git or listing results. Full-capture overflow must fail distinctly from
+normal exit and callback stop, even when the child exits before detection. Bound
+channel capacity, reader scratch buffers, retained output and post-exit drains.
+Use concurrent draining or cancellation-safe backpressure, ensuring a reader
+blocked on a full queue is released when the owner cancels or drops its receiver.
+
+Regressions use deterministic producers for stdout flood, stderr flood, combined
+flood, exact-limit success, overflow during the exit drain and cancellation with
+full queues. Check partial-output policy, callback-stop behavior, reader teardown
+and process-group cleanup. Compare affected discovery/capture costs and run the
+repository checks. This shared worker change needs independent review before
+admission; it is not a bounded one-line cap fix.

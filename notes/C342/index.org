@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C342
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C341 read-only review: repeated large property bindings and unchecked error projections can exhaust memory
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a50-f964-7a1e-aab7-171b90a19ebe
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+#+title: C342 — Bound native query expansion and diagnostic output
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10a50-f964-73f5-a419-4ee3a5f67d1e
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Repeated containing-document properties are copied once per variable occurrence by
+[[file-rev:f440f2e3:src/query/parse.rs][Expr::bind]]. [[file-rev:f440f2e3:src/query.rs][Error projections]] bypass the host's 1 MiB generated-output budget;
+numeric-sort errors first format the complete invalid property. These are two
+independent amplification paths in the delivered native query evaluator.
+
+Origin: user-requested whole-codebase review, confirmed against current shared
+interfaces by static inspection. The regression fixtures must establish the
+trigger without allocating the review's gigabyte-sized example.
+
+[[file:../C278/index.org][Native query integration]] is delivered. Keep its
+mode-owned provider, generic diagnostics and original-source origins; this repair
+does not reopen the provider architecture.
+
+- [[id:org:01a10a45-ae01-7639-b427-b976e537b629][Review finding]].
+- [[id:org:01a10a45-ae00-71e0-ad01-dbd5bf232ce5][Review finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a50-f963-7924-9656-ac1157855504
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Allowed paths: src/query.rs, src/query/, focused query tests, affected README
+query-budget text and render/background context, and this card.
+
+Gate: Successful query semantics remain intact. Repeated bindings share immutable
+values; every generated projection and retained diagnostic has a checked bound
+before large copies or serialization. Exceeding the host budget returns an
+explicit preparation error and retains the installed display, rather than
+silently dropping results or emitting an uncharged error projection.
+
+* TODO Bound native query expansion and diagnostic output
+:PROPERTIES:
+:ID: org:01a10a50-f962-75f2-94d8-68cdb35c629f
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Land two coherent fixes: immutable binding first, then diagnostic and projection
+budget enforcement. Link each fix to its corresponding finding above.
+
+Use a borrowed bound expression or resolve variables against one immutable host
+environment. Validate all variable references before selection, including those
+in short-circuited branches and when there are no records. Do not replace cloning
+with a new per-record property copy. Check cancellation during traversal and
+bounded chunks of long value comparisons.
+
+Bound numeric-error formatting before constructing the message. Charge status,
+list, table and include projections, including serialization expansion, against
+one host budget. Bound intermediate group labels, diagnostics and provenance
+storage as well as the final String. Once that budget is exhausted, propagate a
+bounded error through the existing preparation/diagnostics contract. Successful
+rows within the budget must not be silently truncated by a new arbitrary cap.
+
+Regressions cover repeated large variables, missing variables inside unused
+branches, repeated oversized numeric errors, mixed success/error blocks, output
+near the exact budget and cancellation. Assert shared backing or retained byte
+bounds; allocation counts alone cannot detect oversized allocations. Compare
+ordinary successful query output and affected worker cost, then verify CLI and
+provider failure behavior with repository checks and terminal acceptance.

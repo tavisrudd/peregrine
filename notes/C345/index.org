@@ -1,0 +1,83 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C345
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C341 read-only review: mtime-only reuse and pathname origin reads weaken existing FileStamp coherence
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a50-fde7-711c-bd81-6a01320efc58
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+#+title: C345 — Validate retained files and origins against coherent snapshots
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10a50-fde6-7742-aff1-bdc74d79b4ab
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+[[file-rev:f440f2e3:src/tui/navigation.rs][BufferList::take]] and
+[[file-rev:f440f2e3:src/tui/async_open.rs][captured_resource_is_usable]] compare only modification
+times although ResourceData retains a full FileStamp. Equal-size replacement
+with preserved mtime can restore stale bytes. [[file-rev:f440f2e3:src/loading.rs][attach_origin]] reads the pathname
+xattr after descriptor/path byte validation, allowing origin metadata from a
+replacement generation to accompany the earlier bytes.
+
+Origin: user-requested whole-codebase review, confirmed by static inspection.
+[[file:../C318/index.org][Missing-file retention]] and
+[[file:../C330/index.org][Coherent byte loading]] are delivered contracts.
+Preserve provider lease disposition; [[file:../C63/index.org][cancelled revisit
+recovery]] remains a separate ownership defect. This does not implement
+[[file:../C329/index.org][retained version history]].
+
+- [[id:org:01a10a45-adfe-7309-a979-d8db73f15f03][Review finding]].
+- [[id:org:01a10a45-adfb-7c70-a0d9-cc87634a688e][Review finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a50-fde6-7e6a-be62-d30cd0ff290e
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Allowed paths: src/loading.rs, src/resource.rs, retained/reload navigation paths,
+src/tui/async_open.rs, necessary source preparation adapters, focused tests,
+resource/render/source/navigation/background context, and this card.
+
+Gate: Retained reuse checks the captured full FileStamp on a worker, including
+missing-file policy. Bytes and optional origin are captured through the same
+opened descriptor before final stamp validation. Rejected generations leave the
+current provider and its accepted state usable; no UI metadata probe is added.
+
+* TODO Validate retained files and origins against coherent snapshots
+:PROPERTIES:
+:ID: org:01a10a50-fde5-7163-b1ad-fdedd0d7406d
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Land descriptor origin capture first, then worker-side retained validation.
+The shared loading transaction reads the existing bounded origin xattr with
+=fgetxattr= from its open descriptor before final descriptor/path checks; xattr
+changes update ctime and invalidate the snapshot. Initial text and raw reload
+use that transaction rather than calling pathname attach_origin afterwards.
+Keep absent/unsupported xattr behavior, invalid descriptor errors, mounted
+canonical namespaces, pinned revisions and generated/controller policies explicit.
+
+Share one captured-resource validation result based on ResourceData.file_stamp,
+not a separately resampled mtime. UI selects an identity-matching retained
+candidate without stat; the existing open/return worker validates before reuse
+or falls back to loading changed bytes. Preserve the lease through this choice
+and its eligible return. Complete missing-file snapshots remain reusable under
+the existing policy; permission failures take the normal fallible path. Do not
+add a new lease owner or solve C63's broader cancellation recovery here.
+
+Regressions inject equal-length/equal-mtime atomic replacement, in-place change,
+xattr change and replacement between bytes and origin/final validation. Use
+synchronized hooks rather than timing races. Cover retained document/source
+revisit, mode-change reuse, deletion, permissions and pinned/generated resources.
+Linux xattr tests distinguish unsupported filesystems from exercised behavior.
+Compare affected reuse/loading paths, idle allocations and terminal behavior,
+and run all repository checks.

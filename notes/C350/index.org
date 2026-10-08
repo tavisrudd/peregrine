@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C350
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C341 read-only review: guarded-cargo defaults to eight jobs while the standing host policy specifies six
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a51-056b-716b-9122-adb87e3b079c
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+#+title: C350 — Reconcile guarded build job limits
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10a51-056a-7d6f-80b8-82fdedbe8011
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+[[file-rev:f440f2e3:scripts/guarded-cargo][guarded-cargo]] defaults to eight jobs; retention and the standing
+measurement build policy use six. Both defaults and explanatory comments must
+agree while retaining supported environment overrides.
+
+Origin: user-requested whole-codebase review, confirmed by static inspection.
+This is an independent build-policy fix. It does not change locking, memory
+admission, inherited descriptors or measurement scheduling.
+
+- [[id:org:01a10a45-adf8-787d-8cb9-9be726794131][Review finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a51-0569-7b11-aea9-c00b481ac99e
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Allowed paths: scripts/guarded-cargo, focused lightweight wrapper tests,
+standing build documentation only where inconsistent, and this card.
+
+Gate: An ordinary guarded invocation with no job override exports six Cargo
+jobs, matching retention. Explicit CARGO_BUILD_JOBS and OV_BUILD_JOBS keep their
+current precedence and the host-wide lock remains intact.
+
+* TODO Reconcile guarded build job limits
+:PROPERTIES:
+:ID: org:01a10a51-0569-71c5-a2cc-8b7bf84a3702
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Change the wrapper default and its comment to six. Check default invocations
+and both supported overrides with stub Cargo/choom commands under a private
+lock path, without launching a build. Preserve current precedence:
+CARGO_BUILD_JOBS wins over OV_BUILD_JOBS, which wins over the default.
+
+Search build documentation and retention for inconsistent policy descriptions,
+fix only those contradicted by this repair, and run repository checks. No runtime
+behavior changes; terminal acceptance or renderer benchmarks are unnecessary.
+Do not broaden this into resource-policy tuning.

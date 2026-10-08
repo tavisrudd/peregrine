@@ -1,0 +1,88 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C344
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C341 read-only review: Alt-click emacsclient waits and file link filesystem or Git resolution block input
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a50-fc6f-7e65-b071-2f0226a44af7
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+#+title: C344 — Move external link handoff and resolution off the UI
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10a50-fc6e-7371-b54f-81640b6be227
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Document and source Alt-click call
+[[file-rev:f440f2e3:src/tui.rs][follow_link_from_path]] on the event loop;
+its canonicalization and =emacsclient= wait are synchronous. File-link resolution
+also probes metadata, related maps and historical Git before starting
+[[file-rev:f440f2e3:src/tui/async_open.rs][OpenJob]].
+The sidecar size check does not bind the subsequent read to one regular file.
+
+Origin: user-requested whole-codebase review, confirmed by static inspection.
+[[file:../C179/index.org][Shared link activation]] already owns broader routing
+and hover consolidation. This card supplies its bounded asynchronous transaction
+seam; hover remains there. Coordinate the resolved-directory result with
+[[file:../C337/index.org][directory links]], without implementing that picker
+feature here.
+
+- [[id:org:01a10a45-adff-700a-a87c-415e0ca5588c][Review finding]].
+- [[id:org:01a10a45-adff-78f9-b231-a12ad179dd48][Review finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a50-fc6e-7a01-a788-35a803acb03f
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Allowed paths: shared link resolution and activation helpers, src/tui/external.rs,
+src/tui.rs adapters, src/tui/navigation.rs and src/tui/async_open.rs as needed for
+the existing open transaction, bounded loading helpers, focused tests, README
+and routed navigation/drawing/source/external/background context, and this card.
+
+Gate: One generic link transaction captures immutable target and origin facts,
+performs all blocking resolution or handoff on a WorkerPermit, and publishes
+eligible results through existing owners. Documents and source use the same
+behavior. Supersession, cancellation and session close release owned jobs.
+
+* TODO Move external link handoff and resolution off the UI
+:PROPERTIES:
+:ID: org:01a10a50-fc6d-784d-8d5d-1decaef05bdd
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Land the shared transaction and both adapters as one ownership batch. Capture
+FrameId, WindowId, displayed resource identity, origin, target bytes and intent
+before dispatch; do not borrow mutable App or a mode runtime into the worker.
+Extend the existing OpenJob/Navigation completion contract for resolved targets,
+then let its normal guarded UI admission handle retained-provider reuse, history
+and landing. Keep same-buffer pure landing fast; move canonicalization, directory
+checks, related-map reads and historical probes off UI as well as file reading.
+Do not invent separate document/source pipelines or transfer the navigation
+registry to a worker.
+
+External handoff runs through WorkerJob and WorkerPermit with a deadline. Reuse
+the existing external completion-notice delivery with initiating-owner guards;
+=spawn_reaped= alone is insufficient because it has no cancellation/deadline
+capture contract. Cancellation cannot undo an already accepted editor request,
+but must terminate the owned wait and prevent stale completion effects.
+
+Require a permit at every blocking resolver boundary. Preserve searching all
+current candidates before historical fallback, physical origin and mounted link
+namespace policy. Open related maps nonblocking, require regular descriptors,
+read at most the existing limit plus an overflow byte, and validate full stamps
+before admission. One transaction deadline covers all candidates.
+
+Regressions cover delayed emacsclient and Git stubs, cancellation and replacement,
+unchanged history on failure, current-before-historical lookup, sidecar growth,
+atomic replacement and FIFO rejection. Verify that input and redraw proceed
+while jobs wait at phone and desktop widths. Check warm polling allocations and
+affected comparison costs; leave C179's remaining scope explicitly open.

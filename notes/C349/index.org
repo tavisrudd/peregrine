@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C349
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C341 read-only review: aggregate output size and line extrema do not prove output parity or complete rounds
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a51-03f6-7deb-91cf-576eecabcc89
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+#+title: C349 — Strengthen source scroll comparison and sample completeness
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10a51-03f5-70e7-8f35-5f83d8aea709
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+[[file-rev:f440f2e3:scripts/bench_ab.py][Warm source-scroll comparison]] currently equates rounded output byte counts and
+visited-line extrema with parity. Missing intermediate movements or changed
+paint can preserve those aggregates. Completeness accepts any positive sample
+count instead of every requested round.
+
+Origin: user-requested whole-codebase review, confirmed by static inspection.
+[[file:../C11/index.org][Event coverage]] is active elsewhere; this card improves
+the observer's own output and completeness contract, without claiming that the
+[[file-rev:f440f2e3:src/tui/source_view/scroll_harness.rs][SourceView harness]] drives the entire run_core event loop.
+
+- [[id:org:01a10a45-adfa-7d6e-b534-da0126329760][Review finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a51-03f4-797b-bc1b-4324979efe57
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Allowed paths: scripts/bench_ab.py, src/tui/source_view/scroll_harness.rs, focused
+script/harness tests, measurement context, and this card.
+
+Gate: Deterministic warm paint and full visited-position sequences are compared,
+all expected cases have exactly the requested samples per arm, and duplicates,
+missing records or failed runs make the receipt incomplete. Cold syntax timing
+variability and old aggregate-only evidence remain explicit.
+
+* TODO Strengthen source scroll comparison and sample completeness
+:PROPERTIES:
+:ID: org:01a10a51-03f3-7125-a6cb-c50b6e6a9936
+:ADDED: [2026-10-04 Sun 21:27]
+:END:
+
+Land harness evidence and strict comparison parsing together. Hash the ordered
+warm emitted frame bytes with unambiguous frame boundaries, plus the complete
+ordered point/viewport sequence. Keep timing fields out of hashes. Account for
+cursor and style output and control fixture/theme identity; do not hash private
+runtime IDs. Cold runs compare deterministic movement while their asynchronous
+syntax-delivery paint remains explicitly unverified.
+
+Build the expected arrow/page/wheel and cold/warm case set independently of
+observed rows. Require one record per expected case, arm and measured round,
+reject duplicates and nonzero process exits, and enforce requested sample counts.
+A skipped whole case must fail even if every observed case is complete. Preserve
+--allow-diff reporting without relabeling an incomplete result as acceptance.
+
+Script regressions supply equal-size changed output, equal-extrema reordered
+movement, absent whole cases, missing final rounds, duplicate rows and failed
+runs. Verify identical warm runs give stable hashes and cold delivery variation
+does not become false paint parity. Older test binaries lacking new evidence
+fields must be rejected for strong acceptance or reported as explicitly weaker
+comparison; never silently fall back. Run repository and script checks and one
+controlled source-scroll comparison using the updated observer, recording its
+actual coverage and overhead limits.
