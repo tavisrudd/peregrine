@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C450
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: show match counts only after a search query; remove the scroll notice
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-08 Thu 13:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 13:34]
+  Note: Implemented and verified in 089ac030
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -26,9 +30,10 @@
 :END:
 
 Directory navigation shows match counts only for a nonempty search query after
-discovery completes. Empty and whitespace-only queries show no match count; diagnostic failures and
-limited-scan warnings remain visible. Remove the scroll notice from navigation at all times. Preserve diagnostic
-failures and ordinary find-file directory previews.
+discovery completes. Empty and whitespace-only queries show no match count.
+Diagnostic failures and limited-scan warnings remain visible. Remove the scroll
+notice from navigation at all times; preserve ordinary find-file directory
+previews.
 
 * Scope and gate
 :PROPERTIES:
@@ -80,7 +85,8 @@ limited-scan warning, and discovery failures keep their retry guidance. Ordinary
 find-file directory-preview status and the shared preview loader are unchanged.
 
 The observer now distinguishes an explicit exclusion-query probe from passive
-startup readiness. Its query result proves complete accepted-node discovery;
+startup readiness, as documented in
+[[file-rev:089ac030:docs/context/measurement.org][the measurement context]]. Its query result proves complete accepted-node discovery;
 its timing includes input, remaining discovery and query work. Empty-query count
 absence cannot prove a scan is still pending. Historical C449 measurements retain
 that policy distinction.
@@ -91,7 +97,9 @@ failed unrelated path and hidden-policy checks; the full follow-up run passed,
 and no parent files were changed. Code review covered diagnostics, preview policy
 and the absence of new hot-loop work. Real terminal checks at both widths cover
 empty, queried, overflowing, cleared and whitespace-only searches, normal
-find-file preview and directory content searches. Initial and queried private
+find-file preview and directory content searches. The directory startup checker
+also passes at both widths, including empty roots, paste, acceptance and preview
+clicks. Initial and queried private
 tmux screenshots were opened at desktop and phone width. The updated query-probe
 observer completed same-binary functional runs at both widths; these are harness
 validation, not a new performance comparison.
