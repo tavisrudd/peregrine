@@ -86,14 +86,20 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
             # A stale click requests a fresh frame without selecting hidden rows.
             click_row(view, "preview-file-bravo.org", tree_column)
         view.wait_text("BODY_BRAVO")
-        # A preview click opens its point; returning retains the tree selection.
+        # A preview click opens its point; return skips the closed directory.
         before = view.frames
         view.click("BODY_BRAVO")
         view.wait_for(lambda text: view.frames > before and "Find files:" not in text
                       and "BODY_BRAVO" in text, "preview click opens displayed file")
         view.send(b"q")
-        view.wait_for(lambda text: "Find files: preview-file" in text and "BODY_BRAVO" in text,
-                      "preview click return retains selected tree row")
+        view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
+                      "preview click return skips directory")
+        view.execute("directory-mode")
+        view.wait_text("Find files:")
+        view.send(b"preview-file")
+        view.wait_text("BODY_ALPHA")
+        click_row(view, "preview-file-bravo.org", tree_column)
+        view.wait_text("BODY_BRAVO")
         before = view.frames
         view.send(b"\x1b[A")
         view.wait_for(lambda text: view.frames > before and "BODY_ALPHA" in text,
@@ -104,9 +110,11 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         view.wait_for(lambda text: "Find files:" not in text and "BODY_BRAVO" in text,
                       "Enter opens clicked file")
         view.send(b"q")
-        view.wait_for(lambda text: "Find files: preview-file" in text and "BODY_BRAVO" in text,
-                      "retained directory selection")
-        view.send(b"\x15folder-match")
+        view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
+                      "Enter return skips directory")
+        view.execute("directory-mode")
+        view.wait_text("Find files:")
+        view.send(b"folder-match")
         view.wait_for(lambda text: "1 entries" in text and "child-marker.org" in text,
                       "directory contents preview")
         view.send(b"\r")

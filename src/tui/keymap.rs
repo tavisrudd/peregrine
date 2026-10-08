@@ -1370,7 +1370,7 @@ impl Command {
             Self::EntryPreviousMatch => "Select the previous query match, skipping connecting directory rows.",
             Self::EntrySelfInsert => "Insert the typed character in the active directory search.",
             Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
-            Self::EntryParent => "Browse the parent directory in a separate retained buffer.",
+            Self::EntryParent => "Browse the parent directory in a fresh temporary view.",
             Self::EntryRefresh => "Refresh shared directory facts while preserving window search state.",
             Self::EntryHidden => "Toggle hidden entries in the shared directory discovery policy.",
             Self::EntryIgnore => "Toggle ignore rules in the shared directory discovery policy.",

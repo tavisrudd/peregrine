@@ -43,6 +43,8 @@ pub(crate) struct MajorMode {
     /// special buffers need their session's data.
     pub(crate) doc: Option<&'static str>,
     parent: Option<&'static MajorMode>,
+    /// Temporary navigation buffers are retained only while a window shows them.
+    close_on_departure: bool,
     /// The keys this mode adds to the keys it inherits; a key bound here
     /// shadows the same key in a parent's map.
     pub(crate) keys: &'static [KeyBinding],
@@ -77,6 +79,7 @@ impl MajorMode {
         label: "",
         doc: None,
         parent: None,
+        close_on_departure: false,
         keys: &[],
         icon: None,
         document: None,
@@ -256,6 +259,12 @@ impl MajorMode {
     /// Whether the session makes the buffer rather than it visiting a file.
     pub(crate) fn is_special(&'static self) -> bool {
         self.special().is_some()
+    }
+
+    /// Close a departing window rather than retaining its temporary buffer.
+    /// This does not restrict splitting or temporarily displaying a picker preview.
+    pub(crate) fn closes_on_departure(&'static self) -> bool {
+        self.lineage().any(|mode| mode.close_on_departure)
     }
 
     /// Whether the buffer is dropped when left (see [`Special::transient`]).
@@ -1048,6 +1057,7 @@ pub(crate) static FILES_MODE: MajorMode = MajorMode {
 pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     name: Name::core("directory-mode"),
     label: "Directory",
+    close_on_departure: true,
     icon: Some(Icon {
         glyph: "󰉋",
         face: faces::LINK,

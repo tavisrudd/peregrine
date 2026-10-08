@@ -75,8 +75,13 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
                       and "Directory preview body." in screen, "single-Enter open")
         view.send(b"q")
         reverse = " ".join(reversed(query.split()))
+        view.wait_for(lambda screen: "Find files:" not in screen
+                      and "Directory check origin." in screen, "return skips directory")
+        view.execute("directory-mode")
+        view.wait_text("Find files:")
+        view.send(reverse.encode())
         view.wait_for(lambda screen: f"Find files: {reverse}" in screen
-                      and "Directory preview body." in screen, "retained return and preview")
+                      and "Directory preview body." in screen, "fresh directory preview")
         view.resize(54 if width == 100 else 100,
                     lambda screen: f"Find files: {reverse}" in screen
                     and "Directory preview body." in screen)
@@ -95,7 +100,7 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
         view.send(b"\x15")
         view.wait_for(lambda screen: "Find files:" in screen and reverse not in screen,
                       "cleared query")
-        # Both cancel keys leave directly, retaining query editing on return.
+        # Both cancel keys close directly; buffer cycling cannot reopen the directory.
         for cancel, pending_query in ((b"\x1b", ""), (b"\x07", reverse)):
             if pending_query:
                 view.send(pending_query.encode())
@@ -108,8 +113,10 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
                           "directory exit to origin")
             cancel_ms = (time.monotonic() - began) * 1000
             view.execute("next-buffer")
-            view.wait_for(lambda screen: f"Find files: {pending_query}".rstrip() in screen,
-                          "retained directory query")
+            view.wait_for(lambda screen: "Find files:" not in screen,
+                          "buffer cycling excludes closed directory")
+            view.execute("directory-mode")
+            view.wait_text("Find files:")
         # A queued Enter must not replace a following cancel key.
         view.send(b"\x15" + reverse.encode() + b"\r\x07")
         view.wait_for(lambda screen: "Find files:" not in screen

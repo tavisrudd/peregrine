@@ -768,7 +768,7 @@ and link labels.
 
 ### Directory search prototype
 
-`x d` or `M-x directory-mode` opens a retained directory tree rooted at the current
+`x d` or `M-x directory-mode` opens a temporary directory tree rooted at the current
 file's directory. Search starts immediately: type an Orderless query, select
 with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a directory.
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
@@ -780,6 +780,9 @@ Over an inactive directory pane, it moves that pane without changing focus.
 An empty directory has no automatic selection or contents preview.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.
+Opening a file closes the directory view too; `q` from that file returns directly
+to the invoking buffer. A new `x d` starts a fresh search. A split window showing
+the directory keeps its own view until it leaves.
 
 | Key                     | Action                                                        |
 |-------------------------|---------------------------------------------------------------|
@@ -787,9 +790,9 @@ children; unexplored contents and partial scans are marked separately.
 | `RET`                   | Open the selected file or reroot at the selected directory    |
 | Left click              | Select a tree row and update its preview                      |
 | Wheel over the tree     | Previous/next row, like Up/Down; skip the cwd row             |
-| Wheel over preview      | Scroll preview content without changing the result           |
-| Left click in preview   | Open the displayed file at the clicked source position       |
-| `ESC`, `C-g`            | Return to the previous buffer and retain the directory query  |
+| Wheel over preview      | Scroll preview content without changing the result            |
+| Left click in preview   | Open the displayed file at the clicked source position        |
+| `ESC`, `C-g`            | Close the directory view and return to the invoking buffer    |
 | `C-u`                   | Clear the query                                               |
 | `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows       |
 | `C-l`                   | Move to the parent directory                                  |

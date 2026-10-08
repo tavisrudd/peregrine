@@ -2148,6 +2148,7 @@ mod tests {
                 false,
                 start.clone(),
             );
+            let mut departed = None;
             for root in [fixture.0.clone(), child.clone()] {
                 let opening = Opening::start(
                     &nav,
@@ -2161,6 +2162,18 @@ mod tests {
                     assert!(Instant::now() < due);
                     std::thread::sleep(Duration::from_millis(1));
                 }
+                if let Some(previous) = departed.take() {
+                    assert!(nav.store.resource_snapshot(previous).is_none());
+                }
+                departed = Some(
+                    nav.displayed_identity
+                        .as_ref()
+                        .unwrap()
+                        .runtime()
+                        .unwrap()
+                        .buffer,
+                );
+                assert!(!nav.buffer_paths().contains(&nav.current_path));
             }
             assert!(nav.app.entries.is_some());
             assert!(matches!(
@@ -2169,11 +2182,145 @@ mod tests {
             ));
             assert_eq!(nav.current_path, start);
             assert!(nav.app.entries.is_none());
+            assert!(nav.store.resource_snapshot(departed.unwrap()).is_none());
         }
     }
 
+    fn directory_navigation(fixture: &FileFixture) -> Navigation {
+        let start = fixture.0.join("start.org");
+        std::fs::write(&start, "* Start\n").unwrap();
+        let mut nav = Navigation::new(App::new("* Start\n", &start, 120, 30), None, false, start);
+        let opening = Opening::start(
+            &nav,
+            &crate::mode::DIRECTORY_MODE,
+            fixture.0.clone(),
+            ScreenSize {
+                width: 120,
+                height: 30,
+            },
+        )
+        .unwrap();
+        let due = Instant::now() + Duration::from_secs(3);
+        while opening.poll(&mut nav).is_none() {
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        nav
+    }
+
     #[test]
-    fn opening_file_then_quit_returns_to_retained_directory_state() {
+    fn attached_directory_keeps_its_provider_until_last_window_closes() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let fixture = FileFixture::new("directory-peer-lifetime");
+        let mut nav = directory_navigation(&fixture);
+        let directory = nav.key();
+        let runtime = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
+        let peer = WindowRef {
+            frame: FrameId(0),
+            window: WindowId::new(1, 0),
+        };
+        assert!(nav.split_window(peer, 60, 30));
+        {
+            let entries = nav.parked_entry_window(peer).unwrap().2;
+            entries.query = "peer-only".to_owned();
+            entries.schedule();
+        }
+        nav.app.entries.as_mut().unwrap().query = "selected-only".to_owned();
+        // Reopening the same root has the same ResourceKey but a fresh
+        // provider. The peer still owns its original live interpretation.
+        let opening = Opening::start(
+            &nav,
+            &crate::mode::DIRECTORY_MODE,
+            fixture.0.clone(),
+            ScreenSize {
+                width: 120,
+                height: 30,
+            },
+        )
+        .unwrap();
+        let due = Instant::now() + Duration::from_secs(3);
+        while opening.poll(&mut nav).is_none() {
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(nav.key(), directory);
+        let reopened = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
+        assert_ne!(reopened.buffer, runtime.buffer);
+        assert!(nav.store.validate(runtime).is_ok());
+        assert_eq!(nav.parked_entry_window(peer).unwrap().2.query, "peer-only");
+
+        assert!(matches!(
+            nav.bury_buffer(120, 30),
+            Some(super::super::navigation::Visit::Shown)
+        ));
+        assert_eq!(nav.current_path, fixture.0.join("start.org"));
+        assert!(!nav.buffer_paths().contains(&directory.0));
+        assert!(nav.store.validate(reopened).is_err());
+        assert!(nav.store.resource_snapshot(reopened.buffer).is_none());
+        assert!(nav.store.validate(runtime).is_ok());
+        assert_eq!(nav.parked_entry_window(peer).unwrap().2.query, "peer-only");
+        assert!(nav.select_parked(peer));
+        assert_eq!(nav.key(), directory);
+        assert_eq!(
+            nav.displayed_identity.as_ref().unwrap().runtime(),
+            Some(runtime)
+        );
+        assert_eq!(nav.app.entries.as_ref().unwrap().query, "peer-only");
+        assert!(nav.select_parked(WindowRef::PRIMARY));
+        assert!(nav.delete_parked(peer, false));
+        // Observe disposal before a registry query can reconcile stale leases.
+        assert!(nav.store.resource_snapshot(runtime.buffer).is_none());
+        assert!(nav.store.validate(runtime).is_err());
+        assert!(nav.store.canonical(&directory.into()).is_none());
+        assert_eq!(nav.current_path, fixture.0.join("start.org"));
+    }
+
+    #[test]
+    fn overlay_cancel_preserves_directory_and_failed_replacement_keeps_it_live() {
+        use super::super::navigation::{Buffer, DocumentBuffer};
+        let fixture = FileFixture::new("directory-overlay-lifetime");
+        let mut nav = directory_navigation(&fixture);
+        let directory = nav.key();
+        let runtime = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
+        nav.app.entries.as_mut().unwrap().query = "kept-query".to_owned();
+        let mut preview =
+            super::super::preview::Preview::new(PreviewOptions::FIND_FILE, directory.clone());
+        preview.select(fixture.target(), &mut nav);
+        preview.settle(&mut nav);
+        assert!(preview.shows(&fixture.target()));
+        assert_eq!(
+            nav.visible_file_resource().unwrap().backing_path.as_ref(),
+            Some(&fixture.0.join("chosen.org"))
+        );
+        assert!(nav.app.source.contains("Preview body"));
+        assert_eq!(nav.current_path, directory.0);
+        preview.restore(&mut nav);
+        assert_eq!(nav.key(), directory);
+        assert_eq!(nav.app.entries.as_ref().unwrap().query, "kept-query");
+        assert_eq!(
+            nav.displayed_identity.as_ref().unwrap().runtime(),
+            Some(runtime)
+        );
+        assert!(nav.store.validate(runtime).is_ok());
+
+        let next_key = (fixture.0.join("dead.org"), None);
+        let document =
+            OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Dead\n", &next_key.0);
+        let app = App::from_document(&document, &next_key.0, 120, 30);
+        let prepared = nav.admit_provider(super::super::buffer_store::Provider::provisional(
+            next_key.clone().into(),
+            Buffer::Document(Box::new(DocumentBuffer::new(app, document))),
+        ));
+        let dead = prepared.runtime().unwrap();
+        nav.store.kill(dead.buffer).unwrap();
+        nav.switch_buffer(next_key, prepared, Leave::FORWARD);
+        assert_eq!(nav.key(), directory);
+        assert_eq!(nav.app.entries.as_ref().unwrap().query, "kept-query");
+        assert!(nav.store.validate(runtime).is_ok());
+    }
+
+    #[test]
+    fn opening_file_then_quit_returns_directly_to_origin() {
         let fixture = FileFixture::new("return-directory");
         let start = fixture.0.join("start.org");
         std::fs::write(&start, "* Start\n").unwrap();
@@ -2205,29 +2352,17 @@ mod tests {
         entries.query = "chosen".to_owned();
         entries.schedule();
         settle(entries);
-        let facts = entries.snapshot.clone();
         entries.command(Command::MenuAccept, key(KeyCode::Enter));
         let (key, provider) = entries.take_accept(120, 30).unwrap();
         nav.switch_buffer(key, provider, Leave::FORWARD);
         assert_eq!(nav.current_path, fixture.0.join("chosen.org"));
         assert!(!nav.is_virtual());
-        let visit = nav.kill_buffer(120, 30).unwrap();
-        assert!(
-            matches!(visit, super::super::navigation::Visit::Shown),
-            "retained directory return must not read its synthetic pathname"
-        );
-        assert_eq!(nav.key(), directory_key);
-        assert!(nav.is_virtual());
-        let entries = nav.app.entries.as_mut().unwrap();
-        assert_eq!(entries.query, "chosen");
-        assert_eq!(
-            entries.selected_target().unwrap().0,
-            fixture.0.join("chosen.org")
-        );
-        assert!(Arc::ptr_eq(&facts, &entries.snapshot));
-        entries.poll();
-        settle(entries);
-        assert!(entries.preview.ready_for(&fixture.target()));
+        assert!(!nav.buffer_paths().contains(&directory_key.0));
+        assert!(nav.store.canonical(&directory_key.clone().into()).is_none());
+        let visit = nav.bury_buffer(120, 30).unwrap();
+        assert!(matches!(visit, super::super::navigation::Visit::Shown));
+        assert_eq!(nav.current_path, start);
+        assert!(nav.app.entries.is_none());
     }
 
     #[test]

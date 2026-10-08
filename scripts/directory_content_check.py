@@ -80,8 +80,12 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.wait_for(lambda screen: view.frames > before and "Find files:" not in screen
                       and "HIT_ALPHA" in screen, "open current matching file")
         view.send(b"q")
+        view.wait_for(lambda screen: "Origin body." in screen and "Find files:" not in screen,
+                      "return skips closed directory")
+        view.send(b"xd")
         view.wait_text("Find files:")
-        view.wait_for(lambda screen: content_above(view), "retained content preview")
+        view.send(b"src # /alpha.*beta/")
+        view.wait_for(lambda screen: content_above(view), "fresh content preview")
         wheel(view, "ROW_000")
         view.wait_for(lambda screen: "ROW_000" not in screen and "ROW_008" in screen,
                       "scroll preview above content results")
@@ -89,9 +93,8 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.wait_for(lambda screen: "Find files:" not in screen and "ROW_008" in screen,
                       "open clicked point above content results")
         view.send(b"q")
-        view.wait_text("Find files:")
-        view.send(b"\x07")
-        view.wait_text("Origin body.")
+        view.wait_for(lambda screen: "Origin body." in screen and "Find files:" not in screen,
+                      "preview click return skips directory")
         view.execute("find-project-file")
         view.wait_text("Find file")
         view.send(b"alpha.rs")

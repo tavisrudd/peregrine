@@ -14,7 +14,7 @@ when a bug report is about what the screen shows.
 =scripts/directory_mode_check.py= uses the same completed-frame PTY observer as
 =scripts/core_event_check.py=. It exercises wide and deep directory fixtures at
 100 and 54 columns, reversed Orderless terms, single-Enter opening while a query
-is pending, retained return with resumed preview, resize, always-live query editing, named-search isolation, and direct return on
+is pending, return to the invoking file with a fresh subsequent search, resize, always-live query editing, named-search isolation, and direct return on
 Escape and C-g, including cancellation during pending acceptance. It
 prints observed tree, query, preview and exit wall latency plus resident
 and peak memory. These include observer and scheduling cost; they are not cold
@@ -173,9 +173,13 @@ click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal lin
   Mono's; set =PANE_SHOT_ADVANCE= (em) with =PANE_SHOT_FONT= for another font.
 
 * Directory pointer selection
+:PROPERTIES:
+:ID: org:01a1195a-1336-72fc-959c-87b19f3bdbf9
+:ADDED: [2026-10-07 Wed 19:31]
+:END:
 =scripts/directory_pointer_check.py= drives single-click selection at 100 and
 54 columns on complete terminal frames. It checks preview updates, keyboard
-continuation from the clicked row, opening and retained return, preview clicks,
+continuation from the clicked row, opening and return that skips the closed directory, preview clicks,
 directory contents previews and Enter rerooting. C-s and C-r include matching
 directories and bypass connecting ancestors, while arrows and clicks retain
 those ancestors. The root is excluded from automatic and keyboard selection

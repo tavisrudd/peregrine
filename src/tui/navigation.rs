@@ -1167,7 +1167,7 @@ impl Navigation {
             )
             .expect("initial primary window witness");
         }
-        if !nav.shows_transient() {
+        if !nav.shows_transient() && !nav.major_mode().closes_on_departure() {
             let shown = nav.location();
             nav.window_buffers.push_oldest(shown);
         }
@@ -1939,7 +1939,8 @@ impl Navigation {
     }
 
     /// The one way the window changes buffer: record the location left as
-    /// `leave` says, bury that buffer as it is, and show `next` as `key`.
+    /// `leave` says, retain it according to its mode lifetime, and show `next`
+    /// as `key`. Temporary views close only after the replacement is ready.
     pub(super) fn switch_buffer(
         &mut self,
         key: BufferKey,
@@ -1961,7 +1962,8 @@ impl Navigation {
             self.echo("Prepared buffer is no longer live".to_owned());
             return;
         }
-        let left = (!leave.kill && !self.shows_transient()).then(|| self.location());
+        let ephemeral = self.major_mode().closes_on_departure();
+        let left = (!leave.kill && !self.shows_transient() && !ephemeral).then(|| self.location());
         if leave.history {
             if let Some(location) = &left {
                 self.file_history.push(location.clone());
@@ -1971,7 +1973,11 @@ impl Navigation {
         let killed = leave.kill.then(|| self.key());
         if let Some((key, buffer)) = self.take_shown() {
             if !leave.kill {
-                self.buffers.bury(key, buffer);
+                if ephemeral {
+                    self.close_departed(key, buffer);
+                } else {
+                    self.buffers.bury(key, buffer);
+                }
             }
         }
         if let Some(killed) = killed {
@@ -1986,7 +1992,8 @@ impl Navigation {
     /// switch puts the buffer shown first and the buffer left after it.
     fn record_shown(&mut self, left: Option<FileMark>, step: bool) {
         let shown = self.key();
-        let listed = (!self.shows_transient()).then(|| self.location());
+        let listed = (!self.shows_transient() && !self.major_mode().closes_on_departure())
+            .then(|| self.location());
         self.window_buffers.record(&shown, listed, left, step);
     }
 

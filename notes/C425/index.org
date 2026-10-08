@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C425
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C422 terminal validation reproduced occasional empty first query at a deep directory root; causal relation to current changes is unproved.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11962-af47-74f0-b814-74b85f793c22
+:ADDED: [2026-10-07 Wed 19:41]
+:END:
+#+title: C425 — Investigate lost initial directory query input
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11962-af47-74f0-b814-74b748feb226
+:ADDED: [2026-10-07 Wed 19:41]
+:END:
+
+Directory-mode occasionally presents its initial tree and Find files prompt,
+then loses the first bulk query. The observed deep-root phone case remained at
+130 matches with an empty query. The causal relation to current changes is
+unproved: one failure occurred in 52 debug launches, while 44 retained release
+control launches passed. Those build profiles are a confound.
+
+The strict initial-filter check in
+[[file-rev:9219dc34:scripts/directory_mode_check.py][the terminal checker]]
+exposed the failure. Do not conceal it with a silent query resend.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11962-af47-74f0-b814-74b6cf378129
+:ADDED: [2026-10-07 Wed 19:41]
+:END:
+
+Investigate first input admission through mode opening, preview readiness,
+held geometry, typeahead and keymap activation. Use matched release binaries
+and the same deep-root phone fixture. Keep directory query and preview owners
+separate; do not add another preview implementation.
+
+Allowed paths are the shared event/input orchestration and readiness owners,
+entry-controller admission, focused regression tests and terminal fixtures.
+The gate is a causal trace, one bounded correction if a defect is proved, and
+a strict first-frame bulk-query regression at desktop and phone widths.
+
+* TODO Investigate lost initial directory query input
+:PROPERTIES:
+:ID: org:01a11962-af47-74f0-b814-74b5a6b75fff
+:ADDED: [2026-10-07 Wed 19:41]
+:END:
+
+Distinguish discarded input from blocked preview publication. Capture the
+first input owner and resolved command during the failure, then verify against
+a matched control. A separate acknowledged first-character probe may localize
+the race, but must not replace the bulk-input regression.

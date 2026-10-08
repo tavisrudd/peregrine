@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C422
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: directory-mode buffers must close when opening files or exiting with C-g or Escape; do this next
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11947-e730-70ec-ad2f-5a7b9b54df85
 :ADDED: [2026-10-07 Wed 19:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 19:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C422 — Close ephemeral directory-mode buffers on acceptance and cancellation
 #+date: 2026-10-07
@@ -20,7 +25,9 @@
 :ADDED: [2026-10-07 Wed 19:11]
 :END:
 
-Close ephemeral directory-mode buffers on acceptance and cancellation
+Directory-mode is a temporary navigation view. Opening a file or cancelling
+with Escape or C-g must release it rather than leaving it in the buffer list.
+The invoking file remains the return target after rerooting.
 
 * Scope and gate
 :PROPERTIES:
@@ -28,20 +35,64 @@ Close ephemeral directory-mode buffers on acceptance and cancellation
 :ADDED: [2026-10-07 Wed 19:11]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Add a mode-owned close-on-departure capability to shared navigation. Preserve
+ordinary file retention and find-file preview cancellation. A departing window
+releases its directory view; another attached window remains live until it leaves.
 
-* TODO Close ephemeral directory-mode buffers on acceptance and cancellation
+Allowed paths are the mode descriptor, navigation lifecycle and attached windows,
+entry regression tests, directory terminal checks, README and relevant context
+and ownership documentation. Verify provider release, history and buffer order,
+failed replacement, pending work and split ownership in code; check acceptance,
+cancellation, reroot and ordinary find-file at desktop and phone widths.
+Compare the shared navigation boundary with the retained C421 control.
+
+* DONE Close ephemeral directory-mode buffers on acceptance and cancellation
 :PROPERTIES:
 :ID: org:01a11947-e730-70ec-ad2f-5a7896f93875
 :ADDED: [2026-10-07 Wed 19:11]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 19:50] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Temporary provider disposal belongs to the existing successful buffer-switch
+boundary. It must happen only once a replacement is installable, leave independent
+attached windows usable, and cancel auxiliary workers when the last view closes.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+** Delivered lifetime
+:PROPERTIES:
+:ID: org:01a11968-9c93-76f1-be11-1fefe088c188
+:ADDED: [2026-10-07 Wed 19:47]
+:END:
+Directory navigation closes the departing window on file acceptance, rerooting
+and cancellation. It does not enter return history or buffer order. An attached
+peer retains its independent query and provider lease; final deletion releases
+the registry snapshot immediately. Ordinary file retention and picker preview
+origin restoration keep their existing behavior.
+
+Unit and terminal checks cover shared Enter and preview-click acceptance, direct
+return to the invoking file, cancellation and rerooting, pending queries, rejected
+replacements and independent split windows. Content, directory pointer and
+preview pointer checks pass at desktop and phone widths, including normal Org,
+Markdown and Rust find-file previews. Private terminal screenshots were opened
+and inspected. Full workspace tests, formatting and warning-free Clippy pass.
+
+The shared C422 and C423 release comparison used the clean C421 revision as
+control, six interleaved rounds and an A/A null across six heap layouts. Decorated
+output remained identical. Median instruction ratios ranged from 0.9993 to 1.0034;
+the largest change stayed within the observed layout and null spread. Warm source
+arrow, page and wheel frames remained within 1 microsecond of control medians
+at 100 and 54 columns, with no warm frame over 8 milliseconds. This comparison
+covers shared rendering and movement, rather than proving zero cost for opening
+the command palette. Its availability inventory and source-support questions
+have allocation regressions and perform no filesystem or environment reads.
+
+The retained release also passes wide and deep directory fixtures at both widths.
+The broader initial-input check exposed a rare unclassified failure before the
+departure boundary. [[file:../C425/index.org][The input investigation]] retains
+the strict first-query gate; this card does not conceal it with a retry.
 
 ** Lifecycle research
 :PROPERTIES:
@@ -106,3 +157,50 @@ windows retaining independent point, query and focus until their respective
 close. Repeat desktop and phone terminal coverage and ordinary find-file preview
 cancellation, including find-file opened from a directory. Check registered owner
 release and worker cancellation, not only visible screen text.
+
+*** Ownership review
+:PROPERTIES:
+:ID: org:01a11950-19e3-7518-a518-2715dc5e18d4
+:ADDED: [2026-10-07 Wed 19:20]
+:END:
+
+The implementation introduces mode lifetime data distinct from transient launcher
+restrictions. The ordinary switch boundary checks replacement eligibility before
+closing the departing directory, excludes its location from history and buffer
+order, and transfers its unique provider lease to an attached peer when needed.
+The final owner reconciles the disposed lease, releasing the resource snapshot.
+A split copies the invoking history and preserves independent directory query
+state; attached peers do not require a runtime kill. Same-key reroot preparation
+registers a distinct buffer identity, allowing the preceding peer to remain live.
+
+Overlay preview cancellation restores its suspended directory through the shared
+preview origin path, which does not perform a navigation departure. Overlay
+acceptance first restores that origin and then uses ordinary switching, so it
+closes the directory. Explicit mode replacement currently rejects special-buffer
+mode changes before =replace_shown=; it does not bypass directory lifetime policy.
+
+Regression coverage now requires direct return to the invoking file after file
+acceptance, released registry resources after reroot and cancellation, exact
+provider identity and independent query retention for an attached peer, final
+parked-owner disposal, overlay cancellation preserving the underlying directory,
+and a rejected prepared provider leaving the directory alive. Validation results
+belong under the delivery task after checks finish.
+
+The final reviewed admission path also excludes ephemeral initial providers from
+window buffer order. The peer regression now reopens the same root before
+cancellation: the ResourceKey remains equal while the new BufferId differs; the
+old attached query and exact provider identity survive, the replacement provider
+is released on cancellation, and deleting the last peer releases the preceding
+registry resource. This checks the ownership boundary independently of resource
+path equality. No blocking lifecycle finding remains in the inspected code;
+Full checks and real terminal acceptance passed for the departure boundary.
+
+Final-owner review exposed an observation gap in the peer regression: calling
+=store.validate= before =resource_snapshot= reconciled a disposed lease and hid
+its delayed release. The parked deletion path still held its own window
+attachment when it reconciled the departing provider, so the registry saw a
+remaining window and retained the dead resource until a later query. Deletion
+now drops the removed window's attachment and parked view before closing the
+provider. The regression observes the immutable resource snapshot first, proving
+release occurs in the lifecycle operation itself. Review of that ordering confirms
+live peers keep their lease while the final removed owner retires immediately.

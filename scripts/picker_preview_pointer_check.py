@@ -42,7 +42,7 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
             if mode == "directory-mode":
                 view.send(b"\x15")
                 view.wait_for(lambda text: any(line.strip() == prompt for line in text.splitlines()),
-                              "cleared retained directory query")
+                              "fresh directory query")
             before_query = view.frames
             view.send(target.encode())
             view.wait_for(lambda text: view.frames > before_query and "ROW_000" in text
@@ -67,9 +67,6 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
         view.wait_for(lambda text: prompt not in text and "ROW_000" in text,
                       "Enter keeps ordinary start landing")
         view.send(b"q")
-        if mode == "directory-mode":
-            view.wait_text(prompt)
-            view.send(b"\x07")
         view.wait_text("Origin body.")
         enter()
         before = view.frames
@@ -85,9 +82,6 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
         other = 54 if width == 100 else 100
         view.resize(other, lambda text: prompt not in text and "ROW_008" in text)
         view.send(b"q")
-        if mode == "directory-mode":
-            view.wait_text(prompt)
-            view.send(b"\x07")
         view.wait_text("Origin body.")
         print(f"preview pointer {mode} {suffix} {width}x30: wheel, cancel, Enter, click and resize passed")
     finally:

@@ -85,13 +85,14 @@ def exercise(binary: Path, root: Path, width: int, mode: str,
         view.wait_for(lambda screen: view.frames > before_accept
                       and prompt not in screen and "BODY_ALPHA" in screen,
                       "accept current selection")
-        # Directory return keeps its query; find-file cancellation restores origin.
+        # Directory return skips the closed view; historical controls may retain it.
         return_error = None
         if mode == "directory":
             view.send(b"q")
             try:
-                view.wait_for(lambda screen: f"{prompt} preview-file" in screen
-                              and "BODY_ALPHA" in screen, "retained directory return",
+                view.wait_for(lambda screen: ("Origin body." in screen and prompt not in screen)
+                              or (not enforce and f"{prompt} preview-file" in screen
+                                  and "BODY_ALPHA" in screen), "directory return",
                               timeout=8 if enforce else 2)
             except AssertionError as error:
                 if enforce:
@@ -99,7 +100,7 @@ def exercise(binary: Path, root: Path, width: int, mode: str,
                 # C410 tracks this preexisting control failure. Preserve the
                 # observation; it does not erase successful transition samples.
                 return_error = str(error)
-            if return_error is None:
+            if return_error is None and prompt in view.text():
                 view.send(b"\x07")
         else:
             view.send(b"q")

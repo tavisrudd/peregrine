@@ -520,6 +520,31 @@ impl Navigation {
         true
     }
 
+    /// Release a temporary departing view. Its unique provider moves to a live
+    /// peer when one exists; the peer retains its independent query and viewport.
+    pub(super) fn close_departed(&mut self, key: BufferKey, provider: OwnedBuffer) {
+        let runtime = provider.runtime();
+        let (identity, payload) = provider.split();
+        if let Some(peer) = self
+            .attached_windows
+            .values_mut()
+            .find(|window| runtime.is_some() && window.state.runtime == runtime)
+        {
+            debug_assert!(peer.owner.is_none());
+            peer.owner = Some(identity);
+        } else {
+            drop(identity);
+        }
+        drop(payload);
+        // Reconcile disposed leases now so the last owner releases the registry's
+        // resource snapshot too. A live attached peer keeps its lease applicable.
+        if let Some(runtime) = runtime {
+            let _ = self.store.validate(runtime);
+        }
+        self.file_history.retain(|entry| !marks_key(entry, &key));
+        self.window_buffers.forget(&key);
+    }
+
     /// Delete parked window `reference`. A buffer whose provider it held is
     /// buried, so it stays loaded, or killed when `kill` and no other window
     /// shows it.
@@ -536,6 +561,14 @@ impl Navigation {
                     .values()
                     .any(|other| other.state.selected_id == id));
         if let (Some(key), Some(owner)) = (key.clone(), window.owner.take()) {
+            if window.view.major_mode().closes_on_departure() {
+                // Reconcile only after this window releases its attachment;
+                // otherwise its dispose witness keeps the dead resource alive.
+                drop(window.attachment);
+                drop(window.parked);
+                self.close_departed(key, Provider::join(owner, window.view));
+                return true;
+            }
             if !(kill && !shown) {
                 self.buffers.bury(key, Provider::join(owner, window.view));
                 return true;

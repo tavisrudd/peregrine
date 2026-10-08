@@ -670,7 +670,7 @@ regression covers warm stage, commit and idle polling; release comparisons on
 
 * Directory search prototype
 
-=core/directory-mode= is a retained generated entry buffer opened from =M-x=
+=core/directory-mode= is a temporary generated entry buffer opened from =M-x=
 or the global =x d= binding. The loader supplies the named mode-command
 binding as startup data. Keys and the command palette share the same major-mode
 opening dispatch, including generated entry providers.
@@ -685,7 +685,16 @@ Discovery facts and policy belong to an =EntryBuffer= shared by attached windows
 Each window owns its always-live query, matching-unit policy, selection, query
 facts, geometry projection request, viewport and auxiliary preview. The directory input map stays active while its entry controller
 is present; there is no separate browsing or document-isearch state. Escape and
-C-g use ordinary bury-buffer navigation and retain the query; C-u clears it.
+C-g return through shared navigation and close the departing directory view;
+C-u clears the query. Opening a file also closes the view, so =q= returns directly
+to the invoking buffer. Rerooting preserves that origin. A new admission starts
+a fresh query. The mode descriptor supplies =closes_on_departure= independently
+of launcher transient restrictions, so splitting and parked preview interactions
+remain available. The unique provider lease transfers to a surviving attached
+window; its independent query and viewport remain live. The final departing view
+releases the registry resource and auxiliary workers. Ephemeral views never enter
+return history or the window buffer order. Picker preview displacement is not
+a departure: cancellation restores the same directory host.
 C-s and C-r use the shared selection primitive to move through actual matches,
 including matching directories, without wrapping. The worker prepares sorted
 selection indices from explicit row match eligibility; connecting ancestors
@@ -778,9 +787,9 @@ use the shared cache. The window placement retains ordinary current-file and
 buried-buffer reuse; auxiliary registry borrowing needs a navigation owner that
 also handles parked-window teardown. This does not require another preview
 lifecycle implementation. Enter during a pending filter waits for
-the current summary, then accepts once through the named command. Retained
-directory resources bypass disk metadata checks for their synthetic path; return
-resumes the selected preview. Pointer interaction lazily admits an auxiliary
+the current summary, then accepts once through the named command. Live
+directory resources bypass disk metadata checks for their synthetic path.
+Pointer interaction lazily admits an auxiliary
 provider for source-position identity; acceptance uses ordinary buffer switching.
 The frame's =entry_preview= policy places
 preview to the right from 80 body columns and above on narrow screens with enough

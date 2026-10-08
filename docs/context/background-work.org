@@ -310,6 +310,15 @@ ordinary runner's ownership.
   the UI thread, like a source file. Debt: a link into the document on
   screen and =M-x= major mode switches still render on the UI thread.
 
+
+Temporary navigation views close through the successful buffer-switch boundary.
+Their mode supplies =closes_on_departure=; a failed replacement leaves the current
+owner intact. Closing a directory window drops its query, projection and auxiliary
+preview jobs. An attached peer retains the unique provider lease and its own
+window jobs until its view closes; the last lease is reconciled immediately so
+the registry does not retain a dead resource snapshot. Overlay preview parking
+keeps the origin owner and does not count as departure.
+
 * Invariants this area leans on
 :PROPERTIES:
 :ID:       org:01a0f3ca-738f-70cd-b692-c0c15f0821fc
