@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C430
 :LANE:     org-view
-:TODO_STATE: NEXT
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User discussion: switch between one-file tree results and flat matching-line results, preserving query and preview.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -13,6 +13,14 @@
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-07 Wed 22:31]
   Note: User-selected after C440
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state NEXT → STARTED [2026-10-07 Wed 23:25]
+  Note: Implement accepted tree/occurrence view contract
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 00:11]
+  Note: C430 Add flat content occurrences and reuse validated previews; full checks and release comparison pass
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -44,10 +52,16 @@ shared selection and preview landing, bounded worker preparation and docs.
 Confirm the presentation contract before implementation. Match enumeration must
 be capped, cancellable and generation-validated, with no ordinary-preview cost.
 
-* TODO Directory content occurrence view toggle
+* DONE Directory content occurrence view toggle
 :PROPERTIES:
 :ID: org:01a119b6-fb69-72f2-8f7a-3f93f9cefad3
 :ADDED: [2026-10-07 Wed 21:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 00:11] \\
+  Occurrence view, validated shared landing, bounded enumeration and terminal/release checks pass
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Occurrence identity must include the source location as well as the file and
@@ -73,13 +87,92 @@ negation and smart case, line versus file scope, bounds and cancellation,
 selection retention, opening and preview on phone and desktop layouts. The
 existing tree behavior and filename-only fast paths must remain unchanged.
 
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a11a54-439d-73bd-834a-832aa93a3abe
+:ADDED: [2026-10-08 Thu 00:04]
+:END:
+
+=M-t= invokes =core/directory-search-content-view= and preserves the query and
+matching scope. The default tree retains the first hit per file. The flat view
+shows a relative path followed by one result for each matching physical line;
+matching several terms on that line does not duplicate it. In whole-file scope,
+positive hits supply the lines after the complete file predicate passes.
+Exclusion-only queries and zero-width hits in empty files produce one file row.
+C-s and C-r skip path labels; arrows and mouse retain those context rows.
+
+Selection identity includes the source byte and resource stamp. Resize and view
+switching retain the nearest surviving occurrence, and opening uses that byte.
+The shared preview reuses its loaded resource within a file and resolves every
+new landing against that immutable snapshot. A changed stamp reloads; invalid
+positions fail without accepting the previous target. Filename-only queries
+retain the tree and ordinary preview route.
+
+** Implementation review
+:PROPERTIES:
+:ID: org:01a11a54-439d-73bd-834a-8329b04f30eb
+:ADDED: [2026-10-08 Thu 00:04]
+:END:
+
+Enumeration and excerpt preparation remain worker work. Separate file, row,
+paint-span and retained-byte caps report partial results. The compiler exposes
+streaming byte spans without acquiring viewer state. Whole-file paints are
+collected and merged once, then clipped by binary search for each bounded
+excerpt, avoiding rescanning the file or counting its whole prefix per result.
+The resource's existing line index maps spans to physical lines. Cancellation is
+checked even for empty or exclusion-only queries; stale generations cannot
+replace newer options, rows or selection.
+
+The same landing and paint preparation serves ordinary picker previews. Review
+covered selected versus displayed targets, retained caches, changed stamps,
+invalid UTF-8 boundaries and failure cleanup. Regression coverage checks bounded
+dense and zero-width searches and linear enumeration/painting work.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a11a54-439d-73bd-834a-83289e300242
+:ADDED: [2026-10-08 Thu 00:04]
+:END:
+
+Workspace tests, formatting and warning-free Clippy pass. Completed-frame
+terminal checks at 100 and 54 columns cover both views, scope changes, repeated
+hits, exclusion-only results, resize, exact occurrence opening and return, query
+clearing, cancellation and ordinary find-file previews. Existing directory
+content checks also pass. Opened private-tmux screenshots confirm syntax colour,
+match faces, selected occurrence, modeline and standard prompt placement.
+
+** Release comparison
+:PROPERTIES:
+:ID: org:01a11a5a-5137-7145-8247-ff29d9557ff7
+:ADDED: [2026-10-08 Thu 00:11]
+:END:
+
+The retained clean control is =d171dcf82483=; the candidate contains this card's
+implementation, built with Rust 1.99.0 in the release profile. Six interleaved
+control/candidate/null rounds use six path layouts, CPU 18 and disabled address
+randomization, with counters fully enabled. README, render ADR and thirty source
+blocks at 54 and 100 columns retain print parity. Median per-copy instruction
+ratios range from 0.99715 to 1.00072, within observed layout and null variation;
+this is a wash, not a claimed speedup.
+
+The source-scroll comparison retains aggregate output parity and frame p95 in
+the tens of microseconds. Occasional cold frames exceed 8 ms in both arms; this
+in-memory harness does not prove terminal cursor responsiveness. Ordinary
+find-file preview arrival remains about 102 ms after the final paced key, with
+equal coalesced selections and previews during the run in both arms. This
+includes terminal observation and scheduling. Dense-query regressions separately
+cover linear enumeration and clipping; the comparison does not measure cold
+filesystem content scans. The shared terminal readiness race discovered during
+rapid query input is retained on [[file:../C443/index.org][its input card]] for the
+following input-responsiveness review.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a11a2d-885f-74e5-98c6-51e4b98c9541
 :ADDED: [2026-10-07 Wed 23:22]
 :END:
 
-** Accepted presentation
+** COMMENT Accepted presentation
 :PROPERTIES:
 :ID: org:01a11a2d-885f-74e5-98c6-51e3a2c25ccf
 :ADDED: [2026-10-07 Wed 23:22]
@@ -91,7 +184,7 @@ line do not duplicate rows. The mode-local =M-t= command will toggle tree and
 flat occurrence views without replacing the query or matching scope. Without
 active content terms the existing tree and preview fast paths remain unchanged.
 
-** Implementation route
+** COMMENT Implementation route
 :PROPERTIES:
 :ID: org:01a11a2d-885e-7642-bae8-3303f9a04c5b
 :ADDED: [2026-10-07 Wed 23:22]

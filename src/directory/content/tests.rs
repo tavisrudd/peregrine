@@ -36,6 +36,18 @@ impl Tree {
         )
         .unwrap()
     }
+
+    fn search_occurrences_scope(&self, query: &str, scope: ContentScope) -> ContentFacts {
+        search_occurrences(
+            &self.0,
+            Policy::default(),
+            &Query::parse(""),
+            &Query::parse(query),
+            scope,
+            &WorkerPermit::for_test(),
+        )
+        .unwrap()
+    }
 }
 impl Drop for Tree {
     fn drop(&mut self) {
@@ -373,6 +385,367 @@ fn whole_file_eof_match_after_newline_has_the_next_physical_line() {
     assert_eq!(facts.matches.len(), 1);
     assert_eq!((facts.matches[0].byte, facts.matches[0].line), (4, 2));
     assert!(facts.matches[0].extract.is_empty());
+}
+
+#[test]
+fn line_occurrences_deduplicate_matches_on_a_line_and_keep_line_scope() {
+    let tree = Tree::new();
+    tree.file("rows.rs", "foo foo\nfoo\nfoo blocked\nFOO\r\n");
+    let hits = tree.search_occurrences_scope("foo !blocked", ContentScope::Line);
+    assert!(!hits.partial);
+    assert_eq!(hits.matches.len(), 3);
+    assert_eq!(
+        hits.matches
+            .iter()
+            .map(|hit| (hit.line, hit.byte))
+            .collect::<Vec<_>>(),
+        vec![(1, 0), (2, 8), (4, 24)]
+    );
+    assert_eq!(hits.matches[0].extract_highlights, vec![(0, 3), (4, 7)]);
+
+    let negative = tree.search_occurrences_scope("!blocked", ContentScope::Line);
+    assert_eq!(
+        negative
+            .matches
+            .iter()
+            .map(|hit| (hit.line, hit.byte))
+            .collect::<Vec<_>>(),
+        vec![(1, 0), (2, 8), (4, 24)]
+    );
+}
+
+#[test]
+fn occurrence_bytes_keep_utf8_coordinates_on_crlf_lines() {
+    let tree = Tree::new();
+    tree.file("unicode.rs", "é界 needle\r\né界 needle\r\n");
+    let hits = tree.search_occurrences_scope("needle", ContentScope::Line);
+    assert_eq!(
+        hits.matches
+            .iter()
+            .map(|hit| (hit.line, hit.byte))
+            .collect::<Vec<_>>(),
+        vec![(1, 6), (2, 20)]
+    );
+}
+
+#[test]
+fn file_occurrences_map_multiline_and_zero_width_spans_to_unique_physical_lines() {
+    let tree = Tree::new();
+    tree.file("multiline.rs", "foo foo\r\nbar foo\nend\n");
+    let hits = tree.search_occurrences_scope("/foo\\r?\\nbar/", ContentScope::File);
+    assert!(!hits.partial);
+    assert_eq!(
+        hits.matches
+            .iter()
+            .map(|hit| (hit.line, hit.byte))
+            .collect::<Vec<_>>(),
+        vec![(1, 4), (2, 9)]
+    );
+
+    let zero_width = tree.search_occurrences_scope("/^/m", ContentScope::File);
+    assert_eq!(
+        zero_width
+            .matches
+            .iter()
+            .map(|hit| (hit.line, hit.byte))
+            .collect::<Vec<_>>(),
+        vec![(1, 0), (2, 9), (3, 17)]
+    );
+
+    tree.file("empty.rs", "");
+    let empty_anchor = tree.search_occurrences_scope("/^/", ContentScope::File);
+    let empty_hit = empty_anchor
+        .matches
+        .iter()
+        .find(|hit| hit.path.ends_with("empty.rs"))
+        .unwrap();
+    assert!(empty_hit.file_level);
+    assert_eq!(empty_hit.byte, 0);
+    let negative_only = tree.search_occurrences_scope("!blocked", ContentScope::File);
+    assert_eq!(negative_only.matches.len(), 2);
+    assert!(negative_only.matches.iter().all(|hit| hit.file_level));
+    assert!(negative_only.matches.iter().all(|hit| hit.byte == 0));
+}
+
+#[test]
+fn occurrence_caps_are_separate_and_report_truncation() {
+    let tree = Tree::new();
+    tree.file("many.rs", "foo\nfoo\nfoo\n");
+    let limited = search_with_limits(
+        &tree.0,
+        Policy::default(),
+        &Query::parse(""),
+        &Query::parse("foo"),
+        ContentScope::Line,
+        &WorkerPermit::for_test(),
+        Limits {
+            occurrences: true,
+            occurrence_limit: 2,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    assert!(limited.partial);
+    assert_eq!(limited.matches.len(), 2);
+    assert_eq!(limited.matches[1].line, 2);
+
+    let file_limited = search_with_limits(
+        &tree.0,
+        Policy::default(),
+        &Query::parse(""),
+        &Query::parse("foo"),
+        ContentScope::File,
+        &WorkerPermit::for_test(),
+        Limits {
+            occurrences: true,
+            occurrence_limit: 2,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    assert!(file_limited.partial);
+    assert_eq!(file_limited.matches.len(), 2);
+
+    tree.file("empty.rs", "");
+    let no_file_row = search_with_limits(
+        &tree.0,
+        Policy::default(),
+        &Query::parse("=empty"),
+        &Query::parse("!absent"),
+        ContentScope::File,
+        &WorkerPermit::for_test(),
+        Limits {
+            occurrences: true,
+            occurrence_limit: 0,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    assert!(no_file_row.partial);
+    assert!(no_file_row.matches.is_empty());
+
+    tree.file("spans.rs", "foo\nfoo\n");
+    let span_limited = search_with_limits(
+        &tree.0,
+        Policy::default(),
+        &Query::parse("=spans"),
+        &Query::parse("foo"),
+        ContentScope::File,
+        &WorkerPermit::for_test(),
+        Limits {
+            occurrences: true,
+            span_limit: 1,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    assert!(span_limited.partial);
+    assert_eq!(span_limited.matches.len(), 1);
+
+    let byte_limited = search_with_limits(
+        &tree.0,
+        Policy::default(),
+        &Query::parse("=spans"),
+        &Query::parse("foo"),
+        ContentScope::Line,
+        &WorkerPermit::for_test(),
+        Limits {
+            occurrences: true,
+            result_bytes: 1,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    assert!(byte_limited.partial);
+    assert!(byte_limited.matches.is_empty());
+}
+
+#[test]
+fn occurrence_mode_keeps_the_matching_file_cap_and_continues_after_skips() {
+    let tree = Tree::new();
+    tree.file("a.rs", "foo\nfoo\n");
+    tree.file("b.rs", "foo\n");
+    let limited = search_with_limits(
+        &tree.0,
+        Policy::default(),
+        &Query::parse(""),
+        &Query::parse("foo"),
+        ContentScope::Line,
+        &WorkerPermit::for_test(),
+        Limits {
+            occurrences: true,
+            matches: 1,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    assert!(limited.partial);
+    assert_eq!(limited.matches.len(), 2);
+    assert!(limited.matches.iter().all(|hit| hit.path.ends_with("a.rs")));
+
+    tree.file("large.rs", vec![b'x'; 100]);
+    let paths = [PathBuf::from("large.rs"), PathBuf::from("b.rs")];
+    let after_skip = verify_paths(
+        &tree.0,
+        &paths,
+        &Orderless::new("!absent"),
+        ContentScope::Line,
+        &WorkerPermit::for_test(),
+        Limits {
+            occurrences: true,
+            file_bytes: 20,
+            verified_bytes: 1_000,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    assert!(after_skip.partial);
+    assert_eq!(after_skip.skipped_files, 1);
+    assert_eq!(after_skip.matches.len(), 1);
+    assert!(after_skip.matches[0].path.ends_with("b.rs"));
+}
+
+#[test]
+fn whole_file_occurrence_painting_matches_shared_capture_and_flex_semantics() {
+    let text = "// foo capture bar\n// f gap l\n// é capture\n";
+    for query in ["/foo (capture) bar/", "~fl", "'é | capture", "/foo\\nbar/"] {
+        let matcher = Orderless::new(query);
+        let mut partial = false;
+        let paints = file_paints(
+            text,
+            &matcher,
+            &WorkerPermit::for_test(),
+            1000,
+            &mut partial,
+        )
+        .unwrap();
+        assert!(!partial);
+        if !matcher.matches(text) {
+            assert!(paints.is_empty());
+            continue;
+        }
+        let mut offset = 0;
+        for line in text.split_inclusive('\n') {
+            let mut expected = Vec::new();
+            let start = text[..offset].chars().count();
+            matcher.ranges_clipped_into(text, start..start + line.chars().count(), &mut expected);
+            let mut actual = Vec::new();
+            for span in &paints {
+                let from = span.start.max(offset);
+                let to = span.end.min(offset + line.len());
+                if from < to {
+                    actual.push((
+                        text[offset..from].chars().count(),
+                        text[offset..to].chars().count(),
+                    ));
+                }
+            }
+            let coverage = |ranges: &[(usize, usize)]| {
+                (0..line.chars().count())
+                    .map(|index| {
+                        ranges
+                            .iter()
+                            .any(|(from, to)| *from <= index && index < *to)
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(coverage(&actual), coverage(&expected), "{query}: {line}");
+            offset += line.len();
+        }
+    }
+}
+
+#[test]
+fn whole_file_dense_results_paint_near_eof_and_bound_zero_width_work() {
+    let tree = Tree::new();
+    tree.file("dense.rs", "// foo capture bar\n".repeat(2000));
+    let result = tree.search_occurrences_scope("/foo (capture) bar/", ContentScope::File);
+    assert_eq!(result.matches.len(), 2000);
+    assert!(!result.partial);
+    assert_eq!(result.matches.last().unwrap().line, 2000);
+    assert_eq!(
+        result.matches.first().unwrap().extract_highlights,
+        result.matches.last().unwrap().extract_highlights
+    );
+    assert!(!result.matches.last().unwrap().extract_highlights.is_empty());
+    let mut partial = false;
+    let paints = file_paints(
+        "abc",
+        &Orderless::new("/a*/"),
+        &WorkerPermit::for_test(),
+        2,
+        &mut partial,
+    )
+    .unwrap();
+    assert!(partial);
+    assert_eq!(paints.len(), 1);
+    assert_eq!(paints[0], 0..1);
+}
+
+#[test]
+fn dense_paint_collection_allocates_for_its_cap_instead_of_all_matches() {
+    let text = "a".repeat(1_000_000);
+    let matcher = Orderless::new("/a/");
+    let permit = WorkerPermit::for_test();
+    file_paints(&text, &matcher, &permit, 128, &mut false).unwrap();
+    let (result, allocations) = crate::alloc_count::count_allocations(|| {
+        let mut partial = false;
+        let result = file_paints(&text, &matcher, &permit, 128, &mut partial).unwrap();
+        assert!(partial);
+        result
+    });
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0], 0..128);
+    assert!(
+        allocations <= 8,
+        "bounded paint arena allocated {allocations} times"
+    );
+}
+
+#[test]
+fn dense_whole_file_paint_collection_scales_with_the_input() {
+    let matcher = Orderless::new("/foo (capture) bar/");
+    let permit = WorkerPermit::for_test();
+    crate::alloc_count::assert_linear_time("dense whole-file paints", 4000, |lines| {
+        let text = "foo capture bar\n".repeat(lines);
+        let mut partial = false;
+        let paints = file_paints(&text, &matcher, &permit, lines + 1, &mut partial).unwrap();
+        assert!(!partial);
+        assert_eq!(paints.len(), lines);
+    });
+}
+
+#[test]
+fn file_occurrence_enumeration_stops_when_its_worker_is_cancelled() {
+    let (started, wait_started) = std::sync::mpsc::channel();
+    let (finished, wait_finished) = std::sync::mpsc::channel();
+    let job = crate::worker::WorkerJob::spawn("content-occurrence-cancel-test", move |permit| {
+        started.send(()).unwrap();
+        while !permit.cancelled() {
+            std::thread::yield_now();
+        }
+        let mut partial = false;
+        let result = file_occurrence_bytes(
+            "one\ntwo\n",
+            &[0, 4],
+            &Orderless::new("/./"),
+            permit,
+            10,
+            100,
+            &mut partial,
+        );
+        assert_eq!(result.unwrap_err(), "cancelled");
+        let excluded = Orderless::new("!absent");
+        let no_spans = file_occurrence_bytes("", &[], &excluded, permit, 10, 100, &mut partial);
+        let no_paints = file_paints("", &excluded, permit, 100, &mut partial);
+        finished.send((no_spans, no_paints)).unwrap();
+        Ok(())
+    });
+    wait_started.recv().unwrap();
+    drop(job);
+    let (spans, paints) = wait_finished.recv().unwrap();
+    assert_eq!(spans.unwrap_err(), "cancelled");
+    assert_eq!(paints.unwrap_err(), "cancelled");
 }
 
 #[test]

@@ -7,26 +7,54 @@ use crate::{
     },
     worker::WorkerPermit,
 };
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, ops::Range, path::Path};
 
 pub(crate) struct QueryFacts {
     pub(super) matches: Vec<bool>,
     pub(super) highlights: Vec<Vec<(usize, usize)>>,
     pub(super) root_selectable: bool,
     pub(super) partial: bool,
-    content_indices: Vec<Option<usize>>,
+    content_ranges: Vec<Range<usize>>,
     content: Vec<ContentMatch>,
     pending_content: bool,
     scope: Option<ContentScope>,
 }
 
 impl QueryFacts {
+    pub(crate) fn partial(&self) -> bool {
+        self.partial
+    }
+    pub(crate) fn relative_highlights(&self, facts: &Facts, entry: usize) -> Vec<(usize, usize)> {
+        let mut chain = Vec::new();
+        let mut node = entry;
+        while let Some(parent) = facts.nodes[node].parent {
+            chain.push(node);
+            node = parent;
+        }
+        let mut ranges = Vec::new();
+        let mut offset = 0;
+        for node in chain.into_iter().rev() {
+            ranges.extend(
+                self.highlights[node]
+                    .iter()
+                    .map(|(start, end)| (start + offset, end + offset)),
+            );
+            offset += facts.label(node).chars().count() + 1;
+        }
+        ranges.sort_unstable();
+        ranges.dedup();
+        ranges
+    }
     pub(crate) fn content(&self, entry: usize) -> Option<&ContentMatch> {
-        self.content_indices
-            .get(entry)
-            .copied()
-            .flatten()
-            .and_then(|index| self.content.get(index))
+        let range = self.content_ranges.get(entry)?;
+        (!range.is_empty()).then(|| &self.content[range.start])
+    }
+    pub(crate) fn content_groups(&self) -> impl Iterator<Item = (usize, &[ContentMatch])> {
+        self.content_ranges
+            .iter()
+            .enumerate()
+            .filter(|(entry, range)| self.matches[*entry] && !range.is_empty())
+            .map(|(entry, range)| (entry, &self.content[range.clone()]))
     }
     pub(crate) fn pending_content(&self) -> bool {
         self.pending_content
@@ -43,6 +71,16 @@ impl Facts {
         scope: ContentScope,
         permit: &WorkerPermit,
     ) -> Result<QueryFacts, String> {
+        self.prepare_query_view(query, scope, false, permit)
+    }
+
+    pub(crate) fn prepare_query_view(
+        &self,
+        query: &DirectoryQuery,
+        scope: ContentScope,
+        occurrences: bool,
+        permit: &WorkerPermit,
+    ) -> Result<QueryFacts, String> {
         permit.check()?;
         let matcher = Orderless::from_query(&query.files, QueryOptions::PATH);
         if !matcher.errors().is_empty() {
@@ -51,7 +89,12 @@ impl Facts {
         let mut partial = self.partial();
         let mut content = match &query.content {
             ContentQuery::Active(predicate) => {
-                let hits = content::search(
+                let search = if occurrences {
+                    content::search_occurrences
+                } else {
+                    content::search
+                };
+                let hits = search(
                     &self.root,
                     self.policy,
                     &query.files,
@@ -60,19 +103,18 @@ impl Facts {
                     permit,
                 )?;
                 partial |= hits.partial;
-                Some(
-                    hits.matches
-                        .into_iter()
-                        .map(|hit| (hit.path.clone(), hit))
-                        .collect::<HashMap<_, _>>(),
-                )
+                let mut grouped = HashMap::<_, Vec<ContentMatch>>::new();
+                for hit in hits.matches {
+                    grouped.entry(hit.path.clone()).or_default().push(hit);
+                }
+                Some(grouped)
             }
             ContentQuery::Absent | ContentQuery::Pending => None,
         };
         let mut prepared = QueryFacts {
             matches: vec![false; self.len()],
             highlights: vec![Vec::new(); self.len()],
-            content_indices: vec![None; self.len()],
+            content_ranges: vec![0..0; self.len()],
             content: Vec::new(),
             root_selectable: matches!(query.content, ContentQuery::Absent)
                 && query.files.groups.is_empty(),
@@ -86,11 +128,13 @@ impl Facts {
                 if !matches!(self.kind(entry), EntryKind::File | EntryKind::Symlink) {
                     continue;
                 }
-                let Some(hit) = hits.remove(&self.path(entry)) else {
+                let Some(mut group) = hits.remove(&self.path(entry)) else {
                     continue;
                 };
-                prepared.content_indices[entry] = Some(prepared.content.len());
-                prepared.content.push(hit);
+                group.sort_unstable_by_key(|hit| hit.byte);
+                let start = prepared.content.len();
+                prepared.content.extend(group);
+                prepared.content_ranges[entry] = start..prepared.content.len();
             }
             let text = self.relative_label(entry);
             if !matcher.matches(&text) {

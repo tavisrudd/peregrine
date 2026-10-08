@@ -187,6 +187,7 @@ pub(crate) enum Command {
     EntryHidden,
     EntryIgnore,
     EntryContentScope,
+    EntryContentView,
     FindFileParentDirectory,
     /// Move the root this many directories toward the selected file, as an
     /// Emacs command takes a numeric argument: `M-o` and `M-1` one, `M-2`
@@ -727,6 +728,7 @@ impl Keymap {
             ("M-h", Command::EntryHidden),
             ("M-i", Command::EntryIgnore),
             ("M-s", Command::EntryContentScope),
+            ("M-t", Command::EntryContentView),
             ("C-s", Command::EntryNextMatch),
             ("M-x", Command::Execute),
             ("C-h", Command::Help),
@@ -1235,6 +1237,7 @@ impl Command {
             Self::EntryHidden => "toggle hidden entries",
             Self::EntryIgnore => "toggle ignored entries",
             Self::EntryContentScope => "toggle content matching unit",
+            Self::EntryContentView => "toggle content results view",
             Self::FindFileParentDirectory => "parent directory",
             Self::FindFileChildDirectory(_) => "selected child directory",
             Self::FindFileAnchorDirectory => "selected file directory",
@@ -1375,6 +1378,7 @@ impl Command {
             Self::EntryHidden => "Toggle hidden entries in the shared directory discovery policy.",
             Self::EntryIgnore => "Toggle ignore rules in the shared directory discovery policy.",
             Self::EntryContentScope => "Toggle content conditions between one matching line and the whole file; each window retains its choice.",
+            Self::EntryContentView => "Toggle content results between a directory tree and a flat list of matching lines; keep the query and selected file.",
             Self::FindFileParentDirectory => "Search from the parent directory.",
             Self::FindFileChildDirectory(_) => "Search one directory down, toward the selected file; M-2 to M-4 go that many levels down, stopping at the selected file's directory. The query and the selected file stay.",
             Self::FindFileAnchorDirectory => "Search again from the selected file's directory.",
@@ -1447,6 +1451,7 @@ impl Command {
         Self::EntryHidden,
         Self::EntryIgnore,
         Self::EntryContentScope,
+        Self::EntryContentView,
         Self::KillBuffer,
         Self::BuryBuffer,
         Self::ToggleFundamentalMode,
@@ -1717,6 +1722,7 @@ impl Command {
             Self::EntryHidden => Id::global("directory-toggle-hidden"),
             Self::EntryIgnore => Id::global("directory-toggle-ignore"),
             Self::EntryContentScope => Id::in_mode(Mode::EntrySearch, "content-scope"),
+            Self::EntryContentView => Id::in_mode(Mode::EntrySearch, "content-view"),
             Self::FindFileParentDirectory => Id::in_mode(Mode::FindFile, "parent-directory"),
             Self::FindFileChildDirectory(_) => Id::in_mode(Mode::FindFile, "child-directory"),
             Self::FindFileAnchorDirectory => Id::in_mode(Mode::FindFile, "file-directory"),
@@ -1949,7 +1955,8 @@ impl Command {
             | Self::EntryRefresh
             | Self::EntryHidden
             | Self::EntryIgnore
-            | Self::EntryContentScope => context.window_input && entries,
+            | Self::EntryContentScope
+            | Self::EntryContentView => context.window_input && entries,
             Self::IsearchForward | Self::IsearchReverse => context.window_input,
             Self::SearchHeadings => context.window_input && (entries || outline),
             Self::FindDefinition => {

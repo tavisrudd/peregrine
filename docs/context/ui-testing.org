@@ -229,6 +229,13 @@ and source modes; terminal text alone does not prove exact byte correspondence.
 python3 scripts/directory_content_check.py --binary target/debug/org-view
 #+end_src
 
+The =directory_occurrence_check.py= checker exercises the =M-t= content-view
+toggle, unique matching lines, whole-file positive hits and exclusion-only
+file rows. It checks selected-byte retention across resize, opening and return,
+then verifies filename-only directory results and ordinary find-file previews.
+Wait predicates include the complete query and inspect the status row so a
+fixture path cannot be mistaken for a view indicator.
+
 * Preview transitions
 :PROPERTIES:
 :ID: org:01a11726-f2c4-72f5-b9a7-794125fa4e65

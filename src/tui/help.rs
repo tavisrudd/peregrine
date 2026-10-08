@@ -234,6 +234,7 @@ const AREAS: &[Area] = &[
             Command::EntryHidden,
             Command::EntryIgnore,
             Command::EntryContentScope,
+            Command::EntryContentView,
             Command::EntrySelfInsert,
         ],
         mode: None,
@@ -630,6 +631,7 @@ mod tests {
             Command::EntryHidden,
             Command::EntryIgnore,
             Command::EntryContentScope,
+            Command::EntryContentView,
         ] {
             assert!(help.contains(&command.identity().render(NameDisplay::Qualified)));
             assert!(area_order(command) < usize::MAX);

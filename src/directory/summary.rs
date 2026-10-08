@@ -287,8 +287,8 @@ pub(super) fn project(
             .max()
             .unwrap_or(0);
         let excerpt_column = widest.saturating_add(4).min(columns / 2);
-        let syntax = crate::tui::faces::settings().syntax_theme;
         let mut syntax_bytes = 0usize;
+        let syntax = crate::tui::faces::settings().syntax_theme;
         for row in &mut rows {
             permit.check()?;
             let Some(hit) = row.entry.and_then(|entry| query.content(entry)) else {
@@ -297,24 +297,15 @@ pub(super) fn project(
             let gap = excerpt_column
                 .saturating_sub(crate::render::visible_width(&row.text))
                 .max(4);
-            let prefix = format!("{}{} ", " ".repeat(gap), hit.line);
-            let offset = crate::tui::strip_ansi(&row.text).chars().count() + prefix.chars().count();
-            row.highlights.extend(
-                hit.extract_highlights
-                    .iter()
-                    .map(|(start, end)| (start + offset, end + offset)),
+            append_content_excerpt(
+                &mut row.text,
+                &mut row.highlights,
+                hit,
+                gap,
+                &mut syntax_bytes,
+                syntax,
+                permit,
             );
-            let styled = if syntax_bytes.saturating_add(hit.extract.len()) <= 64 * 1024 {
-                syntax_bytes += hit.extract.len();
-                crate::tui::highlight_excerpt(&hit.extract, &hit.path, syntax, permit)
-            } else {
-                None
-            };
-            row.text.push_str(crate::tui::faces::SEARCH_LINE.ansi);
-            row.text.push_str(&prefix);
-            row.text.push_str("\x1b[0m");
-            row.text.push_str(styled.as_deref().unwrap_or(&hit.extract));
-            row.text.push_str("\x1b[0m");
         }
     }
     Ok(Summary {
@@ -324,6 +315,37 @@ pub(super) fn project(
         selected,
         partial: query.partial,
     })
+}
+
+/// The tree and flat occurrence list share line-number faces, highlight offsets
+/// and bounded excerpt syntax preparation.
+pub(crate) fn append_content_excerpt(
+    text: &mut String,
+    highlights: &mut Vec<(usize, usize)>,
+    hit: &super::ContentMatch,
+    gap: usize,
+    syntax_bytes: &mut usize,
+    syntax: Option<crate::tui::faces::SyntaxTheme>,
+    permit: &WorkerPermit,
+) {
+    let prefix = format!("{}{} ", " ".repeat(gap), hit.line);
+    let offset = crate::tui::strip_ansi(text).chars().count() + prefix.chars().count();
+    highlights.extend(
+        hit.extract_highlights
+            .iter()
+            .map(|(start, end)| (start + offset, end + offset)),
+    );
+    let styled = if syntax_bytes.saturating_add(hit.extract.len()) <= 64 * 1024 {
+        *syntax_bytes += hit.extract.len();
+        crate::tui::highlight_excerpt(&hit.extract, &hit.path, syntax, permit)
+    } else {
+        None
+    };
+    text.push_str(crate::tui::faces::SEARCH_LINE.ansi);
+    text.push_str(&prefix);
+    text.push_str("\x1b[0m");
+    text.push_str(styled.as_deref().unwrap_or(&hit.extract));
+    text.push_str("\x1b[0m");
 }
 
 /// Connectors are prepared with the visible sibling and omission rows, so a

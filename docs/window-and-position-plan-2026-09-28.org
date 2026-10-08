@@ -150,6 +150,14 @@ Zoom is per window, including when two windows display the same buffer.
   and excerpt locations show only a line number with the isearch number face.
   [[file:../notes/C427/index.org][Preview matches]] and
   [[file:../notes/C429/index.org][excerpt presentation]] record these contracts.
+- <<decision-directory-content-occurrences>> User direction, 2026-10-07: =M-t=
+  switches content results between a tree with the first hit per file and a flat
+  list grouped by relative path, with one row per matching physical line. In
+  whole-file scope, show lines containing positive-term hits after the complete
+  file predicate passes; exclusion-only queries show one file row. The window
+  retains this option independently of the query and matching scope. Preview
+  and opening use the selected validated source byte through the shared loader.
+  [[file:../notes/C430/index.org][The occurrence-view card]] records the implementation and verification.
 - <<decision-directory-content-scope>> User direction, 2026-10-07: directory
   content predicates apply to a single line by default. Keep line versus
   whole-file matching as an explicit policy so it can be compared and changed;

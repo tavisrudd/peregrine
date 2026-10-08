@@ -9890,6 +9890,7 @@ fn run_core(
                                 | ViewCommand::EntryHidden
                                 | ViewCommand::EntryIgnore
                                 | ViewCommand::EntryContentScope
+                                | ViewCommand::EntryContentView
                         ) =>
                 {
                     runtime.frame.input.deferred_command = Some(command);

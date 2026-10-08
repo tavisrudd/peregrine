@@ -15,6 +15,7 @@ use std::{
 
 pub(crate) use content::{ContentMatch, ContentScope};
 pub(crate) use query::QueryFacts;
+pub(crate) use summary::append_content_excerpt;
 pub(crate) use summary::{RowKind, Summary};
 
 pub(crate) struct DirectorySource;
@@ -187,7 +188,7 @@ impl Facts {
         summary::prepare(self, query, budget, selected, permit)
     }
 
-    fn relative_label(&self, entry: usize) -> String {
+    pub(crate) fn relative_label(&self, entry: usize) -> String {
         let mut chain = Vec::new();
         let mut node = entry;
         while let Some(parent) = self.nodes[node].parent {

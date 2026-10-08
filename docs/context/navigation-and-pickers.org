@@ -869,8 +869,10 @@ Preview-only directory trees expose no input prompt or selection modeline.
 Active content queries add one optional parsed query and scope to the shared
 preview target. Worker preparation uses the existing occurrence compiler against
 immutable raw resource text. Readiness retains the preceding complete preview
-until its spans and ordinary styling are ready. Query-only changes reuse a loaded
-provider; changed source hints keep the validated landing path. Preview painting
+until its spans and ordinary styling are ready. Query-only changes and same-stamp occurrence changes reuse a loaded
+provider. Source-hint buffer identity uses the file stamp; exact target identity
+also includes the source byte. Every new landing is resolved against the loaded
+resource before the shared mark primitive moves it. Preview painting
 borrows source spans as a generic Canvas effect, without creating native search
 state. Selected-hit lines use current-match faces; other matching lines use the
 ordinary match face. Clearing content terms drops that option, so file-only and
@@ -891,3 +893,22 @@ Directory navigation suppresses underline attributes for its draw, including the
 auxiliary contents preview, without changing global faces or ordinary previews.
 Content excerpts show line numbers with =search-line-number=. Match facts retain
 source bytes for accurate landing; displayed rows omit character columns.
+
+* Content occurrence view
+The shared entry search options retain the window's tree/occurrence policy
+independently of its matching scope. The mode-local content-view command on
+=M-t= changes that option and cancels pending acceptance. Workers enumerate
+occurrences only for active content queries in occurrence view; ordinary tree
+and filename-only requests keep first-hit preparation. Query facts retain
+bounded per-file groups, and projections reuse the shared excerpt painter and
+tree viewport for a flat relative-path label followed by matching-line rows.
+Labels are selectable context, while C-s and C-r visit only matching rows.
+
+Selection preparation retains the path, source stamp and byte plus match/context
+identity. The existing query and projection generations reject stale results.
+Projection replacement chooses the nearest valid occurrence in that file;
+resize and attached windows preserve their selected location. The content worker
+uses a streaming positive-span compiler visitor, with no viewer or worker
+dependencies in the compiler itself. Whole-file scope enumerates lines touched
+by positive spans after the full file predicate passes, and keeps one file
+result when the predicate has only exclusions.

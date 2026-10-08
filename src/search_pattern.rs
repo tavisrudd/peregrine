@@ -578,6 +578,82 @@ impl Style {
         }
     }
 
+    /// Visit positive byte spans without retaining a per-character map or all
+    /// occurrences. Returning true from the visitor stops enumeration.
+    fn visit_positive_spans(
+        &self,
+        text: &str,
+        paints: bool,
+        visit: &mut impl FnMut(Range<usize>) -> bool,
+    ) -> bool {
+        let mut stopped = false;
+        match self {
+            Self::Literal(literal) => {
+                let mut character = 0;
+                let mut byte = 0;
+                literal.visit(text, |start, end| {
+                    byte += text[byte..]
+                        .chars()
+                        .take(start - character)
+                        .map(char::len_utf8)
+                        .sum::<usize>();
+                    let from = byte;
+                    byte += text[byte..]
+                        .chars()
+                        .take(end - start)
+                        .map(char::len_utf8)
+                        .sum::<usize>();
+                    character = end;
+                    stopped = visit(from..byte);
+                    stopped
+                });
+            }
+            Self::Regex(regex) => {
+                regex.visit_matches(text, |captures| {
+                    let groups =
+                        paints && (1..captures.len()).any(|index| captures.get(index).is_some());
+                    let first = usize::from(groups);
+                    let last = if groups { captures.len() } else { 1 };
+                    for index in first..last {
+                        if let Some((start, end)) = captures.get(index) {
+                            if visit(start..end) {
+                                stopped = true;
+                                break;
+                            }
+                        }
+                    }
+                    stopped
+                });
+            }
+            Self::Flex(needle) | Self::Initialism(needle) => {
+                if paints {
+                    let mut character = 0;
+                    let mut byte = 0;
+                    greedy_sequence(text, needle, matches!(self, Self::Initialism(_)), |index| {
+                        if stopped {
+                            return;
+                        }
+                        byte += text[byte..]
+                            .chars()
+                            .take(index - character)
+                            .map(char::len_utf8)
+                            .sum::<usize>();
+                        let end = byte + text[byte..].chars().next().unwrap().len_utf8();
+                        stopped = visit(byte..end);
+                        character = index;
+                    });
+                    return stopped;
+                }
+                if let Some((start, end)) =
+                    greedy_sequence(text, needle, matches!(self, Self::Initialism(_)), |_| {})
+                {
+                    stopped = visit(char_byte(text, start)..char_byte(text, end));
+                }
+            }
+        }
+        stopped
+    }
+
     /// Membership superset for ripgrep. Exterior boundaries and initialism's
     /// word eligibility may be omitted; the shared matcher performs final checks.
     fn rg_pattern(&self) -> Option<String> {
@@ -760,6 +836,25 @@ impl Style {
 }
 
 impl Component {
+    fn visit_positive_spans(
+        &self,
+        text: &str,
+        paints: bool,
+        visit: &mut impl FnMut(Range<usize>) -> bool,
+    ) -> bool {
+        match self {
+            Self::Styles(styles) => styles
+                .iter()
+                .find(|style| style.search(text, None, false))
+                .is_some_and(|style| style.visit_positive_spans(text, paints, visit)),
+            Self::Or(alternatives) => alternatives
+                .iter()
+                .filter(|term| term.matches(&Candidate::from(text)))
+                .any(|term| term.visit_positive_spans(text, paints, visit)),
+            Self::Ignore | Self::Invalid | Self::Not(_) | Self::Annotation(_) => false,
+        }
+    }
+
     fn compile(term: &Term, options: QueryOptions, errors: &mut Vec<String>) -> Self {
         let literal =
             |text: &str| Self::Styles(vec![Style::literal(text, smart_fold(text), false)]);
@@ -1086,6 +1181,36 @@ impl Orderless {
             .min()
     }
 
+    /// Stream positive full-match byte spans of a matching unit, including
+    /// zero-width regex stops. The visitor returns true to stop; the result
+    /// says whether enumeration completed. Spans need not be globally sorted.
+    /// This has no worker or viewer dependencies, and retains no result arena.
+    pub(crate) fn visit_positive_spans(
+        &self,
+        text: &str,
+        mut visit: impl FnMut(Range<usize>) -> bool,
+    ) -> bool {
+        !self.matches(text)
+            || !self
+                .components
+                .iter()
+                .any(|component| component.visit_positive_spans(text, false, &mut visit))
+    }
+
+    /// Stream highlighted byte spans with the same capture and disjoint-flex
+    /// semantics as ordinary query painting. Returning true stops the visitor.
+    pub(crate) fn visit_positive_paints(
+        &self,
+        text: &str,
+        mut visit: impl FnMut(Range<usize>) -> bool,
+    ) -> bool {
+        !self.matches(text)
+            || !self
+                .components
+                .iter()
+                .any(|component| component.visit_positive_spans(text, true, &mut visit))
+    }
+
     /// Whether the candidate matches every component.
     pub(crate) fn matches<'a>(&self, candidate: impl Into<Candidate<'a>>) -> bool {
         let candidate = candidate.into();
@@ -1213,6 +1338,60 @@ impl Orderless {
 #[cfg(test)]
 mod tests {
     use super::{Candidate, OccurrenceScratch, Orderless};
+
+    #[test]
+    fn positive_span_visitor_streams_utf8_multiline_and_zero_width_matches() {
+        let mut spans = Vec::new();
+        assert!(Orderless::new("'é").visit_positive_spans("é x é", |span| {
+            spans.push(span);
+            false
+        }));
+        assert_eq!(spans, [0..2, 5..7]);
+        spans.clear();
+        assert!(
+            Orderless::new("/foo\\nbar/").visit_positive_spans("foo\nbar\n", |span| {
+                spans.push(span);
+                false
+            })
+        );
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans[0], 0..7);
+        spans.clear();
+        assert!(Orderless::new("/a*/").visit_positive_spans("x", |span| {
+            spans.push(span);
+            false
+        }));
+        assert_eq!(spans, [0..0, 1..1]);
+        spans.clear();
+        assert!(Orderless::new("!bad").visit_positive_spans("good", |span| {
+            spans.push(span);
+            false
+        }));
+        assert!(spans.is_empty());
+        assert!(
+            Orderless::new("foo !bad").visit_positive_spans("foo bad", |span| {
+                spans.push(span);
+                false
+            })
+        );
+        assert!(spans.is_empty());
+    }
+
+    #[test]
+    fn positive_span_visitor_stops_without_allocating_a_dense_result_arena() {
+        let text = "a".repeat(100_000);
+        let query = Orderless::new("/a/ | 'z");
+        query.visit_positive_spans(&text, |_| true);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            let mut hits = 0;
+            assert!(!query.visit_positive_spans(&text, |_| {
+                hits += 1;
+                hits == 8
+            }));
+            assert_eq!(hits, 8);
+        });
+        assert_eq!(allocations, 0);
+    }
 
     fn text(query: &str, text: &str) -> bool {
         Orderless::new(query).matches(text)

@@ -81,6 +81,7 @@ pub(crate) trait EntrySnapshot: Send + Sync {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct EntrySearchOptions {
     pub(crate) scope: crate::search_pattern::syntax::MatchScope,
+    pub(crate) occurrences: bool,
 }
 pub(crate) trait EntryQuery: Send + Sync {
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
@@ -175,7 +176,13 @@ impl EntrySnapshot for crate::directory::Facts {
         permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         let parsed = crate::search_pattern::syntax::DirectoryQuery::parse(query);
-        let facts = crate::directory::Facts::prepare_query(&self, &parsed, options.scope, permit)?;
+        let facts = crate::directory::Facts::prepare_query_view(
+            &self,
+            &parsed,
+            options.scope,
+            options.occurrences,
+            permit,
+        )?;
         let search = match parsed.content {
             crate::search_pattern::syntax::ContentQuery::Active(query) => {
                 Some(Arc::new(super::preview::PreviewSearchQuery {
@@ -187,6 +194,7 @@ impl EntrySnapshot for crate::directory::Facts {
         };
         Ok(Some(Arc::new(DirectoryQueryProjection {
             search,
+            occurrences: options.occurrences,
             snapshot: self,
             facts,
         })))
@@ -194,6 +202,7 @@ impl EntrySnapshot for crate::directory::Facts {
 }
 
 struct DirectoryQueryProjection {
+    occurrences: bool,
     search: Option<Arc<super::preview::PreviewSearchQuery>>,
     snapshot: Arc<crate::directory::Facts>,
     facts: crate::directory::QueryFacts,
@@ -214,6 +223,12 @@ impl EntryQuery for DirectoryQueryProjection {
             " · enter content query"
         } else {
             match self.facts.content_scope() {
+                Some(crate::search_pattern::syntax::MatchScope::Line) if self.occurrences => {
+                    " · line content · occurrences"
+                }
+                Some(crate::search_pattern::syntax::MatchScope::File) if self.occurrences => {
+                    " · whole-file content · occurrences"
+                }
                 Some(crate::search_pattern::syntax::MatchScope::Line) => " · line content",
                 Some(crate::search_pattern::syntax::MatchScope::File) => " · whole-file content",
                 None => "",
@@ -227,11 +242,101 @@ impl EntryQuery for DirectoryQueryProjection {
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
+        if self.occurrences && self.facts.content_scope().is_some() {
+            return project_occurrences(&self.snapshot, &self.facts, budget, selected, permit);
+        }
         let summary = self
             .snapshot
             .project(&self.facts, budget, columns, selected, permit)?;
         project_directory(&self.snapshot, summary, Some(&self.facts), permit)
     }
+}
+fn project_occurrences(
+    snapshot: &crate::directory::Facts,
+    query: &crate::directory::QueryFacts,
+    budget: usize,
+    selected: Option<&Path>,
+    permit: &WorkerPermit,
+) -> Result<EntryProjection, String> {
+    let mut rows = Vec::new();
+    let mut matched = 0;
+    let mut syntax_bytes = 0;
+    let syntax = super::faces::settings().syntax_theme;
+    for (entry, hits) in query.content_groups() {
+        permit.check()?;
+        let path = snapshot.path(entry);
+        let icon = crate::mode::listing_icon(&path, false);
+        let prefix_width = icon.glyph.chars().count() + 1;
+        let file_level = hits.len() == 1 && hits[0].file_level;
+        rows.push(EntryRow {
+            text: format!(
+                "{}{} {}\x1b[0m",
+                icon.face,
+                icon.glyph,
+                snapshot.relative_label(entry)
+            ),
+            highlights: query
+                .relative_highlights(snapshot, entry)
+                .into_iter()
+                .map(|(start, end)| (start + prefix_width, end + prefix_width))
+                .collect(),
+            level: 0,
+            matched: file_level,
+            target: Some((path.clone(), false)),
+            location: file_level.then(|| SourceHint {
+                stamp: hits[0].stamp.clone(),
+                byte: hits[0].byte,
+            }),
+        });
+        if file_level {
+            matched += 1;
+            continue;
+        }
+        for hit in hits {
+            permit.check()?;
+            let mut text = String::new();
+            let mut highlights = Vec::new();
+            crate::directory::append_content_excerpt(
+                &mut text,
+                &mut highlights,
+                hit,
+                2,
+                &mut syntax_bytes,
+                syntax,
+                permit,
+            );
+            rows.push(EntryRow {
+                text,
+                highlights,
+                level: 1,
+                matched: true,
+                target: Some((path.clone(), false)),
+                location: Some(SourceHint {
+                    stamp: hit.stamp.clone(),
+                    byte: hit.byte,
+                }),
+            });
+            matched += 1;
+        }
+    }
+    let selected = selected
+        .filter(|path| {
+            rows.iter()
+                .any(|row| row.target.as_ref().is_some_and(|target| target.0 == *path))
+        })
+        .map(Path::to_owned)
+        .or_else(|| {
+            rows.first()
+                .and_then(|row| row.target.as_ref().map(|target| target.0.clone()))
+        });
+    Ok(EntryProjection {
+        keyboard_start_row: 0,
+        overflow: rows.len() > budget,
+        rows,
+        matched,
+        partial: query.partial(),
+        selected,
+    })
 }
 fn project_directory(
     facts: &crate::directory::Facts,
@@ -354,6 +459,12 @@ struct Prepared {
     keyboard_start: usize,
     selected: usize,
 }
+#[derive(Clone)]
+struct EntryIdentity {
+    path: PathBuf,
+    location: Option<SourceHint>,
+    matched: bool,
+}
 impl Prepared {
     fn new(revision: u64, projection: EntryProjection) -> Self {
         let selectable: Vec<_> = projection
@@ -383,7 +494,7 @@ impl Prepared {
                 })
             })
             .unwrap_or(keyboard_start);
-        Self {
+        let mut prepared = Self {
             revision,
             generation: 0,
             projection,
@@ -391,6 +502,39 @@ impl Prepared {
             matches,
             keyboard_start,
             selected,
+        };
+        prepared.prefer_identity(None);
+        prepared
+    }
+    fn prefer_identity(&mut self, preferred: Option<&EntryIdentity>) {
+        let path = preferred
+            .map(|value| &value.path)
+            .or(self.projection.selected.as_ref());
+        let Some(path) = path else { return };
+        let matching = preferred.is_none_or(|value| value.matched);
+        let desired = preferred.and_then(|value| value.location.as_ref());
+        let found = self
+            .selectable
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| {
+                let value = &self.projection.rows[*row];
+                if value.target.as_ref().is_none_or(|target| &target.0 != path)
+                    || value.matched != matching
+                {
+                    return None;
+                }
+                let distance = match (&value.location, desired) {
+                    (Some(location), Some(desired)) if location.stamp == desired.stamp => {
+                        location.byte.abs_diff(desired.byte)
+                    }
+                    _ => 0,
+                };
+                Some((distance, index))
+            })
+            .min();
+        if let Some((_, index)) = found {
+            self.selected = index;
         }
     }
 }
@@ -468,7 +612,7 @@ pub(super) struct EntryWindow {
     matches: Vec<usize>,
     keyboard_start: usize,
     selected: usize,
-    preferred_target: Option<PathBuf>,
+    preferred_target: Option<EntryIdentity>,
     tree: OutlineTree,
     job: Option<WorkerJob<Prepared>>,
     query_job: Option<WorkerJob<Queried>>,
@@ -595,7 +739,7 @@ impl EntryWindow {
         next.preview_placement = self.preview_placement;
         next.theme = self.theme;
         next.pointer_generation = self.pointer_generation;
-        next.preferred_target = self.selected_target().map(|target| target.0.clone());
+        next.preferred_target = self.selected_identity();
         next
     }
     pub(super) fn root(&self) -> &Path {
@@ -605,6 +749,14 @@ impl EntryWindow {
         self.selectable
             .get(self.selected)
             .and_then(|row| self.projection.rows[*row].target.as_ref())
+    }
+    fn selected_identity(&self) -> Option<EntryIdentity> {
+        let row = &self.projection.rows[*self.selectable.get(self.selected)?];
+        Some(EntryIdentity {
+            path: row.target.as_ref()?.0.clone(),
+            location: row.location.clone(),
+            matched: row.matched,
+        })
     }
     fn schedule(&mut self) {
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
@@ -647,8 +799,7 @@ impl EntryWindow {
             return;
         };
         let selected = self
-            .selected_target()
-            .map(|target| target.0.clone())
+            .selected_identity()
             .or_else(|| self.preferred_target.clone());
         let revision = self.revision;
         let generation = self.projection_generation;
@@ -657,8 +808,14 @@ impl EntryWindow {
         self.job = Some(WorkerJob::spawn_waking("entry-projection", move |permit| {
             let mut prepared = Prepared::new(
                 revision,
-                facts.project(budget, columns, selected.as_deref(), permit)?,
+                facts.project(
+                    budget,
+                    columns,
+                    selected.as_ref().map(|value| value.path.as_path()),
+                    permit,
+                )?,
             );
+            prepared.prefer_identity(selected.as_ref());
             prepared.generation = generation;
             Ok(prepared)
         }));
@@ -1107,6 +1264,11 @@ impl EntryWindow {
                         crate::search_pattern::syntax::MatchScope::Line
                     }
                 };
+                self.cancel_accept();
+                self.schedule();
+            }
+            Command::EntryContentView => {
+                self.search_options.occurrences = !self.search_options.occurrences;
                 self.cancel_accept();
                 self.schedule();
             }
@@ -3044,6 +3206,115 @@ mod tests {
         settle(&mut entries);
         entries.fit(layout);
         assert_eq!(entries.preview_placement, EntryPreviewPlacement::Responsive);
+    }
+
+    #[test]
+    fn occurrence_view_preserves_locations_through_resize_and_opens_selected_line() {
+        let fixture = FileFixture::new("occurrence-selection");
+        let path = fixture.0.join("hit.rs");
+        std::fs::write(
+            &path,
+            "// needle needle FIRST\n// other\n// needle SECOND\n",
+        )
+        .unwrap();
+        let mut entries = fixture.entries();
+        entries.size = (100, 30);
+        entries.query = "hit.rs # needle".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        assert_eq!(entries.projection.matched, 1);
+        entries.command(Command::EntryContentView, key(KeyCode::Null));
+        settle(&mut entries);
+        assert_eq!(entries.projection.matched, 2);
+        assert_eq!(entries.projection.rows.len(), 3);
+        assert!(!entries.projection.rows[0].matched);
+        assert!(entries.projection.rows[0].target.is_some());
+        assert_eq!(
+            entries.selected_identity().unwrap().location.unwrap().byte,
+            3
+        );
+        entries.command(Command::EntryNextMatch, key(KeyCode::Null));
+        settle(&mut entries);
+        let second = entries.selected_identity().unwrap().location.unwrap();
+        assert_eq!(second.byte, 35);
+        entries.size = (54, 20);
+        entries.schedule();
+        settle(&mut entries);
+        assert_eq!(entries.selected_identity().unwrap().location, Some(second));
+        entries.command(Command::MenuAccept, key(KeyCode::Enter));
+        settle(&mut entries);
+        let (_, opened) = entries.take_accept(54, 20).unwrap();
+        assert_eq!(opened_location(&opened).line, 3);
+    }
+
+    #[test]
+    fn occurrence_view_toggle_keeps_query_scope_and_filename_only_tree() {
+        let fixture = FileFixture::new("occurrence-policy");
+        std::fs::write(
+            fixture.0.join("split.rs"),
+            "// alpha\n// beta\n// alpha beta\n",
+        )
+        .unwrap();
+        let mut entries = fixture.entries();
+        entries.size = (100, 30);
+        entries.query = "split.rs # alpha beta".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        entries.command(Command::EntryContentView, key(KeyCode::Null));
+        settle(&mut entries);
+        assert_eq!(entries.projection.matched, 1);
+        entries.command(Command::EntryContentScope, key(KeyCode::Null));
+        settle(&mut entries);
+        assert_eq!(entries.projection.matched, 3);
+        assert!(entries.notice.contains("whole-file content"));
+        assert!(!entries.projection.rows[0].highlights.is_empty());
+        entries.query = "split.rs # !absent".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        assert_eq!(entries.projection.matched, 1);
+        assert_eq!(entries.projection.rows.len(), 1);
+        assert!(entries.projection.rows[0].matched);
+        assert_eq!(
+            entries.selected_identity().unwrap().location.unwrap().byte,
+            0
+        );
+        entries.query = "split.rs # alpha beta".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        entries.command(Command::EntryContentView, key(KeyCode::Null));
+        settle(&mut entries);
+        assert_eq!(entries.query, "split.rs # alpha beta");
+        assert_eq!(
+            entries.search_options.scope,
+            crate::search_pattern::syntax::MatchScope::File
+        );
+        assert_eq!(entries.projection.matched, 1);
+        entries.query = "split.rs".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        let text: Vec<_> = entries
+            .projection
+            .rows
+            .iter()
+            .map(|row| row.text.clone())
+            .collect();
+        entries.command(Command::EntryContentView, key(KeyCode::Null));
+        settle(&mut entries);
+        assert_eq!(
+            text,
+            entries
+                .projection
+                .rows
+                .iter()
+                .map(|row| row.text.clone())
+                .collect::<Vec<_>>()
+        );
+        assert!(entries
+            .query_facts
+            .as_ref()
+            .unwrap()
+            .preview_search()
+            .is_none());
     }
 
     #[test]

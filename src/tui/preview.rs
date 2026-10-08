@@ -148,12 +148,25 @@ impl Target {
     fn same_buffer(&self, other: &Target) -> bool {
         self.key == other.key
             && match (&self.landing, &other.landing) {
-                (Landing::Source(a), Landing::Source(b)) => a == b,
+                (Landing::Source(a), Landing::Source(b)) => a.stamp == b.stamp,
                 (Landing::Source(_), _) | (_, Landing::Source(_)) => false,
                 _ => true,
             }
             && self.preparation.as_ref().map(|value| value.identity())
                 == other.preparation.as_ref().map(|value| value.identity())
+    }
+}
+
+/// Resolve each retained landing against the provider's own immutable snapshot.
+/// Cache identity permits different source bytes; it never proves a new byte.
+fn land_retained(
+    target: &Target,
+    resource: &Arc<crate::resource::ResourceData>,
+    view: &mut dyn super::buffer::PreviewView,
+) -> Result<bool, String> {
+    match target.landing.resolve(&target.key.0, resource)? {
+        Landing::Mark(mark) => Ok(view.land_on_mark(&mark)),
+        _ => Ok(true),
     }
 }
 
@@ -913,14 +926,30 @@ impl Preview {
                 if shown.target.same_buffer(&target) {
                     self.reset_interaction(Some(nav));
                     let shown = self.shown.as_ref().expect("shown preview");
-                    let landed = match &target.landing {
-                        Landing::Mark(mark) => nav.window_mut().land_on_mark(mark),
-                        _ => shown.target.landing == target.landing,
+                    let landed = if is_mark(&target) {
+                        let resource = nav
+                            .displayed_identity
+                            .as_ref()
+                            .and_then(|identity| identity.runtime())
+                            .and_then(|runtime| nav.store.resource_data(runtime.buffer));
+                        match resource {
+                            Some(resource) => land_retained(&target, &resource, nav.window_mut()),
+                            None => Err("Preview snapshot is no longer available".to_owned()),
+                        }
+                    } else {
+                        Ok(shown.target.landing == target.landing)
                     };
-                    if landed {
-                        self.shown.as_mut().unwrap().target = target;
-                        self.stop_loading(Some(nav));
-                        return;
+                    match landed {
+                        Ok(true) => {
+                            self.shown.as_mut().unwrap().target = target;
+                            self.stop_loading(Some(nav));
+                            return;
+                        }
+                        Err(error) => {
+                            self.fail_landing(error, Some(nav));
+                            return;
+                        }
+                        Ok(false) => {}
                     }
                 }
             }
@@ -932,23 +961,40 @@ impl Preview {
             return;
         }
         if self.auxiliary_shown().is_some_and(|shown| {
-            shown.target.same_buffer(&target) && shown.target.landing == target.landing
+            shown.target.same_buffer(&target)
+                && (shown.target.landing == target.landing || is_mark(&target))
         }) {
             self.reset_interaction(None);
-            if let Placement::Auxiliary {
+            let landed = if let Placement::Auxiliary {
                 shown: Some(shown),
                 ready,
                 ..
             } = &mut self.placement
             {
-                shown.search_job = prepare_search(&target, &shown.buffer);
-                shown.highlights = None;
-                shown.search_error = None;
-                shown.target = target;
-                shown.since = Instant::now();
-                *ready = false;
-                self.stop_loading(nav.as_deref_mut());
-                return;
+                let resource = shown.buffer.payload().resource_data();
+                let landed = land_retained(&target, &resource, shown.buffer.view_mut());
+                if matches!(landed, Ok(true)) {
+                    shown.search_job = prepare_search(&target, &shown.buffer);
+                    shown.highlights = None;
+                    shown.search_error = None;
+                    shown.target = target.clone();
+                    shown.since = Instant::now();
+                    *ready = false;
+                }
+                landed
+            } else {
+                unreachable!("shown auxiliary preview")
+            };
+            match landed {
+                Ok(true) => {
+                    self.stop_loading(nav.as_deref_mut());
+                    return;
+                }
+                Err(error) => {
+                    self.fail_landing(error, nav.as_deref_mut());
+                    return;
+                }
+                Ok(false) => {}
             }
         }
         self.follow_run(nav.as_deref_mut());
@@ -957,15 +1003,22 @@ impl Preview {
             .iter()
             .position(|(kept, _)| kept.same_buffer(&target))
         {
-            let (_, mut buffer) = self.kept.remove(index);
-            let landed = match &target.landing {
-                Landing::Mark(mark) => buffer.view_mut().land_on_mark(mark),
-                _ => true,
-            };
-            if landed {
-                self.cancel_worker();
-                self.set_pending(target, buffer, Kept::Loaded);
-                return;
+            let (kept, mut buffer) = self.kept.remove(index);
+            let resource = buffer.payload().resource_data();
+            match land_retained(&target, &resource, buffer.view_mut()) {
+                Ok(true) => {
+                    self.cancel_worker();
+                    self.set_pending(target, buffer, Kept::Loaded);
+                    return;
+                }
+                Err(error) => {
+                    self.put_away(nav.as_deref_mut(), kept, buffer, Kept::Loaded);
+                    self.fail_landing(error, nav.as_deref_mut());
+                    return;
+                }
+                Ok(false) => {
+                    self.put_away(nav.as_deref_mut(), kept, buffer, Kept::Loaded);
+                }
             }
         }
         if let Some(nav) = nav.as_deref_mut() {
@@ -990,6 +1043,13 @@ impl Preview {
                 picker,
             });
         self.requested = Some(target);
+    }
+
+    fn fail_landing(&mut self, error: String, nav: Option<&mut Navigation>) {
+        self.stop_loading(nav);
+        self.selected = None;
+        self.pending_accept = false;
+        self.error = Some(format!("Preview failed: {error}"));
     }
 
     fn auxiliary_shown(&self) -> Option<&Pending> {
@@ -2061,6 +2121,10 @@ mod auxiliary_tests {
             search: None,
         };
         let mut other = first.clone();
+        other.landing = Landing::Source(invalid);
+        assert!(first.same_buffer(&other));
+        assert!(!first.same(&other));
+        assert_ne!(first.landing, other.landing);
         other.landing = Landing::Start;
         assert!(!first.same_buffer(&other));
         let later = SourceHint {
@@ -2070,6 +2134,236 @@ mod auxiliary_tests {
         other.landing = Landing::Source(later);
         assert!(!first.same_buffer(&other));
     }
+    fn source_target(
+        path: &std::path::Path,
+        resource: &Arc<crate::resource::ResourceData>,
+        byte: usize,
+    ) -> Target {
+        Target {
+            key: (path.to_owned(), None),
+            landing: Landing::Source(SourceHint {
+                stamp: resource.file_stamp.clone().unwrap(),
+                byte,
+            }),
+            text: None,
+            preparation: None,
+            search: None,
+        }
+    }
+
+    #[test]
+    fn cached_occurrences_reuse_resource_and_preparation_then_land_exactly() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let scratch = crate::test_fixtures::FixtureDir::new(&[
+            ("cached.org", b"* Heading\nalpha first\nsecond beta\n"),
+            ("cached.rs", b"// Heading\n// alpha first\n// second beta\n"),
+        ]);
+        let permit = crate::worker::WorkerPermit::for_test();
+        for name in ["cached.org", "cached.rs"] {
+            let path = scratch.path().join(name);
+            let resource = crate::loading::read_file_snapshot(&path, &permit).unwrap();
+            let loads = Arc::new(AtomicUsize::new(0));
+            let mut first = source_target(
+                &path,
+                &resource,
+                resource.text().unwrap().find("first").unwrap(),
+            );
+            first.preparation = Some(Arc::new(PreparedFixture {
+                identity: PreparationIdentity {
+                    producer: super::super::keymap::Name::core("source-preview-fixture"),
+                    revision: 1,
+                    options: 0,
+                },
+                loads: loads.clone(),
+            }));
+            let mut later = first.clone();
+            let byte = resource.text().unwrap().find("beta").unwrap();
+            later.landing = Landing::Source(SourceHint {
+                stamp: resource.file_stamp.clone().unwrap(),
+                byte,
+            });
+            let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+            preview.select(first.clone(), 80, 20);
+            settle(&mut preview);
+            let original = preview
+                .engine
+                .auxiliary_shown()
+                .unwrap()
+                .buffer
+                .payload()
+                .resource_data();
+            preview.select(target("other-cached-file"), 80, 20);
+            settle(&mut preview);
+            preview.select(later.clone(), 80, 20);
+            assert!(preview.engine.requested.is_none());
+            assert!(!preview.engine.worker.as_ref().unwrap().pending());
+            settle(&mut preview);
+            assert_eq!(
+                loads.load(Ordering::Relaxed),
+                1,
+                "{name} preparation is retained"
+            );
+            assert!(!preview.ready_for(&first));
+            assert!(preview.ready_for(&later));
+            let shown = preview.engine.auxiliary_shown().unwrap();
+            assert!(Arc::ptr_eq(
+                &original,
+                &shown.buffer.payload().resource_data()
+            ));
+            let mark = shown.buffer.view().preview_location(&later.key);
+            let point = mark.source_mark();
+            assert_eq!(
+                (point.line, point.column),
+                resource.line_column(byte).unwrap()
+            );
+            assert_eq!(point.exact.as_ref().unwrap().byte(), byte);
+        }
+    }
+
+    #[test]
+    fn shown_window_occurrences_reuse_snapshot_and_keep_exact_selection() {
+        let scratch = crate::test_fixtures::FixtureDir::new(&[
+            ("window.org", b"* Heading\nalpha first\nsecond beta\n"),
+            ("window.rs", b"// Heading\n// alpha first\n// second beta\n"),
+        ]);
+        let permit = crate::worker::WorkerPermit::for_test();
+        for name in ["window.org", "window.rs"] {
+            let path = scratch.path().join(name);
+            let resource = crate::loading::read_file_snapshot(&path, &permit).unwrap();
+            let first = source_target(
+                &path,
+                &resource,
+                resource.text().unwrap().find("first").unwrap(),
+            );
+            let byte = resource.text().unwrap().find("beta").unwrap();
+            let later = source_target(&path, &resource, byte);
+            let mut nav = pointer_host();
+            let mut preview = Preview::new(PreviewOptions::FIND_FILE, nav.key());
+            preview.select(first.clone(), &mut nav);
+            preview.settle(&mut nav);
+            let buffer = nav
+                .displayed_identity
+                .as_ref()
+                .unwrap()
+                .runtime()
+                .unwrap()
+                .buffer;
+            let original = nav.store.resource_data(buffer).unwrap();
+            preview.select(later.clone(), &mut nav);
+            assert!(preview.requested.is_none());
+            assert!(!preview.worker.as_ref().unwrap().pending());
+            assert!(preview.shown.as_ref().unwrap().target.same(&later));
+            assert!(!preview.is_selected(&first));
+            assert!(preview.is_selected(&later));
+            assert!(Arc::ptr_eq(
+                &original,
+                &nav.store.resource_data(buffer).unwrap()
+            ));
+            let mark = nav.window_mut().preview_location(&later.key);
+            let point = mark.source_mark();
+            assert_eq!(
+                (point.line, point.column),
+                resource.line_column(byte).unwrap()
+            );
+            assert_eq!(point.exact.as_ref().unwrap().byte(), byte);
+        }
+    }
+
+    #[test]
+    fn retained_invalid_occurrence_fails_and_changed_stamp_reloads() {
+        let scratch = crate::test_fixtures::FixtureDir::new(&[(
+            "invalid.org",
+            "* Heading\n界first\n".as_bytes(),
+        )]);
+        let path = scratch.path().join("invalid.org");
+        let permit = crate::worker::WorkerPermit::for_test();
+        let resource = crate::loading::read_file_snapshot(&path, &permit).unwrap();
+        let first = source_target(
+            &path,
+            &resource,
+            resource.text().unwrap().find("first").unwrap(),
+        );
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(first.clone(), 80, 20);
+        settle(&mut preview);
+        let original = preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .buffer
+            .payload()
+            .resource_data();
+        let before = preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .buffer
+            .view()
+            .preview_location(&first.key);
+        let invalid = source_target(
+            &path,
+            &resource,
+            resource.text().unwrap().find('界').unwrap() + 1,
+        );
+        preview.select(invalid.clone(), 80, 20);
+        assert!(preview.error().unwrap().contains("outside the loaded text"));
+        assert!(!preview.ready_for(&invalid));
+        assert!(preview.accept(80, 20).is_none());
+        assert!(preview.engine.requested.is_none());
+        assert!(preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .target
+            .same(&first));
+        assert_eq!(
+            preview
+                .engine
+                .auxiliary_shown()
+                .unwrap()
+                .buffer
+                .view()
+                .preview_location(&first.key),
+            before
+        );
+        preview.select(target("invalid-cache-away"), 80, 20);
+        settle(&mut preview);
+        preview.select(invalid.clone(), 80, 20);
+        assert!(preview.error().unwrap().contains("outside the loaded text"));
+        assert!(preview.accept(80, 20).is_none());
+        preview.select(first.clone(), 80, 20);
+        settle(&mut preview);
+        std::fs::write(&path, "* Changed\nnew beta target\n").unwrap();
+        let changed = crate::loading::read_file_snapshot(&path, &permit).unwrap();
+        let byte = changed.text().unwrap().find("beta").unwrap();
+        let later = source_target(&path, &changed, byte);
+        preview.select(later.clone(), 80, 20);
+        assert!(preview.engine.requested.is_some());
+        settle(&mut preview);
+        let shown = preview.engine.auxiliary_shown().unwrap();
+        assert!(!Arc::ptr_eq(
+            &original,
+            &shown.buffer.payload().resource_data()
+        ));
+        assert!(preview.ready_for(&later));
+        let mark = shown.buffer.view().preview_location(&later.key);
+        assert_eq!(mark.source_mark().exact.as_ref().unwrap().byte(), byte);
+        // A stamped target cannot fall back to an unrelated snapshot's coordinates.
+        std::fs::write(&path, "* Changed again\nthird body\n").unwrap();
+        let stale = crate::loading::read_file_snapshot(&path, &permit).unwrap();
+        let stale_target = source_target(&path, &stale, 0);
+        std::fs::write(&path, "* Changed once more\nfourth body\n").unwrap();
+        preview.select(stale_target, 80, 20);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while preview.waiting() {
+            preview.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(preview.error().unwrap().contains("changed since search"));
+        assert!(!preview.ready_for(&later));
+    }
+
     #[test]
     fn content_preview_spans_obey_scope_smartcase_negation_and_current_row() {
         use crate::search_pattern::syntax::{MatchScope, Query};
@@ -2259,6 +2553,7 @@ mod auxiliary_tests {
                 }
             }
             assert!(checked_update);
+            let previous = selected.clone();
             let new_byte = resource.text().unwrap().find("beta").unwrap();
             selected.landing = Landing::Source(SourceHint {
                 stamp: resource.file_stamp.clone().unwrap(),
@@ -2269,7 +2564,23 @@ mod auxiliary_tests {
                 scope: MatchScope::Line,
             }));
             preview.select(selected.clone(), 36, 14);
+            assert!(!preview.ready_for(&previous));
+            assert!(!preview.ready_for(&selected));
+            assert!(preview.holding_frame());
+            assert!(preview.engine.requested.is_none());
+            assert!(!preview.engine.worker.as_ref().unwrap().pending());
+            assert!(Arc::ptr_eq(
+                &original,
+                &preview
+                    .engine
+                    .auxiliary_shown()
+                    .unwrap()
+                    .buffer
+                    .payload()
+                    .resource_data()
+            ));
             settle(&mut preview);
+            assert!(preview.ready_for(&selected));
             use super::super::buffer::StorePoint;
             let shown = preview.engine.auxiliary_shown().unwrap().buffer.payload();
             let place = match shown {

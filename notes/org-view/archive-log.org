@@ -329,6 +329,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-07 Wed 22:37] [[file:../C419/index.org][C419]] — Integrated f3d8f048
 - [2026-10-07 Wed 22:38] [[file:../C432/index.org][C432]] — Integrated reviewed tree-hide commit
 - [2026-10-07 Wed 23:24] [[file:../C440/index.org][C440]] — Verified initial-resource readiness, workspace checks and desktop/phone terminal gates
+- [2026-10-08 Thu 00:11] [[file:../C430/index.org][C430]] — C430 Add flat content occurrences and reuse validated previews; full checks and release comparison pass
 * meta
 :PROPERTIES:
 :LANE:     org-view

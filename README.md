@@ -811,6 +811,7 @@ the directory keeps its own view until it leaves.
 | `M-h`                   | Toggle hidden entries and refresh                             |
 | `M-i`                   | Toggle ignore rules and refresh                               |
 | `M-s`                   | Toggle content conditions between one line and the whole file |
+| `M-t`                   | Toggle content results between tree and occurrence list       |
 | `M-x directory-refresh` | Refresh directory discovery                                   |
 | `C-h`                   | Show help                                                     |
 
@@ -843,9 +844,16 @@ negation excludes the whole file. The choice belongs to each retained window.
 Explicit multiline regexes can cross lines only under that whole-file policy.
 An empty file has no lines; a blank line is a line candidate.
 
-Each matching file appears once, with its first matching line and a bounded
-extract. `C-s`/`C-r` move between matching files; selecting one previews that
-location, and `RET` opens it there. Searches check the loaded file generation
+Tree view shows each matching file once, with its first matching line and a
+bounded extract. `M-t` (`M-x directory-search-content-view`) switches to a flat
+list grouped by relative path, with one result per matching physical line.
+Repeated hits on one line share a row. In whole-file scope, a passing file lists
+lines touched by positive matches; exclusion-only queries have one file result.
+`C-s`/`C-r` visit matching rows, while arrows and clicks can also select path
+labels. Selecting a result previews its location, and `RET` opens it there.
+Switching views keeps the query, scope and nearest available location in the
+selected file. Filename-only searches retain the tree. Loaded same-file previews
+reuse their resource when moving among occurrences. Searches check the loaded file generation
 before landing. If it changed, refresh the directory search. Resize reuses the
 prepared results. Binary and invalid UTF-8 contents are skipped; unreadable
 files and work limits produce a limited-scan notice. The backend uses scoped

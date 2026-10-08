@@ -89,6 +89,9 @@ support code.
   pending input, preview acceptance and normal find-file preview at widths 100
   and 54. It complements code review and private-tmux screenshots; it does not
   compare hardware counters.
+- =scripts/directory_occurrence_check.py=: completed-frame checks of content
+  view switching, occurrence landing, resize, whole-file policy, cancellation
+  and unchanged filename-only previews at desktop and phone widths.
 - =scripts/picker_preview_pointer_check.py=: completed-frame checks for file
   and directory preview wheel movement, click opening, original Enter landing,
   cancellation, used-scroll resize, generated tree viewport reset and inactive
