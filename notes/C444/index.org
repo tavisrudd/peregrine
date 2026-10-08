@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C444
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C416 validation: frame_check.py conflates the legitimate fast WindowStart header and resting Point header at the same viewport and current row; retained control reproduces the candidate findings.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11a80-5770-746e-aab9-20290c9dc961
+:ADDED: [2026-10-08 Thu 00:53]
+:END:
+#+title: C444 — Distinguish fast-scroll and resting header anchors in frame checks
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11a80-5770-746e-aab9-20282887a063
+:ADDED: [2026-10-08 Thu 00:53]
+:END:
+
+The document header follows the viewport top during fast scrolling and point
+at rest. The frame checker groups headers only by viewport offset and current
+row, so it rejects legitimate fresh headers at the transition. Its slack in
+inferring fast input also labels some resting frames as fast.
+
+During C416 validation, the retained control and candidate report the same
+Org and Markdown header labels at the same source positions. Each changes to
+the resting label about 100 milliseconds later without point or viewport
+movement. Row, color and current-line checks show no corresponding corruption.
+The control additionally reports queued-input timing cases.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11a80-5770-746e-aab9-20273bc67743
+:ADDED: [2026-10-08 Thu 00:53]
+:END:
+
+Allowed paths: the header equivalence and timing interpretation in
+[[file-rev:38778e20:scripts/frame_check.py][the completed-frame checker]], its synthetic tests, and measurement/UI-testing
+context. Preserve the runtime header policy.
+
+Gate: synthetic frames with identical viewport and current row may have a
+fresh top-anchor header during fast input and a different point-anchor header
+at rest. Same-phase mismatches still fail. Preserve all row, point, color and
+held-header checks; the retained control and candidate traces must no longer
+produce these false header findings.
+
+* TODO Header anchor equivalence
+:PROPERTIES:
+:ID: org:01a11a80-5770-746e-aab9-2026970541c8
+:ADDED: [2026-10-08 Thu 00:53]
+:END:
+
+Include the inferred anchor phase in document-header comparison. Treat frames
+near the fast-scroll expiration boundary as ambiguous rather than assigning
+them the majority label from the wrong phase. Adding the existing
+=scrolling_fast= Boolean alone is insufficient because its timing slack spans
+the resting transition. Keep uncertainty local to header equivalence, with
+other consistency checks active.
+
+The producer contract is in
+[[file-rev:38778e20:src/tui/header_line.rs][the shared header controller]]. It is not a requirement to change that policy.
