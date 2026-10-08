@@ -930,6 +930,14 @@ projections match; fold projections are buffer-owned (an indirect buffer
 gives a second fold state over the same source) and zoom projections remain
 window-owned.
 
+Socket startup has a frame-owned initial-resource presentation gate. The gate
+retains the provisional buffer ID and an initialization deadline; only the UI
+owner clears it after a different selected buffer has been installed. Provider
+initialization alone does not release presentation. Shutdown cancels the initial
+load while keeping the provisional frame withheld. Ordinary startup has no gate.
+[[file:../notes/C440/index.org][Socket startup readiness]] records the implementation
+and acceptance evidence.
+
 ** Bury versus full close
 
 Emacs distinguishes burying a buffer from killing it. Burying the selected

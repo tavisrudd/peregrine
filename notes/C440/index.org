@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C440
 :LANE:     org-view
-:TODO_STATE: NEXT
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: ov briefly shows *frontend* in the modeline when launched from c; investigate and record a fix card with analysis
 :CREATED_BY: gpt-6.1-sol-medium
@@ -13,6 +13,14 @@
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-07 Wed 22:31]
   Note: User-selected next after current WIP
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state NEXT → STARTED [2026-10-07 Wed 23:06]
+  Note: Implement initial-resource presentation readiness
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 23:24]
+  Note: Verified initial-resource readiness, workspace checks and desktop/phone terminal gates
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -63,10 +71,15 @@ delayed provider replies. Assert that no intermediate frame contains the
 placeholder label, rather than checking only the settled frame. Run the routed
 UI acceptance, allocation and performance checks for any event-loop change.
 
-* TODO Socket startup modeline flicker
+* DONE Socket startup modeline flicker
 :PROPERTIES:
 :ID: org:01a119fc-103c-7515-b046-958c45c1c8a7
 :ADDED: [2026-10-07 Wed 22:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 23:24] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Startup analysis, based on committed =31c69e3= and the installed viewer:
@@ -103,3 +116,56 @@ after the selected requested resource and its mode are installed; account for
 both document and source preparation. Preserve cancellation, errors, shutdown
 and snapshot =busy= semantics. Do not fix the symptom by renaming the placeholder
 or adding a fixed delay.
+
+The frame now waits for an installed resource buffer before presenting socket
+startup. Initialization continues without drawing the provisional buffer, and
+queued input is replayed only after replacement. Controller snapshots remain
+busy until admission completes. Initialization has a ten-second deadline;
+existing resource deadlines cover reads and preparation. Errors return through
+terminal cleanup rather than becoming invisible echo notices. Accepted shutdown
+cancels the initial job before draining its reply. Ordinary startup is ungated.
+
+Independent review found and resolved a race between acknowledged shutdown and
+startup disconnect validation, and a pending worker error during shutdown. The
+completed-frame fixture now drains terminal output after exit and accepts
+transport cancellation notifications, so final frames cannot evade inspection.
+
+All workspace tests and clippy pass with no warnings; formatting passes. A warm
+allocation regression covers repeated readiness checks. The socket terminal
+fixture passes immediate and delayed initialization/read cases for Org, Markdown
+and Rust at 100 and 54 columns, including queued M-x input and busy snapshots.
+It also passes read failure, missing landing, disconnect before and after
+initialization, initialization/read timeout, quit, rejected pre-initialization
+control and acknowledged shutdown. Failure cases emit no document frames. The
+same fixture passes the retained release candidate. Private tmux screenshots
+at both widths show the installed name and Org mode; search and M-x remain
+usable after startup.
+
+The release comparison against =5d33530923ff= used Rust 1.99.0, six interleaved
+rounds with an A/A null, six path layouts, CPU 18 and non-multiplexed counters.
+Print output matched throughout. Median instruction ratios ranged from 0.99561
+to 1.00074, within the observed layout/noise range. Source scroll parity passed
+at both widths; typical frames remained tens of microseconds, with occasional
+cold startup frames exceeding 8 ms in both arms. Picker final-preview medians
+remained about 102 ms, with matching coalescing and preview counts. These checks
+cover ordinary shared paths; the socket fixture establishes startup correctness,
+not a provider latency guarantee. Scroll parity is aggregate output evidence,
+not full presented-cell correspondence. No material regression was found.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a11a20-c8e2-72fd-8250-d9ddbb493099
+:ADDED: [2026-10-07 Wed 23:08]
+:END:
+2026-10-07. The frame will own an initial-resource presentation gate, identified
+by the provisional buffer ID. Only successful installation of a different
+selected buffer releases it. Existing source/document loaders, readiness holds
+and navigation publication remain authoritative; controller service processing
+and bounded input admission continue while presentation is withheld. Startup
+errors return through normal terminal cleanup instead of drawing the bootstrap.
+
+The gate adds a constant-time state check on each loop, with no per-row work,
+allocation or filesystem access. Initialization receives a bounded deadline;
+resource preparation retains its existing operation deadlines. Ordinary startup
+uses the ready state. Regression coverage will include delayed initialization
+and reads, busy snapshots, queued input, cancellation, errors and disconnects.

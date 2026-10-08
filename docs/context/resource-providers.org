@@ -67,8 +67,13 @@ Named execution acknowledges dispatch through the existing command path.
 Cancellation releases the request disposition and its queued work. Controllers
 use =session.shutdown= for an acknowledged exit with a bounded socket drain;
 a named command that exits the viewer can close its connection during dispatch.
-Subscriptions are not
-advertised or implemented in this slice.
+The frame withholds the interactive bootstrap until the initial requested
+resource is installed. Controller snapshots remain busy during this admission;
+initialization has a ten-second deadline, and resource loading keeps its existing
+worker deadlines. Initial failures and disconnects return through terminal
+cleanup without presenting the bootstrap. Accepted shutdown cancels initial
+loading and drains its reply before exit. Subscriptions are not advertised or
+implemented in this slice.
 
 Known action support comes from immutable resource facts.
 =ResourceData::can_reload= distinguishes a retained provider authority or current

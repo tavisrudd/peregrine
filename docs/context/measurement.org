@@ -76,6 +76,9 @@ support code.
   picker acceptance and tree resize through the real event loop at desktop and
   phone widths; its invocation and screenshot companion are in the
   [[file-rev:16d0846f:docs/context/ui-testing.org][UI-testing recipe]].
+- =scripts/frontend_startup_check.py=: complete-frame socket startup checks for
+  initial resource admission, busy state, input and terminal-cleanup failures.
+  It uses the shared PTY observer, not another renderer or provider loader.
 - =scripts/directory_mode_check.py=: completed-frame observations of native
   directory-mode discovery, query, preview, cancellation and retained memory on
   wide and deep fixtures. It verifies opening, return and resize during the same

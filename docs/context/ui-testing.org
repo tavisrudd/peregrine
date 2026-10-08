@@ -285,3 +285,16 @@ Its first search input is sent once, without retrying a lost initial query.
 # Use a Python environment containing pyte and the candidate binary.
 choom -n 1000 -- python3 scripts/directory_chrome_check.py --binary target/debug/org-view
 #+end_src
+
+* Socket startup
+The =frontend_startup_check.py= checker observes every completed frame for Org,
+Markdown and source resources at 100 and 54 columns. Immediate and withheld
+initialization/read replies verify that the internal buffer is never presented.
+It checks busy snapshots, queued minibuffer input, initial read errors, timeout,
+disconnect and shutdown before publication. The shared PTY observer accepts
+explicit CLI arguments and inherited descriptors for socket fixtures.
+
+#+begin_src sh
+# Use a Python environment containing pyte and the candidate binary.
+choom -n 1000 -- python3 scripts/frontend_startup_check.py --binary target/debug/org-view
+#+end_src

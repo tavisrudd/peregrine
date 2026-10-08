@@ -929,7 +929,11 @@ finding remains [[file:../../notes/C310/index.org][a separate investigation]].
 Provider modeline names are captured with immutable resource snapshots during
 view construction/revision adoption. Redraw does no provider lookup or extra
 formatting. The inert frontend bootstrap is replaced rather than buried when
-the first resource is installed, so it adds no navigation history.
+the first resource is installed, so it adds no navigation history. FrameDisplay's
+=InitialResource= withholds presentation until the provisional buffer ID is
+replaced. Its constant-time observation allocates nothing; ordinary startup uses
+an inactive gate. Initial input queues through the existing typeahead policy,
+and the first admitted resource retains ordinary layout and styling holds.
 
 * Auxiliary preview holds
 :PROPERTIES:

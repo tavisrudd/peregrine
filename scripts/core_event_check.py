@@ -39,7 +39,8 @@ HEIGHT = 30
 class Viewer:
     """One viewer session whose screen advances only at completed frames."""
 
-    def __init__(self, binary: Path, files: list[Path], width: int, root: Path):
+    def __init__(self, binary: Path, files: list[Path], width: int, root: Path,
+                 *, arguments: list[str] | None = None, pass_fds: tuple[int, ...] = ()):
         self.width = width
         self.height = HEIGHT
         self.root = root
@@ -78,12 +79,14 @@ class Viewer:
         Path(env["HOME"]).mkdir(exist_ok=True)
         Path(env["XDG_CONFIG_HOME"]).mkdir(exist_ok=True)
         self.process = subprocess.Popen(
-            [str(binary), "--tui", *(str(path) for path in files)],
+            [str(binary), "--tui", *(arguments if arguments is not None
+                                     else [str(path) for path in files])],
             stdin=slave,
             stdout=slave,
             stderr=slave,
             env=env,
             preexec_fn=attach_terminal,
+            pass_fds=pass_fds,
         )
         os.close(slave)
         self.screen = pyte.Screen(width, self.height)

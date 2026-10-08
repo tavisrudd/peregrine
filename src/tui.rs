@@ -4995,20 +4995,16 @@ fn finish_open(
     messages: &mut MessageLog,
     opened: Opened,
     screen: ScreenSize,
-) -> Option<OpenJob> {
-    match nav.finish_open(opened, screen.width, screen.height) {
-        Ok(Finished::Done(duplicate)) => {
+) -> io::Result<Option<OpenJob>> {
+    match nav.finish_open(opened, screen.width, screen.height)? {
+        Finished::Done(duplicate) => {
             fit_shown_document(nav, screen);
             if let Some(duplicate) = duplicate {
                 announce_duplicate_id(nav, messages, &duplicate);
             }
-            None
+            Ok(None)
         }
-        Ok(Finished::Next(job)) => Some(job),
-        Err(error) => {
-            report_link_failure(nav, messages, &error);
-            None
-        }
+        Finished::Next(job) => Ok(Some(job)),
     }
 }
 
@@ -6505,6 +6501,14 @@ fn run_core(
     // The frame in progress, from its input to its present; the first is
     // measured from launch.
     let frame_timer = FrameTimer::at_launch(Instant::now());
+    let initial_resource = if frontend_uri.is_some() {
+        frame_state::InitialResource::waiting(
+            nav.selected_id.expect("frontend bootstrap is registered"),
+            Instant::now(),
+        )
+    } else {
+        frame_state::InitialResource::default()
+    };
     let mut runtime = frame_state::SessionRuntime {
         navigation: nav,
         frontend: crate::frontend::active().map(frontend::Service::new),
@@ -6532,6 +6536,7 @@ fn run_core(
                 hover_window: None,
             },
             display: frame_state::FrameDisplay {
+                initial_resource,
                 surface: screen,
                 requested: screen,
                 leaves: Vec::with_capacity(4),
@@ -6566,6 +6571,34 @@ fn run_core(
         // restores the terminal; `run_interactive` then kills the children.
         if fatal_signal::received().is_some() {
             return Ok(());
+        }
+        runtime
+            .frame
+            .display
+            .initial_resource
+            .observe(runtime.navigation.selected_id);
+        if runtime.frame.display.initial_resource.pending()
+            && runtime
+                .frontend
+                .as_ref()
+                .is_none_or(|service| service.shutdown_deadline.is_none())
+        {
+            if runtime
+                .frontend
+                .as_ref()
+                .is_none_or(|service| !service.client.connected())
+            {
+                return Err(io::Error::other("controller disconnected during startup"));
+            }
+            if runtime
+                .frame
+                .display
+                .initial_resource
+                .deadline()
+                .is_some_and(|due| Instant::now() >= due)
+            {
+                return Err(io::Error::other("provider initialization timed out"));
+            }
         }
         let visible_resource = runtime.navigation.visible_file_resource();
         runtime.file_monitor.reconcile(visible_resource.as_slice());
@@ -6684,7 +6717,8 @@ fn run_core(
         {
             runtime.release_window_wait();
         }
-        if pending_initial_source.is_none()
+        if !runtime.frame.display.initial_resource.pending()
+            && pending_initial_source.is_none()
             && runtime.navigation.stage_wait.is_none()
             && runtime.frame.input.window_wait.is_none()
             && runtime.frame.input.pending_cursor.is_none()
@@ -7069,7 +7103,7 @@ fn run_core(
             }
         }
         let mut early_event = None;
-        if runtime.frame.display.redraw {
+        if runtime.frame.display.redraw && !runtime.frame.display.initial_resource.pending() {
             let menu_active = runtime.frame.input.overlay.is_menu();
             let panel_active = menu_active
                 || runtime.navigation.source_view.as_ref().map_or(
@@ -7435,7 +7469,7 @@ fn run_core(
                         Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
                 }
             }
-        } else {
+        } else if !runtime.frame.display.redraw {
             // Nothing to draw: an input that changed nothing ends here.
             runtime.frame.display.timer = FrameTimer::default();
         }
@@ -7474,7 +7508,10 @@ fn run_core(
                             "snapshot", "open", "jump", "execute", "cancel", "shutdown"
                         ]);
                         match service.client.initialize(config, &request.id, snapshot) {
-                            Ok(()) => service.initialized = true,
+                            Ok(()) => {
+                                service.initialized = true;
+                                runtime.frame.display.initial_resource.initialized();
+                            }
                             Err(error) => service.reply(&request.id, Err(error)),
                         }
                     }
@@ -7482,13 +7519,20 @@ fn run_core(
                         let mut snapshot =
                             service.snapshot(&runtime.navigation, &runtime.frame.selection);
                         snapshot["busy"] = serde_json::json!(
-                            pending_source_open.is_some() || pending_visit.is_some()
+                            runtime.frame.display.initial_resource.pending()
+                                || pending_source_open.is_some()
+                                || pending_visit.is_some()
                         );
                         service.reply(&request.id, Ok(snapshot));
                     }
                     Control::Shutdown => {
                         service.reply(&request.id, Ok(serde_json::json!({"status":"shutdown"})));
                         service.shutdown_deadline = Some(Instant::now() + Duration::from_secs(2));
+                        if runtime.frame.display.initial_resource.pending() {
+                            pending_source_open = None;
+                            frontend_uri = None;
+                            runtime.frame.display.initial_resource.initialized();
+                        }
                     }
                     Control::Subscribe(names) => service.reply(
                         &request.id,
@@ -7526,7 +7570,8 @@ fn run_core(
                             );
                         if !available {
                             service.reply(&request.id, Err("stale target".into()));
-                        } else if pending_source_open.is_some()
+                        } else if runtime.frame.display.initial_resource.pending()
+                            || pending_source_open.is_some()
                             || pending_visit.is_some()
                             || service.pending.is_some()
                             || runtime.frame.input.overlay.is_menu()
@@ -7560,7 +7605,8 @@ fn run_core(
                             )
                         {
                             service.reply(&request.id, Err("stale target".into()));
-                        } else if pending_source_open.is_some()
+                        } else if runtime.frame.display.initial_resource.pending()
+                            || pending_source_open.is_some()
                             || pending_visit.is_some()
                             || runtime.navigation.input_mode().is_some()
                             || runtime.frame.input.overlay.is_menu()
@@ -7625,6 +7671,7 @@ fn run_core(
             );
             let pulse_due = [
                 pulse_due,
+                runtime.frame.display.initial_resource.deadline(),
                 runtime.frontend.as_ref().and_then(|service| {
                     service
                         .shutdown_deadline
@@ -7725,18 +7772,34 @@ fn run_core(
                                 }
                             }
                             // The switch to it is logged like any other open.
-                            pending_source_open = finish_open(
+                            pending_source_open = match finish_open(
                                 &mut runtime.navigation,
                                 &mut runtime.messages,
                                 opened,
                                 runtime.frame.display.requested,
-                            );
+                            ) {
+                                Ok(next) => next,
+                                Err(error) if runtime.frame.display.initial_resource.pending() => {
+                                    return Err(error);
+                                }
+                                Err(error) => {
+                                    report_link_failure(
+                                        &mut runtime.navigation,
+                                        &mut runtime.messages,
+                                        &error,
+                                    );
+                                    None
+                                }
+                            };
                             if let Some(job) = &pending_source_open {
                                 runtime.messages.push(job.opening_status());
                             }
                             runtime.frame.echo.notice = None;
                         }
                         Err(error) => {
+                            if runtime.frame.display.initial_resource.pending() {
+                                return Err(io::Error::other(error));
+                            }
                             if let Some(service) = &mut runtime.frontend {
                                 if service.pending.is_some() {
                                     service.fail(error.clone());
@@ -8340,7 +8403,8 @@ fn run_core(
                 .is_some_and(|pending| {
                     runtime.frame.input.deferred_command == Some(pending.command)
                 });
-        if pending_initial_source.is_some()
+        if runtime.frame.display.initial_resource.pending()
+            || pending_initial_source.is_some()
             || runtime.navigation.stage_wait.is_some()
             || runtime.frame.input.window_wait.is_some()
             || runtime.frame.input.pending_cursor.is_some() && !cursor_replay
@@ -8349,7 +8413,12 @@ fn run_core(
                 .is_some_and(|tree| tree.accepting)
         {
             match typeahead_input(&input) {
-                TypeaheadInput::Quit if pending_initial_source.is_some() => return Ok(()),
+                TypeaheadInput::Quit
+                    if pending_initial_source.is_some()
+                        || runtime.frame.display.initial_resource.pending() =>
+                {
+                    return Ok(());
+                }
                 TypeaheadInput::Quit | TypeaheadInput::Queue => {
                     if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
                         runtime.frame.input.typeahead.push_back(input);

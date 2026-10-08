@@ -128,7 +128,44 @@ pub(super) struct DividerDrag {
     pub line: window::MouseTarget,
     pub column: Option<usize>,
 }
+/// A frame must not present its provisional buffer while its initial resource
+/// is still being admitted. The buffer ID proves replacement, independently
+/// of provider names, paths and major modes.
+#[derive(Default)]
+pub(super) struct InitialResource {
+    origin: Option<super::buffer_store::BufferId>,
+    initialize_due: Option<Instant>,
+}
+
+impl InitialResource {
+    pub(super) fn waiting(origin: super::buffer_store::BufferId, now: Instant) -> Self {
+        Self {
+            origin: Some(origin),
+            initialize_due: Some(now + Duration::from_secs(10)),
+        }
+    }
+
+    pub(super) fn pending(&self) -> bool {
+        self.origin.is_some()
+    }
+
+    pub(super) fn initialized(&mut self) {
+        self.initialize_due = None;
+    }
+
+    pub(super) fn deadline(&self) -> Option<Instant> {
+        self.initialize_due
+    }
+
+    pub(super) fn observe(&mut self, selected: Option<super::buffer_store::BufferId>) {
+        if selected.is_some() && self.origin.is_some() && selected != self.origin {
+            *self = Self::default();
+        }
+    }
+}
+
 pub(super) struct FrameDisplay {
+    pub initial_resource: InitialResource,
     /// The terminal: the frame's whole surface.
     pub surface: ScreenSize,
     /// The selected window's allocation, which every view sizing reads.
@@ -1100,6 +1137,39 @@ impl SessionRuntime {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn initial_resource_requires_installed_buffer_and_keeps_polling_allocation_free() {
+        let fixture = Fixture::new("initial-resource");
+        let mut session = session(&fixture, 100);
+        let origin = session.navigation.selected_id.unwrap();
+        let now = Instant::now();
+        let mut initial = InitialResource::waiting(origin, now);
+        assert_eq!(initial.deadline(), Some(now + Duration::from_secs(10)));
+        initial.observe(None);
+        initial.observe(Some(origin));
+        assert!(initial.pending());
+        initial.initialized();
+        assert!(initial.pending());
+        assert_eq!(initial.deadline(), None);
+
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1000 {
+                initial.observe(Some(origin));
+                assert!(initial.pending());
+                assert!(initial.deadline().is_none());
+            }
+        });
+        assert_eq!(allocations, 0);
+
+        show(&mut session, &fixture, "b.org");
+        assert_ne!(session.navigation.selected_id, Some(origin));
+        initial.observe(session.navigation.selected_id);
+        assert!(!initial.pending());
+        initial.observe(Some(origin));
+        assert!(!initial.pending());
+        assert!(!InitialResource::default().pending());
+    }
+
+    #[test]
     fn frame_minibuffer_prioritizes_query_and_cursor_over_echo() {
         for width in [0, 1, 2, 7, 8, 12, 54, 100] {
             for query in [
@@ -1307,6 +1377,7 @@ mod tests {
                 hover_window: None,
             },
             display: FrameDisplay {
+                initial_resource: InitialResource::default(),
                 surface: screen,
                 requested: screen,
                 leaves: Vec::new(),

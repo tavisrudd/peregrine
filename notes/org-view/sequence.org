@@ -65,8 +65,6 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 Live status is managed by `c`. Clean up this list as work is done.
 
-- [[file:../C440/index.org][C440]] — User-selected next after C419 and C432:
-  socket startup modeline flicker.
 - [[file:../C430/index.org][C430]] — User-selected after C440:
   directory content occurrence view toggle.
 - [[file:../C416/index.org][C416]] — User-selected after C430: prompt arrow-scroll stopping.

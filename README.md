@@ -217,7 +217,10 @@ one initial URI; the controller opens additional buffers after initialization.
 Printed output, jump/zoom/search and width/fill flags are unavailable on this
 entry point. The controller registers its URI schemes during the
 handshake; ov uses the supplied content and mode metadata through its ordinary
-buffer loading path. Resource addresses do not require a filesystem mount.
+buffer loading path. Its first frame shows the loaded resource; the internal
+startup buffer is never displayed. Initialization times out after ten seconds,
+and an initial load failure exits with an error after restoring the terminal.
+Resource addresses do not require a filesystem mount.
 
 The card CLI provides this launcher:
 
