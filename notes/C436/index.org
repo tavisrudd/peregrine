@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C436
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: rank shallower matching directory paths higher in x f, like directory-mode; searching tui.rs should put src/tui.rs ahead of .rs files under src/tui/.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -16,6 +16,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 - Card state NEXT → STARTED [2026-10-08 Thu 08:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 09:48]
+  Note: Implemented and verified in 66539f70.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -120,6 +124,11 @@ these end-to-end values in milliseconds:
 |-------+-----------------------+-----------+-------------------+-----------+------+-------------------------+-----------|
 |   100 |                 264.0 |     262.3 |              12.6 |      13.6 | 14.1 |                   102.9 |     102.6 |
 |    54 |                 274.6 |     276.2 |              23.0 |      22.6 | 23.4 |                   101.9 |     101.9 |
+
+Reproduce this boundary with the [[file-rev:66539f70:scripts/bench_ab.py][picker comparison]]
+on releases built from =3e5c8fc0= and =66539f70=, using =--picker-only=,
+=--picker-files 50000=, =--picker-lines 1=, =--picker-keys 30=,
+=--picker-query file-=, =--rounds 6= and a reserved CPU.
 
 The paired first-listing ratios were 0.988 and 0.993; normal preview latency
 remained steady. Query-frame variation overlaps the null observations. Readiness
