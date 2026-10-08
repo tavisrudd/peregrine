@@ -486,7 +486,19 @@ wake. Tree-only views and viewport previews always answer with point.
   ESC before a key (or =ESC ESC [ C=) into the key with Alt; every wait in the
   event loop goes through it, never =crossterm::event= directly. It also ends the
   viewer, as a quit, when input ends for good (=InputEnded=: terminal hangup or fatal
-  signal).
+  signal). Crossterm's =use-dev-tty= feature selects its level-triggered Unix
+  =poll= source. Readable terminal bytes stay ready when a simultaneous SIGWINCH
+  is returned first; the former edge-triggered source could strand those bytes
+  until another write. The backend retains fd 0, so the existing hangup watcher's
+  descriptor replacement and fatal-signal wake path still interrupt reads.
+  The vendored crossterm 0.29 Unix source also checks buffered events and
+  performs one readiness probe for a zero timeout. It reads once per readiness
+  result, so fragmented escape or UTF-8 input cannot force a second blocking
+  read beyond the requested deadline. Complete-key reads retain their syscall
+  and allocation costs. The focused vendor regressions run separately from the
+  application workspace tests. Positive fractional-millisecond waits round up
+  to the polling interface's milliseconds, matching the previous Mio source;
+  flooring them would repeatedly issue zero-timeout polls before the deadline.
 - =src/tui/fatal_signal.rs=: =SIGHUP= and =SIGTERM= handlers that record the
   signal and wake the loop, which returns like a quit (terminal restored, child
   groups killed) before the process exits by the signal.
@@ -808,9 +820,8 @@ or pointer dispatch.
   (=document_outline::outline_items=) and never per frame: links show their label and emphasis
   markers follow the view. =--tree --plain= keeps link syntax.
 - The terminal's size, not the frame's requested size, is the truth.
-  crossterm 0.29 can drop a SIGWINCH that is ready in the same poll as
-  terminal input, so =WinchFlag= (=src/tui/resize_events.rs=) records every
-  SIGWINCH, and the loop queries the size (one =TIOCGWINSZ=) only after such
+  =WinchFlag= (=src/tui/resize_events.rs=) records SIGWINCH independently of
+  worker-wake events, and the loop queries the size (one =TIOCGWINSZ=) only after such
   a signal, on focus gained and on =C-l=. A changed size becomes a resize
   event through the one resize path. Ordinary input costs one atomic swap.
   =coalesce_ready_resizes= borrows the loop's deferred-input slot. An occupied

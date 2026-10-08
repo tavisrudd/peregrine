@@ -8,6 +8,7 @@ description = "Read-only terminal viewer for Org, Markdown, and source files"
 
 [workspace]
 members = ["crates/ov-render"]
+exclude = ["vendor/crossterm"]
 # Plain `cargo test`, `cargo clippy` and the Nix check phase cover both crates.
 default-members = [".", "crates/ov-render"]
 resolver = "2"
@@ -35,7 +36,9 @@ debug = "line-tables-only"
 bat = { version = "=0.26.1", default-features = false, features = ["regex-onig"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "color", "wrap_help"] }
-crossterm = "0.29"
+# Crossterm's level-triggered Unix poll backend keeps simultaneous TTY and
+# SIGWINCH readiness observable; the vendored copy also fixes zero-timeout polls.
+crossterm = { version = "0.29", path = "vendor/crossterm", features = ["use-dev-tty"] }
 libc = "0.2"
 ignore = "0.4"
 # Byte searches in the fused render (already in the tree through orgize and regex).

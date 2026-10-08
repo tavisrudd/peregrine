@@ -2,13 +2,23 @@
 :PROPERTIES:
 :CARD_ID:  C443
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C430 terminal validation: rapid scope-toggle input dispatched only after the next terminal write
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11a57-924b-77fc-ba87-4d1e73cc763c
 :ADDED: [2026-10-08 Thu 00:08]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 00:14]
+  Note: Repair shared terminal readiness before C416 responsiveness validation
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 01:11]
+  Note: Level readiness, bounded waits and terminal cleanup verified against pristine controls
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C443 — Terminal input stalls during worker wake overlap
 #+date: 2026-10-08
@@ -45,10 +55,15 @@ and the real-event checker. Preserve hangup, fatal-signal cleanup, keyboard
 protocols, buffered input order and worker cancellation. Compare the same
 sequence in clean debug and release controls before changing the backend.
 
-* TODO Terminal input stalls during worker wake overlap
+* DONE Terminal input stalls during worker wake overlap
 :PROPERTIES:
 :ID: org:01a11a57-924b-77fc-ba87-4d1b1fac4849
 :ADDED: [2026-10-08 Thu 00:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 01:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Reproduce rapid file/content query input followed immediately by the scope
@@ -57,3 +72,95 @@ separately; a new terminal write must not be required to process prior input.
 Exercise simultaneous worker wakes and terminal readiness, and verify no lost
 or reordered keys. Terminal-loss and fatal-signal checks must remain green.
 Keep backend policy changes separate from cursor acceleration or query semantics.
+
+** Root cause and fix
+:PROPERTIES:
+:ID: org:01a11a69-e364-757a-bf22-7f88e07bed0e
+:ADDED: [2026-10-08 Thu 00:28]
+:END:
+
+The old Unix input source returned a SIGWINCH from an edge-triggered readiness
+batch before consuming a simultaneously ready terminal token. That could leave
+terminal bytes unread until the next write. Worker wakes use SIGWINCH, so the
+race affected ordinary interactive input. Retained control failures reproduce
+with immediate scope/view commands; it predates the occurrence-view feature.
+
+Crossterm's existing =use-dev-tty= option selects its level-triggered Unix poll
+backend. Readable bytes remain ready on the next call. Its upstream zero-timeout
+guard skipped both buffered events and ready input, so the dependency is vendored
+with a small shared-reader correction. One readiness probe runs even at zero
+timeout, and incomplete input returns to polling after one read instead of
+blocking on a second read. Finite and indefinite waits retain their semantics;
+EINTR observes finite deadlines and WouldBlock remains an empty read.
+Positive fractional-millisecond waits round up at the poll boundary, matching
+the previous Mio backend. Without this correction, the polling wrapper floors
+them to zero and the source can repeatedly poll until its precise deadline.
+Explicit zero and indefinite waits keep their meanings.
+
+No application parser, input queue or timing workaround is added. The backend keeps
+fd 0, preserving the existing hangup watcher's descriptor replacement and the
+fatal-signal wake and cleanup route. Default dependency features stay enabled. The only other upstream source edits
+remove redundant parentheses reported by the pinned compiler.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a11a69-e364-757a-bf22-7f8758fa870c
+:ADDED: [2026-10-08 Thu 00:28]
+:END:
+
+The initial level-triggered debug candidate passes sixty overlapping-query/wake
+attempts at each of
+100 and 54 columns. The retained release control fails three bounded attempts
+at each width, after which its run stops; these samples are not failure-rate
+estimates. Candidate terminal-loss checks exit promptly, and SIGTERM checks
+verify raw mode was entered and canonical/echo flags were restored before signal
+exit. Repeated named binary arguments have isolated fixtures.
+
+Focused vendored tests cover buffered and readable zero-timeout input, plus
+incomplete escape and UTF-8 sequences on a genuinely blocking PTY. A withheld
+suffix proves return before completion; supplying it later produces the exact
+key. A finite deadline also returns without requiring a suffix. Watchdogs only
+recover an incorrectly blocked test worker; no timing ceiling gates performance.
+The default-feature tests separately cover zero polls and timeout rounding.
+The blocking fixture uses libc while ov normally uses rustix; production read
+logic is shared, and integrated real-terminal checks exercise the normal branch.
+The vendored crate is excluded from application workspace tests, so its focused
+check must be invoked explicitly:
+
+#+begin_src sh
+# Run the focused terminal-source regressions with the blocking PTY fixture.
+scripts/guarded-cargo test --manifest-path vendor/crossterm/Cargo.toml --features use-dev-tty,libc --lib event::source::unix::tty
+#+end_src
+
+Independent review found no blocker in buffering, deadline, indefinite-wait,
+resize or hangup behavior. Complete-key handling adds no allocation or syscall.
+
+
+A clean debug build at =38778e20= also reproduces the stall: one desktop
+attempt in the twenty-attempt sample withholds a command until the wait
+expires, while its phone-width sample passes. Lifecycle checks pass in both
+control widths. Together with the clean release failures this establishes
+that the race predates the fix in both build profiles; the small samples
+do not estimate its frequency.
+
+The final default-feature debug and release candidates each pass twenty
+wake-overlap attempts at both widths, terminal loss and SIGTERM restoration.
+Workspace tests, warning-free clippy and formatting pass in the integrated tree.
+
+Performance review rejected the unrounded backend before admission. On the
+same 54-column Rust arrow/wheel workload under strace, its final session issued
+1,040 poll calls, including 775 zero-timeout calls. The rounded candidate issued
+270 calls, including nine explicit zero-timeout calls; the original control
+issued 379 epoll waits, including eleven zero-timeout waits. These traced
+samples include different frame counts and instrumentation overhead, so they
+are evidence against busy retrying rather than CPU-speed ratios. The rounded
+candidate also preserves ordinary find-file final-preview arrival near
+102 milliseconds in six interleaved control/candidate/null rounds at both widths,
+with matching selection-coalescing counts. The previous broader comparison
+showed no meaningful renderer instruction or in-memory scrolling regression;
+the last correction changes only the terminal wait boundary.
+
+Combined checks and the input release comparison are recorded with
+[[file:../C416/index.org][arrow responsiveness]], which exercises the same producer
+and ordinary picker/preview routes. The event check observes dispatch through
+completed frames, not internal epoll token order.

@@ -305,3 +305,15 @@ explicit CLI arguments and inherited descriptors for socket fixtures.
 # Use a Python environment containing pyte and the candidate binary.
 choom -n 1000 -- python3 scripts/frontend_startup_check.py --binary target/debug/org-view
 #+end_src
+
+* Terminal wake overlap
+The =terminal_wake_check.py= checker overlaps typed directory queries and immediate
+scope/view commands with SIGWINCH, then waits without sending another terminal
+byte. A withheld command fails the check. It accepts named binaries and attempt
+counts for debug/release and control/candidate runs at desktop and phone widths.
+Terminal loss and SIGTERM exercise prompt exit and terminal restoration.
+
+#+begin_src sh
+# Use Python with pyte; sixty attempts exercise simultaneous readiness repeatedly.
+choom -n 1000 -- python3 scripts/terminal_wake_check.py --binary target/debug/org-view --attempts 60
+#+end_src
