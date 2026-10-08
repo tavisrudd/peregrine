@@ -26,6 +26,12 @@ narrowed into it with =z=. The process then held 863 MB resident (2.9 GB
 virtual) with no picker open, and it looked as if the file listing was
 still alive.
 
+[[file:../C448/index.org][Nested directory startup profiling]] measures related discovery,
+empty-query, compact tree storage and transient allocation costs. Reuse its
+fixtures and findings when evaluating the listing representation. Its viewport
+and startup measurements complement this card's distinct resident-memory-after-close
+gate; the profiling does not depend on completing this implementation.
+
 Investigation (under the task below) shows that nothing in org-view owns
 the listing after the picker closes: glibc keeps the freed heap pages
 resident. The fix therefore has two parts: hand freed memory back to the

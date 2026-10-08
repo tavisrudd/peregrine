@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C448
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: profile empty-query directory-mode startup, compare with x f, and use nested 1K, 5K and 10K file trees rather than a flat 50K corpus.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11ca8-0f39-710b-aae3-feb0205b01fa
+:ADDED: [2026-10-08 Thu 10:55]
+:END:
+#+title: C448 — Profile empty-query directory startup on nested trees
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11ca8-0f39-710b-aae3-feaf4245f147
+:ADDED: [2026-10-08 Thu 10:55]
+:END:
+
+The user wants profiling and analysis of directory-mode startup with an empty
+query. They expect folding deeper branches into =unlisted= rows to make the
+initial directory view substantially faster than the complete =x f= listing.
+Test that expectation with nested trees containing 1,000, 5,000 and 10,000 files,
+not only a flat 50,000-file corpus.
+
+[[file:../C437/index.org][Startup admission]] measured prompt arrival and a small fixture.
+Its flat large-file comparison establishes normal find-file regression behavior;
+it does not explain directory startup work on nested trees. The current
+[[file-rev:0a092f29:src/directory/scan.rs][discovery worker]] prepares bounded facts before the
+[[file-rev:0a092f29:src/directory/summary.rs][summary]] selects rows for the viewport.
+Establish which work folding actually avoids rather than treating visible row
+count as the amount of filesystem work.
+
+This is related to [[file:../C111/index.org][large listing memory]]. Share nested-tree
+fixtures, allocation profiles and representation findings with that card's compact
+listing work. This profiling can proceed before its implementation; C111's large
+listing and resident-memory-after-close gates remain separate. Any shared-storage
+proposal should serve both pickers rather than create another representation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11ca8-0f39-710b-aae3-feae591a9891
+:ADDED: [2026-10-08 Thu 10:55]
+:END:
+
+Allowed areas: reproducible tree fixtures and performance scripts, bounded
+profiling instrumentation in directory discovery, query/projection, worker
+admission and shared preview, measurement context and this card. Keep analysis
+separate from optimization unless measured evidence supports a bounded fix.
+All settings are resolved at startup; instrumentation is absent or negligible
+when unused. No extra filesystem probes, environment reads or allocations enter
+ordinary input or drawing loops.
+
+Gate: reproducible nested 1K, 5K and 10K comparisons at desktop and phone widths,
+with phase profiles, complete-frame readiness checks, instruction/CPU and memory
+evidence, correctness, cancellation and the control-null spread. Explain the
+dominant work, whether viewport folding avoids it, and concrete next steps.
+
+* TODO Profile empty-query directory startup on nested trees
+:PROPERTIES:
+:ID: org:01a11ca8-0f39-710b-aae3-fead06c5fa44
+:ADDED: [2026-10-08 Thu 10:55]
+:END:
+
+Generate deterministic mixed-depth trees at 1K, 5K and 10K files with balanced
+branches, a deeper chain and wide siblings. Record topology and logical counts;
+include paths with comparable ignore behavior and enough children for =unlisted=
+rows. Ensure all sizes fit discovery bounds rather than comparing partial scans.
+
+Compare no-argument directory startup, explicit-directory startup and ordinary
+=x d= admission with =x f= from the same displayed source and root. Keep startup
+prompt latency separate from first useful tree, complete discovery, initial
+projection and selected-preview readiness. Measure tree-only work and the normal
+initial preview so its cost is visible. Use the same captured policy in each arm.
+
+Profile root resolution, filesystem enumeration and ignore parsing, facts/label
+construction, empty-query matching, summary selection, formatting, provider
+admission, selected metadata, preview preparation and first drawing. Account for
+worker waiting and publication without double-counting concurrent CPU or wall time.
+Inspect full-tree traversal, per-directory repeated work and allocations as well
+as the displayed row count. State cache conditions and filesystem limitations.
+
+Use interleaved retained controls and a control-null arm under the shared build
+lock and pinned CPU. Verify the expected tree/omission rows and file selection at
+100 and 54 columns. Retain the existing flat find-file workload as a separate
+regression check, not the directory workload. Record meaningful conclusions and
+reproduction from committed fixtures/scripts; stop with a justified optimization
+proposal or a measured bounded fix and its independent review.
