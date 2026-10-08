@@ -75,3 +75,31 @@ frontend/mounted roots, repeated toggles after Enter rerooting, pending scans an
 content queries, and cancellation/opening after a toggle. Check real desktop and
 phone sessions and ordinary x f neighbors; retain preview speed and warmed input
 allocation behavior. Run repository checks and an affected-path comparison.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a11c3d-159e-7358-9e94-c20520209b0b
+:ADDED: [2026-10-08 Thu 08:58]
+:END:
+
+Refined on 2026-10-08 against =3e5c8fc0=. This is a user request and follows
+C436. Share a pure root policy with the file picker: the remembered invocation
+directory and optional project root determine the starting root and toggle
+endpoint. Keep the file picker's related-map initial-root precedence intact.
+Published filesystem navigation metadata takes precedence over frontend or
+ordinary filesystem defaults. Resolve the new directory policy on its existing
+opening worker, using captured source coordinates and accepted navigation
+metadata. No input or draw path probes directories or resolves settings.
+
+EntryWindow retains immutable invocation endpoints across attachment and reroot;
+the discovery snapshot's moving root never changes them. Opening retains its
+requested root, so repeated toggles before publication alternate against the
+latest request. A reroot cancels directory acceptance and any queued acceptance
+command, replaces old opening work and preserves the invoking file's return
+history. Failed loading preserves the last accepted tree and its endpoints.
+
+One batch adds the policy, worker resolution, named mode command, focused
+lifecycle regressions and documentation. Validate nested and identical roots,
+missing projects, metadata/frontend precedence, rapid toggles, Enter rerooting,
+content-query cancellation and neighboring file-picker behavior at widths 100
+and 54. C437 will reuse this opening contract with an explicit launcher role.

@@ -67,3 +67,36 @@ pending scan/query, file acceptance and cancellation, explicit file args and
 nonterminal/output-flag failures. Verify both widths in real terminals with opened
 screenshots. Measure startup/first-frame and unused-preview cost against a retained
 control; all scan and filesystem work follows worker rules.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a11c3d-15b1-7775-8891-3b15442980fc
+:ADDED: [2026-10-08 Thu 08:58]
+:END:
+
+Refined on 2026-10-08 against =3e5c8fc0=. This user request follows C438.
+No-argument startup uses the shared project-start policy from captured cwd;
+an explicit directory argument retains that directory as its initial root.
+Both remember the invocation directory for M-.. Use one explicit initial-root
+option rather than a separate root resolver.
+
+The ordinary EntryWindow and opening worker remain the browser implementation.
+Startup needs a promptly displayed directory shell while discovery runs; input
+must remain ordered through initial admission rather than dispatching into a
+placeholder mode. Reuse the existing input queue and guarded worker publication.
+Quit during initial admission exits, and resize uses the current frame geometry.
+
+An explicit launcher role survives reroot and attachment. Admission replaces the
+inert startup owner without retaining it in history. Escape and C-g exit a
+launcher with no invoking file; ordinary x d still returns to its invoking file.
+Successful file acceptance establishes the viewer root, releases the ephemeral
+entry buffer and consumes the launcher role. Preview selection and failed opens
+do not establish a root. File-picker acceptance opened from a launcher uses the
+same successful root-establishment boundary.
+
+One batch includes shared admission/lifetime changes, CLI dispatch, fixtures,
+documentation and terminal acceptance at widths 100 and 54. Exercise empty,
+ignored and slow discovery, pre-admission query/Enter/quit, nested explicit
+roots, ordinary file startup and nonterminal errors. Update existing validation
+helpers that assumed directory arguments open the file picker, so they still
+measure normal file-picker previews explicitly.

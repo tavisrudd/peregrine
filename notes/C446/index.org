@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C446
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: in directory-mode do not show the (Directory) mode on the right of the modeline
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11c46-da83-754b-8b7b-9abaf5c7ae17
+:ADDED: [2026-10-08 Thu 09:09]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-08 Thu 09:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state NEXT → STARTED [2026-10-08 Thu 09:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C446 — Hide directory-mode modeline mode label
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11c46-da83-754b-8b7b-9ab913a06cf5
+:ADDED: [2026-10-08 Thu 09:09]
+:END:
+
+Hide directory-mode modeline mode label
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11c46-da83-754b-8b7b-9ab88b195cc7
+:ADDED: [2026-10-08 Thu 09:09]
+:END:
+
+Allowed areas: the shared modeline formatter and its presentation options,
+entry-window modeline construction, focused tests, README and drawing/navigation
+context. Do not change the major mode identity or hide mode names in ordinary
+Org, Markdown, source or picker preview windows.
+
+Gate: directory-mode omits the mode-name suffix at desktop and phone widths,
+while selection details and ordinary modelines remain correct. Warm drawing
+allocates nothing for unchanged modelines.
+
+* TODO Hide directory-mode modeline mode label
+:PROPERTIES:
+:ID: org:01a11c46-da83-754b-8b7b-9ab766ebbab8
+:ADDED: [2026-10-08 Thu 09:09]
+:END:
+
+Use an explicit shared modeline presentation option, retaining the current
+default for other callers. Keep the major mode descriptor and selected-file
+metadata intact. Verify ANSI-stripped modeline output at narrow and wide widths,
+unchanged ordinary mode names, cache behavior and file hitboxes. Check real
+terminal screens and opened screenshots at widths 100 and 54.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a11c48-2eff-7644-b16e-792463cdd45e
+:ADDED: [2026-10-08 Thu 09:10]
+:END:
+
+Refined on 2026-10-08 against =3e5c8fc0=. This is the user's next small card,
+after C436 and before C438. One bounded batch extends the shared formatter's
+options and opts the directory window out of the mode-name suffix. Use the
+existing retained control for a combined comparison; no scan, preview or input
+behavior changes belong here.
