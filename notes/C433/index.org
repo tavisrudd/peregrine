@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C433
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: C-<mouse click> in the outline tree selects the clicked node and hides the tree.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a119bf-afeb-7188-a228-9172d38beb32
+:ADDED: [2026-10-07 Wed 21:22]
+:END:
+#+title: C433 — Ctrl-click selects an outline node and hides the tree
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119bf-afeb-7188-a228-9171a075016c
+:ADDED: [2026-10-07 Wed 21:22]
+:END:
+
+The user requests Ctrl-left-click in the outline tree to select the clicked
+node, navigate contents to it and hide the tree. Ordinary clicks retain their
+existing behavior. [[file:../C432/index.org][Shift-T hiding]] is related, but
+this action must select the clicked node before hiding.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119bf-afeb-7188-a228-917092a32b42
+:ADDED: [2026-10-07 Wed 21:22]
+:END:
+
+Use a named interactive command in the outline-tree keymap, the shared pointer
+hit mapping and existing selection/accept/hide primitives. Allowed areas are
+outline-tree input dispatch, keymaps and availability, shared tree navigation,
+help, README and focused regressions. No per-mode mouse implementation.
+
+Read the [[file-rev:309fcc4f:docs/context/drawing-and-input.org][input context]] and
+[[file-rev:309fcc4f:docs/context/navigation-and-pickers.org][navigation context]]
+before implementation. Verify Org and source trees at desktop and phone widths,
+including scrolled trees and different focused windows.
+
+* TODO Ctrl-click selects an outline node and hides the tree
+:PROPERTIES:
+:ID: org:01a119bf-afeb-7188-a228-916f8c2cb753
+:ADDED: [2026-10-07 Wed 21:22]
+:END:
+
+Bind Ctrl-left-click to a shared command that resolves the clicked node from the
+presented tree, selects and accepts its contents location, then hides the tree
+and focuses contents. Do not act on a stale hit or a non-node area. Preserve the
+existing ordinary-click behavior and tree selection/navigation semantics.
+
+Cover modifier decoding, selecting a node other than the current one, landing at
+that node after hiding, and clicks after tree scrolling or resizing. Update the
+key table and generated help, and check the action in a real terminal at both
+screen widths.
