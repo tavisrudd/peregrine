@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C445
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report: on a phone with an external keyboard active and the onscreen keyboard hidden, x f gives fewer rows despite a taller viewport. The picker should use 50% of viewport height.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11c31-bd8e-773f-80e3-1e9e27e65f0b
+:ADDED: [2026-10-08 Thu 08:46]
+:END:
+#+title: C445 — Blink startup viewport size affects file picker
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11c31-bd8e-773f-80e3-1e9d8d375c68
+:ADDED: [2026-10-08 Thu 08:46]
+:END:
+
+On a phone in Blink, with an external keyboard active and the onscreen keyboard
+hidden, =x f= initially receives too little height despite the taller viewport.
+The user expects the picker to use 50% of the viewport height.
+
+=x d= uses 50% correctly. After opening =x d=, =x f= also uses the expected
+height. The user identifies this as a Blink startup screen-size bug. Investigate
+the initial terminal size and subsequent resize reporting before changing picker
+capacity policy; the observed recovery suggests startup geometry is stale or
+incorrect rather than a persistent picker height limit.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11c31-bd8e-773f-80e3-1e9c875dfeb8
+:ADDED: [2026-10-08 Thu 08:46]
+:END:
+
+Allowed scope is a bounded investigation of terminal startup size, resize
+reporting and shared frame/picker allocation, with focused tests and relevant
+input/UI documentation if an ov fix is justified. Read
+[[file-rev:f2f334f3:docs/context/drawing-and-input.org][drawing and input]],
+[[file-rev:f2f334f3:docs/context/ui-testing.org][terminal testing]] and
+[[file-rev:f2f334f3:performance.org][the performance rules]] before code changes.
+
+Gate: record terminal-reported dimensions and ov's accepted dimensions during
+startup, first =x f=, =x d= and the subsequent =x f=. Reproduce with the onscreen
+keyboard shown and hidden, including an external keyboard and a taller phone
+viewport. Establish which component supplies incorrect geometry. If ov needs a
+fix, the first file picker must use half the current viewport without requiring
+=x d= first, while ordinary terminal startup and resize behavior remain correct.
+If Blink supplies incorrect startup dimensions, retain that evidence and any
+practical workaround on this card.
+
+* TODO Startup size diagnosis
+:PROPERTIES:
+:ID: org:01a11c31-bd8e-773f-80e3-1e9b6203ee4c
+:ADDED: [2026-10-08 Thu 08:46]
+:END:
+
+Compare the initial terminal size with the size reported after =x d= makes
+=x f= behave correctly. Check whether Blink sends a resize event or ov changes
+its accepted geometry during that transition. Keep the distinction between
+terminal viewport height, reserved frame chrome and visible candidate count.
+
+The existing [[file-rev:f2f334f3:src/tui/window/responsive.rs][HalfFrame capacity]]
+already requests half the supplied height, subject to the tiny-terminal contents
+reservation. Trace its supplied height and actual allocation through
+[[file-rev:f2f334f3:src/tui/file_picker.rs][file-picker presentation]] and
+[[file-rev:f2f334f3:src/tui.rs][startup and resize admission]]. The cause remains
+unverified in this repository; the Blink attribution is the user's observation.
