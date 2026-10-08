@@ -173,8 +173,10 @@ def exercise_arguments(binary: Path, project: Path, nested: Path,
     view = launch(binary, width, scratch / "empty-view", arguments=[str(empty)], cwd=nested)
     with view:
         view.wait_text("Search:")
-        view.wait_for(lambda text: "0 matches" in text or "0 entries" in text,
-                      "empty explicit directory")
+        assert " matches" not in view.text(), view.text()
+        view.send(b"__absent__")
+        view.wait_for(lambda text: "0 matches" in text,
+                      "empty explicit directory query")
         assert "Search:" in view.text(), view.text()
     print(f"directory startup {width}x30: relative, absolute and empty directories passed")
 

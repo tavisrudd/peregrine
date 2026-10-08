@@ -168,7 +168,8 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-directory-root-selection>> User direction, 2026-10-08: initial
   directory admission selects its starting root and leaves the preview blank.
   The tree appears before full recursive discovery, without a total match count
-  until completion. A useful directory or project summary is deferred.
+  until completion and a nonempty search query. No scroll notice appears in
+  directory navigation. A useful directory or project summary is deferred.
   Keyboard navigation skips the root after admission; mouse selection retains
   access. [[file:../notes/C449/index.org][Progressive directory admission]]
   supersedes the automatic-selection part of

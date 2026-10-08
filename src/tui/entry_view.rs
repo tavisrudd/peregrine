@@ -1109,7 +1109,9 @@ impl EntryWindow {
         }
         self.keep_visible();
         self.select_preview();
-        if !self.snapshot.discovery_complete() {
+        if !self.snapshot.discovery_complete()
+            || (self.presentation == EntryPresentation::Navigation && self.query.trim().is_empty())
+        {
             self.notice = self
                 .buffer
                 .current
@@ -1117,6 +1119,12 @@ impl EntryWindow {
                 .ok()
                 .and_then(|shared| shared.discovery_error.clone())
                 .unwrap_or_default();
+            if self.notice.is_empty()
+                && self.snapshot.discovery_complete()
+                && self.projection.partial
+            {
+                self.notice = "Limited scan".to_owned();
+            }
             return;
         }
         self.notice = format!(
@@ -1132,7 +1140,7 @@ impl EntryWindow {
             } else {
                 ""
             },
-            if self.projection.overflow {
+            if self.projection.overflow && self.presentation == EntryPresentation::Preview {
                 " · scroll"
             } else {
                 ""
@@ -2805,7 +2813,7 @@ mod tests {
         assert!(!canvas
             .row_text(layout.rects.header.y)
             .contains("Preview failed"));
-        assert!(canvas.row_text(layout.rects.header.y).contains("matches"));
+        assert!(!canvas.row_text(layout.rects.header.y).contains("matches"));
     }
 
     #[test]
@@ -3256,6 +3264,50 @@ mod tests {
     }
 
     #[test]
+    fn navigation_counts_require_a_query_and_never_show_scroll() {
+        let fixture = FileFixture::new("query-counts");
+        let mut entries = fixture.entries();
+        settle(&mut entries);
+        for query in ["", "   ", "chosen", ""] {
+            entries.query = query.to_owned();
+            entries.schedule();
+            settle(&mut entries);
+            entries.projection.overflow = true;
+            let projection = entries
+                .query_facts
+                .as_ref()
+                .unwrap()
+                .project(
+                    entries.size.1,
+                    entries.size.0,
+                    None,
+                    &WorkerPermit::for_test(),
+                )
+                .unwrap();
+            let mut prepared = Prepared::new(entries.revision, projection);
+            prepared.projection.overflow = true;
+            entries.install_projection(prepared);
+            assert_eq!(entries.notice.contains("matches"), !query.trim().is_empty());
+            assert!(!entries.notice.contains("scroll"));
+        }
+        let projection = entries
+            .query_facts
+            .as_ref()
+            .unwrap()
+            .project(
+                entries.size.1,
+                entries.size.0,
+                None,
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+        let mut prepared = Prepared::new(entries.revision, projection);
+        prepared.projection.partial = true;
+        entries.install_projection(prepared);
+        assert_eq!(entries.notice, "Limited scan");
+    }
+
+    #[test]
     fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
         let fixture = FileFixture::new("staged-completion");
         let origin = incomplete_window(&fixture);
@@ -3319,7 +3371,8 @@ mod tests {
             query_peer.selected_target().unwrap().0,
             fixture.0.join("later.org")
         );
-        assert!(root_peer.notice.contains("2 matches"));
+        assert!(root_peer.notice.is_empty());
+        assert!(query_peer.notice.contains("1 matches"));
         assert!(query_peer.take_pending_accept());
         assert!(!query_peer.take_pending_accept());
     }

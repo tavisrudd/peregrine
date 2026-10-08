@@ -788,7 +788,8 @@ its eligible raw selection identity. Discovery does not occupy the window refres
 or block M-x, input or available-row navigation. Enter with no available target
 waits for discovery and the current query to settle. Refresh cancels it before changing
 policy. Failure is retained in shared buffer state with refresh guidance. The
-match-count header remains blank until completion, while omission rows distinguish
+match-count header remains blank for an empty or whitespace-only query and until
+completion. Navigation never displays a scroll notice. Omission rows distinguish
 known counts from unscanned contents. Preview loading retains its existing bounded
 complete scan and shared factory.
 

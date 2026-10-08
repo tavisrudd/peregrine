@@ -127,6 +127,9 @@ by [[file:../C448/index.org][the startup profile]]. A project summary is deferre
 :ADDED: [2026-10-08 Thu 13:17]
 :END:
 
+The passive completed-count observations below describe the admitted C449 policy.
+[[file:../C450/index.org][Query-only counts]] supersede that empty-query header.
+
 Release comparison used the clean C448 closeout at =fb307c2b006f= and this
 card's implementation at =0689fbd4=, retained before commit with only owned
 changes, built with Rust 1.99.0 and the shared release

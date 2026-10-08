@@ -790,7 +790,7 @@ The wheel moves one row per tick, including connecting directories.
 Over an inactive directory pane, it moves that pane without changing focus.
 An empty directory keeps its root selected with no contents preview.
 A bounded first tree appears while recursive discovery continues in the background.
-Its total match count stays hidden until discovery finishes. You can type and
+Match counts appear only for a nonempty search query after discovery finishes. You can type and
 move through available rows meanwhile; completion preserves your query and selection.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.

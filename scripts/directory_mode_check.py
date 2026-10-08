@@ -56,7 +56,7 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
         view.wait_text("Directory check origin.")
         began = time.monotonic()
         view.execute("directory-mode")
-        view.wait_for(lambda screen: "Search:" in screen and "matches" in screen,
+        view.wait_for(lambda screen: "Search:" in screen and any(branch in screen for branch in ("├", "└")),
                       "usable directory tree", timeout=20)
         initial_ms = (time.monotonic() - began) * 1000
         began = time.monotonic()

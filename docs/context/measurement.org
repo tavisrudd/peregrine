@@ -510,22 +510,38 @@ the source file and the first selected preview have distinct body markers.
 Fixture verification runs before measurement and is outside every timed
 interval.
 
-The observer distinguishes initial populated-tree readiness from full-count
-readiness. =--candidate-root-first= selects the current root-first, blank-preview
-policy against older controls; =--control-root-first= does the same for the control
-and null. Root-first runs explicitly select the first file after full discovery
-and measure that preview from the key write. Older automatic-preview timings
-remain a separate boundary. Receipts record whether the first populated frame
-still lacked the completed count; fast scans need not expose a partial frame.
+The observer records initial populated-tree readiness separately from completed
+query results. =--candidate-root-first= selects the root-first, blank-preview
+policy; =--control-root-first= does the same for the control and null.
+Current directory-mode hides counts for empty queries. Use
+=--candidate-query-counts= with =--candidate-root-first=, and the corresponding
+control flags when the control also hides empty-query counts. The observer verifies
+a blank initial preview with no count, then sends =!__ov_profile_absent__=. This
+exclusion-only query retains every accepted fixture node. Its complete count
+proves full discovery, while its automatically selected file supplies a separately
+observed preview. Both query-probe timings begin immediately before query input;
+they include any remaining discovery, query preparation and presentation. They
+are not passive discovery or fresh-file preview latency.
+
+Older count-visible controls remain supported without the query-count flags.
+Root-first runs under that policy select the first file after the full count and
+measure its preview from the key write. Automatic initial-preview timings remain
+a separate boundary. Receipts record whether the first populated frame preceded
+the completed count only for count-visible policies; without an empty-query count,
+its absence cannot establish whether discovery has finished. Paired ratios use
+only matching milestone names, so query-probe readiness is never compared with
+passive full-count readiness. Whole-command counters include the selected policy's
+inputs and must be interpreted as different workloads when the policies differ.
 
 =scripts/directory_startup_profile.py= compares three interleaved arms
 (control, candidate and a control null) across six rotating orders, with one
 discarded warm-up per arm and case. It measures no-argument project discovery,
 an explicit directory argument, ordinary =x d= and ordinary =x f= at
-100×30 and 54×30. The first completed frame, prompt, full tree summary and
-selected-file preview are separate milestones. A tree is scan-ready only when
-its exact accepted-node count is present, no limited-scan notice remains and
-the summary includes an unlisted row. The file picker listing is ready when
+100×30 and 54×30. The first completed frame, prompt, populated tree, completed
+query result and selected-file preview are separate milestones. A count-visible
+tree or explicit query probe is complete only when its exact accepted-node count
+is present, no limited-scan notice remains and the summary includes an unlisted
+row. The file picker listing is ready when
 its exact file count appears while the recently opened source's already-shown
 body remains the initial preview. The harness records that preview reuse, then
 sends Down and measures the fresh preview for the next file separately. These
@@ -552,14 +568,14 @@ The receipt retains each arm's observations, paired control ratios, A/A-null
 ratios, load averages, fixture manifest and counter scope.
 
 #+begin_src sh
-# Use retained old-policy control and root-first candidate release binaries.
-# Add --control-root-first when the control also uses root-first admission.
+# Use an old count-visible control and a root-first, query-count-only candidate.
+# Add both control flags when the control uses the candidate's policies.
 # Collect six-round frame and route timing without perf's observer overhead.
-python3 scripts/directory_startup_profile.py CONTROL CANDIDATE --candidate-root-first \
-  --files 1000 5000 10000 --widths 100 54 --rounds 6 --no-perf
+python3 scripts/directory_startup_profile.py CONTROL CANDIDATE \
+  --candidate-root-first --candidate-query-counts --files 1000 5000 10000 --widths 100 54 --rounds 6 --no-perf
 # Repeat the same workload to collect process-tree hardware counters.
-python3 scripts/directory_startup_profile.py CONTROL CANDIDATE --candidate-root-first \
-  --files 1000 5000 10000 --widths 100 54 --rounds 6
+python3 scripts/directory_startup_profile.py CONTROL CANDIDATE \
+  --candidate-root-first --candidate-query-counts --files 1000 5000 10000 --widths 100 54 --rounds 6
 # Check fixture verification and readiness parser behavior without launching viewers.
 python3 -m unittest scripts.directory_tree_fixture scripts.directory_startup_profile
 #+end_src
