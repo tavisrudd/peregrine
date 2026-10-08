@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C416
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: NEXT
 :MODE:     CONTRACT
 :ORIGIN:   User report: held Up/Down stops immediately within the viewport but continues several lines after release while scrolling at viewport edges in Org and Rust modes; delay appears acceleration-sensitive, unlike mouse wheel.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11839-0b6d-716e-b480-e6cedabcca2d
 :ADDED: [2026-10-07 Wed 14:15]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-07 Wed 22:36]
+  Note: User-selected after C430
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 #+title: C416 — Stop arrow scrolling promptly at viewport edges
 #+date: 2026-10-07
