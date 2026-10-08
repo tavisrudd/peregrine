@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C435
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report: isearch before/after line-number colours change while stepping in one direction. They should indicate position relative to search starting point, like consult-line; direction changes C-s to C-r may change the classification.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a119e8-06b5-7566-a459-4c4a41eb9206
+:ADDED: [2026-10-07 Wed 22:06]
+:END:
+#+title: C435 — Keep isearch before-after colours anchored to search origin
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119e8-06b5-7566-a459-4c49f71be7f5
+:ADDED: [2026-10-07 Wed 22:06]
+:END:
+
+The user reports that isearch result line-number colours change while stepping
+through matches in one direction. The colours should indicate before/after the
+search starting point, like consult-line, rather than before/after the currently
+selected match. Changing direction with C-s versus C-r may change classification;
+ordinary movement in the same direction must not.
+
+The shared [[file-rev:2afe045a:src/tui/search_ui.rs][SearchSession and line indicator]]
+retain direction and an origin, but occurrence traversal also rebases after
+wrapping. Trace which boundary currently supplies result colour in document and
+source adapters. Keep movement/selection semantics distinct from colour origin.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119e8-06b5-7566-a459-4c4878debacc
+:ADDED: [2026-10-07 Wed 22:06]
+:END:
+
+Allowed areas: shared search-session/occurrence presentation contract, document
+and source search result adapters, focused tests, search-face documentation and
+routed drawing/navigation/source context. Use one shared classification rule and
+existing faces; do not introduce per-mode recolouring logic.
+
+Gate: each result keeps its before/after line-number face while the search moves
+in one direction, including passing the starting point and wrapping. A direction
+change follows an explicit rule based on the starting point. Match selection,
+current-match highlighting, landing and cancellation remain correct.
+
+* TODO Keep isearch before-after colours anchored to search origin
+:PROPERTIES:
+:ID: org:01a119e8-06b5-7566-a459-4c479cf10b55
+:ADDED: [2026-10-07 Wed 22:06]
+:END:
+
+Reproduce repeated C-s and C-r with results on both sides of the initial point.
+Identify whether occurrence rebasing or the drawing adapter substitutes current
+selection for the colour boundary. Preserve an explicit search-origin anchor for
+presentation, separately from any traversal anchor required for matching.
+Direction changes may recompute the classification, but must not silently use
+the newly selected match as the starting point.
+
+Regressions cover forward and reverse starts, same-direction repeats, wraparound,
+direction changes, multiple occurrences on one line, query narrowing and cursor
+movement. Document the treatment of results on the origin line and source-byte
+boundary. Verify restored/resized search state preserves the anchor, while a new
+search session captures a new one. Check cancellation still restores its origin.
+
+Use style-aware result assertions and real Org/source terminal checks at desktop
+and phone widths; inspect screenshots before and after selection changes. Keep
+shared result rendering and preview matches intact. Run repository checks and
+any affected-path comparison required by input/drawing changes.
