@@ -51,6 +51,10 @@ impl App {
             .positions
             .buffer
             .map(|buffer| self.position_witness(buffer, layout));
+        let search_snapshot = canvas
+            .source_search
+            .as_ref()
+            .map(|_| super::super::cell_map::Snapshot::Prepared(self.buffer.document.revision()));
         let body_start = 0;
         let viewport = layout.rects.body.height;
         let now = Instant::now();
@@ -147,7 +151,11 @@ impl App {
                         } else {
                             Vec::new()
                         };
-                        if position_witness.is_some() || line_search || pulse.is_some() {
+                        if position_witness.is_some()
+                            || search_snapshot.is_some()
+                            || line_search
+                            || pulse.is_some()
+                        {
                             canvas.text_mapped(y, 0, text, content_width);
                         } else {
                             canvas.text(y, 0, text, content_width);
@@ -155,15 +163,24 @@ impl App {
                         matches
                     };
                     if self.viewport_preview.is_none() {
-                        if let Some(witness) = &position_witness {
-                            canvas.capture_positions(y, witness, |runs| {
-                                self.view.row_position_runs(
-                                    &self.buffer.document,
-                                    row,
-                                    self.source_byte_base,
-                                    runs,
-                                )
-                            });
+                        if let Some(snapshot) = position_witness
+                            .as_ref()
+                            .map(|witness| &witness.snapshot)
+                            .or(search_snapshot.as_ref())
+                        {
+                            canvas.capture_correspondence(
+                                y,
+                                position_witness.as_ref(),
+                                snapshot,
+                                |runs| {
+                                    self.view.row_position_runs(
+                                        &self.buffer.document,
+                                        row,
+                                        self.source_byte_base,
+                                        runs,
+                                    )
+                                },
+                            );
                         }
                     }
                     canvas.patch_chars(y, &matches, match_patch(false));

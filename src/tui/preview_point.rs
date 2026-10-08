@@ -496,6 +496,7 @@ mod tests {
                 landing: super::super::preview::Landing::Start,
                 text: None,
                 preparation: None,
+                search: None,
             },
             width: 100,
             height: 30,

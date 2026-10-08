@@ -83,6 +83,9 @@ pub(crate) struct EntrySearchOptions {
     pub(crate) scope: crate::search_pattern::syntax::MatchScope,
 }
 pub(crate) trait EntryQuery: Send + Sync {
+    fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
+        None
+    }
     fn preview_placement(&self) -> EntryPreviewPlacement {
         EntryPreviewPlacement::Responsive
     }
@@ -173,7 +176,17 @@ impl EntrySnapshot for crate::directory::Facts {
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         let parsed = crate::search_pattern::syntax::DirectoryQuery::parse(query);
         let facts = crate::directory::Facts::prepare_query(&self, &parsed, options.scope, permit)?;
+        let search = match parsed.content {
+            crate::search_pattern::syntax::ContentQuery::Active(query) => {
+                Some(Arc::new(super::preview::PreviewSearchQuery {
+                    query,
+                    scope: options.scope,
+                }))
+            }
+            _ => None,
+        };
         Ok(Some(Arc::new(DirectoryQueryProjection {
+            search,
             snapshot: self,
             facts,
         })))
@@ -181,10 +194,14 @@ impl EntrySnapshot for crate::directory::Facts {
 }
 
 struct DirectoryQueryProjection {
+    search: Option<Arc<super::preview::PreviewSearchQuery>>,
     snapshot: Arc<crate::directory::Facts>,
     facts: crate::directory::QueryFacts,
 }
 impl EntryQuery for DirectoryQueryProjection {
+    fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
+        self.search.clone()
+    }
     fn preview_placement(&self) -> EntryPreviewPlacement {
         if self.facts.pending_content() || self.facts.content_scope().is_some() {
             EntryPreviewPlacement::Above
@@ -387,6 +404,13 @@ struct QueryKey {
 struct OwnedQuery(Arc<RetiredQuery>);
 struct RetiredQuery(Option<Arc<dyn EntryQuery>>);
 impl OwnedQuery {
+    fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
+        self.0
+             .0
+            .as_ref()
+            .expect("live entry query")
+            .preview_search()
+    }
     fn new(value: Arc<dyn EntryQuery>) -> Self {
         Self(Arc::new(RetiredQuery(Some(value))))
     }
@@ -644,6 +668,7 @@ impl EntryWindow {
         if *directory {
             let policy = self.refresh_policy;
             Some(Target {
+                search: None,
                 key: (self.buffer.source.buffer_path(path), None),
                 landing: Landing::Start,
                 text: None,
@@ -665,6 +690,10 @@ impl EntryWindow {
                     .map_or(Landing::Start, Landing::Source),
                 text: None,
                 preparation: None,
+                search: self
+                    .query_facts
+                    .as_ref()
+                    .and_then(OwnedQuery::preview_search),
             })
         }
     }
@@ -1983,6 +2012,7 @@ mod tests {
                 "* Ready\nRetained body.\n",
             )))),
             preparation: None,
+            search: None,
         };
         window.preview.select(ready.clone(), 80, 20);
         settle(&mut window);
@@ -1991,6 +2021,7 @@ mod tests {
             landing: Landing::Start,
             text: None,
             preparation: None,
+            search: None,
         };
         window.preview.select(missing, 80, 20);
         window.accepting = true;
@@ -2327,6 +2358,7 @@ mod tests {
                 landing: Landing::Start,
                 text: None,
                 preparation: None,
+                search: None,
             }
         }
     }

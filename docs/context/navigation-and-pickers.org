@@ -669,6 +669,10 @@ regression covers warm stage, commit and idle polling; release comparisons on
 [[file:../../notes/C420/index.org][the experiment card]] record measured limits.
 
 * Directory search prototype
+:PROPERTIES:
+:ID: org:01a119a6-d96d-73a6-8cf6-104eff90be10
+:ADDED: [2026-10-07 Wed 20:55]
+:END:
 
 =core/directory-mode= is a temporary generated entry buffer opened from =M-x=
 or the global =x d= binding. The loader supplies the named mode-command
@@ -851,6 +855,21 @@ filesystem entry through the shared file-info reader, independently of auxiliary
 preview loading. A new selection or refresh drops the preceding metadata job and
 clears its details. Publication checks the selected raw path and snapshot revision.
 Preview-only directory trees reserve neither search row nor selection modeline.
+
+* Content preview highlighting
+:PROPERTIES:
+:ID: org:01a119a8-3df6-7088-bc40-61f6b1d814d6
+:ADDED: [2026-10-07 Wed 20:56]
+:END:
+Active content queries add one optional parsed query and scope to the shared
+preview target. Worker preparation uses the existing occurrence compiler against
+immutable raw resource text. Readiness retains the preceding complete preview
+until its spans and ordinary styling are ready. Query-only changes reuse a loaded
+provider; changed source hints keep the validated landing path. Preview painting
+borrows source spans as a generic Canvas effect, without creating native search
+state. Selected-hit lines use current-match faces; other matching lines use the
+ordinary match face. Clearing content terms drops that option, so file-only and
+ordinary find-file previews do no extra matching or search-row preparation.
 
 * Content excerpt presentation
 :PROPERTIES:

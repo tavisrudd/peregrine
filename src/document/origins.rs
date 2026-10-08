@@ -107,6 +107,27 @@ impl Origins {
             && Arc::ptr_eq(&run.source.resource, resource)
     }
 
+    /// A borrowed proof that this entire prepared range was copied from one resource.
+    pub(crate) fn copied_range(
+        &self,
+        range: Range<usize>,
+    ) -> Option<(&Arc<ResourceData>, Range<usize>)> {
+        let index = self
+            .0
+            .partition_point(|run| run.prepared.end <= range.start);
+        let run = self.0.get(index)?;
+        if range.is_empty() || range.start < run.prepared.start || range.end > run.prepared.end {
+            return None;
+        }
+        let Mapping::Copied { start } = run.mapping else {
+            return None;
+        };
+        Some((
+            &run.source.resource,
+            start + range.start - run.prepared.start..start + range.end - run.prepared.start,
+        ))
+    }
+
     /// Malformed, overlapping or out-of-bounds provider runs are rejected.
     pub(crate) fn new(text: &str, runs: Vec<Run>) -> Result<Self, String> {
         let value = Self(Arc::new(runs));

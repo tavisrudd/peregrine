@@ -954,6 +954,19 @@ cache keys include optional selection details; filename hit widths reserve the
 same details budget as painting. Warm directory chrome and idle metadata polling
 have a zero-allocation regression.
 
+* Optional source match painting
+:PROPERTIES:
+:ID: org:01a119a8-3e05-727d-bf90-9af6e4c47774
+:ADDED: [2026-10-07 Wed 20:56]
+:END:
+Canvas consumes optional immutable resource match spans through the existing
+producer correspondence. The shared isearch byte-span painter supplies the faces.
+Copied and validated replacement runs can paint matches; generated decoration,
+unrelated resource origins and unsupported gaps cannot. Search-only capture
+reuses scratch without publishing pointer authority. The option is scoped to a
+preview draw and restored afterward, including drawing errors. Warm active and
+absent source-search painting have zero-allocation regressions.
+
 * Directory text styling
 :PROPERTIES:
 :ID: org:01a119b8-72f5-7024-847e-30b028ec1925

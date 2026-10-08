@@ -305,6 +305,7 @@ impl FilePicker {
                 landing,
                 text,
                 preparation: None,
+                search: None,
             },
             nav,
         );

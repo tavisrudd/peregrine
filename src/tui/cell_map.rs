@@ -14,6 +14,19 @@ pub(super) enum Snapshot {
         raw: Arc<crate::resource::ResourceData>,
     },
 }
+impl Snapshot {
+    pub(super) fn copied_range(
+        &self,
+        range: Range<usize>,
+    ) -> Option<(&Arc<crate::resource::ResourceData>, Range<usize>)> {
+        match self {
+            Self::Prepared(revision) => revision.copied_range(range),
+            Self::Literal { raw, .. } => {
+                (range.start < range.end && range.end <= raw.bytes.len()).then_some((raw, range))
+            }
+        }
+    }
+}
 impl PartialEq for Snapshot {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {

@@ -176,6 +176,12 @@ selection, refresh and disposal revoke old work. Frame input ownership controls
 its query cursor independently of selected-window styling.
 [[file:../C426/index.org][Directory window chrome]] records the implementation.
 
+Prepared content-match spans belong to the shared preview's pending or shown
+provider, keyed by target query, scope and immutable loaded resource. Replacement
+cancels preparation. A canvas borrows the spans only during that provider's draw;
+they are neither ordinary buffer isearch state nor persistent provider state after
+acceptance. [[file:../C427/index.org][Content preview highlighting]] records the contract.
+
 The window's =StageSlot= retains one projection receiver and one transfer job.
 Dropping it cancels the added job. Canonical immutable preparation identity and
 section coverage are distinct from raw resource identity; admission verifies both.

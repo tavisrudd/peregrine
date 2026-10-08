@@ -213,7 +213,7 @@ impl Buffer {
         }
     }
 
-    fn resource_data(&self) -> std::sync::Arc<crate::resource::ResourceData> {
+    pub(super) fn resource_data(&self) -> std::sync::Arc<crate::resource::ResourceData> {
         match self {
             Self::Document(document) => document.app.buffer.resource.clone(),
             Self::Source(view) => view.buffer.resource.clone(),
@@ -924,6 +924,7 @@ impl StartupBuffers {
                 landing: Landing::Start,
                 text: None,
                 preparation: None,
+                search: None,
             };
             self.active = Some((
                 path,
@@ -4358,6 +4359,7 @@ mod tests {
             landing: Landing::Start,
             text: None,
             preparation: None,
+            search: None,
         };
         let buffer = load_buffer(&WorkerPermit::for_test(), &target, WIDTH, HEIGHT, None).unwrap();
         let Buffer::Document(document) = &buffer else {
@@ -6303,6 +6305,7 @@ mod tests {
                     landing: Landing::Mark(selected),
                     text: None,
                     preparation: None,
+                    search: None,
                 };
                 preview.select(target.clone(), &mut nav);
                 assert!(preview.shows(&target));

@@ -337,3 +337,16 @@ selected path. It performs a metadata read only, using the same facts as file in
 without content or Git collection. Selection and refresh cancel old work; results
 are admitted only for the current path and snapshot revision. Metadata never gates
 auxiliary preview readiness or acceptance, and idle polling performs no I/O.
+
+* Optional preview search preparation
+:PROPERTIES:
+:ID: org:01a119a8-3e13-7502-a97e-9bffca2b9101
+:ADDED: [2026-10-07 Wed 20:56]
+:END:
+Only active content predicates schedule an immutable source-span preparation job
+in shared preview readiness. It uses the shared occurrence compiler on the
+loaded resource, preserving physical line or whole-file conditions. Target query
+identity supersedes old work; disposing pending or shown providers cancels their
+jobs. Ordinary previews have no optional job or matching work. Existing matcher
+inner operations remain cooperative-cancellation debt, including whole-file
+matching; outer line and span preparation check the worker permit.

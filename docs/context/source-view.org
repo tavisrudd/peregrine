@@ -383,3 +383,15 @@ without rerunning content search. Each snippet starts a fresh parser, so precedi
 multiline syntax context is unavailable. Normalization or grammar failure falls
 back to the exact plain excerpt; coloured output must preserve every displayed
 character so search offsets stay valid. File-only queries perform no excerpt work.
+
+* Optional preview match painting
+:PROPERTIES:
+:ID: org:01a119ae-61c5-7501-96ff-10b5ec665940
+:ADDED: [2026-10-07 Wed 21:03]
+:END:
+Source rows supply their existing producer correspondence to the generic canvas
+when a preview carries a prepared source-search effect. The effect intersects
+resource-validated byte spans and uses the shared isearch faces. An ordinary
+preview carries no effect and does no occurrence preparation. Source syntax and
+preview publication retain their existing readiness gate; search preparation is
+an optional worker input to that same gate.

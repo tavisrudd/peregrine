@@ -279,6 +279,14 @@ pub(crate) struct OutlineDocument {
 /// or maps refer to it; sections share it even when their local facts differ.
 #[derive(Clone)]
 pub(crate) struct PreparedRevision(Arc<PreparedDocument>);
+impl PreparedRevision {
+    pub(crate) fn copied_range(
+        &self,
+        range: std::ops::Range<usize>,
+    ) -> Option<(&Arc<crate::resource::ResourceData>, std::ops::Range<usize>)> {
+        self.0.origins.copied_range(range)
+    }
+}
 impl PartialEq for PreparedRevision {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)

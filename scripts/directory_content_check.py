@@ -18,6 +18,17 @@ def preview_has(view: Viewer, label: str) -> bool:
                for row in view.rows())
 
 
+def preview_match_style(view: Viewer, label: str, term: str = "needle") -> tuple[str, str] | None:
+    for row, text in enumerate(view.rows()):
+        if label in text and term in text and "probe." not in text:
+            column = text.rfind(term, 0, text.index(label))
+            if column < 0:
+                continue
+            cell = view.screen.buffer[row][column]
+            return cell.fg, cell.bg
+    return None
+
+
 def content_above(view: Viewer) -> bool:
     lines = view.rows()
     preview = next((row for row, line in enumerate(lines)
@@ -101,6 +112,21 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.wait_for(lambda screen: preview_has(view, "HIT_ALPHA"), "HIT_ALPHA preview")
         view.send(b"\x07")
         view.wait_text("Origin body.")
+        # Read actual CONTENTS cells from completed frames, independently of tree styling.
+        for extension in ("org", "md", "rs"):
+            view.send(b"xd")
+            view.wait_text("Search:")
+            view.send(f"probe.{extension} # needle".encode())
+            view.wait_for(lambda screen: preview_match_style(view, "PROBE_CURRENT") == ("ffffff", "8b0000")
+                          and preview_match_style(view, "PROBE_OTHER") == ("dfdfdf", "387aa7"),
+                          f"{extension} preview current and other isearch match faces")
+            view.send(f"\x15probe.{extension}".encode())
+            view.wait_for(lambda screen: "# needle" not in screen
+                          and preview_match_style(view, "PROBE_CURRENT") is not None
+                          and preview_match_style(view, "PROBE_CURRENT")[1] not in ("8b0000", "387aa7"),
+                          f"{extension} absent content query removes preview match effect")
+            view.send(b"\x07")
+            view.wait_text("Origin body.")
         print(f"directory content {width}x30: query, scope, selection, resize, open/return and find-file passed")
     finally:
         view.close()
@@ -123,6 +149,8 @@ def main() -> None:
         (root / "src/bravo.rs").write_text("// Earlier\n// alpha beta HIT_BRAVO\n")
         (root / "split.rs").write_text("// alpha\n// beta\n")
         (root / "excluded.rs").write_text("// alpha beta excluded\n")
+        for extension, heading, prefix in (("org", "* Probe", ""), ("md", "# Probe", ""), ("rs", "// Probe", "// ")):
+            (root / f"probe.{extension}").write_text(f"{heading}\n{prefix}needle PROBE_CURRENT\n{prefix}needle PROBE_OTHER\n")
         for width in (100, 54):
             exercise(args.binary.resolve(), root, width, scratch / f"view-{width}")
 

@@ -823,10 +823,11 @@ the halves. Use `\#` for a literal separator in a filename query; `#` inside
 no content scan. Further `#` characters belong to the content query.
 
 Content queries place the preview above the results at every width, giving both the file content and
-matching lines the full window width. Result excerpts start at an aligned column with a wider gap
-from the tree and use bounded syntax colouring when available. Their locations show line numbers in
-the isearch line-number face. Removing the content separator restores the usual responsive
-placement.
+matching lines the full window width. Matching text in the contents preview uses the isearch match
+colours, with the selected hit line using the current-match colour. Result excerpts start at an
+aligned column with a wider gap from the tree and use bounded syntax colouring when available. Their
+locations show line numbers in the isearch line-number face. Removing the content separator restores
+the usual responsive placement.
 
 By default, all content conditions must hold on one line. `foo bar !baz` needs
 both `foo` and `bar` on that line and rejects the line if it contains `baz`;

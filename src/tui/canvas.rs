@@ -235,6 +235,7 @@ pub(super) struct Canvas {
     /// Optional draw-local attribute suppression, inherited by nested regions.
     suppressed_attrs: u16,
     pub(super) positions: super::cell_map::PresentedCells,
+    pub(super) source_search: Option<std::sync::Arc<super::search_ui::SourceHighlights>>,
     /// Cursor placement belongs to this complete pending frame, not the terminal.
     cursor: Option<(usize, usize)>,
     cursor_request: Option<CursorRequest>,
@@ -469,6 +470,30 @@ impl CanvasRegion<'_> {
             .capture_positions(self.rect.y + row, witness, fill);
     }
 
+    pub(super) fn capture_search(
+        &mut self,
+        row: usize,
+        snapshot: &super::cell_map::Snapshot,
+        fill: impl FnOnce(&mut Vec<crate::render::provenance::Run>),
+    ) {
+        self.canvas
+            .capture_search(self.rect.y + row, snapshot, fill);
+    }
+
+    pub(super) fn capture_correspondence(
+        &mut self,
+        row: usize,
+        witness: Option<&super::cell_map::Witness>,
+        snapshot: &super::cell_map::Snapshot,
+        fill: impl FnOnce(&mut Vec<crate::render::provenance::Run>),
+    ) {
+        if let Some(witness) = witness {
+            self.capture_positions(row, witness, fill);
+        } else {
+            self.capture_search(row, snapshot, fill);
+        }
+    }
+
     fn local_columns(&self, columns: Option<(usize, usize)>) -> Option<(usize, usize)> {
         let (from, to) = columns?;
         let origin = self.rect.x;
@@ -592,6 +617,7 @@ impl Canvas {
         let mut canvas = Self {
             suppressed_attrs: 0,
             positions: Default::default(),
+            source_search: None,
             cursor: None,
             cursor_request: None,
             cursor_point: None,
@@ -1336,10 +1362,66 @@ impl Canvas {
                 }
             }
         }
+        self.paint_source_search(row, &witness.snapshot, &runs);
         self.positions.scratch = runs;
         if let Some(cursor) = cursor {
             self.set_cursor(Some(cursor));
             self.cursor_request = None;
+        }
+    }
+
+    /// Search painting consumes producer correspondence without publishing pointer authority.
+    pub(super) fn capture_search(
+        &mut self,
+        row: usize,
+        snapshot: &super::cell_map::Snapshot,
+        fill: impl FnOnce(&mut Vec<crate::render::provenance::Run>),
+    ) {
+        if self.source_search.is_none() {
+            return;
+        }
+        let mut runs = std::mem::take(&mut self.positions.scratch);
+        runs.clear();
+        fill(&mut runs);
+        self.paint_source_search(row, snapshot, &runs);
+        self.positions.scratch = runs;
+    }
+
+    fn paint_source_search(
+        &mut self,
+        row: usize,
+        snapshot: &super::cell_map::Snapshot,
+        runs: &[crate::render::provenance::Run],
+    ) {
+        let Some(search) = self.source_search.clone() else {
+            return;
+        };
+        for run in runs {
+            use crate::render::provenance::Kind;
+            if !matches!(run.kind, Kind::Copied | Kind::Replacement) || run.rendered.is_empty() {
+                continue;
+            }
+            let Some((resource, source)) = snapshot.copied_range(run.source.clone()) else {
+                continue;
+            };
+            if !std::sync::Arc::ptr_eq(resource, &search.resource) {
+                continue;
+            }
+            let first = search.spans.partition_point(|span| span.1 <= source.start);
+            for &(start, end, current) in &search.spans[first..] {
+                if start >= source.end {
+                    break;
+                }
+                let (from, to) = if run.kind == Kind::Copied {
+                    (
+                        run.rendered.start + start.max(source.start) - source.start,
+                        run.rendered.start + end.min(source.end) - source.start,
+                    )
+                } else {
+                    (run.rendered.start, run.rendered.end)
+                };
+                super::search_ui::patch_byte_span(self, row, from, to, current);
+            }
         }
     }
 
@@ -2232,5 +2314,74 @@ mod tests {
             }
         });
         assert_eq!(count, 0);
+    }
+    #[test]
+    fn optional_source_search_uses_shared_faces_and_resource_proof_without_pointer_hits() {
+        use crate::render::provenance::{Kind, Run};
+        use std::sync::Arc;
+        let resource = crate::resource::ResourceData::new("éfoo bar".as_bytes().to_vec(), None);
+        let snapshot = super::super::cell_map::Snapshot::Literal {
+            display: resource.bytes.clone(),
+            raw: resource.clone(),
+        };
+        let mut canvas = Canvas::new(20, 2);
+        canvas.source_search = Some(Arc::new(super::super::search_ui::SourceHighlights {
+            resource: resource.clone(),
+            spans: vec![(2, 5, true), (6, 9, false)],
+        }));
+        canvas.text_mapped(0, 0, "éfoo bar", 20);
+        canvas.capture_search(0, &snapshot, |runs| {
+            runs.push(Run {
+                kind: Kind::Copied,
+                rendered: 0..9,
+                source: 0..9,
+            })
+        });
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(0)[1].bg),
+            super::super::faces::SEARCH_CURRENT_MATCH.bg
+        );
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(0)[5].bg),
+            super::super::faces::SEARCH_MATCH.bg
+        );
+        assert_eq!(canvas.row_text(0).trim_end(), "éfoo bar");
+        // Equal text in a different immutable resource does not grant correspondence.
+        let unrelated = crate::resource::ResourceData::new("éfoo bar".as_bytes().to_vec(), None);
+        let other = super::super::cell_map::Snapshot::Literal {
+            display: unrelated.bytes.clone(),
+            raw: unrelated,
+        };
+        canvas.text_mapped(1, 0, "éfoo bar", 20);
+        canvas.capture_search(1, &other, |runs| {
+            runs.push(Run {
+                kind: Kind::Copied,
+                rendered: 0..9,
+                source: 0..9,
+            })
+        });
+        assert_eq!(canvas.palette.rgb_of(canvas.row(1)[1].bg), None);
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                canvas.text_mapped(0, 0, "éfoo bar", 20);
+                canvas.capture_search(0, &snapshot, |runs| {
+                    runs.push(Run {
+                        kind: Kind::Copied,
+                        rendered: 0..9,
+                        source: 0..9,
+                    })
+                });
+            }
+        });
+        assert_eq!(allocations, 0);
+        canvas.source_search = None;
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                canvas.capture_search(0, &snapshot, |_| {
+                    panic!("absent option must not prepare provenance")
+                });
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 }

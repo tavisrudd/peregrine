@@ -4893,6 +4893,14 @@ impl SourceView {
             .positions
             .buffer
             .map(|buffer| self.position_witness(buffer, layout));
+        let search_snapshot =
+            canvas
+                .source_search
+                .as_ref()
+                .map(|_| super::cell_map::Snapshot::Literal {
+                    display: Arc::clone(&self.buffer.source),
+                    raw: Arc::clone(&self.buffer.resource),
+                });
         // One matcher per frame, not one per row.
         let search_matcher = self
             .mode
@@ -4961,7 +4969,11 @@ impl SourceView {
                     .as_ref()
                     .filter(|pulse| pulse.line == line_number && pulse.active(now));
                 // Only a row with matches or the pulse needs its character map.
-                let write = if position_witness.is_some() || matched.is_some() || pulse.is_some() {
+                let write = if position_witness.is_some()
+                    || search_snapshot.is_some()
+                    || matched.is_some()
+                    || pulse.is_some()
+                {
                     canvas::CanvasRegion::text_mapped
                 } else {
                     canvas::CanvasRegion::text
@@ -5106,7 +5118,11 @@ impl SourceView {
                     }?;
                     Some((pulse, columns))
                 });
-                if let Some(witness) = &position_witness {
+                if let Some(snapshot) = position_witness
+                    .as_ref()
+                    .map(|witness| &witness.snapshot)
+                    .or(search_snapshot.as_ref())
+                {
                     let source_start = self.buffer.line_starts[index];
                     let end = self
                         .buffer
@@ -5148,31 +5164,36 @@ impl SourceView {
                                 .bytes
                                 .get(source_start..source_start + painted)
                                 .is_some_and(|bytes| bytes == &raw.as_bytes()[..painted]));
-                    canvas.capture_positions(screen_row, witness, |runs| {
-                        runs.clear();
-                        if let Some(literal) = literal {
-                            runs.extend(literal.positions.iter().cloned().map(|mut run| {
-                                run.source.start += source_start;
-                                run.source.end += source_start;
-                                run
-                            }));
-                        } else if exact {
-                            runs.push(crate::render::provenance::Run {
-                                kind: crate::render::provenance::Kind::Copied,
-                                rendered: 0..painted,
-                                source: source_start..source_start + painted,
-                            });
-                        }
-                        // Wrapped producers already supply their terminal
-                        // proof. Clipped rows prove it only at the full body.
-                        if exact && painted == body_end && terminator.is_some() {
-                            runs.push(crate::render::provenance::Run {
-                                kind: crate::render::provenance::Kind::Hidden,
-                                rendered: painted..painted,
-                                source: source_start + body_end..end,
-                            });
-                        }
-                    });
+                    canvas.capture_correspondence(
+                        screen_row,
+                        position_witness.as_ref(),
+                        snapshot,
+                        |runs| {
+                            runs.clear();
+                            if let Some(literal) = literal {
+                                runs.extend(literal.positions.iter().cloned().map(|mut run| {
+                                    run.source.start += source_start;
+                                    run.source.end += source_start;
+                                    run
+                                }));
+                            } else if exact {
+                                runs.push(crate::render::provenance::Run {
+                                    kind: crate::render::provenance::Kind::Copied,
+                                    rendered: 0..painted,
+                                    source: source_start..source_start + painted,
+                                });
+                            }
+                            // Wrapped producers already supply their terminal
+                            // proof. Clipped rows prove it only at the full body.
+                            if exact && painted == body_end && terminator.is_some() {
+                                runs.push(crate::render::provenance::Run {
+                                    kind: crate::render::provenance::Kind::Hidden,
+                                    rendered: painted..painted,
+                                    source: source_start + body_end..end,
+                                });
+                            }
+                        },
+                    );
                 }
                 if folded {
                     let column = canvas.text(screen_row, end, " ", 1);

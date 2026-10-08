@@ -614,6 +614,98 @@ pub(super) struct MatchedRows {
 
 /// One positive match in a displayed row, using byte offsets in that row.
 /// Occurrences share one flat allocation and therefore carry no owned text.
+/// Immutable raw-resource match spans for shared noninteractive search painting.
+/// Compilation and occurrence discovery run only on a worker when requested.
+pub(super) struct SourceHighlights {
+    pub(super) resource: std::sync::Arc<crate::resource::ResourceData>,
+    pub(super) spans: Vec<(usize, usize, bool)>,
+}
+impl SourceHighlights {
+    pub(super) fn prepare(
+        resource: std::sync::Arc<crate::resource::ResourceData>,
+        query: &crate::search_pattern::syntax::Query,
+        scope: crate::search_pattern::syntax::MatchScope,
+        selected: Option<usize>,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Self, String> {
+        let matcher = Orderless::from_query(query, Default::default());
+        let text = resource.text().map_err(|error| error.to_string())?;
+        let mut results = OccurrenceResults::default();
+        match scope {
+            crate::search_pattern::syntax::MatchScope::File => {
+                permit.check()?;
+                results.append_row(0, text, &matcher);
+            }
+            crate::search_pattern::syntax::MatchScope::Line => {
+                for (index, start) in resource.line_starts.iter().copied().enumerate() {
+                    permit.check()?;
+                    let end = resource
+                        .line_starts
+                        .get(index + 1)
+                        .copied()
+                        .unwrap_or(text.len());
+                    results.append_row(
+                        index,
+                        text[start..end].trim_end_matches(['\r', '\n']),
+                        &matcher,
+                    );
+                }
+            }
+        }
+        let selected_range = selected.and_then(|byte| {
+            let line = resource
+                .line_starts
+                .partition_point(|start| *start <= byte)
+                .checked_sub(1)?;
+            Some(
+                resource.line_starts[line]
+                    ..resource
+                        .line_starts
+                        .get(line + 1)
+                        .copied()
+                        .unwrap_or(text.len()),
+            )
+        });
+        let mut spans = Vec::new();
+        for occurrence in &results.occurrences {
+            permit.check()?;
+            let base = if scope == crate::search_pattern::syntax::MatchScope::Line {
+                resource.line_starts[occurrence.row]
+            } else {
+                0
+            };
+            for &(start, end) in &results.paint_spans[occurrence.paint_start..occurrence.paint_end]
+            {
+                let (start, end) = (base + start, base + end);
+                if start < end {
+                    let current = selected_range
+                        .as_ref()
+                        .is_some_and(|range| start < range.end && end > range.start);
+                    spans.push((start, end, current));
+                }
+            }
+        }
+        spans.sort_unstable();
+        let mut merged: Vec<(usize, usize, bool)> = Vec::new();
+        for span in spans {
+            permit.check()?;
+            if let Some(last) = merged
+                .last_mut()
+                .filter(|last| span.0 < last.1 || (span.0 == last.1 && span.2 == last.2))
+            {
+                last.1 = last.1.max(span.1);
+                last.2 |= span.2;
+            } else {
+                merged.push(span);
+            }
+        }
+        Ok(Self {
+            resource,
+            spans: merged,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct SearchOccurrence {
     pub row: usize,

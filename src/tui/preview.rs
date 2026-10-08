@@ -124,17 +124,25 @@ impl Landing {
 /// What a picker previews: a buffer, where to land in it and, for a
 /// generated buffer that is no file on disk (`*log*`), its text, already
 /// its mode's projection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PreviewSearchQuery {
+    pub(super) query: crate::search_pattern::syntax::Query,
+    pub(super) scope: crate::search_pattern::syntax::MatchScope,
+}
+
+/// Optional immutable content predicates; ordinary previews do not prepare them.
 #[derive(Clone)]
 pub(super) struct Target {
     pub(super) key: BufferKey,
     pub(super) landing: Landing,
     pub(super) text: Option<Arc<Projection<'static>>>,
     pub(super) preparation: Option<Arc<dyn TargetPreparation>>,
+    pub(super) search: Option<Arc<PreviewSearchQuery>>,
 }
 
 impl Target {
     fn same(&self, other: &Target) -> bool {
-        self.same_buffer(other) && self.landing == other.landing
+        self.same_buffer(other) && self.landing == other.landing && self.search == other.search
     }
 
     fn same_buffer(&self, other: &Target) -> bool {
@@ -198,6 +206,9 @@ struct Pending {
     buffer: OwnedBuffer,
     kept: Kept,
     since: Instant,
+    search_job: Option<crate::worker::WorkerJob<Arc<super::search_ui::SourceHighlights>>>,
+    highlights: Option<Arc<super::search_ui::SourceHighlights>>,
+    search_error: Option<String>,
 }
 
 /// The same cancellable loader serves previews that replace the window and
@@ -212,6 +223,30 @@ fn preview_worker() -> LatestWorker<Request, Loaded> {
     })
 }
 
+fn prepare_search(
+    target: &Target,
+    buffer: &OwnedBuffer,
+) -> Option<crate::worker::WorkerJob<Arc<super::search_ui::SourceHighlights>>> {
+    target.search.as_ref().map(|query| {
+        let query = Arc::clone(query);
+        let resource = buffer.payload().resource_data();
+        let selected = match &target.landing {
+            Landing::Source(hint) => Some(hint.byte),
+            _ => None,
+        };
+        crate::worker::WorkerJob::spawn("Preview search", move |permit| {
+            super::search_ui::SourceHighlights::prepare(
+                resource,
+                &query.query,
+                query.scope,
+                selected,
+                permit,
+            )
+            .map(Arc::new)
+        })
+    })
+}
+
 fn prepare_candidate(
     target: Target,
     buffer: impl IntoOwnedBuffer,
@@ -219,6 +254,7 @@ fn prepare_candidate(
     picker: PickerRows,
 ) -> Pending {
     let mut buffer = buffer.into_owned(&target.key);
+    let search_job = prepare_search(&target, &buffer);
     let view = buffer.view_mut();
     view.set_picker(Some(picker));
     view.restart_highlighting();
@@ -227,6 +263,9 @@ fn prepare_candidate(
         buffer,
         kept,
         since: Instant::now(),
+        search_job,
+        highlights: None,
+        search_error: None,
     }
 }
 
@@ -240,8 +279,21 @@ fn ready_candidate(
     if pending.buffer.view_mut().fitted() != size {
         pending.buffer.fit_parked(size.0, size.1);
     }
-    let changed = pending.buffer.poll_geometry() | pending.buffer.poll_background();
-    let ready = !pending.buffer.geometry_pending()
+    let mut changed = pending.buffer.poll_geometry() | pending.buffer.poll_background();
+    if let Some(result) = pending
+        .search_job
+        .as_ref()
+        .and_then(crate::worker::WorkerJob::poll)
+    {
+        pending.search_job = None;
+        match result {
+            Ok(highlights) => pending.highlights = Some(highlights),
+            Err(error) => pending.search_error = Some(error),
+        }
+        changed = true;
+    }
+    let ready = pending.search_job.is_none()
+        && !pending.buffer.geometry_pending()
         && (pending.buffer.view_mut().visible_rows_styled()
             || pending.since.elapsed() >= STYLE_HOLD_LIMIT);
     (ready, changed)
@@ -343,7 +395,10 @@ impl AuxiliaryPreview {
                 });
             let owner = canvas.positions.buffer;
             canvas.positions.buffer = None;
+            let previous_search =
+                std::mem::replace(&mut canvas.source_search, shown.highlights.clone());
             let drawn = shown.buffer.draw_in(canvas, layout);
+            canvas.source_search = previous_search;
             canvas.positions.buffer = owner;
             drawn?;
         }
@@ -876,6 +931,26 @@ impl Preview {
             self.stop_loading(nav.as_deref_mut());
             return;
         }
+        if self.auxiliary_shown().is_some_and(|shown| {
+            shown.target.same_buffer(&target) && shown.target.landing == target.landing
+        }) {
+            self.reset_interaction(None);
+            if let Placement::Auxiliary {
+                shown: Some(shown),
+                ready,
+                ..
+            } = &mut self.placement
+            {
+                shown.search_job = prepare_search(&target, &shown.buffer);
+                shown.highlights = None;
+                shown.search_error = None;
+                shown.target = target;
+                shown.since = Instant::now();
+                *ready = false;
+                self.stop_loading(nav.as_deref_mut());
+                return;
+            }
+        }
         self.follow_run(nav.as_deref_mut());
         if let Some(index) = self
             .kept
@@ -978,6 +1053,11 @@ impl Preview {
             let (next_ready, rows_changed) = ready_candidate(shown, *size, picker);
             *ready = next_ready;
             changed |= rows_changed || old_ready != *ready;
+            if let Some(error) = shown.search_error.take() {
+                self.error = Some(format!("Preview search failed: {error}"));
+                self.pending_accept = false;
+                changed = true;
+            }
         }
         if let Some(result) = self.worker.as_mut().and_then(LatestWorker::poll) {
             match result {
@@ -1011,6 +1091,9 @@ impl Preview {
             return changed.then_some(false);
         };
         let (ready, _) = ready_candidate(pending, size, picker);
+        if let Some(error) = pending.search_error.take() {
+            self.error = Some(format!("Preview search failed: {error}"));
+        }
         if !ready || !self.frame_allows(nav.as_deref(), size.0) {
             return changed.then_some(false);
         }
@@ -1329,6 +1412,7 @@ mod auxiliary_tests {
                 literals: Default::default(),
             })),
             preparation: None,
+            search: None,
         }
     }
 
@@ -1815,6 +1899,7 @@ mod auxiliary_tests {
             landing: Landing::Start,
             text: None,
             preparation: None,
+            search: None,
         };
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
         preview.select(selected.clone(), 80, 10);
@@ -1973,6 +2058,7 @@ mod auxiliary_tests {
             landing: Landing::Source(hint),
             text: None,
             preparation: None,
+            search: None,
         };
         let mut other = first.clone();
         other.landing = Landing::Start;
@@ -1983,5 +2069,258 @@ mod auxiliary_tests {
         };
         other.landing = Landing::Source(later);
         assert!(!first.same_buffer(&other));
+    }
+    #[test]
+    fn content_preview_spans_obey_scope_smartcase_negation_and_current_row() {
+        use crate::search_pattern::syntax::{MatchScope, Query};
+        let permit = crate::worker::WorkerPermit::for_test();
+        let resource = crate::resource::ResourceData::new(
+            b"Foo bar\nfoo bar\nFoo bad bar\nFoo\nbar\n".to_vec(),
+            None,
+        );
+        let query = Query::parse("Foo bar !bad");
+        let line = super::super::search_ui::SourceHighlights::prepare(
+            resource.clone(),
+            &query,
+            MatchScope::Line,
+            Some(0),
+            &permit,
+        )
+        .unwrap();
+        assert_eq!(line.spans, vec![(0, 3, true), (4, 7, true)]);
+        let file = super::super::search_ui::SourceHighlights::prepare(
+            resource.clone(),
+            &query,
+            MatchScope::File,
+            Some(0),
+            &permit,
+        )
+        .unwrap();
+        assert!(
+            file.spans.is_empty(),
+            "file-wide negation excludes the whole candidate"
+        );
+        let separate = crate::resource::ResourceData::new(b"Foo\nbar\n".to_vec(), None);
+        let query = Query::parse("Foo bar");
+        assert!(super::super::search_ui::SourceHighlights::prepare(
+            separate.clone(),
+            &query,
+            MatchScope::Line,
+            None,
+            &permit
+        )
+        .unwrap()
+        .spans
+        .is_empty());
+        assert_eq!(
+            super::super::search_ui::SourceHighlights::prepare(
+                separate,
+                &query,
+                MatchScope::File,
+                None,
+                &permit
+            )
+            .unwrap()
+            .spans,
+            vec![(0, 3, false), (4, 7, false)]
+        );
+    }
+
+    #[test]
+    fn content_query_changes_target_identity_without_invalidating_buffer_cache() {
+        use crate::search_pattern::syntax::{MatchScope, Query};
+        let first = target("content-cache");
+        let mut other = first.clone();
+        other.search = Some(Arc::new(PreviewSearchQuery {
+            query: Query::parse("Preview"),
+            scope: MatchScope::Line,
+        }));
+        assert!(!first.same(&other));
+        assert!(first.same_buffer(&other));
+    }
+    #[test]
+    fn loaded_document_content_previews_paint_first_frame_and_reuse_provider_for_new_query() {
+        use crate::search_pattern::syntax::{MatchScope, Query};
+        let scratch = crate::test_fixtures::FixtureDir::new(&[
+            (
+                "hit.org",
+                b"* Heading\nalpha needle omega\nsecond beta line\n",
+            ),
+            (
+                "hit.md",
+                b"# Heading\nalpha needle omega\nsecond beta line\n",
+            ),
+            (
+                "hit.rs",
+                b"// Heading\n// alpha needle omega\n// second beta line\n",
+            ),
+        ]);
+        let permit = crate::worker::WorkerPermit::for_test();
+        for name in ["hit.org", "hit.md", "hit.rs"] {
+            let path = scratch.path().join(name);
+            let resource = crate::loading::read_file_snapshot(&path, &permit).unwrap();
+            let byte = resource.text().unwrap().find("needle").unwrap();
+            let mut selected = Target {
+                key: (path, None),
+                landing: Landing::Source(SourceHint {
+                    stamp: resource.file_stamp.clone().unwrap(),
+                    byte,
+                }),
+                text: None,
+                preparation: None,
+                search: Some(Arc::new(PreviewSearchQuery {
+                    query: Query::parse("needle"),
+                    scope: MatchScope::Line,
+                })),
+            };
+            let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+            preview.select(selected.clone(), 80, 20);
+            settle(&mut preview);
+            let original = preview
+                .engine
+                .auxiliary_shown()
+                .unwrap()
+                .buffer
+                .payload()
+                .resource_data();
+            for (width, height) in [(80, 20), (36, 14)] {
+                preview.resize(width, height);
+                settle(&mut preview);
+                let layout = preview.frame_layout().unwrap();
+                let mut canvas = super::super::canvas::Canvas::new(width, height);
+                preview.draw_in(&mut canvas, layout).unwrap();
+                let mut found = false;
+                for row in layout.rects.body.y..layout.rects.body.y + layout.rects.body.height {
+                    let text = canvas.row_text(row);
+                    if let Some(column) = text.find("needle") {
+                        let column = text[..column].chars().count();
+                        assert_eq!(
+                            canvas.palette.rgb_of(canvas.row(row)[column].bg),
+                            super::super::faces::SEARCH_CURRENT_MATCH.bg,
+                            "{name} width {width}"
+                        );
+                        found = true;
+                    }
+                }
+                assert!(found, "{name} must display the selected matching line");
+                assert!(
+                    canvas.source_search.is_none(),
+                    "search effect is scoped to this preview draw"
+                );
+            }
+            selected.search = Some(Arc::new(PreviewSearchQuery {
+                query: Query::parse("omega"),
+                scope: MatchScope::Line,
+            }));
+            preview.select(selected.clone(), 36, 14);
+            assert!(!preview.ready_for(&selected));
+            settle(&mut preview);
+            assert!(
+                Arc::ptr_eq(
+                    &original,
+                    &preview
+                        .engine
+                        .auxiliary_shown()
+                        .unwrap()
+                        .buffer
+                        .payload()
+                        .resource_data()
+                ),
+                "query-only updates retain the loaded provider"
+            );
+            let layout = preview.frame_layout().unwrap();
+            let mut updated = super::super::canvas::Canvas::new(36, 14);
+            preview.draw_in(&mut updated, layout).unwrap();
+            let mut checked_update = false;
+            for row in layout.rects.body.y..layout.rects.body.y + layout.rects.body.height {
+                let text = updated.row_text(row);
+                if let (Some(needle), Some(omega)) = (text.find("needle"), text.find("omega")) {
+                    let old_bg = updated
+                        .palette
+                        .rgb_of(updated.row(row)[text[..needle].chars().count()].bg);
+                    assert_ne!(
+                        old_bg,
+                        super::super::faces::SEARCH_CURRENT_MATCH.bg,
+                        "old query face cleared"
+                    );
+                    assert_ne!(
+                        old_bg,
+                        super::super::faces::SEARCH_MATCH.bg,
+                        "old query face cleared"
+                    );
+                    assert_eq!(
+                        updated
+                            .palette
+                            .rgb_of(updated.row(row)[text[..omega].chars().count()].bg),
+                        super::super::faces::SEARCH_CURRENT_MATCH.bg,
+                        "new query painted on reused provider"
+                    );
+                    checked_update = true;
+                }
+            }
+            assert!(checked_update);
+            let new_byte = resource.text().unwrap().find("beta").unwrap();
+            selected.landing = Landing::Source(SourceHint {
+                stamp: resource.file_stamp.clone().unwrap(),
+                byte: new_byte,
+            });
+            selected.search = Some(Arc::new(PreviewSearchQuery {
+                query: Query::parse("beta"),
+                scope: MatchScope::Line,
+            }));
+            preview.select(selected.clone(), 36, 14);
+            settle(&mut preview);
+            use super::super::buffer::StorePoint;
+            let shown = preview.engine.auxiliary_shown().unwrap().buffer.payload();
+            let place = match shown {
+                super::super::navigation::Buffer::Document(document) => {
+                    document.app.point_place().unwrap()
+                }
+                super::super::navigation::Buffer::Source(view) => view.point_place().unwrap(),
+            };
+            assert_eq!(
+                place.line, 3,
+                "a changed first-hit source hint relocates point"
+            );
+            let layout = preview.frame_layout().unwrap();
+            let mut canvas = super::super::canvas::Canvas::new(36, 14);
+            preview.draw_in(&mut canvas, layout).unwrap();
+            assert!(
+                (layout.rects.body.y..layout.rects.body.y + layout.rects.body.height).any(|row| {
+                    let text = canvas.row_text(row);
+                    text.find("beta").is_some_and(|column| {
+                        canvas
+                            .palette
+                            .rgb_of(canvas.row(row)[text[..column].chars().count()].bg)
+                            == super::super::faces::SEARCH_CURRENT_MATCH.bg
+                    })
+                })
+            );
+        }
+    }
+    #[test]
+    fn displayed_query_preparation_failure_reports_once_without_reloading_provider() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(target("query-failure"), 80, 20);
+        settle(&mut preview);
+        let Placement::Auxiliary {
+            shown: Some(shown),
+            ready,
+            ..
+        } = &mut preview.engine.placement
+        else {
+            panic!("shown auxiliary")
+        };
+        let (job, send) = crate::worker::WorkerJob::expired_for_test();
+        send.send(Err("injected query failure".to_owned())).unwrap();
+        shown.search_job = Some(job);
+        *ready = false;
+        assert!(preview.poll());
+        assert_eq!(
+            preview.error(),
+            Some("Preview search failed: injected query failure")
+        );
+        assert!(preview.engine.auxiliary_ready());
+        assert!(!preview.poll(), "failure is consumed once");
     }
 }

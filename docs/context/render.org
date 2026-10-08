@@ -705,3 +705,16 @@ original context. Generated native query blocks require an original context;
 its live physical origin supplies filesystem scope and metadata, while packet
 bytes and positions remain independent. Pinned/nonphysical original authorities
 still cannot acquire filesystem query scopes.
+
+* Noninteractive source search effects
+:PROPERTIES:
+:ID: org:01a119a8-3de8-73ac-bf9c-649cce11f8c9
+:ADDED: [2026-10-07 Wed 20:56]
+:END:
+Prepared documents expose a borrowed copied-range proof through their validated
+source origins. It accepts only a range contained in one copied run; generated
+or cross-resource gaps remain unsupported. Shared Canvas search effects consume
+those proofs and literal producer runs without publishing pointer authority.
+The optional effect paints worker-prepared raw-resource match spans with the
+existing isearch faces. Ordinary drawing leaves it absent and prepares no
+additional row correspondence for search.

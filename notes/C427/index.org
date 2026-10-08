@@ -1,0 +1,162 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C427
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request and screenshot: directory # content search matches should be highlighted in the preview exactly like isearch previews
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11998-09ba-7320-9085-dec1c3d44ecc
+:ADDED: [2026-10-07 Wed 20:39]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 20:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C427 — Highlight directory content search matches in shared previews
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11998-09ba-7320-9085-dec0f3dae206
+:ADDED: [2026-10-07 Wed 20:39]
+:END:
+
+Directory-mode content predicates should paint matching text inside the shared
+CONTENTS preview with the existing isearch faces. Keep the current-line highlight
+and the result tree styling. Ordinary directory and find-file previews retain their
+absent-option fast path.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11998-09ba-7320-9085-debf06e2c9f9
+:ADDED: [2026-10-07 Wed 20:39]
+:END:
+
+The shared preview pipeline, occurrence facts and source-correspondence painter
+are in scope, together with the entry-query option hookup and focused regressions.
+No second preview loader, search engine, renderer or interactive search layer is
+introduced. Matching is worker-only against immutable raw-resource text; painting
+uses existing producer correspondence and isearch face/painter APIs.
+
+The gate includes scope/smartcase/negation coverage, loaded Org and Markdown
+previews at phone and desktop sizes, query-change provider reuse, resource identity
+and transformed-row proof tests, and warmed absent-option allocation checks.
+Parent integration supplies full checks, real terminal review and the retained
+control/candidate performance comparison.
+
+* DONE Highlight directory content search matches in shared previews
+:PROPERTIES:
+:ID: org:01a11998-09ba-7320-9085-debe178acd54
+:ADDED: [2026-10-07 Wed 20:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 21:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+The target retains one optional parsed content-query Arc and matching-unit scope.
+Absent queries create no matching job, compiler or source-paint preparation. Active
+queries prepare immutable resource spans using the shared occurrence compiler;
+line scope requires every condition on the same original physical line, while
+file scope retains its experimental whole-file semantics. Per-term smartcase and
+negative conditions come from the shared parser/compiler.
+
+The existing candidate readiness path awaits optional span preparation while
+retaining the previous complete preview. Cached and displayed providers reuse the
+same preparation stage. The displayed provider owns the immutable spans; a draw
+borrows them as a generic Canvas effect, restores the previous effect afterward,
+and never changes native SearchSession state. Query changes update target identity
+without invalidating the resource cache. Publication, cancellation and provider
+acceptance retain the existing preview lifecycle.
+
+The painter intersects resource spans through validated producer correspondence.
+Copied ranges retain immutable resource identity; generated anchors, unrelated
+includes and unsupported transformed rows grant no match authority. Positive
+spans on the selected content-hit line use the existing current-match face; other
+matching lines use the ordinary match face. Current-line filling remains shared
+and preserves already painted search backgrounds.
+
+** Implementation review
+:PROPERTIES:
+:ID: org:01a119a8-509a-7120-8307-8ae988fdd20d
+:ADDED: [2026-10-07 Wed 20:57]
+:END:
+
+The preview option is absent by default. Its optional worker captures immutable
+resource/query ownership only after an active content predicate is selected.
+Preparation uses the shared occurrence compiler with the content consumer's
+options. Readiness waits for these facts independently of the existing syntax
+hold; a hold timeout cannot publish incomplete matching facts. Target equality
+includes query/scope, while resource-cache equality retains existing source-hint
+stamp/byte proof. Query-only updates reuse the displayed provider; a changed
+first-hit byte follows the existing loader/landing route.
+
+Painting uses the one Canvas decoder and byte-span painter. The additional proof
+question returns a borrowed whole copied range from the existing validated
+Origins run table. It performs no source-text comparison, metadata lookup or
+allocation. Decoration/hidden runs do not paint, replacement runs use their
+proved source range, and immutable resource identity rejects unrelated includes
+or equal text in a different snapshot. Auxiliary drawing keeps pointer capture
+disabled and restores the previous optional effect even when draw returns an
+error. Accepted providers retain no search-session mutation or paint option.
+
+Matching cancellation checks surround original physical lines and occurrence
+merging. The shared matcher remains noninterruptible inside one candidate, as it
+already is for interactive occurrence discovery; this change does not claim to
+remove that existing limitation. Transient document fold standins and unproved
+transformed source rows retain correspondence gaps instead of inferring bytes
+from visible labels. Actual content-landing partial Org/Markdown documents retain
+canonical correspondence and have first-frame coverage.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a119af-a269-73d0-855a-6632730eb3f5
+:ADDED: [2026-10-07 Wed 21:05]
+:END:
+The shared preview tests cover Org, Markdown and Rust, current versus other match
+faces, smart case, line versus file predicates, query-only provider reuse and
+changed hit locations. Resource correspondence tests reject unsupported gaps and
+unrelated resources. Warm drawing allocates nothing with either an absent or
+prepared search effect. Real terminal checks at desktop and phone widths verify
+contents match colours and their removal when the content query is cleared.
+
+Independent review found and fixed missing one-shot worker-error publication and
+added assertions that query-only reuse replaces the old painted spans. Ordinary
+find-file previews create no search worker or occurrence preparation.
+
+** Release comparison
+:PROPERTIES:
+:ID: org:01a119b0-f682-7661-9928-6d63e77fc42a
+:ADDED: [2026-10-07 Wed 21:06]
+:END:
+A six-round interleaved release comparison against the [[file-rev:becc662a9512:scripts/bench_ab.py][retained control]] includes an
+A/A null, rotating input layouts, instruction counts, output parity, the source
+scroll harness and ordinary find-file preview latency. Printed output and warm
+scroll output agree. Print instruction medians change by at most about 0.1%,
+within the observed layout and null variation. Warm source frame p95 stays below
+0.05 ms, with no warm frame above 8 ms.
+
+At desktop and phone widths, ordinary find-file final preview medians remain
+about 102 ms and the same number of previews appear during the key burst. This
+is local PTY arrival timing, including pacing and observation; it is not a cold
+content-search preparation latency guarantee. The final comparison includes the scoped underline mask.
+Its results remain within the same instruction and latency variation.
+
+The broader frame checker finds no Rust or Markdown motion failures. Org scrolling
+reproduces the same seven header-position findings on the retained control and
+candidate, at the same content boundaries. These belong to the existing
+[[file:../C352/index.org][source and document header work]]; this comparison does
+not claim that baseline issue is fixed.
+
+The final candidate comparison has identical output and no missing final previews.
+Warm source frame p95 remains at most 0.047 ms with no frame above 8 ms. Ordinary
+find-file final preview arrival medians are about 102.3 ms at both widths, within
+the A/A null; the number of previews shown during the key burst is unchanged.
+All workspace tests and strict clippy pass. Real terminal checks and opened
+screenshots cover desktop and phone layouts, source/content colours, directory
+styling, mouse and wheel, opening, resizing and M-x cursor ownership.
