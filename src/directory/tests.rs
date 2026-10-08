@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::entry_view::EntrySnapshot;
 use std::{
     fs,
     os::unix::{ffi::OsStringExt, fs::symlink},
@@ -6,9 +7,9 @@ use std::{
 };
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
-struct Tree(PathBuf);
+pub(super) struct Tree(pub(super) PathBuf);
 impl Tree {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let path = std::env::temp_dir().join(format!(
             "ov-directory-{}-{}",
             std::process::id(),
@@ -17,7 +18,7 @@ impl Tree {
         fs::create_dir_all(&path).unwrap();
         Self(path)
     }
-    fn file(&self, path: &str) {
+    pub(super) fn file(&self, path: &str) {
         let path = self.0.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, "text").unwrap();
@@ -44,14 +45,129 @@ fn seed_and_scan_share_root_facts_without_discovery_in_seed() {
     tree.file("child.org");
     let seed = Facts::seed(&tree.0, Policy::default());
     assert_eq!(seed.len(), 1);
+    assert!(!seed.discovery_complete);
     assert_eq!(seed.root, tree.0);
     assert_eq!(seed.nodes[0].state, Children::Pending);
     assert_eq!(seed.path(0), tree.0);
 
     let full = tree.facts();
+    assert!(full.discovery_complete);
     assert_eq!(full.root, seed.root);
     assert_eq!(full.label(0), seed.label(0));
     assert!(full.len() > seed.len());
+}
+
+#[test]
+fn staged_discovery_admits_sorted_root_children_before_descendants() {
+    let tree = Tree::new();
+    tree.file("zulu/deep/file.org");
+    tree.file("alpha/leaf.org");
+    tree.file("middle.org");
+    tree.file(".hidden.org");
+    tree.file("target/excluded.org");
+    let load = scan::scan_navigation(
+        &tree.0,
+        Policy::default(),
+        Limits::default(),
+        1,
+        &WorkerPermit::for_test(),
+    )
+    .unwrap();
+    assert!(!load.snapshot.discovery_complete());
+    assert_eq!(load.snapshot.initial_selection(), Some(tree.0.as_path()));
+    let prefix = load
+        .snapshot
+        .prepare("", 20, None, &WorkerPermit::for_test())
+        .unwrap();
+    let prefix_targets: Vec<_> = prefix
+        .rows
+        .iter()
+        .filter_map(|row| row.target.as_ref().map(|target| target.0.clone()))
+        .collect();
+    assert_eq!(
+        prefix_targets,
+        vec![
+            tree.0.clone(),
+            tree.0.join("alpha"),
+            tree.0.join("middle.org"),
+            tree.0.join("zulu")
+        ]
+    );
+    let discovery = load
+        .discovery
+        .expect("unvisited directory children have a continuation");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let complete = loop {
+        if let Some(result) = discovery.poll() {
+            break result.unwrap();
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "discovery did not finish"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    };
+    assert!(complete.discovery_complete());
+    let actual = complete
+        .prepare("", 100, None, &WorkerPermit::for_test())
+        .unwrap();
+    let expected = tree
+        .facts()
+        .prepare("", 100, None, &WorkerPermit::for_test())
+        .unwrap();
+    let targets = |projection: &crate::tui::entry_view::EntryProjection| {
+        projection
+            .rows
+            .iter()
+            .filter_map(|row| row.target.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(targets(&actual), targets(&expected));
+    assert_eq!(actual.matched, expected.matched);
+    // The published prefix remains immutable after its continuation completes.
+    let retained = load
+        .snapshot
+        .prepare("", 20, None, &WorkerPermit::for_test())
+        .unwrap();
+    assert_eq!(targets(&prefix), targets(&retained));
+}
+
+#[test]
+fn completed_or_limited_initial_discovery_needs_no_continuation() {
+    let tree = Tree::new();
+    tree.file("leaf.org");
+    for limits in [
+        Limits::default(),
+        Limits {
+            nodes: 1,
+            ..Limits::default()
+        },
+    ] {
+        let load = scan::scan_navigation(
+            &tree.0,
+            Policy::default(),
+            limits,
+            0,
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        assert!(load.snapshot.discovery_complete());
+        assert!(load.discovery.is_none());
+    }
+    tree.file("branch/deep/leaf.org");
+    let load = scan::scan_navigation(
+        &tree.0,
+        Policy::default(),
+        Limits {
+            depth: 1,
+            ..Limits::default()
+        },
+        20,
+        &WorkerPermit::for_test(),
+    )
+    .unwrap();
+    assert!(load.snapshot.discovery_complete());
+    assert!(load.discovery.is_none());
 }
 
 #[test]
@@ -331,6 +447,7 @@ fn limits_report_partial_and_protected_selection_can_overflow() {
 fn packed_invalid_names_remain_distinct_when_display_labels_collide() {
     let mut facts = Facts {
         root: PathBuf::from("/raw-name-fixture"),
+        discovery_complete: true,
         policy: Policy::default(),
         limit: None,
         unreadable_directories: 0,

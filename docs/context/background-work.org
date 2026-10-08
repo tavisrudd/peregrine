@@ -319,6 +319,15 @@ window jobs until its view closes; the last lease is reconciled immediately so
 the registry does not retain a dead resource snapshot. Overlay preview parking
 keeps the origin owner and does not count as departure.
 
+Progressive entry discovery transfers one finite continuation job to the shared
+buffer authority after prefix admission. Attached windows share that job; the
+last buffer owner cancels it, and refresh cancels it before replacing policy.
+Queued facts use the existing retirement wrapper so closing before collection
+does not free large arenas on the input thread. Pending discovery participates
+in the entry window's bounded input wait, including when its wake arrived before
+the terminal event pump was ready. Completed facts advance the buffer revision;
+each window prepares its current query and projection independently.
+
 * Invariants this area leans on
 :PROPERTIES:
 :ID:       org:01a0f3ca-738f-70cd-b692-c0c15f0821fc

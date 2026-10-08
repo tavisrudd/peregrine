@@ -22,6 +22,7 @@ import sys
 import time
 import tempfile
 import unittest
+from types import SimpleNamespace
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
@@ -53,7 +54,7 @@ class TimedViewer(Viewer):
         return True
 
     def observed_at(self, predicate) -> int:
-        for frame in reversed(self.observed_frames):
+        for frame in self.observed_frames:
             if predicate(frame["text"]):
                 return frame["at_ns"]
         raise AssertionError("ready screen has no recorded complete frame")
@@ -68,6 +69,17 @@ def tree_listing_ready(text: str, expected_nodes: int) -> bool:
     return (search_prompt(text) and re.search(rf"\b{expected} matches\b", text) is not None
             and "limited scan" not in text
             and re.search(r"\b\d+ unlisted\b", text) is not None)
+
+
+def tree_populated_ready(text: str) -> bool:
+    # A root-only launcher seed has neither a child filename nor connectors.
+    return (search_prompt(text) and "000-preview.org" in text
+            and any(connector in text for connector in ("├", "└", "│")))
+
+
+def tree_blank_root_ready(text: str, source_marker: str, preview_marker: str) -> bool:
+    return (tree_populated_ready(text) and source_marker not in text
+            and preview_marker not in text)
 
 
 def tree_preview_ready(text: str, expected_nodes: int, marker: str) -> bool:
@@ -161,7 +173,7 @@ def wait_ready(viewer: TimedViewer, predicate, description: str,
 
 def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
               output: Path, cpu: int, aslr: bool, use_perf: bool,
-              timeout: float, faces: Path) -> dict:
+              timeout: float, faces: Path, root_first: bool = False) -> dict:
     root = Path(manifest["root"])
     source = Path(manifest["source"])
     counter_path = output.with_suffix(".perf.csv")
@@ -234,21 +246,42 @@ def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
         else:
             prompt_ns, prompt_rss = wait_ready(
                 viewer, search_prompt, "directory Search prompt", timeout)
+            populated_ns, populated_rss = wait_ready(
+                viewer, tree_populated_ready, "populated directory viewport", timeout)
+            populated_frame = next(frame["text"] for frame in viewer.observed_frames
+                                   if frame["at_ns"] == populated_ns)
+            if root_first:
+                if not tree_blank_root_ready(populated_frame, manifest["source_marker"],
+                                             manifest["preview_marker"]):
+                    raise AssertionError("initial root viewport contains a file preview")
             listing_ns, listing_rss = wait_ready(
                 viewer, lambda text: tree_listing_ready(text, manifest["accepted_nodes"]),
                 "complete tree listing", timeout)
-            preview_ns, preview_rss = wait_ready(
-                viewer, lambda text: tree_preview_ready(
-                    text, manifest["accepted_nodes"], manifest["preview_marker"]),
-                "complete tree listing and selected-file preview", timeout)
             milestones = {
                 "prompt_ms": (prompt_ns - route_started) / 1e6,
+                "populated_tree_ms": (populated_ns - route_started) / 1e6,
                 "listing_ms": (listing_ns - route_started) / 1e6,
-                "listing_preview_ms": (preview_ns - route_started) / 1e6,
                 "rss_prompt_kb": prompt_rss,
+                "rss_populated_tree_kb": populated_rss,
                 "rss_listing_kb": listing_rss,
-                "rss_listing_preview_kb": preview_rss,
             }
+            if root_first:
+                if not tree_blank_root_ready(viewer.text(), manifest["source_marker"],
+                                             manifest["preview_marker"]):
+                    raise AssertionError("discovery completion changed the blank root preview")
+                fresh_started_ns = time.perf_counter_ns()
+                viewer.send(b"\x1b[B")
+            preview_ns, preview_rss = wait_ready(
+                viewer, lambda text: tree_preview_ready(
+                    text, manifest["accepted_nodes"], manifest["preview_marker"])
+                    and manifest["source_marker"] not in text,
+                "complete tree listing and selected-file preview", timeout)
+            if root_first:
+                milestones["fresh_preview_ms"] = (preview_ns - fresh_started_ns) / 1e6
+                milestones["rss_fresh_preview_kb"] = preview_rss
+            else:
+                milestones["listing_preview_ms"] = (preview_ns - route_started) / 1e6
+                milestones["rss_listing_preview_kb"] = preview_rss
             if route in ("x-d",):
                 viewer.send(b"\x07")
                 viewer.wait_for(
@@ -280,6 +313,11 @@ def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
             "first_frame_ms": first_frame_ms,
             "source_ready_ms": source_ready_ms,
             "milestones": milestones,
+            "directory_initial_selection_policy": (
+                "root-blank" if root_first else "automatic-first-file") if route != "x-f" else None,
+            "populated_tree_before_full_count": (
+                not tree_listing_ready(populated_frame, manifest["accepted_nodes"]))
+                if route != "x-f" else None,
             "picker_initial_selection": (initial_selection[0]
                                           if initial_selection is not None else None),
             "picker_initial_selected_type": ("recent-source" if route == "x-f" else None),
@@ -400,7 +438,8 @@ def execute(args) -> Path:
                             row = run_route(
                                 binaries[arm], manifest, route, width, HEIGHT,
                                 sample_path, args.cpu, args.aslr, not args.no_perf,
-                                args.timeout, faces)
+                                args.timeout, faces, root_first=(args.candidate_root_first
+                                    if arm == "candidate" else args.control_root_first))
                             row.update({"case": case, "files": file_count, "arm": arm,
                                         "round": round_index, "loadavg": os.getloadavg()[0]})
                             raw_rows.append(row)
@@ -408,9 +447,11 @@ def execute(args) -> Path:
                             raw.flush()
 
     milestones = ("first_frame_ms", "source_ready_ms", "prompt_ms", "listing_ms",
-                  "listing_preview_ms", "fresh_preview_ms")
+                  "populated_tree_ms", "listing_preview_ms", "fresh_preview_ms")
     summary = {
-        "schema": 1,
+        "schema": 2,
+        "directory_root_first": {"control": args.control_root_first,
+                                 "candidate": args.candidate_root_first},
         "control": str(args.control.resolve()),
         "candidate": str(args.candidate.resolve()),
         "files": {str(count): manifest for count, manifest in manifests.items()},
@@ -475,6 +516,13 @@ def execute(args) -> Path:
 
 
 class ReadinessTests(unittest.TestCase):
+    def test_milestones_use_first_matching_completed_frame(self):
+        observer = SimpleNamespace(observed_frames=[
+            {"at_ns": 10, "text": "Search:"},
+            {"at_ns": 20, "text": "Search: populated"},
+        ])
+        self.assertEqual(TimedViewer.observed_at(observer, search_prompt), 10)
+
     def test_tree_readiness_requires_full_count_and_preview(self):
         full = "Search: 1447 matches\n1000 unlisted\nOV_PREVIEW_000000"
         self.assertTrue(tree_listing_ready(full, 1_447))
@@ -484,6 +532,19 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(tree_listing_ready(full + " limited scan", 1_447))
         self.assertFalse(tree_preview_ready("Search: 1,447 matches\n1000 unlisted",
                                             1_447, "OV_PREVIEW_000000"))
+
+    def test_populated_viewport_is_independent_of_complete_discovery(self):
+        seed = "f/\nSearch:"
+        populated = "f/\n├ 000-preview.org\n└ unexplored\nSearch:"
+        self.assertFalse(tree_populated_ready(seed))
+        self.assertTrue(tree_populated_ready(populated))
+        self.assertFalse(tree_listing_ready(populated, 1_447))
+        self.assertTrue(tree_blank_root_ready(populated, "OV_SOURCE", "OV_PREVIEW"))
+        self.assertFalse(tree_blank_root_ready(populated + " OV_SOURCE", "OV_SOURCE", "OV_PREVIEW"))
+        self.assertFalse(tree_blank_root_ready(populated + " OV_PREVIEW", "OV_SOURCE", "OV_PREVIEW"))
+        complete = populated + "\n1447 matches\n1000 unlisted"
+        self.assertTrue(tree_populated_ready(complete))
+        self.assertTrue(tree_listing_ready(complete, 1_447))
 
     def test_picker_readiness_distinguishes_reused_source_from_fresh_preview(self):
         initial = "header\nOV_SOURCE_C448\n1/1000 Find file:"
@@ -531,6 +592,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("control", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--control-root-first", action="store_true",
+                        help="control initially selects root with blank preview")
+    parser.add_argument("--candidate-root-first", action="store_true",
+                        help="candidate initially selects root with blank preview")
     parser.add_argument("--files", type=int, nargs="+", choices=FILE_COUNTS, default=FILE_COUNTS)
     parser.add_argument("--widths", type=int, nargs="+", choices=WIDTHS, default=WIDTHS)
     parser.add_argument("--routes", nargs="+", choices=ROUTES, default=ROUTES,

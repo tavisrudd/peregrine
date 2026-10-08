@@ -170,6 +170,20 @@ terminal frame. Replacement drops it and restores the outgoing checkpoint;
 keyboard acceptance restores ordinary landing, while click acceptance retains
 the proved source point.
 
+Progressive directory discovery belongs to the shared entry buffer. Initial
+admission transfers a finite worker continuation with the immutable prefix;
+completion advances that buffer's revision once. Attached windows retain their
+own query, selection and geometry and prepare against the new facts. Refresh
+cancels the continuation before changing policy, and losing the last buffer
+owner cancels it. Queued snapshots use worker retirement rather than releasing
+large arenas on the UI thread. A discovery failure remains buffer-local until
+refresh. [[file:../C449/index.org][Progressive admission]] records this contract.
+
+#+begin_example
+opening worker -> immutable prefix + continuation -> shared entry buffer
+completion -> new snapshot/revision -> each attached window's current query
+#+end_example
+
 Directory selection metadata belongs to the entry window, keyed by raw selected
 path and discovery revision. Only its cancellable worker reads filesystem facts;
 selection, refresh and disposal revoke old work. The entry window retains query
@@ -190,12 +204,12 @@ window and retains its requested root, so another pending =M-.= toggle starts at
 that request. Rerooting cancels deferred acceptance before replacing work.
 
 The CLI directory launcher retains its invocation role on the entry window.
-Its root-only seed is replaced by the full provider under ordinary buffer
+Its root-only seed is replaced by the initial populated provider under ordinary buffer
 admission and records no history; cancellation drops that seed runtime. Opening
 workers remain scoped to the captured buffer and window. Only a successful
 launcher file acceptance publishes one frame-consumed root effect, and failed
 installation leaves the launcher and its selection authoritative. The seed
-retains its immutable launch request until full admission succeeds; refresh,
+retains its immutable launch request until initial tree admission succeeds; refresh,
 hidden/ignore changes and reroot retry through the same worker-side endpoint
 resolver. Retry re-arms both startup input barriers, while failed ordinary
 reroots preserve their already-complete query and selection.

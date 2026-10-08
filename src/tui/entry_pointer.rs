@@ -438,6 +438,20 @@ mod tests {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
             }
+            // Exercise pointer dispatch with the normal file-preview allocation.
+            // Directory opening now starts on its root with the preview hidden.
+            let entries = nav.app.entries.as_mut().unwrap();
+            entries.command(
+                Command::MenuNext,
+                KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+            );
+            assert!(entries.selected_target().unwrap().0.ends_with("alpha.org"));
+            let deadline = Instant::now() + std::time::Duration::from_secs(10);
+            while entries.waiting() {
+                entries.poll();
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
             let layout = nav.app.frame_layout().placed(Placement {
                 x: offset,
                 frame_width: width + offset,

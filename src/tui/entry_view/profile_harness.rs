@@ -37,9 +37,8 @@ fn directory_provider_profile_harness() {
         let (policy, roots) =
             sample(|| source.navigation_roots(&worker_root.join("source.org"), None, permit));
         let root_policy = policy?;
-        let (metadata, selected_metadata) = sample(|| {
-            super::super::file_info::selection_info(&worker_root.join("000-preview.org"), permit)
-        });
+        let (metadata, selected_metadata) =
+            sample(|| super::super::file_info::selection_info(&worker_root, permit));
         metadata?;
         let (provider, preparation) = sample(|| {
             prepare_entry_provider(
@@ -66,32 +65,79 @@ fn directory_provider_profile_harness() {
         assert!(Instant::now() < deadline, "provider preparation deadline");
         std::thread::sleep(Duration::from_millis(1));
     };
-    let selected = buffer
-        .entry_window()
-        .unwrap()
-        .preview_target()
-        .expect("selected preview");
-    let target_path = buffer
-        .entry_window()
-        .unwrap()
-        .selected_target()
-        .unwrap()
-        .0
-        .clone();
-    assert_eq!(target_path, root.join("000-preview.org"));
-    assert!(!buffer.entry_window().unwrap().projection.partial);
-    let rows_projected = buffer.entry_window().unwrap().projection.rows.len();
-    let matched = buffer.entry_window().unwrap().projection.matched;
-    let layout = buffer.frame_layout();
-    let tree = buffer.entry_window().unwrap().allocations(layout).entries;
+    let initial_discovery_complete = buffer.entry_window().unwrap().snapshot.discovery_complete();
+    let initial_rows_projected = buffer.entry_window().unwrap().projection.rows.len();
+    assert_eq!(
+        buffer.entry_window().unwrap().selected_target().unwrap().0,
+        root
+    );
+    assert!(buffer.entry_window().unwrap().preview_target().is_none());
     let mut canvas = Canvas::default();
     let (_, first_provider_draw) = sample(|| {
         canvas.begin_frame(columns, rows);
         buffer.draw_in(&mut canvas, buffer.frame_layout()).unwrap();
     });
-    // Time from this local observation onward. Preview work may already have
-    // finished while its main provider crossed the worker channel; this is a
-    // remaining wait, not the preview worker's CPU time or end-to-end latency.
+    // Admission is now a bounded prefix. Observe full completion separately;
+    // this thread's sample excludes the discovery and query workers' CPU.
+    let (_, discovery_remaining_wait) = sample(|| loop {
+        buffer.poll_geometry();
+        buffer.poll_background();
+        let entries = buffer.entry_window().unwrap();
+        let complete = entries.snapshot.discovery_complete()
+            && entries.query_job.is_none()
+            && entries.job.is_none();
+        {
+            let shared = entries.buffer.current.try_lock().expect("discovery state");
+            assert!(
+                shared.discovery_error.is_none(),
+                "discovery failed: {:?}",
+                shared.discovery_error
+            );
+        }
+        assert!(Instant::now() < deadline, "discovery readiness deadline");
+        if complete {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    });
+    assert_eq!(
+        buffer.entry_window().unwrap().selected_target().unwrap().0,
+        root
+    );
+    assert!(buffer.entry_window().unwrap().preview_target().is_none());
+    assert!(!buffer.entry_window().unwrap().projection.partial);
+    let rows_projected = buffer.entry_window().unwrap().projection.rows.len();
+    let matched = buffer.entry_window().unwrap().projection.matched;
+    let layout = buffer.frame_layout();
+    let tree = buffer.entry_window().unwrap().allocations(layout).entries;
+    let fresh_path = root.join("000-preview.org");
+    {
+        let entries = buffer.entry_window().unwrap();
+        let index = entries
+            .selectable
+            .iter()
+            .position(|row| {
+                entries.projection.rows[*row]
+                    .target
+                    .as_ref()
+                    .is_some_and(|target| target.0 == fresh_path)
+            })
+            .expect("fresh preview file is visible");
+        entries.select_index(index);
+        entries.fit(layout);
+    }
+    let selected = buffer
+        .entry_window()
+        .unwrap()
+        .preview_target()
+        .expect("selected file preview");
+    assert_eq!(
+        buffer.entry_window().unwrap().selected_target().unwrap().0,
+        fresh_path
+    );
+    // Time from this local observation onward, after explicitly selecting the
+    // file. This is a remaining wait, excluding selection setup and the preview
+    // worker's CPU; it is not end-to-end preview latency.
     let (_, preview_remaining_wait) = sample(|| {
         while !buffer.entry_window().unwrap().preview.ready_for(&selected) {
             buffer.poll_geometry();
@@ -107,7 +153,7 @@ fn directory_provider_profile_harness() {
         buffer.draw_in(&mut canvas, buffer.frame_layout()).unwrap();
     });
     // Measure a separate real directory preview after the main provider and
-    // its initial preview. Preview presentation changes scan limits/layout;
+    // its explicitly selected file preview. Preview presentation changes scan limits/layout;
     // it is never used here as a substitute for navigation without preview.
     let preview_job = WorkerJob::spawn("directory-preview-profile", move |permit| {
         let (preview, phase) = sample(|| {
@@ -144,9 +190,13 @@ fn directory_provider_profile_harness() {
         serde_json::json!({
             "columns": columns, "rows": rows, "matched": matched,
             "tree_columns": tree.width, "tree_rows": tree.height,
-            "projected_rows": rows_projected, "selected_type": "file",
+            "projected_rows": rows_projected, "selected_type": "root",
+            "initial_discovery_complete": initial_discovery_complete,
+            "initial_projected_rows": initial_rows_projected,
+            "discovery_remaining_wait": discovery_remaining_wait,
+            "fresh_selected_type": "file",
             "roots": roots, "selected_metadata": selected_metadata,
-            "provider_preparation": preparation, "first_provider_draw": first_provider_draw,
+            "provider_preparation": preparation, "provider_preparation_scope": "bounded initial admission; excludes remaining discovery", "first_provider_draw": first_provider_draw,
             "preview_remaining_wait": preview_remaining_wait, "first_ready_draw": first_ready_draw,
             "directory_preview_preparation": directory_preview_preparation,
             "directory_preview_draw": directory_preview_draw,

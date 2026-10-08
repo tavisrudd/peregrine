@@ -1015,6 +1015,13 @@ restored after errors and does not apply to ordinary directory previews in
 find-file. It adds no second cell traversal. The independently customizable
 =directory-search-prompt= face shares the minibuffer prompt's built-in properties.
 
+Entry windows retain their last fitted frame layout. Root selection uses the
+full tree body and suppresses its auxiliary preview; a child selection refits
+the preview pane before requesting the target. The first load therefore receives
+its actual dimensions rather than preparing zero-sized rows and refitting them
+after admission. Geometry projections and pointer witnesses retain their existing
+generation checks.
+
 The generic =WindowInput= capability defaults to no prompt. Directory navigation
 exports a borrowed descriptor; ordinary source views and preview-only entry
 trees export none. Frame drawing reads only its selected view when no overlay

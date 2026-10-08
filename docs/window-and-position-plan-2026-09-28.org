@@ -165,10 +165,14 @@ Zoom is per window, including when two windows display the same buffer.
   precedes =#=, the content query follows it, and one result per file lands at
   its first matching location. [[file:../notes/C418/index.org][Directory content search]]
   owns the implementation and gates.
-- <<decision-directory-root-selection>> User direction, 2026-10-07: the cwd
-  row must not be selected automatically or by keyboard row navigation. It
-  remains accessible by mouse, avoiding an automatic duplicate contents tree.
-  [[file:../notes/C413/index.org][Root selection]] records the implementation.
+- <<decision-directory-root-selection>> User direction, 2026-10-08: initial
+  directory admission selects its starting root and leaves the preview blank.
+  The tree appears before full recursive discovery, without a total match count
+  until completion. A useful directory or project summary is deferred.
+  Keyboard navigation skips the root after admission; mouse selection retains
+  access. [[file:../notes/C449/index.org][Progressive directory admission]]
+  supersedes the automatic-selection part of
+  [[file:../notes/C413/index.org][the earlier root-selection decision]].
 - <<decision-directory-match-movement>> User direction, 2026-10-07: C-s and C-r
   move through actual directory query matches, including directories that match.
   They skip nonmatching connecting ancestors and stop at the ends. Arrow keys

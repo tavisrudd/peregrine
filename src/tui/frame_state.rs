@@ -3346,6 +3346,18 @@ mod tests {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(1));
         }
+        // Move from the initial root to a file before testing its preview
+        // or movement among file rows.
+        entries.command(
+            ViewCommand::MenuNext,
+            KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+        );
+        assert_ne!(entries.selected_target().unwrap().0, fixture.root);
+        while entries.waiting() {
+            entries.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
         for character in "preview-file.rs".chars() {
             session.navigation.app.entries.as_mut().unwrap().command(
                 ViewCommand::EntrySelfInsert,
@@ -3463,6 +3475,18 @@ mod tests {
         let local = session.navigation.app.frame_layout();
         let entries = session.navigation.app.entries.as_mut().unwrap();
         entries.fit(local);
+        while entries.waiting() {
+            entries.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        // Move from the initial root to a file before testing its preview
+        // or movement among file rows.
+        entries.command(
+            ViewCommand::MenuNext,
+            KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+        );
+        assert_ne!(entries.selected_target().unwrap().0, fixture.root);
         while entries.waiting() {
             entries.poll();
             assert!(Instant::now() < deadline);

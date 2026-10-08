@@ -730,10 +730,12 @@ to the existing row commands, one row per tick, in focused or inactive entry
 windows; the latter keep frame focus and the active keyboard maps. Parked
 background readiness includes their shared preview requests, so replacement
 previews finish without another input event. The mode supplies a keyboard row
-boundary that excludes the cwd root from automatic fallback, arrows, pages and
-endpoints. Its pointer target remains available, and an explicit root selection
-survives refitting with an empty query. A directory with no eligible children has no automatic
-selection or preview. Named document search commands reuse
+boundary that excludes the cwd root from fallback after admission, arrows, pages
+and endpoints. First admission explicitly selects the root. Its preview remains
+blank and tree geometry uses the full body until selection moves to a child.
+Its pointer target remains available, and an explicit root selection survives
+refitting with an empty query. An empty directory retains its initial root
+selection and has no preview. Named document search commands reuse
 the entry interaction. A buffer-wide refresh generation prevents an older window's request
 from replacing newer facts. Query replacement cancels query and projection work; resize and theme changes
 cancel only geometry projection and retain prepared query facts. Publication
@@ -773,6 +775,22 @@ preview loader checks both against its loaded snapshot before constructing the
 ordinary literal position and mark; changed files require search refresh.
 The same preview cache, current-line styling and acceptance pipeline serve these
 locations and normal find-file previews. No nested isearch layer is created.
+
+Navigation admission uses a bounded breadth-first prefix: at most the requested
+viewport-height number of directory enumerations, with a soft 4,096-node stop
+between directories. Root enumeration is always required, and an individual
+large directory can exceed that soft target. One immutable prefix is copied on
+the worker; the original traversal continues without rescanning. =EntryLoad=
+transfers its cancellable completion job to the shared =EntryBuffer= authority.
+Queued results use the existing snapshot retirement wrapper. Completion advances
+the shared revision; each attached window reruns its current query and preserves
+its eligible raw selection identity. Discovery does not occupy the window refresh slot
+or block M-x, input or available-row navigation. Enter with no available target
+waits for discovery and the current query to settle. Refresh cancels it before changing
+policy. Failure is retained in shared buffer state with refresh guidance. The
+match-count header remains blank until completion, while omission rows distinguish
+known counts from unscanned contents. Preview loading retains its existing bounded
+complete scan and shared factory.
 
 Discovery is breadth first, preserves raw filename bytes independently of safe
 labels, includes empty directories and does not recursively follow symlinks.
@@ -874,12 +892,12 @@ Preview drawing, matching and ordinary filesystem buffers have no additional wor
 =ov= starts the directory launcher at the resolved project root, falling back to the
 invocation directory. =ov DIR= uses =DIR= as its initial root while retaining the
 invocation and discovered project endpoints for =M-.=. =EntryLaunch::admit= installs
-the shared directory provider's root-only seed before starting its full scan. The
-seed and completed provider use the same key when their roots agree; replacing the
+the shared directory provider's root-only seed before preparing its initial
+populated tree. The seed and admitted provider use the same key when their roots agree; replacing the
 seed kills its transient runtime and records no buffer or file history. Launcher
 input queues in FIFO order while the opening worker resolves roots and discovery;
 the query prompt is already visible, and =q= remains query text. The seed keeps
-the original launch request until full admission succeeds, so refresh and policy
+the original launch request until initial tree admission succeeds, so refresh and policy
 changes retry endpoint resolution on the opening worker. =Esc= and =C-g= use the
 directory-search map's named bury command to exit. A successful file accept closes
 the launcher and makes that file the session root. Directory argument output flags

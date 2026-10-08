@@ -3,23 +3,51 @@ use crate::worker::WorkerPermit;
 use ignore::WalkBuilder;
 use std::{collections::VecDeque, ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
 
-pub(super) fn scan(
-    root: &Path,
-    policy: Policy,
+/// Mutable discovery state is moved between workers without rescanning parents.
+struct Scanner {
+    facts: Facts,
     limits: Limits,
-    permit: &WorkerPermit,
-) -> Result<Facts, String> {
-    permit.check()?;
-    if !root.is_dir() {
-        return Err("Directory root is unavailable".to_owned());
+    queue: VecDeque<usize>,
+}
+
+impl Scanner {
+    fn new(
+        root: &Path,
+        policy: Policy,
+        limits: Limits,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
+        permit.check()?;
+        if !root.is_dir() {
+            return Err("Directory root is unavailable".to_owned());
+        }
+        let facts = Facts::seed(root, policy);
+        let label = facts.label(0).len();
+        if limits.nodes == 0 || label + std::mem::size_of::<Node>() > limits.bytes {
+            return Err("Directory limits cannot hold the root".to_owned());
+        }
+        Ok(Self {
+            facts,
+            limits,
+            queue: VecDeque::from([0]),
+        })
     }
-    let mut facts = Facts::seed(root, policy);
-    let label = facts.label(0).len();
-    if limits.nodes == 0 || label + std::mem::size_of::<Node>() > limits.bytes {
-        return Err("Directory limits cannot hold the root".to_owned());
+
+    fn visit_next(&mut self, permit: &WorkerPermit) -> Result<bool, String> {
+        let Some(parent) = self.queue.pop_front() else {
+            return Ok(false);
+        };
+        self.visit(parent, permit)?;
+        Ok(true)
     }
-    let mut queue = VecDeque::from([0]);
-    while let Some(parent) = queue.pop_front() {
+
+    fn visit(&mut self, parent: usize, permit: &WorkerPermit) -> Result<(), String> {
+        let Self {
+            facts,
+            limits,
+            queue,
+        } = self;
+        let policy = facts.policy;
         permit.check()?;
         if facts.nodes[parent].depth >= limits.depth {
             facts.nodes[parent].state = Children::DepthLimited;
@@ -28,7 +56,7 @@ pub(super) fn scan(
                 facts.nodes[entry].state = Children::DepthLimited;
             }
             facts.limit = Some(Limit::Depth);
-            break;
+            return Ok(());
         }
         let path = facts.path(parent);
         let mut builder = WalkBuilder::new(&path);
@@ -135,9 +163,81 @@ pub(super) fn scan(
             Children::Complete
         };
         if facts.limit.is_some() {
-            break;
+            queue.clear();
+            return Ok(());
         }
         queue.extend((start..end).filter(|entry| facts.is_dir(*entry)));
+        Ok(())
     }
-    Ok(facts)
+
+    fn finish(mut self, permit: &WorkerPermit) -> Result<Facts, String> {
+        while self.visit_next(permit)? {}
+        self.facts.discovery_complete = true;
+        Ok(self.facts)
+    }
+}
+
+pub(super) fn scan(
+    root: &Path,
+    policy: Policy,
+    limits: Limits,
+    permit: &WorkerPermit,
+) -> Result<Facts, String> {
+    Scanner::new(root, policy, limits, permit)?.finish(permit)
+}
+
+/// Admit one immutable prefix after whole-directory enumerations, retaining the
+/// original traversal for completion. The node threshold is checked between
+/// directories so accepted children stay sorted and form contiguous ranges.
+pub(super) fn scan_navigation(
+    root: &Path,
+    policy: Policy,
+    limits: Limits,
+    budget: usize,
+    permit: &WorkerPermit,
+) -> Result<crate::tui::entry_view::EntryLoad, String> {
+    use crate::{tui::entry_view::OwnedSnapshot, worker::WorkerJob};
+    use std::sync::Arc;
+    let mut scanner = Scanner::new(root, policy, limits, permit)?;
+    for _ in 0..budget.max(1) {
+        if !scanner.visit_next(permit)? || scanner.facts.len() >= 4096 {
+            break;
+        }
+    }
+    if scanner.queue.is_empty() {
+        scanner.facts.discovery_complete = true;
+        return Ok(crate::tui::entry_view::EntryLoad {
+            snapshot: Arc::new(scanner.facts),
+            discovery: None,
+        });
+    }
+    let snapshot = Arc::new(scanner.facts.clone());
+    let discovery = WorkerJob::spawn_waking("entry-discovery", move |permit| {
+        Ok(OwnedSnapshot::new(Arc::new(scanner.finish(permit)?)))
+    });
+    Ok(crate::tui::entry_view::EntryLoad {
+        snapshot,
+        discovery: Some(discovery),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resumed_scanner_does_not_enumerate_finished_parents_again() {
+        let tree = crate::directory::tests::Tree::new();
+        tree.file("branch/old.org");
+        let permit = WorkerPermit::for_test();
+        let mut scanner =
+            Scanner::new(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+        assert!(scanner.visit_next(&permit).unwrap());
+        tree.file("new-root.org");
+        tree.file("branch/new-child.org");
+        let facts = scanner.finish(&permit).unwrap();
+        let paths: Vec<_> = (0..facts.len()).map(|entry| facts.path(entry)).collect();
+        assert!(!paths.contains(&tree.0.join("new-root.org")));
+        assert!(paths.contains(&tree.0.join("branch/new-child.org")));
+    }
 }

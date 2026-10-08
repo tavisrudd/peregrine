@@ -510,6 +510,14 @@ the source file and the first selected preview have distinct body markers.
 Fixture verification runs before measurement and is outside every timed
 interval.
 
+The observer distinguishes initial populated-tree readiness from full-count
+readiness. =--candidate-root-first= selects the current root-first, blank-preview
+policy against older controls; =--control-root-first= does the same for the control
+and null. Root-first runs explicitly select the first file after full discovery
+and measure that preview from the key write. Older automatic-preview timings
+remain a separate boundary. Receipts record whether the first populated frame
+still lacked the completed count; fast scans need not expose a partial frame.
+
 =scripts/directory_startup_profile.py= compares three interleaved arms
 (control, candidate and a control null) across six rotating orders, with one
 discarded warm-up per arm and case. It measures no-argument project discovery,
@@ -544,12 +552,13 @@ The receipt retains each arm's observations, paired control ratios, A/A-null
 ratios, load averages, fixture manifest and counter scope.
 
 #+begin_src sh
-# Use the release binaries retained before and after the change.
+# Use retained old-policy control and root-first candidate release binaries.
+# Add --control-root-first when the control also uses root-first admission.
 # Collect six-round frame and route timing without perf's observer overhead.
-python3 scripts/directory_startup_profile.py CONTROL CANDIDATE \
+python3 scripts/directory_startup_profile.py CONTROL CANDIDATE --candidate-root-first \
   --files 1000 5000 10000 --widths 100 54 --rounds 6 --no-perf
 # Repeat the same workload to collect process-tree hardware counters.
-python3 scripts/directory_startup_profile.py CONTROL CANDIDATE \
+python3 scripts/directory_startup_profile.py CONTROL CANDIDATE --candidate-root-first \
   --files 1000 5000 10000 --widths 100 54 --rounds 6
 # Check fixture verification and readiness parser behavior without launching viewers.
 python3 -m unittest scripts.directory_tree_fixture scripts.directory_startup_profile
@@ -559,12 +568,13 @@ python3 -m unittest scripts.directory_tree_fixture scripts.directory_startup_pro
 same verified fixtures. It uses the actual responsive tree allocation from the
 shared provider factory, then samples discovery, empty-query parsing/matching
 and summary projection through their existing implementations. The provider
-test separately measures root resolution, a selected-metadata probe, complete
-provider preparation, shared canvas drawing and directory-preview preparation.
+test separately measures root resolution, a selected-root metadata probe, bounded
+initial provider preparation, remaining discovery wait, shared canvas drawing and
+directory-preview preparation.
 The metadata probe warms the selected path; it is not the asynchronous metadata
 job's latency. Normal selected-file preview readiness uses the shared preview
-engine. Its remaining wait begins after provider collection and can exclude work
-that already finished. It is not end-to-end preview latency.
+engine after explicitly selecting the first file. Its remaining wait begins
+after selection setup and can exclude work that already finished. It is not end-to-end preview latency.
 
 Each phase records current-thread CPU time, wall time and allocation events.
 These test-only counters are absent from the shipped executable and exclude

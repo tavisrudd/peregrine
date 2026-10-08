@@ -783,10 +783,15 @@ with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a director
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
 `C-s` and `C-r` move through matching files and directories without wrapping.
 Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
-The cwd row is mouse-selectable context; automatic selection and keyboard movement
-skip it. The wheel moves one row per tick, including connecting directories.
+The starting directory is selected initially, with a blank preview and the tree
+using the full window body. Moving to a child enables the normal preview pane.
+Keyboard movement skips the root thereafter; mouse clicks can select it again.
+The wheel moves one row per tick, including connecting directories.
 Over an inactive directory pane, it moves that pane without changing focus.
-An empty directory has no automatic selection or contents preview.
+An empty directory keeps its root selected with no contents preview.
+A bounded first tree appears while recursive discovery continues in the background.
+Its total match count stays hidden until discovery finishes. You can type and
+move through available rows meanwhile; completion preserves your query and selection.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.
 Directory-mode is a window whose persistent search uses the frame minibuffer.

@@ -43,6 +43,20 @@ pub(crate) trait EntrySource: Sync {
         policy: EntryPolicy,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String>;
+    /// Admit usable facts while optional discovery continues under the buffer's
+    /// ownership. Sources without progressive discovery simply load once.
+    fn load_navigation(
+        &self,
+        root: &Path,
+        policy: EntryPolicy,
+        _budget: usize,
+        permit: &WorkerPermit,
+    ) -> Result<EntryLoad, String> {
+        Ok(EntryLoad {
+            snapshot: self.load(root, policy, permit)?,
+            discovery: None,
+        })
+    }
     /// A cheap immutable starting snapshot for launchers that can be shown
     /// while the full provider is prepared in the background.
     fn seed(&self, _root: &Path, _policy: EntryPolicy) -> Option<Arc<dyn EntrySnapshot>> {
@@ -73,8 +87,18 @@ pub(crate) trait EntrySource: Sync {
         root.join("*directory*.org")
     }
 }
+pub(crate) struct EntryLoad {
+    pub snapshot: Arc<dyn EntrySnapshot>,
+    pub discovery: Option<WorkerJob<OwnedSnapshot>>,
+}
 pub(crate) trait EntrySnapshot: Send + Sync {
     fn root(&self) -> &Path;
+    fn discovery_complete(&self) -> bool {
+        true
+    }
+    fn initial_selection(&self) -> Option<&Path> {
+        None
+    }
     fn prepare(
         &self,
         query: &str,
@@ -237,6 +261,12 @@ impl TreeEntries for EntryProjection {
 impl EntrySnapshot for crate::directory::Facts {
     fn root(&self) -> &Path {
         &self.root
+    }
+    fn discovery_complete(&self) -> bool {
+        self.discovery_complete
+    }
+    fn initial_selection(&self) -> Option<&Path> {
+        Some(&self.root)
     }
     fn prepare(
         &self,
@@ -496,10 +526,10 @@ impl Drop for EntryProjection {
     }
 }
 #[derive(Clone)]
-struct OwnedSnapshot(Arc<RetiredSnapshot>);
+pub(crate) struct OwnedSnapshot(Arc<RetiredSnapshot>);
 struct RetiredSnapshot(Option<Arc<dyn EntrySnapshot>>);
 impl OwnedSnapshot {
-    fn new(snapshot: Arc<dyn EntrySnapshot>) -> Self {
+    pub(crate) fn new(snapshot: Arc<dyn EntrySnapshot>) -> Self {
         Self(Arc::new(RetiredSnapshot(Some(snapshot))))
     }
 }
@@ -522,6 +552,8 @@ struct SharedEntries {
     refresh_generation: u64,
     snapshot: OwnedSnapshot,
     policy: EntryPolicy,
+    discovery: Option<WorkerJob<OwnedSnapshot>>,
+    discovery_error: Option<String>,
 }
 /// Buffer-local immutable discovery authority; queries never share request tickets.
 pub(super) struct EntryBuffer {
@@ -599,6 +631,14 @@ impl Prepared {
             .enumerate()
             .filter_map(|(index, row)| {
                 let value = &self.projection.rows[*row];
+                // A protected root is valid only when the producer explicitly
+                // retained it. A new query must not revive its old context
+                // selection after root eligibility has changed.
+                if *row < self.projection.keyboard_start_row
+                    && self.projection.selected.as_ref() != Some(path)
+                {
+                    return None;
+                }
                 if value.target.as_ref().is_none_or(|target| &target.0 != path)
                     || value.matched != matching
                 {
@@ -716,6 +756,7 @@ pub(super) struct EntryWindow {
     preview_placement: EntryPreviewPlacement,
     refresh_policy: EntryPolicy,
     size: (usize, usize),
+    fitted_layout: Option<FrameLayout>,
     preview: AuxiliaryPreview,
     preview_rect: Rect,
     accepting: bool,
@@ -771,6 +812,8 @@ impl EntryWindow {
                     refresh_generation: 0,
                     snapshot: snapshot.clone(),
                     policy,
+                    discovery: None,
+                    discovery_error: None,
                 }),
             }),
             snapshot,
@@ -805,6 +848,7 @@ impl EntryWindow {
             preview_placement: EntryPreviewPlacement::Responsive,
             refresh_policy: policy,
             size: (0, 0),
+            fitted_layout: None,
             preview: AuxiliaryPreview::new(PreviewOptions::FIND_FILE),
             preview_rect: Rect {
                 x: 0,
@@ -934,7 +978,7 @@ impl EntryWindow {
         }));
     }
     fn preview_target(&self) -> Option<Target> {
-        let (path, directory) = self.selected_target()?;
+        let (path, directory) = self.preview_selection()?;
         if *directory {
             let policy = self.refresh_policy;
             Some(Target {
@@ -966,6 +1010,10 @@ impl EntryWindow {
                     .and_then(OwnedQuery::preview_search),
             })
         }
+    }
+    fn preview_selection(&self) -> Option<&(PathBuf, bool)> {
+        self.selected_target()
+            .filter(|(path, directory)| !directory || path != self.snapshot.root())
     }
     fn select_preview(&mut self) {
         self.select_metadata();
@@ -1028,7 +1076,11 @@ impl EntryWindow {
         )
     }
     pub(super) fn allocations(&self, layout: FrameLayout) -> super::window::EntryPreviewLayout {
-        if self.presentation == EntryPresentation::Navigation {
+        let root_selected = self.selected_target().map_or_else(
+            || self.query.is_empty() && self.snapshot.initial_selection().is_some(),
+            |(path, directory)| *directory && path == self.snapshot.root(),
+        );
+        if self.presentation == EntryPresentation::Navigation && !root_selected {
             ResponsivePolicy::entry_preview(layout.rects.body, self.preview_placement)
         } else {
             super::window::EntryPreviewLayout {
@@ -1052,8 +1104,21 @@ impl EntryWindow {
         self.selected = prepared.selected;
         self.tree.range_end = self.projection.rows.len();
         self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
+        if let Some(layout) = self.fitted_layout {
+            self.fit(layout);
+        }
         self.keep_visible();
         self.select_preview();
+        if !self.snapshot.discovery_complete() {
+            self.notice = self
+                .buffer
+                .current
+                .try_lock()
+                .ok()
+                .and_then(|shared| shared.discovery_error.clone())
+                .unwrap_or_default();
+            return;
+        }
         self.notice = format!(
             "{} {}{}{}{}",
             self.projection.matched,
@@ -1076,6 +1141,7 @@ impl EntryWindow {
         );
     }
     pub(super) fn fit(&mut self, layout: FrameLayout) {
+        self.fitted_layout = Some(layout);
         if let Some(facts) = &self.query_facts {
             self.preview_placement = facts.preview_placement();
         }
@@ -1093,6 +1159,23 @@ impl EntryWindow {
             return false;
         }
         let mut changed = false;
+        if let Ok(mut shared) = self.buffer.current.try_lock() {
+            if let Some(result) = shared.discovery.as_ref().and_then(WorkerJob::poll) {
+                shared.discovery = None;
+                match result {
+                    Ok(snapshot) => {
+                        shared.revision += 1;
+                        shared.snapshot = snapshot;
+                    }
+                    Err(error) => {
+                        shared.revision += 1;
+                        shared.discovery_error =
+                            Some(format!("Discovery failed: {error}; refresh to retry"));
+                    }
+                }
+                changed = true;
+            }
+        }
         let theme = super::faces::generation();
         if self.theme != theme {
             self.theme = theme;
@@ -1180,7 +1263,7 @@ impl EntryWindow {
             && self.preview.frame_layout().is_none()
             && !self.preview.waiting()
             && self.preview.error().is_none()
-            && self.selected_target().is_some()
+            && self.preview_selection().is_some()
         {
             self.select_preview();
             changed = true;
@@ -1322,6 +1405,8 @@ impl EntryWindow {
     }
     fn refresh(&mut self, policy: EntryPolicy) {
         let Some((revision, generation)) = self.buffer.current.try_lock().ok().map(|mut shared| {
+            shared.discovery = None;
+            shared.discovery_error = None;
             shared.refresh_generation += 1;
             (shared.revision, shared.refresh_generation)
         }) else {
@@ -1483,7 +1568,11 @@ impl EntryWindow {
                 self.schedule();
             }
             Command::MenuAccept => {
-                if self.job.is_some() || self.query_job.is_some() || self.refresh.is_some() {
+                if self.job.is_some()
+                    || self.query_job.is_some()
+                    || self.refresh.is_some()
+                    || (self.selected_target().is_none() && self.discovery_pending())
+                {
                     self.pending_accept = true;
                     return Action::Handled;
                 }
@@ -1531,7 +1620,11 @@ impl EntryWindow {
         self.pending_accept = false;
     }
     pub(super) fn take_pending_accept(&mut self) -> bool {
-        if self.job.is_some() || self.query_job.is_some() || self.refresh.is_some() {
+        if self.job.is_some()
+            || self.query_job.is_some()
+            || self.refresh.is_some()
+            || (self.selected_target().is_none() && self.discovery_pending())
+        {
             return false;
         }
         std::mem::take(&mut self.pending_accept)
@@ -1541,6 +1634,13 @@ impl EntryWindow {
             || self.query_job.is_some()
             || self.refresh.is_some()
             || self.preview.waiting()
+            || self.discovery_pending()
+    }
+    fn discovery_pending(&self) -> bool {
+        self.buffer
+            .current
+            .try_lock()
+            .map_or(true, |shared| shared.discovery.is_some())
     }
     pub(super) fn poll_interval(&self) -> Duration {
         self.preview.poll_interval()
@@ -1752,6 +1852,9 @@ impl SearchSelection for EntryWindow {
         self.tree.cursor = self.selectable.get(index).copied().unwrap_or(0);
         self.cancel_accept();
         self.previewing = true;
+        if let Some(layout) = self.fitted_layout {
+            self.fit(layout);
+        }
         self.keep_visible();
         self.select_preview();
     }
@@ -1810,12 +1913,16 @@ fn prepare_entry_provider(
     size: ScreenSize,
     permit: &WorkerPermit,
 ) -> Result<(BufferKey, Buffer), String> {
-    let snapshot = if options.presentation == EntryPresentation::Preview {
-        source.load_preview(root, policy, permit)?
+    let load = if options.presentation == EntryPresentation::Preview {
+        EntryLoad {
+            snapshot: source.load_preview(root, policy, permit)?,
+            discovery: None,
+        }
     } else {
-        source.load(root, policy, permit)?
+        source.load_navigation(root, policy, size.height.max(1), permit)?
     };
-    let (key, mut buffer) = assemble_entry_provider(source, mode, snapshot, policy, options, size)?;
+    let (key, mut buffer) =
+        assemble_entry_provider(source, mode, load.snapshot, policy, options, size)?;
     let Buffer::Document(document) = &mut buffer else {
         unreachable!("entry providers use a document buffer")
     };
@@ -1832,7 +1939,15 @@ fn prepare_entry_provider(
         }),
     };
     let facts = OwnedQuery::new(query);
-    let projection = facts.project(pair.entries.height.max(1), pair.entries.width, None, permit)?;
+    let selected = (entries.presentation == EntryPresentation::Navigation)
+        .then(|| entries.snapshot.initial_selection())
+        .flatten();
+    let projection = facts.project(
+        pair.entries.height.max(1),
+        pair.entries.width,
+        selected,
+        permit,
+    )?;
     entries.query_key = Some(QueryKey {
         revision: 0,
         query: String::new(),
@@ -1840,6 +1955,12 @@ fn prepare_entry_provider(
     });
     entries.query_facts = Some(facts);
     entries.install_projection(Prepared::new(0, projection));
+    entries
+        .buffer
+        .current
+        .lock()
+        .map_err(|_| "Entry state unavailable")?
+        .discovery = load.discovery;
     Ok((key, buffer))
 }
 
@@ -1878,6 +1999,7 @@ fn assemble_entry_provider(
     entries.presentation = presentation;
     entries.previewing = presentation == EntryPresentation::Navigation;
     let pair = entries.allocations(app.frame_layout());
+    entries.fitted_layout = Some(app.frame_layout());
     entries.size = (pair.entries.width, pair.entries.height);
     entries.preview_rect = pair.preview;
     entries
@@ -2291,7 +2413,14 @@ mod tests {
     }
     fn settle(window: &mut EntryWindow) {
         let due = Instant::now() + Duration::from_secs(3);
-        while window.waiting() || window.metadata_job.is_some() {
+        // Settle the available view; a controlled progressive-discovery test
+        // may deliberately hold its buffer job while exercising these rows.
+        while window.job.is_some()
+            || window.query_job.is_some()
+            || window.refresh.is_some()
+            || window.preview.waiting()
+            || window.metadata_job.is_some()
+        {
             window.poll();
             assert!(Instant::now() < due, "entry worker did not settle");
             std::thread::sleep(Duration::from_millis(1));
@@ -2431,7 +2560,7 @@ mod tests {
             Instant::now()
         ));
         assert_eq!(entries.selected_target().unwrap().0, fixture.0);
-        assert!(entries.preview_target().is_some());
+        assert!(entries.preview_target().is_none());
         entries.schedule();
         settle(&mut entries);
         assert_eq!(
@@ -2936,6 +3065,17 @@ mod tests {
             }
         }
         let (send, recv) = std::sync::mpsc::channel();
+        let (queued_send, queued_recv) = std::sync::mpsc::channel();
+        let (job, sender) = WorkerJob::expired_for_test();
+        sender
+            .send(Ok(OwnedSnapshot::new(Arc::new(Probe {
+                source: Snapshot {
+                    root: PathBuf::from("/queued-drop-fixture"),
+                    hidden: false,
+                },
+                dropped: queued_send,
+            }))))
+            .unwrap();
         let window = EntryWindow::new(
             &SOURCE,
             Arc::new(Probe {
@@ -2947,8 +3087,13 @@ mod tests {
             }),
             EntryPolicy::default(),
         );
+        window.buffer.current.lock().unwrap().discovery = Some(job);
         let ui_thread = std::thread::current().id();
         drop(window);
+        assert_ne!(
+            queued_recv.recv_timeout(Duration::from_secs(3)).unwrap(),
+            ui_thread
+        );
         assert_ne!(
             recv.recv_timeout(Duration::from_secs(3)).unwrap(),
             ui_thread
@@ -3037,6 +3182,172 @@ mod tests {
         )
         .unwrap();
         assert_eq!(seed_key, full_key);
+    }
+
+    fn incomplete_window(fixture: &FileFixture) -> EntryWindow {
+        let mut facts = crate::directory::Facts::scan(
+            &fixture.0,
+            crate::directory::Policy::default(),
+            crate::directory::Limits::default(),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        facts.discovery_complete = false;
+        let mut entries = EntryWindow::new(
+            &crate::directory::DirectorySource,
+            Arc::new(facts),
+            EntryPolicy::default(),
+        );
+        entries.preferred_target = Some(EntryIdentity {
+            path: fixture.0.clone(),
+            location: None,
+            matched: false,
+        });
+        entries.size = (100, 27);
+        entries.schedule();
+        settle(&mut entries);
+        entries
+    }
+
+    #[test]
+    fn initial_directory_provider_selects_root_with_blank_preview_and_idle_poll() {
+        let fixture = FileFixture::new("initial-root");
+        for width in [100, 54] {
+            let size = ScreenSize { width, height: 30 };
+            let (_, mut buffer) = prepare_entry_provider(
+                &crate::directory::DirectorySource,
+                &crate::mode::DIRECTORY_MODE,
+                &fixture.0,
+                EntryPolicy::default(),
+                EntryProviderOptions::default(),
+                size,
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+            let Buffer::Document(document) = &mut buffer else {
+                unreachable!()
+            };
+            let layout = document.app.frame_layout();
+            let entries = document.app.entries.as_mut().unwrap();
+            settle(entries);
+            assert_eq!(entries.selected_target(), Some(&(fixture.0.clone(), true)));
+            assert!(entries.preview_target().is_none());
+            assert!(entries.preview.frame_layout().is_none());
+            assert_eq!(entries.allocations(layout).entries, layout.rects.body);
+            let mut canvas = Canvas::new(width, 30);
+            entries.draw(&mut canvas, layout).unwrap();
+            let text: String = (0..30).map(|row| canvas.row_text(row)).collect();
+            assert!(text.contains("chosen.org"));
+            assert!(!text.contains("Preview body"));
+            let (_, allocations) = count_allocations(|| {
+                for _ in 0..100 {
+                    assert!(!entries.poll());
+                }
+            });
+            assert_eq!(
+                allocations, 0,
+                "blank root cannot repeatedly restart preview"
+            );
+            entries.command(Command::MenuNext, key(KeyCode::Down));
+            assert!(entries.preview_rect.width > 0 && entries.preview_rect.height > 0);
+            settle(entries);
+            assert!(entries.preview.ready_for(&fixture.target()));
+        }
+    }
+
+    #[test]
+    fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
+        let fixture = FileFixture::new("staged-completion");
+        let origin = incomplete_window(&fixture);
+        assert!(origin.notice.is_empty());
+        assert_eq!(origin.selected_target().unwrap().0, fixture.0);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let job = WorkerJob::spawn("test-entry-completion", move |permit| loop {
+            permit.check()?;
+            match receiver.try_recv() {
+                Ok(result) => return result,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    return Err("test completion sender closed".to_owned());
+                }
+            }
+        });
+        origin.buffer.current.lock().unwrap().discovery = Some(job);
+        assert!(
+            origin.waiting(),
+            "uncollected discovery needs bounded input waits"
+        );
+        let mut root_peer = origin.attached();
+        root_peer.size = (54, 27);
+        root_peer.schedule();
+        settle(&mut root_peer);
+        let mut query_peer = origin.attached();
+        query_peer.query = "later".to_owned();
+        query_peer.size = (100, 27);
+        query_peer.schedule();
+        settle(&mut query_peer);
+        assert!(query_peer.selected_target().is_none());
+        query_peer.command(Command::MenuAccept, key(KeyCode::Enter));
+        assert!(query_peer.pending_accept);
+        assert!(!query_peer.take_pending_accept());
+        drop(origin);
+        std::fs::write(fixture.0.join("later.org"), "* Later\n").unwrap();
+        let snapshot = crate::directory::DirectorySource
+            .load(
+                &fixture.0,
+                EntryPolicy::default(),
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+        sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
+        let due = Instant::now() + Duration::from_secs(3);
+        while !root_peer.snapshot.discovery_complete() {
+            root_peer.poll();
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        settle(&mut root_peer);
+        query_peer.poll();
+        settle(&mut query_peer);
+        assert!(root_peer.snapshot.discovery_complete());
+        assert_eq!(root_peer.selected_target().unwrap().0, fixture.0);
+        assert!(root_peer.preview_target().is_none());
+        assert_eq!(query_peer.query, "later");
+        assert_eq!(
+            query_peer.selected_target().unwrap().0,
+            fixture.0.join("later.org")
+        );
+        assert!(root_peer.notice.contains("2 matches"));
+        assert!(query_peer.take_pending_accept());
+        assert!(!query_peer.take_pending_accept());
+    }
+
+    #[test]
+    fn discovery_failure_is_shared_and_survives_query_and_refit() {
+        let fixture = FileFixture::new("staged-failure");
+        let mut entries = incomplete_window(&fixture);
+        let mut peer = entries.attached();
+        peer.size = (54, 20);
+        peer.schedule();
+        settle(&mut peer);
+        let (job, sender) = WorkerJob::expired_for_test();
+        entries.buffer.current.lock().unwrap().discovery = Some(job);
+        sender
+            .send(Err("test discovery failure".to_owned()))
+            .unwrap();
+        entries.poll();
+        settle(&mut entries);
+        peer.poll();
+        settle(&mut peer);
+        assert!(entries.notice.contains("test discovery failure"));
+        assert!(peer.notice.contains("test discovery failure"));
+        peer.query = "chosen".to_owned();
+        peer.size = (100, 27);
+        peer.schedule();
+        settle(&mut peer);
+        assert!(peer.notice.contains("refresh to retry"));
     }
 
     #[test]
@@ -3591,6 +3902,7 @@ mod tests {
             })
             .expect("child directory row");
         entries.select_index(child_index);
+        settle(entries);
         assert!(matches!(
             entries.command(Command::MenuAccept, key(KeyCode::Enter)),
             Action::Root(ref path) if path == &child
@@ -3797,9 +4109,12 @@ mod tests {
         let directory_key = nav.key();
         assert!(nav.is_virtual());
         assert!(!directory_key.0.exists());
+        let layout = nav.app.frame_layout();
         let entries = nav.app.entries.as_mut().unwrap();
         entries.query = "chosen".to_owned();
         entries.schedule();
+        settle(entries);
+        entries.fit(layout);
         settle(entries);
         entries.command(Command::MenuAccept, key(KeyCode::Enter));
         let (key, provider) = entries.take_accept(120, 30).unwrap();
@@ -3828,6 +4143,8 @@ mod tests {
             entries.fit(layout);
             entries.query = "folder".to_owned();
             entries.schedule();
+            settle(&mut entries);
+            entries.fit(layout);
             settle(&mut entries);
             assert_eq!(
                 entries.selected_target().unwrap(),

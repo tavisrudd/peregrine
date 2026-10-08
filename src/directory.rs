@@ -66,6 +66,24 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
             permit,
         )?))
     }
+    fn load_navigation(
+        &self,
+        root: &Path,
+        policy: crate::tui::entry_view::EntryPolicy,
+        budget: usize,
+        permit: &WorkerPermit,
+    ) -> Result<crate::tui::entry_view::EntryLoad, String> {
+        scan::scan_navigation(
+            root,
+            Policy {
+                hidden: policy.hidden,
+                no_ignore: policy.no_ignore,
+            },
+            Limits::default(),
+            budget,
+            permit,
+        )
+    }
     fn load_preview(
         &self,
         root: &Path,
@@ -134,7 +152,7 @@ enum Children {
     DepthLimited,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Node {
     parent: Option<usize>,
     name: Range<usize>,
@@ -145,9 +163,10 @@ struct Node {
     depth: usize,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Facts {
     pub(crate) root: PathBuf,
+    pub(crate) discovery_complete: bool,
     policy: Policy,
     pub(crate) limit: Option<Limit>,
     pub(crate) unreadable_directories: usize,
@@ -168,6 +187,7 @@ impl Facts {
         );
         Self {
             root: root.to_owned(),
+            discovery_complete: false,
             policy,
             limit: None,
             unreadable_directories: 0,

@@ -1,0 +1,209 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C449
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: populated initial tree, root selection and blank root preview
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11d01-de6e-772a-b646-5552f82a3570
+:ADDED: [2026-10-08 Thu 12:33]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 12:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C449 — Show directory viewport before full discovery
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11d01-de6e-772a-b646-5551b0588d58
+:ADDED: [2026-10-08 Thu 12:33]
+:END:
+
+Directory-mode must show a populated viewport before its complete recursive scan
+finishes. The initial selection is the starting directory itself; its preview
+is blank. Hide the match count until discovery completes. A project summary
+with Git status is deferred. [[file:../C448/index.org][Startup profiling]] supplies the
+control measurements and nested fixtures.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11d01-de6e-772a-b646-5550f2d6da05
+:ADDED: [2026-10-08 Thu 12:33]
+:END:
+
+Allowed paths: directory scan/facts/tests, generic entry source/provider/controller,
+related startup measurement observers, README, routed context docs, the window
+plan root-selection decision and the C306 ownership ledger. Use one
+shared tree projection and preview implementation; no filesystem work on the UI
+thread. Admit a worker-prepared bounded snapshot, transfer remaining discovery
+to the buffer owner, and publish the completed snapshot by revision.
+
+Gate: before complete discovery, a desktop and phone viewport shows children and
+omission/unexplored rows with no total count, root selected and no root preview.
+Typing, movement, M-x, cancellation, rerooting, root toggling and closing remain
+usable. Completion preserves current query/selection and never restores a
+departed buffer. Attached windows share discovery and retain independent queries.
+Bounds, ignore policy and accepted raw-path parity match full discovery. Verify
+normal find-file and non-root directory previews, full tests, independent review,
+zero-allocation idle paths and retained startup/normal-picker comparisons.
+
+* DONE Show directory viewport before full discovery
+:PROPERTIES:
+:ID: org:01a11d01-de6e-772a-b646-554f8c8f3621
+:ADDED: [2026-10-08 Thu 12:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 13:18] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+Deliver one coherent implementation batch with regression tests and shared
+provider lifecycle changes, then validation and evidence closeout.
+
+A bounded breadth-first prefix scans at most a viewport-derived number of
+directories before admission. Root enumeration is still required; unusually
+large individual directories can exceed that target. Clone only the prefix
+facts once, continue the original scan state without repeating discovery, and
+keep unknown child counts visibly unexplored. This should remove hundreds of
+walker setups from the first-frame barrier on the profiled 447-directory tree;
+total discovery remains unchanged apart from the bounded prefix copy.
+
+** Admission and lifetime
+:PROPERTIES:
+:ID: org:01a11d21-0784-732e-972f-42dd719b4e8e
+:ADDED: [2026-10-08 Thu 13:07]
+:END:
+
+Navigation now admits an immutable breadth-first prefix, then transfers the
+remaining scanner to the shared entry buffer. It does not repeat parent
+enumeration. The initial root is selected, its preview is blank, and the tree
+uses the complete window body until the user selects a child. Match counts
+remain absent while discovery is incomplete. Directory previews in find-file
+keep their existing complete bounded load through the shared preview factory.
+
+Completion advances the buffer revision. Each attached window prepares its
+current query and retains its eligible raw selection independently. Closing the
+origin window does not cancel a surviving peer's discovery; refresh or the last
+buffer release does. Queued results release bulk storage through the existing
+worker retirement wrapper. Discovery failures remain shared and explain how to
+retry. Enter with no available target remains queued until discovery and the
+current query settle; existing targets stay actionable immediately.
+
+Independent review covered selection eligibility, shared completion and failure,
+refresh supersession, cancellation, result retirement, attached windows and
+preview ownership. Review corrections retained shared failure state and moved
+queued result destruction off the UI thread. Validation additionally exposed a
+continuation wake arriving before terminal input initialization and a first
+preview prepared at zero dimensions. Pending discovery now keeps input waits
+bounded, and selection fits the actual preview pane before requesting its load.
+
+** Cost boundary
+:PROPERTIES:
+:ID: org:01a11d21-0784-732e-972f-42dc56956c5c
+:ADDED: [2026-10-08 Thu 13:07]
+:END:
+
+The prefix is bounded by directory visits and a soft node threshold, rather than
+elapsed time. One exceptionally large directory can exceed that threshold,
+because enumeration and sorting finish together. Full discovery still scans the
+entire accepted tree. This change advances usable tree presentation; it does
+not remove total discovery work or the inherited-ignore walker setup identified
+by [[file:../C448/index.org][the startup profile]]. A project summary is deferred.
+
+** Measurement acceptance
+:PROPERTIES:
+:ID: org:01a11d2a-005d-7089-948a-06ec33b95109
+:ADDED: [2026-10-08 Thu 13:17]
+:END:
+
+Release comparison used the clean C448 closeout at =fb307c2b006f= and this
+card's owned working-tree changes, built with Rust 1.99.0 and the shared release
+target. The retained candidate executable hash is
+=f6f529d863fe9d564b271e14c54902b5e44e92168116b2474eaa7e08c4c97f87=.
+There were no foreign changed files in the candidate. Six interleaved rotating
+rounds with a control null used the verified nested 1K, 5K and 10K fixtures,
+100×30 and 54×30 terminals, warm filesystem caches, private default faces and
+Git configuration, CPU 18 and disabled address randomization. Timing and
+hardware counters ran separately. All hardware events were enabled throughout.
+
+The populated prefix appeared before the full count in every measured directory
+opening, including no-argument startup, explicit directory startup and ordinary
+=x d=. The root remained selected with a blank preview. Ordinary =x d= median
+populated-tree latency, in milliseconds:
+
+| Files | Width | Control | Candidate | Candidate full count |
+|-------+-------+---------+-----------+----------------------|
+| 1,000 |   100 |    50.0 |      19.3 |                 65.2 |
+| 5,000 |   100 |    54.7 |      19.9 |                 69.7 |
+|10,000 |   100 |    61.6 |      19.0 |                 74.1 |
+| 1,000 |    54 |    70.3 |      36.0 |                 68.7 |
+| 5,000 |    54 |    70.4 |      35.9 |                 68.0 |
+|10,000 |    54 |    70.6 |      36.0 |                 68.3 |
+
+Startup routes showed their populated tree at approximately 25–26 ms on desktop
+and 43 ms at phone width. The improvement is outside the control null. Completed
+count publication is a real tradeoff: desktop directory routes took roughly
+12–16 ms longer, with paired median ratios of 1.17–1.30. Phone startup counts
+also sometimes arrived later; the 5K no-argument case was 109 ms versus 80 ms.
+Phone =x d= counts remained approximately 68 ms versus 70 ms. This is accepted
+for the earlier usable tree, rather than claimed as faster full discovery.
+
+Whole directory interactions used 1.1–5.6% more instructions, outside the null's
+roughly ±0.2% median range. These runs include a new partial publication, initial
+full-body root tree, completion publication and explicit Down before preview;
+they do not isolate scanner cost under identical presentation. Initial provider
+preparation moved from approximately 46–57 ms CPU for the complete factory to
+3.6–5.6 ms for prefix admission. The full scanner's allocation events remained
+unchanged. Remaining-discovery wait excludes concurrent worker CPU and is not an
+additive stage cost. The prefix-copy and extra publication are accepted costs;
+inherited-ignore optimization remains on [[file:../C111/index.org][the performance card]].
+
+Normal =x f= whole-command instruction ratios were 0.9983–1.0022, within the
+control null. Listing and fresh-preview timing remained near the null. Selecting
+the first directory-mode file now takes approximately 18–36 ms for its preview,
+matching normal find-file rather than the rejected zero-dimension variant's
+35–69 ms. The failed startup liveness variant and slower first-preview variant
+are superseded by the reviewed fixes described above.
+
+Use the committed startup comparison and phase profiler described in
+[[file-rev:fb307c2b:docs/context/measurement.org][the measurement context]], with
+=--candidate-root-first= for this candidate and =--control-root-first= when both
+revisions use root-first admission. No early-tree ratio is a claim that total
+recursive scanning has been removed.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a11d2b-21bd-7131-991e-91beb79fcdf7
+:ADDED: [2026-10-08 Thu 13:18]
+:END:
+
+The workspace tests, formatting and warning-free Clippy checks pass. Scanner
+regressions cover immutable prefix facts, continuation without rescanning,
+accepted path parity, ignore policy and bounds. Controller regressions cover
+root selection and blank preview, query and pending Enter retention, attached
+window completion after origin closure, persistent failures, refresh
+supersession and off-thread queued-result retirement. Warm drawing and idle
+root polling retain zero-allocation checks. The Python fixture, observer and
+comparison tests pass.
+
+Completed-frame terminal checks at both widths verify early query and Enter,
+early cancellation, root and child previews, mouse selection, M-x, query clearing,
+Enter rerooting and project/cwd toggling. Private tmux root and file screenshots
+were opened at desktop and phone width. The existing directory-mode and content
+checks pass, including preview resize, opening/return, match highlighting and
+normal find-file preview.
+
+The separate 50K-file normal-picker comparison completed without failures at
+both widths and retained the same selection/query coalescing. Paired final
+preview medians were 1.002 and 1.003 against nulls 0.998 and 1.000. Key latency
+and short query timing were noisy within their paired/null spreads; neither a
+regression nor an improvement is established there. Independent code, contract
+and measurement review found no remaining blocker. The completed-count delay
+and additional directory interaction work are the explicit accepted limitations.

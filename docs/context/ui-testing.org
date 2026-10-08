@@ -206,8 +206,8 @@ click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal lin
 continuation from the clicked row, opening and return that skips the closed directory, preview clicks,
 directory contents previews and Enter rerooting. C-s and C-r include matching
 directories and bypass connecting ancestors, while arrows and clicks retain
-those ancestors. The root is excluded from automatic and keyboard selection
-but remains selectable with an explicit click. Wheel checks include row bursts,
+those ancestors. Initial admission selects the root with a blank preview. Subsequent keyboard
+movement skips the root, which remains selectable with an explicit click. Wheel checks include row bursts,
 connecting ancestors, cwd exclusion and an inactive directory pane whose own
 selection and preview move without changing focus. Coordinate identity, stale
 projection and failed-presentation admission also require code-level tests.
