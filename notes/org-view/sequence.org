@@ -65,6 +65,9 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 Live status is managed by `c`. Clean up this list as work is done.
 
+- [[file:../C436/index.org][C436]] — User-selected next after C419 and C432:
+  shorter-directory-path ranking in the file picker.
+
 ** 1. Real bugs
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f981ad65b3b4

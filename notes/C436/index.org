@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C436
+:LANE:     org-view
+:TODO_STATE: NEXT
+:MODE:     CONTRACT
+:ORIGIN:   User request: rank shallower matching directory paths higher in x f, like directory-mode; searching tui.rs should put src/tui.rs ahead of .rs files under src/tui/.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a119ec-4bf9-7283-ac2e-df99036324ec
+:ADDED: [2026-10-07 Wed 22:11]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-07 Wed 22:11]
+  Note: User requests this next after the active C419/C432 work.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C436 — Rank file-picker matches by shorter directory paths
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119ec-4bf9-7283-ac2e-df98ca4ff206
+:ADDED: [2026-10-07 Wed 22:11]
+:END:
+
+The user wants shallower, shorter matching paths ranked higher in =x f=, as
+in directory-mode. Searching =tui.rs= should select =src/tui.rs= before Rust
+files under =src/tui/=. Matching semantics remain those of the existing query
+language; this request changes result order, not what constitutes a match.
+
+The current [[file-rev:2afe045a:src/tui/file_picker.rs][FilePicker::refilter]]
+retains candidate listing order after filtering. It restores an explicitly kept
+selection, otherwise selecting the first result. Empty-query recent-file order
+and kept selections must remain deliberate policies.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119ec-4bf9-7283-ac2e-df975d557700
+:ADDED: [2026-10-07 Wed 22:11]
+:END:
+
+Allowed areas: file-picker filtering and candidate facts, shared ranking contract
+if directory-mode already provides one, focused regressions, README and routed
+navigation/measurement context. Preserve shared matching and preview ownership.
+
+Gate: the user example ranks =src/tui.rs= first, with a deterministic ordering
+that favors shallower matching directory paths. Existing query syntax, explicit
+selection retention, asynchronous discovery, root changes and file opening work
+correctly. Empty-query recent-file behavior remains documented.
+
+* TODO Rank file-picker matches by shorter directory paths
+:PROPERTIES:
+:ID: org:01a119ec-4bf9-7283-ac2e-df960da19c33
+:ADDED: [2026-10-07 Wed 22:11]
+:END:
+
+Inspect directory-mode selection ordering and define the corresponding file
+ranking rule explicitly. Prefer fewer directory components, with shorter path
+and stable existing order as tie-breakers where appropriate. Measure raw paths
+relative to the current root, never rendered icons or ANSI labels. Reuse existing
+prepared candidate facts or compute ranking once per candidate/root; no new
+filesystem queries or per-row path parsing in drawing.
+
+Rank nonempty-query matching indices while preserving a requested kept selection
+and pending acceptance. Ensure streamed results do not cause gratuitous selection
+or preview reloads. Cover exact basename versus deeper matches, ties, multi-term
+queries, Unicode paths, query clearing, recent files, root changes and asynchronous
+arrival. Keep marked-buffer and other picker ordering outside scope.
+
+Check the real file picker and preview at desktop and phone widths, including
+acceptance and cancellation. Compare large-list filtering and normal preview
+latency against a retained control; complete repository and documentation checks.
