@@ -1,5 +1,6 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 mod highlight;
+pub(crate) use highlight::highlight_excerpt;
 mod interpretation;
 mod projection;
 pub(in crate::tui) mod reload;

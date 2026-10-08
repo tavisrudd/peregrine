@@ -92,6 +92,7 @@ pub(crate) trait EntryQuery: Send + Sync {
     fn project(
         &self,
         budget: usize,
+        columns: usize,
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String>;
@@ -104,9 +105,11 @@ impl EntryQuery for LegacyQuery {
     fn project(
         &self,
         budget: usize,
+        columns: usize,
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
+        let _ = columns;
         self.snapshot.prepare(&self.query, budget, selected, permit)
     }
 }
@@ -203,12 +206,13 @@ impl EntryQuery for DirectoryQueryProjection {
     fn project(
         &self,
         budget: usize,
+        columns: usize,
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         let summary = self
             .snapshot
-            .project(&self.facts, budget, selected, permit)?;
+            .project(&self.facts, budget, columns, selected, permit)?;
         project_directory(&self.snapshot, summary, Some(&self.facts), permit)
     }
 }
@@ -389,6 +393,7 @@ impl OwnedQuery {
     fn project(
         &self,
         budget: usize,
+        columns: usize,
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
@@ -396,7 +401,7 @@ impl OwnedQuery {
              .0
             .as_ref()
             .expect("live entry query")
-            .project(budget, selected, permit)
+            .project(budget, columns, selected, permit)
     }
     fn status(&self) -> &str {
         self.0 .0.as_ref().expect("live entry query").status()
@@ -624,10 +629,11 @@ impl EntryWindow {
         let revision = self.revision;
         let generation = self.projection_generation;
         let budget = self.size.1.max(1);
+        let columns = self.size.0;
         self.job = Some(WorkerJob::spawn_waking("entry-projection", move |permit| {
             let mut prepared = Prepared::new(
                 revision,
-                facts.project(budget, selected.as_deref(), permit)?,
+                facts.project(budget, columns, selected.as_deref(), permit)?,
             );
             prepared.generation = generation;
             Ok(prepared)
@@ -1214,6 +1220,15 @@ impl EntryWindow {
         true
     }
     pub(super) fn draw(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
+        if self.presentation == EntryPresentation::Navigation {
+            canvas.without_attributes(ov_render::Face::UNDERLINE, |canvas| {
+                self.draw_inner(canvas, layout)
+            })
+        } else {
+            self.draw_inner(canvas, layout)
+        }
+    }
+    fn draw_inner(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
         let pair = self.allocations(layout);
         let mut header = canvas.region(layout.rects.header);
         header.text(
@@ -1267,11 +1282,22 @@ impl EntryWindow {
         draw_query_prompt_focused(
             &mut prompt,
             0,
-            "Find files: ",
+            "Search: ",
             &self.query,
             self.input_cursor,
             prompt_rect.width,
             layout.active && layout.input_active,
+        );
+        let label_columns = ResponsivePolicy::query_prompt(super::window::QueryPromptRequest {
+            allocated_columns: prompt_rect.width,
+            label_columns: 7,
+        })
+        .label_columns;
+        prompt.patch(
+            0,
+            0,
+            label_columns,
+            super::canvas::Patch::face(&super::faces::DIRECTORY_SEARCH_PROMPT),
         );
         let rect = layout.rects.modeline;
         let label = if self.selection_label.is_empty() {
@@ -1427,7 +1453,7 @@ fn prepare_entry_provider(
         }),
     };
     let facts = OwnedQuery::new(query);
-    let projection = facts.project(pair.entries.height.max(1), None, permit)?;
+    let projection = facts.project(pair.entries.height.max(1), pair.entries.width, None, permit)?;
     entries.query_key = Some(QueryKey {
         revision: 0,
         query: String::new(),
@@ -2021,7 +2047,7 @@ mod tests {
             );
             let mut canvas = Canvas::new(width, 30);
             entries.draw(&mut canvas, layout).unwrap();
-            assert!(canvas.row_text(prompt.y).contains("Find files:"));
+            assert!(canvas.row_text(prompt.y).contains("Search:"));
             let status = canvas.row_text(layout.rects.modeline.y);
             assert!(status.contains("chosen.org"), "{status}");
             assert!(status.contains(&entries.metadata_details), "{status}");
@@ -2659,7 +2685,7 @@ mod tests {
             let preview_rows: String = (0..30).map(|row| canvas.row_text(row)).collect();
             assert!(preview_rows.contains("child.rs"));
             assert!(preview_rows.contains("deep/"));
-            assert!(!preview_rows.contains("Find files:"));
+            assert!(!preview_rows.contains("Search:"));
             entries.query = "chosen".to_owned();
             entries.schedule();
             settle(&mut entries);
@@ -2848,6 +2874,7 @@ mod tests {
         fn project(
             &self,
             budget: usize,
+            _columns: usize,
             selected: Option<&Path>,
             permit: &WorkerPermit,
         ) -> Result<EntryProjection, String> {

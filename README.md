@@ -822,9 +822,11 @@ the halves. Use `\#` for a literal separator in a filename query; `#` inside
 `src #`, keeps path filtering active while waiting for content text and starts
 no content scan. Further `#` characters belong to the content query.
 
-Content queries place the preview above the results at every width, giving both
-the file content and matching lines the full window width. Removing the content
-separator restores the usual responsive placement.
+Content queries place the preview above the results at every width, giving both the file content and
+matching lines the full window width. Result excerpts start at an aligned column with a wider gap
+from the tree and use bounded syntax colouring when available. Their locations show line numbers in
+the isearch line-number face. Removing the content separator restores the usual responsive
+placement.
 
 By default, all content conditions must hold on one line. `foo bar !baz` needs
 both `foo` and `bar` on that line and rejects the line if it contains `baz`;
@@ -844,7 +846,9 @@ ripgrep prefiltering and verifies the complete predicate on coherent snapshots.
 Content work is bounded by eligible paths, per-file bytes, total verification
 bytes and retained result storage; a limited scan does not promise all matches.
 
-The `Find files:` prompt is always live and uses the usual minibuffer editing keys.
+The `Search:` prompt is always live and uses the usual minibuffer editing keys.
+Its `directory-search-prompt` face has the M-x prompt defaults. Directory-mode
+suppresses underlines throughout its window, including the contents preview.
 There is no separate document isearch or browsing state; `/` is query text.
 Preview uses the same selection, retained-buffer cache, readiness and publication
 pipeline as `x f`; moving selection keeps the previous preview until its replacement
@@ -1938,6 +1942,7 @@ buffer on screen again; `--print` follows it too.
 | `search-marker`                 | #54a6db                 | The marker of the selected search result.                             |
 | `diff-hunk-header`              | #54a6db                 | Delta's hunk header in a commit view: file name, line number and box. |
 | `minibuffer-prompt`             | #c29bb9                 | A minibuffer prompt's label.                                          |
+| `directory-search-prompt`       | #c29bb9                 | A directory window's search prompt label.                             |
 | `cursor`                        | on #dc322f              | The minibuffer's cursor.                                              |
 | `search-result`                 | terminal default        | The minibuffer, echo area and picker result rows.                     |
 | `search-selected-result`        | on #181818              | The selected picker result and the selected tree row while searching. |

@@ -767,7 +767,8 @@ Pending previews use the same one-millisecond input polling cadence as file pick
 Parked buffer geometry collection advances held auxiliary readiness before redraw;
 waiting until ordinary background collection would leave a scrolled source
 preview holding the frame indefinitely.
-The query prompt is =Find files:=.
+The query prompt is =Search:=, with independently configurable
+=directory-search-prompt= styling and the minibuffer prompt defaults.
 
 Directory targets supply immutable =TargetPreparation= requests to that same
 preview worker. The reusable target identity includes its qualified producer,
@@ -850,3 +851,19 @@ filesystem entry through the shared file-info reader, independently of auxiliary
 preview loading. A new selection or refresh drops the preceding metadata job and
 clears its details. Publication checks the selected raw path and snapshot revision.
 Preview-only directory trees reserve neither search row nor selection modeline.
+
+* Content excerpt presentation
+:PROPERTIES:
+:ID: org:01a119a8-3df6-7088-bc40-61f598dac193
+:ADDED: [2026-10-07 Wed 20:56]
+:END:
+Visible tree rows align content coordinates and excerpts at a worker-prepared
+column based on measured tree widths, capped at half the window. Names that exceed
+that cap keep a four-column gap. Filename and excerpt search offsets remain
+character coordinates, independent of terminal-cell widths. Only active content
+queries enter the extra alignment and bounded syntax preparation.
+
+Directory navigation suppresses underline attributes for its draw, including the
+auxiliary contents preview, without changing global faces or ordinary previews.
+Content excerpts show line numbers with =search-line-number=. Match facts retain
+source bytes for accurate landing; displayed rows omit character columns.

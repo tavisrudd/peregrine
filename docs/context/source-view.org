@@ -370,3 +370,16 @@ The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 
 
 Provider source modelines use the accepted resource name captured on construction;
 physical origins and immutable source byte coordinates remain distinct.
+
+* Content excerpt syntax
+:PROPERTIES:
+:ID: org:01a119a8-3dd6-751f-bea1-67d5bfc057a6
+:ADDED: [2026-10-07 Wed 20:56]
+:END:
+Directory content excerpts reuse the source grammar and theme assets on their
+projection worker. Only visible excerpts are coloured, with a maximum of 1024
+bytes per excerpt and 64 KiB per projection. Theme changes reproject colours
+without rerunning content search. Each snippet starts a fresh parser, so preceding
+multiline syntax context is unavailable. Normalization or grammar failure falls
+back to the exact plain excerpt; coloured output must preserve every displayed
+character so search offsets stay valid. File-only queries perform no excerpt work.

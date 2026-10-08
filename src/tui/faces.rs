@@ -230,6 +230,8 @@ macro_rules! faces {
     };
 }
 
+const PROMPT_DEFAULT: FaceStyle = fg(194, 155, 185);
+
 faces! {
     // Org and Markdown documents.
     /// Level 1 headings.
@@ -403,7 +405,9 @@ faces! {
     /// Delta's hunk header in a commit view: file name, line number and box.
     HUNK_HEADER "diff-hunk-header" = fg(84, 166, 219);
     /// A minibuffer prompt's label.
-    SEARCH_PROMPT "minibuffer-prompt" = fg(194, 155, 185);
+    SEARCH_PROMPT "minibuffer-prompt" = PROMPT_DEFAULT;
+    /// A directory window's search prompt label.
+    DIRECTORY_SEARCH_PROMPT "directory-search-prompt" = PROMPT_DEFAULT;
     /// The minibuffer's cursor.
     MINIBUFFER_CURSOR "cursor" = bg(220, 50, 47);
     /// The minibuffer, echo area and picker result rows.
@@ -1324,6 +1328,15 @@ pub(crate) fn take_problems() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn directory_prompt_has_independent_name_and_shared_minibuffer_defaults() {
+        assert_ne!(DIRECTORY_SEARCH_PROMPT.name(), SEARCH_PROMPT.name());
+        assert_eq!(
+            DIRECTORY_SEARCH_PROMPT.default_style(),
+            SEARCH_PROMPT.default_style()
+        );
+    }
 
     fn theme(name: &str, faces: &[(FaceId, FaceAttributes)]) -> Theme {
         Theme {

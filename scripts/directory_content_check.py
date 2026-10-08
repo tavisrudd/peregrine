@@ -33,7 +33,7 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
     try:
         view.wait_text("Origin body.")
         view.send(b"xd")
-        view.wait_text("Find files:")
+        view.wait_text("Search:")
         view.send(b"alpha.rs")
         view.wait_for(lambda screen: "HIT_ALPHA" in screen, "path-only preview")
         assert content_above(view) == (width < 80), view.text()
@@ -57,19 +57,19 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.wait_for(lambda screen: "line content" in screen and "2 matches" in screen,
                       "return to line policy")
         other = 54 if width == 100 else 100
-        view.resize(other, lambda screen: "HIT_ALPHA" in screen and "Find files:" in screen)
-        view.resize(width, lambda screen: "HIT_ALPHA" in screen and "Find files:" in screen)
+        view.resize(other, lambda screen: "HIT_ALPHA" in screen and "Search:" in screen)
+        view.resize(width, lambda screen: "HIT_ALPHA" in screen and "Search:" in screen)
         view.wait_for(lambda screen: content_above(view), "content stays above after resize")
         view.send(b"\x15alpha.rs")
-        view.wait_for(lambda screen: "Find files: alpha.rs" in screen and "content" not in view.rows()[0]
+        view.wait_for(lambda screen: "Search: alpha.rs" in screen and "content" not in view.rows()[0]
                       and "HIT_ALPHA" in screen
                       and content_above(view) == (width < 80), "separator removal restores responsive layout")
         view.send(b"\x15src # /alpha.*beta/")
         view.wait_for(lambda screen: "2 matches" in screen and "HIT_ALPHA" in screen
-                      and "Find files: src # /alpha.*beta/" in screen,
+                      and "Search: src # /alpha.*beta/" in screen,
                       "file filter and raw regex")
         view.send(b"\x15")
-        view.wait_for(lambda screen: "Find files: src" not in screen, "cleared query")
+        view.wait_for(lambda screen: "Search: src" not in screen, "cleared query")
         view.send(b"src #")
         view.wait_text("enter content query")
         view.send(b" /alpha.*beta/")
@@ -77,23 +77,23 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
                       "completed pending query")
         before = view.frames
         view.send(b"\r")
-        view.wait_for(lambda screen: view.frames > before and "Find files:" not in screen
+        view.wait_for(lambda screen: view.frames > before and "Search:" not in screen
                       and "HIT_ALPHA" in screen, "open current matching file")
         view.send(b"q")
-        view.wait_for(lambda screen: "Origin body." in screen and "Find files:" not in screen,
+        view.wait_for(lambda screen: "Origin body." in screen and "Search:" not in screen,
                       "return skips closed directory")
         view.send(b"xd")
-        view.wait_text("Find files:")
+        view.wait_text("Search:")
         view.send(b"src # /alpha.*beta/")
         view.wait_for(lambda screen: content_above(view), "fresh content preview")
         wheel(view, "ROW_000")
         view.wait_for(lambda screen: "ROW_000" not in screen and "ROW_008" in screen,
                       "scroll preview above content results")
         view.click("ROW_008")
-        view.wait_for(lambda screen: "Find files:" not in screen and "ROW_008" in screen,
+        view.wait_for(lambda screen: "Search:" not in screen and "ROW_008" in screen,
                       "open clicked point above content results")
         view.send(b"q")
-        view.wait_for(lambda screen: "Origin body." in screen and "Find files:" not in screen,
+        view.wait_for(lambda screen: "Origin body." in screen and "Search:" not in screen,
                       "preview click return skips directory")
         view.execute("find-project-file")
         view.wait_text("Find file")

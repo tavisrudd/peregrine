@@ -126,9 +126,10 @@ impl Facts {
         &self,
         query: &QueryFacts,
         budget: usize,
+        columns: usize,
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<Summary, String> {
-        super::summary::project(self, query, budget, selected, permit)
+        super::summary::project(self, query, budget, columns, selected, permit)
     }
 }

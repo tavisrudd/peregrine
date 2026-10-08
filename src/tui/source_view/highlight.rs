@@ -24,6 +24,40 @@ use syntect::{
 use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
 use crate::tui::faces::SyntaxTheme;
 
+/// Colour one bounded excerpt on its worker using the source view's grammars.
+/// A snippet starts a fresh parser: multiline context before it is unavailable.
+pub(crate) fn highlight_excerpt(
+    text: &str,
+    path: &Path,
+    syntax: Option<SyntaxTheme>,
+    permit: &crate::worker::WorkerPermit,
+) -> Option<String> {
+    permit.check().ok()?;
+    if text.is_empty() || text.len() > 1024 || text.contains(['\n', '\r', '\x1b']) {
+        return None;
+    }
+    // Source workers already guard bat grammar panics; an optional excerpt
+    // must use the same plaintext fallback rather than fail the directory query.
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let assets = Assets::load();
+        let mode = crate::mode::mode_for(path);
+        let mut highlighter = assets
+            .highlighter(text.as_bytes(), path, mode.highlight().syntax(), syntax)
+            .ok()?;
+        highlighter
+            .highlight_visible(0, &[0], false)
+            .ok()?
+            .rows
+            .into_iter()
+            .next()
+    }))
+    .ok()
+    .flatten();
+    permit.check().ok()?;
+    // Grammar/printer normalization must not invalidate content-match offsets.
+    result.filter(|styled| crate::tui::strip_ansi(styled) == text)
+}
+
 /// bat skips syntax highlighting on lines longer than this.
 const LONG_LINE: usize = 16 * 1024;
 
@@ -496,6 +530,43 @@ pub(super) fn highlight_lines(
 mod tests {
     use super::*;
     use bat::{Input, PrettyPrinter};
+
+    #[test]
+    fn normalized_excerpt_text_falls_back_without_shifting_match_offsets() {
+        let text = "\u{feff}fn matched() {}";
+        let styled = highlight_excerpt(
+            text,
+            Path::new("example.rs"),
+            None,
+            &crate::worker::WorkerPermit::for_test(),
+        );
+        assert!(styled
+            .as_ref()
+            .is_none_or(|value| crate::tui::strip_ansi(value) == text));
+    }
+
+    #[test]
+    fn bounded_excerpts_keep_text_and_use_the_requested_syntax_theme() {
+        let source = "let needle = 123;";
+        let path = Path::new("source.rs");
+        let permit = crate::worker::WorkerPermit::for_test();
+        let default = highlight_excerpt(source, path, None, &permit).unwrap();
+        let (themes, problems) =
+            crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+        assert!(problems.is_empty());
+        let nord = highlight_excerpt(
+            source,
+            path,
+            themes.themes["nord"].settings.syntax_theme,
+            &permit,
+        )
+        .unwrap();
+        assert_eq!(crate::tui::strip_ansi(&default), source);
+        assert_eq!(crate::tui::strip_ansi(&nord), source);
+        assert_ne!(default, nord);
+        assert!(highlight_excerpt(&"x".repeat(1025), path, None, &permit).is_none());
+        assert!(highlight_excerpt("first\nsecond", path, None, &permit).is_none());
+    }
 
     fn bat_rows(source: &[u8], path: &Path) -> Vec<String> {
         let mut printer = PrettyPrinter::new();

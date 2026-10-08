@@ -49,8 +49,8 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
             view.wait_for(lambda text: view.frames > before, "selected split window")
         tree_column = 53 if split else 2
         view.execute("directory-mode")
-        view.wait_text("Find files:")
-        view.wait_for(lambda text: "matches" in text and "Find files:" in text,
+        view.wait_text("Search:")
+        view.wait_for(lambda text: "matches" in text and "Search:" in text,
                       "initial directory projection")
         assert not any("›" in line and "fixture/" in line for line in view.rows())
         view.send(b"\x1b[H")
@@ -75,7 +75,7 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         view.send(b"\x1bx")
         view.wait_text("M-x:")
         view.send(b"\x07")
-        view.wait_for(lambda text: "M-x:" not in text and "Find files:" in text,
+        view.wait_for(lambda text: "M-x:" not in text and "Search:" in text,
                       "directory repainted after covering command overlay")
         before_click = view.frames
         click_row(view, "preview-file-bravo.org", tree_column)
@@ -89,13 +89,13 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         # A preview click opens its point; return skips the closed directory.
         before = view.frames
         view.click("BODY_BRAVO")
-        view.wait_for(lambda text: view.frames > before and "Find files:" not in text
+        view.wait_for(lambda text: view.frames > before and "Search:" not in text
                       and "BODY_BRAVO" in text, "preview click opens displayed file")
         view.send(b"q")
-        view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
+        view.wait_for(lambda text: "Search:" not in text and "ORIGIN_BODY" in text,
                       "preview click return skips directory")
         view.execute("directory-mode")
-        view.wait_text("Find files:")
+        view.wait_text("Search:")
         view.send(b"preview-file")
         view.wait_text("BODY_ALPHA")
         click_row(view, "preview-file-bravo.org", tree_column)
@@ -107,25 +107,25 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         click_row(view, "preview-file-bravo.org", tree_column)
         view.wait_text("BODY_BRAVO")
         view.send(b"\r")
-        view.wait_for(lambda text: "Find files:" not in text and "BODY_BRAVO" in text,
+        view.wait_for(lambda text: "Search:" not in text and "BODY_BRAVO" in text,
                       "Enter opens clicked file")
         view.send(b"q")
-        view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
+        view.wait_for(lambda text: "Search:" not in text and "ORIGIN_BODY" in text,
                       "Enter return skips directory")
         view.execute("directory-mode")
-        view.wait_text("Find files:")
+        view.wait_text("Search:")
         view.send(b"folder-match")
         view.wait_for(lambda text: "1 entries" in text and "child-marker.org" in text,
                       "directory contents preview")
         view.send(b"\r")
-        view.wait_for(lambda text: "Find files:" in text and "folder-match/" in text
-                      and "Find files: folder-match" not in text,
+        view.wait_for(lambda text: "Search:" in text and "folder-match/" in text
+                      and "Search: folder-match" not in text,
                       "Enter reroots to directory")
         view.send(b"\x07")
-        view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
+        view.wait_for(lambda text: "Search:" not in text and "ORIGIN_BODY" in text,
                       "cancel directory returns to origin")
         view.execute("directory-mode")
-        view.wait_text("Find files:")
+        view.wait_text("Search:")
         view.send(b"\x15scroll-file")
         view.wait_for(lambda text: "41 matches" in text and "SCROLL_00_BODY" in text,
                       "scrolling fixture")
@@ -146,21 +146,21 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
             before = view.frames
             view.send(b"j")
             view.wait_for(lambda text: view.frames > before, "origin keyboard movement")
-            assert "Find files: scroll-filej" not in view.text()
+            assert "Search: scroll-filej" not in view.text()
             before = view.frames
             active_background = view.screen.buffer[28][1].bg
             view.send(b"\x18o")
             view.wait_for(lambda text: view.frames > before
                           and view.screen.buffer[28][1].bg != active_background
-                          and "Find files: scroll-file" in text,
+                          and "Search: scroll-file" in text,
                           "refocus directory")
         click_row(view, "scroll-file-038.org", tree_column)
         view.wait_text("SCROLL_38_BODY")
         view.send(b"\x07")
-        view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
+        view.wait_for(lambda text: "Search:" not in text and "ORIGIN_BODY" in text,
                       "cancel after scrolled click")
         view.execute("directory-mode")
-        view.wait_text("Find files:")
+        view.wait_text("Search:")
         # Wait for the new directory projection, beyond the initial prompt frame.
         entries = sum(1 for _ in root.rglob("*"))
         view.wait_text(f"{entries} matches")
@@ -197,11 +197,11 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, split: bool = 
         view.send(b"\x12")
         view.wait_for(lambda text: selected("needle-alpha.org"), "C-r skips context in reverse")
         view.send(b"\x15no-such-entry")
-        view.wait_for(lambda text: "0 matches" in text and "Find files: no-such-entry" in text,
+        view.wait_for(lambda text: "0 matches" in text and "Search: no-such-entry" in text,
                       "no matching children")
         assert not any("›" in line for line in view.rows())
         view.send(b"\x07")
-        view.wait_for(lambda text: "Find files:" not in text and "ORIGIN_BODY" in text,
+        view.wait_for(lambda text: "Search:" not in text and "ORIGIN_BODY" in text,
                       "cancel match navigation")
         return {"width": width, "split": split, "click_preview_open_return": "passed",
                 "directory_preview_reroot": "passed", "match_navigation": "passed", "wheel_navigation": "passed"}

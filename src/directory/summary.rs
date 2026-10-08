@@ -45,13 +45,14 @@ pub(super) fn prepare(
         ContentScope::default(),
         permit,
     )?;
-    project(facts, &query, budget, selected, permit)
+    project(facts, &query, budget, usize::MAX, selected, permit)
 }
 
 pub(super) fn project(
     facts: &Facts,
     query: &QueryFacts,
     budget: usize,
+    columns: usize,
     selected: Option<&Path>,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
@@ -249,18 +250,6 @@ pub(super) fn project(
             span.0 += indent;
             span.1 += indent;
         }
-        let excerpt = if let Some(hit) = query.content(entry) {
-            let prefix = format!("  {}:{} ", hit.line, hit.column);
-            let offset = indent + facts.label(entry).chars().count() + prefix.chars().count();
-            spans.extend(
-                hit.extract_highlights
-                    .iter()
-                    .map(|(start, end)| (start + offset, end + offset)),
-            );
-            format!("\x1b[0m{prefix}{}", hit.extract)
-        } else {
-            String::new()
-        };
         rows.push(Row {
             entry: Some(entry),
             depth: node.depth,
@@ -272,7 +261,7 @@ pub(super) fn project(
                 RowKind::Context
             },
             text: format!(
-                "{}{prefix}{}{} {}{}{excerpt}\x1b[0m",
+                "{}{prefix}{}{} {}{}\x1b[0m",
                 crate::tui::faces::OUTLINE_PATH,
                 icon.face,
                 icon.glyph,
@@ -286,6 +275,46 @@ pub(super) fn project(
             if visible[child] {
                 stack.push((child, false));
             }
+        }
+    }
+    if query.content_scope().is_some() {
+        // Read actual prepared row widths rather than estimating tree connectors,
+        // icon width or sanitized labels. Long names retain a minimum gap.
+        let widest = rows
+            .iter()
+            .filter(|row| row.entry.and_then(|entry| query.content(entry)).is_some())
+            .map(|row| crate::render::visible_width(&row.text))
+            .max()
+            .unwrap_or(0);
+        let excerpt_column = widest.saturating_add(4).min(columns / 2);
+        let syntax = crate::tui::faces::settings().syntax_theme;
+        let mut syntax_bytes = 0usize;
+        for row in &mut rows {
+            permit.check()?;
+            let Some(hit) = row.entry.and_then(|entry| query.content(entry)) else {
+                continue;
+            };
+            let gap = excerpt_column
+                .saturating_sub(crate::render::visible_width(&row.text))
+                .max(4);
+            let prefix = format!("{}{} ", " ".repeat(gap), hit.line);
+            let offset = crate::tui::strip_ansi(&row.text).chars().count() + prefix.chars().count();
+            row.highlights.extend(
+                hit.extract_highlights
+                    .iter()
+                    .map(|(start, end)| (start + offset, end + offset)),
+            );
+            let styled = if syntax_bytes.saturating_add(hit.extract.len()) <= 64 * 1024 {
+                syntax_bytes += hit.extract.len();
+                crate::tui::highlight_excerpt(&hit.extract, &hit.path, syntax, permit)
+            } else {
+                None
+            };
+            row.text.push_str(crate::tui::faces::SEARCH_LINE.ansi);
+            row.text.push_str(&prefix);
+            row.text.push_str("\x1b[0m");
+            row.text.push_str(styled.as_deref().unwrap_or(&hit.extract));
+            row.text.push_str("\x1b[0m");
         }
     }
     Ok(Summary {

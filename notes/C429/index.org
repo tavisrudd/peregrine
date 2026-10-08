@@ -1,0 +1,122 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C429
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: content excerpts beside directory tree should move farther right and use syntax colours when feasible within the frame budget
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a1199b-9a22-76e3-8238-283ed4aa9f9c
+:ADDED: [2026-10-07 Wed 20:43]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 20:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C429 — Directory content excerpt spacing and syntax colour
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1199b-9a22-76e3-8238-283d2ac2781e
+:ADDED: [2026-10-07 Wed 20:43]
+:END:
+
+The user wants content-search excerpts beside the directory tree to start farther
+to the right, with syntax colours when they fit the performance budget. Directory
+search rows are already prepared on a cancellable worker.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1199b-9a22-76e3-8238-283c402817e0
+:ADDED: [2026-10-07 Wed 20:43]
+:END:
+
+Allowed paths: =src/directory/summary.rs=, =src/directory/content.rs=,
+=src/directory/query.rs= and their tests. Width threading or shared syntax API
+changes require coordination with the owner of =src/tui/entry_view.rs= and
+=src/tui/source_view*=. No separate highlighter and no syntax work on UI.
+
+The gate covers aligned excerpts at phone and desktop widths, unchanged match
+line-number context and navigation, bounded worker cancellation, and shared syntax colours
+with a safe plaintext fallback. The coordinator performs terminal and retained
+release validation with the other directory-window changes.
+
+* DONE Directory content excerpt spacing and syntax colour
+:PROPERTIES:
+:ID: org:01a1199b-9a22-76e3-8238-283bbc1d5b7a
+:ADDED: [2026-10-07 Wed 20:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 21:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+Visible content-search excerpts share a worker-prepared starting column based on
+actual styled tree row widths. The column is capped at half the window width;
+longer names remain intact and keep a minimum four-column gap. Contexts show only
+the line number in the shared search-result line-number face. Filename and
+excerpt match offsets remain character offsets, independently of cell widths.
+Plain filename searches incur no new excerpt pass.
+
+The source view exposes a small worker-only excerpt entry point using its bat
+grammars and theme colours. Directory projection colours only visible excerpts,
+with a 1024-byte per-snippet bound and a 64 KiB aggregate bound per projection.
+Theme changes recolour on reprojection; query facts retain plain excerpts rather
+than stale theme colours. Grammar failure or bounds preserve plaintext. Starting
+a parser at a clipped excerpt omits preceding multiline string/comment context,
+so these colours are an aid rather than a full-file syntax guarantee.
+
+Unit regressions cover responsive alignment, Unicode cell versus character
+coordinates, unchanged excerpt match ranges and syntax-theme selection. The
+combined workspace tests and strict lint checks pass. Desktop and phone terminal
+checks verify excerpt presentation, prompt styling and underline removal.
+
+** Release comparison
+:PROPERTIES:
+:ID: org:01a119b0-f68f-7367-8765-d0368c6c26e9
+:ADDED: [2026-10-07 Wed 21:06]
+:END:
+A six-round interleaved release comparison against the [[file-rev:becc662a9512:scripts/bench_ab.py][retained control]] includes an
+A/A null, rotating input layouts, instruction counts, output parity, the source
+scroll harness and ordinary find-file preview latency. Printed output and warm
+scroll output agree. Print instruction medians change by at most about 0.1%,
+within the observed layout and null variation. Warm source frame p95 stays below
+0.05 ms, with no warm frame above 8 ms.
+
+At desktop and phone widths, ordinary find-file final preview medians remain
+about 102 ms and the same number of previews appear during the key burst. This
+is local PTY arrival timing, including pacing and observation; it is not a cold
+content-search preparation latency guarantee. The final comparison includes the scoped underline mask.
+Its results remain within the same instruction and latency variation.
+
+The directory navigation draw suppresses underline attributes through a shared
+canvas option. It removes attributes while existing writers decode or apply them,
+without an additional pass over the window cells. The option restores after
+successful or failed draws and does not affect ordinary find-file previews.
+The =Search:= prompt uses the independently customizable
+=directory-search-prompt= face, whose built-in properties match =minibuffer-prompt=.
+
+The broader frame checker finds no Rust or Markdown motion failures. Org scrolling
+reproduces the same seven header-position findings on the retained control and
+candidate, at the same content boundaries. These belong to the existing
+[[file:../C352/index.org][source and document header work]]; this comparison does
+not claim that baseline issue is fixed.
+
+Independent review found a byte-order-mark parser edge case that could change
+excerpt text and invalidate match offsets. The shared excerpt helper now verifies
+exact plaintext parity and falls back to the original snippet when it differs.
+The display-only source column field was removed; opening retains the verified
+source byte. No new occurrence search or preview renderer was introduced.
+
+The final candidate comparison has identical output and no missing final previews.
+Warm source frame p95 remains at most 0.047 ms with no frame above 8 ms. Ordinary
+find-file final preview arrival medians are about 102.3 ms at both widths, within
+the A/A null; the number of previews shown during the key burst is unchanged.
+All workspace tests and strict clippy pass. Real terminal checks and opened
+screenshots cover desktop and phone layouts, source/content colours, directory
+styling, mouse and wheel, opening, resizing and M-x cursor ownership.

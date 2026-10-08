@@ -56,14 +56,7 @@ fn whole_file_and_negation_case_and_first_positive_location() {
     assert_eq!(facts.matches[0].byte, 0);
     assert_eq!(facts.matches[0].extract, "alpha");
     let beta = tree.search_scope("Beta !forbidden", ContentScope::File);
-    assert_eq!(
-        (
-            beta.matches[0].line,
-            beta.matches[0].column,
-            beta.matches[0].byte
-        ),
-        (2, 1, 6)
-    );
+    assert_eq!((beta.matches[0].line, beta.matches[0].byte), (2, 6));
     assert_eq!(beta.matches[0].extract, "Beta");
 }
 
@@ -95,7 +88,7 @@ fn default_line_scope_keeps_all_conditions_on_one_line() {
     let facts = tree.search("foo Bar !forbidden");
     assert_eq!(facts.matches.len(), 1);
     assert_eq!(facts.matches[0].path, tree.0.join("same.rs"));
-    assert_eq!((facts.matches[0].line, facts.matches[0].column), (1, 1));
+    assert_eq!((facts.matches[0].line, facts.matches[0].byte), (1, 0));
     assert!(tree.search("/foo\\nBar/").matches.is_empty());
     assert_eq!(
         tree.search_scope("/foo\\nBar/", ContentScope::File)
@@ -358,12 +351,13 @@ fn extract_highlights_keep_whole_file_anchors_and_ellipsis_offsets() {
 }
 
 #[test]
-fn unicode_locations_have_byte_and_character_coordinates() {
+fn unicode_locations_keep_source_bytes_and_excerpt_character_offsets() {
     let tree = Tree::new();
     tree.file("unicode.rs", "preamble\né界 Needle\n");
     let facts = tree.search("Needle");
     let hit = &facts.matches[0];
-    assert_eq!((hit.line, hit.column, hit.byte), (2, 4, 15));
+    assert_eq!((hit.line, hit.byte), (2, 15));
+    assert_eq!(hit.extract_highlights, vec![(3, 9)]);
     assert_eq!(hit.extract, "é界 Needle");
     assert_eq!(
         hit.stamp,
@@ -377,14 +371,7 @@ fn whole_file_eof_match_after_newline_has_the_next_physical_line() {
     tree.file("eof.rs", "bar\n");
     let facts = tree.search_scope("/$/", ContentScope::File);
     assert_eq!(facts.matches.len(), 1);
-    assert_eq!(
-        (
-            facts.matches[0].byte,
-            facts.matches[0].line,
-            facts.matches[0].column
-        ),
-        (4, 2, 1)
-    );
+    assert_eq!((facts.matches[0].byte, facts.matches[0].line), (4, 2));
     assert!(facts.matches[0].extract.is_empty());
 }
 

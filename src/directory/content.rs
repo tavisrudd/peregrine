@@ -54,7 +54,6 @@ pub(crate) struct ContentMatch {
     pub(crate) stamp: FileStamp,
     pub(crate) byte: usize,
     pub(crate) line: usize,
-    pub(crate) column: usize,
     pub(crate) extract: String,
     pub(crate) extract_highlights: Vec<(usize, usize)>,
 }
@@ -227,7 +226,7 @@ fn verify_paths(
             continue;
         };
         permit.check()?;
-        let (line, column) = resource
+        let (line, _) = resource
             .line_column(byte)
             .expect("compiler returns a source boundary");
         let excerpt = extract(text, byte);
@@ -273,7 +272,6 @@ fn verify_paths(
                 .expect("disk snapshot has a stamp"),
             byte,
             line,
-            column,
             extract,
             extract_highlights,
         });

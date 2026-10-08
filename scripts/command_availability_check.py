@@ -29,12 +29,12 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
         check(view, "widen", False)
         check(view, "survey-yes", False)
         view.send(b"xd")
-        view.wait_text("Find files:")
+        view.wait_text("Search:")
         check(view, "directory-next-match", True)
         check(view, "org-cycle", False)
         check(view, "recenter-top-bottom", False)
         view.send(b"\x07")
-        view.wait_for(lambda text: "ORIGIN_BODY" in text and "Find files:" not in text,
+        view.wait_for(lambda text: "ORIGIN_BODY" in text and "Search:" not in text,
                       "close ephemeral directory")
         view.execute("find-project-file")
         view.wait_text("Find file")

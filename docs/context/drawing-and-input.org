@@ -953,3 +953,14 @@ The ordinary modeline and final echo positions remain unchanged. Shared modeline
 cache keys include optional selection details; filename hit widths reserve the
 same details budget as painting. Warm directory chrome and idle metadata polling
 have a zero-allocation regression.
+
+* Directory text styling
+:PROPERTIES:
+:ID: org:01a119b8-72f5-7024-847e-30b028ec1925
+:ADDED: [2026-10-07 Wed 21:14]
+:END:
+Directory navigation scopes underline suppression through the canvas's existing
+text/style writers, including its auxiliary preview. The draw-local option is
+restored after errors and does not apply to ordinary directory previews in
+find-file. It adds no second cell traversal. The independently customizable
+=directory-search-prompt= face shares the minibuffer prompt's built-in properties.

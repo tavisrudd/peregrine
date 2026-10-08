@@ -483,7 +483,9 @@ fn content_eligibility_uses_one_line_and_retains_existing_tree_context() {
     let prepared = facts
         .prepare_query(&query, ContentScope::Line, &permit)
         .unwrap();
-    let summary = facts.project(&prepared, 20, None, &permit).unwrap();
+    let summary = facts
+        .project(&prepared, 20, usize::MAX, None, &permit)
+        .unwrap();
     assert_eq!(summary.matched, 1);
     assert!(!summary.partial);
     let matched: Vec<_> = summary
@@ -493,13 +495,13 @@ fn content_eligibility_uses_one_line_and_retains_existing_tree_context() {
         .collect();
     assert_eq!(matched.len(), 1);
     assert!(matched[0].text.contains("good.rs"));
-    assert!(matched[0].text.contains("2:1 foo Bar"));
+    assert!(crate::tui::strip_ansi(&matched[0].text).contains("2 foo Bar"));
     assert!(summary
         .rows
         .iter()
         .any(|row| row.kind == RowKind::Context && row.text.contains("src")));
     let hit = prepared.content(matched[0].entry.unwrap()).unwrap();
-    assert_eq!((hit.byte, hit.line, hit.column), (6, 2, 1));
+    assert_eq!((hit.byte, hit.line), (6, 2));
     assert_eq!(prepared.content_scope(), Some(ContentScope::Line));
     assert!(!prepared.pending_content());
 
@@ -507,7 +509,13 @@ fn content_eligibility_uses_one_line_and_retains_existing_tree_context() {
         .prepare_query(&query, ContentScope::File, &permit)
         .unwrap();
     // The experimentation option preserves whole-file exclusion semantics.
-    assert_eq!(facts.project(&whole, 20, None, &permit).unwrap().matched, 1);
+    assert_eq!(
+        facts
+            .project(&whole, 20, usize::MAX, None, &permit)
+            .unwrap()
+            .matched,
+        1
+    );
     assert_eq!(whole.content_scope(), Some(ContentScope::File));
 }
 
@@ -527,7 +535,9 @@ fn pending_content_and_cached_reprojection_do_not_read_contents() {
         .unwrap();
     fs::remove_file(tree.0.join("src/file.rs")).unwrap();
     for budget in [2, 20] {
-        let projection = facts.project(&active, budget, None, &permit).unwrap();
+        let projection = facts
+            .project(&active, budget, usize::MAX, None, &permit)
+            .unwrap();
         assert_eq!(projection.matched, 1);
     }
     let pending = facts
@@ -536,7 +546,10 @@ fn pending_content_and_cached_reprojection_do_not_read_contents() {
     assert!(pending.pending_content());
     assert_eq!(pending.content_scope(), None);
     assert_eq!(
-        facts.project(&pending, 20, None, &permit).unwrap().matched,
+        facts
+            .project(&pending, 20, usize::MAX, None, &permit)
+            .unwrap()
+            .matched,
         1
     );
 }
@@ -564,7 +577,53 @@ fn content_hits_outside_accepted_discovery_are_visibly_partial() {
             &permit,
         )
         .unwrap();
-    let summary = facts.project(&prepared, 20, None, &permit).unwrap();
+    let summary = facts
+        .project(&prepared, 20, usize::MAX, None, &permit)
+        .unwrap();
     assert_eq!(summary.matched, 0);
     assert!(summary.partial);
+}
+
+#[test]
+fn content_excerpts_align_with_a_responsive_gap_and_unicode_match_offsets() {
+    use crate::search_pattern::syntax::DirectoryQuery;
+    use unicode_width::UnicodeWidthStr;
+    let tree = Tree::new();
+    for name in ["a.rs", "longer-name.rs", "界.rs"] {
+        tree.file(name);
+        fs::write(tree.0.join(name), "let needle = 123;\n").unwrap();
+    }
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let prepared = facts
+        .prepare_query(
+            &DirectoryQuery::parse("# needle"),
+            ContentScope::Line,
+            &permit,
+        )
+        .unwrap();
+    for columns in [54, 100] {
+        let summary = facts
+            .project(&prepared, 20, columns, None, &permit)
+            .unwrap();
+        let rows: Vec<_> = summary
+            .rows
+            .iter()
+            .filter(|row| row.kind == RowKind::Match)
+            .collect();
+        let mut starts = Vec::new();
+        for row in rows {
+            let plain = crate::tui::strip_ansi(&row.text);
+            let at = plain.find("1 ").unwrap();
+            starts.push(UnicodeWidthStr::width(&plain[..at]));
+            assert!(starts.last().unwrap() < &columns);
+            assert!(row.highlights.iter().any(|&(start, end)| plain
+                .chars()
+                .skip(start)
+                .take(end - start)
+                .collect::<String>()
+                == "needle"));
+        }
+        assert!(starts.windows(2).all(|pair| pair[0] == pair[1]));
+    }
 }

@@ -134,6 +134,14 @@ Zoom is per window, including when two windows display the same buffer.
   permissions and modification time. The frame minibuffer and echo stay in their
   usual position; M-x owns the cursor while active and hides the directory query
   cursor. [[file:../notes/C426/index.org][Directory window chrome]] records this boundary.
+- <<decision-directory-content-colours>> User direction, 2026-10-07: content
+  previews use the shared isearch match faces. Contents excerpts beside the tree
+  start farther right and receive bounded shared syntax highlighting on a worker.
+  Plain filename previews retain their fast path. Directory tree labels have no
+  underlines; the Search prompt has its own face with the M-x prompt defaults,
+  and excerpt locations show only a line number with the isearch number face.
+  [[file:../notes/C427/index.org][Preview matches]] and
+  [[file:../notes/C429/index.org][excerpt presentation]] record these contracts.
 - <<decision-directory-content-scope>> User direction, 2026-10-07: directory
   content predicates apply to a single line by default. Keep line versus
   whole-file matching as an explicit policy so it can be compared and changed;

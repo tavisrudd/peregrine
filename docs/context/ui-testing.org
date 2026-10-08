@@ -272,7 +272,8 @@ choom -n 1000 -- python3 scripts/picker_preview_pointer_check.py --binary target
 :END:
 The completed-frame directory chrome checker verifies selection permissions and
 mtime, query/modeline/echo placement, and M-x cursor ownership at desktop and
-phone widths. Closing M-x restores the retained query cursor; C-g disposes the
+phone widths. It also checks that directory navigation has no underlined cells and that its
+search prompt shares the default M-x label colour. Closing M-x restores the retained query cursor; C-g disposes the
 directory view, and entering an empty directory leaves no stale selection facts.
 Its first search input is sent once, without retrying a lost initial query.
 

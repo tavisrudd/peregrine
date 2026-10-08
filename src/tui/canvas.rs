@@ -232,6 +232,8 @@ pub(super) enum CursorBoundary {
 }
 
 pub(super) struct Canvas {
+    /// Optional draw-local attribute suppression, inherited by nested regions.
+    suppressed_attrs: u16,
     pub(super) positions: super::cell_map::PresentedCells,
     /// Cursor placement belongs to this complete pending frame, not the terminal.
     cursor: Option<(usize, usize)>,
@@ -568,12 +570,27 @@ impl Default for Canvas {
 }
 
 impl Canvas {
+    /// Scope an attribute policy to a draw without revisiting painted cells.
+    /// Restores the previous policy for both successful and failed draws.
+    pub(super) fn without_attributes<R>(
+        &mut self,
+        attrs: u16,
+        draw: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let previous = self.suppressed_attrs;
+        self.suppressed_attrs |= attrs;
+        let result = draw(self);
+        self.suppressed_attrs = previous;
+        result
+    }
+
     pub(super) fn palette_rgb(&mut self, rgb: [u8; 3]) -> u16 {
         self.palette.rgb(rgb)
     }
 
     pub(super) fn new(width: usize, height: usize) -> Self {
         let mut canvas = Self {
+            suppressed_attrs: 0,
             positions: Default::default(),
             cursor: None,
             cursor_request: None,
@@ -901,6 +918,7 @@ impl Canvas {
                 let end = escape_end(bytes, index);
                 if let Some(params) = sgr_params(&bytes[index..end]) {
                     apply_sgr(params, &mut style, &mut self.palette);
+                    style.attrs &= !self.suppressed_attrs;
                 }
                 index = end;
                 continue;
@@ -1380,11 +1398,12 @@ impl Canvas {
     }
 
     /// Give columns `from..to` of row `y` exactly `style`.
-    pub(super) fn set_style(&mut self, y: usize, from: usize, to: usize, style: Style) {
+    pub(super) fn set_style(&mut self, y: usize, from: usize, to: usize, mut style: Style) {
         if y >= self.height() {
             return;
         }
         let to = to.min(self.width());
+        style.attrs &= !self.suppressed_attrs;
         for cell in &mut self.row_mut(y)[from.min(to)..to] {
             cell.fg = style.fg;
             cell.bg = style.bg;
@@ -1403,6 +1422,7 @@ impl Canvas {
         }
         let fg = patch.fg.map(|rgb| self.palette.rgb(rgb));
         let bg = patch.bg.map(|rgb| self.palette.rgb(rgb));
+        let attrs = patch.attrs & !self.suppressed_attrs;
         for cell in &mut self.row_mut(y)[from..to] {
             if let Some(fg) = fg {
                 cell.fg = fg;
@@ -1410,7 +1430,7 @@ impl Canvas {
             if let Some(bg) = bg {
                 cell.bg = bg;
             }
-            cell.attrs |= patch.attrs;
+            cell.attrs |= attrs;
         }
     }
 
@@ -1504,6 +1524,7 @@ impl Canvas {
         }
         let remap = &self.remap;
         let map = |id: u16| remap.get(usize::from(id)).copied().unwrap_or(DEFAULT_COLOR);
+        let allowed_attrs = !self.suppressed_attrs;
         for (target, source) in self
             .surface
             .cells_mut()
@@ -1513,6 +1534,7 @@ impl Canvas {
             *target = StyledCell {
                 fg: map(source.fg),
                 bg: map(source.bg),
+                attrs: source.attrs & allowed_attrs,
                 ..*source
             };
         }
@@ -1765,6 +1787,60 @@ impl SgrState {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn scoped_attribute_suppression_covers_writes_patches_and_copy_without_allocating() {
+        use super::{Canvas, Patch, Style};
+        use ov_render::Face;
+        let mut canvas = Canvas::new(20, 4);
+        let mut source = Canvas::new(20, 4);
+        source.text(0, 0, "\x1b[4;1munderlined", 20);
+        let draw = |canvas: &mut Canvas| {
+            canvas.without_attributes(Face::UNDERLINE, |canvas| {
+                canvas.text_mapped(0, 0, "\x1b[4;1mλ界", 20);
+                canvas.set_style(
+                    1,
+                    0,
+                    8,
+                    Style {
+                        attrs: Face::UNDERLINE | Face::BOLD,
+                        ..Style::PLAIN
+                    },
+                );
+                canvas.patch(
+                    2,
+                    0,
+                    8,
+                    Patch {
+                        attrs: Face::UNDERLINE | Face::ITALIC,
+                        ..Patch::default()
+                    },
+                );
+                for row in 0..3 {
+                    assert!(canvas
+                        .row(row)
+                        .iter()
+                        .all(|cell| cell.attrs & Face::UNDERLINE == 0));
+                }
+                canvas.copy_from(&source);
+                assert!(canvas
+                    .row(0)
+                    .iter()
+                    .all(|cell| cell.attrs & Face::UNDERLINE == 0));
+                assert_ne!(canvas.row(0)[0].attrs & Face::BOLD, 0);
+                Err::<(), ()>(())
+            })
+        };
+        assert!(draw(&mut canvas).is_err());
+        let (_, count) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                assert!(draw(&mut canvas).is_err());
+            }
+        });
+        assert_eq!(count, 0);
+        canvas.text(3, 0, "\x1b[4mnormal", 20);
+        assert_ne!(canvas.row(3)[0].attrs & Face::UNDERLINE, 0);
+    }
+
     use super::*;
 
     fn canvas(width: usize) -> Canvas {

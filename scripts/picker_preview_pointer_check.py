@@ -32,7 +32,7 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
              scratch: Path) -> None:
     scratch.mkdir()
     view = Viewer(binary, [root / "start.org"], width, scratch)
-    prompt = "Find files:" if mode == "directory-mode" else "Find file"
+    prompt = "Search:" if mode == "directory-mode" else "Find file"
     target = f"preview-file.{suffix}"
     preview_mode = {"org": "Org", "md": "Markdown", "rs": "Rust"}[suffix]
     try:
@@ -96,7 +96,7 @@ def directory_tree(binary: Path, root: Path, width: int, scratch: Path) -> None:
     try:
         view.wait_text("Origin body.")
         view.execute("directory-mode")
-        view.wait_text("Find files:")
+        view.wait_text("Search:")
         view.send(b"/preview-folder$/")
         view.wait_for(lambda text: "1 matches" in text and "child-000.org" in text,
                       "directory tree preview")
@@ -108,18 +108,18 @@ def directory_tree(binary: Path, root: Path, width: int, scratch: Path) -> None:
         else:
             raise AssertionError(view.text())
         view.wait_for(lambda text: "child-000.org" not in text and "child-008.org" in text
-                      and "1 matches" in text and "Find files:" in text,
+                      and "1 matches" in text and "Search:" in text,
                       "wheel scrolls directory preview tree")
         before = view.frames
         view.click("child-008.org")
         # Entry rows lack source-byte correspondence and cannot open a point.
         view.send(b"\x0c")
-        view.wait_for(lambda text: view.frames > before and "Find files:" in text
+        view.wait_for(lambda text: view.frames > before and "Search:" in text
                       and "child-008.org" in text, "synthetic preview click stays in directory")
         view.send(b"\x07")
         view.wait_text("Origin body.")
         view.execute("directory-mode")
-        view.wait_for(lambda text: "Find files:" in text and "child-000.org" in text,
+        view.wait_for(lambda text: "Search:" in text and "child-000.org" in text,
                       "return resets preview tree scroll")
         print(f"directory preview tree {width}x30: wheel, source-point rejection and reset passed")
     finally:
@@ -134,7 +134,7 @@ def inactive_preview(binary: Path, root: Path, scratch: Path) -> None:
         view.execute("split-window-right")
         view.execute("other-window")
         view.execute("directory-mode")
-        view.wait_text("Find files:")
+        view.wait_text("Search:")
         view.send(b"preview-file.rs")
         view.wait_for(lambda text: "ROW_000" in text and "1 matches" in text
                       and any("preview-file.rs" in line and "(Rust)" in line for line in view.rows()),
@@ -144,18 +144,18 @@ def inactive_preview(binary: Path, root: Path, scratch: Path) -> None:
         view.execute("other-window")
         view.wait_for(lambda text: view.frames > before_focus
                       and view.screen.buffer[28][1].bg != inactive_background
-                      and "M-x" not in text and "Find files:" in text and "Origin body." in text,
+                      and "M-x" not in text and "Search:" in text and "Origin body." in text,
                       "left window selected with parked directory")
         wheel(view, "ROW_000")
         view.wait_for(lambda text: "ROW_000" not in text and "ROW_008" in text
-                      and "Origin body." in text and "Find files:" in text,
+                      and "Origin body." in text and "Search:" in text,
                       "inactive preview wheel keeps both windows")
         # Deleting the selected left window proves wheel did not steal focus.
         view.execute("delete-window")
-        view.wait_for(lambda text: "Origin body." not in text and "Find files:" in text
+        view.wait_for(lambda text: "Origin body." not in text and "Search:" in text
                       and "ROW_008" in text, "wheel retained left keyboard focus")
         view.click("ROW_008")
-        view.wait_for(lambda text: "Find files:" not in text and "ROW_008" in text,
+        view.wait_for(lambda text: "Search:" not in text and "ROW_008" in text,
                       "preview click after inactive scrolling and resize")
         print("inactive preview: wheel keeps focus, resize and click opening passed")
     finally:

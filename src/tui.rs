@@ -90,6 +90,7 @@ mod preview_point;
 mod resize_events;
 mod search_ui;
 mod source_view;
+pub(crate) use source_view::highlight_excerpt;
 mod state_transfer;
 mod store_link;
 mod survey;

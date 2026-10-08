@@ -36,9 +36,9 @@ def exercise(binary: Path, root: Path, width: int, mode: str,
         view.wait_text("Origin body.")
         view.execute("directory-mode" if mode == "directory" else "find-project-file")
         if mode == "directory":
-            view.wait_for(lambda screen: "Find files:" in screen or "Directory:" in screen,
+            view.wait_for(lambda screen: any(label in screen for label in ("Search:", "Find files:", "Directory:")),
                           "directory query")
-            prompt = "Find files:" if "Find files:" in view.text() else "Directory:"
+            prompt = next(label for label in ("Search:", "Find files:", "Directory:") if label in view.text())
         else:
             prompt = "Find file"
             view.wait_text(prompt)
