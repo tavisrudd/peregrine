@@ -178,12 +178,24 @@ budget. This comparison checks shared rendering and movement, not the complete
 terminal input loop or directory scan latency.
 
 The [[file-rev:0a092f29:scripts/bench_ab.py][committed benchmark]] supports =--startup-only= for the separate startup
-surface comparison and =--picker-only --picker-files 50000 --picker-lines 1
---picker-keys 30 --picker-query file-= for normal find-file. Retain the source
+surface comparison and =--picker-only= with =--picker-files 50000=,
+=--picker-lines 1=, =--picker-keys 30= and =--picker-query file-= for normal
+find-file. Retain the source
 implementation at =0a092f29= and the [[file-rev:d3a5131f:src/tui/entry_view.rs][C438 control]]
 with the pinned toolchain; use six rounds at widths 100 and 54 under the shared
 build lock. The [[file-rev:0a092f29:docs/context/measurement.org][comparison recipe]] defines
 counter, allocation and drawing checks separately.
+
+** Deployment
+:PROPERTIES:
+:ID: org:01a11caa-f407-7487-bb7c-fbf3d9c47403
+:ADDED: [2026-10-08 Thu 10:58]
+:END:
+
+[[file-rev:95727971:src/cli.rs][The committed batch]] is installed through the guarded
+profile upgrade. The installed application passes the startup checks at desktop
+and phone widths, including directory roots, query and paste input, cancellation,
+both preview-click acceptance paths and first-file return history.
 
 * COMMENT grooming
 :PROPERTIES:
