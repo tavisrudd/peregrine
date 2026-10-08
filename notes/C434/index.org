@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C434
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report: headline links in ? / *help* do not work; inspect target formatting and org-mode derivation. The *help* buffer must use ov cwd so x f starts there.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a119e4-456f-70bd-940f-5db5b2eb3519
+:ADDED: [2026-10-07 Wed 22:02]
+:END:
+#+title: C434 — Repair help headline links and working directory
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119e4-456f-70bd-940f-5db4de05745a
+:ADDED: [2026-10-07 Wed 22:02]
+:END:
+
+The user reports that headline links in the generated =*help*= buffer opened
+with ? do not navigate. Possible causes include malformed generated targets or
+missing inherited Org link behavior; establish the actual failure before fixing it.
+
+The user also requires the help buffer to use ov's working directory, so =x f=
+starts from that directory rather than the synthetic help path or installation.
+These are generated-buffer navigation contracts; preserve ordinary file buffers.
+
+The current [[file-rev:2afe045a:src/mode.rs][HELP_MODE]] already declares Org as
+its parent. [[file-rev:2afe045a:src/tui/help.rs][The help generator]] emits section
+links through =section_link=. Inheritance alone therefore does not establish
+that generated source origins, target lookup and command eligibility are correct.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119e4-456f-70bd-940f-5db321c319d8
+:ADDED: [2026-10-07 Wed 22:02]
+:END:
+
+Allowed areas: help generation, mode/link capabilities, generated-buffer resource
+and default-directory contracts, shared navigation and find-file root selection,
+focused regressions, README and routed context documents. Reuse shared Org link
+activation and generic default-directory ownership; do not add a help-only link
+parser or duplicate the file picker.
+
+Gate: every generated local headline link navigates within the same help buffer
+through keyboard activation and clicking. Opening find-file from help starts
+from the viewer working directory. Return, cancellation, mode-specific help and
+ordinary Org/Markdown links retain their behavior.
+
+* TODO Repair help headline links and working directory
+:PROPERTIES:
+:ID: org:01a119e4-456f-70bd-940f-5db25f463cc8
+:ADDED: [2026-10-07 Wed 22:02]
+:END:
+
+Reproduce headline-link activation in the deployed help buffer. Trace generated
+Org target spelling, resource/source origins, mode capability inheritance and
+command dispatch to identify the failed boundary. Repair that boundary through
+the existing shared link contract. Tests must activate the generated links and
+prove the destination, rather than merely checking emitted target strings.
+
+Give the generated help buffer an explicit default directory equal to ov's
+working directory. Reuse startup/session cwd facts instead of resolving settings
+or environment variables in input or drawing loops. Ensure picker root selection
+uses the generic buffer directory contract and never treats =*help*= as a file.
+
+Check help opened from Org and source files located outside the launch directory,
+mode-specific section links, keyboard and pointer activation, file-picker root
+and cancellation, and return to the invoking buffer. Verify desktop and phone
+widths in private terminals with opened screenshots. Keep external-link logging
+stubs installed before clicking; verify README links without launching a real
+browser or editor. Complete repository checks and affected-path measurement if
+input, resource loading or drawing behavior changes.
