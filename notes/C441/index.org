@@ -80,7 +80,8 @@ performance rules before implementation.
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
-The resource owns immutable filesystem navigation policy separately from source
+The viewer implementation landed at =56a82655=. The
+[[file-rev:56a82655:src/resource.rs][resource]] owns immutable filesystem navigation policy separately from source
 origin and producer context. Shared command construction consumes it once;
 ordinary previews retain the same loader and painting paths.
 
@@ -105,7 +106,7 @@ replacement, physical-origin isolation and retained history. Picker tests cover
 published project/home defaults, directory-only contexts, explicit provider roots
 and unchanged filesystem defaults. Repeated context lookup allocates nothing.
 
-The committed =scripts/provider_navigation_check.py= passed against the native
+The committed [[file-rev:56a82655:scripts/provider_navigation_check.py][provider navigation checker]] passed against the native
 producer and retained release candidate at widths 100 and 54. It covers overview,
 single-card and combined packets from a project subdirectory, explicit root
 selection from an unrelated cwd, file opening and return, directory content
@@ -130,6 +131,13 @@ coalescing: median candidate/control ratios were 1.00758 at width 100 and
 0.99658 at width 54, within observer/null variation. No preview slowdown is
 attributed to this change. These local terminal arrival timings do not measure
 SSH or physical display latency.
+
+The comparison used [[file-rev:56a82655:scripts/bench_ab.py][the interleaved harness]]
+with =--picker --rounds 6 --layouts 6 --cpu 18= and both retained test executables.
+For reproduction, [[file-rev:56a82655:scripts/retain-bin.sh][retain]] revisions
+=07ba3f7e= and =56a82655= with =--tests= before running that comparison. The
+recipe prepares its corpus from the selected checkout; no previous cache output
+is required.
 
 Analysis at =d531bcde=:
 
