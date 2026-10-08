@@ -317,3 +317,24 @@ Terminal loss and SIGTERM exercise prompt exit and terminal restoration.
 # Use Python with pyte; sixty attempts exercise simultaneous readiness repeatedly.
 choom -n 1000 -- python3 scripts/terminal_wake_check.py --binary target/debug/org-view --attempts 60
 #+end_src
+
+* Held-arrow movement
+The =arrow_motion_check.py= checker clicks a proved contents point, checks
+interior steps and ninety edge-scrolling steps in each direction, then verifies
+an ordered reversal and quiet exact final count. Org and Rust fixtures run at
+100 and 54 columns with legacy Press-only and Kitty Press/Repeat/Release keys,
+at four and eight milliseconds between writes. Wheel bursts on the same
+fixtures report viewport-settling time. Writes and completed frames have
+separate timestamps; these observations include local scheduling and do not
+measure physical key release, display or SSH transport.
+
+#+begin_src sh
+# Use Python with pyte and the candidate binary.
+choom -n 1000 -- python3 scripts/arrow_motion_check.py --binary target/debug/org-view
+#+end_src
+
+The document-header equivalence in =frame_check.py= currently conflates fast
+top-row and resting point anchors at the same viewport/current row. It can
+report legitimate header transitions in both retained control and candidate;
+[[file:../../notes/C444/index.org][the checker correction]] tracks this limitation.
+Row, color and current-line checks remain useful independently.

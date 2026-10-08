@@ -651,6 +651,10 @@ letters, digits and underscore. In minibuffers, these keys keep their query edit
 behavior. `C-f` and `C-b` are also available as `M-x forward-char` and
 `M-x backward-char`. Plain Left and Right no longer fold entries.
 
+Held Up and Down keys retain each row step while scrolling at the viewport edge.
+Consecutive repeats can share a frame; changing direction or issuing another
+command keeps its place in the input order.
+
 When a visibility change hides point, the window temporarily uses a nearby visible
 point. Revealing the content restores the original point if you have not moved in
 between. Moving to another cell of the same wide character or tab also cancels that

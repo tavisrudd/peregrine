@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C416
 :LANE:     org-view
-:TODO_STATE: NEXT
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report: held Up/Down stops immediately within the viewport but continues several lines after release while scrolling at viewport edges in Org and Rust modes; delay appears acceleration-sensitive, unlike mouse wheel.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -13,6 +13,14 @@
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-07 Wed 22:36]
   Note: User-selected after C430
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state NEXT → STARTED [2026-10-08 Thu 00:11]
+  Note: Shared presented-row cursor batching and terminal input responsiveness review
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 01:12]
+  Note: Counted edge movement, reviewed input ownership and retained comparisons verified
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -50,10 +58,15 @@ movement promptly after short and accelerated holds. Include real terminal check
 at desktop and phone widths, meaningful input regressions, independent code
 review and the required control comparison.
 
-* TODO Stop arrow scrolling promptly at viewport edges
+* DONE Stop arrow scrolling promptly at viewport edges
 :PROPERTIES:
 :ID: org:01a11839-0b6d-716e-b480-e6cbc6cb39ba
 :ADDED: [2026-10-07 Wed 14:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 01:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Compare held-arrow movement inside the viewport with movement that scrolls it,
@@ -68,3 +81,121 @@ policy. Resolve any diagnostic settings once at startup, as required by
 [[file:../C415/index.org][the environment audit]]. Fix the established cause
 without adding per-mode scrolling implementations. Record the tested terminal
 protocol and any limits of release-event availability.
+
+
+** Movement and input ownership
+:PROPERTIES:
+:ID: org:01a11a74-83ab-71b6-962e-d95e1a6e963c
+:ADDED: [2026-10-08 Thu 00:40]
+:END:
+
+The shared cursor dispatcher now reveals enough rows for a bounded contiguous
+run of the same Up or Down command, then applies each movement against cells
+from the accepted presentation. The existing FIFO queue remains the only count
+of unapplied keys. A pending continuation belongs to its buffer/window witness
+and source anchor; replacement invalidates it before any follower is consumed.
+Preferred columns survive short rows and Unicode cells.
+
+Direction changes, key releases, prefixes, modifiers, clicks and changed bindings
+end a batch. No repeat timer, source-offset approximation or separate mode
+implementation is introduced. The warm forecast and replay paths allocate zero
+in the regression. Ordinary movement inside the viewport and the wheel ramp
+retain their existing behavior.
+
+** Responsiveness evidence
+:PROPERTIES:
+:ID: org:01a11a74-83ab-71b6-962e-d95d1f3daa63
+:ADDED: [2026-10-08 Thu 00:40]
+:END:
+
+The clean release control at =38778e20= reproduced the reported delay with
+ninety legacy arrows sent eight milliseconds apart. The last write preceded
+the final counted row by roughly 0.62–0.69 seconds at 100 columns and
+1.81–2.02 seconds at 54 columns, in both Org and Rust. Three interior steps
+settled in roughly 3–4 milliseconds. Wheel bursts on the same fixtures settled
+in roughly 86–128 milliseconds. These are local completed-frame arrival times,
+including observer and scheduling cost, rather than physical-display or SSH
+latency.
+
+The cause is a presentation wait for each edge step, not synthetic arrow
+acceleration. Arrow commands enter the producer-proved cursor dispatcher before
+the page/wheel acceleration route. Legacy terminals supply Press events only;
+the checker additionally supplies Kitty Press, Repeat and Release events and
+asserts exact final row counts and ordered reversals.
+
+
+** Validation and review
+:PROPERTIES:
+:ID: org:01a11a90-0ad2-745f-8570-df67c031501b
+:ADDED: [2026-10-08 Thu 01:10]
+:END:
+
+All sixteen final debug and release arrow cases pass: Org and Rust at 100 and
+54 columns, legacy Press-only and Kitty Press/Repeat/Release events, and four
+or eight milliseconds between writes. Each run retains all ninety steps in
+both directions and an ordered reversal, then stays at the counted target.
+The release candidate settles the phone edge runs roughly 40–70 milliseconds
+after the last write, with interior movement roughly 2–4 milliseconds and wheel
+behavior comparable to the control. These observations include local scheduling
+and frame pacing; they are not a hard latency limit.
+
+Code regressions compare batched motion with ordered motion through actual
+accepted presentations, including Unicode, short rows and preferred columns.
+They cover pending-owner replacement, followers that need another viewport,
+key rebinding and input barriers. Independent review found no blocker in count
+preservation, witness admission, cancellation or performance. Warm batch
+forecast and replay allocate zero. Full workspace tests, warning-free clippy
+and formatting pass. Core event routes, directory occurrences and normal
+find-file previews pass at both widths; the log checker moves to the beginning
+before looking for older notices that later performance entries can push off
+its tail. Opened private-terminal screenshots show the counted Org and Rust
+point and complete chrome at both widths.
+
+The six-round release comparison against =38778e20= used rustc 1.99.0, CPU 18,
+six path layouts, address randomization disabled and fully enabled counters.
+Print output matches. Median instruction ratios range from 0.99623 to 1.00152,
+within the relevant null/layout spread, so rendering is a wash. Warm in-memory
+arrow, page and wheel frames remain in tens of microseconds; occasional cold
+frames exceed eight milliseconds in both arms. This measures batching with the
+initial level-triggered source. The final timeout-rounding correction has
+separate syscall and interleaved picker evidence on
+[[file:../C443/index.org][terminal readiness]]. Ordinary final previews remain near
+102 milliseconds with unchanged coalescing counts; no preview implementation
+or unused-preview bookkeeping is added.
+
+The complete-frame scrolling checker reports the same document-header
+transitions in the retained control and candidate. Independent review proves
+that its equivalence key confuses the legitimate fast top-row anchor with the
+resting point anchor; [[file:../C444/index.org][the checker correction]] records the
+separate follow-up. Candidate Rust checks and phone-width checks have no
+findings. All candidate row/color/current-line checks remain clean; this known
+checker limitation prevents calling its entire run green.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a11a5e-934d-7582-b5bd-462f4d6805d3
+:ADDED: [2026-10-08 Thu 00:16]
+:END:
+
+The reported arrow route bypasses the page and wheel ramps. A cell movement at
+an edge requests one extra row, waits for a complete presentation, and queues
+later keys behind that continuation. Phone pacing can therefore process edge
+motions at thirty per second while terminal repeats arrive faster.
+
+Retain FIFO input as the count authority. A pending row motion remembers its
+original key and owner; after a proved movement it may consume only contiguous
+Press or Repeat events with the same key and unchanged single-key command.
+Direction changes, prefixes, mouse actions, other commands and focus changes
+remain barriers. Reveal a bounded matching prefix before presentation, without
+consuming it; only producer-proved cells move point. No source-byte arithmetic,
+per-mode implementation or second repeat queue is introduced.
+
+The expected saving is one presentation wait for each additional row proved in
+a batch. At phone pacing, processing three repeats together removes two waits
+of roughly 33 ms; the bounded scalar loop should remain far below the 8 ms
+frame budget and allocate nothing after warm-up. Measure received and applied
+counts and stopping time separately, including legacy Press-only terminals.
+
+[[file:../C443/index.org][Terminal readiness]] is a shared-input prerequisite exposed
+by rapid worker/query overlap. Its shared dependency correction and termination
+checks remain a separate bounded fix, integrated before this card's terminal gate.

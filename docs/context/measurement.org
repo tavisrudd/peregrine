@@ -79,6 +79,10 @@ support code.
 - =scripts/terminal_wake_check.py=: terminal-input/SIGWINCH overlap checks that
   require dispatch without further input, plus terminal-loss and fatal-signal
   cleanup. This observes correctness and liveness, not hardware counters.
+- =scripts/arrow_motion_check.py=: counted interior and edge movement, reversal,
+  quiet settling and wheel comparison on complete PTY frames. It covers Org and
+  Rust at desktop/phone widths with legacy and Kitty keys. Write-to-frame tails
+  include scheduling and observation, not physical release or display timing.
 - =scripts/frontend_startup_check.py=: complete-frame socket startup checks for
   initial resource admission, busy state, input and terminal-cleanup failures.
   It uses the shared PTY observer, not another renderer or provider loader.

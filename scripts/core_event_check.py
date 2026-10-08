@@ -114,7 +114,7 @@ class Viewer:
                 self.stream.feed(frame)
                 self.frames += 1
                 return True
-            remaining = deadline - time.monotonic()
+            remaining = max(0, deadline - time.monotonic())
             if not select.select([self.master], [], [], min(remaining, 0.1))[0]:
                 if self.process.poll() is not None:
                     return False
@@ -276,6 +276,9 @@ def run_checks(binary: Path, width: int) -> None:
             view.wait_file_call("emacsclient")
             view.send(b"gl")
             view.wait_text("Opening file:beta.org externally")
+            # Later performance notices can fill the log's tail. Inspect its
+            # beginning before requiring the earlier link-following notice.
+            view.send(b"gs")
             view.wait_text("Following")
 
         # q returns from a source link; Enter in x b accepts a buffer.

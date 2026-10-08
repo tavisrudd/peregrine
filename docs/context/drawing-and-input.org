@@ -90,6 +90,15 @@ wake. Tree-only views and viewport previews always answer with point.
   its own keymap precedence. Fresh Up/Down commands in a focused tree use
   the shared companion controller; pending contents commands retain their
   original owner and cannot move a newly focused tree.
+  At a contents edge, the original single-key chord permits a bounded forecast
+  of consecutive matching Press/Repeat events in FrameInput's existing FIFO.
+  One accepted presentation can prove several row steps; each consumed follower
+  is applied individually, preserving preferred columns. Releases, direction
+  changes, prefixes, modifiers, clicks and changed bindings remain barriers.
+  Point never moves through fabricated source offsets, and owner replacement
+  cancels the continuation before consuming input. Warm forecast/replay allocate
+  zero. Keymap's immutable =resolve_single= uses the same scope lookup as dispatch
+  without changing prefix state; no second repeat counter or queue exists.
 - =src/tui/cursor_visibility.rs=: shared window-local hide/reveal reconciliation.
   A producer-proved visible proxy temporarily replaces hidden point. The original
   content anchor restores only while the movement epoch and snapshot owner survive;

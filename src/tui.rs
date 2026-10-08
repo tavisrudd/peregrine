@@ -8982,7 +8982,7 @@ fn run_core(
                         | ViewCommand::LineDown
                         | ViewCommand::LineUp),
                     ) => {
-                        cursor_dispatch::run(&mut runtime, command);
+                        cursor_dispatch::run(&mut runtime, command, Some(key));
                         runtime.frame.display.redraw = true;
                         continue;
                     }
@@ -9826,7 +9826,7 @@ fn run_core(
                     | ViewCommand::LineDown
                     | ViewCommand::LineUp),
                 ) => {
-                    cursor_dispatch::run(&mut runtime, command);
+                    cursor_dispatch::run(&mut runtime, command, None);
                 }
                 PaletteAction::Run(command) if command.changes_visibility() => {
                     if let Some(key) = run_visibility_command(

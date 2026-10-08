@@ -463,19 +463,31 @@ pub(super) fn reconcile_visibility(
 
 /// Reveal another projected row without moving point. A caller redraws and
 /// replays the same named command before accepting further input.
-pub(super) fn reveal_cell_edge(view: &mut impl PointMotion, forward: bool) -> bool {
+pub(super) fn reveal_cell_edge(view: &mut impl PointMotion, forward: bool, count: usize) -> bool {
     let mut rows = view.window_rows();
     let top = rows.top.max(0) as usize;
+    // Keep the starting anchor visible while exposing a bounded batch.
+    let anchor_margin = if forward {
+        rows.point.saturating_sub(top)
+    } else {
+        top.saturating_add(rows.height.saturating_sub(1))
+            .saturating_sub(rows.point)
+    };
+    let count = count
+        .max(1)
+        .min(rows.height.saturating_sub(1).max(1))
+        .min(anchor_margin.max(1));
     let next = if forward {
         if top.saturating_add(rows.height) >= rows.end {
             return false;
         }
-        top.saturating_add(1)
+        top.saturating_add(count)
+            .min(rows.end.saturating_sub(rows.height))
     } else {
         if top <= rows.start {
             return false;
         }
-        top - 1
+        top.saturating_sub(count).max(rows.start)
     };
     rows.top = next as isize;
     view.set_window_rows(rows, Moved::Point);

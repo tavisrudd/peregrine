@@ -1499,6 +1499,488 @@ mod tests {
             .switch_buffer(key, next, navigation::Leave::BACK);
     }
 
+    fn arrow_fixture(fixture: &Fixture) -> PathBuf {
+        let path = fixture.path("arrows.rs");
+        let mut source = String::from("fn arrows() {\n");
+        for row in 0..180 {
+            match row % 4 {
+                0 => source.push_str(&format!("    let item_{row} = \"界 λ\";\n")),
+                1 => source.push_str(&format!("    item_{row};\n")),
+                2 => source.push('\n'),
+                _ => source.push_str(&format!("    // row {row} has a short tail\n")),
+            }
+        }
+        source.push_str("}\n");
+        fs::write(&path, source).unwrap();
+        path
+    }
+
+    fn rust_session(fixture: &Fixture, width: usize) -> SessionRuntime {
+        let path = arrow_fixture(fixture);
+        let mut navigation = Navigation::new_initial(
+            App::new("", &path, width, 30),
+            None,
+            false,
+            path.clone(),
+            true,
+        );
+        let link = FileLink {
+            path,
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, width, 30).unwrap();
+        view.wait_until("first source viewport", SourceView::first_viewport_ready);
+        navigation.install_initial_source(view);
+
+        let mut frame = frame_with_minimum(0, width, TEST_MINIMUM);
+        frame
+            .input
+            .keymap
+            .set_modes(&crate::mode::RUST_MODE, &[], &[]);
+        frame.display.requested.height = 30;
+        frame.display.surface = ScreenSize { width, height: 30 };
+        let mut session = SessionRuntime {
+            navigation,
+            frontend: None,
+            messages: MessageLog::default(),
+            file_monitor: file_monitor::FileMonitor::default(),
+            frame,
+        };
+        session.lay_out_windows(ScreenSize { width, height: 30 });
+        session
+    }
+
+    /// Draw through the active window's shared paint interface and admit its
+    /// actual cells only after the presenter accepts the complete frame.
+    fn present_cursor_frame(session: &mut SessionRuntime, width: usize) {
+        if let Some(view) = session.navigation.source_view.as_mut() {
+            view.wait_until("cursor viewport rows", SourceView::first_viewport_ready);
+        }
+        let layout = session
+            .navigation
+            .source_view
+            .as_ref()
+            .map_or_else(
+                || session.navigation.app.frame_layout(),
+                SourceView::frame_layout,
+            )
+            .placed(window::Placement {
+                x: 0,
+                frame_width: width,
+            });
+        session.frame.display.canvas.begin_frame(width, 30);
+        let runtime = session
+            .navigation
+            .displayed_identity
+            .as_ref()
+            .and_then(buffer_store::ProviderIdentity::runtime)
+            .expect("the displayed buffer is registered");
+        assert_eq!(session.navigation.selected_id, Some(runtime.buffer));
+        session.frame.display.canvas.positions.buffer = Some(runtime.buffer);
+        if let Some(view) = session.navigation.source_view.as_mut() {
+            view.draw_in(&mut session.frame.display.canvas, layout, Instant::now())
+                .unwrap();
+        } else {
+            session
+                .navigation
+                .app
+                .draw_in(&mut session.frame.display.canvas, layout)
+                .unwrap();
+        }
+        session
+            .frame
+            .display
+            .presenter
+            .present(&mut Vec::new(), &mut session.frame.display.canvas)
+            .unwrap();
+        assert!(session.frame.display.presenter.presented_serial().is_some());
+        session.frame.display.presented = layout;
+        let witness = session.navigation.position_witness(layout).unwrap();
+        assert!(session.frame.display.canvas.positions.current(&witness));
+    }
+
+    fn set_cursor_to_edge(session: &mut SessionRuntime, forward: bool) {
+        let rows = if let Some(view) = session.navigation.source_view.as_mut() {
+            motion::PointMotion::window_rows(view)
+        } else {
+            motion::PointMotion::window_rows(&session.navigation.app)
+        };
+        let mut rows = rows;
+        rows.top = if forward { 12 } else { 24 };
+        rows.point = if forward {
+            rows.top as usize + rows.height.saturating_sub(1)
+        } else {
+            rows.top as usize
+        };
+        if let Some(view) = session.navigation.source_view.as_mut() {
+            motion::PointMotion::set_window_rows(view, rows, motion::Moved::Point);
+        } else {
+            motion::PointMotion::set_window_rows(
+                &mut session.navigation.app,
+                rows,
+                motion::Moved::Point,
+            );
+        }
+    }
+
+    fn cursor_rows(session: &SessionRuntime) -> motion::WindowRows {
+        if let Some(view) = session.navigation.source_view.as_ref() {
+            motion::PointMotion::window_rows(view)
+        } else {
+            motion::PointMotion::window_rows(&session.navigation.app)
+        }
+    }
+
+    fn cursor_hit(session: &SessionRuntime) -> Option<cell_map::Hit> {
+        if let Some(view) = session.navigation.source_view.as_ref() {
+            motion::CursorWindow::character_hit(view)
+        } else {
+            motion::CursorWindow::character_hit(&session.navigation.app)
+        }
+    }
+
+    fn cursor_goal(session: &SessionRuntime) -> Option<usize> {
+        if let Some(view) = session.navigation.source_view.as_ref() {
+            motion::CursorWindow::visual_point(view).and_then(|point| point.goal_column)
+        } else {
+            motion::CursorWindow::visual_point(&session.navigation.app)
+                .and_then(|point| point.goal_column)
+        }
+    }
+
+    fn arrow_key(forward: bool, kind: KeyEventKind) -> KeyEvent {
+        KeyEvent::new_with_kind(
+            if forward { KeyCode::Down } else { KeyCode::Up },
+            KeyModifiers::NONE,
+            kind,
+        )
+    }
+
+    fn dispatch_and_drain(session: &mut SessionRuntime, command: ViewCommand, key: KeyEvent) {
+        cursor_dispatch::run(session, command, Some(key));
+        for _ in 0..16 {
+            present_cursor_frame(session, session.frame.display.requested.width);
+            let Some(pending) = session
+                .frame
+                .input
+                .pending_cursor
+                .as_ref()
+                .map(|pending| pending.command)
+            else {
+                return;
+            };
+            cursor_dispatch::run(session, pending, None);
+        }
+        panic!("cursor continuation did not settle");
+    }
+
+    fn cursor_test_session(fixture: &Fixture, width: usize, source: bool) -> SessionRuntime {
+        if source {
+            rust_session(fixture, width)
+        } else {
+            session(fixture, width)
+        }
+    }
+
+    fn offset_cursor_cells(session: &mut SessionRuntime, count: usize) {
+        let mut previous = cursor_hit(session);
+        for _ in 0..count {
+            cursor_dispatch::run(session, ViewCommand::ForwardChar, None);
+            let current = cursor_hit(session);
+            assert_ne!(
+                current, previous,
+                "the offset key must move on presented cells"
+            );
+            previous = current;
+        }
+    }
+
+    fn move_from_edge(
+        session: &mut SessionRuntime,
+        width: usize,
+        forward: bool,
+        count: usize,
+        horizontal_cells: usize,
+    ) {
+        set_cursor_to_edge(session, forward);
+        present_cursor_frame(session, width);
+        offset_cursor_cells(session, horizontal_cells);
+        let command = if forward {
+            ViewCommand::LineDown
+        } else {
+            ViewCommand::LineUp
+        };
+        for _ in 0..count {
+            dispatch_and_drain(session, command, arrow_key(forward, KeyEventKind::Press));
+        }
+    }
+
+    fn cursor_state(
+        session: &SessionRuntime,
+    ) -> (motion::WindowRows, Option<cell_map::Hit>, Option<usize>) {
+        (
+            cursor_rows(session),
+            cursor_hit(session),
+            cursor_goal(session),
+        )
+    }
+
+    #[test]
+    fn queued_edge_arrows_match_ordered_steps_after_real_presentations() {
+        let fixture = Fixture::new("cursor-edge-batch");
+        for source in [false, true] {
+            for width in [100, 54] {
+                for forward in [false, true] {
+                    let count = 8;
+                    let command = if forward {
+                        ViewCommand::LineDown
+                    } else {
+                        ViewCommand::LineUp
+                    };
+                    let mut ordered = cursor_test_session(&fixture, width, source);
+                    let horizontal_cells = usize::from(source && width == 54) * 6;
+                    move_from_edge(&mut ordered, width, forward, count, horizontal_cells);
+                    let expected = cursor_state(&ordered);
+
+                    let mut batched = cursor_test_session(&fixture, width, source);
+                    set_cursor_to_edge(&mut batched, forward);
+                    present_cursor_frame(&mut batched, width);
+                    offset_cursor_cells(&mut batched, horizontal_cells);
+                    for index in 1..count {
+                        let kind = if index % 2 == 0 {
+                            KeyEventKind::Press
+                        } else {
+                            KeyEventKind::Repeat
+                        };
+                        batched
+                            .frame
+                            .input
+                            .typeahead
+                            .push_back(Event::Key(arrow_key(forward, kind)));
+                    }
+                    dispatch_and_drain(
+                        &mut batched,
+                        command,
+                        arrow_key(forward, KeyEventKind::Press),
+                    );
+                    assert!(
+                        batched.frame.input.typeahead.is_empty(),
+                        "contiguous batch left events queued: source={source}, width={width}, forward={forward}"
+                    );
+                    assert_eq!(
+                        cursor_state(&batched),
+                        expected,
+                        "ordered and batched motion differ: source={source}, width={width}, forward={forward}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cursor_batches_stop_at_release_direction_prefix_modifier_and_click_barriers() {
+        let fixture = Fixture::new("cursor-edge-barriers");
+        let prefix = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+        assert_eq!(keymap.resolve_single(prefix), keymap::Resolution::Prefix);
+        let barriers = [
+            Event::Key(arrow_key(true, KeyEventKind::Release)),
+            Event::Key(arrow_key(false, KeyEventKind::Press)),
+            Event::Key(prefix),
+            Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::ALT)),
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 2,
+                row: 2,
+                modifiers: KeyModifiers::NONE,
+            }),
+        ];
+        for barrier in barriers {
+            let mut session = cursor_test_session(&fixture, 100, false);
+            set_cursor_to_edge(&mut session, true);
+            present_cursor_frame(&mut session, 100);
+            session
+                .frame
+                .input
+                .typeahead
+                .push_back(Event::Key(arrow_key(true, KeyEventKind::Press)));
+            session
+                .frame
+                .input
+                .typeahead
+                .push_back(Event::Key(arrow_key(true, KeyEventKind::Repeat)));
+            session.frame.input.typeahead.push_back(barrier.clone());
+            dispatch_and_drain(
+                &mut session,
+                ViewCommand::LineDown,
+                arrow_key(true, KeyEventKind::Press),
+            );
+            assert_eq!(
+                session.frame.input.typeahead.front(),
+                Some(&barrier),
+                "a held-key barrier was consumed: {barrier:?}"
+            );
+            assert_eq!(session.frame.input.typeahead.len(), 1);
+        }
+    }
+
+    #[test]
+    fn cursor_batch_rejects_a_pending_replay_after_the_buffer_owner_changes() {
+        let fixture = Fixture::new("cursor-edge-owner");
+        let mut session = session(&fixture, 100);
+        set_cursor_to_edge(&mut session, true);
+        present_cursor_frame(&mut session, 100);
+        cursor_dispatch::run(
+            &mut session,
+            ViewCommand::LineDown,
+            Some(arrow_key(true, KeyEventKind::Press)),
+        );
+        assert!(session.frame.input.pending_cursor.is_some());
+
+        show(&mut session, &fixture, "b.org");
+        present_cursor_frame(&mut session, 100);
+        let before = cursor_state(&session);
+        cursor_dispatch::run(&mut session, ViewCommand::LineDown, None);
+        assert_eq!(cursor_state(&session), before);
+        assert!(session.frame.input.pending_cursor.is_none());
+    }
+
+    #[test]
+    fn cursor_replay_consumes_a_follower_before_requesting_the_next_viewport() {
+        let fixture = Fixture::new("cursor-edge-replay");
+        let mut ordered = session(&fixture, 100);
+        move_from_edge(&mut ordered, 100, true, 7, 0);
+        let expected = cursor_state(&ordered);
+
+        let mut batched = session(&fixture, 100);
+        set_cursor_to_edge(&mut batched, true);
+        present_cursor_frame(&mut batched, 100);
+        cursor_dispatch::run(
+            &mut batched,
+            ViewCommand::LineDown,
+            Some(arrow_key(true, KeyEventKind::Press)),
+        );
+        assert!(batched.frame.input.pending_cursor.is_some());
+        present_cursor_frame(&mut batched, 100);
+        for _ in 0..6 {
+            batched
+                .frame
+                .input
+                .typeahead
+                .push_back(Event::Key(arrow_key(true, KeyEventKind::Repeat)));
+        }
+
+        let before_replay = cursor_hit(&batched);
+        cursor_dispatch::run(&mut batched, ViewCommand::LineDown, None);
+        assert!(batched.frame.input.pending_cursor.is_some());
+        assert_ne!(
+            cursor_hit(&batched),
+            before_replay,
+            "the first continuation step lands"
+        );
+        assert_eq!(batched.frame.input.typeahead.len(), 5);
+        for _ in 0..16 {
+            present_cursor_frame(&mut batched, 100);
+            let Some(pending) = batched
+                .frame
+                .input
+                .pending_cursor
+                .as_ref()
+                .map(|pending| pending.command)
+            else {
+                break;
+            };
+            cursor_dispatch::run(&mut batched, pending, None);
+        }
+        assert!(batched.frame.input.pending_cursor.is_none());
+        assert!(batched.frame.input.typeahead.is_empty());
+        assert_eq!(cursor_state(&batched), expected);
+    }
+
+    #[test]
+    fn a_pending_cursor_batch_rechecks_the_original_key_binding() {
+        let fixture = Fixture::new("cursor-edge-rebind");
+        let mut session = session(&fixture, 100);
+        set_cursor_to_edge(&mut session, true);
+        present_cursor_frame(&mut session, 100);
+        for _ in 0..2 {
+            session
+                .frame
+                .input
+                .typeahead
+                .push_back(Event::Key(arrow_key(true, KeyEventKind::Repeat)));
+        }
+        cursor_dispatch::run(
+            &mut session,
+            ViewCommand::LineDown,
+            Some(arrow_key(true, KeyEventKind::Press)),
+        );
+        assert!(session.frame.input.pending_cursor.is_some());
+        assert_eq!(
+            session
+                .frame
+                .input
+                .keymap
+                .resolve_single(arrow_key(true, KeyEventKind::Repeat)),
+            keymap::Resolution::Command(keymap::Command::LineDown)
+        );
+        session
+            .frame
+            .input
+            .keymap
+            .bind_kbd_in(
+                keymap::Scope::Major(crate::mode::ORG_MODE.name),
+                "<down>",
+                keymap::Command::PageDown,
+            )
+            .unwrap();
+        assert_eq!(
+            session
+                .frame
+                .input
+                .keymap
+                .resolve_single(arrow_key(true, KeyEventKind::Repeat)),
+            keymap::Resolution::Command(keymap::Command::PageDown)
+        );
+        present_cursor_frame(&mut session, 100);
+        cursor_dispatch::run(&mut session, ViewCommand::LineDown, None);
+        assert_eq!(session.frame.input.typeahead.len(), 2);
+        assert!(session.frame.input.pending_cursor.is_none());
+    }
+
+    #[test]
+    fn warm_cursor_edge_batch_dispatch_allocates_nothing() {
+        let fixture = Fixture::new("cursor-edge-alloc");
+        let mut session = session(&fixture, 100);
+        set_cursor_to_edge(&mut session, true);
+        present_cursor_frame(&mut session, 100);
+        for _ in 0..6 {
+            session
+                .frame
+                .input
+                .typeahead
+                .push_back(Event::Key(arrow_key(true, KeyEventKind::Repeat)));
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            cursor_dispatch::run(
+                &mut session,
+                ViewCommand::LineDown,
+                Some(arrow_key(true, KeyEventKind::Press)),
+            )
+        });
+        assert_eq!(allocations, 0, "warm cursor batch dispatch");
+        present_cursor_frame(&mut session, 100);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            cursor_dispatch::run(&mut session, ViewCommand::LineDown, None)
+        });
+        assert_eq!(allocations, 0, "warm cursor batch replay");
+        assert!(session.frame.input.typeahead.is_empty());
+        assert!(session.frame.input.pending_cursor.is_none());
+    }
+
     #[test]
     fn split_select_and_delete_keep_each_window_buffer_and_point() {
         let fixture = Fixture::new("split");

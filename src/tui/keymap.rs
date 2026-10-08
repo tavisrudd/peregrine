@@ -1102,26 +1102,24 @@ impl Keymap {
         None
     }
 
-    pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {
-        if let Some(command) = self.override_command(key) {
+    /// Resolve a fresh key without consuming input or changing prefix state.
+    /// Prefix nodes and shadowing use the same lookup as ordinary dispatch.
+    pub(super) fn resolve_single(&self, key: KeyEvent) -> Resolution {
+        if let Some(command) = self.command_in(Scope::Override, key) {
             return Resolution::Command(command);
         }
-        let was_pending = !self.state.pending.is_empty();
-        self.state.pending.push(key.into());
+        self.resolve_sequence(&[key.into()])
+    }
+
+    fn resolve_sequence(&self, keys: &[KeyChord]) -> Resolution {
         let scopes = if self.state.active.is_empty() {
             &[Scope::Global][..]
         } else {
             &self.state.active
         };
         for scope in scopes {
-            if let Some(node) = self
-                .bindings
-                .maps
-                .get(scope)
-                .and_then(|root| root.at(&self.state.pending))
-            {
+            if let Some(node) = self.bindings.maps.get(scope).and_then(|root| root.at(keys)) {
                 if let Some(command) = node.command {
-                    self.cancel();
                     return Resolution::Command(command);
                 }
                 if !node.children.is_empty() {
@@ -1131,6 +1129,23 @@ impl Keymap {
             if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
                 break;
             }
+        }
+        Resolution::Unbound
+    }
+
+    pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {
+        if let Some(command) = self.override_command(key) {
+            return Resolution::Command(command);
+        }
+        let was_pending = !self.state.pending.is_empty();
+        self.state.pending.push(key.into());
+        let resolution = self.resolve_sequence(&self.state.pending);
+        if matches!(resolution, Resolution::Command(_)) {
+            self.cancel();
+            return resolution;
+        }
+        if matches!(resolution, Resolution::Prefix) {
+            return resolution;
         }
         self.cancel();
         if was_pending {

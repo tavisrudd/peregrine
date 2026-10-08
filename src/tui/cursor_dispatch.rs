@@ -3,12 +3,14 @@ use super::{
     cell_map::{Hit, Witness},
     cursor_motion::{self, Continuation, CursorCommand, CursorState, Outcome},
     frame_state::SessionRuntime,
+    keymap::{KeyChord, Resolution},
     motion::{self, CursorWindow, VisualPoint},
     ViewCommand,
 };
 
 pub(super) struct Pending {
     pub command: ViewCommand,
+    key: Option<KeyChord>,
     owner: Witness,
     anchor: Hit,
     initial: Option<CursorState>,
@@ -137,7 +139,23 @@ fn start_from_nearest_cell(
     install_stop(&mut runtime.navigation.app, point);
 }
 
-pub(super) fn run(runtime: &mut SessionRuntime, command: ViewCommand) {
+fn follows(
+    input: &super::frame_state::FrameInput,
+    event: &crossterm::event::Event,
+    chord: KeyChord,
+    command: ViewCommand,
+) -> bool {
+    matches!(event, crossterm::event::Event::Key(key)
+        if key.kind != crossterm::event::KeyEventKind::Release
+            && KeyChord::from(*key) == chord
+            && matches!(input.keymap.resolve_single(*key), Resolution::Command(next) if next == command))
+}
+
+pub(super) fn run(
+    runtime: &mut SessionRuntime,
+    command: ViewCommand,
+    key: Option<crossterm::event::KeyEvent>,
+) {
     let Some(operation) = cursor_command(command) else {
         return;
     };
@@ -148,6 +166,11 @@ pub(super) fn run(runtime: &mut SessionRuntime, command: ViewCommand) {
         runtime.frame.input.pending_cursor = None;
         return;
     }
+    let key = runtime.frame.input.pending_cursor.as_ref().and_then(|pending| pending.key)
+        .or_else(|| key.filter(|key| key.code != crossterm::event::KeyCode::Null)
+            .filter(|key| matches!(command, ViewCommand::LineUp | ViewCommand::LineDown)
+                && matches!(runtime.frame.input.keymap.resolve_single(*key), Resolution::Command(next) if next == command))
+            .map(KeyChord::from));
     runtime.navigation.refresh_buffer_state();
     let Some(witness) = runtime
         .navigation
@@ -187,6 +210,7 @@ pub(super) fn run(runtime: &mut SessionRuntime, command: ViewCommand) {
     if runtime.navigation.staging() {
         runtime.frame.input.pending_cursor = Some(pending.unwrap_or(Pending {
             command,
+            key,
             owner: witness,
             anchor: hit,
             initial: None,
@@ -227,6 +251,7 @@ pub(super) fn run(runtime: &mut SessionRuntime, command: ViewCommand) {
         }
         runtime.frame.input.pending_cursor = Some(Pending {
             command,
+            key,
             owner: witness,
             anchor: hit,
             initial: state,
@@ -235,70 +260,103 @@ pub(super) fn run(runtime: &mut SessionRuntime, command: ViewCommand) {
         });
         return;
     }
-    let state = state.unwrap();
-    let outcome = cursor_motion::move_cursor(
-        cells,
-        &witness,
-        &state,
-        operation,
-        pending
-            .as_ref()
-            .and_then(|pending| pending.continuation.as_ref()),
-    );
-    match outcome {
-        Outcome::Moved { stop, goal } => install(runtime, stop, goal),
-        Outcome::NeedRows(continuation) => {
-            let forward = continuation.forward();
-            let revealed = if let Some(view) = runtime.navigation.source_view.as_mut() {
-                motion::reveal_cell_edge(view, forward)
-            } else {
-                motion::reveal_cell_edge(&mut runtime.navigation.app, forward)
-            };
-            if revealed {
-                runtime.frame.input.pending_cursor = Some(Pending {
-                    command,
-                    owner: witness,
-                    anchor: hit,
-                    initial: Some(state),
-                    continuation: Some(continuation),
-                    refreshed: true,
+    let mut state = state.unwrap();
+    loop {
+        let outcome = cursor_motion::move_cursor(
+            &runtime.frame.display.canvas.positions,
+            &witness,
+            &state,
+            operation,
+            pending
+                .as_ref()
+                .and_then(|pending| pending.continuation.as_ref()),
+        );
+        match outcome {
+            Outcome::Moved { stop, goal } => {
+                state = CursorState {
+                    target: stop.target,
+                    goal_column: goal,
+                };
+                install(runtime, stop, goal);
+                pending = None;
+                let next = key.is_some_and(|key| {
+                    runtime
+                        .frame
+                        .input
+                        .typeahead
+                        .front()
+                        .is_some_and(|event| follows(&runtime.frame.input, event, key, command))
                 });
-            } else if let Some(stop) = continuation.boundary_stop() {
-                let same_cell = stop.target.hit == state.target.hit
-                    && stop.witness.top + stop.target.row - stop.witness.body.y
-                        == witness.top + state.target.row - witness.body.y
-                    && stop.target.column - stop.witness.body.x
-                        == state.target.column - witness.body.x;
-                if !same_cell {
-                    install(runtime, stop.clone(), None);
+                if next {
+                    runtime.frame.input.typeahead.pop_front();
+                    continue;
                 }
             }
-        }
-        Outcome::AtBoundary => {
-            // Canonicalize the accepted cell without treating a boundary
-            // no-op as movement or discarding a parked content anchor.
-            let point = VisualPoint {
-                witness,
-                target: state.target,
-                goal_column: if matches!(
-                    operation,
-                    CursorCommand::NextRow | CursorCommand::PreviousRow
-                ) {
-                    state.goal_column
+            Outcome::NeedRows(continuation) => {
+                let forward = continuation.forward();
+                let followers = key.map_or(0, |key| {
+                    runtime
+                        .frame
+                        .input
+                        .typeahead
+                        .iter()
+                        .take(witness.body.height.saturating_sub(1))
+                        .take_while(|event| follows(&runtime.frame.input, event, key, command))
+                        .count()
+                });
+                let revealed = if let Some(view) = runtime.navigation.source_view.as_mut() {
+                    motion::reveal_cell_edge(view, forward, 1 + followers)
                 } else {
-                    None
-                },
-            };
-            if let Some(view) = runtime.navigation.source_view.as_mut() {
-                view.put_cell_point(point);
-            } else {
-                runtime.navigation.app.put_cell_point(point);
+                    motion::reveal_cell_edge(&mut runtime.navigation.app, forward, 1 + followers)
+                };
+                if revealed {
+                    runtime.frame.input.pending_cursor = Some(Pending {
+                        command,
+                        key,
+                        owner: witness,
+                        anchor: state.target.hit,
+                        initial: Some(state),
+                        continuation: Some(continuation),
+                        refreshed: true,
+                    });
+                } else if let Some(stop) = continuation.boundary_stop() {
+                    let same_cell = stop.target.hit == state.target.hit
+                        && stop.witness.top + stop.target.row - stop.witness.body.y
+                            == witness.top + state.target.row - witness.body.y
+                        && stop.target.column - stop.witness.body.x
+                            == state.target.column - witness.body.x;
+                    if !same_cell {
+                        install(runtime, stop.clone(), None);
+                    }
+                }
+            }
+            Outcome::AtBoundary => {
+                // Canonicalize the accepted cell without treating a boundary
+                // no-op as movement or discarding a parked content anchor.
+                let point = VisualPoint {
+                    witness,
+                    target: state.target,
+                    goal_column: if matches!(
+                        operation,
+                        CursorCommand::NextRow | CursorCommand::PreviousRow
+                    ) {
+                        state.goal_column
+                    } else {
+                        None
+                    },
+                };
+                if let Some(view) = runtime.navigation.source_view.as_mut() {
+                    view.put_cell_point(point);
+                } else {
+                    runtime.navigation.app.put_cell_point(point);
+                }
+            }
+            Outcome::Unavailable => {
+                runtime
+                    .navigation
+                    .echo("Cursor movement is unavailable for this content.".to_owned());
             }
         }
-        Outcome::Unavailable => {
-            runtime
-                .navigation
-                .echo("Cursor movement is unavailable for this content.".to_owned());
-        }
+        break;
     }
 }
