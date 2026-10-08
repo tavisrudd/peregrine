@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C442
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C430 validation: src/render.rs plain_keeps_the_markers_of_every_span_in_the_repository_files resets comment state on child headings and falsely checks hidden grooming prose
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11a42-cacf-7563-ac56-69500d71aaf8
+:ADDED: [2026-10-07 Wed 23:45]
+:END:
+#+title: C442 — Keep inherited COMMENT state in repository Org marker checks
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11a42-cacf-7563-ac56-694f27c7f94d
+:ADDED: [2026-10-07 Wed 23:45]
+:END:
+
+Keep inherited COMMENT state in repository Org marker checks
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11a42-cacf-7563-ac56-694e06f3cb53
+:ADDED: [2026-10-07 Wed 23:45]
+:END:
+
+Allowed paths: the repository Org marker test in
+[[file-rev:d171dcf8:src/render.rs][the renderer tests]], focused fixtures and
+relevant renderer context. Preserve renderer behavior.
+
+Gate: nested COMMENT descendants are skipped through their actual outline
+boundary, while ordinary headings after the subtree still receive marker
+checks. A focused regression covers both transitions.
+
+* TODO Keep inherited COMMENT state in repository Org marker checks
+:PROPERTIES:
+:ID: org:01a11a42-cacf-7563-ac56-694de283caf4
+:ADDED: [2026-10-07 Wed 23:45]
+:END:
+
+Track inherited COMMENT state by heading level instead of resetting it on
+every heading. Cover nested child and sibling headings, then a shallower
+ordinary heading that ends the hidden subtree. Existing source-block and
+drawer exclusions keep their contracts.
