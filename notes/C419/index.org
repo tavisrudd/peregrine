@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C419
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: support C-d delete-char everywhere input is accepted, including minibuffer and directory-mode
 :CREATED_BY: gpt-6.1-sol-medium
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 22:02]
   Note: Assigned to Luna in task/c419-luna; coordinator owns integration.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 22:37]
+  Note: Shared forward deletion reviewed and verified
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -51,10 +55,15 @@ Check minibuffer prompts, command and file pickers, search input and directory-m
 in real terminals at desktop and phone widths. Existing Delete and Backspace
 behavior must remain correct. Run the required code and documentation checks.
 
-* TODO Shared C-d forward deletion in text inputs
+* DONE Shared C-d forward deletion in text inputs
 :PROPERTIES:
 :ID: org:01a11894-b387-710c-92cc-bf7e12f56299
 :ADDED: [2026-10-07 Wed 15:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 22:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Inventory text-entry keymaps and their dispatch routes. Bind =C-d= to the named
@@ -62,6 +71,38 @@ shared forward-delete command wherever input is editable, and resolve conflictin
 local bindings while preserving non-input commands. Add focused regression
 coverage for shared editing and keymap precedence. Document the binding with the
 other input editing keys and record any deliberately excluded read-only context.
+
+The shared query editor handles raw =C-d= alongside =Delete=. Directory entry
+input passes the original =C-d= event, while palette dispatch adapts the named
+command to =Delete=; both use the same Unicode-aware operation. It removes one
+character after point and leaves the query unchanged at the end or when empty;
+=Backspace= still removes the character before point. The extra work is one
+key-pattern arm per edit event and reuses the existing character-range removal,
+with no additional scan, copy or preview work.
+
+Focused guarded tests pass for the shared editor, inherited input map precedence
+and the directory entry command receiving raw =C-d=; the Backspace regression
+also passes. A guarded debug build succeeds. The normal document map leaves =C-d=
+unbound. At desktop and phone widths, private
+PTY sessions confirmed =C-a C-d= changes =a界beta= to =界beta= in native Org and
+Rust search, and =input= to =nput= in =M-x=, =x f=, the fill-column prompt and
+directory-mode search. End-of-input deletion left the search query unchanged.
+The desktop and phone screenshots were inspected for these states.
+
+Independent review confirmed that raw events and named picker commands converge
+on the same Unicode editor, with ordinary document bindings unchanged. Full
+workspace tests, clippy with warnings denied and formatting passed for this fix
+alone and in combination with the tree-hide change. The combined private
+terminal check and inspected screenshots at 100 and 54 columns also passed.
+
+The shared retained comparison with the tree-hide fix found no meaningful
+render, source-scroll or picker-preview regression. Full print output parity
+passed. Its figures and observer limits are recorded with
+[[id:org:01a119bf-332c-729c-a8be-01b55fdd85b5][the tree-hide validation]].
+
+Retained release jump-frame checks passed for Org, Markdown and Rust at
+100 and 54 columns. The observer reported no consistency findings; 2% of Org
+rows were outside its reference, so those rows remain unproved by that check.
 
 * COMMENT grooming
 :PROPERTIES:

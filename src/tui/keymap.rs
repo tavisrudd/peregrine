@@ -3183,7 +3183,7 @@ mod tests {
     }
 
     #[test]
-    fn each_search_menu_inherits_the_same_editing_map() {
+    fn each_search_menu_inherits_the_same_editing_map_and_forward_delete() {
         let mut map = Keymap::document_defaults();
         for mode in [
             Mode::EntrySearch,
@@ -3219,10 +3219,19 @@ mod tests {
                 Resolution::Command(Command::InputDeleteWord)
             );
             assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL)),
+                Resolution::Command(Command::InputDeleteForward)
+            );
+            assert_eq!(
                 map.feed(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
                 Resolution::Command(Command::MenuNext)
             );
         }
+        map.set_modes(&ORG_MODE, &[], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL)),
+            Resolution::Unbound
+        );
     }
 
     #[test]

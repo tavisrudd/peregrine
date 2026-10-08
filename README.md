@@ -1244,9 +1244,9 @@ also shows moves that window to the buffer the killing window shows next.
 `r` searches the global mark ring with rendered Org or Markdown lines, listing
 each marked line once and leaving out marks in generated buffers such as `*log*`
 and `*help*` (`g m` there still lists them). Its query takes the same editing
-keys as the other minibuffers (`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d` and so
-on), and the lines of marks in other files fill in as they are read. Enter on a
-source mark whose preview is still loading opens it once the preview is ready.
+keys as the other minibuffers (`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d`, `C-d`
+and so on), and the lines of marks in other files fill in as they are read. Enter
+on a source mark whose preview is still loading opens it once the preview is ready.
 An Org mark on the document-title line displays the parsed title while keeping
 the mark at its original source line. In a mark list for one file and revision,
 line numbers are right-aligned for easier scanning.
@@ -1273,6 +1273,9 @@ Both stop at the ends. Home and End select the first and last result; `C-a` and
 `C-e` still move the query cursor to its start and end.
 In their query fields, `C-<left>` and `C-<right>` move by a word, like `M-b`
 and `M-f`; plain arrows still move by one character.
+`C-d` and Delete remove the character after the query cursor, while Backspace
+removes the character before it. Forward deletion does nothing at the end of
+the query.
 The query viewport follows the insertion point when the prompt is too narrow
 to show the full label and query.
 

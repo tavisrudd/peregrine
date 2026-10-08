@@ -100,9 +100,10 @@ wake. Tree-only views and viewport previews always answer with point.
   the wrong fold.
 - =src/tui/cursor_tests.rs=: shared runtime cursor regression fixtures.
 - =src/tui/search_ui/editing.rs=: shared Unicode character/word boundaries,
-  word-case editing and selected-word completion. Search UI and parent imports
-  preserve the existing callers; query state and input dispatch stay with their
-  search and picker owners.
+  word-case editing and selected-word completion. Forward deletion accepts both
+  =C-d= and =Delete= in the same editor, including direct entry-window routes.
+  Search UI and parent imports preserve the existing callers; query state and
+  input dispatch stay with their search and picker owners.
 - [[file-rev:4c5918ff:src/tui/preparation/geometry.rs][src/tui/preparation/geometry.rs]]: window-owned staged layout preparation,
   compact native search restoration and guarded publication. Window changes retry
   one retained candidate; preparation replacement discards it.

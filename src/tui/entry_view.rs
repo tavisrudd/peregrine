@@ -1681,6 +1681,21 @@ mod tests {
     }
 
     #[test]
+    fn directory_forward_delete_accepts_raw_ctrl_d_from_the_shared_command() {
+        let mut window = window();
+        window.query = "a界z".to_owned();
+        window.input_cursor = 1;
+
+        window.command(
+            Command::InputDeleteForward,
+            KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL),
+        );
+
+        assert_eq!(window.query, "az");
+        assert_eq!(window.input_cursor, 1);
+    }
+
+    #[test]
     fn match_movement_skips_context_but_includes_matching_directories() {
         let fixture = FileFixture::new("match-movement");
         std::fs::create_dir_all(fixture.0.join("a-context")).unwrap();

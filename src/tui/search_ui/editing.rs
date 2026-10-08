@@ -31,7 +31,7 @@ pub(in crate::tui) fn edit_query(
             *cursor = start;
             QueryEdit::Changed
         }
-        (KeyModifiers::NONE, KeyCode::Delete) => {
+        (KeyModifiers::NONE, KeyCode::Delete) | (KeyModifiers::CONTROL, KeyCode::Char('d')) => {
             if *cursor == query.len() {
                 return QueryEdit::Ignored;
             }
@@ -287,7 +287,68 @@ pub(crate) fn complete_search_word_at(
 
 #[cfg(test)]
 mod tests {
-    use super::{change_next_word_case, WordCase};
+    use super::{change_next_word_case, edit_query, QueryEdit, WordCase};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    #[test]
+    fn forward_delete_removes_one_unicode_character_and_stops_at_end() {
+        let mut ascii = "abc".to_owned();
+        let mut ascii_cursor = 0;
+        let delete = KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL);
+        assert_eq!(
+            edit_query(&mut ascii, &mut ascii_cursor, delete),
+            QueryEdit::Changed
+        );
+        assert_eq!((ascii.as_str(), ascii_cursor), ("bc", 0));
+
+        let mut query = "a界🙂z".to_owned();
+        let mut cursor = 1;
+
+        assert_eq!(
+            edit_query(&mut query, &mut cursor, delete),
+            QueryEdit::Changed
+        );
+        assert_eq!((query.as_str(), cursor), ("a🙂z", 1));
+
+        assert_eq!(
+            edit_query(
+                &mut query,
+                &mut cursor,
+                KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE),
+            ),
+            QueryEdit::Changed
+        );
+        assert_eq!((query.as_str(), cursor), ("az", 1));
+
+        cursor = query.len();
+        assert_eq!(
+            edit_query(&mut query, &mut cursor, delete),
+            QueryEdit::Ignored
+        );
+        assert_eq!((query.as_str(), cursor), ("az", 2));
+
+        let mut empty = String::new();
+        let mut empty_cursor = 0;
+        assert_eq!(
+            edit_query(&mut empty, &mut empty_cursor, delete),
+            QueryEdit::Ignored
+        );
+    }
+
+    #[test]
+    fn backspace_still_removes_one_unicode_character_before_point() {
+        let mut query = "éx".to_owned();
+        let mut cursor = "é".len();
+        assert_eq!(
+            edit_query(
+                &mut query,
+                &mut cursor,
+                KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+            ),
+            QueryEdit::Changed
+        );
+        assert_eq!((query.as_str(), cursor), ("x", 0));
+    }
 
     #[test]
     fn word_case_commands_change_the_word_after_point() {

@@ -63,9 +63,9 @@ geometry alone does not establish old painted candidate or buffer identity.
       -> generic window point, viewport and fold primitives
   #+end_example
 - =src/tui/search_ui/editing.rs=: shared Unicode character/word boundaries,
-  word-case editing and selected-word completion. Search UI and parent imports
-  preserve the existing callers; query state and input dispatch stay with their
-  search and picker owners.
+  word-case editing and selected-word completion. Picker, search and prompt
+  inputs share forward deletion through =C-d= or =Delete=, including directory
+  entry queries. Query state and input dispatch stay with their owners.
 - [[file-rev:4c5918ff:src/tui/preparation/geometry.rs][src/tui/preparation/geometry.rs]]: window-owned staged layout preparation,
   compact native search restoration and guarded publication. Window changes retry
   one retained candidate; preparation replacement discards it.
