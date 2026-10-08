@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C443
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C430 terminal validation: rapid scope-toggle input dispatched only after the next terminal write
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11a57-924b-77fc-ba87-4d1e73cc763c
+:ADDED: [2026-10-08 Thu 00:08]
+:END:
+#+title: C443 — Terminal input stalls during worker wake overlap
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11a57-924b-77fc-ba87-4d1d18a063e6
+:ADDED: [2026-10-08 Thu 00:08]
+:END:
+
+A rapid directory query followed by =M-s= can leave the scope command
+undispatched until another terminal write arrives. The visible query is complete
+and workers have finished, while the UI thread waits in =epoll=. This was
+observed in a debug build during [[file:../C430/index.org][occurrence-view validation]].
+Waiting for the complete query frame before sending the toggle avoids it. A
+retained release control passes the comparable sequence; build-speed and event
+overlap still prevent attribution to the new feature.
+
+The default crossterm input source returns while processing a readiness batch.
+Check whether returning for a worker's SIGWINCH wake before consuming a terminal
+readiness token can strand an edge-triggered input event. This is a hypothesis,
+not a confirmed cause. [[file:../C416/index.org][Arrow responsiveness]] also depends
+on the shared input pipeline and must account for this observation before deployment.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11a57-924b-77fc-ba87-4d1c5ab4d61f
+:ADDED: [2026-10-08 Thu 00:08]
+:END:
+
+Bounded scope: the shared terminal producer and wake integration, their tests,
+and the real-event checker. Preserve hangup, fatal-signal cleanup, keyboard
+protocols, buffered input order and worker cancellation. Compare the same
+sequence in clean debug and release controls before changing the backend.
+
+* TODO Terminal input stalls during worker wake overlap
+:PROPERTIES:
+:ID: org:01a11a57-924b-77fc-ba87-4d1b1fac4849
+:ADDED: [2026-10-08 Thu 00:08]
+:END:
+
+Reproduce rapid file/content query input followed immediately by the scope
+command, including resize, opening and return. Instrument receive and dispatch
+separately; a new terminal write must not be required to process prior input.
+Exercise simultaneous worker wakes and terminal readiness, and verify no lost
+or reordered keys. Terminal-loss and fatal-signal checks must remain green.
+Keep backend policy changes separate from cursor acceleration or query semantics.
