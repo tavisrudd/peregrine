@@ -335,6 +335,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-08 Thu 01:36] [[file:../C441/index.org][C441]] — Project filesystem defaults verified; producer counterpart 692c2bc.
 - [2026-10-08 Thu 09:48] [[file:../C436/index.org][C436]] — Implemented and verified in 66539f70.
 - [2026-10-08 Thu 09:48] [[file:../C446/index.org][C446]] — Implemented and verified in the preceding C446 commit.
+- [2026-10-08 Thu 10:09] [[file:../C438/index.org][C438]] — Implemented and verified in the preceding C438 commit.
 * meta
 :PROPERTIES:
 :LANE:     org-view

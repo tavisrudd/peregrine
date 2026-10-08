@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C438
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: x d should initially start at the project root like x f; add M-. to toggle between project root and cwd like x f.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -16,6 +16,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 - Card state NEXT → STARTED [2026-10-08 Thu 09:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-08 Thu 10:09]
+  Note: Implemented and verified in the preceding C438 commit.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
