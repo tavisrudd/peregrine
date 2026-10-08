@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C432
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: add Shift-T to hide the outline tree if it is shown.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a119bf-332c-729c-a8be-01b8dedf3cf5
+:ADDED: [2026-10-07 Wed 21:22]
+:END:
+#+title: C432 — Shift-T hides the visible outline tree
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119bf-332c-729c-a8be-01b730683a3c
+:ADDED: [2026-10-07 Wed 21:22]
+:END:
+
+The user requests Shift-T (uppercase T) to hide the outline tree when it is
+visible. Hiding should work from either the contents or tree focus, preserving
+the displayed contents position. A hidden tree stays hidden.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119bf-332c-729c-a8be-01b64f7f71cc
+:ADDED: [2026-10-07 Wed 21:22]
+:END:
+
+Reuse the shared outline-tree hide behavior through a named command and keymap.
+Allowed areas are key bindings and command availability, shared tree dispatch,
+help, README and focused regressions. Check existing uppercase-T bindings and
+keep picker/minibuffer text entry unaffected.
+
+Read the [[file-rev:309fcc4f:docs/context/drawing-and-input.org][input context]] and
+[[file-rev:309fcc4f:docs/context/navigation-and-pickers.org][navigation context]]
+before implementation. Verify Org and source outlines at desktop and phone
+widths, with contents and tree focus, and with the tree already hidden.
+
+* TODO Shift-T hides the visible outline tree
+:PROPERTIES:
+:ID: org:01a119bf-332c-729c-a8be-01b55fdd85b5
+:ADDED: [2026-10-07 Wed 21:22]
+:END:
+
+Bind Shift-T to the existing shared hide behavior, extending command availability
+for a visible companion tree if needed. Do not toggle the tree open when it is
+hidden. Preserve point and viewport, restore contents focus, and update generated
+help and the user-facing key table. Cover real terminal uppercase-T input and
+ensure T remains ordinary query text in input contexts.
