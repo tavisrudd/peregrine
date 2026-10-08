@@ -595,6 +595,13 @@ land saved marks of another snapshot by their saved line, with no rebasing.
   preview renders at most the first 64 KiB of an Org or Markdown file; the
   whole file is still read, since accepting the preview keeps it. Candidate
   labels are computed once per candidate and root, not on every keystroke.
+  Project-file scan workers prepare labels, relative directory depth and raw
+  path-byte-length order before publication. The UI merges compact candidate
+  indices without sorting paths. Queries with terms filter through that cached
+  order; empty queries retain recent-file order,
+  and marked buffers retain their supplied order. An untouched query default
+  can adopt a better result when discovery completes, while keyboard, pointer,
+  root-history and deferred-Enter choices keep their path across that scan.
   On resize, Preview installs the picker's new panel height before fitting the
   visible view, then restores its visible mark landing unless manual preview
   scrolling is active; a pending candidate never moves the displayed point.

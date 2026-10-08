@@ -37,8 +37,11 @@ reports frame-time percentiles.
 ``--picker`` adds a PTY find-file run; ``--picker-only`` skips print/perf and
 scroll workloads. It requires pyte, sends paced Down keys without waiting for
 each response, and reports observed selection latency percentiles, previews
-published during the run, and final preview latency. Coalesced selections have
-no latency sample. The control, candidate and A/A null use the same arm rotation.
+published during the run, and final preview latency. ``--picker-query`` also
+types a query at the same pace and reports each observed query-prefix frame,
+coalesced edits, and the final preview frame. Coalesced inputs have no latency
+sample. Both modes report startup-to-full-listing-plus-initial-preview arrival.
+The control, candidate and A/A null use the same arm rotation.
 
 The run fails (exit 1) when output hashes or scroll parity differ between
 arms, when an arm has no scroll results for a case, or when a scroll run
@@ -101,15 +104,29 @@ SCROLL_LINE = re.compile(r"^(arrow|page|wheel) (cold|warm)( sweep)? size=(\S+) .
 FRAME_END = b"\x1b[?2026l"
 
 
-def picker_observation(display: list[str]) -> tuple[int, int, set[int]] | None:
-    """Read the selection from the prompt, previews only from the body above it."""
+def picker_observation(display: list[str]) -> tuple[int, int, set[int], str] | None:
+    """Read selection/query from the prompt, previews only from the body above it."""
     for row, text in enumerate(display):
-        match = re.search(r"(\d+)/(\d+)\s+Find file", text)
+        match = re.search(r"(\d+)/(\d+)\s+Find file\b(.*)$", text)
         if match:
             previews = {int(value) for line in display[1:row]
                         for value in re.findall(r"OV_PREVIEW_(\d{6})", line)}
-            return int(match[1]), int(match[2]), previews
+            prompt = match[3]
+            if prompt.endswith(":"):
+                query = ""
+            else:
+                separator = prompt.rpartition(": ")
+                if not separator[1]:
+                    continue
+                query = separator[2].rstrip()
+            return int(match[1]), int(match[2]), previews, query
     return None
+
+
+def picker_ready(frame: dict, selected: int, total: int, preview: int, query: str) -> bool:
+    """Require one exact visible body marker for the expected settled selection."""
+    return (frame["selected"] == selected and frame["total"] == total
+            and frame["previews"] == [preview] and frame["query"] == query)
 
 
 def percentiles(values: list[float]) -> dict | None:
@@ -123,18 +140,21 @@ def percentiles(values: list[float]) -> dict | None:
 
 def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
     """Deterministic filenames and body markers distinguish a candidate from its preview."""
-    digest = hashlib.sha256(f"picker-v2 files={files} lines={lines}".encode()).hexdigest()
-    root = CACHE / "ab-corpus" / digest[:16]
+    digest = hashlib.sha256(f"picker-v3 files={files} lines={lines}".encode()).hexdigest()
+    layout = CACHE / "ab-corpus" / digest[:16]
+    root = layout / "f"
     if not root.exists():
-        root.parent.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=f".{root.name}-", dir=root.parent))
+        layout.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=f".{layout.name}-", dir=layout.parent))
         try:
+            staging_root = staging / "f"
+            staging_root.mkdir()
             for index in range(files):
-                (staging / f"file-{index:06}.org").write_text(
+                (staging_root / f"file-{index:06}.org").write_text(
                     f"* Preview item {index}\nOV_PREVIEW_{index:06}\n"
                     + "Preview body text.\n" * lines)
             try:
-                staging.rename(root)
+                staging.rename(layout)
             except OSError:
                 if not root.is_dir():
                     raise
@@ -149,11 +169,12 @@ def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
 
 
 def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: Path, env: dict) -> dict:
-    """Send a paced key run without waiting for each reply, replaying complete PTY frames.
+    """Send paced navigation and optional query keys, replaying complete PTY frames.
 
     Frame arrival is the observer's timestamp, not the viewer's event timestamp.
     A coalesced selection has no sample; it is counted separately. Only a body
-    marker proves that a preview was published, not a filename in the menu.
+    marker proves that a preview was published, not a filename in the menu. Query
+    latency ends at the first complete frame displaying each exact query prefix.
     """
     import pyte  # optional: only the picker mode requires a terminal emulator
 
@@ -170,6 +191,7 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
 
     command = [*([] if args.aslr else ["setarch", "-R"]), "taskset", "-c", str(args.cpu),
                "choom", "-n", "1000", "--", str(binary), "--tui", str(root)]
+    started_ns = time.perf_counter_ns()
     try:
         process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave,
                                    env={**env, "TERM": "xterm-256color"},
@@ -181,6 +203,9 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
         os.close(slave)
     pending = bytearray()
     sent = []
+    query_sent = []
+    query_latencies = []
+    query_observed = set()
     observations = []
     deadline = time.monotonic() + args.timeout
 
@@ -202,16 +227,24 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
             observed = picker_observation(screen.display)
             if observed:
                 frame = {"at_ns": time.perf_counter_ns(), "selected": observed[0],
-                         "total": observed[1], "previews": sorted(observed[2])}
+                         "total": observed[1], "previews": sorted(observed[2]),
+                         "query": observed[3]}
                 observations.append(frame)
                 frames.append(frame)
+                for index, sent_at in enumerate(query_sent):
+                    if (index not in query_observed
+                            and frame["query"] == args.picker_query[:index + 1]):
+                        query_latencies.append((frame["at_ns"] - sent_at) / 1e6)
+                        query_observed.add(index)
         return frames
 
     try:
         with capture.open("wb") as terminal:
-            while not any(frame["selected"] == 1 and frame["total"] == args.picker_files
-                          and 0 in frame["previews"] for frame in read_frames(.1)):
+            while not any(picker_ready(frame, 1, args.picker_files, 0, "")
+                          for frame in read_frames(.1)):
                 pass
+            initial_ready = next(frame for frame in observations
+                                 if picker_ready(frame, 1, args.picker_files, 0, ""))
             # Scheduling advances from the actual send, avoiding catch-up bursts
             # when the observer or shared host was delayed.
             for _ in range(args.picker_keys):
@@ -220,9 +253,43 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
                 until = time.monotonic() + args.picker_interval_ms / 1000
                 while time.monotonic() < until:
                     read_frames(until - time.monotonic())
-            while not any(frame["selected"] == args.picker_keys + 1
-                          and args.picker_keys in frame["previews"] for frame in observations):
+            while not any(picker_ready(frame, args.picker_keys + 1, args.picker_files,
+                                       args.picker_keys, "") for frame in observations):
                 read_frames(.1)
+            for character in args.picker_query:
+                query_sent.append(time.perf_counter_ns())
+                os.write(master, character.encode("utf-8"))
+                until = time.monotonic() + args.picker_interval_ms / 1000
+                while time.monotonic() < until:
+                    read_frames(until - time.monotonic())
+            if args.picker_query:
+                def query_ready(frame):
+                    return (picker_ready(frame, 1, args.picker_files, 0, args.picker_query)
+                            and frame["at_ns"] >= query_sent[-1])
+
+                try:
+                    while not any(frame["query"] == args.picker_query
+                                  and frame["at_ns"] >= query_sent[-1] for frame in observations):
+                        read_frames(.1)
+                    prompt = next(frame for frame in reversed(observations)
+                                  if frame["query"] == args.picker_query
+                                  and frame["at_ns"] >= query_sent[-1])
+                    if prompt["total"] != args.picker_files or prompt["selected"] != 1:
+                        raise RuntimeError(
+                            f"--picker-query {args.picker_query!r} must match all "
+                            f"{args.picker_files} files and select item 1; observed "
+                            f"total={prompt['total']} selected={prompt['selected']}")
+                    while not any(query_ready(frame) for frame in observations):
+                        read_frames(.1)
+                except TimeoutError as error:
+                    latest = next((frame for frame in reversed(observations)
+                                   if frame["query"] == args.picker_query), None)
+                    detail = (f"total={latest['total']} selected={latest['selected']} "
+                              f"previews={latest['previews']}"
+                              if latest else "no complete prompt frame")
+                    raise RuntimeError(
+                        f"--picker-query {args.picker_query!r} must match all "
+                        f"{args.picker_files} files and land on preview marker 0; {detail}") from error
         first_selection = {}
         previews_during = set()
         for frame in observations:
@@ -233,14 +300,26 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
                 previews_during.update(frame["previews"])
         previews_during.discard(0)
         landed = next(frame["at_ns"] for frame in observations
-                      if args.picker_keys in frame["previews"] and frame["at_ns"] >= sent[-1])
-        return {"command": command, "sent_ns": sent, "frames": observations,
+                      if picker_ready(frame, args.picker_keys + 1, args.picker_files,
+                                      args.picker_keys, "") and frame["at_ns"] >= sent[-1])
+        query_landed = next((frame["at_ns"] for frame in observations
+                             if args.picker_query
+                             and picker_ready(frame, 1, args.picker_files, 0, args.picker_query)
+                             and frame["at_ns"] >= query_sent[-1]), None)
+        return {"command": command, "sent_ns": sent, "query_sent_ns": query_sent,
+                "frames": observations,
                 "key_latency_ms": list(first_selection.values()),
                 "keys_sent": len(sent), "selections_observed": len(first_selection),
                 "coalesced_selections": len(sent) - len(first_selection),
                 "previews_during_run": sorted(previews_during),
                 "final_selection": args.picker_keys + 1, "final_preview": args.picker_keys,
-                "final_preview_ms": (landed - sent[-1]) / 1e6}
+                "final_preview_ms": (landed - sent[-1]) / 1e6,
+                "listing_ready_ms": (initial_ready["at_ns"] - started_ns) / 1e6,
+                "query_latency_ms": query_latencies,
+                "query_edits": len(query_sent),
+                "coalesced_query_edits": len(query_sent) - len(query_observed),
+                "query_final_preview_ms": ((query_landed - query_sent[-1]) / 1e6
+                                            if query_landed is not None else None)}
     finally:
         try:
             os.killpg(process.pid, signal.SIGTERM)
@@ -280,13 +359,30 @@ def run_picker(args, arms, out, env) -> dict:
                         samples[arm].append(row)
                 print(f"picker {key} round {round_index + 1}/{args.rounds} "
                       f"order={','.join(order)} load1={loads[-1]:.2f}", file=sys.stderr)
+            if args.picker_query:
+                for arm, values in samples.items():
+                    for round_index, row in enumerate(values):
+                        if not row["query_latency_ms"] or row["query_final_preview_ms"] is None:
+                            failures.append({"round": round_index, "arm": arm,
+                                             "error": "query measurement has no complete prefix or final preview frame"})
             compared = {}
-            for metric in ("key_latency_p95_ms", "final_preview_ms"):
-                by_arm = {arm: [percentiles(row["key_latency_ms"])["p95"]
-                                if metric == "key_latency_p95_ms" else row[metric]
-                                for row in values] for arm, values in samples.items()}
-                # Failed runs can shift list indices; never compare unpaired rounds.
-                if not failures:
+            metrics = ["key_latency_p95_ms", "final_preview_ms", "listing_ready_ms"]
+            if args.picker_query:
+                metrics.extend(("query_latency_p95_ms", "query_final_preview_ms"))
+            if not failures:
+                for metric in metrics:
+                    by_arm = {}
+                    for arm, values in samples.items():
+                        by_arm[arm] = []
+                        for row in values:
+                            if metric == "key_latency_p95_ms":
+                                by_arm[arm].append(percentiles(row["key_latency_ms"])["p95"])
+                            elif metric == "query_latency_p95_ms":
+                                query_latency = percentiles(row["query_latency_ms"])
+                                by_arm[arm].append(query_latency["p95"] if query_latency else None)
+                            else:
+                                by_arm[arm].append(row[metric])
+                    # Failed runs can shift list indices; never compare unpaired rounds.
                     compared[metric] = {"ratio": ratios(by_arm["candidate"], by_arm["control"]),
                                         "null": ratios(by_arm["control-null"], by_arm["control"])}
             results[key] = {"complete": not failures and all(len(v) == args.rounds for v in samples.values()),
@@ -296,18 +392,62 @@ def run_picker(args, arms, out, env) -> dict:
                                 "key_latency_ms": percentiles([latency for row in values
                                                                for latency in row["key_latency_ms"]]),
                                 "final_preview_ms": percentiles([row["final_preview_ms"] for row in values]),
+                                "listing_ready_ms": percentiles([row["listing_ready_ms"] for row in values]),
+                                "query_latency_ms": percentiles([latency for row in values
+                                                                  for latency in row["query_latency_ms"]]),
+                                "coalesced_query_edits": summarize([row["coalesced_query_edits"]
+                                                                     for row in values]),
+                                "query_final_preview_ms": percentiles([row["query_final_preview_ms"]
+                                                                        for row in values
+                                                                        if row["query_final_preview_ms"] is not None]),
                                 "previews_during_run": summarize([len(row["previews_during_run"]) for row in values]),
                                 "coalesced_selections": summarize([row["coalesced_selections"] for row in values]),
                             } for arm, values in samples.items()}}
     return {"corpus_dir": str(root), "sha256": digest, "files": args.picker_files,
             "lines_per_file": args.picker_lines, "keys": args.picker_keys,
-            "interval_ms": args.picker_interval_ms, "sizes": results}
+            "interval_ms": args.picker_interval_ms, "query": args.picker_query, "sizes": results}
 
 
 class PickerTests(unittest.TestCase):
+    def test_picker_corpus_uses_short_visible_root(self):
+        from unittest.mock import patch
+
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
+                patch(__name__ + ".CACHE", Path(directory)):
+            root, digest = prepare_picker_corpus(2, 1)
+            self.assertEqual(root.name, "f")
+            layout_key = hashlib.sha256(b"picker-v3 files=2 lines=1").hexdigest()
+            self.assertEqual(root.parent.name, layout_key[:16])
+            self.assertEqual(len(digest), 64)
+            self.assertEqual(sorted(path.name for path in root.glob("*.org")),
+                             ["file-000000.org", "file-000001.org"])
+
     def test_prompt_and_body_are_distinct(self):
         self.assertEqual(picker_observation(["OV_PREVIEW_000019", "OV_PREVIEW_000001", "2/20  Find file: ",
-                                             "file-000002.org OV_PREVIEW_000002"]), (2, 20, {1}))
+                                             "file-000002.org OV_PREVIEW_000002"]), (2, 20, {1}, ""))
+
+    def test_prompt_includes_query_for_completed_frame_timing(self):
+        self.assertEqual(picker_observation(["header", "OV_PREVIEW_000019",
+                                             "2/50000  Find file: file-"]),
+                         (2, 50000, {19}, "file-"))
+
+    def test_prompt_root_precedes_query(self):
+        self.assertEqual(picker_observation(["header", "OV_PREVIEW_000019",
+                                             "2/50000  Find file /tmp/root:part: file-"]),
+                         (2, 50000, {19}, "file-"))
+
+    def test_prompt_with_root_colon_and_empty_query(self):
+        self.assertEqual(picker_observation(["header", "OV_PREVIEW_000019",
+                                             "1/20  Find file /tmp/root:part:"]),
+                         (1, 20, {19}, ""))
+
+    def test_picker_ready_rejects_mixed_preview_markers(self):
+        frame = {"selected": 1, "total": 20, "previews": [0, 1], "query": "file-"}
+        self.assertFalse(picker_ready(frame, 1, 20, 0, "file-"))
+        frame["previews"] = [0]
+        self.assertTrue(picker_ready(frame, 1, 20, 0, "file-"))
+        self.assertFalse(picker_ready(frame, 1, 20, 0, "file"))
 
     def test_missing_prompt_is_not_a_selection(self):
         self.assertIsNone(picker_observation(["2/20", "OV_PREVIEW_000001"]))
@@ -321,14 +461,18 @@ class PickerTests(unittest.TestCase):
         from unittest.mock import patch
 
         args = argparse.Namespace(picker_files=20, picker_lines=1, picker_keys=8,
-                                  picker_interval_ms=12, picker_sizes=[(100, 30)], rounds=6)
+                                  picker_interval_ms=12, picker_query="file-",
+                                  picker_sizes=[(100, 30)], rounds=6)
         arms = {arm: Path(arm) for arm in ARMS}
         calls = []
 
         def sample(args, binary, root, size, capture, env):
             calls.append(str(binary))
             return {"key_latency_ms": [1, 2], "final_preview_ms": 3,
-                    "previews_during_run": [1, 2], "coalesced_selections": 1}
+                    "listing_ready_ms": 10,
+                    "previews_during_run": [1, 2], "coalesced_selections": 1,
+                    "query_latency_ms": [2, 3], "coalesced_query_edits": 1,
+                    "query_final_preview_ms": 4}
 
         CACHE.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
@@ -338,6 +482,10 @@ class PickerTests(unittest.TestCase):
             self.assertEqual(calls, [*ARMS, *itertools.chain.from_iterable(ORDERS)])
             self.assertTrue(result["complete"])
             self.assertEqual(result["arms"]["control"]["key_latency_ms"]["n"], 12)
+            self.assertEqual(result["arms"]["control"]["query_latency_ms"]["n"], 12)
+            self.assertEqual(result["arms"]["control"]["listing_ready_ms"]["n"], 6)
+            self.assertEqual(result["arms"]["control"]["coalesced_query_edits"]["median"], 1)
+            self.assertEqual(result["comparison"]["query_final_preview_ms"]["null"]["median"], 1)
             self.assertEqual(result["comparison"]["final_preview_ms"]["null"]["median"], 1)
         with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
                 patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash")), \
@@ -345,6 +493,24 @@ class PickerTests(unittest.TestCase):
             result = run_picker(args, arms, Path(directory), {})["sizes"]["100x30"]
             self.assertFalse(result["complete"])
             self.assertEqual(result["failures"][0]["round"], -1)
+            self.assertFalse(result["comparison"])
+
+        args.rounds = 1
+
+        def no_query_frames(args, binary, root, size, capture, env):
+            return {"key_latency_ms": [1], "final_preview_ms": 3,
+                    "listing_ready_ms": 10,
+                    "previews_during_run": [], "coalesced_selections": 0,
+                    "query_latency_ms": [], "coalesced_query_edits": args.picker_files,
+                    "query_final_preview_ms": None}
+
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
+                patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash")), \
+                patch(__name__ + ".picker_run", side_effect=no_query_frames):
+            result = run_picker(args, arms, Path(directory), {})["sizes"]["100x30"]
+            self.assertFalse(result["complete"])
+            self.assertTrue(result["failures"])
+            self.assertIsNone(result["arms"]["control"]["query_latency_ms"])
             self.assertFalse(result["comparison"])
 
 
@@ -784,7 +950,9 @@ def main() -> int:
     parser.add_argument("--picker-lines", type=int, default=100)
     parser.add_argument("--picker-keys", type=int, default=30)
     parser.add_argument("--picker-interval-ms", type=float, default=12,
-                        help="interval between Down keys; no wait for each response")
+                        help="interval between picker keys; no wait for each response")
+    parser.add_argument("--picker-query", default="",
+                        help="type this query after navigation and report prompt-frame latency")
     parser.add_argument("--picker-sizes", default="100x30,54x30",
                         type=lambda text: [tuple(int(v) for v in size.split("x")) for size in text.split(",")])
     parser.add_argument("--allow-diff", action="store_true",
@@ -795,6 +963,8 @@ def main() -> int:
         if (not 1 <= args.picker_keys < args.picker_files or args.picker_lines < 1
                 or not math.isfinite(args.picker_interval_ms) or args.picker_interval_ms <= 0):
             parser.error("picker needs 1 <= keys < files, positive lines and a positive interval")
+        if args.picker_query and not re.fullmatch(r"[A-Za-z0-9-]+", args.picker_query):
+            parser.error("--picker-query must contain only ASCII letters, digits and hyphens")
         if any(len(size) != 2 or size[0] < 40 or size[1] < 16 for size in args.picker_sizes):
             parser.error("picker sizes must be COLSxROWS, at least 40x16")
         try:
@@ -803,8 +973,11 @@ def main() -> int:
             parser.error("picker mode requires pyte; see docs/context/measurement.org for the Nix command")
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("--timeout must be positive")
-    if args.rounds < 3 or (args.control_tests and args.scroll_rounds < 3):
-        parser.error("--rounds and --scroll-rounds must be at least 3 so the candidate takes every position")
+    one_round_picker_smoke = args.picker_only and args.rounds == 1 and not args.control_tests
+    if ((args.rounds < 3 and not one_round_picker_smoke)
+            or (args.control_tests and args.scroll_rounds < 3)):
+        parser.error("--rounds must be at least 3 for comparisons (except a one-round --picker-only smoke); "
+                     "--scroll-rounds must be at least 3")
     args.scroll_cpus = args.scroll_cpus or str(args.cpu)
     if bool(args.control_tests) != bool(args.candidate_tests):
         parser.error("--control-tests and --candidate-tests go together")
@@ -897,8 +1070,15 @@ def main() -> int:
         if args.picker_only:
             lines = lines[:4] + [f"cpu={args.cpu} rounds={args.rounds} aslr={'on' if args.aslr else 'off'} "
                                 "PTY arrival timings; no perf counters or print/scroll workloads"]
+            if args.rounds == 1:
+                lines.append("one-round picker smoke only; not comparative performance evidence")
         lines.append("picker PTY arrival latency_ms (p50/p95/p99), observed selections only; "
+                     "listing readiness includes startup scan/merge and initial preview; "
                      "preview counts exclude initial/final settling:")
+        if args.picker_query:
+            lines.append(f"query={args.picker_query!r}; every result must match all "
+                         f"{args.picker_files} files and land on selection 1 / preview marker 0; "
+                         "query prefix and final-preview metrics follow per size")
         for size, result in picker_results["sizes"].items():
             for arm, metrics in result["arms"].items():
                 lines.append(f"{size} {arm}: {json.dumps(metrics, sort_keys=True)}")

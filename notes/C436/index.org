@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C436
 :LANE:     org-view
-:TODO_STATE: NEXT
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: rank shallower matching directory paths higher in x f, like directory-mode; searching tui.rs should put src/tui.rs ahead of .rs files under src/tui/.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -13,6 +13,9 @@
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-07 Wed 22:11]
   Note: User requests this next after the active C419/C432 work.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state NEXT → STARTED [2026-10-08 Thu 08:49]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -51,10 +54,15 @@ that favors shallower matching directory paths. Existing query syntax, explicit
 selection retention, asynchronous discovery, root changes and file opening work
 correctly. Empty-query recent-file behavior remains documented.
 
-* TODO Rank file-picker matches by shorter directory paths
+* DONE Rank file-picker matches by shorter directory paths
 :PROPERTIES:
 :ID: org:01a119ec-4bf9-7283-ac2e-df960da19c33
 :ADDED: [2026-10-07 Wed 22:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 09:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
 
 Inspect directory-mode selection ordering and define the corresponding file
@@ -73,3 +81,79 @@ arrival. Keep marked-buffer and other picker ordering outside scope.
 Check the real file picker and preview at desktop and phone widths, including
 acceptance and cancellation. Compare large-list filtering and normal preview
 latency against a retained control; complete repository and documentation checks.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a11c68-74f2-75b8-bc3e-94547d5b5b81
+:ADDED: [2026-10-08 Thu 09:46]
+:END:
+Nonempty project queries use fewer relative directory components, then fewer raw
+path bytes, with stable listing order for ties. Clearing the query restores recent
+file order; marked-buffer order is unchanged. Explicit keyboard, pointer, history
+and pending acceptance choices retain their path through discovery. An untouched
+query default can adopt a better newly discovered file. Failed scans rank known
+files and show a notice; partial deadline listings remain usable.
+
+Scan workers prepare labels and rank facts together, sort the merged existing and
+discovered facts, and publish compact candidate tags. The UI deduplicates in scan
+order and maps those tags, without path parsing or sorting. Warm filtering reuses
+its result capacity. Cancellation is polled during preparation and around sorting;
+the existing worker grace period permits salvaging deadline-limited listings.
+
+** Review and validation
+:PROPERTIES:
+:ID: org:01a11c68-74f1-7270-8e0e-3b3cbb3788f0
+:ADDED: [2026-10-08 Thu 09:46]
+:END:
+Independent code review found and resolved selection retention on a no-op Home
+key, termless OR queries, duplicate-only scan publication and ranking after failed
+discovery. Regressions cover these cases, root and hidden-file changes, deterministic
+Unicode path order and deferred acceptance. The complete workspace tests and
+clippy pass without warnings. The benchmark observer tests pass.
+
+The first implementation added 18–21 ms to initial readiness on a 50,000-file
+fixture by preparing ranks during the UI merge. Worker preparation removed that
+increase. Six interleaved control/candidate/null rounds at widths 100 and 54 gave
+these end-to-end values in milliseconds:
+
+| Width | First listing control | Candidate | Query p95 control | Candidate | Null | Settled preview control | Candidate |
+|-------+-----------------------+-----------+-------------------+-----------+------+-------------------------+-----------|
+|   100 |                 264.0 |     262.3 |              12.6 |      13.6 | 14.1 |                   102.9 |     102.6 |
+|    54 |                 274.6 |     276.2 |              23.0 |      22.6 | 23.4 |                   101.9 |     101.9 |
+
+The paired first-listing ratios were 0.988 and 0.993; normal preview latency
+remained steady. Query-frame variation overlaps the null observations. Readiness
+includes scan, merge and first preview, rather than isolating ranking CPU time.
+This fixture measures initial discovery and warmed filtering, not retained-list
+reroot merge latency. Rank preparation uses two bounded vector allocations;
+repeated broad/narrow filtering adds no ranking rebuild or capacity growth.
+
+Real terminal checks at both widths confirm the requested first match, neighboring
+previews, acceptance, cancellation and recent-file order. Shared content-search
+occurrence and preview pointer checks also pass, including ordinary Org, Markdown
+and Rust find-file previews, directory previews, wheel/click opening and resizing.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a11c36-a322-768c-a173-22fb4876f2e9
+:ADDED: [2026-10-08 Thu 08:51]
+:END:
+Refined on 2026-10-08 against =3e5c8fc0=. Directory discovery is breadth first,
+so its first matching entry favors shallow paths; it exposes no reusable
+ranking comparator. File-picker project results will rank nonempty queries by
+relative directory depth, raw relative-path byte length, then original candidate
+index. Empty-query recent order and marked-buffer order stay as they are.
+
+Prepare compact ranking facts with candidate labels. The scan worker sorts the
+combined existing and discovered facts and returns compact candidate tags; the
+UI only merges and maps those tags. Nonempty-query filtering follows that prepared order,
+so typing does not add a matching-results sort. Painting does no path parsing or
+new filesystem work. Reuse the existing selection/preview engine. User selection,
+root-history selection and deferred acceptance retain their selected path when
+new results arrive. An untouched nonempty-query default may adopt the better
+first result when discovery finishes. Fresh query edits reset that default.
+
+One implementation batch includes cached ranking, explicit selection retention,
+focused deterministic and asynchronous regressions, documentation and terminal
+acceptance at widths 100 and 54. Measure large-list filtering and ordinary preview
+latency against the retained pre-change release, including allocation behavior.

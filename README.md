@@ -1337,6 +1337,12 @@ stays), and, for a file with no extension, by a NUL byte or other binary
 content in its first 8 KiB. Any other extension counts as text. A binary file
 can still be opened by path.
 
+For a query with search terms, matching project files prefer fewer directories below the
+search root, then shorter relative paths. The existing listing order breaks ties.
+Searching `tui.rs` therefore selects `src/tui.rs` before deeper Rust files under
+`src/tui/`. With an empty query, recently viewed files stay first; `x b` keeps
+open-buffer order.
+
 Type [search terms](#searching) to filter paths. These keys work in the picker, which is
 `find-file-mode`; the commands of its own map are named after it:
 

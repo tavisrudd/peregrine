@@ -42,6 +42,94 @@ fn known_junk(path: &Path) -> bool {
         .is_some_and(crate::mode::is_hidden_extension)
 }
 
+/// Cached raw relative-path facts used to rank project candidates.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct CandidateRank {
+    directory_depth: usize,
+    relative_path_bytes: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CandidateSource {
+    Existing(usize),
+    Discovered(usize),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct RankedCandidate {
+    rank: CandidateRank,
+    ordinal: usize,
+    source: CandidateSource,
+}
+
+fn candidate_rank(relative: &Path) -> CandidateRank {
+    CandidateRank {
+        directory_depth: relative
+            .parent()
+            .map_or(0, |directory| directory.components().count()),
+        relative_path_bytes: relative.as_os_str().as_bytes().len(),
+    }
+}
+
+/// Prepare a candidate's display label and order facts from one root-relative
+/// path calculation. Filtering itself only uses the cached label and rank.
+fn candidate_facts(root: &Path, path: &Path) -> (String, CandidateRank) {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    candidate_facts_for_relative(path, relative)
+}
+
+fn candidate_facts_for_relative(path: &Path, relative: &Path) -> (String, CandidateRank) {
+    let rank = candidate_rank(relative);
+    (candidate_label_for_relative(path, relative), rank)
+}
+
+/// Merge already-cached and worker-discovered ranks into the file sort order.
+/// The ordinal keeps ties deterministic across the existing/discovered split.
+/// Check cancellation rather than the expired command deadline so a timed-out
+/// listing can still publish its complete entries during the worker grace period.
+fn ranked_order(
+    permit: &WorkerPermit,
+    existing: &[CandidateRank],
+    discovered: &[CandidateRank],
+) -> Result<Vec<CandidateSource>, String> {
+    let mut ranked = Vec::with_capacity(existing.len() + discovered.len());
+    for (index, rank) in existing.iter().copied().enumerate() {
+        if index % 256 == 0 && permit.cancelled() {
+            return Err("cancelled".to_owned());
+        }
+        ranked.push(RankedCandidate {
+            rank,
+            ordinal: index,
+            source: CandidateSource::Existing(index),
+        });
+    }
+    for (index, rank) in discovered.iter().copied().enumerate() {
+        if index % 256 == 0 && permit.cancelled() {
+            return Err("cancelled".to_owned());
+        }
+        ranked.push(RankedCandidate {
+            rank,
+            ordinal: existing.len() + index,
+            source: CandidateSource::Discovered(index),
+        });
+    }
+    if permit.cancelled() {
+        return Err("cancelled".to_owned());
+    }
+    ranked.sort_unstable_by_key(|candidate| (candidate.rank, candidate.ordinal));
+    if permit.cancelled() {
+        return Err("cancelled".to_owned());
+    }
+    let mut order = Vec::with_capacity(ranked.len());
+    for (index, candidate) in ranked.into_iter().enumerate() {
+        if index % 256 == 0 && permit.cancelled() {
+            return Err("cancelled".to_owned());
+        }
+        order.push(candidate.source);
+    }
+    Ok(order)
+}
+
 #[derive(Clone, Copy)]
 enum PickerKind {
     ProjectFiles,
@@ -75,8 +163,15 @@ pub(super) struct FilePicker {
     candidates: Vec<PathBuf>,
     /// Display label of each candidate, computed once per candidate and root.
     labels: Vec<String>,
+    /// Relative-path sort keys, aligned with `candidates` and `labels`.
+    candidate_ranks: Vec<CandidateRank>,
+    /// Candidate indices ordered for nonempty project-file queries. The scan
+    /// worker replaces its valid provisional listing order with the ranked order.
+    ranked_candidates: Vec<usize>,
     matches: Vec<usize>,
     pub(super) selected: usize,
+    /// An explicit user or root-history choice should survive scan updates.
+    selection_explicit: bool,
     pub(super) query: String,
     pub(super) input_cursor: usize,
     scan_job: Option<WorkerJob<ScanResult>>,
@@ -154,6 +249,7 @@ impl SearchSelection for FilePicker {
     /// A moving selection drops an `Enter` waiting for the preview and the
     /// previous preview's error.
     fn selection_key(&mut self) {
+        self.selection_explicit = true;
         self.preview.pending_accept = false;
         self.preview.error = None;
     }
@@ -215,6 +311,7 @@ impl FilePicker {
                         nav.echo(search_ui::NO_MATCH.to_owned());
                         return Action::Keep;
                     };
+                    self.selection_explicit = true;
                     self.show_selection(nav, session, screen.height);
                     if !self.preview.ready_for(&(path, None)) {
                         self.preview.pending_accept = true;
@@ -232,6 +329,9 @@ impl FilePicker {
                     return Action::Accepted { new_root };
                 }
                 if let Some(last) = search_ui::selection_key_endpoint(key) {
+                    if self.match_count() > 0 {
+                        self.selection_explicit = true;
+                    }
                     changed = self.select_endpoint(last);
                 } else if let Some(pages) = search_ui::page_key_direction(key) {
                     let rows = self.visible_candidate_rows(screen.height);
@@ -255,6 +355,9 @@ impl FilePicker {
                     self.candidate_row_start(panel.candidates.y),
                     panel.candidates.height,
                 );
+                if changed {
+                    self.selection_key();
+                }
             }
             Event::Resize(width, height) => {
                 self.preview.resize(
@@ -352,24 +455,28 @@ impl FilePicker {
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
         let mut candidates = Vec::new();
+        let mut labels = Vec::new();
+        let mut candidate_ranks = Vec::new();
         let mut seen = HashSet::new();
         for path in std::iter::once(current).chain(recent.iter().map(PathBuf::as_path)) {
-            if path.is_file()
-                && path
-                    .strip_prefix(&root)
-                    .is_ok_and(|relative| !known_junk(relative))
-                && seen.insert(path.to_owned())
-            {
-                candidates.push(path.to_owned());
+            if !path.is_file() {
+                continue;
             }
+            let Ok(relative) = path.strip_prefix(&root) else {
+                continue;
+            };
+            if known_junk(relative) || !seen.insert(path.to_owned()) {
+                continue;
+            }
+            let (label, rank) = candidate_facts_for_relative(path, relative);
+            candidates.push(path.to_owned());
+            labels.push(label);
+            candidate_ranks.push(rank);
         }
         let matches = (0..candidates.len()).collect();
         let show_hidden = hidden_by_default(&root);
-        let scan_job = spawn_scan(&root, show_hidden);
-        let labels = candidates
-            .iter()
-            .map(|path| candidate_label(&root, path))
-            .collect();
+        let ranked_candidates = (0..candidates.len()).collect();
+        let scan_job = spawn_scan(&root, show_hidden, &candidate_ranks);
         let mut roots = VisitRing::default();
         roots.push_oldest(RootVisit {
             root: root.clone(),
@@ -384,8 +491,11 @@ impl FilePicker {
             project,
             labels,
             candidates,
+            candidate_ranks,
+            ranked_candidates,
             matches,
             selected: 0,
+            selection_explicit: false,
             query: String::new(),
             input_cursor: 0,
             scan_job: Some(scan_job),
@@ -451,8 +561,11 @@ impl FilePicker {
             project,
             labels,
             candidates,
+            candidate_ranks: Vec::new(),
+            ranked_candidates: Vec::new(),
             matches,
             selected: 0,
+            selection_explicit: false,
             query: String::new(),
             input_cursor: 0,
             scan_job: None,
@@ -502,8 +615,9 @@ impl FilePicker {
         self.scan_job.is_some() || self.preview.waiting()
     }
 
-    fn push_candidate(&mut self, path: PathBuf) {
-        self.labels.push(candidate_label(&self.root, &path));
+    fn push_candidate(&mut self, path: PathBuf, label: String, rank: CandidateRank) {
+        self.labels.push(label);
+        self.candidate_ranks.push(rank);
         self.candidates.push(path);
     }
 
@@ -523,21 +637,70 @@ impl FilePicker {
         };
         self.scan_job = None;
         match result {
-            Ok(ScanResult { files, notice }) => {
-                let mut selected_path = self.selected_path().map(Path::to_owned);
+            Ok(result) => {
+                let ScanResult {
+                    files,
+                    labels,
+                    file_ranks,
+                    ranked,
+                    existing_count,
+                    notice,
+                } = result;
+                assert_eq!(
+                    files.len(),
+                    labels.len(),
+                    "scan labels must align with paths"
+                );
+                assert_eq!(
+                    files.len(),
+                    file_ranks.len(),
+                    "scan rank facts must align with paths"
+                );
+                assert_eq!(
+                    ranked.len(),
+                    existing_count + files.len(),
+                    "worker rank order must cover the captured and discovered candidates"
+                );
+                assert_eq!(
+                    existing_count,
+                    self.candidates.len(),
+                    "project scan candidate basis changed before publication"
+                );
+                assert_eq!(
+                    self.candidate_ranks.len(),
+                    existing_count,
+                    "project scan ranks no longer align with its candidates"
+                );
+                let mut selected_path = self
+                    .selection_explicit
+                    .then(|| self.selected_path().map(Path::to_owned))
+                    .flatten();
                 // A root revisited from the history selects the file it was
                 // left on once the scan lists it, unless the selection moved.
                 if let Some(wanted) = self.wanted_selection.take() {
                     if wanted.landed == selected_path {
                         selected_path = Some(wanted.path);
+                        self.selection_explicit = true;
                     }
                 }
                 let mut seen: HashSet<_> = self.candidates.iter().cloned().collect();
-                for path in files {
+                let mut discovered_to_candidate = Vec::with_capacity(files.len());
+                for ((path, label), rank) in files.into_iter().zip(labels).zip(file_ranks) {
                     if seen.insert(path.clone()) {
-                        self.push_candidate(path);
+                        let candidate_index = self.candidates.len();
+                        self.push_candidate(path, label, rank);
+                        discovered_to_candidate.push(Some(candidate_index));
+                    } else {
+                        discovered_to_candidate.push(None);
                     }
                 }
+                self.ranked_candidates = ranked
+                    .into_iter()
+                    .filter_map(|candidate| match candidate {
+                        CandidateSource::Existing(index) => Some(index),
+                        CandidateSource::Discovered(index) => discovered_to_candidate[index],
+                    })
+                    .collect();
                 self.refilter(selected_path.as_deref());
                 self.scan_notice = notice;
             }
@@ -704,6 +867,7 @@ impl FilePicker {
         self.drop_stale_candidates();
         self.input_cursor = input_cursor;
         self.query = query;
+        self.selection_explicit = selected.is_some();
         self.scan_notice = None;
         self.preview.pending_accept = false;
         self.refilter(selected.as_deref());
@@ -711,7 +875,11 @@ impl FilePicker {
         self.wanted_selection = selected
             .filter(|wanted| landed.as_ref() != Some(wanted))
             .map(|path| WantedSelection { path, landed });
-        self.scan_job = Some(spawn_scan(&self.root, self.show_hidden));
+        self.scan_job = Some(spawn_scan(
+            &self.root,
+            self.show_hidden,
+            &self.candidate_ranks,
+        ));
         let shown = self.root.clone();
         let listed = self.root_visit();
         self.roots
@@ -722,16 +890,27 @@ impl FilePicker {
     /// Keeps the candidates under the root, and without hidden ones while
     /// those are off, and recomputes their labels.
     fn drop_stale_candidates(&mut self) {
-        let (root, show_hidden) = (&self.root, self.show_hidden);
+        let root = &self.root;
+        let show_hidden = self.show_hidden;
+        let mut labels = Vec::with_capacity(self.candidates.len());
+        let mut candidate_ranks = Vec::with_capacity(self.candidates.len());
         self.candidates.retain(|path| {
-            path.strip_prefix(root)
-                .is_ok_and(|relative| show_hidden || !is_hidden(relative))
+            let Ok(relative) = path.strip_prefix(root) else {
+                return false;
+            };
+            if !show_hidden && is_hidden(relative) {
+                return false;
+            }
+            let (label, rank) = candidate_facts_for_relative(path, relative);
+            labels.push(label);
+            candidate_ranks.push(rank);
+            true
         });
-        self.labels = self
-            .candidates
-            .iter()
-            .map(|path| candidate_label(&self.root, path))
-            .collect();
+        self.labels = labels;
+        self.candidate_ranks = candidate_ranks;
+        // Until the scan publishes the merged order, preserve a valid index
+        // sequence. The scan worker will replace it with the ranked order.
+        self.ranked_candidates = (0..self.candidates.len()).collect();
     }
 
     /// Lists and matches hidden files and folders, or stops, and scans
@@ -743,10 +922,15 @@ impl FilePicker {
         self.show_hidden = !self.show_hidden;
         self.hidden_choice = Some(self.show_hidden);
         let selected_path = self.selected_path().map(Path::to_owned);
+        self.selection_explicit = selected_path.is_some();
         self.drop_stale_candidates();
         self.scan_notice = None;
         self.refilter(selected_path.as_deref());
-        self.scan_job = Some(spawn_scan(&self.root, self.show_hidden));
+        self.scan_job = Some(spawn_scan(
+            &self.root,
+            self.show_hidden,
+            &self.candidate_ranks,
+        ));
         true
     }
 
@@ -755,6 +939,8 @@ impl FilePicker {
     pub(super) fn refresh(&mut self) {
         self.preview.pending_accept = false;
         self.preview.error = None;
+        self.selection_explicit = false;
+        self.wanted_selection = None;
         self.refilter(None);
     }
 
@@ -763,14 +949,25 @@ impl FilePicker {
     /// leaves a deferred Enter alone, so background updates
     /// such as a finished scan cannot drop them.
     fn refilter(&mut self, keep: Option<&Path>) {
-        let matcher =
-            Orderless::with_options(&self.query, crate::search_pattern::QueryOptions::PATH);
-        self.matches = self
-            .labels
-            .iter()
-            .enumerate()
-            .filter_map(|(index, label)| matcher.matches(label).then_some(index))
-            .collect();
+        let query = crate::search_pattern::syntax::Query::parse(&self.query);
+        let has_terms = !query.groups.is_empty();
+        let matcher = Orderless::from_query(&query, crate::search_pattern::QueryOptions::PATH);
+        self.matches.clear();
+        if matches!(self.kind, PickerKind::ProjectFiles) && has_terms {
+            self.matches.extend(
+                self.ranked_candidates
+                    .iter()
+                    .copied()
+                    .filter(|index| matcher.matches(&self.labels[*index])),
+            );
+        } else {
+            self.matches.extend(
+                self.labels
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, label)| matcher.matches(label).then_some(index)),
+            );
+        }
         self.selected = keep
             .and_then(|path| {
                 self.matches
@@ -910,7 +1107,24 @@ fn buffer_candidates(paths: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
+#[cfg(test)]
+fn prepare_candidate_facts(root: &Path, paths: &[PathBuf]) -> (Vec<String>, Vec<CandidateRank>) {
+    let mut labels = Vec::with_capacity(paths.len());
+    let mut ranks = Vec::with_capacity(paths.len());
+    for path in paths {
+        let (label, rank) = candidate_facts(root, path);
+        labels.push(label);
+        ranks.push(rank);
+    }
+    (labels, ranks)
+}
+
 fn candidate_label(root: &Path, path: &Path) -> String {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    candidate_label_for_relative(path, relative)
+}
+
+fn candidate_label_for_relative(path: &Path, relative: &Path) -> String {
     if let Some(uri) = crate::frontend::label(path) {
         return uri;
     }
@@ -920,7 +1134,7 @@ fn candidate_label(root: &Path, path: &Path) -> String {
     if let Some(name) = mode_for(path).buffer_name(path) {
         return name;
     }
-    display_home_path(path.strip_prefix(root).unwrap_or(path))
+    display_home_path(relative)
 }
 
 fn compact_path_label(label: &str, width: usize) -> String {
@@ -963,11 +1177,46 @@ fn color_directory_segments(label: &str) -> String {
     styled
 }
 
-/// The files a project scan found. `notice` says why the listing may be
-/// incomplete: a deadline cut a run short, or the include scan failed.
+/// Worker-prepared file labels and rank order for a project scan. `notice`
+/// says why its listing may be incomplete.
 struct ScanResult {
     files: Vec<PathBuf>,
+    labels: Vec<String>,
+    file_ranks: Vec<CandidateRank>,
+    ranked: Vec<CandidateSource>,
+    existing_count: usize,
     notice: Option<String>,
+}
+
+fn prepare_scan_result(
+    permit: &WorkerPermit,
+    root: &Path,
+    existing_ranks: &[CandidateRank],
+    files: Vec<PathBuf>,
+    notice: Option<String>,
+) -> Result<ScanResult, String> {
+    let mut labels = Vec::with_capacity(files.len());
+    let mut file_ranks = Vec::with_capacity(files.len());
+    for (index, path) in files.iter().enumerate() {
+        if index % 256 == 0 && permit.cancelled() {
+            return Err("cancelled".to_owned());
+        }
+        let (label, rank) = candidate_facts(root, path);
+        labels.push(label);
+        file_ranks.push(rank);
+    }
+    if permit.cancelled() {
+        return Err("cancelled".to_owned());
+    }
+    let ranked = ranked_order(permit, existing_ranks, &file_ranks)?;
+    Ok(ScanResult {
+        files,
+        labels,
+        file_ranks,
+        ranked,
+        existing_count: existing_ranks.len(),
+        notice,
+    })
 }
 
 /// Whether a root lists hidden files without being asked: inside a project
@@ -986,23 +1235,38 @@ fn is_hidden(relative: &Path) -> bool {
     })
 }
 
-fn spawn_scan(root: &Path, hidden: bool) -> WorkerJob<ScanResult> {
+fn spawn_scan(
+    root: &Path,
+    hidden: bool,
+    existing_ranks: &[CandidateRank],
+) -> WorkerJob<ScanResult> {
     let scan_root = root.to_owned();
-    WorkerJob::spawn_with_deadline("Project scan", SCAN_DEADLINE, move |permit| {
-        scan_project(permit, &scan_root, hidden)
-    })
+    let existing_ranks = existing_ranks.to_vec();
+    WorkerJob::spawn_with_deadline(
+        "Project scan",
+        SCAN_DEADLINE,
+        move |permit| match scan_project(permit, &scan_root, hidden, &existing_ranks) {
+            Ok(result) => Ok(result),
+            Err(error) if !permit.cancelled() => {
+                prepare_scan_result(permit, &scan_root, &existing_ranks, Vec::new(), Some(error))
+            }
+            Err(error) => Err(error),
+        },
+    )
 }
 
-fn scan_project(permit: &WorkerPermit, root: &Path, hidden: bool) -> Result<ScanResult, String> {
+fn scan_project(
+    permit: &WorkerPermit,
+    root: &Path,
+    hidden: bool,
+    existing_ranks: &[CandidateRank],
+) -> Result<ScanResult, String> {
     if let Some(uri) = crate::frontend::uri(root) {
         let client = crate::frontend::active().ok_or("controller disconnected")?;
-        return client
+        let files = client
             .list(permit, &uri)
-            .map(|files| ScanResult {
-                files,
-                notice: None,
-            })
-            .map_err(|error| error.to_string());
+            .map_err(|error| error.to_string())?;
+        return prepare_scan_result(permit, root, existing_ranks, files, None);
     }
     let (mut files, timed_out) = rg_files(permit, root, &[], false, hidden)?;
     let mut notice = timed_out.then(|| "Project scan timed out; the list is partial".to_owned());
@@ -1022,7 +1286,7 @@ fn scan_project(permit: &WorkerPermit, root: &Path, hidden: bool) -> Result<Scan
     files.retain(|path| !crate::mode::is_binary(path));
     files.sort();
     files.dedup();
-    Ok(ScanResult { files, notice })
+    prepare_scan_result(permit, root, existing_ranks, files, notice)
 }
 
 fn include_listing(
@@ -1147,7 +1411,8 @@ mod tests {
     }
 
     use super::{
-        color_directory_segments, Action, FilePicker, RootChange, SearchSelection, SessionData,
+        candidate_facts, color_directory_segments, ranked_order, Action, CandidateSource,
+        FilePicker, RootChange, SearchSelection, SessionData,
     };
     use crate::tui::message_log::MessageLog;
     use crate::tui::{
@@ -1925,7 +2190,8 @@ mod tests {
         let (origin, _) = test_origin();
         let tally = PathBuf::from(crate::mode::TALLY_PATH);
         let mut picker = FilePicker::marked_buffers(&origin, &[], test_origin());
-        picker.push_candidate(tally.clone());
+        picker.labels.push("*tally*".to_owned());
+        picker.candidates.push(tally.clone());
         picker.matches.push(0);
         assert_eq!(picker.labels, ["*tally*"]);
         let mut nav = window(&origin, 24);
@@ -2373,6 +2639,18 @@ mod tests {
         }
     }
 
+    fn prepared_scan_job(
+        picker: &FilePicker,
+        name: &'static str,
+        files: Vec<PathBuf>,
+    ) -> super::WorkerJob<super::ScanResult> {
+        let root = picker.root.clone();
+        let existing_ranks = picker.candidate_ranks.clone();
+        super::WorkerJob::spawn(name, move |permit| {
+            super::prepare_scan_result(permit, &root, &existing_ranks, files, None)
+        })
+    }
+
     fn listed(picker: &FilePicker) -> Vec<String> {
         let mut names: Vec<String> = picker
             .candidates
@@ -2420,6 +2698,446 @@ mod tests {
         );
         assert!(!picker.scope_label(100).contains("hidden"));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn project_query_order_prefers_depth_then_raw_path_length_and_stable_index() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            (".git/config", b"[core]\n"),
+            ("a/b/tui.rs", b"fn deep() {}\n"),
+            ("src/tui.rs", b"fn shallow() {}\n"),
+            ("src/tui/deep.rs", b"fn deeper() {}\n"),
+            ("very-long-directory/tui.rs", b"fn long_shallow() {}\n"),
+            ("a/é.rs", b"fn short_unicode() {}\n"),
+            ("a/中.rs", b"fn long_unicode() {}\n"),
+            ("z/tie.rs", b"fn first_tie() {}\n"),
+            ("a/tie.rs", b"fn second_tie() {}\n"),
+        ]);
+        let root = fixture.path();
+        let current = root.join("a/b/tui.rs");
+        let recent = [
+            "very-long-directory/tui.rs",
+            "src/tui/deep.rs",
+            "src/tui.rs",
+            "a/中.rs",
+            "a/é.rs",
+            "z/tie.rs",
+            "a/tie.rs",
+        ]
+        .map(|path| root.join(path));
+        let mut picker = FilePicker::new(&current, &recent, test_origin());
+        finish_scan(&mut picker);
+
+        picker.query = "tui rs".to_owned();
+        picker.refresh();
+        assert_eq!(
+            picker
+                .matches
+                .iter()
+                .map(|index| picker.candidates[*index]
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned())
+                .collect::<Vec<_>>(),
+            [
+                "src/tui.rs",
+                "very-long-directory/tui.rs",
+                "a/b/tui.rs",
+                "src/tui/deep.rs"
+            ],
+            "directory depth precedes byte length; byte length orders peers"
+        );
+
+        picker.query = "tie rs".to_owned();
+        picker.refresh();
+        assert_eq!(
+            picker
+                .matches
+                .iter()
+                .map(|index| picker.candidates[*index]
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned())
+                .collect::<Vec<_>>(),
+            ["z/tie.rs", "a/tie.rs"],
+            "equal depth and path length keep the original candidate order"
+        );
+
+        picker.query = "rs".to_owned();
+        picker.refresh();
+        let unicode_positions = [root.join("a/é.rs"), root.join("a/中.rs")].map(|path| {
+            picker
+                .matches
+                .iter()
+                .position(|index| picker.candidates[*index] == path)
+                .unwrap()
+        });
+        assert!(
+            unicode_positions[0] < unicode_positions[1],
+            "relative path byte length, not rendered character count, ranks Unicode names"
+        );
+
+        picker.query.clear();
+        picker.refresh();
+        assert_eq!(
+            picker.matches,
+            (0..picker.candidates.len()).collect::<Vec<_>>(),
+            "an empty query keeps current/recent listing order"
+        );
+        picker.query = "   ".to_owned();
+        picker.refresh();
+        assert_eq!(
+            picker.matches,
+            (0..picker.candidates.len()).collect::<Vec<_>>(),
+            "a query with no terms keeps current/recent listing order"
+        );
+        picker.query = " | | ".to_owned();
+        picker.refresh();
+        assert_eq!(
+            picker.matches,
+            (0..picker.candidates.len()).collect::<Vec<_>>(),
+            "empty OR groups keep current/recent listing order"
+        );
+    }
+
+    #[test]
+    fn keyboard_choice_survives_a_better_async_candidate() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            (".git/config", b"[core]\n"),
+            ("deep/a-needle.rs", b"fn first() {}\n"),
+            ("deep/b-needle.rs", b"fn second() {}\n"),
+            ("needle.rs", b"fn shallow() {}\n"),
+            ("origin.org", b"* Origin\n"),
+        ]);
+        let root = fixture.path();
+        let first = root.join("deep/a-needle.rs");
+        let chosen = root.join("deep/b-needle.rs");
+        let shallow = root.join("needle.rs");
+        let origin = root.join("origin.org");
+        let mut picker = FilePicker::new(
+            &first,
+            std::slice::from_ref(&chosen),
+            (origin.clone(), None),
+        );
+        picker.query = "needle".to_owned();
+        picker.refresh();
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let mut nav = window(&origin, screen.height);
+        let messages = MessageLog::default();
+        assert_eq!(
+            picker.handle(
+                Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+                None,
+                &mut nav,
+                &SessionData::with_log(&messages),
+                screen,
+                test_layout(screen),
+            ),
+            super::Action::Keep
+        );
+        assert_eq!(picker.selected_path(), Some(chosen.as_path()));
+
+        picker.scan_job = Some(prepared_scan_job(
+            &picker,
+            "ranked arrow test",
+            vec![shallow],
+        ));
+        finish_scan(&mut picker);
+        assert_eq!(picker.selected_path(), Some(chosen.as_path()));
+    }
+
+    #[test]
+    fn pointer_choice_survives_a_better_async_candidate() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            (".git/config", b"[core]\n"),
+            ("deep/a-needle.rs", b"fn first() {}\n"),
+            ("deep/b-needle.rs", b"fn second() {}\n"),
+            ("needle.rs", b"fn shallow() {}\n"),
+            ("origin.org", b"* Origin\n"),
+        ]);
+        let root = fixture.path();
+        let first = root.join("deep/a-needle.rs");
+        let chosen = root.join("deep/b-needle.rs");
+        let shallow = root.join("needle.rs");
+        let origin = root.join("origin.org");
+        let mut picker = FilePicker::new(
+            &first,
+            std::slice::from_ref(&chosen),
+            (origin.clone(), None),
+        );
+        picker.query = "needle".to_owned();
+        picker.refresh();
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let layout = test_layout(screen);
+        let panel = layout.frame_panel();
+        let row = (picker.candidate_row_start(panel.candidates.y) + 1) as u16;
+        let mut nav = window(&origin, screen.height);
+        let messages = MessageLog::default();
+        assert_eq!(
+            picker.handle(
+                Event::Mouse(crossterm::event::MouseEvent {
+                    kind: crossterm::event::MouseEventKind::Down(
+                        crossterm::event::MouseButton::Left,
+                    ),
+                    column: 0,
+                    row,
+                    modifiers: KeyModifiers::NONE,
+                }),
+                None,
+                &mut nav,
+                &SessionData::with_log(&messages),
+                screen,
+                layout,
+            ),
+            super::Action::Keep
+        );
+        assert_eq!(picker.selected_path(), Some(chosen.as_path()));
+
+        picker.scan_job = Some(prepared_scan_job(
+            &picker,
+            "ranked pointer test",
+            vec![shallow],
+        ));
+        finish_scan(&mut picker);
+        assert_eq!(picker.selected_path(), Some(chosen.as_path()));
+    }
+
+    #[test]
+    fn a_failed_scan_still_ranks_the_known_files() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            (".git/config", b"[core]\n"),
+            ("nested/z.rs", b"fn z() {}\n"),
+            ("a.rs", b"fn a() {}\n"),
+        ]);
+        let root = fixture.path();
+        let later = root.join("nested/z.rs");
+        let first = root.join("a.rs");
+        let mut picker = FilePicker::new(&later, std::slice::from_ref(&first), test_origin());
+        picker.query = "rs".to_owned();
+        picker.refresh();
+        // A missing scan root fails before discovery. Existing candidates and
+        // their cached facts remain usable and must still get their rank order.
+        picker.scan_job = Some(super::spawn_scan(
+            &root.join("missing"),
+            false,
+            &picker.candidate_ranks,
+        ));
+        finish_scan(&mut picker);
+        assert_eq!(picker.candidates, [later, first]);
+        assert_eq!(picker.matches, [1, 0]);
+        assert!(picker.scan_notice.is_some());
+    }
+
+    #[test]
+    fn scan_publishes_worker_order_even_when_every_discovered_path_is_a_duplicate() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            (".git/config", b"[core]\n"),
+            ("nested/z.rs", b"fn z() {}\n"),
+            ("a.rs", b"fn a() {}\n"),
+        ]);
+        let root = fixture.path();
+        let later = root.join("nested/z.rs");
+        let first = root.join("a.rs");
+        let mut picker = FilePicker::new(&later, std::slice::from_ref(&first), test_origin());
+        picker.query = "rs".to_owned();
+        picker.refresh();
+        assert_eq!(
+            picker.matches,
+            [0, 1],
+            "pending scan uses valid listing order"
+        );
+
+        picker.scan_job = Some(prepared_scan_job(
+            &picker,
+            "duplicate ranked scan test",
+            vec![later.clone(), first.clone()],
+        ));
+        finish_scan(&mut picker);
+
+        assert_eq!(picker.candidates, [later, first]);
+        assert_eq!(picker.matches, [1, 0]);
+    }
+
+    #[test]
+    fn ranking_preparation_is_bounded_and_repeated_filtering_reuses_match_capacity() {
+        let root = Path::new("/project");
+        let candidates: Vec<_> = (0..512)
+            .map(|index| root.join(format!("dir-{}/file-{index:04}.rs", index % 8)))
+            .collect();
+        let ranks: Vec<_> = candidates
+            .iter()
+            .map(|path| candidate_facts(root, path).1)
+            .collect();
+        let permit = super::WorkerPermit::for_test();
+        let (ranked, preparation_allocations) =
+            crate::alloc_count::count_allocations(|| ranked_order(&permit, &[], &ranks).unwrap());
+        assert_eq!(ranked.len(), candidates.len());
+        assert!(
+            preparation_allocations <= 2,
+            "worker rank ordering allocated {preparation_allocations} times"
+        );
+
+        let mut picker = FilePicker::from_directory(root, test_origin());
+        picker.candidates = candidates;
+        (picker.labels, picker.candidate_ranks) =
+            super::prepare_candidate_facts(root, &picker.candidates);
+        picker.ranked_candidates = ranked
+            .into_iter()
+            .map(|candidate| match candidate {
+                CandidateSource::Existing(index) | CandidateSource::Discovered(index) => index,
+            })
+            .collect();
+        picker.matches = (0..picker.candidates.len()).collect();
+        picker.query = "rs".to_owned();
+        picker.refresh();
+        let ranked_before = picker.ranked_candidates.clone();
+        let capacity = picker.matches.capacity();
+        let (_, broad_allocations) =
+            crate::alloc_count::count_allocations(|| picker.refilter(None));
+        picker.query = "not-a-match".to_owned();
+        picker.refilter(None);
+        assert!(picker.matches.is_empty());
+        assert_eq!(picker.matches.capacity(), capacity);
+        picker.query = "rs".to_owned();
+        let (_, broad_again_allocations) =
+            crate::alloc_count::count_allocations(|| picker.refilter(None));
+        assert_eq!(picker.matches.len(), picker.candidates.len());
+        assert_eq!(picker.matches.capacity(), capacity);
+        assert_eq!(picker.ranked_candidates, ranked_before);
+        assert_eq!(
+            broad_again_allocations, broad_allocations,
+            "repeated broad filtering has no ranking rebuild or match-growth work"
+        );
+    }
+
+    #[test]
+    fn an_untouched_query_default_adopts_a_better_async_result() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            (".git/config", b"[core]\n"),
+            ("deep/needle.rs", b"fn deep() {}\n"),
+            ("needle.rs", b"fn shallow() {}\n"),
+        ]);
+        let root = fixture.path();
+        let current = root.join("deep/needle.rs");
+        let shallow = root.join("needle.rs");
+        let mut picker = FilePicker::new(&current, &[], test_origin());
+        picker.query = "needle".to_owned();
+        picker.refresh();
+        assert_eq!(picker.selected_path(), Some(current.as_path()));
+
+        picker.scan_job = Some(prepared_scan_job(
+            &picker,
+            "ranked picker test",
+            vec![shallow],
+        ));
+        finish_scan(&mut picker);
+
+        assert_eq!(
+            picker.selected_path(),
+            Some(root.join("needle.rs").as_path())
+        );
+    }
+
+    #[test]
+    fn a_noop_home_choice_survives_a_better_async_candidate_without_cancelling_enter() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            (".git/config", b"[core]\n"),
+            ("deep/needle.rs", b"fn deep() {}\n"),
+            ("needle.rs", b"fn shallow() {}\n"),
+            ("origin.org", b"* Origin\n"),
+        ]);
+        let root = fixture.path();
+        let current = root.join("deep/needle.rs");
+        let shallow = root.join("needle.rs");
+        let origin = root.join("origin.org");
+        let mut picker = FilePicker::new(&current, &[], (origin.clone(), None));
+        picker.query = "needle".to_owned();
+        picker.refresh();
+        picker.preview.pending_accept = true;
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let mut nav = window(&origin, screen.height);
+        let messages = MessageLog::default();
+        assert_eq!(
+            picker.handle(
+                Event::Key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)),
+                None,
+                &mut nav,
+                &SessionData::with_log(&messages),
+                screen,
+                test_layout(screen),
+            ),
+            super::Action::Keep
+        );
+        assert_eq!(picker.selected_path(), Some(current.as_path()));
+        assert!(
+            picker.preview.pending_accept,
+            "Home on the first match is a no-op"
+        );
+
+        picker.scan_job = Some(prepared_scan_job(
+            &picker,
+            "ranked Home test",
+            vec![shallow],
+        ));
+        finish_scan(&mut picker);
+
+        assert_eq!(picker.selected_path(), Some(current.as_path()));
+        assert!(picker.preview.pending_accept);
+    }
+
+    #[test]
+    fn an_entered_selection_survives_async_ranking_and_keeps_pending_acceptance() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            (".git/config", b"[core]\n"),
+            ("deep/needle.rs", b"fn deep() {}\n"),
+            ("needle.rs", b"fn shallow() {}\n"),
+            ("origin.org", b"* Origin\n"),
+        ]);
+        let root = fixture.path();
+        let current = root.join("deep/needle.rs");
+        let shallow = root.join("needle.rs");
+        let origin = root.join("origin.org");
+        let mut picker = FilePicker::new(&current, &[], (origin.clone(), None));
+        picker.query = "needle".to_owned();
+        picker.refresh();
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let mut nav = window(&origin, screen.height);
+        let messages = MessageLog::default();
+        let action = picker.handle(
+            Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            None,
+            &mut nav,
+            &SessionData::with_log(&messages),
+            screen,
+            test_layout(screen),
+        );
+        assert_eq!(action, super::Action::Keep);
+        assert!(picker.preview.pending_accept);
+        assert_eq!(picker.selected_path(), Some(current.as_path()));
+
+        picker.scan_job = Some(prepared_scan_job(
+            &picker,
+            "ranked pending-enter test",
+            vec![shallow],
+        ));
+        finish_scan(&mut picker);
+
+        assert_eq!(picker.selected_path(), Some(current.as_path()));
+        assert!(picker.preview.pending_accept);
     }
 
     #[test]
@@ -2512,7 +3230,7 @@ mod tests {
         ] {
             fs::write(root.join(name), bytes).unwrap();
         }
-        let scan = super::scan_project(&super::WorkerPermit::for_test(), &root, true).unwrap();
+        let scan = super::scan_project(&super::WorkerPermit::for_test(), &root, true, &[]).unwrap();
         let names: Vec<_> = scan
             .files
             .iter()
@@ -2554,7 +3272,7 @@ mod tests {
         let job = super::WorkerJob::spawn_with_deadline(
             "Project scan",
             std::time::Duration::ZERO,
-            move |permit| super::scan_project(permit, &scan_root, true),
+            move |permit| super::scan_project(permit, &scan_root, true, &[]),
         );
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let result = loop {

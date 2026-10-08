@@ -287,6 +287,30 @@ intervals, at 100×30 and 54×30. =--picker-files=, =--picker-lines=,
 The key count must stay below the file count so selection never wraps. The
 corpus is content-addressed under the performance cache; the receipt records
 its hash, dimensions, key schedule, binary provenance and per-round load.
+Generated files live in a short =f/= root inside the digest directory, keeping
+the picker prompt wide enough for query input at phone width.
+Each run also records startup-to-full-listing-and-initial-preview arrival,
+measured from process launch to the first complete PTY frame with the full
+candidate count and the first file's body marker. This covers scan/merge and
+preview readiness together; it does not isolate sort cost.
+
+=--picker-query= additionally types the given query after the navigation keys,
+one character per configured interval. It accepts ASCII letters, digits and
+hyphens, so the prompt's path separator can be identified even when the root
+path contains a colon. This workload is for all-match queries:
+the final query must leave every corpus file listed and land on the first
+file's body marker, or the run fails. For example, =file-= matches every file
+in the generated picker corpus. Each query latency ends at the first
+complete PTY frame showing that exact cumulative query prefix; skipped frames
+are counted as coalesced query edits. The final query-preview latency ends at a
+frame showing the complete query and the selected item's body marker. Raw rows
+retain query send timestamps, each observed frame, prefix latency and
+coalescing count, while the summary compares query latency and final preview
+and listing readiness across the same interleaved control, candidate and
+A/A-null rounds. The query is not part of the corpus digest.
+For a functional smoke, =--picker-only --rounds 1= runs one measured arm order
+after warm-up; its receipt labels the result as non-comparative. Performance
+comparisons still require at least three rounds, and the full recipe uses six.
 
 =raw-picker.jsonl= records send timestamps, observed frame selections and
 body previews, failures and terminal capture paths. =receipt.json= and
