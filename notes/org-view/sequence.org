@@ -65,8 +65,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 Live status is managed by `c`. Clean up this list as work is done.
 
-- [[file:../C438/index.org][C438]] — Directory-mode project root and M-. toggle.
-- [[file:../C436/index.org][C436]] — Shorter-directory-path ranking in the file picker.
+- [[file:../C437/index.org][C437]] — Directory-mode startup launcher.
 
 ** 1. Real bugs
 :PROPERTIES:

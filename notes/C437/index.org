@@ -100,3 +100,33 @@ ignored and slow discovery, pre-admission query/Enter/quit, nested explicit
 roots, ordinary file startup and nonterminal errors. Update existing validation
 helpers that assumed directory arguments open the file picker, so they still
 measure normal file-picker previews explicitly.
+
+The initial entry provider uses the ordinary controller with an optional pure
+root-only seed from its source capability. Shared provider assembly installs the
+seed immediately and starts ordinary worker admission; the seed does not start
+query, projection, preview or metadata jobs. It replaces and forgets the transient
+bootstrap. No-argument admission chooses the project endpoint; an explicit DIR
+keeps that initial location. Both retain the shared C438 endpoints.
+
+The entry window retains an explicit launcher invocation role. Before admission,
+its frame paints Search while queuing input in order; q is query text, while
+named Escape/C-g and override quit exit immediately. Both enqueue and FIFO drain
+honor the admission barrier. Failed or rejected admission releases the barrier
+and keeps an empty no-target projection with its error notice. Refresh or reroot
+can retry through the ordinary worker. Initial launcher windows cannot split,
+preserving the previous no-origin launch lifetime until a file is accepted.
+Ordinary directory windows retain split and return behavior.
+
+All file-picker and entry keyboard/click acceptance uses the existing shared
+Navigation acceptance primitive. Successful installation records one accepted
+launcher-root effect; failure produces none. The frame consumes it after entry
+acceptance polling and before queued input runs. Acceptance closes the ephemeral
+entry provider without adding a synthetic history item. An x f overlay cancelled
+from the launcher restores its query and selection rather than exiting.
+
+Validation covers the root-only seed and complete provider sharing a resource
+key, disposal and runtime replacement, pre-admission query/Enter/cancellation,
+worker errors, explicit and implicit roots, both preview-click acceptance paths,
+x f cancellation, ordinary x d neighbors and CLI failures. The picker benchmark
+will launch an explicit corpus file before invoking x f in both arms, measuring
+picker readiness from that invocation; startup admission gets a separate check.
