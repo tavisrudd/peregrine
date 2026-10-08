@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C241
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   2026-09-30 tmux check of C43: same on the deployed build
 :CREATED_BY: opus-5.5-medium
@@ -23,6 +23,10 @@
   Model: gpt-6.1-sol
   Effort: medium
 - Card state WAITING → STARTED [2026-10-08 Thu 15:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11dbc-4ddc-7073-aa61-2ac59bf9b864
+- Card state STARTED → DONE [2026-10-08 Thu 16:13]
+  Note: 71be1202 implements landing-only acceptance; retained-control defects are tracked separately on C453 and C454.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11dbc-4ddc-7073-aa61-2ac59bf9b864
 :END:
