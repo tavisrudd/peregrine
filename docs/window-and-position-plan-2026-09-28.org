@@ -128,6 +128,12 @@ Zoom is per window, including when two windows display the same buffer.
   that directory; a left click changes the focused row and its preview.
   [[file:../notes/C408/index.org][Directory presentation]] and
   [[file:../notes/C409/index.org][mouse selection]] record these contracts.
+- <<decision-directory-window-chrome>> User direction, 2026-10-07: directory
+  mode remains an ordinary temporary window, with its search input immediately
+  above its modeline. The modeline identifies the selected path and shows its
+  permissions and modification time. The frame minibuffer and echo stay in their
+  usual position; M-x owns the cursor while active and hides the directory query
+  cursor. [[file:../notes/C426/index.org][Directory window chrome]] records this boundary.
 - <<decision-directory-content-scope>> User direction, 2026-10-07: directory
   content predicates apply to a single line by default. Keep line versus
   whole-file matching as an explicit policy so it can be compared and changed;

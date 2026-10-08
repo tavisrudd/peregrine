@@ -939,3 +939,17 @@ provider waiting for resized geometry or syntax holds the presented frame throug
 the existing window hold path, including parked visible directory windows. The
 entry controller delegates readiness to the preview engine; it owns no second
 readiness gate. Pending auxiliary loads use the shared preview poll interval.
+
+* Directory window input and modeline
+:PROPERTIES:
+:ID: org:01a119a6-d97d-713f-9bd7-b4edf20eb883
+:ADDED: [2026-10-07 Wed 20:55]
+:END:
+FrameLayout separates selected-window styling (=active=) from keyboard input
+ownership (=input_active=). A frame overlay suppresses the directory query cursor
+without dimming its window; cancellation restores it. =entry_search= carves one
+bounded row from the entry body before shared preview allocations are resolved.
+The ordinary modeline and final echo positions remain unchanged. Shared modeline
+cache keys include optional selection details; filename hit widths reserve the
+same details budget as painting. Warm directory chrome and idle metadata polling
+have a zero-allocation regression.

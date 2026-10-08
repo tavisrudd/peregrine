@@ -130,3 +130,13 @@ resource-only initialization. Interactive frontend initialization still takes on
 keep ordinary CLI startup preloading. Provider =name= is
 captured for printed titles and modelines; raw source/editor identity stays
 with resource authority and optional physical origin.
+
+* Selection metadata
+:PROPERTIES:
+:ID: org:01a119a6-d9a0-7744-b4d7-c04fc0e5a41e
+:ADDED: [2026-10-07 Wed 20:55]
+:END:
+Full file information and directory selection modelines share a permit-required
+filesystem metadata reader. Symlinks follow their targets. The selection variant
+collects only permissions and minute-precision local mtime; full information
+retains seconds and zone offset and separately collects file ID and Git records.

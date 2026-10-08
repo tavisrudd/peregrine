@@ -1,6 +1,9 @@
 //! Blocking metadata and Git collection; only callable by a worker.
 
-use super::model::{FileFacts, GitEntry};
+use super::{
+    model::{FileFacts, GitEntry},
+    SelectionInfo,
+};
 use crate::input_safety::sanitize_label_owned;
 use crate::paths::display_home_path;
 use crate::tui::async_open::WorkerPermit;
@@ -19,23 +22,56 @@ pub(super) fn load(
     path: &Path,
     selected_id: Option<String>,
 ) -> Result<FileFacts, String> {
-    if let Some(name) = crate::paths::stdin_name(path) {
-        return Err(format!("{name}: a buffer with no file"));
-    }
-    let meta =
-        fs::metadata(path).map_err(|error| format!("{}: {error}", display_home_path(path)))?;
-    let modified = meta.modified().map_err(|error| error.to_string())?;
-    let modified: DateTime<Local> = modified.into();
+    let metadata = MetadataFacts::read(path, permit)?;
     let id = selected_id
         .or_else(|| file_org_id(path))
         .map(sanitize_label_owned);
     Ok(FileFacts {
         path: display_home_path(path),
-        permissions: format!("{:04o}", meta.permissions().mode() & 0o7777),
+        permissions: metadata.permissions,
         // chrono has no zone names for local time, so the offset is shown.
-        modified: modified.format("%Y-%m-%d %H:%M:%S %:z").to_string(),
+        modified: metadata
+            .modified
+            .format("%Y-%m-%d %H:%M:%S %:z")
+            .to_string(),
         id,
         git: git_log(permit, path),
+    })
+}
+
+struct MetadataFacts {
+    permissions: String,
+    modified: DateTime<Local>,
+}
+
+impl MetadataFacts {
+    /// Match full file info's target-following metadata for symlink entries.
+    fn read(path: &Path, permit: &WorkerPermit) -> Result<Self, String> {
+        permit.check()?;
+        if let Some(name) = crate::paths::stdin_name(path) {
+            return Err(format!("{name}: a buffer with no file"));
+        }
+        let metadata =
+            fs::metadata(path).map_err(|error| format!("{}: {error}", display_home_path(path)))?;
+        permit.check()?;
+        Ok(Self {
+            permissions: format!("{:04o}", metadata.permissions().mode() & 0o7777),
+            modified: metadata
+                .modified()
+                .map_err(|error| error.to_string())?
+                .into(),
+        })
+    }
+}
+
+pub(super) fn selection_info(path: &Path, permit: &WorkerPermit) -> Result<SelectionInfo, String> {
+    let metadata = MetadataFacts::read(path, permit)?;
+    Ok(SelectionInfo {
+        details: format!(
+            "{} {}",
+            metadata.permissions,
+            metadata.modified.format("%Y-%m-%d %H:%M")
+        ),
     })
 }
 
@@ -106,7 +142,62 @@ fn git_log(permit: &WorkerPermit, path: &Path) -> Vec<GitEntry> {
 
 #[cfg(test)]
 mod tests {
-    use super::file_org_id;
+    use super::{file_org_id, selection_info, MetadataFacts};
+    use crate::{test_fixtures::FixtureDir, tui::async_open::WorkerPermit};
+    use chrono::{DateTime, Local};
+    use std::{
+        fs::{self, File},
+        os::unix::fs::{symlink, PermissionsExt},
+        time::{Duration, UNIX_EPOCH},
+    };
+
+    #[test]
+    fn selection_and_full_info_share_permissions_and_modified_time() {
+        let fixture = FixtureDir::new(&[("binary.org", b"\xff\x00")]);
+        let path = fixture.path().join("binary.org");
+        let file = File::open(&path).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        let modified = UNIX_EPOCH + Duration::from_secs(1_791_367_845);
+        file.set_modified(modified).unwrap();
+        let modified: DateTime<Local> = modified.into();
+        let permit = WorkerPermit::for_test();
+        let concise = selection_info(&path, &permit).unwrap();
+        let full = MetadataFacts::read(&path, &permit).unwrap();
+        assert_eq!(
+            concise.details,
+            format!("0640 {}", modified.format("%Y-%m-%d %H:%M"))
+        );
+        assert_eq!(full.permissions, "0640");
+        assert_eq!(full.modified, modified);
+    }
+
+    #[test]
+    fn directory_selection_and_symlinks_use_target_metadata() {
+        let fixture = FixtureDir::new(&[("anchor", b"")]);
+        let path = fixture.path().join("target");
+        fs::create_dir(&path).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o750)).unwrap();
+        let link = fixture.path().join("link");
+        symlink(&path, &link).unwrap();
+        let permit = WorkerPermit::for_test();
+        let target = selection_info(&path, &permit).unwrap();
+        assert!(target.details.starts_with("0750 "));
+        assert_eq!(
+            selection_info(&link, &permit).unwrap().details,
+            target.details
+        );
+    }
+
+    #[test]
+    fn missing_selection_metadata_reports_the_selected_path() {
+        let fixture = FixtureDir::new(&[("anchor", b"")]);
+        let path = fixture.path().join("missing-entry");
+        let error = match selection_info(&path, &WorkerPermit::for_test()) {
+            Ok(_) => panic!("missing entry unexpectedly has metadata"),
+            Err(error) => error,
+        };
+        assert!(error.contains("missing-entry"));
+    }
 
     #[test]
     fn the_file_id_survives_a_character_split_at_the_read_limit() {

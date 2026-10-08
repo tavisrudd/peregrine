@@ -126,6 +126,9 @@ pub(super) trait ModelineData {
     fn modeline_stale(&self) -> bool {
         false
     }
+    fn modeline_details(&self) -> &str {
+        ""
+    }
 }
 
 #[cfg(test)]
@@ -198,6 +201,7 @@ fn write_modeline(output: &mut String, path: &str, mode: &'static MajorMode, col
 }
 /// `minor` is the lighters of the buffer's minor modes, written after the
 /// major mode's name when they fit, as Emacs writes `(Org Survey 3/10)`.
+#[cfg(test)]
 fn write_modeline_with_status(
     output: &mut String,
     path: &str,
@@ -206,6 +210,29 @@ fn write_modeline_with_status(
     stale: bool,
     minor: &str,
 ) {
+    write_modeline_with_details(output, path, mode, columns, stale, minor, "");
+}
+
+fn modeline_detail_allocation(columns: usize, details: &str) -> (&str, usize) {
+    let cells = visible_width(details);
+    if !details.is_empty() && columns >= cells.saturating_add(12) {
+        (details, columns.saturating_sub(cells + 1))
+    } else {
+        ("", columns)
+    }
+}
+
+fn write_modeline_with_details(
+    output: &mut String,
+    path: &str,
+    mode: &'static MajorMode,
+    columns: usize,
+    stale: bool,
+    minor: &str,
+    details: &str,
+) {
+    let (details, columns) = modeline_detail_allocation(columns, details);
+    let detail_space = if details.is_empty() { "" } else { " " };
     let (path, padding) = modeline_parts_with_status(path, mode, columns, stale);
     let status_cells =
         ResponsivePolicy::modeline_status_cells(columns, if stale { STALE.len() } else { 0 });
@@ -229,7 +256,7 @@ fn write_modeline_with_status(
     let _ = std::fmt::Write::write_fmt(
         output,
         format_args!(
-            "{}{path}{status}\x1b[0m{}{}{:fill$}{open}{label}{space}{minor}{close}\x1b[0m",
+            "{}{path}{status}\x1b[0m{}{}{:fill$}{open}{label}{space}{minor}{close}{detail_space}{details}\x1b[0m",
             faces::MODELINE_BAR.ansi,
             faces::MODELINE_BAR.ansi,
             faces::MODELINE_DIRECTORY.ansi,
@@ -250,6 +277,7 @@ pub(super) struct ModelineCache {
     path: String,
     /// The minor-mode lighters `text` was written with.
     minor: String,
+    details: String,
     key: Option<(&'static MajorMode, usize, u64, bool)>,
     text: String,
 }
@@ -264,6 +292,17 @@ impl ModelineCache {
         stale: bool,
         minor: &str,
     ) -> &str {
+        self.text_with_details(path, mode, columns, stale, minor, "")
+    }
+    pub(super) fn text_with_details(
+        &mut self,
+        path: &str,
+        mode: &'static MajorMode,
+        columns: usize,
+        stale: bool,
+        minor: &str,
+        details: &str,
+    ) -> &str {
         let generation = faces::generation();
         let current = self.key.is_some_and(|(shown, width, theme, old_stale)| {
             std::ptr::eq(shown, mode)
@@ -271,14 +310,17 @@ impl ModelineCache {
                 && theme == generation
                 && old_stale == stale
         }) && self.path == path
-            && self.minor == minor;
+            && self.minor == minor
+            && self.details == details;
         if !current {
             self.text.clear();
-            write_modeline_with_status(&mut self.text, path, mode, columns, stale, minor);
+            write_modeline_with_details(&mut self.text, path, mode, columns, stale, minor, details);
             self.path.clear();
             self.path.push_str(path);
             self.minor.clear();
             self.minor.push_str(minor);
+            self.details.clear();
+            self.details.push_str(details);
             self.key = Some((mode, columns, generation, stale));
         }
         &self.text
@@ -298,7 +340,7 @@ pub(super) fn modeline_filename_hit(
                 &modeline_parts_with_status(
                     buffer.modeline_path(),
                     buffer.modeline_mode(),
-                    columns,
+                    modeline_detail_allocation(columns, buffer.modeline_details()).1,
                     buffer.modeline_stale(),
                 )
                 .0,
@@ -308,6 +350,78 @@ pub(super) fn modeline_filename_hit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selection_metadata_does_not_extend_filename_hitbox() {
+        struct Selection;
+        impl ModelineData for Selection {
+            fn modeline_path(&self) -> &str {
+                "chosen.rs"
+            }
+            fn modeline_mode(&self) -> &'static MajorMode {
+                &crate::mode::DIRECTORY_MODE
+            }
+            fn modeline_details(&self) -> &str {
+                "0640 2026-10-07 12:30"
+            }
+        }
+        let mut cache = ModelineCache::default();
+        for width in [54, 100] {
+            let row = super::super::strip_ansi(cache.text_with_details(
+                Selection.modeline_path(),
+                Selection.modeline_mode(),
+                width,
+                false,
+                "",
+                Selection.modeline_details(),
+            ));
+            let details = row.find("0640").unwrap();
+            assert!(!modeline_filename_hit(
+                &Selection,
+                width,
+                2,
+                visible_width(&row[..details]),
+                2
+            ));
+            assert!(modeline_filename_hit(&Selection, width, 2, 3, 2));
+        }
+    }
+
+    #[test]
+    fn selection_details_fit_and_warm_modeline_allocates_nothing() {
+        let mut cache = ModelineCache::default();
+        for width in (0..16).chain([54, 100]) {
+            let details = "0644 2026-10-07 12:30";
+            let plain = super::super::strip_ansi(cache.text_with_details(
+                "chosen.rs",
+                &crate::mode::DIRECTORY_MODE,
+                width,
+                false,
+                "",
+                details,
+            ));
+            assert!(
+                visible_width(&plain) <= width.saturating_sub(1),
+                "{width}: {plain}"
+            );
+            if width >= 54 {
+                assert!(plain.contains(details));
+            }
+            let (_, count) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    cache.text_with_details(
+                        "chosen.rs",
+                        &crate::mode::DIRECTORY_MODE,
+                        width,
+                        false,
+                        "",
+                        details,
+                    );
+                }
+            });
+            assert_eq!(count, 0);
+        }
+    }
 
     #[test]
     fn formatted_modeline_keeps_glyph_and_name_fit_boundaries() {

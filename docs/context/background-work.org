@@ -326,3 +326,14 @@ keeps the origin owner and does not count as departure.
 :END:
 
 The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 2 and 4 in =performance.org=.
+
+* Entry selection metadata
+:PROPERTIES:
+:ID: org:01a119a6-d98f-71f8-8187-0f6a69b6218d
+:ADDED: [2026-10-07 Wed 20:55]
+:END:
+Entry selection metadata uses one cancellable, wake-on-completion worker for the
+selected path. It performs a metadata read only, using the same facts as file info
+without content or Git collection. Selection and refresh cancel old work; results
+are admitted only for the current path and snapshot revision. Metadata never gates
+auxiliary preview readiness or acceptance, and idle polling performs no I/O.

@@ -3428,7 +3428,16 @@ impl ModelineData for App {
         self.buffer.document.resource().stale()
     }
     fn modeline_path(&self) -> &str {
-        &self.buffer.path_label
+        self.entries
+            .as_ref()
+            .map_or(self.buffer.path_label.as_str(), |entries| {
+                entries.modeline_path()
+            })
+    }
+    fn modeline_details(&self) -> &str {
+        self.entries
+            .as_ref()
+            .map_or("", |entries| entries.modeline_details())
     }
 
     fn modeline_mode(&self) -> &'static MajorMode {
@@ -7218,6 +7227,8 @@ fn run_core(
                         .canvas
                         .copy_from(info.cached_canvas(screen_width, screen_height)?);
                 } else {
+                    let mut layout = layout;
+                    layout.input_active = runtime.frame.input.overlay.is_none();
                     let fast_until = runtime
                         .navigation
                         .pace

@@ -43,6 +43,20 @@ pub(crate) enum EntryPreviewPlacement {
 }
 
 impl ResponsivePolicy {
+    /// Window-local persistent search above the ordinary modeline.
+    pub(super) fn entry_search(body: Rect) -> (Rect, Rect) {
+        let height = usize::from(body.height > 0);
+        let content = Rect {
+            height: body.height.saturating_sub(height),
+            ..body
+        };
+        let prompt = Rect {
+            y: body.y.saturating_add(content.height),
+            height,
+            ..body
+        };
+        (content, prompt)
+    }
     pub(super) fn entry_preview(
         body: Rect,
         placement: EntryPreviewPlacement,
@@ -439,6 +453,8 @@ pub(super) struct FrameLayout {
     /// Whether this is the selected window, which draws the active modeline,
     /// the bright current line and the cursor.
     pub active: bool,
+    /// Whether frame input remains with this window rather than an overlay.
+    pub input_active: bool,
     pub rects: WindowRects,
     pub panel: PanelRects,
     pub echo: Rect,
@@ -767,7 +783,9 @@ pub(super) fn draw_windows(
     if layout.active {
         // Only the selected window owns the cursor and presented positions.
         view.reconcile_cursor(layout, canvas.positions.buffer);
-        canvas.request_cursor(view.projected_cursor(layout, canvas.positions.buffer));
+        if layout.input_active {
+            canvas.request_cursor(view.projected_cursor(layout, canvas.positions.buffer));
+        }
     }
     if let Some(tree) = layout.companion {
         view.paint_leaf(

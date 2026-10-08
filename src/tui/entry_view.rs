@@ -51,6 +51,10 @@ pub(crate) trait EntrySource: Sync {
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
         self.load(root, policy, permit)
     }
+    /// Whether selected entries have local filesystem metadata.
+    fn selection_metadata(&self) -> bool {
+        false
+    }
     fn buffer_path(&self, root: &Path) -> PathBuf {
         root.join("*directory*.org")
     }
@@ -457,6 +461,13 @@ pub(super) struct EntryWindow {
     pending_accept: bool,
     notice: String,
     presentation: EntryPresentation,
+    modeline: super::modeline::ModelineCache,
+    root_label: String,
+    selection_label: String,
+    metadata_path: Option<PathBuf>,
+    metadata_revision: u64,
+    metadata_job: Option<WorkerJob<super::file_info::SelectionInfo>>,
+    metadata_details: String,
     theme: u64,
     pointer_generation: u64,
     pointer_presentation: super::entry_pointer::Presentation,
@@ -468,7 +479,16 @@ impl EntryWindow {
         snapshot: OwnedSnapshot,
         policy: EntryPolicy,
     ) -> Self {
+        let root_label =
+            crate::input_safety::sanitize_label_owned(crate::paths::display_path(snapshot.root()));
         Self {
+            root_label,
+            selection_label: String::new(),
+            modeline: Default::default(),
+            metadata_path: None,
+            metadata_revision: 0,
+            metadata_job: None,
+            metadata_details: String::new(),
             buffer: Arc::new(EntryBuffer {
                 source,
                 mode,
@@ -643,6 +663,7 @@ impl EntryWindow {
         }
     }
     fn select_preview(&mut self) {
+        self.select_metadata();
         if !self.previewing || self.presentation == EntryPresentation::Preview {
             self.preview.clear();
             return;
@@ -654,9 +675,51 @@ impl EntryWindow {
             self.preview.clear();
         }
     }
+    fn select_metadata(&mut self) {
+        if self.presentation == EntryPresentation::Preview {
+            return;
+        }
+        let selected = self.selected_target().map(|(path, _)| path);
+        if self.metadata_revision == self.revision && self.metadata_path.as_ref() == selected {
+            return;
+        }
+        let path = selected.cloned();
+        self.metadata_job = None;
+        self.metadata_details.clear();
+        self.selection_label.clear();
+        if let Some(path) = &path {
+            self.selection_label =
+                crate::input_safety::sanitize_label_owned(crate::paths::display_path(path));
+            if self.buffer.source.selection_metadata() && self.refresh.is_none() {
+                let target = path.clone();
+                self.metadata_job =
+                    Some(WorkerJob::spawn_waking("entry-metadata", move |permit| {
+                        super::file_info::selection_info(&target, permit)
+                    }));
+            }
+        }
+        self.metadata_path = path;
+        self.metadata_revision = self.revision;
+    }
+    pub(super) fn modeline_path(&self) -> &str {
+        if self.selection_label.is_empty() {
+            &self.root_label
+        } else {
+            &self.selection_label
+        }
+    }
+    pub(super) fn modeline_details(&self) -> &str {
+        &self.metadata_details
+    }
+    fn search_rect(&self, layout: FrameLayout) -> Rect {
+        ResponsivePolicy::entry_search(layout.rects.body).1
+    }
     pub(super) fn allocations(&self, layout: FrameLayout) -> super::window::EntryPreviewLayout {
         if self.presentation == EntryPresentation::Navigation {
-            ResponsivePolicy::entry_preview(layout.rects.body, self.preview_placement)
+            ResponsivePolicy::entry_preview(
+                ResponsivePolicy::entry_search(layout.rects.body).0,
+                self.preview_placement,
+            )
         } else {
             super::window::EntryPreviewLayout {
                 entries: layout.rects.body,
@@ -809,6 +872,16 @@ impl EntryWindow {
             self.select_preview();
             changed = true;
         }
+        if let Some(result) = self.metadata_job.as_ref().and_then(WorkerJob::poll) {
+            self.metadata_job = None;
+            if self.metadata_revision == self.revision
+                && self.metadata_path.as_ref() == self.selected_target().map(|(path, _)| path)
+            {
+                self.metadata_details =
+                    result.map_or_else(|_| "metadata unavailable".to_owned(), |info| info.details);
+                changed = true;
+            }
+        }
         let preview_changed = self.preview.poll();
         if self.preview.error().is_some() {
             self.cancel_accept();
@@ -876,6 +949,7 @@ impl EntryWindow {
         self.tree.range_end = 0;
         self.tree.cursor = 0;
         self.preview.clear();
+        self.select_metadata();
     }
     fn refresh(&mut self, policy: EntryPolicy) {
         let Some((revision, generation)) = self.buffer.current.try_lock().ok().map(|mut shared| {
@@ -893,6 +967,9 @@ impl EntryWindow {
         self.refresh_policy = policy;
         self.refresh_revision = revision;
         self.refresh_generation = generation;
+        self.metadata_job = None;
+        self.metadata_path = None;
+        self.metadata_details.clear();
         let root = self.root().to_owned();
         let source = self.buffer.source;
         self.refresh = Some(WorkerJob::spawn_waking("entry-refresh", move |permit| {
@@ -1185,16 +1262,47 @@ impl EntryWindow {
             let mut preview = canvas.region(pair.preview);
             preview.text(0, 0, error, pair.preview.width);
         }
-        let mut prompt = canvas.region(layout.rects.modeline);
+        let prompt_rect = self.search_rect(layout);
+        let mut prompt = canvas.region(prompt_rect);
         draw_query_prompt_focused(
             &mut prompt,
             0,
             "Find files: ",
             &self.query,
             self.input_cursor,
-            layout.rects.modeline.width,
-            layout.active,
+            prompt_rect.width,
+            layout.active && layout.input_active,
         );
+        let rect = layout.rects.modeline;
+        let label = if self.selection_label.is_empty() {
+            &self.root_label
+        } else {
+            &self.selection_label
+        };
+        let status = self.modeline.text_with_details(
+            label,
+            self.buffer.mode,
+            rect.width,
+            false,
+            "",
+            &self.metadata_details,
+        );
+        let mut bar = canvas.region(rect);
+        bar.patch(
+            0,
+            0,
+            rect.width,
+            super::canvas::Patch::face(&super::faces::MODELINE_BAR),
+        );
+        bar.text(0, 0, status, rect.width);
+        if !layout.active {
+            bar.patch(
+                0,
+                0,
+                rect.width,
+                super::canvas::Patch::face(&super::faces::MODELINE_INACTIVE),
+            );
+        }
         Ok(())
     }
 }
@@ -1524,7 +1632,7 @@ mod tests {
     }
     fn settle(window: &mut EntryWindow) {
         let due = Instant::now() + Duration::from_secs(3);
-        while window.waiting() {
+        while window.waiting() || window.metadata_job.is_some() {
             window.poll();
             assert!(Instant::now() < due, "entry worker did not settle");
             std::thread::sleep(Duration::from_millis(1));
@@ -1896,6 +2004,150 @@ mod tests {
     }
 
     #[test]
+    fn directory_chrome_keeps_search_above_modeline_and_overlay_owns_cursor() {
+        let fixture = FileFixture::new("window-chrome");
+        for width in [54, 100] {
+            let mut entries = fixture.entries();
+            entries.previewing = false;
+            let mut layout =
+                FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
+            entries.fit(layout);
+            settle(&mut entries);
+            let prompt = entries.search_rect(layout);
+            assert_eq!(prompt.y + prompt.height, layout.rects.modeline.y);
+            assert!(
+                entries.allocations(layout).entries.y + entries.allocations(layout).entries.height
+                    <= prompt.y
+            );
+            let mut canvas = Canvas::new(width, 30);
+            entries.draw(&mut canvas, layout).unwrap();
+            assert!(canvas.row_text(prompt.y).contains("Find files:"));
+            let status = canvas.row_text(layout.rects.modeline.y);
+            assert!(status.contains("chosen.org"), "{status}");
+            assert!(status.contains(&entries.metadata_details), "{status}");
+            assert!(!entries.metadata_details.is_empty());
+            let cursor = canvas.style_of(&super::super::faces::MINIBUFFER_CURSOR);
+            assert!(canvas.row(prompt.y).iter().any(|cell| cell.bg == cursor.bg));
+            layout.input_active = false;
+            canvas.begin_frame(width, 30);
+            entries.draw(&mut canvas, layout).unwrap();
+            assert!(!canvas.row(prompt.y).iter().any(|cell| cell.bg == cursor.bg));
+            let active = canvas.style_of(&super::super::faces::MODELINE_BAR);
+            assert_eq!(canvas.row(layout.rects.modeline.y)[width - 1].bg, active.bg);
+            layout.input_active = true;
+            canvas.begin_frame(width, 30);
+            entries.draw(&mut canvas, layout).unwrap();
+            assert!(canvas.row(prompt.y).iter().any(|cell| cell.bg == cursor.bg));
+            let mut draw = || {
+                canvas.begin_frame(width, 30);
+                entries.draw(&mut canvas, layout).unwrap();
+                entries.poll();
+            };
+            draw();
+            let (_, allocations) = count_allocations(|| {
+                for _ in 0..20 {
+                    draw();
+                }
+            });
+            assert_eq!(allocations, 0, "warm entry chrome and metadata polling");
+        }
+    }
+
+    #[test]
+    fn entry_search_geometry_is_bounded_and_preview_trees_reserve_no_prompt() {
+        let mut entries = window();
+        for height in 0..8 {
+            let body = Rect {
+                x: 4,
+                y: 3,
+                width: 54,
+                height,
+            };
+            let (content, prompt) = ResponsivePolicy::entry_search(body);
+            assert_eq!(content.height + prompt.height, height);
+            assert_eq!(prompt.y, content.y + content.height);
+            assert_eq!(prompt.y + prompt.height, body.y + height);
+        }
+        let layout = FrameLayout::single(
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+            PanelRequest::default(),
+            1,
+        );
+        entries.presentation = EntryPresentation::Preview;
+        assert_eq!(entries.allocations(layout).entries, layout.rects.body);
+        assert!(entries.metadata_job.is_none());
+    }
+
+    #[test]
+    fn same_selection_refresh_replaces_metadata_and_cancels_previous_worker() {
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = FileFixture::new("metadata-refresh");
+        let path = fixture.0.join("chosen.org");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+        let mut entries = fixture.entries();
+        entries.previewing = false;
+        entries.fit(FrameLayout::single(
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+            PanelRequest::default(),
+            1,
+        ));
+        settle(&mut entries);
+        assert!(entries.metadata_details.starts_with("0640 "));
+        let (job, sender) = WorkerJob::expired_for_test();
+        sender
+            .send(Ok(super::super::file_info::SelectionInfo {
+                details: "STALE".to_owned(),
+            }))
+            .unwrap();
+        entries.metadata_job = Some(job);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        entries.refresh(EntryPolicy::default());
+        assert!(entries.metadata_job.is_none());
+        assert!(entries.metadata_details.is_empty());
+        settle(&mut entries);
+        assert_eq!(entries.selected_target().unwrap().0, path);
+        assert!(entries.metadata_details.starts_with("0600 "));
+        assert!(!entries.metadata_details.contains("STALE"));
+    }
+
+    #[test]
+    fn selected_metadata_clears_on_change_and_rejects_stale_revision() {
+        let fixture = FileFixture::new("metadata-owner");
+        let mut entries = fixture.entries();
+        entries.previewing = false;
+        entries.fit(FrameLayout::single(
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+            PanelRequest::default(),
+            1,
+        ));
+        settle(&mut entries);
+        assert!(!entries.metadata_details.is_empty());
+        let (job, sender) = WorkerJob::expired_for_test();
+        sender
+            .send(Ok(super::super::file_info::SelectionInfo {
+                details: "STALE".to_owned(),
+            }))
+            .unwrap();
+        entries.metadata_job = Some(job);
+        entries.buffer.current.lock().unwrap().revision += 1;
+        entries.poll();
+        assert!(!entries.metadata_details.contains("STALE"));
+        entries.clear_query_results();
+        assert!(entries.metadata_details.is_empty());
+        assert!(entries.selection_label.is_empty());
+        assert!(entries.metadata_job.is_none());
+    }
+
+    #[test]
     fn prepared_tree_draw_has_zero_warm_allocations() {
         let mut window = window();
         window.query = "alpha".to_owned();
@@ -2120,7 +2372,7 @@ mod tests {
             assert_eq!(
                 entries.preview_rect,
                 ResponsivePolicy::entry_preview(
-                    layout.rects.body,
+                    ResponsivePolicy::entry_search(layout.rects.body).0,
                     EntryPreviewPlacement::Responsive
                 )
                 .preview

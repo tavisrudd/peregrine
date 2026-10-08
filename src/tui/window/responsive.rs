@@ -240,6 +240,7 @@ impl ResponsivePolicy {
             frame,
             window,
             active: true,
+            input_active: true,
             companion: None,
             divider: None,
             tree: false,

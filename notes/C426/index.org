@@ -1,0 +1,107 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C426
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: keep directory-mode as a window; show selection mtime and permissions in its modeline, search above it, and hide search cursor during M-x
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11996-b151-777a-aafe-741e7f1fce38
+:ADDED: [2026-10-07 Wed 20:37]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-07 Wed 20:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+#+title: C426 — Directory window modeline and prompt cursor ownership
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11996-b151-777a-aafe-741dab134165
+:ADDED: [2026-10-07 Wed 20:37]
+:END:
+
+Directory-mode remains a temporary ordinary window. Its persistent query belongs
+to that window; the frame minibuffer and echo retain their standard position.
+The modeline should identify the selected path and show its permissions and mtime.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11996-b151-777a-aafe-741ce03aee1d
+:ADDED: [2026-10-07 Wed 20:37]
+:END:
+
+Use shared modeline formatting, frame input ownership and lightweight file metadata.
+Allowed paths are entry controller, shared window geometry/modeline, frame drawing,
+file-info metadata, focused tests and documentation. Preserve ordinary previews and
+preview-only directory trees. Check desktop, phone, splits, tiny sizes, selection
+changes, refresh, M-x cursor ownership and cancellation. Metadata must run only on
+a cancellable worker for the selected target; warm drawing and idle polling must
+remain allocation-free. Compare the retained release control and candidate.
+
+* DONE Directory window modeline and prompt cursor ownership
+:PROPERTIES:
+:ID: org:01a11996-b151-777a-aafe-741b66c55eea
+:ADDED: [2026-10-07 Wed 20:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-07 Wed 21:14] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:END:
+
+Reserve a query row above the normal modeline. Use the shared modeline cache
+with explicit selection details. Reuse filesystem facts with full file information
+without invoking its content or Git work. Suppress the query cursor when a frame
+overlay owns input, while preserving active-window styling and query state.
+
+The added warm work is a scalar ownership check and cached modeline draw, with
+no metadata syscalls. One selected-target change schedules one lightweight worker;
+no scan-wide metadata collection or preview reload is needed.
+
+** Implementation review
+:PROPERTIES:
+:ID: org:01a119af-a25c-7122-b66f-49ca2b3b24a2
+:ADDED: [2026-10-07 Wed 21:05]
+:END:
+The directory controller owns selection metadata by path and discovery revision.
+Selection changes, refresh and close cancel its worker; only matching results
+update the cached modeline. Metadata preparation reads filesystem facts without
+file contents or Git. The ordinary full file-information command shares that
+reader. Preview-only directory trees reserve no query row or metadata job.
+
+Frame input ownership controls cursor visibility independently of selected-window
+styling. One shared body allocation reserves the query row; drawing, fit and
+pointer routing consume the same geometry. Tests cover tiny allocations, offset
+windows, revision replacement, metadata refresh and warm allocation-free drawing.
+Desktop and phone terminal checks cover selection metadata, M-x, cancellation,
+empty results and normal preview pointer behavior.
+
+** Release comparison
+:PROPERTIES:
+:ID: org:01a119b0-f46c-7701-9519-52d855fe59af
+:ADDED: [2026-10-07 Wed 21:06]
+:END:
+A six-round interleaved release comparison against =becc662a9512= includes an
+A/A null, rotating input layouts, instruction counts, output parity, the source
+scroll harness and ordinary find-file preview latency. Printed output and warm
+scroll output agree. Print instruction medians change by at most about 0.1%,
+within the observed layout and null variation. Warm source frame p95 stays below
+0.05 ms, with no warm frame above 8 ms.
+
+At desktop and phone widths, ordinary find-file final preview medians remain
+about 102 ms and the same number of previews appear during the key burst. This
+is local PTY arrival timing, including pacing and observation; it is not a cold
+content-search preparation latency guarantee. The cosmetic refinement is validated separately on
+[[file:../C429/index.org][the excerpt presentation card]].
+
+The completed-frame preview observer identifies the actual contents provider by
+its filename and major-mode modeline. A selected directory filename alone is
+insufficient: the preceding preview may still be displayed while the next one
+prepares. The strengthened terminal sweep passes ordinary find-file and directory
+previews for Org, Markdown and Rust at both widths, including wheel, cancellation,
+Enter, point opening and resize. No production pointer behavior was changed.

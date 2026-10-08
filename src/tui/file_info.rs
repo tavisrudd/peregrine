@@ -7,10 +7,21 @@ use model::FileFacts;
 use view::InfoRenderCache;
 use view::InfoSkin;
 
-use super::async_open::WorkerJob;
+use super::async_open::{WorkerJob, WorkerPermit};
 use crate::paths::display_home_path;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// Concise filesystem facts for a selected directory-tree entry.
+pub(super) struct SelectionInfo {
+    pub(super) details: String,
+}
+
+/// Reads metadata only, following symlinks to their target as full file info does.
+/// No file contents or Git history are collected.
+pub(super) fn selection_info(path: &Path, permit: &WorkerPermit) -> Result<SelectionInfo, String> {
+    fetch::selection_info(path, permit)
+}
 
 /// What the event loop does after the panel handled an input.
 #[derive(Debug, PartialEq, Eq)]

@@ -34,6 +34,7 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
     view = Viewer(binary, [root / "start.org"], width, scratch)
     prompt = "Find files:" if mode == "directory-mode" else "Find file"
     target = f"preview-file.{suffix}"
+    preview_mode = {"org": "Org", "md": "Markdown", "rs": "Rust"}[suffix]
     try:
         view.wait_text("Origin body.")
         def enter() -> None:
@@ -46,7 +47,8 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
             before_query = view.frames
             view.send(target.encode())
             view.wait_for(lambda text: view.frames > before_query and "ROW_000" in text
-                          and (f"{prompt} {target}" in text and text.count(target) >= 3 if mode == "directory-mode"
+                          and (f"{prompt} {target}" in text and "1 matches" in text
+                               and any(target in line and f"({preview_mode})" in line for line in view.rows()) if mode == "directory-mode"
                                else target in text and "1/1" in text), "requested preview target")
         enter()
         before = view.frames
@@ -134,7 +136,8 @@ def inactive_preview(binary: Path, root: Path, scratch: Path) -> None:
         view.execute("directory-mode")
         view.wait_text("Find files:")
         view.send(b"preview-file.rs")
-        view.wait_for(lambda text: "ROW_000" in text and text.count("preview-file.rs") >= 3,
+        view.wait_for(lambda text: "ROW_000" in text and "1 matches" in text
+                      and any("preview-file.rs" in line and "(Rust)" in line for line in view.rows()),
                       "right directory preview")
         before_focus = view.frames
         inactive_background = view.screen.buffer[28][1].bg

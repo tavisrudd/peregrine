@@ -20,6 +20,9 @@ pub(crate) use summary::{RowKind, Summary};
 pub(crate) struct DirectorySource;
 
 impl crate::tui::entry_view::EntrySource for DirectorySource {
+    fn selection_metadata(&self) -> bool {
+        true
+    }
     fn load(
         &self,
         root: &Path,

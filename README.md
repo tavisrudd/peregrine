@@ -780,6 +780,12 @@ Over an inactive directory pane, it moves that pane without changing focus.
 An empty directory has no automatic selection or contents preview.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.
+Directory-mode is a window with a persistent search row above its modeline.
+The modeline shows the selected path, octal permissions and local modification time
+when space permits. Selection metadata loads separately from the contents preview;
+symlinks show their target metadata. `M-x` uses the standard minibuffer and hides
+the directory query cursor until it closes.
+
 Opening a file closes the directory view too; `q` from that file returns directly
 to the invoking buffer. A new `x d` starts a fresh search. A split window showing
 the directory keeps its own view until it leaves.
