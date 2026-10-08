@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C420
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: experiment with scrolling picker preview content under the mouse while keeping preview extremely fast and adding minimal cost until used
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 17:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 18:46]
+  Note: Implemented and validated in b7131c0d
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -28,7 +32,7 @@
 The user requests an experiment with mouse-wheel scrolling over picker preview
 content. Scrolling should change the preview viewport under the pointer, while
 ordinary preview stays extremely fast. Resolve this through
-[[file-rev:e1eb275f:src/tui/preview.rs][the shared preview pipeline]] and existing
+[[file-rev:b7131c0d2e6c:src/tui/preview.rs][the shared preview pipeline]] and existing
 window movement capabilities. Clicking a point in preview content should open
 the previewed file in the invoking window and land at that point, including
 after manual preview scrolling. Use the shared acceptance and source-position
@@ -158,7 +162,7 @@ regression. This is a neutral result, not a speed improvement. Used wheel and
 click behavior passed the separate correspondence and terminal checks.
 
 The control is clean revision =f48bcb703d8d=. The candidate was that revision
-plus this implementation, retained before commit with the same Rust 1.99.0
+plus [[file-rev:b7131c0d2e6c:src/tui/preview.rs][this implementation]], retained before commit with the same Rust 1.99.0
 compiler and release profile. Foreign untracked cards C342–C345 and C347–C350
 and their lane links were present in the candidate manifest; they were excluded
 from the implementation and do not enter the Rust build. Both arms used
@@ -197,14 +201,28 @@ not isolate preview-frame instruction counts or establish a latency bound for
 used click reconstruction. Exact source tests and actual pointer terminal
 checks establish behavior separately.
 
-For reproduction, compare the committed implementation against
-=f48bcb703d8d= with =scripts/bench_ab.py --doc tests/corpus/agents-guide.md
---widths 100,54 --rounds 6 --layouts 6 --scroll-rounds 6 --picker= and both
-retained test executables. The Markdown corpus SHA256 is
+The committed comparison can be reproduced with a Python environment containing
+pyte. The retention commands create both arms from committed revisions:
+
+#+begin_src sh
+# Retain the clean control and committed implementation with their test executables.
+scripts/retain-bin.sh f48bcb703d8d --tests
+scripts/retain-bin.sh b7131c0d2e6c --tests
+# Run interleaved print, source-scroll and ordinary picker comparisons.
+choom -n 1000 -- python3 scripts/bench_ab.py \
+  "$HOME/.cache/org-view/bin/org-view-f48bcb703d8d" \
+  "$HOME/.cache/org-view/bin/org-view-b7131c0d2e6c" \
+  --control-tests "$HOME/.cache/org-view/bin/org-view-tests-f48bcb703d8d" \
+  --candidate-tests "$HOME/.cache/org-view/bin/org-view-tests-b7131c0d2e6c" \
+  --doc tests/corpus/agents-guide.md --widths 100,54 \
+  --rounds 6 --layouts 6 --scroll-rounds 6 --picker
+#+end_src
+
+The Markdown corpus SHA256 is
 =4647d2de7b25d49796c9f72416d80f1af483445f760cd3fc3b2ce3810cb03b06=;
 the generated 400-block Org corpus is
 =c43f7e56c65b13a478ce2c05bee6fe35778588cdf6e84d3d8e6451366213bf75=.
-The source scrolling corpus is the committed =src/tui/source_view.rs= at
+The source scrolling corpus is [[file-rev:b7131c0d2e6c:src/tui/source_view.rs][source_view.rs]] at
 SHA256 =93291304433ff489e355921e1e62455ffa20d96cabc0c00f954c70707bd3e6da=.
 
 ** Validation

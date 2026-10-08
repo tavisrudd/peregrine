@@ -652,7 +652,7 @@ provider, even if another selected candidate is loading.
 
 Presented metadata holds the window, producer snapshot, folds, scope, allocation
 and viewport top. No source-cell mapping is built during ordinary preview draw.
-The new =src/tui/preview_point.rs= supplies the shared =PreviewPoint= capability
+[[file-rev:b7131c0d2e6c:src/tui/preview_point.rs][PreviewPoint]] supplies the shared capability
 and reconstructs cells through =WindowPaint= only on click. Its scratch canvas
 is never a terminal presentation. Complete presenter serial and matching live
 projection authorize the lookup; the ordinary producer proves the cell's source
