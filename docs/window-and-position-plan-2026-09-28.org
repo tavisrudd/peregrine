@@ -134,6 +134,13 @@ Zoom is per window, including when two windows display the same buffer.
   permissions and modification time. The frame minibuffer and echo stay in their
   usual position; M-x owns the cursor while active and hides the directory query
   cursor. [[file:../notes/C426/index.org][Directory window chrome]] records this boundary.
+- <<decision-directory-minibuffer>> User direction, 2026-10-07: move the
+  directory query to the standard frame minibuffer while retaining the ordinary
+  directory window and metadata modeline. M-x temporarily replaces the prompt;
+  closing it restores the query and cursor. Spare columns may display echo text,
+  with query visibility taking priority on narrow screens.
+  [[file:../notes/C431/index.org][Minibuffer placement]] records the next layout
+  change and supersedes the initial placement above the modeline.
 - <<decision-directory-content-colours>> User direction, 2026-10-07: content
   previews use the shared isearch match faces. Contents excerpts beside the tree
   start farther right and receive bounded shared syntax highlighting on a worker.

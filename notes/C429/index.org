@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C429
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: content excerpts beside directory tree should move farther right and use syntax colours when feasible within the frame budget
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 20:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 21:20]
+  Note: 6a6f6bf4; aligned bounded syntax excerpts, line-only contexts and scoped directory styling.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -120,3 +124,9 @@ the A/A null; the number of previews shown during the key burst is unchanged.
 All workspace tests and strict clippy pass. Real terminal checks and opened
 screenshots cover desktop and phone layouts, source/content colours, directory
 styling, mouse and wheel, opening, resizing and M-x cursor ownership.
+
+The verified combined candidate is [[file-rev:39991247:src/tui/entry_view.rs][the
+committed directory controller]]. Reproduce the comparison using that revision
+and =becc662a9512= with the committed =scripts/retain-bin.sh --tests= and
+=scripts/bench_ab.py= recipe, the committed agent-guide and performance corpus,
+30 synthetic source blocks and =--picker=. No deployment was part of this gate.

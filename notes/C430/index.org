@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C430
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User discussion: switch between one-file tree results and flat matching-line results, preserving query and preview.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a119b6-fb69-72f2-8f7a-3f962cec7ddd
+:ADDED: [2026-10-07 Wed 21:13]
+:END:
+#+title: C430 — Directory content occurrence view toggle
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119b6-fb69-72f2-8f7a-3f95effc76d0
+:ADDED: [2026-10-07 Wed 21:13]
+:END:
+
+The current content-search tree retains one result per file and lands at its
+first matching location. The user asked about toggling to a flat multi-result
+view like Emacs ripgrep. This card retains the proposed design; implementation
+and a default key have not been chosen. Share the query, matching policy, syntax
+compiler and preview with [[file:../C418/index.org][directory content search]] and
+[[file:../C427/index.org][content preview highlights]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119b6-fb69-72f2-8f7a-3f94df2fdd8a
+:ADDED: [2026-10-07 Wed 21:13]
+:END:
+
+Proposed scope: entry query facts and projection, directory command/keymap,
+shared selection and preview landing, bounded worker preparation and docs.
+Confirm the presentation contract before implementation. Match enumeration must
+be capped, cancellable and generation-validated, with no ordinary-preview cost.
+
+* TODO Directory content occurrence view toggle
+:PROPERTIES:
+:ID: org:01a119b6-fb69-72f2-8f7a-3f93f9cefad3
+:ADDED: [2026-10-07 Wed 21:13]
+:END:
+
+Occurrence identity must include the source location as well as the file and
+query generation; path-only selection cannot distinguish several results in one
+file. Reuse loaded previews through validated shared landing primitives when
+moving among those rows, rather than adding another preview implementation.
+
+The proposed toggle preserves the query and selected file. Tree view shows one
+result per file. Occurrence view groups a flat list by relative file path and
+shows one row per matching physical line, rather than duplicating rows for each
+term on that line. Preview and opening use the selected occurrence's source byte.
+C-s and C-r visit occurrence rows; arrows and mouse can also focus path labels if
+that helps orientation. Switching views preserves the nearest surviving matching
+line. A named directory-mode command owns the toggle and a mode-local key.
+
+Whole-file scope needs an explicit occurrence policy: after a file satisfies all
+conditions, the flat view could list lines containing positive-term hits. A query
+with only exclusions would need a file-level row. Settle these cases before
+implementation, preserving the configurable scope policy.
+
+The gate should cover multiple matching lines, repeated terms on one line,
+negation and smart case, line versus file scope, bounds and cancellation,
+selection retention, opening and preview on phone and desktop layouts. The
+existing tree behavior and filename-only fast paths must remain unchanged.

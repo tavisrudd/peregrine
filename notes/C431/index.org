@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C431
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User direction: move the directory search prompt to the standard minibuffer; M-x temporarily replaces it and echo may use spare space to the right.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a119b9-5c04-7572-89bd-575774697111
+:ADDED: [2026-10-07 Wed 21:15]
+:END:
+#+title: C431 — Directory query in the frame minibuffer
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a119b9-5c04-7572-89bd-575692c41f26
+:ADDED: [2026-10-07 Wed 21:15]
+:END:
+
+The user wants directory-mode's persistent query at the standard frame minibuffer
+position rather than above the window modeline. The directory remains an ordinary
+ephemeral window with selection metadata. M-x temporarily replaces the query
+prompt, then restores its text and cursor. Echo may use spare columns to its right.
+[[file:../C426/index.org][Window chrome]] supplies the current modeline and input
+ownership; this card supersedes its query-row placement.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a119b9-5c04-7572-89bd-5755570c5d40
+:ADDED: [2026-10-07 Wed 21:15]
+:END:
+
+Allowed areas: shared frame input and minibuffer rendering, entry query contract,
+responsive geometry, echo allocation, command overlays, tests and current docs.
+Use one frame-owned input allocation and shared query renderer, rather than a
+second minibuffer implementation. Preserve query editing and directory commands.
+
+* TODO Directory query in the frame minibuffer
+:PROPERTIES:
+:ID: org:01a119b9-5c04-7572-89bd-5754ed37a95a
+:ADDED: [2026-10-07 Wed 21:15]
+:END:
+
+Expose the selected directory window's retained query through a generic input
+contract. Draw it in the frame minibuffer allocation when no overlay owns input.
+M-x replaces it temporarily; completion and cancellation restore the directory
+query and cursor without losing selection. Another selected window hides this
+prompt until its directory window is selected again.
+
+Release the previous window-local query row. The metadata modeline stays at the
+ordinary window boundary. Allocate optional echo text from space remaining to the
+right of the query; on phone widths the query and cursor take priority. Cancellation
+must dispose the ephemeral directory view and restore the invoking window.
+
+The gate covers M-x execute/cancel, query cursor restoration and long queries,
+phone/desktop layouts, splits and focus, echo clipping, directory wheel and mouse,
+normal find-file previews, and warm allocation and retained release comparisons.

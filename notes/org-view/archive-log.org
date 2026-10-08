@@ -322,6 +322,9 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-07 Wed 19:13] [[file:../C421/index.org][C421]] — Implemented and verified in the C421 commit
 - [2026-10-07 Wed 19:51] [[file:../C422/index.org][C422]] — 30e5c5fa
 - [2026-10-07 Wed 19:51] [[file:../C423/index.org][C423]] — 12971176
+- [2026-10-07 Wed 21:17] [[file:../C426/index.org][C426]] — c2a13f1e; verified window chrome, selected metadata and overlay cursor ownership.
+- [2026-10-07 Wed 21:20] [[file:../C427/index.org][C427]] — Shared worker preparation and isearch painting; verified ordinary preview fast path.
+- [2026-10-07 Wed 21:20] [[file:../C429/index.org][C429]] — 6a6f6bf4; aligned bounded syntax excerpts, line-only contexts and scoped directory styling.
 * meta
 :PROPERTIES:
 :LANE:     org-view

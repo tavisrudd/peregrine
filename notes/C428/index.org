@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C428
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User: find-file picker and preview could support the same file terms # content terms pattern as directory-mode
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+:ID: org:01a11999-3950-74f6-a46a-28ff8a91d71e
+:ADDED: [2026-10-07 Wed 20:40]
+:END:
+#+title: C428 — Support file and content queries in find-file
+#+date: 2026-10-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11999-3950-74f6-a46a-28fee7a2a558
+:ADDED: [2026-10-07 Wed 20:40]
+:END:
+
+Find-file should accept the shared =file terms # content terms= query form,
+using the same parsed syntax and content search as directory-mode while retaining
+its picker and preview lifecycle. Ordinary file-only previews must remain fast.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11999-3950-74f6-a46a-28fd2ad983a3
+:ADDED: [2026-10-07 Wed 20:40]
+:END:
+
+Reuse shared query parsing, scoped content matching and optional contents-preview
+highlighting. Keep matching-unit policy configurable and raw regex syntax aligned
+with directory-mode. File-only and empty-content paths must not compile or scan
+content. Validate Org, Markdown and source previews, opening at the content hit,
+cancellation, roots and normal picker navigation at desktop and phone widths.
+
+* TODO Support file and content queries in find-file
+:PROPERTIES:
+:ID: org:01a11999-3950-74f6-a46a-28fc782a0277
+:ADDED: [2026-10-07 Wed 20:40]
+:END:
+
+Extend find-file through the shared entry/query contracts rather than copying
+directory search or preview implementation. Confirm which finder commands inherit
+content search, then implement bounded query work and optional highlighting with
+control/candidate evidence for the unchanged ordinary-preview fast path.

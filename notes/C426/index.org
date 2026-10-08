@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C426
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: keep directory-mode as a window; show selection mtime and permissions in its modeline, search above it, and hide search cursor during M-x
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-07 Wed 20:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
+- Card state STARTED → DONE [2026-10-07 Wed 21:17]
+  Note: c2a13f1e; verified window chrome, selected metadata and overlay cursor ownership.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :END:
@@ -105,3 +109,15 @@ insufficient: the preceding preview may still be displayed while the next one
 prepares. The strengthened terminal sweep passes ordinary find-file and directory
 previews for Org, Markdown and Rust at both widths, including wheel, cancellation,
 Enter, point opening and resize. No production pointer behavior was changed.
+
+The broader frame checker finds no Rust or Markdown motion failures. Org scrolling
+reproduces the same seven header-position findings on the retained control and
+candidate, at the same content boundaries. These belong to the existing
+[[file:../C352/index.org][source and document header work]]; this comparison does
+not claim that baseline issue is fixed.
+
+The verified combined candidate is [[file-rev:39991247:src/tui/entry_view.rs][the
+committed directory controller]]. Reproduce the comparison using that revision
+and =becc662a9512= with the committed =scripts/retain-bin.sh --tests= and
+=scripts/bench_ab.py= recipe, the committed agent-guide and performance corpus,
+30 synthetic source blocks and =--picker=. No deployment was part of this gate.
