@@ -715,7 +715,7 @@ that does not query incomplete facts. The mode exposes an inherited =EntrySource
 selection and opening. The controller uses the shared =OutlineTree= row painter,
 =Orderless=, search editor and =SearchSelection= primitives.
 
-The generic collection model lives in =src/tui/selection.rs=. =CandidateId= carries
+The generic collection model lives in [[file-rev:9f913187:src/tui/selection.rs][src/tui/selection.rs]]. =CandidateId= carries
 an explicit producer namespace and opaque bytes; =Target= distinguishes a raw
 lookup path from a stamped source byte. Display labels never supply identity.
 =EntryRow::candidate= is independent of navigation and query-match eligibility.
