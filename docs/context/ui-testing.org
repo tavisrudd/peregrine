@@ -327,8 +327,12 @@ choom -n 1000 -- python3 scripts/startup_directory_check.py --binary target/debu
 
 * Socket startup
 [[file:../../notes/C438/index.org][Directory root admission validation]] checks project/invocation toggles,
-remembered endpoints after Enter rerooting, query reset, command availability,
-ordinary find-file behavior and return history at both widths. A gated content
+remembered endpoints, query reset, command availability,
+ordinary find-file behavior and return history at both widths.
+=scripts/directory_root_toggle_check.py= also checks project-root focus and blank
+preview after Enter zoom, equal endpoints, multiple descent levels, preserved
+queries and painted minibuffer cursors, and immediate Enter/M-. ordering.
+A gated content
 prefilter makes Enter followed by M-. deterministic; releasing old work must not
 open the old selection. It also checks missing/equal-project messages.
 

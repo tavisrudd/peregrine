@@ -862,6 +862,12 @@ Zoom is per window, including when two windows display the same buffer.
   proved source mapping, with acceptance validating the retained source stamp.
   Keyboard collection of arbitrary preview points remains later work.
 
+- <<decision-directory-zoom-root-return>> User direction, 2026-10-08: after
+  Enter zooms into a directory, =M-.= returns to the project root and restores
+  root focus while preserving any query and its editing cursor.
+  [[file:../notes/C459/index.org][The directory root-return card]] extends the
+  shared entry controller; ordinary endpoint toggles retain their behavior.
+
 - <<decision-picker-no-select-all>> User direction, 2026-10-08: no select-all
   action in picker mode. Collection uses individual target toggles and explicit
   containing-file collection. [[file:../notes/C456/index.org][The selection foundation]]

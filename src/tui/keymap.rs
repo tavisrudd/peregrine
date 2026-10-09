@@ -1441,7 +1441,7 @@ impl Command {
             Self::EntrySelfInsert => "Insert typed or pasted text in the active directory search.",
             Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
             Self::EntryParent => "Browse the parent directory in a fresh temporary view.",
-            Self::EntryToggleRoot => "Switch the directory view between the project root and the directory where it was opened.",
+            Self::EntryToggleRoot => "Return a directory zoom to the project root, preserving the query and cursor; otherwise switch between the project root and the directory where it was opened.",
             Self::EntryRefresh => "Refresh shared directory facts while preserving window search state.",
             Self::EntryHidden => "Toggle hidden entries in the shared directory discovery policy.",
             Self::EntryIgnore => "Toggle ignore rules in the shared directory discovery policy.",

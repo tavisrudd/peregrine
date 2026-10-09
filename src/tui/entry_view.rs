@@ -255,6 +255,17 @@ pub(crate) struct EntryProjection {
     pub overflow: bool,
     pub selected: Option<PathBuf>,
 }
+impl EntryProjection {
+    fn prefer_initial(&mut self, initial: PathBuf) {
+        if self.rows.iter().any(|row| {
+            row.target
+                .as_ref()
+                .is_some_and(|target| target.0 == initial)
+        }) {
+            self.selected = Some(initial);
+        }
+    }
+}
 impl OutlineLevels for EntryProjection {
     fn entry_count(&self) -> usize {
         self.rows.len()
@@ -867,6 +878,8 @@ pub(super) struct EntryWindow {
     invocation: EntryInvocation,
     launch_retry: Option<EntryLaunch>,
     pick_files_only: Option<bool>,
+    root_zoomed: bool,
+    keep_initial_focus: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -964,6 +977,8 @@ impl EntryWindow {
             invocation: EntryInvocation::Buffer,
             launch_retry: None,
             pick_files_only: None,
+            root_zoomed: false,
+            keep_initial_focus: false,
         }
     }
     pub(super) fn attached(&self) -> Self {
@@ -984,6 +999,8 @@ impl EntryWindow {
         next.revision = self.revision;
         next.presentation = self.presentation;
         next.invocation = self.invocation;
+        next.root_zoomed = self.root_zoomed;
+        next.keep_initial_focus = self.keep_initial_focus;
         next.previewing = self.previewing;
         next.preview_placement = self.preview_placement;
         next.theme = self.theme;
@@ -1066,21 +1083,29 @@ impl EntryWindow {
             .preferred_target
             .clone()
             .or_else(|| self.selected_identity());
+        let initial = self
+            .keep_initial_focus
+            .then(|| self.snapshot.initial_selection().map(Path::to_owned))
+            .flatten();
         let revision = self.revision;
         let collection = self.collection.clone();
         let generation = self.projection_generation;
         let budget = self.size.1.max(1);
         let columns = self.size.0;
         self.job = Some(WorkerJob::spawn_waking("entry-projection", move |permit| {
-            let mut prepared = Prepared::new(
-                revision,
-                facts.project(
-                    budget,
-                    columns,
-                    selected.as_ref().map(|value| value.path.as_path()),
-                    permit,
-                )?,
-            );
+            let mut projection = facts.project(
+                budget,
+                columns,
+                selected.as_ref().map(|value| value.path.as_path()),
+                permit,
+            )?;
+            // A named root-return command explicitly selects the snapshot's
+            // initial entry even when it is only query context. Query edits
+            // and movement revoke this window-local preference.
+            if let Some(initial) = initial {
+                projection.prefer_initial(initial);
+            }
+            let mut prepared = Prepared::new(revision, projection);
             if let Some(collection) = &collection {
                 prepared.decorate_selection(collection);
             }
@@ -1596,6 +1621,7 @@ impl EntryWindow {
             | Command::InputDeleteForward => {
                 let had_query = !self.query.is_empty();
                 if edit_query(&mut self.query, &mut self.input_cursor, key) == QueryEdit::Changed {
+                    self.keep_initial_focus = false;
                     self.previewing = true;
                     self.cancel_accept();
                     if had_query && self.query.trim().is_empty() {
@@ -1724,7 +1750,7 @@ impl EntryWindow {
                             return if path == self.root() {
                                 Action::Handled
                             } else {
-                                Action::Root(path.clone())
+                                Action::EnterDirectory(path.clone())
                             };
                         }
                         self.previewing = true;
@@ -2041,6 +2067,7 @@ impl SearchSelection for EntryWindow {
         }
     }
     fn select_index(&mut self, index: usize) {
+        self.keep_initial_focus = false;
         let had_preference = self.preferred_target.take().is_some();
         self.selected = index;
         self.tree.cursor = self.selectable.get(index).copied().unwrap_or(0);
@@ -2063,6 +2090,7 @@ pub(super) enum Action {
     Pass,
     Handled,
     Root(PathBuf),
+    EnterDirectory(PathBuf),
     RetryLauncher(EntryLaunch, EntryPolicy),
     ToggleRoot,
 }
@@ -2253,6 +2281,8 @@ pub(super) struct Opening {
     requested_root: PathBuf,
     root_policy: Option<super::root_policy::RootPolicy>,
     job: WorkerJob<(BufferKey, Buffer)>,
+    root_zoomed: bool,
+    preserve_query: bool,
 }
 impl Opening {
     pub(super) fn start_launcher(
@@ -2271,6 +2301,8 @@ impl Opening {
             EntryRootStart::Explicit(root) => root.clone(),
         };
         Some(Self {
+            root_zoomed: false,
+            preserve_query: false,
             origin,
             window,
             requested_root: requested_root.clone(),
@@ -2326,6 +2358,8 @@ impl Opening {
         let window = nav.selected_window_ref();
         let requested_root = root.clone();
         Some(Self {
+            root_zoomed: false,
+            preserve_query: false,
             origin,
             window,
             requested_root,
@@ -2357,6 +2391,8 @@ impl Opening {
         let file_location = nav.location().path;
         let navigation = nav.filesystem_navigation_context();
         Some(Self {
+            root_zoomed: false,
+            preserve_query: false,
             origin,
             window,
             requested_root: file_location.parent().unwrap_or(Path::new(".")).to_owned(),
@@ -2405,7 +2441,18 @@ impl Opening {
         let window = nav.selected_window_ref();
         let requested_root = root.clone();
         let job_policy = root_policy.clone();
+        let root_zoomed = nav
+            .app
+            .entries
+            .as_ref()
+            .is_some_and(|entries| entries.root_zoomed)
+            && root_policy
+                .as_ref()
+                .and_then(|policy| policy.project_root.as_ref())
+                != Some(&root);
         Some(Self {
+            root_zoomed,
+            preserve_query: false,
             origin,
             window,
             requested_root,
@@ -2429,11 +2476,59 @@ impl Opening {
             }),
         })
     }
+    pub(super) fn enter_directory(
+        nav: &Navigation,
+        mode: &'static MajorMode,
+        root: PathBuf,
+        root_policy: Option<super::root_policy::RootPolicy>,
+        size: ScreenSize,
+    ) -> Option<Self> {
+        let mut opening = Self::reroot(nav, mode, root, root_policy, size)?;
+        opening.root_zoomed = opening
+            .root_policy
+            .as_ref()
+            .and_then(|policy| policy.project_root.as_ref())
+            != Some(&opening.requested_root);
+        Some(opening)
+    }
+
+    pub(super) fn toggle_root(
+        nav: &Navigation,
+        pending: Option<&Self>,
+        size: ScreenSize,
+    ) -> Result<Option<Self>, &'static str> {
+        let Some(entries) = nav.app.entries.as_ref() else {
+            return Ok(None);
+        };
+        let pending = pending.filter(|opening| opening.applicable(nav));
+        let zoomed = pending.map_or(entries.root_zoomed, |opening| opening.root_zoomed);
+        let target = pending.and_then(Self::requested_toggle_root).or_else(|| {
+            entries.root_policy().map(|policy| {
+                policy
+                    .entry_toggle_target(entries.root(), zoomed)
+                    .map(Path::to_owned)
+            })
+        });
+        let Some(root) = target else { return Ok(None) };
+        let mut opening = Self::reroot(
+            nav,
+            nav.major_mode(),
+            root?,
+            entries.root_policy().cloned(),
+            size,
+        );
+        if let Some(opening) = opening.as_mut() {
+            opening.preserve_query = zoomed;
+            opening.root_zoomed = false;
+        }
+        Ok(opening)
+    }
+
     pub(super) fn requested_toggle_root(&self) -> Option<Result<PathBuf, &'static str>> {
         Some(
             self.root_policy
                 .as_ref()?
-                .toggle_target(&self.requested_root)
+                .entry_toggle_target(&self.requested_root, self.root_zoomed)
                 .map(Path::to_owned),
         )
     }
@@ -2446,7 +2541,40 @@ impl Opening {
             return Some(());
         }
         match result {
-            Ok((key, buffer)) => {
+            Ok((key, mut buffer)) => {
+                // Capture the live window at guarded installation, so edits
+                // while the replacement prepares remain in FIFO order.
+                let query = self
+                    .preserve_query
+                    .then(|| {
+                        nav.app
+                            .entries
+                            .as_ref()
+                            .map(|entries| (entries.query.clone(), entries.input_cursor))
+                    })
+                    .flatten();
+                let Buffer::Document(document) = &mut buffer else {
+                    unreachable!("entry openings prepare document carriers")
+                };
+                if let Some(entries) = document.app.entries.as_mut() {
+                    entries.root_zoomed = self.root_zoomed;
+                    if let Some((query, cursor)) = query {
+                        entries.query = query;
+                        entries.input_cursor = cursor;
+                        entries.keep_initial_focus = true;
+                        entries.preferred_target =
+                            entries
+                                .snapshot
+                                .initial_selection()
+                                .map(|path| EntryIdentity {
+                                    path: path.to_owned(),
+                                    location: None,
+                                    matched: false,
+                                });
+                        entries.tree.top = 0;
+                        entries.schedule();
+                    }
+                }
                 // Rerooting replaces the directory interpretation; the ordinary
                 // return history still leads to the file that opened the tree.
                 let leave = if nav.app.entries.is_some() {
@@ -2910,7 +3038,7 @@ mod tests {
         assert!(window.take_pending_accept());
         assert!(!window.take_pending_accept());
         assert!(
-            matches!(window.command(Command::MenuAccept,key(KeyCode::Enter)),Action::Root(path) if path==Path::new("/directory-fixture/beta"))
+            matches!(window.command(Command::MenuAccept,key(KeyCode::Enter)),Action::EnterDirectory(path) if path==Path::new("/directory-fixture/beta"))
         );
         window.query = "alpha".to_owned();
         window.input_cursor = 5;
@@ -4264,7 +4392,7 @@ mod tests {
         settle(entries);
         assert!(matches!(
             entries.command(Command::MenuAccept, key(KeyCode::Enter)),
-            Action::Root(ref path) if path == &child
+            Action::EnterDirectory(ref path) if path == &child
         ));
         let opening = Opening::reroot(
             &nav,
@@ -4326,6 +4454,133 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         nav
+    }
+
+    #[test]
+    fn initial_focus_lookup_has_no_per_row_allocations() {
+        let initial = PathBuf::from("/initial");
+        let mut projection = EntryProjection {
+            keyboard_start_row: 1,
+            rows: (0..4096)
+                .map(|index| EntryRow {
+                    candidate: None,
+                    text: String::new(),
+                    highlights: Vec::new(),
+                    level: 0,
+                    matched: false,
+                    target: Some((
+                        if index == 4095 {
+                            initial.clone()
+                        } else {
+                            "/other".into()
+                        },
+                        true,
+                    )),
+                    location: None,
+                })
+                .collect(),
+            matched: 0,
+            partial: false,
+            overflow: false,
+            selected: None,
+        };
+        let (_, allocations) = count_allocations(|| projection.prefer_initial(initial));
+        assert_eq!(allocations, 0);
+        assert_eq!(projection.selected.as_deref(), Some(Path::new("/initial")));
+    }
+
+    #[test]
+    fn zoom_return_preserves_live_query_cursor_and_initial_focus() {
+        use super::super::navigation::Navigation;
+
+        fn open(mut opening: Opening, nav: &mut Navigation) {
+            opening.job.wait_ready();
+            assert!(opening.poll(nav).is_some());
+        }
+        for nested_origin in [false, true] {
+            let fixture = FileFixture::new("root-return-query");
+            std::fs::create_dir(fixture.0.join(".git")).unwrap();
+            let child = fixture.0.join("nested/child");
+            std::fs::create_dir_all(&child).unwrap();
+            std::fs::write(child.join("inside.rs"), "inside\n").unwrap();
+            let start = if nested_origin {
+                fixture.0.join("nested/start.org")
+            } else {
+                fixture.0.join("start.org")
+            };
+            std::fs::write(&start, "* Start\n").unwrap();
+            let size = ScreenSize {
+                width: 100,
+                height: 30,
+            };
+            let mut nav = Navigation::new(
+                App::new("* Start\n", &start, size.width, size.height),
+                None,
+                false,
+                start,
+            );
+            let opening = Opening::start_project(&nav, &crate::mode::DIRECTORY_MODE, size).unwrap();
+            open(opening, &mut nav);
+            let policy = nav.app.entries.as_ref().unwrap().root_policy().cloned();
+            let entered = Opening::enter_directory(
+                &nav,
+                &crate::mode::DIRECTORY_MODE,
+                child.clone(),
+                policy,
+                size,
+            )
+            .unwrap();
+            assert_eq!(entered.requested_toggle_root(), Some(Ok(fixture.0.clone())));
+            open(entered, &mut nav);
+            assert!(nav.app.entries.as_ref().unwrap().root_zoomed);
+            assert!(nav.app.entries.as_ref().unwrap().attached().root_zoomed);
+            let parent = Opening::reroot(
+                &nav,
+                &crate::mode::DIRECTORY_MODE,
+                child.parent().unwrap().to_owned(),
+                nav.app.entries.as_ref().unwrap().root_policy().cloned(),
+                size,
+            )
+            .unwrap();
+            assert!(parent.root_zoomed);
+            open(parent, &mut nav);
+            assert!(nav.app.entries.as_ref().unwrap().root_zoomed);
+            let entries = nav.app.entries.as_mut().unwrap();
+            entries.query = "missing".into();
+            entries.input_cursor = 3;
+            entries.schedule();
+            let returned = Opening::toggle_root(&nav, None, size).unwrap().unwrap();
+            // Edits arriving before publication belong to the same window.
+            let entries = nav.app.entries.as_mut().unwrap();
+            entries.query = "missing-new".into();
+            entries.input_cursor = 5;
+            entries.schedule();
+            open(returned, &mut nav);
+            let entries = nav.app.entries.as_mut().unwrap();
+            while entries.waiting() {
+                if let Some(job) = entries.buffer.current.lock().unwrap().discovery.as_mut() {
+                    job.wait_ready();
+                }
+                if let Some(job) = entries.query_job.as_mut() {
+                    job.wait_ready();
+                }
+                if let Some(job) = entries.job.as_mut() {
+                    job.wait_ready();
+                }
+                entries.poll();
+            }
+            assert_eq!(entries.root(), fixture.0);
+            assert_eq!(entries.query, "missing-new");
+            assert_eq!(entries.input_cursor, 5);
+            assert!(!entries.root_zoomed);
+            assert_eq!(entries.selected_target(), Some(&(fixture.0.clone(), true)));
+            assert_eq!(entries.tree.top, 0);
+            assert!(entries.preview_selection().is_none());
+            assert!(entries.attached().keep_initial_focus);
+            // A fresh edit revokes the explicit root preference.
+            entries.command(Command::EntrySelfInsert, key(KeyCode::Char('x')));
+            assert!(!entries.keep_initial_focus);
+        }
     }
 
     #[test]
@@ -4585,7 +4840,7 @@ mod tests {
             assert!(target.preparation.is_some());
             assert!(entries.preview.ready_for(&target));
             assert!(
-                matches!(entries.command(Command::MenuAccept,key(KeyCode::Enter)), Action::Root(path) if path==directory)
+                matches!(entries.command(Command::MenuAccept,key(KeyCode::Enter)), Action::EnterDirectory(path) if path==directory)
             );
             let mut canvas = Canvas::new(width, 30);
             entries

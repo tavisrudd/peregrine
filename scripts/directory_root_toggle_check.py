@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check directory-mode root toggles against file-picker root behavior.
 
-The fixture is a nested source file in a small project. Completed PTY frames
-verify root changes, query reset, command availability and return to the source
-window at desktop and phone widths.
+Completed PTY frames verify endpoint toggles, return from directory zoom,
+query/cursor preservation, command availability and source restoration at
+desktop and phone widths.
 """
 from __future__ import annotations
 
@@ -26,15 +26,36 @@ def listing_has(view: Viewer, label: str) -> bool:
 
 
 def prompt_query(view: Viewer) -> str | None:
+    state = prompt_state(view)
+    return None if state is None else state[0]
+
+
+def prompt_state(view: Viewer) -> tuple[str, int | None] | None:
+    """Read the whole query independently of its editing cursor."""
     for row_index, row in enumerate(view.rows()):
         start = row.find("Search:")
         if start < 0:
             continue
         query_start = start + len("Search: ")
-        if view.screen.cursor.y == row_index:
-            return row[query_start:min(view.screen.cursor.x, len(row))].strip()
-        return row[query_start:].strip()
+        # The query cursor is a painted face, not the hardware terminal cursor.
+        # Inspect its distinct background cell in the completed frame.
+        cursor = next((column - query_start for column in range(query_start, view.width)
+                       if view.screen.buffer[row_index][column].bg != view.screen.default_char.bg),
+                      None)
+        return row[query_start:].strip(), cursor
     return None
+
+
+def project_root_focused(view: Viewer) -> bool:
+    # The root is the first body row when the tree viewport has been restored.
+    return any(row_index == 1 and row.lstrip().startswith("›") and "project/" in row
+               for row_index, row in enumerate(view.rows()))
+
+
+def blank_preview(view: Viewer) -> bool:
+    return not any(marker in view.text() for marker in (
+        "INSIDE_CONTENT_MARK", "OUTSIDE_CONTENT_MARK", "CHILD_CONTENT_MARK",
+        "DEEP_CONTENT_MARK"))
 
 
 def wait_query(view: Viewer, query: str, description: str) -> None:
@@ -84,7 +105,7 @@ def exercise_project(binary: Path, project: Path, width: int, scratch: Path) -> 
                       and listing_has(view, "OUTSIDE.org")
                       and listing_has(view, "INSIDE.org"), "content query reset at project root")
 
-        # Enter reroots the same entry controller; M-. still uses the original home.
+        # Enter zooms the same controller; M-. restores the project root.
         view.send(b"child")
         wait_query(view, "child", "child-directory query")
         view.wait_text("child/")
@@ -93,9 +114,9 @@ def exercise_project(binary: Path, project: Path, width: int, scratch: Path) -> 
                       and "Search: child" not in text, "enter child directory")
         view.send(TOGGLE_ROOT)
         view.wait_for(lambda _text: prompt_query(view) == ""
-                      and listing_has(view, "INSIDE.org")
-                      and not listing_has(view, "OUTSIDE.org"),
-                      "child reroot toggles to remembered invocation directory")
+                      and listing_has(view, "OUTSIDE.org")
+                      and project_root_focused(view) and blank_preview(view),
+                      "child zoom returns to focused project root")
 
         # The command overlay must neither replace nor discard the live query owner.
         view.send(b"INSIDE")
@@ -135,6 +156,55 @@ def exercise_project(binary: Path, project: Path, width: int, scratch: Path) -> 
         view.wait_for(lambda text: "Find file" not in text and "ROOT_TOGGLE_ORIGIN" in text,
                       "x f cancel restores source")
         print(f"directory root toggle {width}x30: roots, reset, M-x and return passed")
+
+
+def exercise_zoom_return(binary: Path, project: Path, start: Path, width: int,
+                         scratch: Path) -> None:
+    scratch.mkdir()
+    with Viewer(binary, [start], width, scratch) as view:
+        view.wait_text("ROOT_TOGGLE_ORIGIN")
+        view.send(b"xd")
+        view.wait_text("Search:")
+        for depth, query in ((1, ""), (2, "NO_MATCH")):
+            view.send(b"child")
+            wait_query(view, "child", "child query before Enter")
+            view.send(b"\r")
+            view.wait_for(lambda _text: prompt_query(view) == ""
+                          and listing_has(view, "CHILD.org")
+                          and "child/" in view.rows()[1], "zoom into child")
+            if depth == 2:
+                view.send(b"deep")
+                wait_query(view, "deep", "deep query before Enter")
+                view.send(b"\r")
+                view.wait_for(lambda _text: prompt_query(view) == ""
+                              and listing_has(view, "DEEP.org")
+                              and "deep/" in view.rows()[1], "zoom two levels")
+                view.send(query.encode() + b"\x02\x02")
+                view.wait_for(lambda _text: prompt_state(view) == (query, len(query) - 2),
+                              "nonmatching query with middle editing cursor")
+            else:
+                # Start from a file preview, then clear the query before returning.
+                view.send(b"CHILD")
+                view.wait_text("CHILD_CONTENT_MARK")
+                view.send(b"\x15")
+                wait_query(view, "", "empty query before zoom return")
+            before = prompt_state(view)
+            view.send(TOGGLE_ROOT)
+            view.wait_for(lambda _text: prompt_state(view) == before
+                          and project_root_focused(view) and blank_preview(view),
+                          f"depth {depth} returns to root preserving {before!r}")
+            if query:
+                # Inserting at the retained cursor proves query editing stayed owned.
+                view.send(b"X")
+                expected = query[:-2] + "X" + query[-2:]
+                view.wait_for(lambda _text: prompt_state(view) == (expected, len(query) - 1),
+                              "editing cursor preserved after project return")
+                view.send(b"\x15")
+                wait_query(view, "", "clear retained query")
+        view.send(b"\x07")
+        view.wait_for(lambda text: "Search:" not in text and "ROOT_TOGGLE_ORIGIN" in text,
+                      "zoom return keeps invoking source")
+        print(f"directory zoom return {width}x30 from {start.parent.name}: root, preview, query and cursor passed")
 
 
 def exercise_pending_acceptance(binary: Path, project: Path, width: int,
@@ -203,6 +273,9 @@ def exercise_pending_acceptance(binary: Path, project: Path, width: int,
             view._read_frame(min(deadline, time.monotonic() + 0.1))
         else:
             raise AssertionError(f"held content rg did not finish\n{view.text()}")
+        # Cancelled work need not produce a new frame. A harmless editing key
+        # asks the retained query owner to draw after the old child has stopped.
+        view.send(b"\x02")
         view.wait_for(lambda text: view.frames > before_release and prompt_query(view) == ""
                       and listing_has(view, "INSIDE.org")
                       and not listing_has(view, "OUTSIDE.org"),
@@ -211,6 +284,26 @@ def exercise_pending_acceptance(binary: Path, project: Path, width: int,
     finally:
         hold.unlink(missing_ok=True)
         view.close()
+
+
+def exercise_pending_zoom(binary: Path, start: Path, width: int, scratch: Path) -> None:
+    """Queue root return immediately behind a ready directory Enter."""
+    scratch.mkdir()
+    with Viewer(binary, [start], width, scratch) as view:
+        view.wait_text("ROOT_TOGGLE_ORIGIN")
+        view.send(b"xd")
+        view.wait_text("Search:")
+        view.send(b"child")
+        view.wait_for(lambda _text: prompt_query(view) == "child"
+                      and any(row.lstrip().startswith("›") and "child/" in row
+                              for row in view.rows()), "ready directory target")
+        view.send(b"\r" + TOGGLE_ROOT)
+        # Until Enter's replacement is admitted, the visible query remains
+        # "child". The immediate return preserves that same query and cursor.
+        view.wait_for(lambda _text: prompt_state(view) == ("child", len("child"))
+                      and project_root_focused(view)
+                      and blank_preview(view), "immediate Enter/root-return reaches project")
+        print(f"directory pending zoom {width}x30 from {start.parent.name}: ordered root return passed")
 
 
 def exercise_error(binary: Path, start: Path, width: int, scratch: Path,
@@ -242,10 +335,12 @@ def fixture(root: Path) -> tuple[Path, Path, Path]:
     (project / ".git").mkdir(parents=True)
     nested = project / "nested"
     child = nested / "child"
-    child.mkdir(parents=True)
+    deep = child / "deep"
+    deep.mkdir(parents=True)
     (project / "OUTSIDE.org").write_text("* Outside\nOUTSIDE_CONTENT_MARK\n")
     (nested / "INSIDE.org").write_text("* Inside\nINSIDE_CONTENT_MARK\n")
     (child / "CHILD.org").write_text("* Child\nCHILD_CONTENT_MARK\n")
+    (deep / "DEEP.org").write_text("* Deep\nDEEP_CONTENT_MARK\n")
     start = nested / "start.org"
     start.write_text("* Start\nROOT_TOGGLE_ORIGIN\n")
     equal = project / "equal.org"
@@ -269,8 +364,14 @@ def main() -> None:
         binary = args.binary.resolve()
         for width in (100, 54):
             exercise_project(binary, project, width, root / f"project-{width}")
+            exercise_zoom_return(binary, project, project / "nested" / "start.org", width,
+                                 root / f"zoom-nested-{width}")
+            exercise_zoom_return(binary, project, equal, width, root / f"zoom-equal-{width}")
             exercise_pending_acceptance(binary, project, width,
                                         root / f"pending-{width}")
+            exercise_pending_zoom(binary, project / "nested" / "start.org", width,
+                                  root / f"pending-zoom-nested-{width}")
+            exercise_pending_zoom(binary, equal, width, root / f"pending-zoom-equal-{width}")
             exercise_error(binary, equal, width, root / f"equal-{width}",
                            "The project root is this directory")
             exercise_error(binary, no_project, width, root / f"no-project-{width}",

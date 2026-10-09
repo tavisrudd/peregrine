@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C459
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: M-. after Enter directory zoom should restore project root focus and undo zoom while preserving the query
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a11ead-8b13-732c-a1ff-97fbbac857f6
 :ADDED: [2026-10-08 Thu 20:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 21:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C459 — Directory root return after zoom
 #+date: 2026-10-08
@@ -23,7 +28,7 @@
 The user requested directory-mode root restoration on 2026-10-08. After
 Enter zooms into a directory, =M-.= should undo that zoom and focus the
 project root. An existing search query must survive unchanged. The current
-=core/entry-search-toggle-root= command supplies the mode binding; inspect
+=core/directory-search-toggle-root= command supplies the mode binding; inspect
 its shared root policy and directory reroot path before changing behavior.
 
 * Scope and gate
@@ -34,7 +39,7 @@ its shared root policy and directory reroot path before changing behavior.
 
 Allowed paths: the shared directory root/navigation controller and its entry
 window adapters, keymap command documentation if semantics change, relevant
-regression and PTY checks, README and affected context documents. Read
+regression and PTY checks, a test-only worker completion wait, README and affected context documents. Read
 navigation/pickers, drawing/input, background work, measurement, UI-testing
 and performance contexts before implementation.
 
@@ -44,12 +49,78 @@ both empty and nonempty queries; preserve the query text and editing cursor.
 Existing root toggling outside this scenario retains its documented behavior.
 Verify the shared implementation in a real terminal at desktop and phone widths.
 
-* TODO Directory root return after zoom
+* DONE Directory root return after zoom
 :PROPERTIES:
 :ID: org:01a11ead-8b13-732c-a1ff-97f80c754f12
 :ADDED: [2026-10-08 Thu 20:20]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 21:42] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Extend the existing root-return behavior instead of introducing a separate
 directory view or raw-key handler. Add a regression covering Enter zoom,
 root focus restoration and query preservation, and update affected docs.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a11eef-3f46-72c5-8fd5-14e2325a831f
+:ADDED: [2026-10-08 Thu 21:32]
+:END:
+The entry window retains whether Enter zoomed its root and whether the named
+return explicitly selected the initial entry. Root changes and guarded
+publication own those scalars. Returning clones the current query once and
+uses existing query/projection workers; the extra row lookup runs only during
+projection preparation. Idle polling and drawing add no allocation or loop.
+The retained release implementation from [[file:../C457/index.org][the picker CLI]]
+is reused as control: its Rust sources match this card's starting tree.
+
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a11ef8-2cc0-71e5-8642-86be469f5d68
+:ADDED: [2026-10-08 Thu 21:42]
+:END:
+
+Directory Enter marks window-local root zoom. The existing named root command
+returns to the retained project root even when invocation and project endpoints
+are equal. Guarded installation preserves the live query and editing cursor,
+selects the root at the top and clears its preview. Parent movement retains the
+zoom intent until the project root; attached windows copy that intent. Ordinary
+endpoint toggles and file-picker root switching retain their existing behavior.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a11ef8-2cbf-76e3-a309-6be69a9c6d37
+:ADDED: [2026-10-08 Thu 21:42]
+:END:
+
+Workspace tests, formatting and warning-free Clippy cover the changed runtime.
+The asynchronous regression waits on worker publication channels, preserves
+edits arriving during preparation and checks root focus after projection.
+The new root-preference lookup allocates nothing across a large row fixture.
+Independent review found no remaining runtime issue.
+
+The directory root-toggle terminal harness passes at desktop and phone widths,
+covering equal and distinct endpoints, nested zoom, empty and nonmatching
+queries, the painted editing cursor, immediate Enter/root-return ordering and
+cancellation of held work. Opened screenshots at both widths show the focused
+project root, retained query and blank preview.
+
+A six-round interleaved release comparison against the Rust implementation in
+[[file-rev:e44cf42a:src/tui/entry_view.rs][the picker CLI control]] used the pinned
+Rust toolchain, decorated agents-guide output and the shared file-picker PTY
+workload, with an A/A null. Output parity held. Median instruction ratios were
+0.99982 at desktop width and 0.99995 at phone width, within layout and null
+variation. Shared picker selection and preview checks completed without
+failures; paired median listing ratios were 1.00972 and 0.99080, respectively.
+This comparison checks shared-path regressions, not directory-return latency.
+No drawing path changed. The measured candidate has the final runtime behavior;
+only command-help wording and test-only completion waits changed afterward.
+The comparison is reproducible with the committed control and implementation,
+using =scripts/retain-bin.sh= and =scripts/bench_ab.py= with =--rounds 6=,
+=--layouts 6=, =--synthetic-blocks 0=, =--picker --picker-files 40=,
+=--picker-lines 80= and =--picker-keys 12= on
+[[file-rev:969cdc47:tests/corpus/agents-guide.md][the agents-guide fixture]].

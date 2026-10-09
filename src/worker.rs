@@ -696,6 +696,15 @@ fn publish_result<T>(
 }
 
 impl<T> WorkerJob<T> {
+    /// Block on publication while leaving the result for the ordinary owner poll.
+    #[cfg(test)]
+    pub(crate) fn wait_ready(&mut self) {
+        let result = self.wait_result();
+        let (send, receive) = mpsc::channel();
+        assert!(send.send(result).is_ok());
+        self.result = receive;
+    }
+
     pub(crate) fn wait_result(&self) -> Result<T, String> {
         self.result
             .recv()

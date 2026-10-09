@@ -43,6 +43,21 @@ impl RootPolicy {
             .unwrap_or(&self.invocation_directory)
     }
 
+    /// Directory zoom return is distinct from ordinary endpoint toggling.
+    pub(crate) fn entry_toggle_target(
+        &self,
+        current: &Path,
+        zoomed: bool,
+    ) -> Result<&Path, &'static str> {
+        if zoomed {
+            self.project_root
+                .as_deref()
+                .ok_or("No project root above this directory")
+        } else {
+            self.toggle_target(current)
+        }
+    }
+
     pub(crate) fn toggle_target(&self, current: &Path) -> Result<&Path, &'static str> {
         let project = self
             .project_root
@@ -164,6 +179,32 @@ mod tests {
         assert_eq!(
             absent.toggle_target(Path::new("/here")),
             Err("No project root above this directory")
+        );
+    }
+
+    #[test]
+    fn directory_zoom_returns_to_project_even_when_endpoints_are_equal() {
+        for invocation in ["/project", "/project/nested"] {
+            let policy = RootPolicy {
+                invocation_directory: invocation.into(),
+                project_root: Some("/project".into()),
+            };
+            assert_eq!(
+                policy.entry_toggle_target(Path::new("/project/nested/deep"), true),
+                Ok(Path::new("/project")),
+            );
+            assert_eq!(
+                policy.entry_toggle_target(Path::new("/project/nested/deep"), false),
+                policy.toggle_target(Path::new("/project/nested/deep")),
+            );
+        }
+        let policy = RootPolicy {
+            invocation_directory: "/without-project".into(),
+            project_root: None,
+        };
+        assert_eq!(
+            policy.entry_toggle_target(Path::new("/without-project/child"), true),
+            Err("No project root above this directory"),
         );
     }
 

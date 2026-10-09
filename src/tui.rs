@@ -9124,13 +9124,16 @@ fn run_core(
                             .as_mut()
                             .map(|entries| entries.command(command, key))
                             .unwrap_or(entry_view::Action::Pass);
+                        let enter_directory =
+                            matches!(action, entry_view::Action::EnterDirectory(_));
                         match action {
                             entry_view::Action::Pass => {}
                             entry_view::Action::Handled => {
                                 runtime.frame.display.redraw = true;
                                 continue;
                             }
-                            entry_view::Action::Root(root) => {
+                            entry_view::Action::Root(root)
+                            | entry_view::Action::EnterDirectory(root) => {
                                 runtime.cancel_entry_acceptance();
                                 let root_policy = runtime
                                     .navigation
@@ -9138,7 +9141,12 @@ fn run_core(
                                     .entries
                                     .as_ref()
                                     .and_then(|entries| entries.root_policy().cloned());
-                                pending_entries = entry_view::Opening::reroot(
+                                let open = if enter_directory {
+                                    entry_view::Opening::enter_directory
+                                } else {
+                                    entry_view::Opening::reroot
+                                };
+                                pending_entries = open(
                                     &runtime.navigation,
                                     runtime.navigation.major_mode(),
                                     root,
@@ -9160,41 +9168,14 @@ fn run_core(
                             }
                             entry_view::Action::ToggleRoot => {
                                 runtime.cancel_entry_acceptance();
-                                let target = pending_entries
-                                    .as_ref()
-                                    .filter(|opening| opening.applicable(&runtime.navigation))
-                                    .and_then(entry_view::Opening::requested_toggle_root)
-                                    .or_else(|| {
-                                        runtime.navigation.app.entries.as_ref().and_then(
-                                            |entries| {
-                                                entries.root_policy().map(|policy| {
-                                                    policy
-                                                        .toggle_target(entries.root())
-                                                        .map(Path::to_owned)
-                                                })
-                                            },
-                                        )
-                                    });
-                                match target {
-                                    Some(Ok(root)) => {
-                                        let root_policy = runtime
-                                            .navigation
-                                            .app
-                                            .entries
-                                            .as_ref()
-                                            .and_then(|entries| entries.root_policy().cloned());
-                                        pending_entries = entry_view::Opening::reroot(
-                                            &runtime.navigation,
-                                            runtime.navigation.major_mode(),
-                                            root,
-                                            root_policy,
-                                            runtime.frame.display.requested,
-                                        );
-                                    }
-                                    Some(Err(message)) => {
-                                        runtime.navigation.echo(message.to_owned());
-                                    }
-                                    None => {}
+                                match entry_view::Opening::toggle_root(
+                                    &runtime.navigation,
+                                    pending_entries.as_ref(),
+                                    runtime.frame.display.requested,
+                                ) {
+                                    Ok(Some(opening)) => pending_entries = Some(opening),
+                                    Ok(None) => {}
+                                    Err(message) => runtime.navigation.echo(message.to_owned()),
                                 }
                                 runtime.frame.display.redraw = true;
                                 continue;

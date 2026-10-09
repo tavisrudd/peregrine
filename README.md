@@ -141,7 +141,9 @@ anchor glyph; a bare URL stays as typed. `--plain` also applies to
 project is found. `ov DIR` starts at that explicit directory. Both use the directory
 mode search and preview; the prompt is ready while the full directory listing loads.
 Pasted text enters the query with control characters omitted.
-`M-.` toggles between the project root and invocation directory when available. Choosing
+`M-.` toggles between the project root and invocation directory when available.
+After Enter zooms into a directory, it returns to the project root, restores root
+focus and keeps the current query and editing cursor. Choosing
 a file opens it as the window's first buffer, as if `ov FILE` had been run, so `q` from
 it quits. `Esc` or `C-g` in the launcher quits the viewer. A directory needs a
 terminal and cannot be combined with `--print`, `--plain`, `--pretty`, `--tree`,
@@ -890,7 +892,11 @@ and link labels.
 
 `x d` or `M-x directory-mode` opens a temporary directory tree at the project
 root, or at the invocation directory when there is no project. `M-.` switches
-between those remembered roots. Search starts immediately: type an Orderless query, select
+between those remembered roots. After `RET` enters a directory, `M-.` returns
+to the project root and selects it at the top with a blank preview, preserving
+the query and its editing cursor. Parent movement retains this zoom state until
+it reaches the project root. Ordinary endpoint toggles start a fresh empty query.
+Search starts immediately: type an Orderless query, select
 with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a directory.
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
 `C-s` and `C-r` move through matching files and directories without wrapping.
@@ -923,25 +929,25 @@ Opening a file closes the directory view too; `q` from that file returns directl
 to the invoking buffer. A new `x d` starts a fresh search. A split window showing
 the directory keeps its own view until it leaves.
 
-| Key                     | Action                                                        |
-|-------------------------|---------------------------------------------------------------|
-| `x d`                   | Open directory-mode at the project root or invocation directory |
-| `RET`                   | Open the selected file or reroot at the selected directory    |
-| Left click              | Select a tree row and update its preview                      |
-| Wheel over the tree     | Previous/next row, like Up/Down; skip the cwd row             |
-| Wheel over preview      | Scroll preview content without changing the result            |
-| Left click in preview   | Open the displayed file at the clicked source position        |
-| `ESC`, `C-g`            | Close the directory view and return to the invoking buffer    |
-| `C-u`                   | Clear the query                                               |
-| `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows       |
-| `C-l`                   | Move to the parent directory                                  |
-| `M-.`                   | Toggle between the project root and invocation directory      |
-| `M-h`                   | Toggle hidden entries and refresh                             |
-| `M-i`                   | Toggle ignore rules and refresh                               |
-| `M-s`                   | Toggle content conditions between one line and the whole file |
-| `M-t`                   | Toggle content results between tree and occurrence list       |
-| `M-x directory-refresh` | Refresh directory discovery                                   |
-| `C-h`                   | Show help                                                     |
+| Key                       | Action                                                               |
+| ------------------------- | -------------------------------------------------------------------- |
+| `x d`                     | Open directory-mode at the project root or invocation directory      |
+| `RET`                     | Open the selected file or reroot at the selected directory           |
+| Left click                | Select a tree row and update its preview                             |
+| Wheel over the tree       | Previous/next row, like Up/Down; skip the cwd row                    |
+| Wheel over preview        | Scroll preview content without changing the result                   |
+| Left click in preview     | Open the displayed file at the clicked source position               |
+| `ESC`, `C-g`              | Close the directory view and return to the invoking buffer           |
+| `C-u`                     | Clear the query                                                      |
+| `C-s`, `C-r`              | Next/previous match, skipping connecting directory rows              |
+| `C-l`                     | Move to the parent directory                                         |
+| `M-.`                     | Return from directory zoom; otherwise toggle project/invocation root |
+| `M-h`                     | Toggle hidden entries and refresh                                    |
+| `M-i`                     | Toggle ignore rules and refresh                                      |
+| `M-s`                     | Toggle content conditions between one line and the whole file        |
+| `M-t`                     | Toggle content results between tree and occurrence list              |
+| `M-x directory-refresh`   | Refresh directory discovery                                          |
+| `C-h`                     | Show help                                                            |
 
 
 Add `#` to search file contents: `src rs # WorkerPermit !cancelled` first

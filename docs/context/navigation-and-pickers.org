@@ -701,8 +701,23 @@ or the global =x d= binding. The loader supplies the named mode-command
 binding as startup data. Keys and the command palette share the same major-mode
 opening dispatch, including generated entry providers.
 It starts at the resolved project root, falling back to the invocation directory;
-=M-.= toggles between those retained endpoints. With no project root the command
-stays at the invocation directory. Project discovery runs on the opening worker
+=M-.= toggles between those retained endpoints. After Enter descends, the
+window's =root_zoomed= flag changes that command to project-root return. The
+flag survives parent movement until the project root and is copied for window
+attachments. Ordinary endpoint toggles keep their existing query reset; file
+picker toggling uses the unchanged endpoint policy. A missing project reports
+an error and retains the current view. =Opening= carries the root-change intent without mutating the live window
+until applicable publication. Project return copies the current query and
+editing cursor at guarded installation, preserving edits made while preparation
+runs. Failed or superseded openings keep the prior view. The window then uses
+its snapshot's initial-selection capability to request protected root focus at
+top zero, with no preview, even when the root is nonmatching query context.
+The existing query and projection workers apply that explicit preference;
+query edits and movement in the restored view revoke it. Fresh reroot search
+options retain their existing defaults. No second root controller or key
+handler is introduced.
+
+Project discovery runs on the opening worker
 through the =EntrySource= navigation capability. =SessionRuntime= revokes both
 entry acceptance and deferred frame Enter before replacement openings. The CLI
 launcher uses the same =DirectorySource=, query controller, preview and provider
