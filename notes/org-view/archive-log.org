@@ -354,6 +354,9 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-09 Fri 11:36] [[file:../C465/index.org][C465]] — Stable pane and loading chrome: 88a81a25; combined validation on C466.
 - [2026-10-09 Fri 11:36] [[file:../C466/index.org][C466]] — Provider resolution and error layout: b059c88e; retained comparison and terminal gates verified.
 - [2026-10-09 Fri 12:07] [[file:../C467/index.org][C467]] — 4cde4288; same-resource and remote headers verified at 100 and 54 columns
+- [2026-10-09 Fri 12:45] [[file:../C469/index.org][C469]] — Restore window-local preview intent across content replacement; final verification in the subscribed list.
+- [2026-10-09 Fri 12:45] [[file:../C470/index.org][C470]] — Org major-mode x p binding passes keymap and desktop/phone UI checks.
+- [2026-10-09 Fri 12:47] [[file:../C468/index.org][C468]] — Verified inset geometry, zero warm allocations and release comparison; commit follows C469 9f65115e and C470 f35671cc.
 * meta
 :PROPERTIES:
 :LANE:     org-view

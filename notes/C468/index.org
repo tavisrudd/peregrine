@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C468
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: faint window-style border above preview header and below modeline, preserve a blank line without preview echo area
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 12:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 12:47]
+  Note: Verified inset geometry, zero warm allocations and release comparison; commit follows C469 9f65115e and C470 f35671cc.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
