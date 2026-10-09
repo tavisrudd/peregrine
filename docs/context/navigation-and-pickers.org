@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
+#+routes: src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -20,6 +20,16 @@ focus the tree. Current data/position mappings retain their existing owners;
 geometry alone does not establish old painted candidate or buffer identity.
 
 * Modules
+- =src/tui/file_picker/release.rs=: project-listing lifetime tickets and worker
+  retirement. Final picker drop moves listing storage and the current scan job
+  off the UI thread. Active, superseded and queued scans retain tickets until
+  their listing allocations are gone; the final worker owner releases free
+  glibc pages on GNU/Linux. Other platforms use ordinary deallocation.
+  Parking the picker under the zoxide menu retains its ticket and listing.
+  Release cannot publish UI effects. Root history holds bounded navigation
+  state, not old listings. [[file:../../notes/C111/index.org][The memory card]] separates this close behavior
+  from the remaining compact-storage work. [[file:../../notes/C463/index.org][The retirement card]] records shared
+  disposal admission to extract from the entry controller.
 - [[file-rev:f549b00c:src/tui/zoxide.rs][src/tui/zoxide.rs]]: the frame-owned directory-choice overlay. Zoxide
   supplies immutable choices; the shared entry controller owns filtering,
   movement, preview and drawing. A guarded worker validates destination roots.

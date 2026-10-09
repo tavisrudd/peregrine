@@ -1451,6 +1451,8 @@ input and drawing. This command is unavailable in standalone `ov pick`.
 
 `x f` or `C-x C-f` opens a project file picker. Recently viewed files appear first; `rg`
 fills in the other project files in the background, honoring Git ignore rules.
+Closing the picker releases its listing in the background; on GNU/Linux, it also
+returns free allocator pages to the system after outstanding scans finish.
 
 Generated controller buffers can supply a filesystem navigation context. For
 `cards:` packets, `x f` and `x d` start at the application project selected by `c`,

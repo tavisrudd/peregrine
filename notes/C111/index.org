@@ -10,6 +10,15 @@
 :ID:       org:01a0eebe-8852-71b1-bbdd-147a97a7e295
 :ADDED:    [2026-09-29 Tue 12:57]
 :END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 07:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → TODO [2026-10-09 Fri 08:19]
+  Note: Allocator release passed with equivalent retained assets; compact storage and the cold-transition gate remain open.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
 #+title: C111 — Large file listing memory
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
@@ -19,6 +28,12 @@
 :ID:       org:01a0eebe-8859-70c3-abb5-cbc05fddd347
 :ADDED:    [2026-09-29 Tue 12:57]
 :END:
+
+Project-file picker close now retires listing allocations on a worker and
+releases free glibc pages after the final scan owner is gone. The equivalent
+retained-assets RSS gate passes; compact storage and the original cold
+Org-to-source transition remain open. The completed release task records the
+measurements and their limits.
 
 The user stress-tested the =x f= file picker rooted at the home directory,
 where it lists nearly two million files, then picked an Org file and
@@ -62,7 +77,8 @@ storage, scan merge), [[file-rev:f9eb153:src/tui/async_open.rs][async_open.rs]] 
 output collection, only if the listing is built from the raw output),
 [[file-rev:f9eb153:src/tui.rs][tui.rs]] (the picker close arms), a new small module for
 the release call if it needs one, [[file-rev:f9eb153:src/alloc_count.rs][alloc_count.rs]]
-for a test gauge, and the docs that describe the picker and its memory
+for a test gauge, =scripts/picker_memory_check.py= for the resident-memory gate,
+and the docs that describe the picker and its memory
 ([[file-rev:f9eb153:performance.org][performance.org]], [[file-rev:f9eb153:AGENTS.md][AGENTS.md]] if a
 module is added).
 
@@ -76,11 +92,138 @@ measured with the repro below on a release build; and a regression test
 shows that the picker's owners drop the listing on close and that the
 release step runs.
 
-* TODO Release the listing when the picker closes
+* DONE Release the listing when the picker closes
 :PROPERTIES:
 :ID:       org:01a0eec8-8ce4-7d95-8773-68a6d1cfb9cb
 :ADDED:    [2026-09-29 Tue 13:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 08:19] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+
+** Allocator-release slice
+:PROPERTIES:
+:ID: org:01a12111-4cd8-76cf-b94f-9c268d00f596
+:ADDED: [2026-10-09 Fri 07:29]
+:END:
+
+This bounded slice covers step one: release allocator pages after a
+project-file picker closes. Compact directory/name storage and query filtering
+remain separate open work; completing this slice does not close the full card.
+The bounded implementation includes one close/replacement disposal path,
+regressions, current documentation, release memory measurements and shared
+picker responsiveness checks.
+
+Before measurements, the acceptance tolerance is sixteen MiB above the settled
+pre-picker RSS for the same loaded origin and acceptance target. Check both
+cancellation and acceptance followed by narrowing, including repeated opens.
+Samples settle for up to five seconds after the closed frame; target loading
+and retained ordinary buffers are reported separately from listing ownership.
+This is a task-specific comparison tolerance, not a performance floor.
+Before the equivalent baseline, display an extensionless fixture file and
+return to the same Org origin. This initializes shared source syntax assets
+also used by subsequent previews. Retain the original Org-only baseline as a
+separate cold-transition observation; do not attribute its new cache to a
+surviving listing owner.
+
+The frame overlay remains the listing owner. Parking it for zoxide selection
+retains that owner; final drop transfers bulk deallocation to a finite worker.
+No worker completion may change navigation or steal focus. A cancelled scan
+must relinquish its inputs and any queued result before allocator release.
+Root history already has a fixed thirty-two-entry bound and stores paths,
+query and selection, never a listing. GNU/Linux uses glibc page release;
+other platforms retain normal Rust deallocation without a glibc call.
+
+*** Release results
+:PROPERTIES:
+:ID: org:01a1213d-6209-75a0-9bdf-60222cac4002
+:ADDED: [2026-10-09 Fri 08:17]
+:END:
+
+Final drop transfers the five listing vectors and current scan job to a finite
+worker. A per-picker lifetime ticket also follows superseded scans and queued
+results; their allocations drop before the final worker calls =malloc_trim(0)=.
+A successful merge keeps the ticket in the live picker. Parking for =M-z= keeps
+that same owner. Marked-buffer selection retains its existing disposal policy.
+Other platforms deallocate normally; failed thread creation never trims on UI.
+
+The release comparison uses control =73010724a0f5= and this slice, Rust 1.99.0,
+the same retained release target, CPU 18 and one host-wide measurement slot.
+Six rotating control/candidate/control-null rounds follow a discarded warm-up.
+The cached Git fixture contains 400,000 real accepted files. Each process warms
+one extensionless source file, returns to the loaded Org origin, then runs
+cancel, reopen/cancel, and selecting the origin followed by =z=.
+
+Settled RSS medians, in MiB:
+
+| Point                          | Control | Candidate | Control null |
+|--------------------------------+---------+-----------+--------------|
+| Equivalent pre-picker baseline |    13.6 |      13.5 |         13.6 |
+| First cancellation             |    63.0 |      19.5 |         67.7 |
+| Reopened cancellation          |   115.9 |      13.5 |        116.0 |
+| Selection of the loaded origin |   142.2 |      13.5 |        143.2 |
+
+Every candidate close and subsequent narrowing passes the declared sixteen-MiB
+return tolerance. Return is observed by the first 100-ms sample; that interval
+bounds observation, not the release duration. Open RSS still reaches about
+270 MiB because this slice does not compact listing storage. Control first-close
+RSS varies substantially across rounds; both control arms remain above tolerance.
+
+Completed close-frame medians change from 36.1/41.5/37.7 ms to 15.3/4.4/3.7 ms
+for those three routes. Large-list query counts remain exact: =f= finds 399,999,
+=f d000= finds 3,125, clearing finds 400,000 and =notes.org= finds one. Query
+completion remains about 10, 60, 5 and 143–146 ms respectively. These timings
+include scheduling and PTY replay, not physical display or SSH latency. A
+1,000-file phone-width run passes the same retained-assets RSS gate.
+
+The original Org-only cold baseline is about 6 MiB. First-source previews then
+initialize persistent syntax assets, and closed candidate RSS is 37–59 MiB.
+That cold transition does not pass the sixteen-MiB absolute gate. The warmed
+comparison proves listing release with equivalent retained assets; it does not
+fulfill the full card's original cold-transition promise. Allocator diagnostics
+show mostly free heap, no surviving large allocation, and no benefit from a
+second trim after worker exit. The remaining compact-storage task owns this
+fragmentation concern as well as the open footprint.
+
+Channel-based regressions cover queued results, superseded scans, actual =C-g=
+and ready-preview Enter actions, merge retention, and parking/replacement.
+A weak payload witness checks destruction before the release hook; per-ticket
+observation checks one worker hook and the ordinary UI fallback. Real terminal
+captures and opened screenshots at widths 100 and 54 verify filtering,
+cancellation, acceptance and narrowing. No new row or frame loop is introduced.
+Shared warm allocation regressions remain part of the workspace checks.
+
+Formatting, workspace tests, clippy with warnings denied, card validation and
+the memory-check helper tests pass. Independent lifecycle and measurement
+review finds no remaining release-order or UI-publication issue.
+
+The six-round 10,000-file whole-command instruction ratios are 0.9990 at
+width 100 and 1.0005 at width 54, against control-null ratios 0.9993 and 1.0003.
+Counters are fully enabled. Cycle ratios are about 0.986 and 0.983 with broad
+intervals, so they do not establish a separate speedup. The shared small-picker
+comparison completes at both widths with identical selection/preview outcomes;
+key and query timing differences remain within the control-null spread. These
+compare shared picker paths, not the allocator call's isolated instruction cost.
+The draw and matching algorithms are unchanged.
+
+Reproduce from committed control and candidate revisions retained with
+=scripts/retain-bin.sh=. The memory checker records same-process sample ranges;
+its default baseline warms source assets, while =--cold-source= retains the
+separate cold case. Use a Python environment with =pyte= and serialize all
+measurement runs with the host-wide build lock.
+
+#+begin_src sh
+# Sample an equivalent-assets baseline, repeated cancellation and acceptance.
+choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CANDIDATE --out memory.json --require-return
+# Repeat against CONTROL without enforcing return, then collect the distinct cold transition.
+choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CANDIDATE --out cold.json --cold-source
+# Compare selection, query and final preview at desktop and phone widths.
+choom -n 1000 -- python3 scripts/bench_ab.py CONTROL CANDIDATE --picker-only --rounds 6 --picker-files 40 --picker-lines 80 --picker-keys 12 --picker-query file-
+# Compare whole-command counters against the same control and its null.
+choom -n 1000 -- python3 scripts/directory_startup_profile.py CONTROL CANDIDATE --files 10000 --widths 100 54 --routes x-f --rounds 6
+#+end_src
 
 ** Owners of the listing while the picker is open
 :PROPERTIES:
@@ -88,8 +231,9 @@ release step runs.
 :ADDED:    [2026-09-29 Tue 13:08]
 :END:
 
-Every owner is in the picker or its scan job, and every one is dropped
-when the picker closes:
+The original ownership audit below describes the pinned pre-release revision.
+The current ticket and retirement path above preserve these ownership boundaries
+while moving final listing destruction off the UI thread:
 
 - [[file-rev:f9eb153:src/tui/file_picker.rs][FilePicker]] fields =candidates=
   (=Vec<PathBuf>=, one heap path per file, absolute: root joined with the
@@ -432,12 +576,27 @@ Design notes:
   ignore, hidden and junk-directory rules as the scan (=rg_files=), or the
   index and a fresh scan disagree.
 
+* TODO Compact listing storage
+:PROPERTIES:
+:ID: org:01a12131-f02b-74a3-9827-034aa24ae1e1
+:ADDED: [2026-10-09 Fri 08:04]
+:END:
+
+Replace per-file absolute paths and labels with the directory/name arena from
+[[id:org:01a0eed2-1ca2-7a0c-a221-a74f6c9001f4][the storage recommendation]]. Preserve path reconstruction, root-history selection
+and query parity, and measure filtering independently of allocator release.
+The close-only slice leaves the open footprint and merge temporaries unchanged.
+Its cold Org-to-source transition also exposes persistent syntax-cache allocations
+among listing chunks; compact storage should reduce that fragmentation.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-aff1-70d8-9c8e-c27e46595dd4
 :ADDED: [2026-10-05 Mon 19:22]
 :END:
-Groomed 2026-10-05 against 7da1fe09.
+Groomed 2026-10-05 against 7da1fe09. The allocator-release slice above supersedes
+step one and its tolerance; compact storage follows the user-directed directory
+representation rather than treating the intermediate flat arena as required.
 
 - Origin :: user-reported bug (large file listing memory).
 - Current status :: current, unchanged on main. [[file-rev:7da1fe09:src/tui/file_picker.rs][FilePicker]] still holds =candidates: Vec<PathBuf>=, =labels: Vec<String>= and =matches: Vec<usize>=, =poll_scan= clones every path into a =seen= set, and nothing calls =malloc_trim=. The scan passes =--hidden= everywhere ([[file-rev:7da1fe09:src/paths.rs][file_listing_command]]), so on =~= most of the listing is dot folders.

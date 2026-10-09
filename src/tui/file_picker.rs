@@ -1,5 +1,7 @@
 //! Project file completion with bounded preview work.
 
+mod release;
+
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::label::compact_path_label;
 use super::navigation::{BufferKey, Navigation};
@@ -172,6 +174,8 @@ pub(super) struct FilePicker {
     pub(super) query: String,
     pub(super) input_cursor: usize,
     scan_job: Option<WorkerJob<ScanResult>>,
+    /// Lifetime fence shared with every scan, including superseded work.
+    release_ticket: Option<release::Ticket>,
     /// Whether the listing includes hidden files and folders: by default
     /// only for a root inside a project, where dot files are part of it.
     show_hidden: bool,
@@ -195,6 +199,25 @@ pub(super) struct FilePicker {
 /// Each entry holds a directory, a query and a selected path, never a
 /// listing.
 const MAX_ROOT_VISITS: usize = 32;
+
+impl Drop for FilePicker {
+    fn drop(&mut self) {
+        let Some(ticket) = self.release_ticket.take() else {
+            return;
+        };
+        // Leave preview/navigation teardown with its normal UI owner. The
+        // listing and queued scan result can be large and retire together.
+        let listing = (
+            std::mem::take(&mut self.candidates),
+            std::mem::take(&mut self.labels),
+            std::mem::take(&mut self.candidate_ranks),
+            std::mem::take(&mut self.ranked_candidates),
+            std::mem::take(&mut self.matches),
+            self.scan_job.take(),
+        );
+        release::retire(listing, ticket);
+    }
+}
 
 /// Whether a root change is a new search, which the root history records
 /// first, or a step through that history, which keeps its order.
@@ -487,7 +510,8 @@ impl FilePicker {
         let matches = (0..candidates.len()).collect();
         let show_hidden = hidden_by_default(&root);
         let ranked_candidates = (0..candidates.len()).collect();
-        let scan_job = spawn_scan(&root, show_hidden, &candidate_ranks);
+        let release_ticket = Some(release::Ticket::new());
+        let scan_job = spawn_scan(&root, show_hidden, &candidate_ranks, release_ticket.clone());
         let mut roots = VisitRing::default();
         roots.push_oldest(RootVisit {
             root: root.clone(),
@@ -509,6 +533,7 @@ impl FilePicker {
             query: String::new(),
             input_cursor: 0,
             scan_job: Some(scan_job),
+            release_ticket,
             show_hidden,
             hidden_choice: None,
             preview: Preview::new(PreviewOptions::FIND_FILE, origin),
@@ -572,6 +597,7 @@ impl FilePicker {
             query: String::new(),
             input_cursor: 0,
             scan_job: None,
+            release_ticket: None,
             show_hidden: true,
             hidden_choice: None,
             preview: Preview::new(PreviewOptions::BUFFERS, origin),
@@ -640,15 +666,14 @@ impl FilePicker {
         };
         self.scan_job = None;
         match result {
-            Ok(result) => {
-                let ScanResult {
-                    files,
-                    labels,
-                    file_ranks,
-                    ranked,
-                    existing_count,
-                    notice,
-                } = result;
+            Ok(mut result) => {
+                // The picker retains the lifetime ticket throughout publication.
+                let files = std::mem::take(&mut result.files);
+                let labels = std::mem::take(&mut result.labels);
+                let file_ranks = std::mem::take(&mut result.file_ranks);
+                let ranked = std::mem::take(&mut result.ranked);
+                let existing_count = result.existing_count;
+                let notice = result.notice.take();
                 assert_eq!(
                     files.len(),
                     labels.len(),
@@ -706,6 +731,9 @@ impl FilePicker {
                     .collect();
                 self.refilter(selected_path.as_deref());
                 self.scan_notice = notice;
+                // All listing ownership has moved into the still-live picker.
+                // Avoid retiring the now-empty result in a separate worker.
+                drop(result.release_ticket.take());
             }
             Err(error) => self.scan_notice = Some(error),
         }
@@ -876,6 +904,7 @@ impl FilePicker {
             &self.root,
             self.show_hidden,
             &self.candidate_ranks,
+            self.release_ticket.clone(),
         ));
         let shown = self.root.clone();
         let listed = self.root_visit();
@@ -927,6 +956,7 @@ impl FilePicker {
             &self.root,
             self.show_hidden,
             &self.candidate_ranks,
+            self.release_ticket.clone(),
         ));
         true
     }
@@ -1165,6 +1195,25 @@ struct ScanResult {
     ranked: Vec<CandidateSource>,
     existing_count: usize,
     notice: Option<String>,
+    release_ticket: Option<release::Ticket>,
+}
+
+impl Drop for ScanResult {
+    fn drop(&mut self) {
+        let Some(ticket) = self.release_ticket.take() else {
+            return;
+        };
+        release::retire(
+            (
+                std::mem::take(&mut self.files),
+                std::mem::take(&mut self.labels),
+                std::mem::take(&mut self.file_ranks),
+                std::mem::take(&mut self.ranked),
+                self.notice.take(),
+            ),
+            ticket,
+        );
+    }
 }
 
 fn prepare_scan_result(
@@ -1195,6 +1244,7 @@ fn prepare_scan_result(
         ranked,
         existing_count: existing_ranks.len(),
         notice,
+        release_ticket: None,
     })
 }
 
@@ -1218,20 +1268,34 @@ fn spawn_scan(
     root: &Path,
     hidden: bool,
     existing_ranks: &[CandidateRank],
+    release_ticket: Option<release::Ticket>,
 ) -> WorkerJob<ScanResult> {
     let scan_root = root.to_owned();
     let existing_ranks = existing_ranks.to_vec();
-    WorkerJob::spawn_with_deadline(
-        "Project scan",
-        SCAN_DEADLINE,
-        move |permit| match scan_project(permit, &scan_root, hidden, &existing_ranks) {
+    WorkerJob::spawn_with_deadline("Project scan", SCAN_DEADLINE, move |permit| {
+        // Locals unwind in reverse order: captured ranks must go before the
+        // lifetime ticket, including when scanning panics.
+        let scan_ticket = release_ticket;
+        let scan_ranks = existing_ranks;
+        let result = match scan_project(permit, &scan_root, hidden, &scan_ranks) {
             Ok(result) => Ok(result),
             Err(error) if !permit.cancelled() => {
-                prepare_scan_result(permit, &scan_root, &existing_ranks, Vec::new(), Some(error))
+                prepare_scan_result(permit, &scan_root, &scan_ranks, Vec::new(), Some(error))
             }
             Err(error) => Err(error),
-        },
-    )
+        };
+        drop(scan_ranks);
+        match result {
+            Ok(mut result) => {
+                result.release_ticket = scan_ticket;
+                Ok(result)
+            }
+            Err(error) => {
+                drop(scan_ticket);
+                Err(error)
+            }
+        }
+    })
 }
 
 fn scan_project(
@@ -1416,6 +1480,179 @@ mod tests {
     fn window(origin: &Path, height: usize) -> Navigation {
         let app = App::new("* Origin\n", origin, 80, height);
         Navigation::new(app, None, false, origin.to_owned())
+    }
+
+    fn release_test_picker(
+        root: &Path,
+    ) -> (
+        FilePicker,
+        std::sync::mpsc::Receiver<super::release::Observation>,
+    ) {
+        let mut picker = FilePicker::from_directory(root, test_origin());
+        picker.scan_job.as_mut().unwrap().wait_ready();
+        assert!(picker.poll_scan());
+        let (send, receive) = std::sync::mpsc::channel();
+        picker.release_ticket = Some(super::release::Ticket::with_observer(move |observation| {
+            send.send(observation).unwrap();
+        }));
+        (picker, receive)
+    }
+
+    fn queued_release_scan(picker: &mut FilePicker, files: Vec<PathBuf>) {
+        let root = picker.root.clone();
+        let ranks = picker.candidate_ranks.clone();
+        let ticket = picker.release_ticket.clone();
+        let mut job = super::WorkerJob::spawn("picker-release-test-result", move |permit| {
+            let result = super::prepare_scan_result(permit, &root, &ranks, files, None);
+            drop(ranks);
+            let mut result = result?;
+            result.release_ticket = ticket;
+            Ok(result)
+        });
+        job.wait_ready();
+        picker.scan_job = Some(job);
+    }
+
+    fn assert_final_release(receive: &std::sync::mpsc::Receiver<super::release::Observation>) {
+        let observation = receive.recv().unwrap();
+        assert!(observation.worker);
+        assert_eq!(
+            observation.trim_attempted,
+            cfg!(all(target_os = "linux", target_env = "gnu"))
+        );
+        assert!(matches!(receive.recv(), Err(std::sync::mpsc::RecvError)));
+    }
+
+    #[test]
+    fn cancel_retires_queued_listing_after_superseded_scan_releases() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("entry.org", b"* Entry\n")]);
+        let (mut picker, receive) = release_test_picker(fixture.path());
+        let ticket = picker.release_ticket.clone();
+        let ranks = picker.candidate_ranks.clone();
+        let (proceed, wait) = std::sync::mpsc::channel();
+        let (started, start) = std::sync::mpsc::channel();
+        let superseded = super::WorkerJob::spawn("picker-release-test-old", move |_| {
+            started.send(()).unwrap();
+            wait.recv().unwrap();
+            drop(ranks);
+            drop(ticket);
+            Ok(())
+        });
+        start.recv().unwrap();
+        // Replacing a scan cancels its handle while its temporary storage may
+        // remain live until its next cancellation boundary.
+        drop(superseded);
+        queued_release_scan(&mut picker, vec![fixture.path().join("entry.org")]);
+        let screen = ScreenSize {
+            width: 80,
+            height: 30,
+        };
+        let origin = test_origin().0;
+        let mut nav = window(&origin, screen.height);
+        let messages = MessageLog::default();
+        let action = picker.handle(
+            Event::Key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)),
+            None,
+            &mut nav,
+            &SessionData::with_log(&messages),
+            screen,
+            test_layout(screen),
+        );
+        assert_eq!(action, Action::Closed);
+        assert_eq!(nav.location().path, origin);
+        drop(picker);
+        assert!(matches!(
+            receive.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+        ));
+        proceed.send(()).unwrap();
+        assert_final_release(&receive);
+    }
+
+    #[test]
+    fn accepted_picker_releases_after_opening_a_ready_preview() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("entry.org", b"* Entry\n"),
+            ("origin.org", b"* Origin\n"),
+        ]);
+        let (mut picker, receive) = release_test_picker(fixture.path());
+        let origin = fixture.path().join("origin.org");
+        let target = fixture.path().join("entry.org");
+        picker.selected = picker
+            .matches
+            .iter()
+            .position(|index| picker.candidates[*index] == target)
+            .unwrap();
+        picker.preview =
+            super::Preview::new(super::PreviewOptions::FIND_FILE, (origin.clone(), None));
+        let screen = ScreenSize {
+            width: 80,
+            height: 30,
+        };
+        let mut nav = window(&origin, screen.height);
+        let messages = MessageLog::default();
+        let session = SessionData::with_log(&messages);
+        picker.show_selection(&mut nav, &session, screen.height);
+        picker.preview.settle(&mut nav);
+        let action = picker.handle(
+            Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            None,
+            &mut nav,
+            &SessionData::with_log(&messages),
+            screen,
+            test_layout(screen),
+        );
+        assert_eq!(action, Action::Accepted { new_root: None });
+        assert_eq!(nav.location().path, target);
+        assert!(matches!(
+            receive.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+        ));
+        drop(picker);
+        assert_final_release(&receive);
+    }
+
+    #[test]
+    fn parked_picker_retains_listing_and_query_until_final_replacement() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("entry.org", b"* Entry\n")]);
+        let (mut picker, receive) = release_test_picker(fixture.path());
+        picker.query = "entry".into();
+        picker.input_cursor = picker.query.len();
+        let candidates = picker.candidates.clone();
+        let mut overlay = crate::tui::overlay::Overlay::FilePicker(Box::new(picker));
+        let parked = overlay.take_file_picker().unwrap();
+        assert_eq!(parked.candidates, candidates);
+        assert_eq!(parked.query, "entry");
+        assert!(matches!(
+            receive.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+        ));
+        // Zoxide cancellation restores this same owned picker rather than
+        // rebuilding its listing or closing its release fence.
+        overlay = crate::tui::overlay::Overlay::FilePicker(parked);
+        assert!(matches!(
+            receive.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+        ));
+        drop(overlay);
+        assert_final_release(&receive);
+    }
+
+    #[test]
+    fn successful_scan_merge_keeps_release_fence_until_picker_closes() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("entry.org", b"* Entry\n")]);
+        let (mut picker, receive) = release_test_picker(fixture.path());
+        let discovered = fixture.path().join("discovered.org");
+        queued_release_scan(&mut picker, vec![discovered.clone()]);
+        assert!(picker.poll_scan());
+        assert!(picker.candidates.contains(&discovered));
+        assert!(picker.scan_job.is_none());
+        assert!(matches!(
+            receive.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+        ));
+        drop(picker);
+        assert_final_release(&receive);
     }
 
     #[test]
@@ -2939,6 +3176,7 @@ mod tests {
             &root.join("missing"),
             false,
             &picker.candidate_ranks,
+            picker.release_ticket.clone(),
         ));
         finish_scan(&mut picker);
         assert_eq!(picker.candidates, [later, first]);
@@ -3295,6 +3533,7 @@ mod tests {
         let scanned = result.expect("a timed-out scan still returns its listing");
         assert!(scanned
             .notice
+            .as_ref()
             .is_some_and(|notice| notice.contains("partial")));
         fs::remove_dir_all(root).unwrap();
     }

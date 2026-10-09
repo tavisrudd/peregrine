@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs
+#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -34,6 +34,15 @@ The last successfully rendered rows remain until another layout is prepared.
 :ID:       org:01a0f3ca-737e-7fe5-9374-1ad6ed99f93f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- =src/tui/file_picker/release.rs=: a shared lifetime ticket fences a project
+  picker's storage and every scan generation. Destruction runs before final
+  page release on a finite worker; cancellation never skips that disposal.
+  Completed scan results retired before collection use the same path. Scan
+  rank storage drops before its ticket, including unwinding.
+  Successful collection transfers ownership to the live picker without another
+  retirement job. The last worker owner calls =malloc_trim(0)= on GNU/Linux;
+  a thread-creation failure falls back to normal deallocation and never trims
+  on the UI thread. No release job changes navigation or wakes the presenter.
 - [[file-rev:78f05652:src/query/provider.rs][src/query/provider.rs]]: Org's per-buffer preparation and refresh provider.
   It retains the exact host resource, ticket-tagged dependency facts and one
   cancellable =WorkerJob=. Initial preparation and later evaluation share the

@@ -95,6 +95,23 @@ The event check asserts on completed terminal frames. It complements the
 manual screenshot review above; it does not replace visual review for a UI
 change.
 
+The large-list memory check keeps the same viewer alive through cancellation,
+reopening, and accepting its already-loaded Org source before narrowing. Use a
+retained release binary; =--require-return= enforces sixteen MiB above the
+settled pre-picker baseline, after displaying a source file and returning to
+Org. This makes shared syntax assets equivalent before and after the listing.
+=--cold-source= separately diagnoses first-source initialization during a picker.
+Bulk fixtures stay in the cache outside scratch.
+
+#+begin_src sh
+# Prepare once, then reuse the same real-file fixture for both arms.
+choom -n 1000 -- python3 scripts/picker_memory_check.py --prepare-only
+# Record the control without enforcing the candidate's return gate.
+choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CONTROL --out CONTROL.json
+# Enforce the close gate; --width 54 checks the phone allocation.
+choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CANDIDATE --out CANDIDATE.json --require-return
+#+end_src
+
 - A retained binary (=~/.cache/org-view/bin/org-view-<rev>=) is not named
   =ov= or =org-view=, so the CLI does not pick the viewer by program name:
   pass =--tui= (for example =org-view-<rev> --tui README.md=). Its =*help*=

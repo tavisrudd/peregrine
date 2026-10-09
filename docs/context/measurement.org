@@ -104,6 +104,15 @@ support code.
 - =scripts/directory_occurrence_check.py=: completed-frame checks of content
   view switching, occurrence landing, resize, whole-file policy, cancellation
   and unchanged filename-only previews at desktop and phone widths.
+- =scripts/picker_memory_check.py=: repeated project-picker opens, cancellation
+  and acceptance followed by narrowing against a real cached file tree. Samples
+  come from the same viewer process before, during and after the listing; final
+  samples settle against the declared baseline tolerance. The default baseline
+  first displays a source file and returns to Org, initializing the same shared
+  syntax assets used by later previews. =--cold-source= reports the distinct
+  Org-only baseline and subsequent source-cache initialization. Completed-frame
+  query and close timings include scheduling and PTY observation. This checks allocator
+  release independently of compact-storage costs.
 - =scripts/picker_preview_pointer_check.py=: completed-frame checks for file
   and directory preview wheel movement, click opening, original Enter landing,
   cancellation, used-scroll resize, generated tree viewport reset and inactive
