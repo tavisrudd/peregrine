@@ -74,7 +74,8 @@ while collection eligibility follows the client's runtime type policy.
 Delivered behavior: directories use the existing window collection, retain their
 raw path identity across query and root changes, and share the green selection
 bar and review. =--types= accepts comma-separated =file=, =directory= and
-=location=. Text and JSONL default to =file,location=; paths0 defaults to =file=
+=location=. Text and JSONL default to =file,location,directory=; paths0 defaults to
+=file,directory=
 and rejects location eligibility. Every policy keeps directory navigation.
 =RET= first descends a focused directory even with collected targets. A second
 =RET= on that newly focused root, before a query edit or focus movement, accepts
@@ -110,3 +111,10 @@ combined workspace tests, strict Clippy, formatting, shell contracts and real
 picker checks at desktop and phone widths. Directory descent and immediate
 second-Enter acceptance retain the existing collection; the marker column stays
 aligned when collection marks change.
+
+The default policy includes directories, as requested by the user. Text and
+JSONL allow all three types; paths0 allows file and directory paths. Explicit
+policies continue to restrict collection while preserving directory descent.
+The default-policy correction passes workspace tests, strict Clippy and
+formatting. Desktop and phone terminal checks accept directories without an
+explicit type flag and still reject targets excluded by an explicit policy.

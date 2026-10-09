@@ -81,7 +81,8 @@ Text output is relative to the captured invocation directory where possible;
 JSONL and paths0 use absolute raw paths. JSONL base64 is authoritative and shares
 the existing encoder. Line/column count physical Unicode scalar coordinates.
 Text rejects invalid UTF-8 paths and controls; paths0 rejects locations and
-defaults to file eligibility. Directory entries remain navigable regardless of
+defaults to file and directory eligibility. Text and JSONL default to all three
+target types. Directory entries remain navigable regardless of
 collection eligibility.
 
 Interactive execution returns an explicit accepted or cancelled outcome.

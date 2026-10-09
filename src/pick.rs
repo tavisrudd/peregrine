@@ -19,7 +19,8 @@ impl Types {
     pub(crate) const FILE: Self = Self(1);
     pub(crate) const DIRECTORY: Self = Self(2);
     pub(crate) const LOCATION: Self = Self(4);
-    pub(crate) const DEFAULT: Self = Self(1 | 4);
+    pub(crate) const DEFAULT: Self = Self(1 | 2 | 4);
+    pub(crate) const PATHS: Self = Self(1 | 2);
 
     pub(crate) fn insert(&mut self, other: Self) {
         self.0 |= other.0;
@@ -431,7 +432,10 @@ mod tests {
             &options(fixture.path(), Format::Jsonl),
             &WorkerPermit::for_test()
         )
-        .is_err());
+        .is_ok());
+        opts.types = Types::FILE;
+        opts.types.insert(Types::LOCATION);
+        assert!(validate_and_encode(&members, &opts, &WorkerPermit::for_test()).is_err());
         opts.types = Types::DIRECTORY;
         assert!(validate_and_encode(&members, &opts, &WorkerPermit::for_test()).is_err());
         opts.types = Types::DEFAULT;

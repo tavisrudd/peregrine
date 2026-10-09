@@ -155,7 +155,7 @@ struct PickCli {
     /// Output encoding; paths0 accepts files and directories
     #[arg(long, value_enum, default_value = "text")]
     format: PickFormat,
-    /// Collectable result types, separated by commas (default: file,location; paths0: file)
+    /// Collectable result types, separated by commas (default: file,location,directory; paths0: file,directory)
     #[arg(long, value_enum, value_delimiter = ',', value_name = "TYPES")]
     types: Vec<PickType>,
 }
@@ -202,7 +202,7 @@ impl PickCli {
         let launch = self.launch(&invocation_cwd)?;
         let types = if self.types.is_empty() {
             if matches!(self.format, PickFormat::Paths0) {
-                crate::pick::Types::FILE
+                crate::pick::Types::PATHS
             } else {
                 crate::pick::Types::DEFAULT
             }

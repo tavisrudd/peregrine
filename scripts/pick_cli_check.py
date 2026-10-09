@@ -206,8 +206,7 @@ def directories(binary, fixture, width, scratch):
         assert [base64.b64decode(record["path_bytes_base64"]) for record in records] == [
             os.fsencode(folder), os.fsencode(fixture / "alpha.txt")], records
 
-    with Picker(binary, [str(fixture), "--query", "folder", "--types", "directory",
-                         "--format", "paths0"], width,
+    with Picker(binary, [str(fixture), "--query", "folder", "--format", "paths0"], width,
                 scratch / "directory-descent", fixture) as view:
         view.wait_text("folder")
         view.send(b"\t")
@@ -224,8 +223,7 @@ def directories(binary, fixture, width, scratch):
         view.execute("picker-accept")
         assert view.finish() == os.fsencode(folder) + b"\0"
 
-    with Picker(binary, [str(fixture), "--single", "--query", "folder", "--types",
-                         "directory", "--format", "jsonl"], width,
+    with Picker(binary, [str(fixture), "--single", "--query", "folder", "--format", "jsonl"], width,
                 scratch / "directory-two-enter", fixture) as view:
         view.wait_text("folder")
         view.send(b"\r")

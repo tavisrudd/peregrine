@@ -200,7 +200,7 @@ Without `DIR`, search starts at the project root or current directory. `--query`
 sets the initial search; content results start as individual matching lines.
 `--single` accepts only the focused target and disables collection commands.
 `--types` takes a comma-separated list of `file`, `directory` and `location`.
-The default is `file,location` for text and JSONL, and `file` for paths0.
+The default is `file,location,directory` for text and JSONL, and `file,directory` for paths0.
 Directories remain visible and navigable with every type policy. `paths0`
 rejects a policy containing `location` before opening the UI.
 There is no select-all. This invocation keeps directory navigation, previews,
