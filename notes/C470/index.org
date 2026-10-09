@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C470
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User: bind x p to org-link-preview-mode in Org major-mode-map
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a12221-363e-77ea-a01e-6a85d4220a63
+:ADDED: [2026-10-09 Fri 12:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 12:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 12:45]
+  Note: Org major-mode x p binding passes keymap and desktop/phone UI checks.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C470 — Bind Org link preview to x p
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12221-363e-77ea-a01e-6a84a77ca750
+:ADDED: [2026-10-09 Fri 12:26]
+:END:
+
+The existing =core/org-link-preview-mode= command toggles the passive link
+companion and remains usable through =M-x= in Org and Markdown buffers. The
+requested =x p= shortcut belongs only to Org's major-mode map. Do not add a
+global, Markdown or source-mode binding.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12221-363e-77ea-a01e-6a8359e023a5
+:ADDED: [2026-10-09 Fri 12:26]
+:END:
+
+Add the binding through the Org mode descriptor without changing shared
+outline bindings. Document the shortcut in the link-preview section and add a
+keymap regression that checks the Org binding and its absence from global,
+Markdown and source maps. The command already exists, so generated help needs
+no new command entry.
+
+* DONE Bind Org link preview to x p
+:PROPERTIES:
+:ID: org:01a12221-363e-77ea-a01e-6a82f53693ca
+:ADDED: [2026-10-09 Fri 12:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 12:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+
+Org's descriptor adds =x p= to its outline bindings without changing the shared
+Markdown map. Generated help uses the existing command documentation. Regression
+coverage checks Org ownership and absence from global, Markdown and source maps.
+
+Workspace tests, formatting and warning-free clippy pass. Desktop and phone
+terminal checks exercise the shortcut to enable and disable preview, including
+after a subscribed buffer refresh.

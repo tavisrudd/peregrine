@@ -1132,6 +1132,7 @@ picker invocation does not admit the zoxide command.
 :END:
 
 =core/org-link-preview-mode= toggles an off-by-default document-window companion.
+Org binds it to =x p= in its major-mode map; Markdown exposes the named command.
 The generic =LineLinks= capability supplies borrowed link facts, with the
 hovered link taking precedence over the link at point and then the first link on
 the current visual row. Other wrapped rows of the same physical source line do not supply a fallback. The

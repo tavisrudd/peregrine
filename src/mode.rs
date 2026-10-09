@@ -445,6 +445,18 @@ static OUTLINE_KEYS: &[KeyBinding] = &[
     ("f <down>", Command::FoldFewerLevels),
 ];
 
+/// Org's outline bindings plus its link-preview toggle.
+const ORG_KEYS: [KeyBinding; OUTLINE_KEYS.len() + 1] = {
+    let mut keys = [OUTLINE_KEYS[0]; OUTLINE_KEYS.len() + 1];
+    let mut index = 0;
+    while index < OUTLINE_KEYS.len() {
+        keys[index] = OUTLINE_KEYS[index];
+        index += 1;
+    }
+    keys[OUTLINE_KEYS.len()] = ("x p", Command::OrgLinkPreviewMode);
+    keys
+};
+
 /// `*log*` and `*help*` close like a menu, besides `q`.
 static CLOSE_KEYS: &[KeyBinding] = &[("ESC", Command::KillBuffer), ("C-g", Command::KillBuffer)];
 
@@ -805,7 +817,7 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
         face: faces::MODELINE_ICON_ORG,
     }),
     parent: Some(&TEXT_MODE),
-    keys: OUTLINE_KEYS,
+    keys: &ORG_KEYS,
     document: Some(&crate::document::OrgDocument),
     elements: Some(&OrgElements),
     preparation: Some(&crate::query::Preparation),

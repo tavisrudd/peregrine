@@ -3960,7 +3960,7 @@ mod tests {
     }
 
     #[test]
-    fn link_preview_mode_is_unbound_and_uses_owner_capability() {
+    fn link_preview_mode_is_bound_only_in_the_org_major_mode_map() {
         let command = Command::OrgLinkPreviewMode;
         assert_eq!(
             command.identity().render(NameDisplay::Qualified),
@@ -3969,6 +3969,13 @@ mod tests {
         assert!(Command::named().any(|candidate| candidate == command));
         let map = Keymap::document_defaults();
         assert!(map.where_is(Scope::Global, command).is_empty());
+        assert_eq!(
+            map.where_is(Scope::Major(ORG_MODE.name), command),
+            vec!["x p".to_owned()]
+        );
+        for mode in [&MARKDOWN_MODE, &RUST_MODE, &FUNDAMENTAL_MODE] {
+            assert!(map.where_is(Scope::Major(mode.name), command).is_empty());
+        }
         for mode in crate::mode::MODES {
             let mut context = CommandContext::for_mode(mode);
             assert!(!command.available(&context));

@@ -786,7 +786,8 @@ Zoom is per window, including when two windows display the same buffer.
   [[file:../notes/C466/index.org][Provider resolution]] shares registered-resource destinations with following links.
   [[file:../notes/C467/index.org][Preview headers]] omit duplicate same-resource chrome while retaining modelines.
 - <<decision-link-preview-mode>> The Org link-preview companion is a minor
-  mode toggled by a named command, not always on in Org buffers. It arrives
+  mode toggled by a named command or =x p= in the Org major-mode map, not
+  always on in Org buffers (2026-10-09, [[file:../notes/C470/index.org][Org preview binding]]). It arrives
   in three slices: a wide right companion for the link at point or the selected
   displayed row's first link,
   then hover, then bottom placement at phone width (user decision
