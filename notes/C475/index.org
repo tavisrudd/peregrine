@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C475
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User c new/next: use the same inset preview border in x d as in x p.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -18,6 +18,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 - Card state TODO → STARTED [2026-10-09 Fri 16:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 16:29]
+  Note: Implemented and verified in the C475 shared auxiliary inset commit.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
