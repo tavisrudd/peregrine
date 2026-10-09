@@ -250,10 +250,17 @@ the command line unchanged. Text after the cursor survives; when the cursor is
 inside a word, a separator keeps its remaining text from becoming part of a
 selected filename.
 
-The wrapper requests all three result types explicitly. It passes directories as
+Bare words search the shell’s current directory. A `~/`, absolute or relative
+directory prefix starts the picker in that directory; the last path component
+becomes the query, and a trailing slash starts with an empty query.
+
+The wrapper requests all three result types explicitly. Home-relative directory
+arguments are inserted as `~/…`, with a shell-quoted suffix and an expandable
+tilde; the home directory itself is inserted as `~/`. It passes directories as
 directory arguments and converts each typed location to its containing file.
 Order and duplicates survive, and a filename ending in `:3:7` remains a filename.
-Supported `$VAR/` and `${VAR}/` path prefixes remain variable expressions, with
+For paths without home abbreviation, supported `$VAR/` and `${VAR}/` prefixes
+remain variable expressions, with
 quoted expansion. Command names, flags, variable completion, directory commands
 such as `cd`, and quoted or complex shell contexts delegate to
 `fzf_bash_completion` when it is available; otherwise they leave the line alone.

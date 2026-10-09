@@ -118,3 +118,19 @@ policies continue to restrict collection while preserving directory descent.
 The default-policy correction passes workspace tests, strict Clippy and
 formatting. Desktop and phone terminal checks accept directories without an
 explicit type flag and still reject targets excluded by an explicit policy.
+
+Bash directory insertion uses =~/= for paths within home, with an unquoted
+tilde and a shell-quoted suffix. Selecting home inserts =~/=. The path array
+retains absolute bytes, and ordinary file argument formatting is unchanged.
+
+Completion path prefixes set the picker search root: home-relative, absolute
+and relative directory prefixes use that directory and query only the final
+component. A trailing separator starts an empty query. Missing directory
+prefixes delegate to the existing completion fallback.
+
+Shell validation covers exact path-array bytes, executable tilde expansion,
+spaces and shell metacharacters, home and filesystem-root prefixes, typed
+absolute and relative prefixes, empty and partial queries, and missing-directory
+fallback. Bash syntax, ShellCheck, workspace tests, strict Clippy and formatting
+pass. Private desktop and phone terminals show expandable home shorthand and
+correct directory/query arguments without executing the inserted command.

@@ -50,7 +50,10 @@ _ov_completion_context() {
 
 _ov_completion_splice() {
     local LC_ALL=C before=$1 after=$2 cur=$3 prefix=$4 path_root=$5
-    local words='' path word suffix lookup_prefix=$path_root
+    local words='' path word suffix lookup_prefix=$path_root home_root=${HOME-}
+    while [[ "$home_root" != / && "$home_root" == */ ]]; do
+        home_root=${home_root%/}
+    done
     # This only prepares the prefix comparison. Accepted array paths retain
     # their exact spelling, including parent components and repeated slashes.
     while [[ "$lookup_prefix" != / && "$lookup_prefix" == */ ]]; do
@@ -58,7 +61,21 @@ _ov_completion_splice() {
     done
     [[ -z "$lookup_prefix" || "$lookup_prefix" == / ]] || lookup_prefix+='/'
     for path in "${OV_PICK_FILES[@]}"; do
-        if [[ -n "$lookup_prefix" && "$path" == "$lookup_prefix"* ]]; then
+        if [[ -n "$home_root" && -d "$path" &&
+              ( "$path" == "$home_root" || "$path" == "${home_root%/}/"* ) ]]; then
+            suffix=${path#"$home_root"}
+            suffix=${suffix#/}
+            if [[ -n "$suffix" ]]; then
+                printf -v word '%q' "$suffix"
+                # Readline receives shell source; tilde expands when it executes.
+                # shellcheck disable=SC2088
+                word="~/$word"
+            else
+                # Keep the tilde literal until Readline executes the line.
+                # shellcheck disable=SC2088
+                word='~/'
+            fi
+        elif [[ -n "$lookup_prefix" && "$path" == "$lookup_prefix"* ]]; then
             suffix=${path#"$lookup_prefix"}
             [[ -n "$prefix" || "$suffix" != -* ]] || suffix="./$suffix"
             printf -v word '%q' "$suffix"
@@ -139,8 +156,40 @@ _ov_smart_completion() {
             printf -v quoted_dir '%q' "$dir_part"
             prefix+="$quoted_dir/"
         fi
+    elif [[ "$_ov_cur" == */* ]]; then
+        local typed_directory=${_ov_cur%/*} expanded_directory
+        query=${_ov_cur##*/}
+        if [[ "$_ov_cur" == \~/* ]]; then
+            [[ "${HOME-}" == /* ]] || { _ov_completion_fallback; return; }
+            expanded_directory=$HOME
+            if [[ "$typed_directory" != '~' ]]; then
+                expanded_directory+="/${typed_directory:2}"
+            fi
+        else
+            expanded_directory=${typed_directory:-/}
+        fi
+        if [[ ! -d "$expanded_directory" ]]; then
+            _ov_completion_fallback
+            return
+        fi
+        directory=$(CDPATH='' builtin cd -- "$expanded_directory" && builtin pwd -P) || return
+        path_root=$directory
+        if [[ "$_ov_cur" == \~/* ]]; then
+            # This prefix is shell source for the completed Readline word.
+            # shellcheck disable=SC2088
+            prefix='~/'
+            if [[ "$typed_directory" != '~' ]]; then
+                printf -v quoted_dir '%q' "${typed_directory:2}"
+                prefix+="$quoted_dir/"
+            fi
+        elif [[ -z "$typed_directory" ]]; then
+            prefix='/'
+        else
+            printf -v quoted_dir '%q' "$typed_directory"
+            prefix="$quoted_dir/"
+        fi
     fi
-    # Completion searches the invoking directory, as fzfx's direct action does.
+    # Bare words search the invoking directory; path words search their directory.
     # The separate array action retains ov pick's ordinary project-root default.
     local args=("${directory:-$PWD}" --query "$query")
     if ov_pick_files "${args[@]}"; then

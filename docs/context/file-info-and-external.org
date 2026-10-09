@@ -180,7 +180,9 @@ retains seconds and zone offset and separately collects file ID and Git records.
 :END:
 [[file-rev:e1087b46:shell/bash-completion.bash][Bash completion]] provides =ov_pick_files= and an Emacs readline
 Alt-/ binding to =_ov_smart_completion=. The direct action searches the shell's
-current directory, replaces the partial word left of the cursor, preserves
+current directory for bare words, or the directory named by a home-relative,
+absolute or relative path prefix. The remaining basename is the query; a trailing
+separator gives an empty query. It replaces the partial word left of the cursor, preserves
 text right of it and inserts safely quoted arguments without executing them.
 Mid-word suffixes gain a separator so they cannot change an accepted path.
 Unsupported contexts delegate to =fzf_bash_completion= when present.
@@ -191,7 +193,10 @@ requests every type it consumes. Its containing-file conversion accepts typed
 file and location records, passes directories through, and never
 parses numeric filename suffixes. The Bash array retains raw absolute paths,
 order and duplicates. Readline renders relative paths only when their raw cwd
-prefix is proved; supported environment paths retain quoted variable expansion.
+prefix is proved; paths without home abbreviation retain supported quoted
+variable expansions.
+Directory arguments within home instead use an expandable =~/= prefix with a
+shell-quoted suffix; selecting home inserts =~/=. Raw array paths stay absolute.
 
 The wrapper is sourced explicitly and needs Bash 4.4 and Python 3.
 =OV_PICK_COMMAND= selects the viewer and =OV_PICK_PYTHON= selects Python.

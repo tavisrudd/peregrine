@@ -171,10 +171,48 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         self.assertEqual(state[0], b'echo "${OV_TEST_ROOT}"/selected')
         self.assertEqual(state[3:], [b"/selected"])
 
-    def test_plain_subdirectory_query_keeps_invocation_directory(self):
-        self.run_completion("echo src/part")
-        self.assertEqual(json.loads(self.args_file.read_text()),
-                         ["pick", "--format", "jsonl", "--types", "file,directory,location", str(ROOT), "--query", "src/part"])
+    def test_home_directories_use_expandable_tilde_and_keep_exact_arguments(self):
+        home = Path.home()
+        folders = [home, self.base / "space folder", self.base / "quote' $folder"]
+        for folder in folders[1:]:
+            folder.mkdir()
+        paths = [os.fsencode(folder) for folder in folders]
+        state = self.run_completion("printf old", paths=[record(path, "directory") for path in paths])
+        self.assertEqual(state[3:], paths)
+        args = state[0][len(b"printf "):]
+        self.assertTrue(args.startswith(b"~/ ~/"), args)
+        self.assertNotIn(b"\\~/", args)
+        check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args], capture_output=True)
+        self.assertEqual(check.returncode, 0, check.stderr)
+        self.assertEqual(check.stdout, b"\0".join([paths[0] + b"/"] + paths[1:]) + b"\0")
+
+    def test_path_prefixes_search_their_directory_and_preserve_shell_spelling(self):
+        folder = self.base / "nested"
+        folder.mkdir()
+        chosen = os.fsencode(folder / "chosen file")
+        home_path = "~/" + str(folder.relative_to(Path.home()))
+        prefixes = [str(folder) + "/", home_path + "/",
+                    os.path.relpath(folder, ROOT) + "/"]
+        for prefix in prefixes:
+            for query in ["part", ""]:
+                with self.subTest(prefix=prefix, query=query):
+                    state = self.run_completion("echo " + prefix + query, paths=[record(chosen)])
+                    self.assertEqual(json.loads(self.args_file.read_text()),
+                                     ["pick", "--format", "jsonl", "--types", "file,directory,location",
+                                      str(folder.resolve()), "--query", query])
+                    self.assertEqual(state[0], ("echo " + prefix + "chosen\\ file").encode())
+        state = self.run_completion("echo ~/", paths=[record(os.fsencode(Path.home() / "chosen"))])
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                         [str(Path.home().resolve()), "--query", ""])
+        self.assertEqual(state[0], b"echo ~/chosen")
+        state = self.run_completion("echo /", paths=[record(b"/chosen")])
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:], ["/", "--query", ""])
+        self.assertEqual(state[0], b"echo /chosen")
+
+    def test_missing_path_directory_delegates_without_opening_picker(self):
+        state = self.run_completion("echo " + str(self.base / "missing") + "/part")
+        self.assertEqual(state[2], b"1")
+        self.assertFalse(self.args_file.exists())
 
 
 if __name__ == "__main__":
