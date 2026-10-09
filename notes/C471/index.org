@@ -89,3 +89,9 @@ previews and generated =c list= destinations also pass at both widths. Opened
 private-tmux screenshots cover link, file and directory previews.
 The unrelated directory-tree fixture fails before preview on the deployed
 baseline and is tracked on [[file:../C472/index.org][its acceptance-fixture card]].
+
+The ordinary Org scroll frame check is clean at 54 columns. At 100 columns it
+reports two breadcrumb mismatches, for Item 12 and Item 11; the deployed
+[[file-rev:4a9fb91f:src/tui/window.rs][pre-change control]] reports the same two findings.
+This is a retained checker limitation, not a clean full-frame claim or a
+preview regression. Ordinary scroll row parity is unchanged.
