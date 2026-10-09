@@ -342,6 +342,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-08 Thu 13:34] [[file:../C450/index.org][C450]] — Implemented and verified in 089ac030
 - [2026-10-08 Thu 14:20] [[file:../C451/index.org][C451]] — deaa009e: root visibility and clear-focus restoration verified with full checks, review, terminal checks and retained comparison
 - [2026-10-08 Thu 16:13] [[file:../C241/index.org][C241]] — 71be1202 implements landing-only acceptance; retained-control defects are tracked separately on C453 and C454.
+- [2026-10-08 Thu 18:35] [[file:../C455/index.org][C455]] — Research proposal and dependency-ordered follow-ups committed in cef2ed38; content-search-first scope confirmed.
 * meta
 :PROPERTIES:
 :LANE:     org-view
