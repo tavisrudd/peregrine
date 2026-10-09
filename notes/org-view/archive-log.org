@@ -345,6 +345,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-08 Thu 18:35] [[file:../C455/index.org][C455]] — Research proposal and dependency-ordered follow-ups committed in cef2ed38; content-search-first scope confirmed.
 - [2026-10-08 Thu 19:53] [[file:../C456/index.org][C456]] — Implemented and verified in 9f913187 and 0d439f03
 - [2026-10-08 Thu 20:34] [[file:../C457/index.org][C457]] — e44cf42a; CLI and preview collection verified, retained comparison accepted
+- [2026-10-08 Thu 20:36] [[file:../C458/index.org][C458]] — e1087b46; typed shell contracts and actual Bash acceptance/cancellation verified
 * meta
 :PROPERTIES:
 :LANE:     org-view
