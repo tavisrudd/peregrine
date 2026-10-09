@@ -737,6 +737,9 @@ capability clears it, including parked-window mode admission and reload.
 The focused =entry_view/selection= adapter takes immutable snapshots, supplies
 row flags and total/not-listed modeline text through the existing projection and
 chrome, and uses the same controller for a searchable collection-review query.
+Collected rows carry a thin green gutter bar using the =picker-collected= face;
+unresolved rows keep =!=. The worker prepares its styled two-cell prefix, preserving
+match columns and the separate current-row cursor in the shared tree painter.
 Review preserves collected order and exact proofs and restores the original
 query on exit. Stale or missing members remain removable rather than being dropped.
 Refresh conservatively invalidates retained proofs; acceptance validation belongs

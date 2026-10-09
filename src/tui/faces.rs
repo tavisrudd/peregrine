@@ -402,6 +402,8 @@ faces! {
     SEARCH_WRAPPED_LINE "search-wrapped-line-number" = fg(219, 181, 89);
     /// The marker of the selected search result.
     SEARCH_MARKER "search-marker" = fg(84, 166, 219);
+    /// The gutter bar beside a collected picker target.
+    PICKER_COLLECTED "picker-collected" = fg(166, 218, 149);
     /// Delta's hunk header in a commit view: file name, line number and box.
     HUNK_HEADER "diff-hunk-header" = fg(84, 166, 219);
     /// A minibuffer prompt's label.

@@ -1023,6 +1023,11 @@ preview draw and restored afterward, including drawing errors. Warm active and
 absent source-search painting have zero-allocation regressions.
 
 * Directory text styling
+The =picker-collected= face colors collected entry gutter bars green. Worker
+projection prepares the styled prefix; the shared canvas decodes it without
+additional draw traversal or warm allocations. Current-row movement and unresolved
+collection indicators remain independent.
+
 :PROPERTIES:
 :ID: org:01a119b8-72f5-7024-847e-30b028ec1925
 :ADDED: [2026-10-07 Wed 21:14]

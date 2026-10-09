@@ -1,5 +1,6 @@
 //! Selection adapters over the same entry query, projection and preview controller.
 use super::*;
+use crate::tui::faces;
 use crate::tui::selection::{CandidateId, Target as SelectionTarget};
 use std::collections::{HashMap, HashSet};
 
@@ -44,16 +45,17 @@ impl Prepared {
                         .as_ref()
                         .is_some_and(|value| value.target != retained.target)
             });
-            row.text.insert_str(
-                0,
-                if member && unresolved {
-                    " !"
-                } else if member {
-                    " *"
-                } else {
-                    "  "
-                },
-            );
+            if member && !unresolved {
+                // Prepare the two-cell gutter once; the shared painter decodes
+                // its named face without allocating or changing match columns.
+                let face = faces::PICKER_COLLECTED.ansi;
+                row.text.reserve(face.len() + " ▏\x1b[0m".len());
+                row.text.insert_str(0, "▏\x1b[0m");
+                row.text.insert_str(0, face);
+                row.text.insert(0, ' ');
+            } else {
+                row.text.insert_str(0, if unresolved { " !" } else { "  " });
+            }
             for (start, end) in &mut row.highlights {
                 *start += 2;
                 *end += 2;
@@ -540,6 +542,18 @@ mod tests {
                 }
             });
             assert_eq!(allocations, 0);
+            let marker_style = canvas.style_of(&faces::PICKER_COLLECTED);
+            let mut bars = 0;
+            for y in 0..30 {
+                for cell in canvas.row(y) {
+                    let mut scratch = [0; 4];
+                    if canvas.glyph(cell, &mut scratch) == Some("▏") {
+                        assert_eq!(cell.fg, marker_style.fg);
+                        bars += 1;
+                    }
+                }
+            }
+            assert_eq!(bars, 3);
             assert!(canvas
                 .row_text(layout.rects.modeline.y)
                 .contains("3 selected"));

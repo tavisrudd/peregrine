@@ -46,6 +46,7 @@ beneath =src/tui/=, =src/tui/navigation/windows.rs=, =src/tui/navigation.rs=,
 =src/directory/query.rs=, =src/directory/content.rs=, =src/mode.rs=,
 =src/tui.rs=, =src/tui/frame_state.rs= and =src/tui/input_orchestration.rs=
 for capability/command adapters and the existing minor-map/typeahead integration.
+=src/tui/faces.rs= supplies the user-requested collected-row gutter face.
 =WindowState= lives in the navigation/windows module; do not create a parallel owner.
 Documentation writes: this card, README, affected context documents and the
 existing ownership ledger/design links when their contract changes.
@@ -118,6 +119,13 @@ publication uses the existing guarded query and facts authorities.
 - State "DONE"       from "TODO" [2026-10-08 Thu 19:17] \\
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- State "TODO"       from "DONE" [2026-10-08 Thu 19:51] \\
+  User requested a green collection bar after UX testing
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- State "DONE"       from "TODO" [2026-10-08 Thu 19:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 Add the accepted picker minor-map commands, doc strings, help areas and capability
 eligibility. Supply collector policy to the existing entry controller; ordinary
@@ -135,6 +143,10 @@ use the modeline details budget, so long paths cannot hide them at phone width.
 Containing-file conversion is shared by directory results and collection review;
 it adds a file without replacing collected locations.
 Pending selection commands share bounded FIFO typeahead and cancellation.
+User UX feedback requests the fzfx-style thin green collected-row bar. The
+=picker-collected= face styles that bar in the existing two-cell gutter; unresolved
+members retain =!= and the current-row cursor remains separate. Worker preparation
+owns the prefix; the existing shared painter owns drawing.
 
 * DONE Validation and integration
 :PROPERTIES:
@@ -183,14 +195,18 @@ clear, query restoration, and deletion/refresh followed by stale-member removal.
 Both screens and opened screenshots were checked. The existing event-loop route
 check passes at both widths. Enter retains ordinary directory/file navigation;
 caller output and acceptance validation belong to [[file:../C457/index.org][the launcher]].
+The later green-bar polish passes the same warm allocation checks and full
+code checks. Opened desktop and phone screenshots verify the collected gutter
+color beside the independent focus cursor in collection review.
 
 ** Retained comparison
 :PROPERTIES:
 :ID: org:01a11e8a-7879-75e8-b3c4-4ad275556d34
 :ADDED: [2026-10-08 Thu 19:42]
 :END:
-Control is clean revision =0445e82d6b01=; the candidate is this card's implementation
-tree, retained dirty before commit with no unrelated source edits. Both arms use
+Control is clean revision =0445e82d6b01=; the candidate is implementation revision
+=9f913187=, retained before commit with no unrelated source edits. This comparison
+precedes the later collected-row glyph/face polish. Both arms use
 Rust 1.99.0 and release builds through the retention script, including release
 test executables. Measurements use CPU 18, disabled address randomization, six
 rotating control/candidate/null orders, and 100×30 and 54×30 terminals. Counters
