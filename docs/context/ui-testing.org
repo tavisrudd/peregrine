@@ -405,3 +405,24 @@ runtime panic injection hook.
 # Use a Python environment containing pyte and the current candidate binary.
 choom -n 1000 -- python3 scripts/pick_cli_check.py --binary target/debug/org-view
 #+end_src
+
+* Bash picker completion
+:PROPERTIES:
+:ID: org:01a11eb3-da57-700e-b42b-c347a629f4b8
+:ADDED: [2026-10-08 Thu 20:27]
+:END:
+=scripts/test_pick_shell.py= checks typed containing-file conversion,
+malformed batches, status-gated insertion, exact byte paths, shell quoting,
+partial-word and suffix handling, environment prefixes and completion fallback.
+These tests complement a real interactive Bash check: source the wrapper in a
+private terminal, type a command and partial argument, invoke Alt-/, accept or
+cancel the picker, and inspect the resulting readline buffer without executing
+the selected command. Check desktop and phone widths and open screenshots.
+
+#+begin_src sh
+# Run wrapper contracts without an interactive picker.
+python3 -m unittest discover -s scripts -p test_pick_shell.py
+# Check the sourced script's syntax and quoting.
+bash -n shell/bash-completion.bash
+shellcheck shell/bash-completion.bash
+#+end_src

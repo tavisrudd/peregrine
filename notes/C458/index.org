@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C458
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Implementation follow-up to user-requested C455 research; runtime work gated on proposal acceptance
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a11e48-d514-741e-a186-4e099716da96
 :ADDED: [2026-10-08 Thu 18:30]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 20:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C458 — Bash smart picker completion
 #+date: 2026-10-08
@@ -28,8 +33,8 @@ The user requested direct shell behavior matching fzfx on 2026-10-08. Replace
 the partial word to the left of the cursor, preserve the right-hand suffix,
 and preserve supported environment-variable path prefixes. The direct shell
 action inserts containing-file arguments for both file and location picks.
-Tmux popup delivery is tracked separately in [[file:../C460/index.org][its deferred card]]. No shell configuration edits
-are authorized.
+Tmux popup delivery is tracked separately in [[file:../C460/index.org][its deferred card]].
+No shell configuration edits are authorized.
 
 * Scope and gate
 :PROPERTIES:
@@ -50,10 +55,15 @@ fzfx. Unsupported contexts delegate to existing completion. Cancellation,
 malformed results and errors leave the command line unchanged. An independent
 array action preserves raw argument boundaries. No tmux integration in this slice.
 
-* TODO Result consumer and Bash action
+* DONE Result consumer and Bash action
 :PROPERTIES:
 :ID: org:01a11e4a-0673-7294-9f3f-b8010d354fb9
 :ADDED: [2026-10-08 Thu 18:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 20:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 Consume JSONL through a bounded, status-aware helper. Use authoritative path
 bytes, an explicit containing-file conversion for location records and NUL
@@ -61,10 +71,22 @@ argument transport. Do not store NUL bytes in command substitution, split
 newlines, strip location suffixes or use eval. Quote each argument for Bash.
 Keep the array action independent of readline.
 
-* TODO Readline completion
+=ov_pick_files= returns raw absolute paths in =OV_PICK_FILES=. A bounded helper
+preflights the entire versioned JSONL batch, preserves authoritative filename
+bytes and converts typed locations explicitly to containing files. NUL transport
+keeps whitespace, newlines and invalid UTF-8 separate without shell evaluation.
+Status gates conversion and insertion; ordinary outcomes remove private temporary
+files. Abrupt shell termination can retain its private directory.
+
+* DONE Readline completion
 :PROPERTIES:
 :ID: org:01a11e4a-0673-7294-9f3f-b80008ef05b4
 :ADDED: [2026-10-08 Thu 18:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 20:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 Replace supported bare partial words and preserve text after the cursor.
 Support =$VAR/= and =${VAR}/= path prefixes when their directory exists.
@@ -72,15 +94,50 @@ Delegate command, flag, variable, directory-only and unsupported quoted or
 escaped contexts to =fzf_bash_completion= when available. Do not introduce
 a general shell parser or add directory acceptance to the core picker.
 
-* TODO Validation and packaging
+Sourcing the wrapper binds Emacs-mode Alt-/ to the direct picker. The current
+partial word becomes the query in the shell's current directory, while supported
+environment prefixes supply an explicit directory. Quoted variable expansions
+protect spaces and globs. Each inserted path is quoted for Bash; text after the
+cursor remains. A mid-word suffix gains a separator so it cannot alter a selected
+filename. This intentionally differs from fzfx's literal suffix concatenation.
+Unsupported contexts delegate to existing completion when available.
+
+* DONE Validation and packaging
 :PROPERTIES:
 :ID: org:01a11e4a-0673-7294-9f3f-b7fffd8f37a6
 :ADDED: [2026-10-08 Thu 18:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 20:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
 Test file and location argument round-trips, mixed results, spaces, colons, shell
-metacharacters, embedded newlines and non-UTF-8 filename bytes. Test partial-word replacement, suffix preservation, environment prefixes and
-fallback in quoted or complex contexts. Check helper bounds,
-malformed input and failed picker status cause no insertion. Exercise direct Bash readline at desktop and phone widths with screenshots
-on a private terminal, including cancellation and no automatic execution. Inspect shell buffers rather than executing
-selected commands. Run code/docs checks and wrapper-specific checks; document the
+metacharacters, embedded newlines and non-UTF-8 filename bytes. Test partial-word replacement, suffix preservation, environment prefixes
+and fallback in quoted or complex contexts. Check helper bounds, malformed
+input and failed picker status cause no insertion. Exercise direct Bash readline
+at desktop and phone widths with screenshots on a private terminal, including
+cancellation and no automatic execution. Inspect shell buffers rather than
+executing selected commands. Run code/docs checks and wrapper-specific checks; document the
 optional dependencies and explicit setup, without changing user dotfiles.
+
+** Validation evidence
+:PROPERTIES:
+:ID: org:01a11ebb-0602-7263-96d0-0ae5681b3024
+:ADDED: [2026-10-08 Thu 20:35]
+:END:
+Typed consumer and Bash contract tests pass, including malformed batches,
+status-gated cancellation, raw filename byte round-trips, numeric suffixes,
+Unicode cursor offsets, partial-word replacement, suffix preservation, quoted
+environment expansion, trailing-slash roots, filesystem root and fallback.
+Bash syntax, ShellCheck and Nix expression parsing pass. Package install-phase
+evaluation confirms both shell files and the embedded Python default; the Nix
+package itself was not rebuilt.
+
+Actual interactive Bash checks at desktop and phone widths invoke Alt-/ against
+the current viewer. Acceptance replaces a partial argument, preserves a trailing
+argument and leaves the command unexecuted. Multiple content locations insert
+containing-file arguments in order. Cancellation preserves the original line.
+Screenshots were opened and inspected. Formatting, workspace tests and Clippy
+remain green on the integrated Rust implementation; this slice changes no Rust
+code. No user configuration, deployment or tmux popup was changed.

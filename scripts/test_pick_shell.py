@@ -1,0 +1,175 @@
+"""Typed result conversion and direct Bash completion contracts."""
+import base64
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("pick_files", ROOT / "shell/pick-files.py")
+helper = importlib.util.module_from_spec(spec)
+sys.dont_write_bytecode = True
+spec.loader.exec_module(helper)
+
+
+def record(path, kind="file"):
+    value = {"version": 1, "kind": kind,
+             "path_bytes_base64": base64.b64encode(path).decode("ascii")}
+    if kind == "location":
+        value.update(line=3, column=7, byte=17, column_unit="unicode-scalar")
+    return value
+
+
+def records(values):
+    return b"".join(json.dumps(value).encode() + b"\n" for value in values)
+
+
+class ResultConversion(unittest.TestCase):
+    def test_containing_files_keep_exact_bytes_and_numeric_filename_suffixes(self):
+        paths = [b"/tmp/a:3:7", b"/tmp/quote' space\nline", b"/tmp/raw-\xff"]
+        data = records([record(paths[0]), record(paths[1], "location"),
+                        record(paths[2]), record(paths[0], "location")])
+        self.assertEqual(helper.convert(data), b"\0".join(paths + paths[:1]) + b"\0")
+
+    def test_malformed_batches_are_rejected_before_output(self):
+        good = record(b"/tmp/file")
+        invalid = [{**good, "version": True}, {**good, "kind": "directory"},
+                   {**good, "path_bytes_base64": "?"}, record(b"relative"),
+                   record(b"/tmp/null\0path"), {**good, "path": "/wrong"},
+                   {**record(b"/tmp/file", "location"), "column": False},
+                   {**record(b"/tmp/file", "location"), "column_unit": "byte"}]
+        for value in invalid:
+            with self.subTest(value=value), self.assertRaises((ValueError, UnicodeError)):
+                helper.convert(records([good, value]))
+        for data in [b"", b"{}\n", b'{"version":1,"version":1}\n',
+                     records([good]) * (helper.MAX_RECORDS + 1),
+                     b"x" * (helper.MAX_BYTES + 1)]:
+            with self.assertRaises(ValueError):
+                helper.convert(data)
+
+    def test_process_failure_emits_no_partial_arguments(self):
+        result = subprocess.run(["python3", str(ROOT / "shell/pick-files.py")],
+                                input=records([record(b"/tmp/good"), {}]), capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, b"")
+
+
+class BashCompletion(unittest.TestCase):
+    def setUp(self):
+        scratch = Path.home() / ".cache/org-view/scratch"
+        scratch.mkdir(parents=True, exist_ok=True)
+        self.temp = tempfile.TemporaryDirectory(prefix="ov-shell-test-", dir=scratch)
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name)
+        self.stub = self.base / "ov"
+        self.stub.write_text("#!/usr/bin/env python3\n"
+                             "import json,os,sys\n"
+                             "open(os.environ['OV_TEST_ARGS'],'w').write(json.dumps(sys.argv[1:]))\n"
+                             "sys.stdout.buffer.write(open(os.environ['OV_TEST_RESULTS'],'rb').read())\n"
+                             "sys.exit(int(os.environ.get('OV_TEST_STATUS','0')))\n")
+        self.stub.chmod(0o700)
+        self.result_file = self.base / "records"
+        self.args_file = self.base / "args"
+
+    def run_completion(self, line, point=None, paths=None, status=0, extra=""):
+        self.result_file.write_bytes(records(paths or [record(b"/tmp/chosen file")]))
+        env = dict(os.environ, OV_PICK_COMMAND=str(self.stub), OV_TEST_RESULTS=str(self.result_file),
+                   OV_TEST_ARGS=str(self.args_file), OV_TEST_STATUS=str(status),
+                   OV_TEST_LINE=line, OV_TEST_POINT=str(len(line.encode()) if point is None else point),
+                   OV_TEST_ROOT=str(self.base))
+        script = '''source "$1"
+fzf_bash_completion() { fallback=1; }
+fallback=0
+READLINE_LINE=$OV_TEST_LINE
+READLINE_POINT=$OV_TEST_POINT
+''' + extra + '''
+_ov_smart_completion
+printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@]}"
+'''
+        result = subprocess.run(["bash", "--noprofile", "--norc", "-c", script, "test",
+                                 str(ROOT / "shell/bash-completion.bash")], env=env, cwd=ROOT, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout[:-1].split(b"\0")
+
+    def test_partial_word_replacement_quoted_files_and_suffix_preservation(self):
+        paths = [b"/tmp/a:3:7", b"/tmp/x';touch sentinel", b"/tmp/raw-\xff", b"/tmp/line\nbreak"]
+        state = self.run_completion("printf old suffix", point=len("printf old"),
+                                    paths=[record(path, "location") for path in paths])
+        self.assertEqual(state[2], b"0")
+        self.assertEqual(state[3:], paths)
+        self.assertTrue(state[0].startswith(b"printf /tmp/a:3:7 "))
+        self.assertTrue(state[0].endswith(b" suffix"))
+        # Execute only the resulting printf test line to prove shell quoting.
+        args = state[0][len(b"printf "):-len(b" suffix")]
+        check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args], capture_output=True)
+        self.assertEqual(check.stdout, b"\0".join(paths) + b"\0")
+        self.assertEqual(json.loads(self.args_file.read_text()), ["pick", "--format", "jsonl", str(ROOT), "--query", "old"])
+
+    def test_cancel_and_malformed_result_leave_readline_unchanged(self):
+        for status, paths in [(1, [record(b"/tmp/ignored")]), (2, [record(b"/tmp/ignored")]),
+                              (0, [{}])]:
+            state = self.run_completion("echo old", status=status, paths=paths)
+            self.assertEqual(state[:3], [b"echo old", b"8", b"0"])
+            self.assertEqual(state[3:], [])
+
+    def test_command_flags_quoted_context_and_directory_commands_delegate(self):
+        for line in ["", "ech", "echo --flag", "cd partial", "pushd partial",
+                     'echo "quoted partial', "echo a | cat partial", "echo $", "echo ${HO"]:
+            state = self.run_completion(line)
+            self.assertEqual(state[0], line.encode())
+            self.assertEqual(state[2], b"1", line)
+            self.assertFalse(self.args_file.exists(), line)
+
+    def test_environment_prefixes_preserve_expression_and_typed_filename(self):
+        nested = self.base / "nested"
+        nested.mkdir()
+        selected = os.fsencode(nested / "a name:3:7")
+        for expr in ["$OV_TEST_ROOT", "${OV_TEST_ROOT}"]:
+            line = "echo " + expr + "/nested/par"
+            state = self.run_completion(line, paths=[record(selected)])
+            self.assertEqual(state[0], ('echo "' + expr + '"/nested/a\\ name:3:7').encode())
+            self.assertEqual(json.loads(self.args_file.read_text()),
+                             ["pick", "--format", "jsonl", str(nested), "--query", "par"])
+
+    def test_unicode_prefix_obeys_readline_byte_offsets(self):
+        state = self.run_completion("echo 界 old tail", point=len("echo 界 old".encode()))
+        self.assertEqual(state[0], "echo 界 /tmp/chosen\\ file tail".encode())
+        self.assertEqual(int(state[1]), len("echo 界 /tmp/chosen\\ file".encode()))
+
+    def test_matching_invocation_prefix_becomes_relative_and_guards_leading_dash(self):
+        root = os.fsencode(ROOT)
+        state = self.run_completion("echo par", paths=[record(root + b"/-option"),
+                                                       record(root + b"/some file")])
+        self.assertEqual(state[0], b"echo ./-option some\\ file")
+
+    def test_environment_expansion_with_spaces_stays_one_argument(self):
+        spaced = self.base / "space root"
+        spaced.mkdir()
+        path = os.fsencode(spaced / "some file")
+        state = self.run_completion("echo $SPACE_ROOT/par", paths=[record(path)],
+                                    extra='SPACE_ROOT="$OV_TEST_ROOT/space root"')
+        self.assertEqual(state[0], b'echo "$SPACE_ROOT"/some\\ file')
+
+    def test_environment_prefix_trailing_slash_and_filesystem_root(self):
+        selected = os.fsencode(self.base / "selected")
+        state = self.run_completion("echo $OV_TEST_ROOT/par", paths=[record(selected)],
+                                    extra='OV_TEST_ROOT+="/"')
+        self.assertEqual(state[0], b'echo "$OV_TEST_ROOT"/selected')
+        self.assertEqual(state[3:], [selected])
+        state = self.run_completion("echo ${OV_TEST_ROOT}/par", paths=[record(b"/selected")],
+                                    extra='OV_TEST_ROOT=/')
+        self.assertEqual(state[0], b'echo "${OV_TEST_ROOT}"/selected')
+        self.assertEqual(state[3:], [b"/selected"])
+
+    def test_plain_subdirectory_query_keeps_invocation_directory(self):
+        self.run_completion("echo src/part")
+        self.assertEqual(json.loads(self.args_file.read_text()),
+                         ["pick", "--format", "jsonl", str(ROOT), "--query", "src/part"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -867,6 +867,13 @@ Zoom is per window, including when two windows display the same buffer.
   containing-file collection. [[file:../notes/C456/index.org][The selection foundation]]
   and [[file:../notes/C457/index.org][the launcher contract]] reflect this scope.
 
+- <<decision-picker-shell-completion>> User direction, 2026-10-08: add direct
+  shell completion matching fzfx before tmux integration.
+  [[file:../notes/C458/index.org][Bash completion]] replaces a partial argument
+  and keeps the shell command unexecuted. Its explicit containing-file action
+  converts typed locations to paths; the core result protocol keeps coordinates.
+  [[file:../notes/C460/index.org][Tmux popup delivery]] is a separate future slice.
+
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies

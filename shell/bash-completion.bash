@@ -1,0 +1,153 @@
+# Source this file to bind Alt-/ to direct Bash completion through ov pick.
+# OV_PICK_COMMAND may name a built ov executable. No tmux integration is used.
+# Directory/command/flag completion delegates to fzf_bash_completion when present.
+
+_OV_PICK_SHELL_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+# Explicit file-array action. Content locations become their containing files;
+# exact filename bytes, order and duplicates survive the typed JSONL conversion.
+ov_pick_files() {
+    OV_PICK_FILES=()
+    local scratch status
+    scratch=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/ov-pick.XXXXXXXX") || return 2
+    if ! (umask 077; : > "$scratch/results"; : > "$scratch/arguments"); then
+        command rm -rf -- "$scratch"
+        return 2
+    fi
+    if command "${OV_PICK_COMMAND:-ov}" pick --format jsonl "$@" > "$scratch/results"; then
+        if "${OV_PICK_PYTHON:-python3}" "$_OV_PICK_SHELL_DIR/pick-files.py" \
+            < "$scratch/results" > "$scratch/arguments"; then
+            if mapfile -d '' -t OV_PICK_FILES < "$scratch/arguments"; then
+                status=0
+            else
+                status=2
+            fi
+        else
+            status=2
+        fi
+    else
+        status=$?
+    fi
+    command rm -rf -- "$scratch"
+    (( status == 0 )) || OV_PICK_FILES=()
+    return "$status"
+}
+
+_ov_completion_fallback() {
+    if declare -F fzf_bash_completion >/dev/null; then
+        fzf_bash_completion
+    fi
+}
+
+# Readline offsets count bytes; Bash substring operations follow LC_CTYPE.
+# Keep byte slicing local to these helpers, leaving the picker's locale intact.
+_ov_completion_context() {
+    local LC_ALL=C
+    _ov_before=${READLINE_LINE:0:READLINE_POINT}
+    _ov_after=${READLINE_LINE:READLINE_POINT}
+    _ov_cur=${_ov_before##*[[:blank:]]}
+}
+
+_ov_completion_splice() {
+    local LC_ALL=C before=$1 after=$2 cur=$3 prefix=$4 path_root=$5
+    local words='' path word suffix lookup_prefix=$path_root
+    # This only prepares the prefix comparison. Accepted array paths retain
+    # their exact spelling, including parent components and repeated slashes.
+    while [[ "$lookup_prefix" != / && "$lookup_prefix" == */ ]]; do
+        lookup_prefix=${lookup_prefix%/}
+    done
+    [[ -z "$lookup_prefix" || "$lookup_prefix" == / ]] || lookup_prefix+='/'
+    for path in "${OV_PICK_FILES[@]}"; do
+        if [[ -n "$lookup_prefix" && "$path" == "$lookup_prefix"* ]]; then
+            suffix=${path#"$lookup_prefix"}
+            [[ -n "$prefix" || "$suffix" != -* ]] || suffix="./$suffix"
+            printf -v word '%q' "$suffix"
+            word="$prefix$word"
+        else
+            printf -v word '%q' "$path"
+        fi
+        words+="${words:+ }$word"
+    done
+    [[ -n "$words" ]] || return 1
+    before=${before%"$cur"}
+    # At a cursor in the middle of a word, preserve its right-hand text as a
+    # separate word rather than concatenate it onto the accepted filename.
+    [[ -z "$after" || "$after" == [[:blank:]]* ]] || words+=' '
+    READLINE_LINE="$before$words$after"
+    READLINE_POINT=$(( ${#before} + ${#words} ))
+}
+
+_ov_smart_completion() {
+    local _ov_before _ov_after _ov_cur
+    _ov_completion_context
+    local stripped=${_ov_before#"${_ov_before%%[![:space:]]*}"}
+    local cmd=${stripped%%[[:space:]]*}
+    # The first slice deliberately leaves shell operators, existing quotes and
+    # escapes to the established completion engine rather than parse Bash.
+    if [[ -z "$stripped" || ! "$stripped" =~ [[:space:]] || "$_ov_cur" == -* ]]; then
+        _ov_completion_fallback
+        return
+    fi
+    case "$cmd" in
+        cd|pushd|rmdir|mkdir|z) _ov_completion_fallback; return ;;
+    esac
+    local before_word=${_ov_before%"$_ov_cur"}
+    if [[ "$before_word$_ov_after" == *[\'\"\\\$\`\;\&\|\<\>\(\)\#\~\*\?\{\}]* ]]; then
+        _ov_completion_fallback
+        return
+    fi
+    local query=$_ov_cur directory='' prefix='' path_root=$PWD env_name env_rest env_value rest dir_part quoted_dir
+    if [[ "$_ov_cur" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(/.*)?$ ]]; then
+        env_name=${BASH_REMATCH[1]}
+        env_rest=${BASH_REMATCH[2]}
+        prefix="\${$env_name}"
+    elif [[ "$_ov_cur" =~ ^\$([A-Za-z_][A-Za-z0-9_]*)(/.*)?$ ]]; then
+        env_name=${BASH_REMATCH[1]}
+        env_rest=${BASH_REMATCH[2]}
+        prefix="\$$env_name"
+    elif [[ "$_ov_cur" == *[\'\"\\\$\`\;\&\|\<\>\(\)]* ]]; then
+        _ov_completion_fallback
+        return
+    fi
+    if [[ -n "$prefix" ]]; then
+        if [[ "$env_rest" == *[\'\"\\\$\`\;\&\|\<\>\(\)\#\~\*\?\{\}]* ]]; then
+            _ov_completion_fallback
+            return
+        fi
+        env_value=${!env_name-}
+        if [[ -z "$env_rest" || "$env_value" != /* || ! -d "$env_value" ]]; then
+            _ov_completion_fallback
+            return
+        fi
+        directory=$env_value
+        path_root=$env_value
+        # Quote the expansion itself: a variable may contain spaces or globs.
+        prefix="\"$prefix\"/"
+        rest=${env_rest#/}
+        query=$rest
+        dir_part=''
+        if [[ "$rest" == */ ]]; then
+            dir_part=${rest%/}
+            query=''
+        elif [[ "$rest" == */* ]]; then
+            dir_part=${rest%/*}
+            query=${rest##*/}
+        fi
+        if [[ -n "$dir_part" && -d "$env_value/$dir_part" ]]; then
+            directory="$env_value/$dir_part"
+            path_root=$directory
+            printf -v quoted_dir '%q' "$dir_part"
+            prefix+="$quoted_dir/"
+        fi
+    fi
+    # Completion searches the invoking directory, as fzfx's direct action does.
+    # The separate array action retains ov pick's ordinary project-root default.
+    local args=("${directory:-$PWD}" --query "$query")
+    if ov_pick_files "${args[@]}"; then
+        _ov_completion_splice "$_ov_before" "$_ov_after" "$_ov_cur" "$prefix" "$path_root"
+    fi
+}
+
+if [[ $- == *i* ]]; then
+    bind -m emacs -x '"\e/": _ov_smart_completion'
+fi

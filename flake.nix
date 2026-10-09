@@ -39,6 +39,10 @@
             postInstall = ''
               wrapProgram "$out/bin/org-view" --prefix PATH : "${lib.makeBinPath runtimeTools}"
               install -Dm644 README.md "$out/share/doc/org-view/README.md"
+              install -Dm644 shell/bash-completion.bash "$out/share/org-view/shell/bash-completion.bash"
+              install -Dm644 shell/pick-files.py "$out/share/org-view/shell/pick-files.py"
+              substituteInPlace "$out/share/org-view/shell/bash-completion.bash" \
+                --replace-fail ':-python3}' ':-${pkgs.python3}/bin/python3}'
               ln -s org-view "$out/bin/ov"
               ln -s org-view "$out/bin/c-org-preview"
             '';

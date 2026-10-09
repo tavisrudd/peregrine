@@ -217,7 +217,48 @@ Acceptance reads at most 4 MiB per location file and 64 MiB across the batch.
 
 Viewer output flags, document stdin, frontend sockets and multiple directory
 operands are rejected. Use `./pick` or `-- pick` to view a file named `pick`.
-Shell insertion and tmux popup wrappers are planned separately.
+#### Bash completion
+
+Source the Bash wrapper after any existing fzfx/fzf completion setup. It binds
+Alt-/ in Emacs editing mode and runs the picker directly in the terminal:
+
+```sh
+# Test the checkout's binary and wrapper in this shell.
+export OV_PICK_COMMAND="$HOME/src/org-view/target/debug/org-view"
+source "$HOME/src/org-view/shell/bash-completion.bash"
+```
+
+Type a command and partial argument, such as `emacs src/cli`, then press Alt-/.
+The picker starts from the shell's current directory with that partial word as
+its query. `Tab` collects targets; `Enter` inserts Bash-quoted arguments and
+returns to the prompt without running the command. Cancellation or errors leave
+the command line unchanged. Text after the cursor survives; when the cursor is
+inside a word, a separator keeps its remaining text from becoming part of a
+selected filename.
+
+This completion action converts each typed location to its containing file.
+Order and duplicates survive, and a filename ending in `:3:7` remains a filename.
+Supported `$VAR/` and `${VAR}/` path prefixes remain variable expressions, with
+quoted expansion. Command names, flags, variable completion, directory commands
+such as `cd`, and quoted or complex shell contexts delegate to
+`fzf_bash_completion` when it is available; otherwise they leave the line alone.
+
+For an independent file array, use:
+
+```sh
+if ov_pick_files . --query '#WorkerPermit'; then
+    printf '%s\n' "${OV_PICK_FILES[@]}"
+fi
+```
+
+`OV_PICK_FILES` contains raw absolute paths as separate Bash array elements.
+The array action uses the regular `ov pick` project-root default when no directory
+is supplied. The wrapper needs Bash 4.4 or newer and Python 3; `OV_PICK_COMMAND`
+selects the executable (default `ov`), and `OV_PICK_PYTHON` selects Python.
+The Nix package installs the sourced wrapper under
+`share/org-view/shell/bash-completion.bash` and supplies its Python default.
+Normal outcomes remove private temporary result files; forcibly terminating the
+shell can leave its private temporary directory. Tmux popup integration is later work.
 
 #### Multiple files
 
