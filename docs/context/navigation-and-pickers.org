@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
+#+routes: src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -1074,3 +1074,30 @@ uses a streaming positive-span compiler visitor, with no viewer or worker
 dependencies in the compiler itself. Whole-file scope enumerates lines touched
 by positive spans after the full file predicate passes, and keeps one file
 result when the predicate has only exclusions.
+
+
+* Zoxide directory menu
+:PROPERTIES:
+:ID: org:01a11f06-d6e4-76c2-99fd-f179267e98a6
+:ADDED: [2026-10-08 Thu 21:58]
+:END:
+
+The frame overlay owns a zoxide-backed shared entry window and an optional
+suspended project-file picker. The menu retains its initiating buffer key and
+explicit frame/window identity. The source fetches only noninteractive zoxide
+directory choices on the existing entry refresh worker; query editing and
+projection, selection, directory previews and drawing use the same controller
+as directory mode. Preview loading delegates to the directory source and never
+adds preview entries to the menu's choices. A generic preview option permits
+a listed cwd to show its preview instead of treating it as a protected root.
+
+Acceptance validates the directory and resolves fresh project/invocation
+endpoints on a cancellable worker. A matching live owner applies the result
+once: a suspended file picker uses its existing root-change method with a
+fresh-query option, while other callers use the shared directory opening.
+Choosing the current root still clears the old search. Directory zoom intent
+is cleared by this external root choice. Cancellation restores the suspended
+picker or leaves the original window alone. Replacement drops the old menu
+and its jobs; changing or closing the initiating owner rejects its result.
+The distinct minor map exposes the shared minibuffer commands. Standalone
+picker invocation does not admit the zoxide command.

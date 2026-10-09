@@ -107,6 +107,7 @@ mod window;
 #[cfg(test)]
 mod window_model_spike;
 mod xref;
+mod zoxide;
 pub(crate) use async_open::run_command;
 use async_open::{
     prepare_existing_source, prepare_initial_source, prepare_resized_visit, spawn_named, Ended,
@@ -619,8 +620,8 @@ fn hold_window_frame(
     source_hold_since: &mut Option<Instant>,
     now: Instant,
 ) -> bool {
-    if matches!(overlay, Overlay::FileInfo(_)) {
-        // The file info page covers the window.
+    if matches!(overlay, Overlay::FileInfo(_) | Overlay::Zoxide(_)) {
+        // These overlays cover the window and own their frame preparation.
         return false;
     }
     match &mut nav.source_view {
@@ -6344,6 +6345,47 @@ fn run_major_mode_command(
     navigation.settle(visit, Return::ModeSwitch, pending_visit);
 }
 
+fn finish_zoxide_menu(
+    mut menu: Box<zoxide::Menu>,
+    action: zoxide::Action,
+    runtime: &mut frame_state::SessionRuntime,
+    pending_entries: &mut Option<entry_view::Opening>,
+) {
+    match action {
+        zoxide::Action::Keep => runtime.frame.input.overlay = Overlay::Zoxide(menu),
+        zoxide::Action::Cancel => {
+            runtime.frame.input.overlay = menu
+                .previous
+                .take()
+                .map_or(Overlay::None, Overlay::FilePicker);
+        }
+        zoxide::Action::Accept { root, policy } => {
+            if let Some(mut picker) = menu.previous.take() {
+                picker.jump_to(root, policy);
+                let session = session_data(
+                    &runtime.messages,
+                    &runtime.frame.input.keymap,
+                    runtime.navigation.major_mode(),
+                );
+                picker.show_selection(
+                    &mut runtime.navigation,
+                    &session,
+                    runtime.frame.display.requested.height,
+                );
+                runtime.frame.input.overlay = Overlay::FilePicker(picker);
+            } else {
+                *pending_entries = entry_view::Opening::jump(
+                    &runtime.navigation,
+                    root,
+                    policy,
+                    runtime.frame.display.requested,
+                );
+                runtime.frame.input.overlay = Overlay::None;
+            }
+        }
+    }
+}
+
 fn run_core(
     source: &OutlineDocument,
     path: &Path,
@@ -6747,6 +6789,18 @@ fn run_core(
             true,
             Instant::now(),
         );
+        if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
+            if menu.applicable(&runtime.navigation) {
+                menu.fit(menu.layout(runtime.frame.display.surface));
+                let changed = menu.poll();
+                let action = menu.take_action();
+                let completed = !matches!(action, zoxide::Action::Keep);
+                finish_zoxide_menu(menu, action, &mut runtime, &mut pending_entries);
+                runtime.frame.display.redraw |= changed || completed;
+            } else {
+                runtime.frame.display.redraw = true;
+            }
+        }
         if let Some(entries) = &mut runtime.navigation.app.entries {
             entries.set_preview_frame_interval(entry_frame_interval);
             entries.fit(entry_layout);
@@ -7210,6 +7264,7 @@ fn run_core(
         if !matches!(
             runtime.frame.input.overlay,
             Overlay::FilePicker(_)
+                | Overlay::Zoxide(_)
                 | Overlay::MarkPicker(_)
                 | Overlay::CommandPalette(_)
                 | Overlay::ThemePicker(_)
@@ -7334,15 +7389,20 @@ fn run_core(
             // old rows as a ghost rather than holding the frame.
             let ghosting = runtime.ghosting();
             let window_held = early_event.is_none()
-                && !ghosting
-                && (geometry_pending
-                    || companion_pending
-                    || hold_window_frame(
-                        &mut runtime.navigation,
-                        &runtime.frame.input.overlay,
-                        &mut source_hold_since,
-                        Instant::now(),
-                    ));
+                && match &mut runtime.frame.input.overlay {
+                    Overlay::Zoxide(menu) => menu.entries_mut().holding_preview_frame(),
+                    _ => {
+                        !ghosting
+                            && (companion_pending
+                                || geometry_pending
+                                || hold_window_frame(
+                                    &mut runtime.navigation,
+                                    &runtime.frame.input.overlay,
+                                    &mut source_hold_since,
+                                    Instant::now(),
+                                ))
+                    }
+                };
             if window_held {
                 runtime.frame.display.timer.hold(Instant::now());
                 if let Some(input) = runtime.frame.input.deferred_event.take() {
@@ -7365,7 +7425,7 @@ fn run_core(
                 let which_key = (!menu_active && runtime.frame.input.which_key_visible)
                     .then(|| runtime.frame.input.keymap.which_key(screen_width))
                     .flatten();
-                let layout = runtime
+                let mut layout = runtime
                     .navigation
                     .source_view
                     .as_ref()
@@ -7377,6 +7437,9 @@ fn run_core(
                         x: runtime.selected_column(),
                         frame_width: screen_width,
                     });
+                if let Overlay::Zoxide(menu) = &runtime.frame.input.overlay {
+                    layout = menu.layout(runtime.frame.display.surface);
+                }
                 runtime
                     .frame
                     .display
@@ -7402,6 +7465,17 @@ fn run_core(
                         .display
                         .canvas
                         .copy_from(info.cached_canvas(screen_width, screen_height)?);
+                } else if let Overlay::Zoxide(menu) = &mut runtime.frame.input.overlay {
+                    runtime.frame.display.others.clear();
+                    menu.draw(&mut runtime.frame.display.canvas, layout)?;
+                    if let Some(identity) = runtime
+                        .navigation
+                        .displayed_identity
+                        .as_ref()
+                        .and_then(|identity| identity.runtime())
+                    {
+                        entry_pointer::stage_window(menu.entries_mut(), identity, layout);
+                    }
                 } else {
                     let mut layout = layout;
                     layout.input_active = runtime.frame.input.overlay.is_none();
@@ -7446,6 +7520,7 @@ fn run_core(
                         });
                 let left_echo = match &runtime.frame.input.overlay {
                     Overlay::FilePicker(picker) => picker.echo(),
+                    Overlay::Zoxide(menu) => menu.error(),
                     Overlay::Xref(picker) => picker.error_message(),
                     Overlay::MarkPicker(picker) => picker.preview.error.as_deref(),
                     Overlay::CommandPalette(_)
@@ -7494,13 +7569,11 @@ fn run_core(
                         .is_some_and(|(message, _)| left_echo == Some(message.as_str()))
                         && pulse.active(Instant::now())
                 });
-                let prompt = runtime
-                    .frame
-                    .input
-                    .overlay
-                    .is_none()
-                    .then(|| runtime.navigation.window().minibuffer_prompt())
-                    .flatten();
+                let prompt = match &runtime.frame.input.overlay {
+                    Overlay::Zoxide(menu) => menu.minibuffer_prompt(),
+                    Overlay::None => runtime.navigation.window().minibuffer_prompt(),
+                    _ => None,
+                };
                 if let Some(prompt) = prompt {
                     frame_state::draw_minibuffer_prompt(
                         &mut runtime.frame.display.canvas,
@@ -7544,6 +7617,10 @@ fn run_core(
                     }
                 }
 
+                if let Overlay::Zoxide(menu) = &mut runtime.frame.input.overlay {
+                    entry_pointer::commit_window(menu.entries_mut(), serial);
+                    menu.entries_mut().commit_preview_paint(serial);
+                }
                 entry_pointer::commit(
                     &mut runtime.navigation,
                     runtime.frame.display.presenter.presented_serial(),
@@ -8107,6 +8184,12 @@ fn run_core(
                     continue;
                 }
             }
+            if matches!(&runtime.frame.input.overlay, Overlay::Zoxide(menu) if menu.waiting())
+                && !deadline_frame
+                && !key_input::poll(Duration::from_millis(16))?
+            {
+                continue;
+            }
             if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
                 if picker.poll_scan() {
                     if let Some(notice) = picker.scan_notice() {
@@ -8538,6 +8621,44 @@ fn run_core(
             runtime.frame.display.presenter.invalidate();
             runtime.frame.display.canvas.positions.failed();
             runtime.frame.display.redraw = true;
+        }
+        if !matches!(input, Event::Key(_)) {
+            if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
+                let action = match &input {
+                    Event::Paste(text) => menu.command_text(ViewCommand::EntrySelfInsert, text),
+                    Event::Mouse(mouse) => {
+                        if matches!(
+                            mouse.kind,
+                            MouseEventKind::Down(_)
+                                | MouseEventKind::ScrollUp
+                                | MouseEventKind::ScrollDown
+                        ) {
+                            menu.revoke_validation();
+                        }
+                        if let Some(identity) = runtime
+                            .navigation
+                            .displayed_identity
+                            .as_ref()
+                            .and_then(|identity| identity.runtime())
+                        {
+                            entry_pointer::dispatch_window(
+                                runtime.navigation.major_mode(),
+                                menu.entries_mut(),
+                                &mut runtime.frame.input.keymap,
+                                runtime.frame.display.presented,
+                                identity,
+                                runtime.frame.display.presenter.presented_serial(),
+                                *mouse,
+                            );
+                        }
+                        zoxide::Action::Keep
+                    }
+                    _ => zoxide::Action::Keep,
+                };
+                finish_zoxide_menu(menu, action, &mut runtime, &mut pending_entries);
+                runtime.frame.display.redraw = true;
+                continue;
+            }
         }
         let cursor_replay = matches!(input, Event::Key(key) if key.code == KeyCode::Null)
             && runtime
@@ -9034,6 +9155,56 @@ fn run_core(
                 runtime.frame.input.which_key_visible = false;
                 runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
                     .then(|| Instant::now() + WHICH_KEY_DELAY);
+                if resolution == KeyResolution::Command(ViewCommand::ZoxideJump) {
+                    if !matches!(
+                        &runtime.frame.input.overlay,
+                        Overlay::None | Overlay::Zoxide(_)
+                    ) && !matches!(&runtime.frame.input.overlay, Overlay::FilePicker(picker) if picker.is_project_files())
+                    {
+                        runtime.navigation.echo(
+                            "Close the current menu before jumping to a directory".to_owned(),
+                        );
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
+                    runtime.cancel_entry_acceptance();
+                    let previous = if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide()
+                    {
+                        menu.previous.take()
+                    } else {
+                        runtime.frame.input.overlay.take_file_picker()
+                    };
+                    let cwd = previous
+                        .as_ref()
+                        .map(|picker| picker.root().to_owned())
+                        .or_else(|| {
+                            runtime
+                                .navigation
+                                .app
+                                .entries
+                                .as_ref()
+                                .map(|entries| entries.root().to_owned())
+                        })
+                        .unwrap_or_else(|| PathBuf::from("."));
+                    runtime.frame.input.overlay = Overlay::Zoxide(Box::new(zoxide::Menu::new(
+                        cwd,
+                        runtime.navigation.key(),
+                        runtime.navigation.selected_window_ref(),
+                        previous,
+                        runtime.frame.display.surface,
+                    )));
+                    runtime.frame.display.redraw = true;
+                    continue;
+                }
+                if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
+                    let action = match resolution {
+                        KeyResolution::Command(command) => menu.command(command, key),
+                        _ => zoxide::Action::Keep,
+                    };
+                    finish_zoxide_menu(menu, action, &mut runtime, &mut pending_entries);
+                    runtime.frame.display.redraw = true;
+                    continue;
+                }
                 if runtime.frame.input.overlay.is_none() {
                     if let KeyResolution::Command(command) = resolution {
                         if runtime
@@ -9855,6 +10026,7 @@ fn run_core(
             && !matches!(
                 runtime.frame.input.overlay,
                 Overlay::MarkPicker(_)
+                    | Overlay::Zoxide(_)
                     | Overlay::FilePicker(_)
                     | Overlay::CommandPalette(_)
                     | Overlay::ThemePicker(_)
@@ -10231,7 +10403,8 @@ fn run_core(
                             )
                         || matches!(
                             command,
-                            ViewCommand::EntrySearch
+                            ViewCommand::ZoxideJump
+                                | ViewCommand::EntrySearch
                                 | ViewCommand::EntryNextMatch
                                 | ViewCommand::EntryPreviousMatch
                                 | ViewCommand::EntrySelectRow

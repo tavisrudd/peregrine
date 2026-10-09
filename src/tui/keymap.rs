@@ -118,6 +118,7 @@ pub(crate) enum Command {
     /// Copy an Org link to point to the system clipboard.
     StoreLink,
     Suspend,
+    ZoxideJump,
     OpenProjectFile,
     OpenMarkedBuffer,
     /// Split the selected window into two side by side.
@@ -287,6 +288,7 @@ pub(super) enum Resolution {
 pub(crate) enum Mode {
     Tree,
     Picker,
+    Zoxide,
     EntrySearch,
     Isearch,
     HeadingSearch,
@@ -311,6 +313,7 @@ impl Mode {
     pub(crate) fn name(self) -> Name {
         Name::core(match self {
             Self::Picker => "picker-mode",
+            Self::Zoxide => "zoxide-mode",
             Self::EntrySearch => "directory-search-mode",
             Self::Tree => "tree-mode",
             Self::Isearch => "isearch-mode",
@@ -633,11 +636,13 @@ impl Keymap {
         map.bind_kbd("x i", Command::FileInfo).unwrap();
         map.bind_kbd("c", Command::StoreLink).unwrap();
         map.bind_kbd("M-x", Command::Execute).unwrap();
+        map.bind_kbd("M-z", Command::ZoxideJump).unwrap();
         map.bind_kbd("M-r", Command::ToggleFundamentalMode).unwrap();
         map.bind_kbd("?", Command::Help).unwrap();
         map.bind_kbd_in(Scope::Global, "M-.", Command::FindDefinition)
             .unwrap();
         for mode in [
+            Mode::Zoxide,
             Mode::EntrySearch,
             Mode::Isearch,
             Mode::HeadingSearch,
@@ -731,8 +736,21 @@ impl Keymap {
             .unwrap();
         map.bind_kbd_in(picker, "M-RET", Command::PickerCollectFile)
             .unwrap();
+        let zoxide = Scope::Minor(Mode::Zoxide);
+        for (key, command) in [
+            ("M-z", Command::ZoxideJump),
+            ("<paste>", Command::EntrySelfInsert),
+            ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
+            ("<directory-row> <wheel-up>", Command::MenuPrevious),
+            ("<directory-row> <wheel-down>", Command::MenuNext),
+        ] {
+            map.bind_kbd_in(zoxide, key, command).unwrap();
+        }
         let file = Scope::Minor(Mode::FindFile);
         let entries = Scope::Minor(Mode::EntrySearch);
+        map.bind_kbd_in(file, "M-z", Command::ZoxideJump).unwrap();
+        map.bind_kbd_in(entries, "M-z", Command::ZoxideJump)
+            .unwrap();
         for (key, command) in [
             ("<paste>", Command::EntrySelfInsert),
             ("ESC", Command::BuryBuffer),
@@ -1158,7 +1176,11 @@ impl Keymap {
     pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {
         let resolution = self.feed_chord(key.into());
         if resolution == Resolution::Unbound
-            && self.state.active.contains(&Scope::Minor(Mode::EntrySearch))
+            && self
+                .state
+                .active
+                .iter()
+                .any(|scope| matches!(scope, Scope::Minor(Mode::EntrySearch | Mode::Zoxide)))
             && typed_char(key).is_some()
         {
             Resolution::Command(Command::EntrySelfInsert)
@@ -1224,6 +1246,7 @@ impl Command {
             Self::End => "end",
             Self::EditInEditor => "open editor",
             Self::Suspend => "suspend",
+            Self::ZoxideJump => "zoxide jump",
             Self::OpenProjectFile => "project file",
             Self::OpenMarkedBuffer => "marked buffers",
             Self::SplitWindowRight => "split right",
@@ -1371,6 +1394,7 @@ impl Command {
             Self::End => "Move point to the end of the buffer, leaving a mark.",
             Self::EditInEditor => "Open the location at point in your editor (OV_EDITOR, FZFX_EDITOR, EDITOR, else emacsclient).",
             Self::Suspend => "Suspend to the shell; fg resumes with a full redraw.",
+            Self::ZoxideJump => "Choose a directory from zoxide in an ov menu with right-pane previews. Change the current directory or file listing to that directory; from another buffer, open a directory listing there.",
             Self::OpenProjectFile => "Find a project file, with a live preview of the selection.",
             Self::OpenMarkedBuffer => "Switch among the files in the global mark ring.",
             Self::SplitWindowRight => "Split the window into two side by side, showing the same buffer at the same point; the left one stays selected.",
@@ -1532,6 +1556,7 @@ impl Command {
         Self::BuryBuffer,
         Self::ToggleFundamentalMode,
         Self::FindDefinition,
+        Self::ZoxideJump,
         Self::OpenProjectFile,
         Self::OpenMarkedBuffer,
         Self::SplitWindowRight,
@@ -1695,6 +1720,7 @@ impl Command {
             Self::ShowFileMarks => Id::global("consult-mark"),
             Self::IsearchReverse => Id::global("isearch-backward"),
             Self::FindDefinition => Id::global("xref-find-definitions"),
+            Self::ZoxideJump => Id::global("zoxide-jump"),
             Self::OpenProjectFile => Id::global("find-project-file"),
             Self::OpenMarkedBuffer => Id::global("consult-buffers"),
             Self::SplitWindowRight => Id::global("split-window-right"),
@@ -2107,7 +2133,7 @@ impl Command {
             | Self::EnableTheme
             | Self::DisableTheme
             | Self::Quit => true,
-            Self::Execute => context.window_input,
+            Self::Execute | Self::ZoxideJump => context.window_input,
             Self::PickerMode => context.window_input && context.entries_live,
             Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
             Self::PickerToggleSelection
@@ -4448,5 +4474,82 @@ mod tests {
             context.window_input = false;
             assert!(!Command::PickerMode.available(&context));
         }
+    }
+    #[test]
+    fn zoxide_jump_is_named_and_bound_in_each_invoking_interface() {
+        let mut map = Keymap::document_defaults();
+        let key = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::ALT);
+        for minors in [
+            &[][..],
+            &[Mode::Minibuffer, Mode::EntrySearch][..],
+            &[Mode::Minibuffer, Mode::FindFile][..],
+            &[Mode::Minibuffer, Mode::Zoxide][..],
+        ] {
+            map.set_modes(&ORG_MODE, minors, &[]);
+            assert_eq!(map.feed(key), Resolution::Command(Command::ZoxideJump));
+        }
+        assert_eq!(
+            Command::ZoxideJump
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/zoxide-jump"
+        );
+        assert_eq!(
+            Mode::Zoxide.name().render(NameDisplay::Qualified),
+            "core/zoxide-mode"
+        );
+        assert!(Command::named().any(|command| command == Command::ZoxideJump));
+        assert!(!Command::ZoxideJump.passes_key_through());
+        for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
+            let mut context = CommandContext::for_mode(mode);
+            assert!(Command::ZoxideJump.available(&context));
+            context.window_input = false;
+            assert!(!Command::ZoxideJump.available(&context));
+            context.window_input = true;
+            context.pick_invocation = true;
+            assert!(!Command::ZoxideJump.available(&context));
+        }
+    }
+
+    #[test]
+    fn zoxide_menu_reuses_query_and_selection_commands() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide], &[]);
+        for (key, command) in [
+            (
+                KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+                Command::MenuNext,
+            ),
+            (
+                KeyEvent::new(KeyCode::Up, KeyModifiers::NONE),
+                Command::MenuPrevious,
+            ),
+            (
+                KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+                Command::MenuAccept,
+            ),
+            (
+                KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+                Command::MenuCancel,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+                Command::MenuCancel,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL),
+                Command::InputStart,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),
+                Command::EntrySelfInsert,
+            ),
+        ] {
+            assert_eq!(map.feed(key), Resolution::Command(command));
+        }
+        assert_eq!(
+            map.feed_paste(),
+            Resolution::Command(Command::EntrySelfInsert)
+        );
     }
 }

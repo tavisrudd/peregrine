@@ -862,6 +862,12 @@ Zoom is per window, including when two windows display the same buffer.
   proved source mapping, with acceptance validating the retained source stamp.
   Keyboard collection of arbitrary preview points remains later work.
 
+- <<decision-zoxide-directory-menu>> User direction, 2026-10-08: =M-z= opens
+  an ov-controlled menu whose choices come only from zoxide, with directory
+  previews on the right. Acceptance changes cwd within =x d= or =x f=;
+  from another buffer, select first and then open =x d= at that directory.
+  [[file:../notes/C462/index.org][The zoxide menu card]] owns implementation.
+
 - <<decision-directory-zoom-root-return>> User direction, 2026-10-08: after
   Enter zooms into a directory, =M-.= returns to the project root and restores
   root focus while preserving any query and its editing cursor.

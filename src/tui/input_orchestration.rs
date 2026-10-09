@@ -250,6 +250,7 @@ pub(super) fn active_minor_modes(
         if matches!(
             mode,
             KeyMode::EntrySearch
+                | KeyMode::Zoxide
                 | KeyMode::Isearch
                 | KeyMode::HeadingSearch
                 | KeyMode::TreeSearch

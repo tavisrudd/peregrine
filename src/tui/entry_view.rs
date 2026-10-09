@@ -862,6 +862,8 @@ pub(super) struct EntryWindow {
     accepting: bool,
     pending_accept: bool,
     notice: String,
+    notice_is_error: bool,
+    show_root_preview: bool,
     presentation: EntryPresentation,
     modeline: super::modeline::ModelineCache,
     root_label: String,
@@ -889,7 +891,7 @@ enum EntryInvocation {
     Launcher,
 }
 impl EntryWindow {
-    fn from_snapshot(
+    pub(super) fn from_snapshot(
         source: &'static dyn EntrySource,
         mode: &'static MajorMode,
         snapshot: OwnedSnapshot,
@@ -968,6 +970,8 @@ impl EntryWindow {
             accepting: false,
             pending_accept: false,
             notice: String::new(),
+            notice_is_error: false,
+            show_root_preview: false,
             presentation: EntryPresentation::Navigation,
             theme: super::faces::generation(),
             pointer_generation: 0,
@@ -1002,6 +1006,9 @@ impl EntryWindow {
         next.root_zoomed = self.root_zoomed;
         next.keep_initial_focus = self.keep_initial_focus;
         next.previewing = self.previewing;
+        next.show_root_preview = self.show_root_preview;
+        next.notice_is_error = self.notice_is_error;
+        next.notice = self.notice.clone();
         next.preview_placement = self.preview_placement;
         next.theme = self.theme;
         next.pointer_generation = self.pointer_generation;
@@ -1013,6 +1020,19 @@ impl EntryWindow {
     }
     pub(super) fn root(&self) -> &Path {
         self.snapshot.root()
+    }
+    /// Entry menus may include their own root as an ordinary previewed choice.
+    pub(super) fn show_root_preview(&mut self) {
+        self.show_root_preview = true;
+    }
+    pub(super) fn acceptance_ready(&self) -> bool {
+        self.job.is_none()
+            && self.query_job.is_none()
+            && self.refresh.is_none()
+            && !self.discovery_pending()
+    }
+    pub(super) fn notice_error(&self) -> Option<&str> {
+        self.notice_is_error.then_some(self.notice.as_str())
     }
     pub(super) fn root_policy(&self) -> Option<&super::root_policy::RootPolicy> {
         self.buffer.root_policy.as_ref()
@@ -1149,8 +1169,9 @@ impl EntryWindow {
         }
     }
     fn preview_selection(&self) -> Option<&(PathBuf, bool)> {
-        self.selected_target()
-            .filter(|(path, directory)| !directory || path != self.snapshot.root())
+        self.selected_target().filter(|(path, directory)| {
+            self.show_root_preview || !directory || path != self.snapshot.root()
+        })
     }
     fn select_preview(&mut self) {
         self.select_metadata();
@@ -1220,10 +1241,11 @@ impl EntryWindow {
         )
     }
     pub(super) fn allocations(&self, layout: FrameLayout) -> super::window::EntryPreviewLayout {
-        let root_selected = self.selected_target().map_or_else(
-            || self.query.is_empty() && self.snapshot.initial_selection().is_some(),
-            |(path, directory)| *directory && path == self.snapshot.root(),
-        );
+        let root_selected = !self.show_root_preview
+            && self.selected_target().map_or_else(
+                || self.query.is_empty() && self.snapshot.initial_selection().is_some(),
+                |(path, directory)| *directory && path == self.snapshot.root(),
+            );
         if self.presentation == EntryPresentation::Navigation && !root_selected {
             ResponsivePolicy::entry_preview(layout.rects.body, self.preview_placement)
         } else {
@@ -1239,6 +1261,7 @@ impl EntryWindow {
         }
     }
     fn install_projection(&mut self, prepared: Prepared) {
+        self.notice_is_error = false;
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.preferred_target = None;
         self.collection_status = prepared.collection_status;
@@ -1307,6 +1330,34 @@ impl EntryWindow {
             self.schedule();
         }
     }
+    /// Wait for currently scheduled facts without changing ordinary publication.
+    /// Preview frame timing remains independent of entry acceptance readiness.
+    #[cfg(test)]
+    pub(super) fn wait_ready(&mut self) -> bool {
+        let mut waited = false;
+        if let Some(job) = self.buffer.current.lock().unwrap().discovery.as_mut() {
+            job.wait_ready();
+            waited = true;
+        }
+        if let Some(job) = self.refresh.as_mut() {
+            job.wait_ready();
+            waited = true;
+        }
+        if let Some(job) = self.query_job.as_mut() {
+            job.wait_ready();
+            waited = true;
+        }
+        if let Some(job) = self.job.as_mut() {
+            job.wait_ready();
+            waited = true;
+        }
+        if let Some(job) = self.metadata_job.as_mut() {
+            job.wait_ready();
+            waited = true;
+        }
+        self.poll();
+        waited
+    }
     pub(super) fn poll(&mut self) -> bool {
         if self.opening_pending {
             return false;
@@ -1350,6 +1401,7 @@ impl EntryWindow {
                     }
                 }
                 Err(error) => {
+                    self.notice_is_error = true;
                     self.notice = error;
                     self.cancel_accept();
                     self.clear_query_results();
@@ -1380,6 +1432,7 @@ impl EntryWindow {
                 }
                 Ok(_) => {}
                 Err(error) => {
+                    self.notice_is_error = true;
                     self.notice = error;
                     self.cancel_accept();
                     self.clear_query_results();
@@ -1398,6 +1451,7 @@ impl EntryWindow {
                 }
                 Ok(_) => {}
                 Err(error) => {
+                    self.notice_is_error = true;
                     self.notice = error;
                     self.cancel_accept();
                     self.clear_query_results();
@@ -1438,6 +1492,7 @@ impl EntryWindow {
         changed | preview_changed
     }
     fn fail_opening(&mut self, error: String) {
+        self.notice_is_error = true;
         self.opening_pending = false;
         self.unprepared = true;
         self.notice = error;
@@ -1561,6 +1616,7 @@ impl EntryWindow {
         self.select_metadata();
     }
     fn refresh(&mut self, policy: EntryPolicy) {
+        self.notice_is_error = false;
         let Some((revision, generation)) = self.buffer.current.try_lock().ok().map(|mut shared| {
             shared.discovery = None;
             shared.discovery_error = None;
@@ -2489,6 +2545,19 @@ impl Opening {
             .as_ref()
             .and_then(|policy| policy.project_root.as_ref())
             != Some(&opening.requested_root);
+        Some(opening)
+    }
+
+    /// A chosen external directory starts fresh invocation/project endpoints.
+    pub(super) fn jump(
+        nav: &Navigation,
+        root: PathBuf,
+        policy: super::root_policy::RootPolicy,
+        size: ScreenSize,
+    ) -> Option<Self> {
+        let mut opening =
+            Self::reroot(nav, crate::mode::launcher_mode(), root, Some(policy), size)?;
+        opening.root_zoomed = false;
         Some(opening)
     }
 

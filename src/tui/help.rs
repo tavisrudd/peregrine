@@ -228,6 +228,12 @@ const AREAS: &[Area] = &[
         mode: Some(Mode::FindFile),
     },
     Area {
+        title: "Zoxide directories",
+        intro: "M-z opens an ov-controlled directory menu whose choices come only from zoxide. Moving selection updates the directory preview in the right pane. Enter changes the current directory or file listing to the chosen directory with a fresh query; from another buffer it opens a directory listing there. Escape or C-g keeps the invoking view. The optional zoxide executable must be installed.",
+        commands: &[Command::ZoxideJump],
+        mode: None,
+    },
+    Area {
         title: "Directory trees",
         intro: "The temporary directory view starts at the project root or invocation directory; M-. toggles between them. It filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter opens files or reroots at directories. Escape or C-g closes the view and returns to its invoking buffer. The query remains while this view is active, including under overlays; C-u clears it. A new x d starts fresh.",
         commands: &[
@@ -914,5 +920,12 @@ mod tests {
             assert!(text.contains(name), "{name}");
         }
         assert!(text.contains("M-x core/picker-clear-selection"));
+    }
+    #[test]
+    fn help_exposes_zoxide_jump_with_qualified_name() {
+        let text = help_for("a.org");
+        assert!(text.contains("Zoxide directories"));
+        assert!(text.contains("core/zoxide-jump"));
+        assert!(text.contains("M-z"));
     }
 }

@@ -3,6 +3,24 @@
 use crate::render::visible_width;
 use unicode_width::UnicodeWidthChar;
 
+pub(super) fn compact_path_label(label: &str, width: usize) -> String {
+    if visible_width(label) <= width {
+        return label.to_owned();
+    }
+    let mut used = 1;
+    let mut chars = Vec::new();
+    for ch in label.chars().rev() {
+        let size = ch.width().unwrap_or(0);
+        if used + size > width {
+            break;
+        }
+        chars.push(ch);
+        used += size;
+    }
+    let tail: String = chars.into_iter().rev().collect();
+    format!("…{tail}")
+}
+
 pub(super) fn label_width(text: &str) -> usize {
     text.chars().map(|ch| ch.width().unwrap_or(0)).sum()
 }

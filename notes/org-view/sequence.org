@@ -72,7 +72,6 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-08 Thu 21:45]
 :END:
 
-- [[file:../C462/index.org][C462]] — Zoxide directory menu on M-z; explicitly next by user request.
 
 ** 1. Real bugs
 :PROPERTIES:

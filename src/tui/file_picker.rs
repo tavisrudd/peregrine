@@ -1,6 +1,7 @@
 //! Project file completion with bounded preview work.
 
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
+use super::label::compact_path_label;
 use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::visit_ring::{RingEntry, VisitRing};
@@ -23,7 +24,6 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use unicode_width::UnicodeWidthChar;
 
 /// The whole project scan, both `rg` runs together, stops at this deadline.
 const SCAN_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
@@ -202,6 +202,7 @@ const MAX_ROOT_VISITS: usize = 32;
 enum RootChange {
     New,
     Step,
+    Fresh,
 }
 
 /// A selection waiting for the scan: `path`, as long as the selection is
@@ -253,6 +254,24 @@ impl SearchSelection for FilePicker {
 }
 
 impl FilePicker {
+    pub(super) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// An external directory choice starts a fresh search and new endpoints.
+    pub(super) fn jump_to(&mut self, root: PathBuf, policy: super::root_policy::RootPolicy) {
+        self.root_policy = policy;
+        self.change_root(
+            RootVisit {
+                root,
+                query: String::new(),
+                input_cursor: 0,
+                selected: None,
+            },
+            RootChange::Fresh,
+        );
+    }
+
     /// Handles one input while the picker is open: a directory command,
     /// query and selection edits, previews, and accepting or cancelling.
     /// Previews and an accepted file go through `nav`; the caller keeps the
@@ -834,7 +853,7 @@ impl FilePicker {
             input_cursor,
             selected,
         } = target;
-        if root == self.root || root.as_os_str().is_empty() {
+        if (root == self.root && change != RootChange::Fresh) || root.as_os_str().is_empty() {
             return false;
         }
         let left = self.root_visit();
@@ -1113,24 +1132,6 @@ fn candidate_label_for_relative(path: &Path, relative: &Path) -> String {
         return name;
     }
     display_home_path(relative)
-}
-
-fn compact_path_label(label: &str, width: usize) -> String {
-    if visible_width(label) <= width {
-        return label.to_owned();
-    }
-    let mut used = 1;
-    let mut chars = Vec::new();
-    for ch in label.chars().rev() {
-        let size = ch.width().unwrap_or(0);
-        if used + size > width {
-            break;
-        }
-        chars.push(ch);
-        used += size;
-    }
-    let tail: String = chars.into_iter().rev().collect();
-    format!("…{tail}")
 }
 
 fn color_directory_segments(label: &str) -> String {
@@ -1870,6 +1871,37 @@ mod tests {
         fs::write(root.join("top.md"), "# Top\n").unwrap();
         fs::write(root.join("notes/deep/leaf.org"), "* Leaf\n").unwrap();
         root
+    }
+
+    #[test]
+    fn external_directory_choice_resets_same_root_and_installs_new_endpoints() {
+        let root = toggle_fixture("zoxide-fresh-root");
+        let mut picker = FilePicker::from_directory(&root, test_origin());
+        picker.scan_job.as_mut().unwrap().wait_ready();
+        assert!(picker.poll_scan());
+        picker.query = "top".to_owned();
+        picker.input_cursor = 2;
+        picker.refresh();
+        picker.jump_to(
+            root.clone(),
+            super::super::root_policy::RootPolicy {
+                invocation_directory: root.clone(),
+                project_root: Some(root.clone()),
+            },
+        );
+        assert_eq!(picker.root(), root);
+        assert!(picker.query.is_empty());
+        assert_eq!(picker.input_cursor, 0);
+        assert!(!picker.selection_explicit);
+        assert!(picker.wanted_selection.is_none());
+        assert_eq!(picker.root_policy.invocation_directory, root);
+        picker.scan_job.as_mut().unwrap().wait_ready();
+        assert!(picker.poll_scan());
+        assert_eq!(
+            picker.toggle_root(),
+            Err("The project root is this directory".to_owned())
+        );
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

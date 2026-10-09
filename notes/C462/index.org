@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C462
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request, 2026-10-08: M-z selects a zoxide cwd in x d and x f; from another buffer select first, then open x d; follow fzfx shell behavior.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a11ef9-cc4c-700a-8b20-902acc780501
 :ADDED: [2026-10-08 Thu 21:44]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 21:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C462 — Zoxide directory menu on M-z
 #+date: 2026-10-08
@@ -80,10 +85,15 @@ selected view's root without silently altering other windows. Define the new
 root's project/invocation endpoints through the existing root policy before
 implementation. No process-wide cwd mutation is needed for listing behavior.
 
-* TODO Zoxide directory menu on M-z
+* DONE Zoxide directory menu on M-z
 :PROPERTIES:
 :ID: org:01a11ef9-cc4c-700a-8b20-9027c609c206
 :ADDED: [2026-10-08 Thu 21:44]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 22:18] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Implement one named zoxide directory-selection command, bound to =M-z= in
@@ -93,3 +103,116 @@ caller. Fetch candidates on a cancellable worker, then apply a validated
 selection once to the initiating window. Add regression coverage for the three
 entry points and cancellation, run terminal and performance checks appropriate
 to the changed paths, and document the command and optional runtime dependency.
+
+
+** Implementation route
+:PROPERTIES:
+:ID: org:01a11f06-d6d1-72e8-98c5-bcc33b9d0969
+:ADDED: [2026-10-08 Thu 21:58]
+:END:
+
+Reuse the generic entry window inside a frame overlay, with zoxide as the only
+choice source and the directory source supplying previews. Park a project-file
+picker for cancellation. Validate acceptance on a worker, then apply through
+one guarded path. The selected directory is the new invocation endpoint;
+project discovery starts there, while the initial listing remains exactly
+that chosen directory. One coherent implementation batch includes code,
+regressions, current documentation and terminal validation.
+
+The menu and acceptance worker belong to the frame overlay, addressed to its
+initiating buffer and WindowRef. Replacing the overlay drops stale workers;
+publication must still match that owner. Warm polling performs no scan or
+query allocation, and no work is added when the menu is absent. The retained
+control is the committed parent tree at =8d3e73f3= with the pinned toolchain.
+
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a11f13-fd35-73d0-8c3d-086734ebd234
+:ADDED: [2026-10-08 Thu 22:12]
+:END:
+
+The named =core/zoxide-jump= command and =M-z= open an ov-controlled directory
+menu with searchable zoxide-only choices. Native entry-window movement, query
+editing, mouse selection and responsive directory previews remain shared.
+Long choice labels retain their directory names through the shared path fitter;
+filtering still searches each full path. Choosing a cwd starts a fresh search
+in the current directory or project-file interface, or opens directory mode
+from another buffer. Choosing the current cwd also resets the search.
+
+Cancellation preserves the invoking buffer or the suspended file picker,
+including its query, cursor and selected preview. Errors remain recoverable
+inside the menu. A worker validates the selected directory and discovers its
+new root policy; publication requires the original frame/window and buffer.
+Keyboard, paste, pointer movement of selection, cancellation and replacement
+invalidate pending acceptance. Other overlays retain their own cancellation
+and acceptance lifecycle; this command is unavailable during standalone picking.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a11f13-fd35-73d0-8c3d-08663eb0e345
+:ADDED: [2026-10-08 Thu 22:12]
+:END:
+
+Formatting, workspace tests and warning-free Clippy pass. Regression coverage
+checks exclusive raw-path choices, bounded malformed output, hidden parent-path
+matching with fitted labels, recoverable fetch and destination errors, and
+fresh same-root file-picker searches. Tests wait on publication channels.
+Warm idle polling allocates nothing; query preparation has a linear allocation
+ceiling across small and larger candidate fixtures.
+
+The real-terminal checker passes at desktop and phone widths, covering all
+three entry points, named invocation, query and cursor cancellation, exact
+chosen roots, repeated and same-root jumps, fresh project toggles, missing and
+failed zoxide commands, empty choices and unavailable destinations. The stub
+records only =zoxide query --list=. Desktop row clicks and wheel movement update
+ordinary directory previews. Opened screenshots confirm tail-preserving labels,
+native prompt ownership, right-pane previews when wide and the existing
+responsive preview layout when narrow. Manual checks also pass from generated
+help and over split windows.
+
+Independent review verified result ownership, worker cancellation, shared preview
+preparation and input routing. The existing early-event hold gate remains around
+the whole frame-hold decision, so an already-read key is retained. Full-frame
+menu preparation and drawing use terminal surface dimensions consistently;
+accepted directory buffers use the selected window's allocation.
+
+** Performance boundary
+:PROPERTIES:
+:ID: org:01a11f19-a183-746d-ac2e-24aaca048584
+:ADDED: [2026-10-08 Thu 22:18]
+:END:
+
+The retained comparison accepts the shared-path changes without a measured
+speed improvement. The clean control is =8d3e73f3840c=; the candidate contains
+only this card's owned changes. Both release arms and their retained test
+executables use Rust 1.99.0 through the same retention cache. Executable digest
+prefixes are =3f7cd26a0f55f05c= and =4f0e6b9525e646b4=. Six interleaved rounds
+include an A/A null, six input-path layouts, CPU 18, disabled address
+randomization and fully enabled user-mode counters. Print-round load averages
+range from 1.63 to 1.74.
+
+Decorated Markdown output matches at widths 100 and 54. Median instruction
+ratios are 0.99911 and 1.00045, within the control layout and null variation;
+cycle medians are 1.01504 and 1.00076 and do not establish an improvement.
+The agents-guide fixture digest begins =4647d2de7b25d497=.
+Source arrow, page and wheel sweeps preserve visited lines and warm output at
+100x30 and 54x30. Warm median frame times remain 29.5–39 microseconds, with no
+warm frames over eight milliseconds in any arm. Cold styling retains occasional
+misses in all arms.
+
+The file-picker workload uses 40 files, 80 lines per file and 12 Down keys at
+12-millisecond intervals. Both widths complete all selections and previews;
+all arms coalesce seven intermediate selections and publish three intermediate
+previews. Paired key p95 ratios are 0.99693 and 1.00713; preview ratios are
+0.99396 and 1.00237, inside the wall-timing variation of the null. These checks
+measure ordinary shared paths, not zoxide process latency or SSH transport.
+New-menu allocation tests and the isolated terminal checker cover the native
+menu separately.
+
+Reproduce from the control revision and this card's implementation revision:
+retain each with =scripts/retain-bin.sh --tests=, then compare the resulting
+executables and test executables through =scripts/bench_ab.py=. Use
+=--doc tests/corpus/agents-guide.md --synthetic-blocks 0 --rounds 6 --layouts 6=
+and =--picker --picker-files 40 --picker-lines 80 --picker-keys 12=, with
+=--scroll-file src/tui/source_view.rs --scroll-sizes 100x30,54x30 --scroll-rounds 6=.

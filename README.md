@@ -33,15 +33,16 @@ come from the user's environment. `ov` enforces the deadlines on `rg`, `git`
 and `delta` runs itself, and stops a run whose result is no longer wanted,
 such as the `x f` scan after `C-l` or `ESC`.
 
-| Program                   | Used for                                                       | When it is missing                        |
-|---------------------------|----------------------------------------------------------------|-------------------------------------------|
-| `rg`                      | Directory ID lookup, the `x f` project file list, `M-.`        | Those features report an error            |
-| `git`                     | `file-rev:` fallback, commit views, file info history          | Those features report an error            |
-| `delta`                   | Coloring commit views                                          | Commit views show plain `git show` output |
-| `xdg-open` (`open` macOS) | Opening `http` and `https` links after the confirmation window | The echo area reports the error           |
-| `emacsclient`             | Alt-click links, and the default `M-RET` editor                | The echo area reports the error           |
-| `OV_EDITOR` and fallbacks | `M-RET`                                                        | The echo area reports the error           |
-| `tmux`                    | Refreshing tmux clients on focus and `C-l` inside tmux         | Nothing; the refresh is skipped           |
+| Program                     | Used for                                                         | When it is missing                          |
+| --------------------------- | ---------------------------------------------------------------- | ------------------------------------------- |
+| `rg`                        | Directory ID lookup, the `x f` project file list, `M-.`          | Those features report an error              |
+| `git`                       | `file-rev:` fallback, commit views, file info history            | Those features report an error              |
+| `delta`                     | Coloring commit views                                            | Commit views show plain `git show` output   |
+| `xdg-open` (`open` macOS)   | Opening `http` and `https` links after the confirmation window   | The echo area reports the error             |
+| `emacsclient`               | Alt-click links, and the default `M-RET` editor                  | The echo area reports the error             |
+| `OV_EDITOR` and fallbacks   | `M-RET`                                                          | The echo area reports the error             |
+| `zoxide`                    | Directory choices for `M-z`                                      | The menu reports the error                  |
+| `tmux`                      | Refreshing tmux clients on focus and `C-l` inside tmux           | Nothing; the refresh is skipped             |
 
 ## Use
 
@@ -942,6 +943,7 @@ the directory keeps its own view until it leaves.
 | `C-s`, `C-r`              | Next/previous match, skipping connecting directory rows              |
 | `C-l`                     | Move to the parent directory                                         |
 | `M-.`                     | Return from directory zoom; otherwise toggle project/invocation root |
+| `M-z`                     | Choose a cwd from zoxide in ov’s directory menu                      |
 | `M-h`                     | Toggle hidden entries and refresh                                    |
 | `M-i`                     | Toggle ignore rules and refresh                                      |
 | `M-s`                     | Toggle content conditions between one line and the whole file        |
@@ -1425,6 +1427,21 @@ removes the character before it. Forward deletion does nothing at the end of
 the query.
 The query viewport follows the insertion point when the prompt is too narrow
 to show the full label and query.
+
+#### Zoxide directories
+
+`M-z` or `M-x zoxide-jump` opens ov's searchable directory menu. Choices come
+only from `zoxide query --list`, in zoxide's order. The focused directory is
+previewed on the right through the shared directory preview; narrow terminals
+use the existing responsive layout. Type to filter, use Up/Down or `C-p`/`C-n`
+to move, and press `RET` to choose. `ESC` or `C-g` cancels.
+
+In `x d` or `x f`, choosing a directory starts a fresh empty search in that
+same interface at the chosen directory. From another buffer, it opens `x d`
+there. The selected directory becomes the invocation endpoint, and its project
+root is discovered afresh for `M-.`. Cancelling leaves the previous buffer or
+picker unchanged. Zoxide is an optional program on `PATH`; ov owns all menu
+input and drawing. This command is unavailable in standalone `ov pick`.
 
 #### Project files
 

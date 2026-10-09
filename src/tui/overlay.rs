@@ -39,6 +39,8 @@ pub(super) enum Overlay {
     /// Find file (`x f`) or marked buffers (`x b`). Boxed
     /// like the mark picker: it holds the window it opened from.
     FilePicker(Box<FilePicker>),
+    /// Zoxide directory choices using the shared entry controller.
+    Zoxide(Box<super::zoxide::Menu>),
     /// The global mark ring (`r`). Boxed: the picker holds the whole window
     /// it opened from, and moves by value through its input handler.
     MarkPicker(Box<MarkPicker>),
@@ -67,6 +69,7 @@ impl Overlay {
         matches!(
             self,
             Self::FilePicker(_)
+                | Self::Zoxide(_)
                 | Self::MarkPicker(_)
                 | Self::CommandPalette(_)
                 | Self::Xref(_)
@@ -80,6 +83,7 @@ impl Overlay {
         match self {
             Self::CommandPalette(_) => Some(KeyMode::CommandPalette),
             Self::Xref(_) => Some(KeyMode::Xref),
+            Self::Zoxide(_) => Some(KeyMode::Zoxide),
             Self::ThemePicker(_) => Some(KeyMode::ThemePicker),
             Self::FilePicker(picker) => Some(if picker.is_project_files() {
                 KeyMode::FindFile
@@ -104,6 +108,7 @@ impl Overlay {
     ) -> io::Result<()> {
         match self {
             Self::FilePicker(picker) => picker.draw(frame, screen, layout),
+            Self::Zoxide(menu) => menu.draw(frame, layout),
             Self::MarkPicker(picker) => picker.draw(frame, screen, layout),
             Self::CommandPalette(palette) => palette.draw(frame, screen, layout),
             Self::Xref(picker) => picker.draw(frame, layout),
@@ -164,6 +169,16 @@ impl Overlay {
     pub(super) fn take_file_picker(&mut self) -> Option<Box<FilePicker>> {
         match std::mem::take(self) {
             Self::FilePicker(picker) => Some(picker),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+
+    pub(super) fn take_zoxide(&mut self) -> Option<Box<super::zoxide::Menu>> {
+        match std::mem::take(self) {
+            Self::Zoxide(menu) => Some(menu),
             other => {
                 *self = other;
                 None

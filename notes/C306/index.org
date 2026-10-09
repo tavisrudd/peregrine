@@ -159,6 +159,7 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Visit history and remembered presentation                | WindowState and retained window facades      | Returning to a buffer restores that window's history and presentation, without consuming a peer's marks.           |
 | Ordered picker collection and retained target proofs     | WindowState's optional SelectionSession      | Entry reroot retains it; attached windows are independent; leaving entry capability clears it.                     |
 | Standalone picker policy and validation request         | WindowState's optional picker invocation      | Exact window/runtime, collection and query/focus authority gate completion; teardown cancels its worker.            |
+| Zoxide menu and suspended caller                        | Frame overlay with initiating WindowRef       | Buffer/window guard rejects stale selection; cancellation restores caller and drops menu workers.                 |
 | Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                 | Input, display and echo state belong to the explicit frame.                                                        |
 | Buffer retention, global marks, log and file observation | SessionRuntime                               | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                       |
 

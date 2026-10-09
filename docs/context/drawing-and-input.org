@@ -557,7 +557,8 @@ wake. Tree-only views and viewport previews always answer with point.
   the companion selection does not replace that header.
 - =src/tui/label.rs=: Unicode label widths, allocation-free =LabelFit= planning,
   shortened label output and path-aware echo-message elision. Header, modeline,
-  document title and echo composition share these policies.
+  document title and echo composition share these policies. File and directory
+  choice preparation also shares its tail-preserving path fitter.
 - =src/tui/modeline.rs=: shared buffer/path label formatting, =ModelineData=,
   =ModelineCache= and modeline filename hit testing. App and SourceView retain
   their cache fields and expose resource freshness through the data trait.
@@ -1056,3 +1057,25 @@ exports a borrowed descriptor; ordinary source views and preview-only entry
 trees export none. Frame drawing reads only its selected view when no overlay
 owns input. Warm minibuffer composition, including long Unicode queries and
 optional right-hand echo, has a zero-allocation regression.
+
+
+* Native directory choice input
+:PROPERTIES:
+:ID: org:01a11f0e-f9a6-732b-8e97-a260552252ab
+:ADDED: [2026-10-08 Thu 22:07]
+:END:
+
+The zoxide overlay uses the shared entry controller's canvas and responsive
+preview allocation. Its named minor map layers shared minibuffer editing and
+menu movement over the invoking buffer; pointer selection uses the same
+presented entry witness as directory mode. Pointer presses and wheel movement
+invalidate pending directory acceptance before mutating the menu selection.
+Full-frame menu drawing holds only for that menu's shared preview preparation,
+not for hidden caller or companion styling. Layout is fitted before polling
+and retained at presentation for pointer dispatch. The final frame draws its
+borrowed prompt through the shared minibuffer prompt renderer.
+
+Long directory choices use the existing tail-preserving path label fitter,
+now shared with the project file picker. Matching retains full immutable path
+labels; projection prepares the fitted labels and visible match offsets on a
+worker. Drawing and idle polling add no path fitting or candidate scan.

@@ -326,6 +326,10 @@ choom -n 1000 -- python3 scripts/startup_directory_check.py --binary target/debu
 #+end_src
 
 * Socket startup
+:PROPERTIES:
+:ID: org:01a11f0e-f9cd-74f8-b0da-326801bb757e
+:ADDED: [2026-10-08 Thu 22:07]
+:END:
 [[file:../../notes/C438/index.org][Directory root admission validation]] checks project/invocation toggles,
 remembered endpoints, query reset, command availability,
 ordinary find-file behavior and return history at both widths.
@@ -354,6 +358,10 @@ choom -n 1000 -- python3 scripts/frontend_startup_check.py --binary target/debug
 #+end_src
 
 * Terminal wake overlap
+:PROPERTIES:
+:ID: org:01a11f0e-f9cd-74f8-b0da-3267f082153b
+:ADDED: [2026-10-08 Thu 22:07]
+:END:
 The =terminal_wake_check.py= checker overlaps typed directory queries and immediate
 scope/view commands with SIGWINCH, then waits without sending another terminal
 byte. A withheld command fails the check. It accepts named binaries and attempt
@@ -366,6 +374,10 @@ choom -n 1000 -- python3 scripts/terminal_wake_check.py --binary target/debug/or
 #+end_src
 
 * Held-arrow movement
+:PROPERTIES:
+:ID: org:01a11f0e-f9cd-74f8-b0da-3266ccb0944d
+:ADDED: [2026-10-08 Thu 22:07]
+:END:
 The =arrow_motion_check.py= checker clicks a proved contents point, checks
 interior steps and ninety edge-scrolling steps in each direction, then verifies
 an ordered reversal and quiet exact final count. Org and Rust fixtures run at
@@ -429,4 +441,27 @@ python3 -m unittest discover -s scripts -p test_pick_shell.py
 # Check the sourced script's syntax and quoting.
 bash -n shell/bash-completion.bash
 shellcheck shell/bash-completion.bash
+#+end_src
+
+
+* Zoxide directory choices
+:PROPERTIES:
+:ID: org:01a11f0e-f9cc-7668-bae2-4d8a977abfba
+:ADDED: [2026-10-08 Thu 22:07]
+:END:
+
+=scripts/zoxide_check.py= drives the native menu at desktop and phone widths
+with an isolated zoxide executable and database output. It verifies that only
+=query --list= is invoked, directory preview contents remain outside the
+choices, and acceptance changes the exact directory within the originating
+interface. Source, directory and file-picker cancellation retain their query,
+cursor or buffer; repeated and same-root choices start fresh searches.
+The checker also exercises missing and failed commands, empty choices,
+unavailable destinations, and desktop pointer selection and wheel previews.
+Open screenshots at both widths using the private-tmux recipe to verify path
+fitting, selection, preview placement and the native minibuffer prompt.
+
+#+begin_src sh
+# Use a Python environment with pyte installed.
+choom -n 1000 -- python3 scripts/zoxide_check.py --binary target/debug/org-view
 #+end_src

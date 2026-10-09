@@ -377,3 +377,18 @@ identity supersedes old work; disposing pending or shown providers cancels their
 jobs. Ordinary previews have no optional job or matching work. Existing matcher
 inner operations remain cooperative-cancellation debt, including whole-file
 matching; outer line and span preparation check the worker permit.
+
+
+* Zoxide choices and acceptance
+:PROPERTIES:
+:ID: org:01a11f06-d6f4-756c-97cb-96d9ce7e49dc
+:ADDED: [2026-10-08 Thu 21:58]
+:END:
+
+The native directory menu reuses the entry refresh worker to run the
+noninteractive zoxide candidate query. The menu owns a separate cancellable
+acceptance worker that validates the chosen directory and resolves its root
+policy. Only the initiating frame/window and buffer can apply that result.
+Replacing or cancelling the menu drops its query, preview and acceptance jobs.
+The suspended project-file picker is retained for cancellation; its scan is
+not used as a source of zoxide choices.

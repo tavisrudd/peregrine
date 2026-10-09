@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Exercise native zoxide menus using completed real-terminal frames.
+
+Run with Python supplying pyte, under choom:
+    python3 scripts/zoxide_check.py --binary target/debug/org-view
+
+The isolated zoxide stub supplies only fixture directories and records every
+request. No real zoxide database, user shell or tmux server is touched. Viewer
+contexts terminate their private process groups on success and failure.
+
+Visual approval additionally uses the private-tmux recipe in
+docs/context/ui-testing.org at widths 100 and 54: source the same fixture/stub
+environment, open M-z, then scripts/pane-shot SOCKET PANE SCRATCH/menu.png and
+open that image. The completed-frame assertions here complement those shots.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+from core_event_check import Viewer
+from directory_root_toggle_check import prompt_query, prompt_state, TOGGLE_ROOT
+
+
+JUMP = b"\x1bz"
+CANCEL = b"\x07"
+
+
+def menu_open(text: str) -> bool:
+    return "Zoxide:" in text
+
+
+def wait_menu(view: Viewer) -> None:
+    view.wait_for(menu_open, "native zoxide menu")
+
+
+def menu_query(view: Viewer, query: str) -> None:
+    view.send(query.encode())
+    view.wait_for(lambda text: menu_open(text) and any(
+        row.partition("Zoxide: ")[2].strip() == query for row in view.rows()
+        if "Zoxide: " in row),
+                  f"zoxide query {query!r}")
+
+
+def choose_target(view: Viewer) -> None:
+    menu_query(view, "space target")
+    view.send(b"\r")
+
+
+def file_prompt(view: Viewer) -> str | None:
+    return next((row for row in view.rows() if "Find file" in row), None)
+
+
+def wait_listing(view: Viewer, *, file_picker: bool = False) -> None:
+    view.wait_for(lambda text: not menu_open(text)
+                  and (file_prompt(view) is not None if file_picker else "Search:" in text)
+                  and "TARGET_ONE.org" in text and "TARGET_TWO.org" in text
+                  and "B_ROOT_ONLY.org" not in text,
+                  "chosen directory's exact listing, excluding its project parent")
+
+
+def fixture(root: Path) -> tuple[Path, Path, Path, dict[str, str], Path]:
+    project_a = root / "project-a"
+    project_b = root / "project-b"
+    (project_a / ".git").mkdir(parents=True)
+    (project_b / ".git").mkdir(parents=True)
+    nested_a = project_a / "nested-a"
+    nested_a.mkdir()
+    target = project_b / "space target"
+    target.mkdir()
+    start = nested_a / "start.org"
+    start.write_text("* Origin\nZOXIDE_ORIGIN_BODY\n")
+    (project_a / "ALPHA_ONE.org").write_text("* First\nALPHA_ONE_BODY\n")
+    (project_a / "ALPHA_TWO.org").write_text("* Second\nALPHA_TWO_BODY\n")
+    (project_b / "B_ROOT_ONLY.org").write_text("* Parent\nPARENT_ONLY_BODY\n")
+    (target / "TARGET_ONE.org").write_text("* First target\nTARGET_ONE_BODY\n")
+    (target / "TARGET_TWO.org").write_text("* Second target\nTARGET_TWO_BODY\n")
+    (target / "deep").mkdir()
+    (target / "deep" / "DEEP_TARGET.org").write_text("* Deep target\nDEEP_TARGET_BODY\n")
+    stub_dir = root / "zoxide-bin"
+    stub_dir.mkdir()
+    choice_file = root / "zoxide-choices"
+    choice_file.write_text(f"{target}\n{nested_a}\n")
+    log_file = root / "zoxide-calls.jsonl"
+    stub = stub_dir / "zoxide"
+    stub.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json,os,sys\n"
+        "with open(os.environ['OV_ZOXIDE_CALLS'],'a') as log:\n"
+        "    log.write(json.dumps(sys.argv[1:])+'\\n')\n"
+        "if sys.argv[1:] != ['query','--list']:\n"
+        "    print('unexpected zoxide invocation',file=sys.stderr)\n"
+        "    sys.exit(2)\n"
+        "status=int(os.environ.get('OV_ZOXIDE_STATUS','0'))\n"
+        "if status:\n"
+        "    print('STUB_QUERY_FAILURE',file=sys.stderr)\n"
+        "    sys.exit(status)\n"
+        "sys.stdout.buffer.write(open(os.environ['OV_ZOXIDE_CHOICES'],'rb').read())\n")
+    stub.chmod(0o700)
+    environment = {
+        "PATH": f"{stub_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+        "OV_ZOXIDE_CHOICES": str(choice_file),
+        "OV_ZOXIDE_CALLS": str(log_file),
+    }
+    return start, project_b, target, environment, log_file
+
+
+def global_menu(binary: Path, start: Path, width: int, scratch: Path,
+                environment: dict[str, str]) -> None:
+    scratch.mkdir()
+    with Viewer(binary, [start], width, scratch, cwd=start.parent,
+                extra_env=environment) as view:
+        view.wait_text("ZOXIDE_ORIGIN_BODY")
+        view.send(JUMP)
+        wait_menu(view)
+        if width == 100:
+            view.wait_text("TARGET_ONE.org")
+            # Physical children belong to the preview, never appended to the
+            # directory-choice source. The list and right pane stay distinct.
+            rows = view.rows()
+            for marker in ("TARGET_ONE.org", "TARGET_TWO.org"):
+                hits = [row.find(marker) for row in rows if marker in row]
+                assert hits and all(column > width // 5 * 2 for column in hits), view.text()
+            # Two flat choice rows begin immediately below the header. Select
+            # the second painted choice, then wheel back to the first.
+            view.send(b"\x1b[<0;3;3M\x1b[<0;3;3m")
+            view.wait_text("start.org")
+            view.send(b"\x1b[<64;3;3M")
+            view.wait_text("TARGET_ONE.org")
+        menu_query(view, "zoxide-check-")
+        view.wait_text("2 matches")
+        view.send(b"\x15")
+        menu_query(view, "TARGET_ONE")
+        view.wait_text("0 matches")
+        view.send(b"\x15")
+        menu_query(view, "nested-a")
+        view.send(CANCEL)
+        view.wait_for(lambda text: not menu_open(text) and "Search:" not in text
+                      and "ZOXIDE_ORIGIN_BODY" in text, "global menu cancellation restores source")
+        view.execute("zoxide-jump")
+        wait_menu(view)
+        choose_target(view)
+        wait_listing(view)
+        assert prompt_query(view) == "", view.text()
+        # Opening from a non-directory buffer preserves ordinary return history.
+        view.send(CANCEL)
+        view.wait_for(lambda text: "Search:" not in text and "ZOXIDE_ORIGIN_BODY" in text,
+                      "accepted global jump returns to source")
+
+
+def directory_menu(binary: Path, start: Path, width: int, scratch: Path,
+                   environment: dict[str, str]) -> None:
+    scratch.mkdir()
+    with Viewer(binary, [start], width, scratch, cwd=start.parent,
+                extra_env=environment) as view:
+        view.wait_text("ZOXIDE_ORIGIN_BODY")
+        view.send(b"xd")
+        view.wait_text("Search:")
+        view.send(b"ALPHA\x02")
+        view.wait_for(lambda _text: prompt_state(view) == ("ALPHA", 4), "directory query checkpoint")
+        before = prompt_state(view)
+        view.send(JUMP)
+        wait_menu(view)
+        menu_query(view, "space target")
+        view.send(CANCEL)
+        view.wait_for(lambda text: not menu_open(text) and prompt_state(view) == before,
+                      "directory menu cancellation preserves query and cursor")
+        view.send(JUMP)
+        wait_menu(view)
+        choose_target(view)
+        wait_listing(view)
+        assert prompt_query(view) == "", view.text()
+        view.send(b"TARGET_ONE")
+        view.wait_for(lambda _text: prompt_query(view) == "TARGET_ONE", "query before same-root jump")
+        view.send(JUMP)
+        wait_menu(view)
+        choose_target(view)
+        wait_listing(view)
+        assert prompt_query(view) == "", "same-root jump must start a fresh query"
+        view.send(TOGGLE_ROOT)
+        view.wait_for(lambda text: "Search:" in text and "B_ROOT_ONLY.org" in text,
+                      "jump root policy toggles to the chosen directory's project")
+        view.send(TOGGLE_ROOT)
+        wait_listing(view)
+        view.send(CANCEL)
+        view.wait_for(lambda text: "Search:" not in text and "ZOXIDE_ORIGIN_BODY" in text,
+                      "directory jump cancellation returns to original source")
+
+
+def file_menu(binary: Path, start: Path, width: int, scratch: Path,
+              environment: dict[str, str]) -> None:
+    scratch.mkdir()
+    with Viewer(binary, [start], width, scratch, cwd=start.parent,
+                extra_env=environment) as view:
+        view.wait_text("ZOXIDE_ORIGIN_BODY")
+        view.send(b"xf")
+        view.wait_text("Find file")
+        view.send(b"ALPHA")
+        view.wait_text("ALPHA_ONE_BODY")
+        view.wait_for(lambda _text: "ALPHA" in (file_prompt(view) or ""), "file-picker query checkpoint")
+        prompt = file_prompt(view)
+        view.send(JUMP)
+        wait_menu(view)
+        menu_query(view, "space target")
+        view.send(CANCEL)
+        view.wait_for(lambda text: not menu_open(text) and file_prompt(view) == prompt
+                      and "ALPHA_ONE_BODY" in text,
+                      "file-picker cancellation restores query and selected preview")
+        view.send(JUMP)
+        wait_menu(view)
+        choose_target(view)
+        wait_listing(view, file_picker=True)
+        assert "ALPHA" not in (file_prompt(view) or ""), view.text()
+        view.send(b"TARGET_ONE")
+        view.wait_for(lambda _text: "TARGET_ONE" in (file_prompt(view) or ""), "file query before same-root jump")
+        view.send(JUMP)
+        wait_menu(view)
+        choose_target(view)
+        wait_listing(view, file_picker=True)
+        assert "TARGET_ONE" not in (file_prompt(view) or ""), "same-root file jump must clear query"
+        view.send(TOGGLE_ROOT)
+        view.wait_for(lambda text: file_prompt(view) is not None and "B_ROOT_ONLY.org" in text,
+                      "file jump root policy uses chosen project")
+        view.send(TOGGLE_ROOT)
+        wait_listing(view, file_picker=True)
+        view.send(CANCEL)
+        view.wait_for(lambda text: file_prompt(view) is None and "ZOXIDE_ORIGIN_BODY" in text,
+                      "file-picker cancellation restores original source")
+
+
+def errors(binary: Path, start: Path, width: int, scratch: Path,
+           environment: dict[str, str]) -> None:
+    scratch.mkdir()
+    empty = scratch / "empty-choices"
+    empty.write_bytes(b"")
+    missing_tools = scratch / "tools-without-zoxide"
+    missing_tools.mkdir()
+    for name in ("git", "rg", "delta"):
+        command = shutil.which(name)
+        if command is not None:
+            (missing_tools / name).symlink_to(command)
+    cases = (
+        ("failed", {"OV_ZOXIDE_STATUS": "7"}, "STUB_QUERY_FAILURE"),
+        ("empty", {"OV_ZOXIDE_CHOICES": str(empty)}, "Zoxide returned no directories"),
+        ("missing", {"PATH": str(missing_tools)}, "Zoxide query failed"),
+    )
+    for name, override, expected in cases:
+        case = scratch / name
+        case.mkdir()
+        with Viewer(binary, [start], width, case, cwd=start.parent,
+                    extra_env={**environment, **override}) as view:
+            view.wait_text("ZOXIDE_ORIGIN_BODY")
+            view.send(JUMP)
+            wait_menu(view)
+            view.wait_text(expected)
+            assert view.process.poll() is None, "query failure closed the viewer"
+            view.send(CANCEL)
+            view.wait_for(lambda text: not menu_open(text) and "ZOXIDE_ORIGIN_BODY" in text,
+                          f"{name} query cancellation restores source")
+    stale = scratch / "stale-choices"
+    stale.write_text(str(scratch / "gone target") + "\n")
+    case = scratch / "stale"
+    case.mkdir()
+    with Viewer(binary, [start], width, case, cwd=start.parent,
+                extra_env={**environment, "OV_ZOXIDE_CHOICES": str(stale)}) as view:
+        view.wait_text("ZOXIDE_ORIGIN_BODY")
+        view.send(JUMP)
+        wait_menu(view)
+        menu_query(view, "gone target")
+        view.send(b"\r")
+        view.wait_text("Directory unavailable")
+        assert menu_open(view.text()), "invalid directory acceptance departed the menu"
+        view.send(CANCEL)
+        view.wait_for(lambda text: not menu_open(text) and "ZOXIDE_ORIGIN_BODY" in text,
+                      "invalid destination cancellation restores source")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    args = parser.parse_args()
+    cache = Path.home() / ".cache/org-view/scratch"
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="zoxide-check-", dir=cache) as temporary:
+        root = Path(temporary)
+        start, _project, _target, environment, log = fixture(root)
+        for width in (100, 54):
+            global_menu(args.binary.resolve(), start, width, root / f"global-{width}", environment)
+            directory_menu(args.binary.resolve(), start, width, root / f"directory-{width}", environment)
+            file_menu(args.binary.resolve(), start, width, root / f"file-{width}", environment)
+            errors(args.binary.resolve(), start, width, root / f"errors-{width}", environment)
+            print(f"zoxide {width}x30: native preview, source/directory/file menus, fresh roots and cancellation passed")
+        requests = [json.loads(line) for line in log.read_text().splitlines()]
+        assert requests and all(request == ["query", "--list"] for request in requests), requests
+
+
+if __name__ == "__main__":
+    main()
