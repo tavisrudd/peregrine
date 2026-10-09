@@ -6162,6 +6162,12 @@ impl buffer::BufferMarks for SourceView {
     }
 }
 
+impl buffer::PreviewDemand for SourceView {
+    fn preview_runtime(&self) -> &crate::mode::runtime::Runtime {
+        &self.buffer.runtime
+    }
+}
+
 impl buffer::Highlighting for SourceView {
     fn pause_highlighting(&mut self) {
         self.suspend_highlighting();

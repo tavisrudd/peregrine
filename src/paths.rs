@@ -237,14 +237,26 @@ pub(crate) fn resolve_input_path(
             input_safety::external_message(&output.stderr)
         )));
     }
+    let permit = crate::worker::WorkerPermit::current();
+    let check = || match &permit {
+        Some(permit) => permit.check().map_err(io::Error::other),
+        None => Ok(()),
+    };
     let mut found = Vec::new();
     for candidate in output
         .stdout
         .split(|byte| *byte == 0)
         .filter(|bytes| !bytes.is_empty())
     {
+        check()?;
         let candidate = PathBuf::from(OsString::from_vec(candidate.to_vec()));
-        let bytes = fs::read(&candidate).map_err(|error| {
+        let bytes = match &permit {
+            Some(permit) => crate::loading::read_file_snapshot(&candidate, permit)
+                .map(|resource| resource.bytes.clone()),
+            None => fs::read(&candidate)
+                .map(|bytes| std::sync::Arc::new(crate::resource::ResourceBytes::new(bytes))),
+        }
+        .map_err(|error| {
             io::Error::new(
                 error.kind(),
                 format!("{}: {error}", display_home_path(&candidate)),
@@ -253,6 +265,7 @@ pub(crate) fn resolve_input_path(
         if tui::org_id_in_file(&String::from_utf8_lossy(&bytes), id)? {
             found.push(candidate);
         }
+        check()?;
     }
     if found.is_empty() {
         return Err(io::Error::new(
@@ -266,7 +279,9 @@ pub(crate) fn resolve_input_path(
             found.retain(|file| tracked.contains(file));
         }
     }
+    check()?;
     sort_preferred(path, &mut found);
+    check()?;
     let chosen = found.remove(0);
     let duplicate = (!found.is_empty()).then(|| DuplicateId::new(id, path, &chosen, &found));
     Ok(Resolved {

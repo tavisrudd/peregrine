@@ -88,6 +88,7 @@ mod position_notice;
 mod preparation;
 mod presenter;
 pub(crate) use presenter::base64 as encode_base64;
+mod link_preview;
 mod preview;
 mod preview_point;
 mod resize_events;
@@ -706,25 +707,37 @@ impl App {
 }
 
 impl buffer::LineLinks for App {
+    fn supports_link_preview(&self) -> bool {
+        self.entries.is_none() && self.buffer.document.mode().document().is_some()
+    }
+    fn preview_link(&self, hover: bool) -> Option<buffer::PreviewLink<'_>> {
+        if self.tree_only() || self.viewport_preview.is_some() {
+            return None;
+        }
+        let hovered = hover
+            .then_some(self.hovered_link)
+            .flatten()
+            .and_then(|(row, start, end)| {
+                self.view
+                    .links_on(row)
+                    .iter()
+                    .find(|hit| hit.start == start && hit.end == end)
+            });
+        let hit = hovered
+            .or_else(|| self.point_link_span())
+            .or_else(|| self.view.links_on(self.cursor).first())?;
+        Some(buffer::PreviewLink {
+            target: self.source.get(hit.drawn.target.0..hit.drawn.target.1)?,
+            anchor: hit.drawn.anchor,
+            minimum_columns: hit.end.saturating_add(1),
+            prepared_offset: self.source_byte_base.checked_add(hit.drawn.target.0)?,
+        })
+    }
     fn link_at_point(&self) -> Option<buffer::SelectedLink> {
         if self.tree_only() || self.viewport_preview.is_some() {
             return None;
         }
-        let position = self.source_point()?;
-        let boundary = self.view.plain_boundary_on_row_for_position(
-            &self.buffer.document,
-            self.source_byte_base,
-            position,
-            self.cursor,
-        );
-        let local = position.byte().checked_sub(self.source_byte_base)?;
-        let hit = self.view.links_on(self.cursor).iter().find(|hit| {
-            boundary.is_some_and(|(row, byte)| {
-                row == self.cursor && hit.plain.0 <= byte && byte < hit.plain.1
-            }) || position.affinity() == crate::document::Affinity::Before
-                && hit.drawn.target.0 <= local
-                && local < hit.drawn.target.1
-        })?;
+        let hit = self.point_link_span()?;
         let hit = self.link_hit(hit);
         Some(buffer::SelectedLink {
             target: hit.target,
@@ -1064,6 +1077,10 @@ impl window::WindowPaint for App {
 impl buffer::StyledRows for App {
     fn visible_rows_styled(&mut self) -> bool {
         !self.visible_code_waiting()
+            && !self
+                .link_preview
+                .as_ref()
+                .is_some_and(|preview| preview.holding_frame())
     }
 }
 
@@ -1123,8 +1140,15 @@ impl buffer::BufferMarks for App {
     }
 }
 
+impl buffer::PreviewDemand for App {
+    fn preview_runtime(&self) -> &crate::mode::runtime::Runtime {
+        &self.buffer.runtime
+    }
+}
+
 impl buffer::Highlighting for App {
     fn pause_highlighting(&mut self) {
+        self.suspend_link_preview();
         self.release_code_highlighting();
     }
 }
@@ -3105,6 +3129,25 @@ impl App {
             _ => {}
         }
         true
+    }
+
+    /// The same proved displayed-link fact serves Enter and passive preview.
+    fn point_link_span(&self) -> Option<&crate::render::RowLink> {
+        let position = self.source_point()?;
+        let boundary = self.view.plain_boundary_on_row_for_position(
+            &self.buffer.document,
+            self.source_byte_base,
+            position,
+            self.cursor,
+        );
+        let local = position.byte().checked_sub(self.source_byte_base)?;
+        self.view.links_on(self.cursor).iter().find(|hit| {
+            boundary.is_some_and(|(row, byte)| {
+                row == self.cursor && hit.plain.0 <= byte && byte < hit.plain.1
+            }) || position.affinity() == crate::document::Affinity::Before
+                && hit.drawn.target.0 <= local
+                && local < hit.drawn.target.1
+        })
     }
 
     /// The one hover update: the link under the pointer (or none) is
@@ -6306,6 +6349,8 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
         .map_or(&nav.app as &dyn buffer::StorePoint, |view| view);
     context.reload_supported = resource.can_reload();
     context.link_supported = point.link_supported();
+    context.link_preview_supported =
+        nav.source_view.is_none() && buffer::LineLinks::supports_link_preview(&nav.app);
     context.editor_supported = point.editor_supported();
     context.info_supported = file_info::FileInfo::supported(resource);
     context.update_supported = nav
@@ -6781,6 +6826,12 @@ fn run_core(
             if let Some(error) = entries.pick_initial_error() {
                 return Err(io::Error::other(error));
             }
+        }
+        if runtime.navigation.source_view.is_none() {
+            runtime.frame.display.redraw |= runtime.navigation.app.poll_link_preview(
+                !runtime.frame.input.overlay.is_none(),
+                frame_interval(runtime.frame.display.requested.width),
+            );
         }
         let entry_layout = runtime.navigation.app.frame_layout();
         let entry_frame_interval = paced_frame_interval(
@@ -8427,6 +8478,14 @@ fn run_core(
         {
             continue;
         }
+        if runtime.navigation.source_view.is_none()
+            && runtime.navigation.app.link_preview_waiting()
+            && early_event.is_none()
+            && runtime.frame.input.deferred_event.is_none()
+            && !key_input::poll(Duration::from_millis(1))?
+        {
+            continue;
+        }
         // Coalesced worker wakes are not a count of controller requests.
         // Keep bounded one-request admission running while the queue is ready,
         // while giving already available terminal input its normal turn.
@@ -9460,6 +9519,11 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::OrgLinkPreviewMode) => {
+                        runtime.navigation.app.toggle_link_preview();
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::OrgEnter) => {
                         if let Some(job) = run_org_enter(
                             &mut runtime.navigation,
@@ -10283,6 +10347,9 @@ fn run_core(
                             .navigation
                             .settle(visit, Return::Reload, &mut pending_visit);
                     }
+                }
+                PaletteAction::Run(ViewCommand::OrgLinkPreviewMode) => {
+                    runtime.navigation.app.toggle_link_preview();
                 }
                 PaletteAction::Run(ViewCommand::OrgEnter) => {
                     if let Some(job) = run_org_enter(

@@ -383,6 +383,12 @@ impl App {
         request.window = self.window_id;
         request.frame = self.frame_id;
         request.tree_share = self.tree_share;
+        request.link_preview_min_columns = self.link_preview_min_columns;
+        request.link_preview = if self.link_preview_covered || self.picker_rows.is_some() {
+            window::LinkPreviewSpace::Disabled
+        } else {
+            self.link_preview_space
+        };
         window::ResponsivePolicy::resolve(request)
     }
 

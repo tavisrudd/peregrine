@@ -44,6 +44,15 @@ impl PanelSpace {
 #[derive(Clone, Copy, Debug)]
 pub(in crate::tui) struct BodyMinimum(pub usize);
 
+/// Whether the origin window requests a passive link-preview allocation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::tui) enum LinkPreviewSpace {
+    #[default]
+    Disabled,
+    RightOnly,
+    RightOrBelow,
+}
+
 /// Geometry for the existing contents/outline pair, not an arbitrary window tree.
 /// The outline companion is addressed as a pane of its owning window.
 #[derive(Clone, Copy, Debug)]
@@ -54,6 +63,9 @@ pub(in crate::tui) struct LayoutRequest {
     pub panel: PanelSpace,
     pub minimum_body: BodyMinimum,
     pub companion: bool,
+    pub link_preview: LinkPreviewSpace,
+    /// Contents columns needed to retain the selected visual-row link.
+    pub link_preview_min_columns: usize,
     pub(super) focus_tree: Option<bool>,
     /// The companion's width as its window's divider drag left it.
     pub tree_share: Option<super::TreeShare>,
@@ -78,6 +90,8 @@ impl LayoutRequest {
             panel,
             minimum_body,
             companion,
+            link_preview: LinkPreviewSpace::Disabled,
+            link_preview_min_columns: 40,
             focus_tree: None,
             tree_share: None,
         }
@@ -171,7 +185,52 @@ impl ResponsivePolicy {
                 }
             }
         }
-        layout.focused(request.focus_tree.unwrap_or(layout.tree))
+        layout.link_preview_space = request.link_preview;
+        layout.link_preview_min_columns = request.link_preview_min_columns;
+        layout = layout.focused(request.focus_tree.unwrap_or(layout.tree));
+        Self::allocate_link_preview(&mut layout, panel.active);
+        layout
+    }
+
+    /// Allocate only the contents body after the outline and frame chrome.
+    /// The passive pane has no focus or mouse target of its own.
+    pub(super) fn allocate_link_preview(layout: &mut FrameLayout, panel_active: bool) {
+        layout.link_preview = None;
+        if layout.link_preview_space == LinkPreviewSpace::Disabled
+            || (layout.tree && layout.companion.is_none())
+        {
+            return;
+        }
+        let body = layout.rects.body;
+        // Reserve an ordinary preview header/modeline and usable source rows.
+        const MIN_PREVIEW_COLUMNS: usize = 28;
+        let right_minimum = layout
+            .link_preview_min_columns
+            .checked_add(1 + MIN_PREVIEW_COLUMNS);
+        if body.width >= 80
+            && body.height >= 6
+            && right_minimum.is_some_and(|minimum| body.width >= minimum)
+        {
+            let contents_width = ((body.width - 1) / 2).max(layout.link_preview_min_columns);
+            layout.rects.body.width = contents_width;
+            layout.link_preview = Some(Rect {
+                x: body.x.saturating_add(contents_width).saturating_add(1),
+                width: body.width.saturating_sub(contents_width + 1),
+                ..body
+            });
+        } else if layout.link_preview_space == LinkPreviewSpace::RightOrBelow
+            && !panel_active
+            && body.width >= 20
+            && body.height >= 12
+        {
+            let contents_height = body.height.div_ceil(2);
+            layout.rects.body.height = contents_height;
+            layout.link_preview = Some(Rect {
+                y: body.y.saturating_add(contents_height),
+                height: body.height - contents_height,
+                ..body
+            });
+        }
     }
 
     /// Beside its contents the summoned tree takes 30 percent of the window,
@@ -242,6 +301,9 @@ impl ResponsivePolicy {
             active: true,
             input_active: true,
             companion: None,
+            link_preview: None,
+            link_preview_space: LinkPreviewSpace::Disabled,
+            link_preview_min_columns: 40,
             divider: None,
             tree: false,
             surface: rect,
@@ -279,6 +341,168 @@ impl ResponsivePolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn link_layout(
+        width: usize,
+        height: usize,
+        space: LinkPreviewSpace,
+        panel: bool,
+        tree: bool,
+    ) -> FrameLayout {
+        let mut request = LayoutRequest::for_screen(
+            ScreenSize { width, height },
+            PanelSpace::exact(panel, 0),
+            BodyMinimum(1),
+            tree,
+        );
+        request.link_preview = space;
+        ResponsivePolicy::resolve(request)
+    }
+
+    #[test]
+    fn link_preview_preserves_chrome_and_yields_bottom_to_panels() {
+        let wide = link_layout(100, 30, LinkPreviewSpace::RightOnly, false, false);
+        let preview = wide.link_preview.unwrap();
+        assert_eq!(
+            (wide.rects.body.width, preview.x, preview.width),
+            (49, 50, 50)
+        );
+        assert_eq!((preview.y, preview.height), (1, 27));
+        assert_eq!(
+            (wide.rects.header.width, wide.rects.modeline.width),
+            (100, 100)
+        );
+        assert_eq!(wide.echo.y, 29);
+        let phone = link_layout(54, 30, LinkPreviewSpace::RightOrBelow, false, false);
+        assert_eq!(phone.rects.body.height, 14);
+        assert_eq!(
+            phone.link_preview.unwrap(),
+            Rect {
+                x: 0,
+                y: 15,
+                width: 54,
+                height: 13
+            }
+        );
+        assert!(
+            link_layout(54, 30, LinkPreviewSpace::RightOnly, false, false)
+                .link_preview
+                .is_none()
+        );
+        assert!(
+            link_layout(54, 30, LinkPreviewSpace::RightOrBelow, true, false)
+                .link_preview
+                .is_none()
+        );
+        assert!(
+            link_layout(100, 30, LinkPreviewSpace::RightOrBelow, true, false)
+                .link_preview
+                .is_some()
+        );
+        assert!(
+            link_layout(54, 14, LinkPreviewSpace::RightOrBelow, false, false)
+                .link_preview
+                .is_none()
+        );
+        assert!(
+            link_layout(19, 30, LinkPreviewSpace::RightOrBelow, false, false)
+                .link_preview
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn link_preview_retains_long_visual_row_and_falls_back_when_it_cannot_fit() {
+        let make = |width, space, columns| {
+            let mut request = LayoutRequest::for_screen(
+                ScreenSize { width, height: 30 },
+                PanelSpace::exact(false, 0),
+                BodyMinimum(1),
+                false,
+            );
+            request.link_preview = space;
+            request.link_preview_min_columns = columns;
+            ResponsivePolicy::resolve(request)
+        };
+        let right = make(100, LinkPreviewSpace::RightOnly, 70);
+        assert_eq!(right.rects.body.width, 70);
+        assert_eq!(right.link_preview.unwrap().width, 29);
+        let edge = make(99, LinkPreviewSpace::RightOnly, 70);
+        assert_eq!(edge.link_preview.unwrap().width, 28);
+        let hidden = make(98, LinkPreviewSpace::RightOnly, 70);
+        assert!(hidden.link_preview.is_none());
+        assert_eq!(hidden.rects.body.width, 98);
+        let below = make(98, LinkPreviewSpace::RightOrBelow, 70);
+        assert_eq!(below.rects.body.width, 98);
+        assert_eq!(below.link_preview.unwrap().width, 98);
+        assert!(below.link_preview.unwrap().y > below.rects.body.y);
+        assert!(make(100, LinkPreviewSpace::RightOnly, usize::MAX)
+            .link_preview
+            .is_none());
+        let shared = right.sharing_rows(make(100, LinkPreviewSpace::RightOnly, 40));
+        assert_eq!(shared.rects.body.width, 70);
+        assert_eq!(shared.link_preview.unwrap().width, 29);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(make(100, LinkPreviewSpace::RightOnly, 70));
+                std::hint::black_box(make(98, LinkPreviewSpace::RightOrBelow, 70));
+                std::hint::black_box(right.sharing_rows(hidden));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn link_preview_resolves_after_tree_and_never_replaces_whole_tree() {
+        let beside = link_layout(160, 30, LinkPreviewSpace::RightOrBelow, false, true);
+        let tree = beside.companion.unwrap();
+        let preview = beside.link_preview.unwrap();
+        assert!(preview.x > tree.total.x + tree.total.width);
+        assert_eq!(
+            beside.rects.body.width + 1 + preview.width,
+            beside.rects.header.width
+        );
+        let narrow_contents = link_layout(100, 30, LinkPreviewSpace::RightOrBelow, false, true);
+        assert!(narrow_contents.companion.is_some());
+        assert!(narrow_contents.link_preview.unwrap().y > narrow_contents.rects.body.y);
+        let whole = link_layout(54, 30, LinkPreviewSpace::RightOrBelow, false, true);
+        assert!(whole.tree);
+        assert!(whole.link_preview.is_none());
+    }
+
+    #[test]
+    fn link_preview_geometry_is_bounded_at_nonzero_origins_without_allocations() {
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [0, 1, 19, 20, 54, 79, 80, 100, 160] {
+                for height in 0..32 {
+                    for panel in [false, true] {
+                        let mut request = LayoutRequest::for_screen(
+                            ScreenSize { width, height },
+                            PanelSpace::exact(panel, 0),
+                            BodyMinimum(0),
+                            false,
+                        );
+                        request.surface.x = 7;
+                        request.surface.y = 11;
+                        request.link_preview = LinkPreviewSpace::RightOrBelow;
+                        let layout = ResponsivePolicy::resolve(request);
+                        if let Some(preview) = layout.link_preview {
+                            assert!(preview.x >= 7 && preview.y >= 11);
+                            assert!(preview.x + preview.width <= 7 + width);
+                            assert!(preview.y + preview.height <= 11 + height);
+                            assert!(preview.width >= 20 && preview.height >= 6);
+                            assert!(
+                                layout.rects.body.x + layout.rects.body.width <= preview.x
+                                    || layout.rects.body.y + layout.rects.body.height <= preview.y
+                            );
+                        }
+                        std::hint::black_box(layout);
+                    }
+                }
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn capacity_purposes_preserve_distinct_height_edges() {
@@ -416,6 +640,8 @@ mod tests {
             panel: PanelSpace::exact(true, 2),
             minimum_body: BodyMinimum(1),
             companion: true,
+            link_preview: LinkPreviewSpace::Disabled,
+            link_preview_min_columns: 40,
             focus_tree: None,
             tree_share: None,
         });

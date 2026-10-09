@@ -36,6 +36,11 @@ impl SharedDocumentState {
         })
     }
 
+    /// Explicit fold, drawer and fill changes, independent of projection geometry.
+    pub(in crate::tui) fn layout_generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+
     /// The buffer's fill column override, if it has one.
     pub(in crate::tui) fn fill_column(&self) -> Option<usize> {
         self.state

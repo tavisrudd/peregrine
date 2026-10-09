@@ -45,19 +45,36 @@ pub(super) struct PreviewOptions {
     /// pickers that preview a location in a file, off for one that
     /// previews a file in general.
     pub(super) current_line: bool,
+    /// Pickers may follow a ready superseded candidate during repeated input.
+    /// Passive companions publish only their current selection.
+    publish_superseded: bool,
 }
 
 impl PreviewOptions {
+    pub(super) const LINK_COMPANION: Self = Self {
+        current_line: true,
+        publish_superseded: false,
+    };
     /// `x f` previews a file in general.
     pub(super) const FIND_FILE: Self = Self {
         current_line: false,
+        publish_superseded: true,
     };
     /// `x b` previews a buffer at its point.
-    pub(super) const BUFFERS: Self = Self { current_line: true };
+    pub(super) const BUFFERS: Self = Self {
+        current_line: true,
+        publish_superseded: true,
+    };
     /// `r` previews a mark.
-    pub(super) const MARKS: Self = Self { current_line: true };
+    pub(super) const MARKS: Self = Self {
+        current_line: true,
+        publish_superseded: true,
+    };
     /// `g m` previews a mark in the buffer on screen.
-    pub(super) const FILE_MARKS: Self = Self { current_line: true };
+    pub(super) const FILE_MARKS: Self = Self {
+        current_line: true,
+        publish_superseded: true,
+    };
 }
 
 /// Where a preview puts point in a buffer it loads.
@@ -181,6 +198,10 @@ pub(super) struct PreparationIdentity {
 /// A mode supplies a provider on the existing preview loading worker. Target
 /// identity covers every preparation input that affects its reusable contents.
 pub(super) trait TargetPreparation: Send + Sync {
+    /// A producer may resolve to another physical resource on the worker.
+    fn loaded_key(&self, request: &Request, _buffer: &super::navigation::Buffer) -> BufferKey {
+        request.target.key.clone()
+    }
     fn identity(&self) -> PreparationIdentity;
     fn prepare(
         &self,
@@ -228,7 +249,12 @@ struct Pending {
 /// auxiliary previews drawn beside a host that stays installed.
 fn preview_worker() -> LatestWorker<Request, Loaded> {
     LatestWorker::spawn("Preview", |permit, request: Request| {
-        let buffer = load_preview(permit, &request)?.into_owned(&request.target.key);
+        let buffer = load_preview(permit, &request)?;
+        let key = request.target.preparation.as_ref().map_or_else(
+            || request.target.key.clone(),
+            |producer| producer.loaded_key(&request, &buffer),
+        );
+        let buffer = buffer.into_owned(&key);
         Ok(Loaded {
             target: request.target,
             buffer,
@@ -270,7 +296,7 @@ fn prepare_candidate(
     let search_job = prepare_search(&target, &buffer);
     let view = buffer.view_mut();
     view.set_picker(Some(picker));
-    view.restart_highlighting();
+    view.resume_preview_work();
     Pending {
         target,
         buffer,
@@ -316,6 +342,7 @@ fn ready_candidate(
 /// selected provider; target loading, retention and publication belong to Preview.
 pub(super) struct AuxiliaryPreview {
     engine: Box<Preview>,
+    suspended: bool,
 }
 
 impl AuxiliaryPreview {
@@ -329,10 +356,58 @@ impl AuxiliaryPreview {
         };
         Self {
             engine: Box::new(engine),
+            suspended: false,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn settle_for_test(&mut self) {
+        if let Some(worker) = &self.engine.worker {
+            worker.wait_finished();
+        }
+        while self.waiting() {
+            self.poll();
+            std::thread::yield_now();
+        }
+    }
+
+    pub(super) fn displayed_target(&self) -> Option<&Target> {
+        self.engine.auxiliary_shown().map(|shown| &shown.target)
+    }
+
+    /// Hidden companions retain their intent and cached provider, while revoked
+    /// selection prevents cancelled worker results from publishing off screen.
+    pub(super) fn suspend(&mut self) {
+        self.suspended = true;
+        self.engine.stop_loading(None);
+        self.engine.worker = None;
+        self.engine.selected = None;
+        for (_, buffer) in &mut self.engine.kept {
+            buffer.view_mut().suspend_preview_work();
+        }
+        if let Placement::Auxiliary {
+            shown: Some(shown), ..
+        } = &mut self.engine.placement
+        {
+            shown.search_job = None;
+            shown.buffer.view_mut().suspend_preview_work();
         }
     }
 
     pub(super) fn select(&mut self, target: Target, width: usize, height: usize) {
+        if std::mem::take(&mut self.suspended) {
+            if let Placement::Auxiliary {
+                shown: Some(shown),
+                ready,
+                ..
+            } = &mut self.engine.placement
+            {
+                shown.buffer.view_mut().resume_preview_work();
+                shown.search_job = prepare_search(&shown.target, &shown.buffer);
+                shown.since = Instant::now();
+                *ready = false;
+            }
+        }
         self.resize(width, height);
         self.engine.select_inner(target, None);
     }
@@ -1151,7 +1226,7 @@ impl Preview {
                         || "<unknown>".to_owned(),
                         |target| crate::paths::display_home_path(&target.key.0),
                     );
-                    self.error = Some(format!("Preview failed for {what}: {error}"));
+                    self.error = Some(format!("Preview failed: {error} ({what})"));
                     self.pending_accept = false;
                     changed = true;
                 }
@@ -1213,6 +1288,9 @@ impl Preview {
     /// Show the superseded candidate if it is ready and the frame pacing
     /// allows; called only when a new selection arrives.
     fn follow_run(&mut self, mut nav: Option<&mut Navigation>) {
+        if !self.options.publish_superseded {
+            return;
+        }
         let size = self.size(nav.as_deref_mut());
         if !self.frame_allows(nav.as_deref(), size.0) {
             return;
@@ -1254,16 +1332,25 @@ impl Preview {
         &mut self,
         nav: Option<&mut Navigation>,
         target: Target,
-        buffer: OwnedBuffer,
+        mut buffer: OwnedBuffer,
         kept: Kept,
     ) {
+        if !self.options.publish_superseded {
+            buffer.view_mut().suspend_preview_work();
+        }
         match kept {
             Kept::Buried => nav
                 .expect("buried preview host")
                 .buffers
                 .bury(target.key, buffer),
             Kept::Loaded => {
-                self.kept.retain(|(old, _)| old.key != target.key);
+                self.kept.retain(|(old, _)| {
+                    if self.options.publish_superseded {
+                        old.key != target.key
+                    } else {
+                        !old.same_buffer(&target)
+                    }
+                });
                 if self.kept.len() == KEPT_LOADS {
                     self.kept.remove(0);
                 }
@@ -1770,6 +1857,168 @@ mod auxiliary_tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(preview.error(), None);
+    }
+
+    #[test]
+    fn suspended_source_preview_resumes_same_snapshot_and_syntax_without_rereading() {
+        use crate::mode::runtime::RequestUpdate;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let scratch = crate::test_fixtures::FixtureDir::new(&[(
+            "resume.rs",
+            b"fn colored_preview() { let answer = 42; }\n",
+        )]);
+        for prepared in [false, true] {
+            let path = scratch
+                .path()
+                .join(if prepared { "prepared.rs" } else { "resume.rs" });
+            std::fs::write(&path, "fn colored_preview() { let answer = 42; }\n").unwrap();
+            let loads = Arc::new(AtomicUsize::new(0));
+            let selected = Target {
+                key: (path.clone(), None),
+                landing: Landing::Start,
+                text: None,
+                preparation: prepared.then(|| {
+                    Arc::new(PreparedFixture {
+                        identity: PreparationIdentity {
+                            producer: super::super::keymap::Name::core("resume-source-fixture"),
+                            revision: 1,
+                            options: 0,
+                        },
+                        loads: loads.clone(),
+                    }) as Arc<dyn TargetPreparation>
+                }),
+                search: None,
+            };
+            let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
+            preview.select(selected.clone(), 80, 20);
+            settle(&mut preview);
+            let original = preview
+                .engine
+                .auxiliary_shown()
+                .unwrap()
+                .buffer
+                .payload()
+                .resource_data();
+            let runtime = preview
+                .engine
+                .auxiliary_shown()
+                .unwrap()
+                .buffer
+                .view()
+                .preview_runtime()
+                .clone();
+            let super::super::navigation::Buffer::Source(view) =
+                preview.engine.auxiliary_shown().unwrap().buffer.payload()
+            else {
+                panic!("source fixture");
+            };
+            assert!(view.first_viewport_ready());
+            assert!(view.first_viewport_has_syntax_color());
+            assert_ne!(runtime.request_update(), RequestUpdate::Inactive);
+            preview.suspend();
+            assert_eq!(runtime.request_update(), RequestUpdate::Inactive);
+            let super::super::navigation::Buffer::Source(view) =
+                preview.engine.auxiliary_shown().unwrap().buffer.payload()
+            else {
+                panic!("source fixture");
+            };
+            assert!(
+                !view.first_viewport_has_syntax_color(),
+                "hidden syntax rows are released"
+            );
+            assert!(
+                !view.first_viewport_ready(),
+                "hidden demand cannot retain styled rows"
+            );
+            assert!(preview.engine.worker.is_none());
+            assert!(!preview.ready_for(&selected));
+            std::fs::remove_file(&path).unwrap();
+            preview.select(selected.clone(), 80, 20);
+            assert!(
+                preview.engine.requested.is_none(),
+                "resume uses the retained provider"
+            );
+            settle(&mut preview);
+            assert!(preview.ready_for(&selected));
+            assert_ne!(runtime.request_update(), RequestUpdate::Inactive);
+            let shown = preview.engine.auxiliary_shown().unwrap();
+            assert!(Arc::ptr_eq(
+                &original,
+                &shown.buffer.payload().resource_data()
+            ));
+            let super::super::navigation::Buffer::Source(view) = shown.buffer.payload() else {
+                panic!("source fixture");
+            };
+            assert!(view.first_viewport_ready());
+            assert!(
+                view.first_viewport_has_syntax_color(),
+                "resumed first frame has syntax"
+            );
+            assert_eq!(loads.load(Ordering::Relaxed), usize::from(prepared));
+        }
+    }
+
+    #[test]
+    fn suspended_preview_revokes_and_restores_mode_provider_lifecycle() {
+        use std::sync::atomic::Ordering;
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
+        let selected = target("mode-provider-resume");
+        preview.select(selected.clone(), 80, 20);
+        settle(&mut preview);
+        let runtime = crate::mode::runtime::test_provider::MODE.create_runtime(&selected.key.0);
+        let fixture = crate::mode::runtime::test_provider::fixture(&selected.key.0);
+        let Placement::Auxiliary {
+            shown: Some(shown), ..
+        } = &mut preview.engine.placement
+        else {
+            panic!("shown auxiliary");
+        };
+        let super::super::navigation::Buffer::Document(document) = shown.buffer.payload_mut()
+        else {
+            panic!("document fixture");
+        };
+        runtime.initialize(document.app.buffer.document.resource());
+        document.app.buffer.runtime = runtime;
+        preview.suspend();
+        preview.suspend();
+        assert_eq!(fixture.suspended.load(Ordering::Relaxed), 1);
+        assert_eq!(fixture.resumed.load(Ordering::Relaxed), 0);
+        assert!(!fixture.dropped.load(Ordering::Acquire));
+        preview.select(selected.clone(), 80, 20);
+        settle(&mut preview);
+        assert!(preview.ready_for(&selected));
+        assert_eq!(fixture.resumed.load(Ordering::Relaxed), 1);
+        preview.select(selected, 80, 20);
+        settle(&mut preview);
+        assert_eq!(fixture.resumed.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn passive_companion_rejects_ready_superseded_publication_while_picker_follows() {
+        for (options, follows) in [
+            (PreviewOptions::LINK_COMPANION, false),
+            (PreviewOptions::FIND_FILE, true),
+        ] {
+            let mut preview = AuxiliaryPreview::new(options);
+            let old = target("superseded-ready");
+            let current = target("current-intent");
+            preview.select(old.clone(), 80, 20);
+            settle(&mut preview);
+            let Placement::Auxiliary { shown, ready, .. } = &mut preview.engine.placement else {
+                panic!("auxiliary placement");
+            };
+            let superseded = *shown.take().unwrap();
+            *ready = false;
+            preview.engine.superseded = Some(superseded);
+            preview.engine.selected = Some(current);
+            preview.engine.published = None;
+            preview.engine.follow_run(None);
+            assert_eq!(preview.engine.auxiliary_shown().is_some(), follows);
+            assert_eq!(preview.engine.superseded.is_none(), follows);
+            if follows {
+                assert!(preview.displayed_target().unwrap().same(&old));
+            }
+        }
     }
 
     #[test]

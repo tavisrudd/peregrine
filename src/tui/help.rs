@@ -141,6 +141,7 @@ const AREAS: &[Area] = &[
             Command::FindDefinition,
             Command::EditInEditor,
             Command::StoreLink,
+            Command::OrgLinkPreviewMode,
         ],
         mode: None,
     },

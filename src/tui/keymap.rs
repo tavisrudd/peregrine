@@ -111,6 +111,8 @@ pub(crate) enum Command {
     BuryBuffer,
     /// Toggle the buffer between fundamental and its standard major mode.
     ToggleFundamentalMode,
+    /// Toggle the passive companion preview of the current link.
+    OrgLinkPreviewMode,
     Quit,
     Start,
     End,
@@ -1241,6 +1243,7 @@ impl Command {
             Self::KillBuffer => "kill buffer",
             Self::BuryBuffer => "bury buffer",
             Self::ToggleFundamentalMode => "toggle fundamental mode",
+            Self::OrgLinkPreviewMode => "link preview mode",
             Self::Quit => "quit",
             Self::Start => "start",
             Self::End => "end",
@@ -1388,6 +1391,7 @@ impl Command {
         match self {
             Self::KillBuffer => "Kill the current buffer and release its state; show the previous buffer, or quit when none is left.",
             Self::ToggleFundamentalMode => "Toggle between fundamental-mode and the buffer's standard major mode, keeping point and companion state.",
+            Self::OrgLinkPreviewMode => "Toggle a passive companion preview of the link at point or the first link on the displayed line. Off by default; keeps point and navigation history unchanged.",
             Self::BuryBuffer => "Hide the current buffer and retain its state; show a previous buffer when one exists.",
             Self::Quit => "Quit org-view from any buffer.",
             Self::Start => "Move point to the start of the buffer, leaving a mark.",
@@ -1555,6 +1559,7 @@ impl Command {
         Self::KillBuffer,
         Self::BuryBuffer,
         Self::ToggleFundamentalMode,
+        Self::OrgLinkPreviewMode,
         Self::FindDefinition,
         Self::ZoxideJump,
         Self::OpenProjectFile,
@@ -1712,6 +1717,7 @@ impl Command {
             Self::KillBuffer => Id::global("kill-buffer"),
             Self::BuryBuffer => Id::global("bury-buffer"),
             Self::ToggleFundamentalMode => Id::global("toggle-fundamental-mode"),
+            Self::OrgLinkPreviewMode => Id::global("org-link-preview-mode"),
             Self::Quit => Id::global("save-buffers-kill-terminal"),
             Self::Start => Id::global("beginning-of-buffer"),
             Self::End => Id::global("end-of-buffer"),
@@ -2003,6 +2009,7 @@ pub(super) struct CommandContext {
     pub update_supported: bool,
     pub reload_supported: bool,
     pub link_supported: bool,
+    pub link_preview_supported: bool,
     pub editor_supported: bool,
     pub info_supported: bool,
     pub multiple_windows: bool,
@@ -2027,6 +2034,7 @@ impl CommandContext {
             update_supported: false,
             reload_supported: !mode.is_special(),
             link_supported: !mode.is_special(),
+            link_preview_supported: false,
             editor_supported: !mode.is_special(),
             info_supported: !mode.is_special(),
             multiple_windows: false,
@@ -2191,6 +2199,7 @@ impl Command {
             }
             Self::UpdateModeContent => ordinary && context.update_supported,
             Self::ToggleFundamentalMode => ordinary && !mode.is_special(),
+            Self::OrgLinkPreviewMode => ordinary && context.link_preview_supported,
             Self::ReloadBuffer => ordinary && !mode.is_special() && context.reload_supported,
             Self::EditInEditor => ordinary && !mode.is_special() && context.editor_supported,
             Self::StoreLink => ordinary && !mode.is_special() && context.link_supported,
@@ -3948,6 +3957,29 @@ mod tests {
             }
         }
         assert!(!Command::ShowFileMarks.passes_key_through());
+    }
+
+    #[test]
+    fn link_preview_mode_is_unbound_and_uses_owner_capability() {
+        let command = Command::OrgLinkPreviewMode;
+        assert_eq!(
+            command.identity().render(NameDisplay::Qualified),
+            "core/org-link-preview-mode"
+        );
+        assert!(Command::named().any(|candidate| candidate == command));
+        let map = Keymap::document_defaults();
+        assert!(map.where_is(Scope::Global, command).is_empty());
+        for mode in crate::mode::MODES {
+            let mut context = CommandContext::for_mode(mode);
+            assert!(!command.available(&context));
+            context.link_preview_supported = true;
+            assert!(command.available(&context), "{mode:?}");
+            context.window_input = false;
+            assert!(!command.available(&context));
+            context.window_input = true;
+            context.pick_invocation = true;
+            assert!(!command.available(&context));
+        }
     }
 
     #[test]

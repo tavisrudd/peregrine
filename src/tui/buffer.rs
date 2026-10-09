@@ -88,7 +88,23 @@ pub(super) fn check_clear_link_hover(view: &mut dyn LinkHover) {
     assert!(!view.clear_link_hover());
 }
 
+/// A borrowed displayed link fact. Reading an unchanged selection allocates nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct PreviewLink<'a> {
+    pub target: &'a str,
+    pub anchor: bool,
+    pub prepared_offset: usize,
+    /// Contents columns needed to retain this displayed link on its row.
+    pub minimum_columns: usize,
+}
+
 pub(super) trait LineLinks {
+    fn supports_link_preview(&self) -> bool {
+        false
+    }
+    fn preview_link(&self, _hover: bool) -> Option<PreviewLink<'_>> {
+        None
+    }
     fn link_at_point(&self) -> Option<SelectedLink> {
         None
     }
@@ -237,6 +253,20 @@ pub(super) trait Highlighting {
     fn restart_highlighting(&mut self) {}
 }
 
+/// The interpretation runtime is a buffer fact; demand changes use one shared
+/// lifecycle for provisional preview providers.
+pub(super) trait PreviewDemand: Highlighting {
+    fn preview_runtime(&self) -> &crate::mode::runtime::Runtime;
+    fn suspend_preview_work(&mut self) {
+        self.preview_runtime().suspend();
+        self.pause_highlighting();
+    }
+    fn resume_preview_work(&mut self) {
+        self.preview_runtime().activate();
+        self.restart_highlighting();
+    }
+}
+
 /// Everything a picker preview asks of a view.
 pub(super) trait PreviewView:
     StyledRows
@@ -244,7 +274,7 @@ pub(super) trait PreviewView:
     + Fit
     + LandOnMark
     + BufferMarks
-    + Highlighting
+    + PreviewDemand
     + super::window::WindowInput
     + super::preview_point::PreviewPoint
 {
@@ -256,7 +286,7 @@ impl<
             + Fit
             + LandOnMark
             + BufferMarks
-            + Highlighting
+            + PreviewDemand
             + super::window::WindowInput
             + super::preview_point::PreviewPoint,
     > PreviewView for T

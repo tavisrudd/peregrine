@@ -17,7 +17,11 @@ impl App {
         if let Some(entries) = &mut self.entries {
             return entries.draw(canvas, layout);
         }
-        window::draw_windows(self, canvas, layout, Instant::now())
+        window::draw_windows(self, canvas, layout, Instant::now())?;
+        if let (Some(companion), Some(rect)) = (self.link_preview.as_mut(), layout.link_preview) {
+            companion.draw(canvas, layout, rect)?;
+        }
+        Ok(())
     }
 
     pub(in crate::tui) fn draw_leaf(

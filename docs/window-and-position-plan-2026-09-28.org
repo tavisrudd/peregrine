@@ -465,8 +465,8 @@ Zoom is per window, including when two windows display the same buffer.
   C25 implements the policy, shared composition, synchronized preview and
   focus commands through =CompanionView= and =WindowPaint= in =window.rs=.
 - <<decision-org-link-preview-companion>> The user requests an Org-mode link
-  preview companion (2026-10-02), tracked in [[file:../notes/C319/index.org][its implementation card]]. It previews the hovered link or the first link on
-  the selected line, sits on the right when space permits and below otherwise.
+  preview companion (2026-10-02), tracked in [[file:../notes/C319/index.org][its implementation card]]. It previews the hovered link, then the link at point, then the first link on
+  the current visual row, sits on the right when space permits and below otherwise.
   The bottom preview hides while the minibuffer or menus are active. This is
   a requested link-preview display rule; the tree/contents no-stacking decision
   above remains scoped to that pair. Current implementation status and gates
@@ -774,9 +774,16 @@ Zoom is per window, including when two windows display the same buffer.
   decision 2026-10-05, backlog survey, card C340).
 - <<decision-link-preview-mode>> The Org link-preview companion is a minor
   mode toggled by a named command, not always on in Org buffers. It arrives
-  in three slices: a wide right companion for the selected row's first link,
+  in three slices: a wide right companion for the link at point or the selected
+  displayed row's first link,
   then hover, then bottom placement at phone width (user decision
-  2026-10-05, card C319).
+  2026-10-05, card C319). Mouse hover takes highest precedence, followed by
+  the link at point, then the first link on the current visual row (user
+  clarification, 2026-10-09). Wrapped rows of the same physical source line
+  are not a fallback. Preserve enough contents width to retain that selected
+  link before assigning right-preview space. If a pathological rewrap still
+  loses it, hide preview until point, resize or an explicit layout change
+  permits a new attempt; do not oscillate between layouts.
 - <<decision-source-enter>> Enter opens links in every buffer, including source
   contents, through the shared link activation command. It follows the link
   under point, or the first link on the displayed line when point is outside

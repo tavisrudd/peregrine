@@ -78,6 +78,12 @@ impl App {
 pub(super) struct App {
     pub(super) buffer: DocumentInterpretation,
     pub(super) entries: Option<super::entry_view::EntryWindow>,
+    /// Window-local companion owner; providers remain provisional until close.
+    pub(super) link_preview: Option<Box<super::link_preview::Companion>>,
+    /// Immutable space intent carried into projection preparation.
+    pub(super) link_preview_space: window::LinkPreviewSpace,
+    pub(super) link_preview_covered: bool,
+    pub(super) link_preview_min_columns: usize,
     pub(super) frame_id: super::window::FrameId,
     pub(super) window_id: window::WindowId,
     // Projection text and maps describe this window, including partial loads.
@@ -312,6 +318,10 @@ impl App {
         });
         let mut app = Self {
             entries: None,
+            link_preview: None,
+            link_preview_space: window::LinkPreviewSpace::Disabled,
+            link_preview_covered: false,
+            link_preview_min_columns: 40,
             frame_id: window::FrameId(0),
             window_id: window::WindowId::FIRST,
             buffer: DocumentInterpretation {

@@ -14,6 +14,10 @@ impl App {
             self.cursor_visibility = previous.cursor_visibility.clone();
             self.visual_point = previous.visual_point.clone();
         }
+        self.link_preview = previous.link_preview.take();
+        self.link_preview_space = previous.link_preview_space;
+        self.link_preview_covered = previous.link_preview_covered;
+        self.link_preview_min_columns = previous.link_preview_min_columns;
         self.frame_id = previous.frame_id;
         self.window_id = previous.window_id;
         self.buffer.marks = previous.buffer.marks.clone();

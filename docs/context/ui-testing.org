@@ -487,3 +487,19 @@ fitting, selection, preview placement and the native minibuffer prompt.
 # Use a Python environment with pyte installed.
 choom -n 1000 -- python3 scripts/zoxide_check.py --binary target/debug/org-view
 #+end_src
+
+
+* Passive link companion
+:PROPERTIES:
+:ID: org:01a12170-2c79-75ee-9556-2415c2ce6d5e
+:ADDED: [2026-10-09 Fri 09:12]
+:END:
+
+The completed-frame checker drives the named mode toggle, point precedence,
+passive companion input, unlinked rows and resize at desktop and phone widths.
+It reuses the core PTY observer and logging opener stubs.
+
+#+begin_src sh
+# Python must supply pyte; the viewer process group is stopped on every exit.
+choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org-view
+#+end_src

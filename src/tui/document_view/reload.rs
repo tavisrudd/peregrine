@@ -9,6 +9,9 @@ pub(in crate::tui) struct State {
     geometry_window: bool,
     geometry_wheel: bool,
     size: (usize, usize),
+    link_preview_space: window::LinkPreviewSpace,
+    link_preview_covered: bool,
+    link_preview_min_columns: usize,
     search: Option<super::search_transfer::Capture>,
     tree_search: Option<super::super::state_transfer::TreeSearchCapture>,
     source: OutlineDocument,
@@ -52,6 +55,9 @@ impl State {
                 .as_ref()
                 .is_some_and(|preview| preview.wheel_scrolled),
             size: (app.width, app.height),
+            link_preview_space: app.link_preview_space,
+            link_preview_covered: app.link_preview_covered,
+            link_preview_min_columns: app.link_preview_min_columns,
             search: super::search_transfer::Capture::new(app),
             tree_search: app.tree_search().map(|search| {
                 super::super::state_transfer::TreeSearchCapture::new(search, |row| {
@@ -100,7 +106,10 @@ impl State {
         } else {
             capture_layout(app, narrowed)
         };
-        self.fold_revision == app.fold_generation
+        self.link_preview_min_columns == app.link_preview_min_columns
+            && self.link_preview_space == app.link_preview_space
+            && self.link_preview_covered == app.link_preview_covered
+            && self.fold_revision == app.fold_generation
             && (!self.geometry_window
                 || self.geometry_wheel
                     == app
@@ -342,6 +351,9 @@ impl State {
         app.fold_snapshot = baseline.clone();
         app.drawer_snapshot = self.drawers;
         app.fold_generation = u64::MAX;
+        app.link_preview_space = self.link_preview_space;
+        app.link_preview_covered = self.link_preview_covered;
+        app.link_preview_min_columns = self.link_preview_min_columns;
         let reflow = app.folded != folded
             || app.show_drawers != self.drawers
             || app.narrowed_to != layout.scope
@@ -390,6 +402,9 @@ impl State {
         app.narrowed_to = layout.scope;
         app.narrow_range = None;
         app.companion_preview = layout.companion.shown;
+        app.link_preview_space = self.link_preview_space;
+        app.link_preview_covered = self.link_preview_covered;
+        app.link_preview_min_columns = self.link_preview_min_columns;
         if reflow {
             app.full_plain_lines.clear();
             app.reflow(app.width, app.height);

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C319
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: Org companion previews the first link on selected line or hovered link; right when space, bottom otherwise; bottom hidden during minibuffer/menus
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0ff9a-c160-7a6e-ac2b-b72b503eac31
 :ADDED: [2026-10-02 Fri 19:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 08:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C319 — Org link-preview companion beside or below contents
 #+date: 2026-10-02
@@ -21,7 +26,8 @@
 :END:
 
 The user requests an Org-mode link-preview companion. Preview the link under
-the mouse when one is hovered, otherwise the first link on the selected line.
+the mouse when one is hovered, otherwise the link at point, otherwise the first
+link on the selected displayed line (user clarification, 2026-10-09).
 Place it on the right when enough space exists and below the contents otherwise.
 Hide the bottom companion while the minibuffer or menus are active, then restore
 it when they close. This is a new display rule for link previews; it does not
@@ -30,10 +36,10 @@ change the existing tree/contents no-stacking behavior by implication.
 The visible contract is:
 
 - Moving the selected line updates the companion to that line's first link.
-  A line with several links still previews only its first link until another
-  link is hovered. Hovering does not move the selected line.
+  On a line with several links, a link at point overrides the first link.
+  Hovering another link overrides both without moving point.
 - Hovering a contents link previews that link. Moving onto ordinary contents
-  text returns to the selected line's first link. Moving over the companion
+  text returns to the link at point or the selected line's first link. Moving over the companion
   does not start a chain of previews.
 - The preview names its displayed target. While a new target loads, the old
   preview may remain with its old name and a separate loading indication for
@@ -47,14 +53,19 @@ The visible contract is:
   Existing Enter and link-click actions retain their ordinary behavior.
 
 For example, the selected row contains links A and B. The companion shows A;
-hovering B shows B while point stays on the row; leaving B restores A. Moving
+moving point into B shows B; hovering A shows A without moving point; leaving A
+restores B. When point is outside both links, the companion shows A. Moving
 point to an unlinked row hides the companion and releases its allocation.
 On a phone, opening =M-x= hides its bottom allocation; closing =M-x= restores
 whichever link is now eligible.
 
 The user specifies target precedence, right/bottom placement and bottom hiding.
-Recommended defaults still to validate are a passive preview with no focus or acceptance gesture, selected displayed-row
-interpretation, a target label/loading indication, tree priority, usable size
+The visual-row interpretation is confirmed: other wraps of its physical source
+line do not supply a fallback. Preserve enough contents width to retain the
+selected link when assigning right-preview space. If rewrapping still loses it,
+hide once until point, resize or an explicit layout change permits a new attempt.
+Recommended defaults still to validate are a passive preview with no focus or
+acceptance gesture, a target label/loading indication, tree priority, usable size
 thresholds and hiding on an unusably tiny frame. These defaults are proposals.
 Validate them in the first contract batch
 against the requested experience; record a concrete user choice only if the
@@ -76,7 +87,7 @@ User decision, 2026-10-05 ([[file-rev:594ae78c:docs/window-and-position-plan-202
 named command, off by default, not always on in Org buffers (always-on would
 take half a wide screen whenever the selected row has a link). It is delivered
 in three usable slices: (1) a wide-frame right companion driven by the
-selected displayed row's first link only, passive, with loading and failure
+selected displayed row's link at point or first link, passive, with loading and failure
 labels; (2) hover precedence; (3) bottom placement at phone width with hiding
 under the minibuffer and menus. The placement slices depend on the
 [[file:../C256/index.org][C256]] placement seam.
@@ -107,24 +118,71 @@ same presented layout. Preserve current tree/contents behavior and explicitly
 resolve coexistence with its companion through shared layout intent.
 
 The ownership, responsive-policy and preparation foundations are integrated.
-Their current APIs still need a bounded extension: the preview controller replaces
-its origin window for pickers, and frame layout describes only contents and the
-outline companion. This card adds a preview destination and allocation; it does
-not introduce general splits or a general window tree. Coordinate the panel
+The shared AuxiliaryPreview destination already keeps contents intact and owns
+an independent provisional provider. This card reuses that destination and adds
+an explicit newest-selection publication policy and right/bottom allocation.
+It does not create another painter, buffer registry or worker system. Coordinate the panel
 priority seam with menu placement without waiting for all completion features.
 Exact link offsets and origin maps are available; the full cursor gate on
 [[file:../C307/index.org][source positions]] is not a blanket prerequisite.
 
-* TODO Link-preview contract
+* DONE Link-preview contract
 :PROPERTIES:
 :ID: org:01a0ff9a-c15d-7bde-9c86-809ffa3a734c
 :ADDED: [2026-10-02 Fri 19:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 09:33] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
 
 The desired outcome is a passive companion that follows Org links while the
-contents window keeps its point, viewport, folds, zoom and history. No runtime
-work is delivered yet. Follow the [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][shared ownership model]] and
+contents window keeps its point, viewport, folds, zoom and history. The finish plan has three usable commits: a passive right companion with point
+precedence and truthful loading/failure labels; presented hover precedence; and
+phone bottom placement yielding to active prompts and menus. Each commit runs
+the code and documentation gates. The retained control is the committed main
+from before this card. The right companion is implemented through the shared auxiliary destination.
+It selects the link at point before the first displayed-row link, preserves
+source origins and mode, and has separate displayed/loading labels. Hover and
+phone bottom placement remain the next slices. Follow the [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][shared ownership model]] and
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]] at the boundaries below.
+
+** Right companion evidence
+:PROPERTIES:
+:ID: org:01a12170-2c87-76fe-a9ea-a3f09235b057
+:ADDED: [2026-10-09 Fri 09:12]
+:END:
+
+The initial terminal check at desktop width shows a passive right companion;
+horizontal point movement changes it from the first link to the second without
+following either. Phone width keeps the contents alone in this slice. Companion
+clicks and wheel input preserve contents point, and opening and closing =M-x=
+restores the current eligible target. Displayed preview labels remain attached
+to the provider actually shown; failure rows do not inherit previous content.
+
+Independent review identified hidden-source resume and runtime-demand gaps.
+The shared =PreviewDemand= interface now suspends and resumes provisional
+providers, including syntax and mode-owned work. Regressions retain the exact
+snapshot after its disk file disappears and verify runtime suspension. Passive
+publication refuses ready superseded candidates while ordinary pickers retain
+their existing policy. Same-origin textual targets reuse request identity and
+cached providers; different textual aliases can still require another load.
+The warmed target check and companion painter allocate nothing.
+A long-prefix link remains on its visual row when the right pane opens, and
+phone wrapping does not borrow a link from the next visual row. Reflow preserves
+exact point; pending host projections retain intent without treating provisional
+rows as absence. Replacing the origin cancels obsolete preparation before it can
+publish. Error messages put the failure reason before the source path so narrow
+preview panes show the useful explanation.
+
+The intermediate foundation comparison preserves printed output at every tested
+width. Median instruction ratios range from 0.9975 to 1.0035. Source scrolling's
+warm p95 is 27–48 microseconds, close to control and A/A variation. Picker runs
+complete without failures; median paired p95 ratios are 0.990 at 100 columns
+and 0.973 at 54 columns, with noise overlapping the A/A null. These measurements
+support the shared foundation only; the final visual-row geometry comparison
+remains required.
 
 ** Target and destination
 :PROPERTIES:
@@ -132,31 +190,31 @@ work is delivered yet. Follow the [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987]
 :ADDED: [2026-10-04 Sun 17:48]
 :END:
 Extend the one shared preview controller with an explicit destination and
-publication policy. A dedicated managed preview window attached to the contents
-WindowRef is recommended: it keeps the origin assignment intact and supports
-ordinary buffer painting. Replacing contents with a picker preview would violate
+publication policy. The existing provisional auxiliary provider attached to the contents
+WindowRef keeps the origin assignment intact and supports ordinary buffer
+painting. Its independent interpretation retains preview-safe folds. Replacing contents with a picker preview would violate
 the requested simultaneous display. A custom miniature painter would duplicate
 loading, styling and lifecycle behavior.
 
-The mode capability supplies small link facts: the first link on the selected
-displayed row, and the link under the mouse in the presented contents body.
+The mode capability supplies small link facts: the link at point, the first link
+on the selected displayed row, and the link under the mouse in the presented
+contents body. Mouse wins, then point, then the first displayed-row link.
 Carry the exact prepared offset and immutable source origin, not just the target
 string. Includes and generated member text resolve relative links against that
 origin's resource and revision rather than the host file. Generic code owns
 precedence, resolution, preparation and publication; it does not branch on modes.
 Hover wins only while a valid contents link is under the pointer. Leaving that
 link, including moving into the header, tree, preview or minibuffer, clears hover
-precedence and returns to the current selected-line target. When no link is
+precedence and returns to the link at point or current selected-line target. When no link is
 eligible, the proposed default hides the companion, releases its allocation and clears stale content.
-Returning to a linked row restores it. The recommended initial interpretation
-of selected line is the selected displayed row, matching the existing Enter
-command. Under that proposal, a continuation row without a displayed link hides
-preview even if another part of its physical source line contains one. The
-alternative is to preview the first link of the physical source line across all
-its wraps. Settle this interpretation in the contract batch before implementation;
-the user request does not distinguish the two. Repeated selection of the same
-resolved target and landing reuses the current preview without a new load or
-landing reset.
+Returning to a linked row restores it. The user confirmed the current visual
+row, matching the existing Enter command. A continuation row without a displayed
+link hides preview even if another part of its physical source line contains one.
+Right placement preserves enough contents width to retain the selected link.
+If a completed rewrap still removes it, suppress preview until point, resize or
+an explicit layout change, rather than alternating between full and split widths.
+Repeated selection of the same resolved target and landing reuses the current
+preview without a new load or landing reset.
 
 Reuse supported internal, file, historical and ID target resolution with the
 existing providers. Passive preview never invokes browser/editor handoff or
@@ -174,7 +232,7 @@ Record the exact supported set and landing behavior before implementation.
 | Link facts and origins  | Buffer interpretation and prepared content  | Content revision, mode activation and prepared offset               |
 | Selected preview target | Contents-window companion session           | Origin WindowRef, BufferId, interpretation and request generation   |
 | Displayed target        | Shared Preview controller                   | Distinct from selection; label identifies the actual displayed link |
-| Preview point and zoom  | Managed preview window                      | Independent projection and view generation                          |
+| Preview point and zoom  | Provisional preview facade                      | Independent projection and view generation                          |
 | Source, folds and facts | Target buffer or explicit provisional owner | Canonical sharing is distinct from preview-safe interpretation      |
 | Placement and hiding    | Frame responsive policy                     | Frame identity, layout generation and active panel requests         |
 | Paint and mouse mapping | Successfully presented frame                | Same allocation and content witness for drawing and hits            |
@@ -218,7 +276,7 @@ policy; no view handles raw events independently.
 Org link facts + presented hover + contents point
   -> companion selected target and immutable origin
   -> shared Preview request -> tagged worker result
-  -> managed preview window (displayed target)
+  -> provisional preview facade (displayed target)
 
 contents/tree requests + preview intent + active panels
   -> frame policy -> presented rectangles -> paint and mouse routing
@@ -243,7 +301,12 @@ fixing the policy. Right placement requires usable bodies for both windows;
 bottom placement requires usable contents and preview rows. When even that pair
 does not fit, hide preview while preserving contents and the frame-bottom echo.
 Derive minima from existing frame policy; fractions and numeric breakpoints are
-provisional heuristics, not accepted user decisions.
+provisional heuristics, not accepted user decisions. The selected visual-row
+link supplies a contents-width minimum before right space is assigned. If the
+remaining allocation cannot retain that link and a usable preview, this first
+slice leaves contents alone; later bottom placement retains the full width.
+A completed rewrap that still loses the link suppresses automatic placement
+until point, resize or an explicit layout change, without repeated retries.
 
 Bottom preview yields to actual active minibuffer and menu requests, including
 native search and external pickers, and restores without restarting selection or

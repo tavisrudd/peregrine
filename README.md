@@ -1671,6 +1671,22 @@ missing local anchor, an empty file path, an unsupported link type or a malforme
 slash-delimited regular expression. Alt-click remains available for custom link
 types handled by the external editor.
 
+#### Link preview
+
+`M-x org-link-preview-mode` toggles a passive link preview in Org and Markdown
+buffers. It is off by default and has no key binding. The preview follows the
+link at point, then the first link on the current visual row. It does not look
+across the other wrapped rows of the same source line. Right placement keeps
+enough contents width to retain the selected link and leaves a usable preview;
+otherwise the contents fills the window. If rewrapping still removes that
+link from the current row, the preview hides until point, terminal size or an
+explicit layout change gives it another opportunity.
+
+Previewing keeps the current buffer, point, folds, zoom and navigation history.
+Use `RET` or click the link to follow it. Local and file links use the same
+resolution as following them; ambiguous IDs, web links and directory targets
+show an explanation. The companion itself ignores clicks and scrolling.
+
 #### Storing links
 
 | Key | Command           | Action                                            |

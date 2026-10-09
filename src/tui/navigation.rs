@@ -250,7 +250,10 @@ impl Buffer {
                     entries.fit(layout);
                     entries.poll()
                 });
-                document.app.poll_code_highlighting() | entries_changed
+                let companion_changed = document
+                    .app
+                    .poll_link_preview(false, super::frame_interval(document.app.width));
+                document.app.poll_code_highlighting() | entries_changed | companion_changed
             }
             Buffer::Source(view) => view.poll(),
         }
@@ -302,6 +305,9 @@ impl Buffer {
                 // Auxiliary previews hold the frame while their visible rows
                 // are readied. Advance that owner before the frame hold; the
                 // ordinary background poll runs only after a frame is drawn.
+                let companion_changed = document
+                    .app
+                    .poll_link_preview(false, super::frame_interval(document.app.width));
                 let preview_changed = document
                     .app
                     .entries
@@ -319,7 +325,7 @@ impl Buffer {
                     }
                     StageStep::Pending => false,
                 };
-                stage_changed | preview_changed
+                stage_changed | preview_changed | companion_changed
             }
             Buffer::Source(view) => {
                 super::buffer::StyledRows::geometry_pending(&**view) && view.poll()
@@ -332,6 +338,7 @@ impl Buffer {
         match self {
             Buffer::Document(document) => {
                 document.app.waiting_for_code_highlighting()
+                    || document.app.link_preview_waiting()
                     || document
                         .app
                         .entries
@@ -3108,11 +3115,86 @@ fn load_buffer(
         line: None,
         search: None,
     };
-    let mut envelope = if target.text.is_none() {
+    let envelope = if target.text.is_none() {
         Some(super::load_resource_envelope(&link, None, width).map_err(|error| error.to_string())?)
     } else {
         None
     };
+    load_buffer_from_input(
+        permit,
+        target,
+        width,
+        height,
+        picker,
+        PreviewInput {
+            link,
+            envelope,
+            initial: None,
+        },
+    )
+}
+
+struct PreviewInput {
+    link: FileLink,
+    envelope: Option<crate::loading::Envelope>,
+    initial: Option<InitialTarget>,
+}
+
+/// Link companions use the ordinary preview loader with immutable snapshot
+/// input and a link landing, without borrowing a displayed provider or folds.
+pub(super) fn load_link_preview(
+    permit: &WorkerPermit,
+    request: &Request,
+    link: FileLink,
+    snapshot: Option<(Arc<crate::resource::ResourceData>, &'static MajorMode)>,
+    initial: Option<InitialTarget>,
+) -> Result<Buffer, String> {
+    permit.check()?;
+    let envelope = match snapshot {
+        Some((resource, mode)) => crate::loading::Envelope {
+            resource,
+            mode,
+            path: link.path.clone(),
+            styled: None,
+        },
+        None => super::load_resource_envelope(&link, None, request.width)
+            .map_err(|error| error.to_string())?,
+    };
+    let target = super::preview::Target {
+        key: (link.path.clone(), link.revision.clone()),
+        landing: Landing::Start,
+        text: None,
+        preparation: None,
+        search: None,
+    };
+    load_buffer_from_input(
+        permit,
+        &target,
+        request.width,
+        request.height,
+        Some(request.picker),
+        PreviewInput {
+            link,
+            envelope: Some(envelope),
+            initial,
+        },
+    )
+}
+
+fn load_buffer_from_input(
+    permit: &WorkerPermit,
+    target: &super::preview::Target,
+    width: usize,
+    height: usize,
+    picker: Option<super::buffer::PickerRows>,
+    input: PreviewInput,
+) -> Result<Buffer, String> {
+    let path = &target.key.0;
+    let PreviewInput {
+        link,
+        mut envelope,
+        initial,
+    } = input;
     let mode = envelope
         .as_ref()
         .map_or_else(|| mode_for(path), |envelope| envelope.mode);
@@ -3122,6 +3204,22 @@ fn load_buffer(
         target.landing.clone()
     };
     if target.text.is_none() && mode.document().is_none() {
+        let mut link = link;
+        if let Some(initial) = &initial {
+            match initial {
+                InitialTarget::Jump(JumpTarget::Line(line)) => link.line = Some(*line),
+                InitialTarget::Jump(JumpTarget::Heading(heading)) => {
+                    link.search = Some(format!("*{heading}"));
+                }
+                InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
+                    link.search = Some(format!("#{anchor}"));
+                }
+                InitialTarget::Search(search) => link.search = Some(search.clone()),
+                InitialTarget::Jump(JumpTarget::Id(_)) => {
+                    return Err("Org ID landing requires a document mode".to_owned());
+                }
+            }
+        }
         let loaded = envelope.take().expect("loaded source envelope");
         let mut view =
             SourceView::from_resource(&link, mode, width, height, picker, loaded.resource)
@@ -3159,46 +3257,68 @@ fn load_buffer(
         }
     };
     permit.check()?;
-    let mut app = match &landing {
-        Landing::Mark(mark) => {
-            let mut mark = mark.clone();
-            if target.text.is_none() {
-                mark.mark = super::document_view::reload::rebase_saved_mark(
-                    mark.mark,
-                    &mark.path,
-                    &contents.document,
-                    permit,
-                )?;
+    let initial = match initial {
+        Some(initial) => Some(initial),
+        None if link.search.is_some() => link_target(
+            &link,
+            contents
+                .document
+                .resource()
+                .text()
+                .map_err(|error| error.to_string())?,
+            &contents,
+        )
+        .map_err(|error| error.to_string())?,
+        None => None,
+    };
+    let mut app = if let Some(initial) = initial {
+        let mut app = App::from_prepared(&contents, path, width, height);
+        land_on_link(&mut app, Some((&initial, true)), "").map_err(|error| error.to_string())?;
+        app
+    } else {
+        match &landing {
+            Landing::Mark(mark) => {
+                let mut mark = mark.clone();
+                if target.text.is_none() {
+                    mark.mark = super::document_view::reload::rebase_saved_mark(
+                        mark.mark,
+                        &mark.path,
+                        &contents.document,
+                        permit,
+                    )?;
+                }
+                super::mark_picker::preview_mark_with_runtime(
+                    &mark,
+                    &contents,
+                    width,
+                    height,
+                    picker.map_or(0, |picker| picker.rows),
+                    contents.runtime.clone(),
+                )
             }
-            super::mark_picker::preview_mark_with_runtime(
-                &mark,
-                &contents,
-                width,
-                height,
-                picker.map_or(0, |picker| picker.rows),
-                contents.runtime.clone(),
-            )
+            Landing::Start => {
+                let end = preview_end(&contents);
+                App::from_document_with_runtime(
+                    &contents.section(0..end),
+                    path,
+                    width,
+                    height,
+                    contents.runtime.clone(),
+                )
+            }
+            Landing::End => {
+                let mut app = App::from_prepared(&contents, path, width, height);
+                app.set_picker(picker);
+                app.set_point_row(app.content_range().1.saturating_sub(1));
+                app.top = app
+                    .cursor
+                    .saturating_sub(app.viewport_height().saturating_sub(1));
+                app
+            }
+            Landing::Source(_) => {
+                return Err("Source landing requires a loaded resource".to_owned())
+            }
         }
-        Landing::Start => {
-            let end = preview_end(&contents);
-            App::from_document_with_runtime(
-                &contents.section(0..end),
-                path,
-                width,
-                height,
-                contents.runtime.clone(),
-            )
-        }
-        Landing::End => {
-            let mut app = App::from_prepared(&contents, path, width, height);
-            app.set_picker(picker);
-            app.set_point_row(app.content_range().1.saturating_sub(1));
-            app.top = app
-                .cursor
-                .saturating_sub(app.viewport_height().saturating_sub(1));
-            app
-        }
-        Landing::Source(_) => return Err("Source landing requires a loaded resource".to_owned()),
     };
     app.set_picker(picker);
     Ok(Buffer::Document(Box::new(DocumentBuffer {

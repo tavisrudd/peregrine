@@ -1,0 +1,682 @@
+//! Passive link selection over the shared preview engine and frame policy.
+use super::{
+    buffer::{LineLinks, PreviewLink, SelectedLink},
+    canvas::{Canvas, Rect},
+    preview::{AuxiliaryPreview, PreviewOptions, Target},
+    window::{FrameLayout, LinkPreviewSpace, PanelRequest},
+    App,
+};
+use crate::document::{OutlineDocument, PreparedRevision};
+use std::{collections::VecDeque, io, time::Duration};
+
+mod target;
+
+/// Window-local intent. The preview engine owns its provisional interpretation,
+/// requests and publication; this owner supplies only selection and placement.
+pub(super) struct Companion {
+    preview: AuxiliaryPreview,
+    revision: Option<PreparedRevision>,
+    offset: Option<(usize, bool)>,
+    selected: Option<Target>,
+    labels: VecDeque<(u64, String)>,
+    generation: u64,
+    visible: bool,
+    requests: VecDeque<CachedTarget>,
+    anchor: Option<crate::document::PreparedPosition>,
+    surface: (usize, usize),
+    suppressed: bool,
+    layout_epoch: Option<LayoutEpoch>,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct LayoutEpoch {
+    folds: u64,
+    scope: Option<usize>,
+    source_start: usize,
+    source_len: usize,
+    tree_shown: bool,
+    tree_focused: bool,
+    tree_share: Option<super::window::TreeShare>,
+}
+struct CachedTarget {
+    origin: Option<std::sync::Arc<crate::document::origins::Snapshot>>,
+    target_text: String,
+    target: Target,
+}
+impl Companion {
+    fn new() -> Self {
+        Self {
+            preview: AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION),
+            revision: None,
+            offset: None,
+            selected: None,
+            labels: VecDeque::new(),
+            generation: 0,
+            visible: false,
+            requests: VecDeque::new(),
+            anchor: None,
+            surface: (0, 0),
+            suppressed: false,
+            layout_epoch: None,
+        }
+    }
+    fn update(
+        &mut self,
+        document: &OutlineDocument,
+        fact: Option<PreviewLink<'_>>,
+        path: &std::path::Path,
+        resource_revision: &Option<String>,
+        rect: Option<Rect>,
+        interval: Duration,
+    ) -> bool {
+        let offset = fact.map(|fact| (fact.prepared_offset, fact.anchor));
+        let revision = document.revision();
+        let changed = self.offset != offset || self.revision.as_ref() != Some(&revision);
+        if changed {
+            self.offset = offset;
+            if self.revision.as_ref() != Some(&revision) {
+                self.requests.clear();
+            }
+            self.revision = Some(revision);
+            self.selected = fact.map(|fact| {
+                let label = if fact.anchor {
+                    format!("#{}", fact.target)
+                } else {
+                    fact.target.to_owned()
+                };
+                let origin = document
+                    .origins()
+                    .resolve(fact.prepared_offset)
+                    .map(|origin| origin.source);
+                let cached = self
+                    .requests
+                    .iter()
+                    .find(|cached| {
+                        cached.target_text == label
+                            && match (&cached.origin, &origin) {
+                                (Some(a), Some(b)) => {
+                                    a.path == b.path
+                                        && std::sync::Arc::ptr_eq(&a.resource, &b.resource)
+                                }
+                                (None, None) => true,
+                                _ => false,
+                            }
+                    })
+                    .map(|cached| cached.target.clone());
+                let target = match cached {
+                    Some(target) => target,
+                    None => {
+                        self.generation = self.generation.wrapping_add(1);
+                        let target = target::request(
+                            document.clone(),
+                            SelectedLink {
+                                target: label.clone(),
+                                prepared_offset: Some(fact.prepared_offset),
+                            },
+                            (path.to_owned(), resource_revision.clone()),
+                            self.generation,
+                        );
+                        if self.requests.len() == 4 {
+                            self.requests.pop_front();
+                        }
+                        self.requests.push_back(CachedTarget {
+                            origin,
+                            target_text: label.clone(),
+                            target: target.clone(),
+                        });
+                        target
+                    }
+                };
+                let generation = target.preparation.as_ref().unwrap().identity().revision;
+                if self.labels.iter().any(|(id, _)| *id == generation) {
+                    return target;
+                }
+                if self.labels.len() == 6 {
+                    let shown = self
+                        .preview
+                        .displayed_target()
+                        .and_then(|target| target.preparation.as_ref())
+                        .map(|producer| producer.identity().revision);
+                    if let Some(index) = self
+                        .labels
+                        .iter()
+                        .position(|(generation, _)| Some(*generation) != shown)
+                    {
+                        self.labels.remove(index);
+                    }
+                }
+                self.labels.push_back((generation, label));
+                target
+            });
+            if self.selected.is_none() {
+                self.preview.clear();
+                self.labels.clear();
+            }
+        }
+        self.update_placement(rect, interval, changed)
+    }
+    fn update_placement(&mut self, rect: Option<Rect>, interval: Duration, changed: bool) -> bool {
+        let visible = rect.is_some() && self.selected.is_some();
+        let visibility_changed = self.visible != visible;
+        if !visible && self.visible {
+            self.preview.suspend();
+        }
+        self.visible = visible;
+        if let (Some(rect), Some(target)) = (rect, self.selected.as_ref()) {
+            self.preview.set_frame_interval(interval);
+            if changed || visibility_changed {
+                self.preview
+                    .select(target.clone(), rect.width, rect.height.saturating_sub(2));
+            } else {
+                self.preview
+                    .resize(rect.width, rect.height.saturating_sub(2));
+            }
+        }
+        changed | visibility_changed | (visible && self.preview.poll())
+    }
+    fn label(&self, target: &Target) -> &str {
+        let generation = target
+            .preparation
+            .as_ref()
+            .map(|producer| producer.identity().revision);
+        self.labels
+            .iter()
+            .find(|(id, _)| Some(*id) == generation)
+            .map_or("Link preview", |(_, label)| label)
+    }
+    pub(super) fn waiting(&self) -> bool {
+        self.visible && self.preview.waiting()
+    }
+    pub(super) fn holding_frame(&self) -> bool {
+        self.visible && self.preview.holding_frame()
+    }
+    fn suspend(&mut self) {
+        self.preview.suspend();
+        self.visible = false;
+    }
+    pub(super) fn draw(
+        &mut self,
+        canvas: &mut Canvas,
+        owner: FrameLayout,
+        rect: Rect,
+    ) -> io::Result<()> {
+        // Reserve one label row above the ordinary shared provider painter.
+        // Failure names the selected link, never old rows under that label.
+        if let Some(error) = self.preview.error() {
+            let mut pane = canvas.region(rect);
+            if let Some(selected) = &self.selected {
+                pane.text(0, 0, self.label(selected), rect.width);
+            }
+            pane.text(0, 1, error, rect.width);
+            return Ok(());
+        }
+        let loading = self.preview.waiting();
+        let shown = self.preview.displayed_target();
+        let mut label = canvas.region(Rect { height: 1, ..rect });
+        if let Some(shown) = shown {
+            label.text(0, 0, self.label(shown), rect.width);
+        } else if let Some(selected) = &self.selected {
+            label.text(0, 0, self.label(selected), rect.width);
+        }
+        if loading {
+            let mut status = canvas.region(Rect {
+                y: rect.y + 1,
+                height: 1,
+                ..rect
+            });
+            status.text(0, 0, "Loading: ", rect.width);
+            if let Some(selected) = &self.selected {
+                status.text(9, 0, self.label(selected), rect.width.saturating_sub(9));
+            }
+        }
+        let provider = Rect {
+            y: rect.y.saturating_add(2),
+            height: rect.height.saturating_sub(2),
+            ..rect
+        };
+        let mut layout = FrameLayout::in_rect(
+            owner.frame,
+            owner.window,
+            provider,
+            PanelRequest {
+                active: false,
+                rows: 0,
+            },
+            0,
+        );
+        layout.active = false;
+        layout.input_active = false;
+        self.preview.draw_in(canvas, layout)
+    }
+}
+impl App {
+    pub(super) fn toggle_link_preview(&mut self) {
+        if !self.supports_link_preview() {
+            return;
+        }
+        if self.link_preview.is_some() {
+            self.link_preview = None;
+            self.link_preview_space = LinkPreviewSpace::Disabled;
+        } else {
+            self.link_preview = Some(Box::new(Companion::new()));
+        }
+    }
+    pub(super) fn poll_link_preview(&mut self, covered: bool, interval: Duration) -> bool {
+        let Some(mut companion) = self.link_preview.take() else {
+            return false;
+        };
+        // Incomplete host projections do not establish absence of a link. Keep
+        // the last settled intent while still updating cover and placement.
+        if self.viewport_preview.is_some() || self.reflow_pending() {
+            let covered_changed = self.link_preview_covered != covered;
+            self.link_preview_covered = covered;
+            if companion.revision.as_ref() != Some(&self.buffer.document.revision()) {
+                let was_visible = companion.visible;
+                companion.suspend();
+                self.link_preview = Some(companion);
+                return covered_changed | was_visible;
+            }
+            let changed =
+                companion.update_placement(self.frame_layout().link_preview, interval, false);
+            self.link_preview = Some(companion);
+            return covered_changed | changed;
+        }
+        let previous_minimum = self.link_preview_min_columns;
+        let layout_epoch = LayoutEpoch {
+            folds: self.buffer.shared.layout_generation(),
+            scope: self.narrowed_to,
+            source_start: self.source_byte_base,
+            source_len: self.source.len(),
+            tree_shown: self
+                .tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.state.shown),
+            tree_focused: self.tree_only(),
+            tree_share: self.tree_share,
+        };
+        let point = self.source_point().cloned();
+        let revision = self.buffer.document.revision();
+        let stable = point == companion.anchor
+            && (self.width, self.height) == companion.surface
+            && companion.revision.as_ref() == Some(&revision)
+            && companion.layout_epoch == Some(layout_epoch);
+        if !stable {
+            companion.suppressed = false;
+            self.link_preview_min_columns = 40;
+        }
+        let fact = self.preview_link(false);
+        // A pathological rewrap may still move the fallback out of this row.
+        // Release the pane once, then wait for movement/resize before retrying.
+        if stable
+            && fact.is_none()
+            && companion.offset.is_some()
+            && self.frame_layout().link_preview.is_some()
+        {
+            companion.suppressed = true;
+        }
+        companion.layout_epoch = Some(layout_epoch);
+        companion.anchor = point;
+        companion.surface = (self.width, self.height);
+        let eligible = fact.is_some() && !companion.suppressed;
+        let minimum = fact.map_or(40, |fact| fact.minimum_columns.max(40));
+        if eligible {
+            self.link_preview_min_columns = self.link_preview_min_columns.max(minimum);
+        }
+        let changed_intent = self.link_preview_covered != covered
+            || previous_minimum != self.link_preview_min_columns
+            || (self.link_preview_space != LinkPreviewSpace::Disabled) != eligible;
+        self.link_preview_space = if eligible {
+            LinkPreviewSpace::RightOnly
+        } else {
+            LinkPreviewSpace::Disabled
+        };
+        self.link_preview_covered = covered;
+        let layout = self.frame_layout();
+        let fact = eligible.then(|| self.preview_link(false)).flatten();
+        let changed = companion.update(
+            &self.buffer.document,
+            fact,
+            &self.path,
+            &self.buffer.resource.revision,
+            layout.link_preview,
+            interval,
+        );
+        self.link_preview = Some(companion);
+        changed_intent | changed
+    }
+    pub(super) fn link_preview_waiting(&self) -> bool {
+        self.link_preview
+            .as_ref()
+            .is_some_and(|preview| preview.waiting())
+    }
+    pub(super) fn suspend_link_preview(&mut self) {
+        if let Some(companion) = self.link_preview.as_mut() {
+            companion.suspend();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::canvas::Canvas;
+
+    fn linked() -> App {
+        let source = "#+STARTUP: showall\n* Origin\n[[*Alpha][alpha]] then [[*Beta][beta]]\n\nplain row\n\n* Alpha\nAlpha body\n* Beta\nBeta body\n";
+        let path = std::path::Path::new("preview.org");
+        let resource =
+            crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
+        let document =
+            OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
+        App::from_document(&document, path, 100, 30)
+    }
+    #[test]
+    fn long_prefix_keeps_visual_row_intent_through_reflow() {
+        let path = std::path::Path::new("preview.org");
+        let source = format!(
+            "#+STARTUP: showall\n* Origin\n{} [[*Alpha][alpha]]\n\n* Alpha\nAlpha body\n",
+            "prefix ".repeat(9)
+        );
+        let resource = crate::resource::ResourceData::from_file(source.into_bytes(), None, path);
+        let document =
+            OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
+        let mut app = App::from_document(&document, path, 160, 30);
+        app.set_point_row(app.link_hits()[0].row);
+        assert_eq!(app.preview_link(false).unwrap().target, "*Alpha");
+        let point = app.source_point().cloned();
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.link_preview_min_columns > 40);
+        assert!(app.reflow_pending());
+        let minimum = app.link_preview_min_columns;
+        for _ in 0..3 {
+            app.poll_link_preview(false, Duration::ZERO);
+            assert_eq!(app.link_preview_min_columns, minimum);
+            assert!(!app.link_preview.as_ref().unwrap().suppressed);
+            assert!(app.frame_layout().link_preview.is_some());
+        }
+        for _ in 0..3 {
+            app.reflow(160, 30);
+            app.poll_link_preview(false, Duration::ZERO);
+            assert_eq!(app.source_point(), point.as_ref());
+            assert_eq!(app.preview_link(false).unwrap().target, "*Alpha");
+            assert!(app.frame_layout().link_preview.is_some());
+            assert!(!app.reflow_pending());
+        }
+    }
+
+    #[test]
+    fn provisional_viewport_preserves_selection_and_cover_suspends_it() {
+        let mut app = linked();
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        let offset = app.link_preview.as_ref().unwrap().offset;
+        app.viewport_preview = Some(super::super::ViewportPreview {
+            lines: Vec::new(),
+            source_lines: Vec::new(),
+            code_blocks: Vec::new(),
+            highlighted_code: Vec::new(),
+            source_start: 0,
+            source_end: 0,
+            render_width: 40,
+            cursor: 0,
+            top: 0,
+            wheel_scrolled: false,
+        });
+        assert!(app.preview_link(false).is_none());
+        app.poll_link_preview(false, Duration::ZERO);
+        assert_eq!(app.link_preview.as_ref().unwrap().offset, offset);
+        assert!(!app.link_preview.as_ref().unwrap().suppressed);
+        assert_eq!(app.link_preview_space, LinkPreviewSpace::RightOnly);
+        app.poll_link_preview(true, Duration::ZERO);
+        assert!(!app.link_preview.as_ref().unwrap().visible);
+        assert_eq!(app.link_preview.as_ref().unwrap().offset, offset);
+        app.viewport_preview = None;
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.link_preview.as_ref().unwrap().visible);
+    }
+
+    #[test]
+    fn replaced_origin_cancels_prepared_target_while_host_projection_is_pending() {
+        use super::super::{
+            navigation::{Buffer, BufferKey},
+            preview::{PreparationIdentity, Request, TargetPreparation},
+        };
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc, Arc,
+        };
+
+        struct PreparedUntilCancelled {
+            inner: Arc<dyn TargetPreparation>,
+            prepared: mpsc::Sender<()>,
+            cancelled: Arc<AtomicBool>,
+        }
+        impl TargetPreparation for PreparedUntilCancelled {
+            fn identity(&self) -> PreparationIdentity {
+                self.inner.identity()
+            }
+            fn loaded_key(&self, request: &Request, buffer: &Buffer) -> BufferKey {
+                self.inner.loaded_key(request, buffer)
+            }
+            fn prepare(
+                &self,
+                permit: &crate::worker::WorkerPermit,
+                request: &Request,
+            ) -> Result<Buffer, String> {
+                // The old snapshot is fully prepared, but publication waits
+                // until the owner has had a chance to revoke its request.
+                let buffer = self.inner.prepare(permit, request)?;
+                self.prepared.send(()).map_err(|error| error.to_string())?;
+                let deadline = std::time::Instant::now() + Duration::from_secs(2);
+                loop {
+                    if let Err(error) = permit.check() {
+                        self.cancelled.store(true, Ordering::Release);
+                        return Err(error);
+                    }
+                    if std::time::Instant::now() >= deadline {
+                        return Ok(buffer);
+                    }
+                    std::thread::yield_now();
+                }
+            }
+        }
+
+        let mut app = linked();
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        let rect = app.frame_layout().link_preview.unwrap();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let (prepared, ready) = mpsc::channel();
+        let companion = app.link_preview.as_mut().unwrap();
+        companion.preview.clear();
+        let target = companion.selected.as_mut().unwrap();
+        target.preparation = Some(Arc::new(PreparedUntilCancelled {
+            inner: target.preparation.as_ref().unwrap().clone(),
+            prepared,
+            cancelled: cancelled.clone(),
+        }));
+        companion
+            .preview
+            .select(target.clone(), rect.width, rect.height - 2);
+        ready.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(companion.preview.displayed_target().is_none());
+        let old_revision = companion.revision.clone();
+        app.buffer.document = OutlineDocument::from_source(
+            app.buffer.document.mode(),
+            "* Replacement\nUnlinked body\n",
+            &app.path,
+        );
+        app.rendered_width = usize::MAX;
+        assert!(app.reflow_pending());
+        app.poll_link_preview(false, Duration::ZERO);
+        let companion = app.link_preview.as_ref().unwrap();
+        assert_eq!(companion.revision, old_revision);
+        assert!(!companion.visible);
+        assert!(!companion.preview.waiting());
+        assert!(companion.preview.displayed_target().is_none());
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while !cancelled.load(Ordering::Acquire) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "obsolete origin load was not cancelled"
+            );
+            std::thread::yield_now();
+        }
+        for _ in 0..3 {
+            app.poll_link_preview(false, Duration::ZERO);
+            assert!(app
+                .link_preview
+                .as_ref()
+                .unwrap()
+                .preview
+                .displayed_target()
+                .is_none());
+        }
+    }
+
+    #[test]
+    fn explicit_layout_epoch_retries_suppression_and_reports_minimum_shrink() {
+        let mut app = linked();
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        app.link_preview.as_mut().unwrap().suppressed = true;
+        app.link_preview_min_columns = 70;
+        app.buffer.shared.set_fill_column(Some(60));
+        app.reflow(100, 30);
+        assert!(app.poll_link_preview(false, Duration::ZERO));
+        assert!(!app.link_preview.as_ref().unwrap().suppressed);
+        assert_eq!(app.link_preview_min_columns, 40);
+        assert_eq!(app.link_preview_space, LinkPreviewSpace::RightOnly);
+    }
+
+    #[test]
+    fn point_precedes_first_displayed_link_without_hover() {
+        let mut app = linked();
+        let row = app.link_hits()[0].row;
+        app.set_point_row(row);
+        assert_eq!(app.preview_link(false).unwrap().target, "*Alpha");
+        let byte = app.source.find("*Beta][beta]").unwrap();
+        app.point = app
+            .buffer
+            .document
+            .position(byte, crate::document::Affinity::Before);
+        assert_eq!(app.preview_link(false).unwrap().target, "*Beta");
+        let hit = app.view.links_on(row).first().unwrap();
+        app.hovered_link = Some((row, hit.start, hit.end));
+        assert_eq!(app.preview_link(false).unwrap().target, "*Beta");
+        assert_eq!(app.preview_link(true).unwrap().target, "*Alpha");
+    }
+    #[test]
+    fn unchanged_selection_and_companion_paint_allocate_nothing() {
+        let mut app = linked();
+        let row = app.link_hits()[0].row;
+        app.set_point_row(row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        app.link_preview.as_mut().unwrap().preview.settle_for_test();
+        app.poll_link_preview(false, Duration::ZERO);
+        let layout = app.frame_layout();
+        let rect = layout.link_preview.unwrap();
+        let mut canvas = Canvas::new(100, 30);
+        app.link_preview
+            .as_mut()
+            .unwrap()
+            .draw(&mut canvas, layout, rect)
+            .unwrap();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                assert!(!app.poll_link_preview(false, Duration::ZERO));
+                app.link_preview
+                    .as_mut()
+                    .unwrap()
+                    .draw(&mut canvas, layout, rect)
+                    .unwrap();
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+    #[test]
+    fn same_origin_links_reuse_preparation_identity_and_cached_provider() {
+        let mut app = linked();
+        let raw = app.source.replace("[[*Beta][beta]]", "[[*Alpha][beta]]");
+        let resource =
+            crate::resource::ResourceData::from_file(raw.as_bytes().to_vec(), None, &app.path);
+        let document =
+            OutlineDocument::from_resource(crate::mode::mode_for(&app.path), resource, &app.path)
+                .unwrap();
+        app = App::from_document(&document, &app.path, 100, 30);
+        let row = app.link_hits()[0].row;
+        app.set_point_row(row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        app.link_preview.as_mut().unwrap().preview.settle_for_test();
+        let identity = app
+            .link_preview
+            .as_ref()
+            .unwrap()
+            .selected
+            .as_ref()
+            .unwrap()
+            .preparation
+            .as_ref()
+            .unwrap()
+            .identity();
+        let byte = app.source.rfind("*Alpha][beta]").unwrap();
+        app.point = app
+            .buffer
+            .document
+            .position(byte, crate::document::Affinity::Before);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert_eq!(
+            app.link_preview
+                .as_ref()
+                .unwrap()
+                .selected
+                .as_ref()
+                .unwrap()
+                .preparation
+                .as_ref()
+                .unwrap()
+                .identity(),
+            identity
+        );
+        assert!(!app.link_preview_waiting());
+    }
+
+    #[test]
+    fn no_target_revokes_preview_and_releases_allocation() {
+        let mut app = linked();
+        app.set_point_row(app.link_hits()[0].row);
+        let point = app.source_point().cloned();
+        let folds = app.folded.clone();
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.frame_layout().link_preview.is_some());
+        assert_eq!(app.source_point(), point.as_ref());
+        assert_eq!(app.folded, folds);
+        app.reflow(100, 30);
+        let plain_row = app
+            .view
+            .plain_rows()
+            .position(|line| line.contains("plain row"))
+            .unwrap();
+        app.set_point_row(plain_row);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.frame_layout().link_preview.is_none());
+        assert!(app.link_preview.as_ref().unwrap().selected.is_none());
+        assert!(!app.link_preview_waiting());
+        app.toggle_link_preview();
+        assert!(app.link_preview.is_none());
+    }
+}

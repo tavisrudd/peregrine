@@ -1,0 +1,382 @@
+//! Immutable link facts resolved on the shared preview worker.
+
+use crate::document::{origins::Snapshot, OutlineDocument};
+use crate::tui::{
+    buffer::SelectedLink,
+    navigation::{self, Buffer, BufferKey, LinkDestination},
+    preview::{Landing, PreparationIdentity, Request, Target, TargetPreparation},
+    FileLink, InitialTarget, InternalLink, JumpTarget,
+};
+use crate::worker::WorkerPermit;
+use std::sync::Arc;
+
+/// The owner caches this target and advances `generation` whenever its
+/// document/resource identity, prepared link offset or target changes.
+pub(super) fn request(
+    document: OutlineDocument,
+    link: SelectedLink,
+    fallback: BufferKey,
+    generation: u64,
+) -> Target {
+    let source = link
+        .prepared_offset
+        .and_then(|offset| document.origins().resolve(offset))
+        .map(|origin| origin.source);
+    let preparation = LinkPreparation {
+        document,
+        source,
+        link: link.target,
+        fallback: fallback.clone(),
+        identity: PreparationIdentity {
+            producer: crate::tui::keymap::Name::core("org-link-preview"),
+            revision: generation,
+            options: link.prepared_offset.map_or(0, |offset| offset as u64),
+        },
+    };
+    Target {
+        key: fallback,
+        landing: Landing::Start,
+        text: None,
+        preparation: Some(Arc::new(preparation)),
+        search: None,
+    }
+}
+
+struct LinkPreparation {
+    document: OutlineDocument,
+    source: Option<Arc<Snapshot>>,
+    link: String,
+    fallback: BufferKey,
+    identity: PreparationIdentity,
+}
+
+impl TargetPreparation for LinkPreparation {
+    fn identity(&self) -> PreparationIdentity {
+        self.identity
+    }
+
+    fn loaded_key(&self, _request: &Request, buffer: &Buffer) -> BufferKey {
+        match buffer {
+            Buffer::Document(document) => (
+                document.app.buffer.path.clone(),
+                document.app.buffer.resource.revision.clone(),
+            ),
+            Buffer::Source(source) => source.mark_key(),
+        }
+    }
+
+    fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
+        permit.check()?;
+        if crate::tui::is_web_link(&self.link) {
+            return Err("External links have no passive preview".to_owned());
+        }
+        if self.source.is_none() && crate::tui::link_needs_source_base(&self.link) {
+            return Err("This link has no source file position".to_owned());
+        }
+        let path = self
+            .source
+            .as_ref()
+            .map_or(&self.fallback.0, |source| &source.path);
+        let source = self.source.as_ref().map_or_else(
+            || Ok(&*self.document),
+            |source| source.resource.text().map_err(|error| error.to_string()),
+        )?;
+        match crate::tui::internal_link(source, path, &self.link)
+            .map_err(|error| error.to_string())?
+        {
+            Some(InternalLink::Here(initial)) => {
+                let snapshot = self
+                    .source
+                    .as_ref()
+                    .ok_or("This link has no source file position")?;
+                let mode = if Arc::ptr_eq(&snapshot.resource, self.document.resource()) {
+                    self.document.mode()
+                } else {
+                    crate::mode::mode_for_resource(&snapshot.path, &snapshot.resource)
+                        .map_err(|error| error.to_string())?
+                };
+                navigation::load_link_preview(
+                    permit,
+                    request,
+                    FileLink {
+                        path: snapshot.path.clone(),
+                        revision: snapshot.resource.revision.clone(),
+                        line: None,
+                        search: None,
+                    },
+                    Some((snapshot.resource.clone(), mode)),
+                    Some(initial),
+                )
+            }
+            Some(InternalLink::IdElsewhere(id)) => {
+                let initial = InitialTarget::Jump(JumpTarget::Id(id));
+                let resolved = crate::paths::resolve_input_path(
+                    crate::tui::link_search_root(path),
+                    Some(&initial),
+                )
+                .map_err(|error| error.to_string())?;
+                permit.check()?;
+                if resolved.duplicate.is_some() {
+                    return Err(
+                        "Org ID is ambiguous; follow the link to choose its preferred copy"
+                            .to_owned(),
+                    );
+                }
+                navigation::load_link_preview(
+                    permit,
+                    request,
+                    FileLink {
+                        path: resolved.path,
+                        revision: None,
+                        line: None,
+                        search: None,
+                    },
+                    None,
+                    Some(initial),
+                )
+            }
+            None => {
+                if crate::tui::empty_file_link_path(&self.link) {
+                    return Err("File path is empty".to_owned());
+                }
+                let resource = self.source.as_ref().map(|source| &source.resource);
+                let base = resource
+                    .and_then(|resource| resource.backing_path.as_deref())
+                    .unwrap_or(path);
+                let file = crate::tui::file_link_target_in(
+                    base,
+                    &self.link,
+                    resource.and_then(|resource| resource.origin.as_deref()),
+                )
+                .ok_or_else(|| {
+                    if crate::tui::unsupported_link_scheme(&self.link).is_some() {
+                        "Unsupported link target has no passive preview".to_owned()
+                    } else {
+                        "Link target was not found".to_owned()
+                    }
+                })?;
+                // The legacy classifier's navigation metadata is inert here:
+                // only its destination facts are consumed, never published.
+                let classified = crate::tui::classify_file_link(
+                    permit,
+                    file,
+                    self.fallback.clone(),
+                    crate::tui::window::WindowRef::PRIMARY,
+                )?;
+                match classified {
+                    LinkDestination::File { link, .. } => {
+                        navigation::load_link_preview(permit, request, link, None, None)
+                    }
+                    LinkDestination::Directory { .. }
+                    | LinkDestination::HistoricalDirectory { .. } => {
+                        Err("Directory links have no passive preview".to_owned())
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::request;
+    use crate::document::{
+        origins::{Mapping, Origins, Run, Snapshot},
+        OutlineDocument, Projection,
+    };
+    use crate::resource::ResourceData;
+    use crate::tui::{
+        buffer::{PickerRows, SelectedLink},
+        navigation::{Buffer, BufferKey},
+        preview::{Request, Target},
+    };
+    use crate::worker::WorkerJob;
+    use std::{borrow::Cow, path::Path, sync::Arc};
+
+    fn load(target: Target) -> Result<(Buffer, BufferKey), String> {
+        WorkerJob::spawn("link-preview-test", move |permit| {
+            let request = Request {
+                target,
+                width: 80,
+                height: 12,
+                picker: PickerRows {
+                    rows: 0,
+                    contents_only: true,
+                    current_line: false,
+                },
+            };
+            let preparation = request.target.preparation.as_ref().unwrap();
+            let buffer = preparation.prepare(permit, &request)?;
+            let key = preparation.loaded_key(&request, &buffer);
+            Ok((buffer, key))
+        })
+        .wait_result()
+    }
+
+    fn target(document: OutlineDocument, path: &Path, link: &str) -> Target {
+        let offset = document.find(link).unwrap();
+        request(
+            document,
+            SelectedLink {
+                target: link.into(),
+                prepared_offset: Some(offset),
+            },
+            (path.to_owned(), None),
+            1,
+        )
+    }
+
+    #[test]
+    fn local_landing_uses_captured_historical_snapshot_after_disk_changes() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("origin.org", b"* Changed\n")]);
+        let path = fixture.path().join("origin.org");
+        let raw = "* Origin\n[[*Destination]]\n* Destination\nCaptured body\n";
+        let resource = ResourceData::from_file(
+            raw.as_bytes().to_vec(),
+            Some("captured-revision".into()),
+            &path,
+        );
+        let document =
+            OutlineDocument::from_resource(crate::mode::mode_for(&path), resource, &path).unwrap();
+        let revision = document.revision();
+        let selected = target(document.clone(), &path, "*Destination");
+        let (buffer, key) = load(selected).unwrap();
+        let Buffer::Document(preview) = buffer else {
+            panic!("document preview")
+        };
+        assert_eq!(key, (path, Some("captured-revision".into())));
+        assert!(preview.app.source.contains("Captured body"));
+        assert!(preview.app.source.contains("Destination"));
+        assert_eq!(
+            preview.app.source_point().unwrap().byte(),
+            raw.find("* Destination").unwrap()
+        );
+        assert_eq!(document.revision(), revision);
+        assert!(document.contains("Captured body"));
+    }
+
+    #[test]
+    fn local_snapshot_retains_explicit_org_interpretation_on_source_path() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("origin.rs", b"")]);
+        let path = fixture.path().join("origin.rs");
+        let raw = "* Origin\n[[*Destination]]\n* Destination\nOrg body\n";
+        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, &path);
+        let (buffer, key) = load(target(document, &path, "*Destination")).unwrap();
+        assert_eq!(key, (path, None));
+        let Buffer::Document(preview) = buffer else {
+            panic!("explicit document interpretation")
+        };
+        assert_eq!(
+            preview.app.buffer.document.mode().name,
+            crate::mode::ORG_MODE.name
+        );
+        assert_eq!(
+            preview.app.source_point().unwrap().byte(),
+            raw.find("* Destination").unwrap()
+        );
+    }
+
+    #[test]
+    fn included_member_relative_file_uses_member_origin_and_actual_provider_key() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("host.org", b"* Host\n"),
+            ("members/member.org", b"[[file:target.org::*Destination]]\n"),
+            (
+                "members/target.org",
+                b"* Other\nOther body\n* Destination\nMember target\n",
+            ),
+        ]);
+        let host = fixture.path().join("host.org");
+        let member = fixture.path().join("members/member.org");
+        let raw = std::fs::read_to_string(&member).unwrap();
+        let snapshot = Arc::new(Snapshot {
+            path: member.clone(),
+            resource: ResourceData::from_file(raw.as_bytes().to_vec(), None, &member),
+        });
+        let origins = Origins::new(
+            &raw,
+            vec![Run {
+                prepared: 0..raw.len(),
+                source: snapshot,
+                mapping: Mapping::Copied { start: 0 },
+            }],
+        )
+        .unwrap();
+        let document = OutlineDocument::from_projection(
+            crate::mode::mode_for(&host),
+            Projection {
+                text: Cow::Owned(raw),
+                literals: Default::default(),
+                origins: Some(origins),
+            },
+        )
+        .unwrap();
+        let (buffer, key) = load(target(document, &host, "file:target.org::*Destination")).unwrap();
+        assert_eq!(key, (fixture.path().join("members/target.org"), None));
+        let Buffer::Document(preview) = buffer else {
+            panic!("document preview")
+        };
+        assert!(preview.app.source.contains("Member target"));
+        assert_eq!(
+            preview.app.source_point().unwrap().byte(),
+            preview.app.source.find("* Destination").unwrap()
+        );
+    }
+
+    #[test]
+    fn external_id_uses_existing_lookup_without_switching_origin() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            (".git/config", b"[core]\n"),
+            ("origin.org", b"* Origin\n[[id:org:preview-target]]\n"),
+            (
+                "target.org",
+                b"* Destination\n:PROPERTIES:\n:ID: org:preview-target\n:END:\nTarget body\n",
+            ),
+        ]);
+        let path = fixture.path().join("origin.org");
+        let document = OutlineDocument::from_source(
+            crate::mode::mode_for(&path),
+            &std::fs::read_to_string(&path).unwrap(),
+            &path,
+        );
+        let (buffer, key) = load(target(document.clone(), &path, "id:org:preview-target")).unwrap();
+        assert_eq!(key, (fixture.path().join("target.org"), None));
+        let Buffer::Document(preview) = buffer else {
+            panic!("document preview")
+        };
+        assert!(preview.app.source.contains("Target body"));
+        assert!(document.contains("Origin"));
+    }
+
+    #[test]
+    fn external_directory_and_unmapped_relative_targets_fail_without_rows() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("origin.org", b"* Origin\n"),
+            ("folder/item", b""),
+        ]);
+        let path = fixture.path().join("origin.org");
+        for (link, expected) in [
+            ("https://example.com", "External"),
+            ("file:folder", "Directory"),
+        ] {
+            let document = OutlineDocument::from_source(
+                crate::mode::mode_for(&path),
+                &format!("[[{link}]]\n"),
+                &path,
+            );
+            assert!(load(target(document, &path, link))
+                .err()
+                .unwrap()
+                .contains(expected));
+        }
+        let document = OutlineDocument::from_projection(
+            crate::mode::mode_for(&path),
+            Projection::plain(Cow::Owned("[[file:relative.org]]\n".into())),
+        )
+        .unwrap();
+        assert!(load(target(document, &path, "file:relative.org"))
+            .err()
+            .unwrap()
+            .contains("no source file position"));
+    }
+}

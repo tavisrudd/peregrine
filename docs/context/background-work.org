@@ -401,3 +401,17 @@ policy. Only the initiating frame/window and buffer can apply that result.
 Replacing or cancelling the menu drops its query, preview and acceptance jobs.
 The suspended project-file picker is retained for cancellation; its scan is
 not used as a source of zoxide choices.
+
+
+* Passive link preparation
+:PROPERTIES:
+:ID: org:01a12169-673a-756b-8c84-69879e170221
+:ADDED: [2026-10-09 Fri 09:05]
+:END:
+
+The document-window link companion captures prepared source origins and resolves
+targets on the existing preview worker. Request identity differs from the loaded
+physical provider key; the producer supplies both without borrowing canonical
+window state. Snapshot loading preserves the captured interpretation mode and
+prepares independent folds. Hidden or closed companions revoke selection and
+cancel active work; showing retained content requests only visible styling.

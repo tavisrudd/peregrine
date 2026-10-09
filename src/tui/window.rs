@@ -21,9 +21,9 @@ mod responsive;
 mod tree;
 pub(super) use responsive::{
     BodyMinimum, CandidateCapacity, DisplayRequirement, IconLabelRequest, LayoutRequest,
-    LocationScope, MarkContextRequest, MarkLocationBudgetRequest, MarkLocationFitRequest,
-    MeasuredItems, ModalLayout, ModalRequest, PanelSpace, QueryPromptRequest, ResponsivePolicy,
-    RightNoticeDecision, RightNoticeRequest,
+    LinkPreviewSpace, LocationScope, MarkContextRequest, MarkLocationBudgetRequest,
+    MarkLocationFitRequest, MeasuredItems, ModalLayout, ModalRequest, PanelSpace,
+    QueryPromptRequest, ResponsivePolicy, RightNoticeDecision, RightNoticeRequest,
 };
 pub(super) use tree::{Axis, WindowTree};
 
@@ -462,6 +462,10 @@ pub(super) struct FrameLayout {
     pub panel: PanelRects,
     pub echo: Rect,
     pub companion: Option<WindowRects>,
+    /// Passive preview inside the contents body, excluding origin chrome.
+    pub link_preview: Option<Rect>,
+    link_preview_space: LinkPreviewSpace,
+    link_preview_min_columns: usize,
     pub divider: Option<Rect>,
     pub tree: bool,
     surface: Rect,
@@ -503,6 +507,9 @@ impl FrameLayout {
         if let Some(divider) = &mut self.divider {
             shift(divider);
         }
+        if let Some(preview) = &mut self.link_preview {
+            shift(preview);
+        }
         for rect in [
             &mut self.panel.prompt,
             &mut self.panel.candidates,
@@ -524,7 +531,11 @@ impl FrameLayout {
         };
         rows(&mut self.rects.total, selected.rects.total);
         rows(&mut self.rects.header, selected.rects.header);
-        rows(&mut self.rects.body, selected.rects.body);
+        // Share the full body band, then resolve this window's own preview.
+        // The selected window may already have shortened/narrowed its body.
+        self.rects.body.y = self.rects.header.y.saturating_add(self.rects.header.height);
+        self.rects.body.height = selected.rects.modeline.y.saturating_sub(self.rects.body.y);
+        self.rects.body.width = self.rects.header.width;
         rows(&mut self.rects.modeline, selected.rects.modeline);
         if let Some(tree) = &mut self.companion {
             let height = selected.rects.modeline.y.saturating_sub(selected.surface.y);
@@ -545,6 +556,7 @@ impl FrameLayout {
         };
         self.echo = selected.echo;
         self.surface = selected.surface;
+        ResponsivePolicy::allocate_link_preview(&mut self, selected.panel.prompt.height != 0);
         self
     }
 
@@ -657,6 +669,8 @@ impl FrameLayout {
             || contains(self.panel.candidates)
         {
             MouseTarget::Frame(self.frame)
+        } else if self.link_preview.is_some_and(contains) {
+            return None;
         } else if contains(self.rects.modeline) {
             self.leaf_target()
         } else if self.divider.is_some_and(contains) {
@@ -741,6 +755,8 @@ impl FrameLayout {
             },
             minimum_body: BodyMinimum(minimum_body),
             companion: false,
+            link_preview: LinkPreviewSpace::Disabled,
+            link_preview_min_columns: 40,
             focus_tree: None,
             tree_share: None,
         })
@@ -796,6 +812,9 @@ pub(super) fn draw_windows(
             FrameLayout {
                 rects: tree,
                 companion: None,
+                link_preview: None,
+                link_preview_space: LinkPreviewSpace::Disabled,
+                link_preview_min_columns: 40,
                 divider: None,
                 tree: true,
                 ..layout
@@ -1253,6 +1272,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn passive_link_preview_placement_and_row_sharing_keep_mouse_authority() {
+        let make = |width, panel| {
+            let mut request = LayoutRequest::for_screen(
+                ScreenSize { width, height: 30 },
+                PanelSpace::exact(panel, 0),
+                BodyMinimum(1),
+                false,
+            );
+            request.link_preview = LinkPreviewSpace::RightOrBelow;
+            ResponsivePolicy::resolve(request)
+        };
+        let wide = make(100, false).placed(Placement {
+            x: 17,
+            frame_width: 200,
+        });
+        let preview = wide.link_preview.unwrap();
+        assert_eq!(preview.x, 67);
+        let mouse = MouseEvent {
+            kind: crossterm::event::MouseEventKind::Moved,
+            column: preview.x as u16,
+            row: preview.y as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(wide.route_mouse(mouse).is_none());
+        assert!(wide
+            .route_mouse(MouseEvent {
+                column: 18,
+                ..mouse
+            })
+            .is_some());
+        let panel = make(54, true);
+        let hidden = make(54, false).sharing_rows(panel);
+        assert!(hidden.link_preview.is_none());
+        assert_eq!(hidden.rects.body.height, panel.rects.body.height);
+        let restored = hidden.sharing_rows(make(54, false));
+        assert!(restored.link_preview.is_some());
+        assert_eq!(restored.rects.body.height, 14);
+        let unsplit = FrameLayout::single(
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+            PanelRequest::default(),
+            1,
+        )
+        .sharing_rows(make(54, false));
+        assert!(unsplit.link_preview.is_none());
+        assert_eq!(unsplit.rects.body.height, 27);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(wide.route_mouse(mouse));
+                std::hint::black_box(hidden.sharing_rows(make(54, false)));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
     fn entry_preview_moves_above_at_phone_width_and_right_at_desktop_width() {
         let body = Rect {
             x: 7,
@@ -1490,6 +1567,8 @@ mod tests {
             panel: PanelSpace::exact(true, 6),
             minimum_body: BodyMinimum(1),
             companion: true,
+            link_preview: LinkPreviewSpace::Disabled,
+            link_preview_min_columns: 40,
             focus_tree: None,
             tree_share: None,
         });
@@ -1873,6 +1952,8 @@ mod tests {
             panel: PanelSpace::exact(true, 6),
             minimum_body: BodyMinimum(1),
             companion: true,
+            link_preview: LinkPreviewSpace::Disabled,
+            link_preview_min_columns: 40,
             focus_tree: None,
             tree_share: None,
         });
@@ -1914,6 +1995,8 @@ mod tests {
                     panel: PanelSpace::exact(true, 0),
                     minimum_body: BodyMinimum(1),
                     companion: false,
+                    link_preview: LinkPreviewSpace::Disabled,
+                    link_preview_min_columns: 40,
                     focus_tree: None,
                     tree_share: None,
                 }

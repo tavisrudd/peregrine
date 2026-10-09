@@ -395,3 +395,16 @@ resource-validated byte spans and uses the shared isearch faces. An ordinary
 preview carries no effect and does no occurrence preparation. Source syntax and
 preview publication retain their existing readiness gate; search preparation is
 an optional worker input to that same gate.
+
+
+* Preview demand lifecycle
+:PROPERTIES:
+:ID: org:01a12170-2c68-7633-b069-ac3d5f54e3b4
+:ADDED: [2026-10-09 Fri 09:12]
+:END:
+
+=PreviewDemand= exposes a provider's interpretation runtime to the shared preview
+lifecycle. Hidden passive companions suspend that runtime and visible syntax;
+restoring a cached source provider activates the runtime and resumes its visible
+highlighting without reading the file again. Readiness is invalidated until the
+shared preview hold admits the restored colored viewport.

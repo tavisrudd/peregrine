@@ -1079,3 +1079,33 @@ Long directory choices use the existing tail-preserving path label fitter,
 now shared with the project file picker. Matching retains full immutable path
 labels; projection prepares the fitted labels and visible match offsets on a
 worker. Drawing and idle polling add no path fitting or candidate scan.
+
+
+* Passive link allocation
+:PROPERTIES:
+:ID: org:01a12169-672d-7023-8028-3924cb4bea3a
+:ADDED: [2026-10-09 Fri 09:05]
+:END:
+
+=LayoutRequest.link_preview= supplies disabled, right-only or right/bottom intent
+to =ResponsivePolicy=. The policy resolves the outline first, then divides the
+remaining contents body. Origin chrome, frame echo and outline allocation retain
+priority. =LayoutRequest.link_preview_min_columns= supplies the contents width
+needed to retain the selected visual-row link, with a default of forty columns.
+Right placement requires at least eighty columns in the remaining contents
+allocation, that minimum plus a separator and twenty-eight preview columns,
+and six body rows. It keeps the larger of half the available width or the
+requested contents minimum. Bottom placement retains full contents width,
+requires twenty columns and twelve body rows, and yields to active panels. Whole-window tree focus suppresses the preview. The first runtime
+slice requests right-only placement.
+
+=FrameLayout.link_preview= is the allocation used by both ordinary shared
+provider painting and mouse exclusion. The pane is passive: clicking, hovering
+and wheel input there cannot focus or move contents. Placement shifts this
+rectangle, and row sharing resolves each window's own intent from the full body
+band, preserving its own contents-width minimum through temporary hiding.
+If a completed rewrap still loses the selected visual-row link, window intent
+suppresses preview until point, resize or an explicit layout change; it does
+not repeatedly reclaim and restore the same width. Cached preview relayout and
+styling use the existing whole-frame hold;
+window polling advances readiness before a held frame is tested.
