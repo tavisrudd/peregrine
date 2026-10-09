@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C476
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: make x p preview clickable at line:column like x d
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a1225a-2302-728d-aced-af432f0ff05a
+:ADDED: [2026-10-09 Fri 13:28]
+:END:
+#+title: C476 — Open link previews at the clicked position
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1225a-2302-728d-aced-af426733e397
+:ADDED: [2026-10-09 Fri 13:28]
+:END:
+
+The =x p= link preview should allow a mouse click on its content to enter the
+previewed target at the clicked source line and column, matching =x d= preview
+navigation. Preserve the clicked position rather than landing at the original
+link destination or the beginning of the file.
+
+The user requests this work after the current
+[[file:../C473/index.org][directory collection]] and
+[[file:../C474/index.org][picker gutter]] implementations finish.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1225a-2302-728d-aced-af41719e7282
+:ADDED: [2026-10-09 Fri 13:28]
+:END:
+
+Inspect the shared preview pointer mapping and navigation handoff before
+selecting implementation paths. Extend the shared preview behavior rather than
+adding a separate link-preview click implementation. Read the navigation and
+pickers, drawing and input, source view, performance, measurement and terminal
+testing context for the paths changed.
+
+Gate on exact clicked source positions in Org, Markdown and source previews,
+including scrolled and wrapped content, at desktop and phone widths. Cover
+same-file and other-file targets, ordinary link following and back navigation.
+Clicks on borders, modelines and padding must not navigate. Preserve preview
+wheel scrolling and the existing =x d= pointer behavior.
+
+* TODO Open link previews at the clicked position
+:PROPERTIES:
+:ID: org:01a1225a-2302-728d-aced-af402e7a8e4b
+:ADDED: [2026-10-09 Fri 13:28]
+:END:
+
+Reuse the presented preview's validated position mapping for a named mouse
+command and enter its target in the main window at that source position.
+Keep link-preview lifecycle and navigation history consistent with existing
+preview acceptance. Add regression coverage and terminal evidence for pointer
+coordinates, then update the user-facing and area documentation.
