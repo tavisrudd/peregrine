@@ -1030,10 +1030,12 @@ preview draw and restored afterward, including drawing errors. Warm active and
 absent source-search painting have zero-allocation regressions.
 
 * Directory text styling
-The =picker-collected= face colors collected entry gutter bars green. Worker
-projection prepares the styled prefix; the shared canvas decodes it without
-additional draw traversal or warm allocations. Current-row movement and unresolved
-collection indicators remain independent.
+The =picker-collected= face supplies the green background for collected rows in
+the existing first tree column. Worker projection stores =TreeGutter= beside
+row text and match spans; the shared tree painter preserves the focused =›=
+marker's foreground and keeps tree and pointer coordinates unchanged. Warm
+collection drawing remains allocation-free. The =!= validation marker occupies
+the same cell on unresolved nonselected rows; a focused row keeps its =›= marker.
 
 :PROPERTIES:
 :ID: org:01a119b8-72f5-7024-847e-30b028ec1925

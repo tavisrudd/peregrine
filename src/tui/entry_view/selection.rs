@@ -45,21 +45,11 @@ impl Prepared {
                         .as_ref()
                         .is_some_and(|value| value.target != retained.target)
             });
-            if member && !unresolved {
-                // Prepare the two-cell gutter once; the shared painter decodes
-                // its named face without allocating or changing match columns.
-                let face = faces::PICKER_COLLECTED.ansi;
-                row.text.reserve(face.len() + " ▏\x1b[0m".len());
-                row.text.insert_str(0, "▏\x1b[0m");
-                row.text.insert_str(0, face);
-                row.text.insert(0, ' ');
-            } else {
-                row.text.insert_str(0, if unresolved { " !" } else { "  " });
-            }
-            for (start, end) in &mut row.highlights {
-                *start += 2;
-                *end += 2;
-            }
+            let face = faces::PICKER_COLLECTED.get();
+            row.gutter = TreeGutter {
+                background: if member { face.bg } else { None },
+                marker: unresolved.then_some('!'),
+            };
         }
         let hidden = snapshot
             .members
@@ -376,6 +366,7 @@ impl EntryQuery for ReviewQuery {
                     SelectionTarget::File(_) | SelectionTarget::Directory(_) => None,
                     SelectionTarget::Location { hint, .. } => Some(hint.clone()),
                 },
+                gutter: TreeGutter::default(),
             });
         }
         Ok(EntryProjection {
@@ -544,7 +535,7 @@ mod tests {
             .projection
             .rows
             .iter()
-            .all(|row| row.text.starts_with(" !")));
+            .all(|row| row.gutter.marker == Some('!')));
         window.selection_command(Command::PickerToggleSelection, Some(&mut session));
         settle(&mut window, &mut session);
         assert_eq!(session.members().len(), 2);
@@ -609,12 +600,25 @@ mod tests {
                 .project(count, 54, None, &WorkerPermit::for_test())
                 .unwrap();
             let mut prepared = Prepared::new(0, projection);
+            let original: Vec<_> = prepared
+                .projection
+                .rows
+                .iter()
+                .map(|row| (row.text.clone(), row.highlights.clone()))
+                .collect();
             let (_, allocations) = count_allocations(|| prepared.decorate_selection(&snapshot));
             assert!(
                 allocations <= count as u64 + 16,
                 "{count} rows used {allocations} allocations"
             );
             assert_eq!(prepared.collection_status, collection_status(count, count));
+            assert!(prepared.projection.rows.iter().zip(original).all(
+                |(row, (text, highlights))| {
+                    row.text == text
+                        && row.highlights == highlights
+                        && row.gutter.background.is_some()
+                }
+            ));
         }
     }
     #[test]
@@ -648,18 +652,33 @@ mod tests {
                 }
             });
             assert_eq!(allocations, 0);
-            let marker_style = canvas.style_of(&faces::PICKER_COLLECTED);
-            let mut bars = 0;
-            for y in 0..30 {
-                for cell in canvas.row(y) {
-                    let mut scratch = [0; 4];
-                    if canvas.glyph(cell, &mut scratch) == Some("▏") {
-                        assert_eq!(cell.fg, marker_style.fg);
-                        bars += 1;
-                    }
+            let indicator = faces::PICKER_COLLECTED
+                .get()
+                .bg
+                .expect("picker-collected has a background");
+            let indicator_bg = canvas.palette_rgb(indicator);
+            let selected_style = canvas.style_of(faces::OUTLINE_SELECTED_ACTIVE.get());
+            let allocation = window.allocations(layout);
+            let mut indicators = 0;
+            for (row, entry) in window.projection.rows.iter().enumerate() {
+                if entry.gutter.background.is_none()
+                    || row < window.tree.top
+                    || row >= window.tree.top + allocation.entries.height
+                {
+                    continue;
                 }
+                let y = allocation.entries.y + row - window.tree.top;
+                let cell = &canvas.row(y)[allocation.entries.x];
+                assert_eq!(cell.bg, indicator_bg);
+                indicators += 1;
             }
-            assert_eq!(bars, 3);
+            assert_eq!(indicators, 3);
+            let marker_y = allocation.entries.y + window.tree.cursor - window.tree.top;
+            let marker = &canvas.row(marker_y)[allocation.entries.x];
+            let mut scratch = [0; 4];
+            assert_eq!(canvas.glyph(marker, &mut scratch), Some("›"));
+            assert_eq!(marker.fg, selected_style.fg);
+            assert_eq!(marker.bg, indicator_bg);
             assert!(canvas
                 .row_text(layout.rects.modeline.y)
                 .contains("3 selected"));

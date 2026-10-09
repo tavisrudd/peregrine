@@ -24,12 +24,22 @@ pub(super) trait TreeEntries: OutlineLevels {
     fn prepared_matches(&self, _entry: usize) -> Option<&[(usize, usize)]> {
         None
     }
+    fn gutter(&self, _entry: usize) -> TreeGutter {
+        TreeGutter::default()
+    }
     fn label_end(&self, entry: usize) -> usize {
         crate::render::visible_width(self.styled_row(entry))
     }
     fn search_text(&self, entry: usize) -> Cow<'_, str> {
         strip_ansi(self.styled_row(entry)).into()
     }
+}
+
+/// Optional decoration painted in the existing first tree cell.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct TreeGutter {
+    pub background: Option<[u8; 3]>,
+    pub marker: Option<char>,
 }
 
 pub(super) fn fold_depth_plan(
@@ -491,6 +501,7 @@ impl OutlineTree {
             let text = entries.styled_row(row);
             let painted = canvas.text_mapped(y, 0, text, width);
             let selected = row == self.cursor;
+            let gutter = entries.gutter(row);
             if let Some(spans) = entries.prepared_matches(row) {
                 canvas.patch_chars(y, spans, match_patch(selected));
             } else if let Some(matcher) = &matcher {
@@ -504,6 +515,8 @@ impl OutlineTree {
                     }
                     TreeSelection::None => {}
                 }
+            } else if gutter.marker == Some('!') {
+                canvas.text_mapped(y, 0, "!", width.min(1));
             }
             let face = if !focused {
                 Some(&faces::OUTLINE_INACTIVE)
@@ -514,6 +527,18 @@ impl OutlineTree {
             };
             if let Some(face) = face {
                 canvas.patch(y, 0, painted, Patch::face(face));
+            }
+            if let Some(background) = gutter.background {
+                canvas.patch(
+                    y,
+                    0,
+                    1,
+                    Patch {
+                        fg: None,
+                        bg: Some(background),
+                        attrs: 0,
+                    },
+                );
             }
         }
     }

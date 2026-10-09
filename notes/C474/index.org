@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C474
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User: ov pick adds an extra left column and flickers on first draw; reuse the column under the > marker for selection background.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a1224a-34e0-7138-b278-8f0295c36061
 :ADDED: [2026-10-09 Fri 13:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 13:17]
+  Note: Luna C474 implementation.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C474 — Reuse the existing picker gutter column
 #+date: 2026-10-09
@@ -56,3 +62,13 @@ layout. Establish the gutter width before the first projection and paint only
 the background in the existing marker column. Preserve the foreground focus
 marker and collection visibility. Coordinate selection eligibility with
 [[file:../C473/index.org][directory collection]] without widening this layout fix.
+
+The prepared row now carries optional gutter decoration separately from its
+label and match spans. The shared tree painter applies the collection face as
+a background in column zero after row selection styling, so the focused marker
+keeps its foreground. Projection text and pointer columns do not grow when a
+collection is enabled. A 30-row screen presents at most roughly 24 tree rows:
+the updated painter performs one per-row gutter lookup and one one-cell patch
+for each collected visible row; the removed styled prefix no longer decodes
+two added cells or shifts every match range. The retained picker comparison
+will establish whether the event reduction changes runtime measurements.

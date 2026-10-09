@@ -5,7 +5,7 @@ use super::{
     motion::{OutlineLevels, PointMotion},
     navigation::{Buffer, BufferKey, DocumentBuffer, Leave, Navigation, OwnedBuffer},
     outline_tree::{
-        OutlineTree, TreeDrawing, TreeEntries, TreeSelection, TreeViewport, TreeWindow,
+        OutlineTree, TreeDrawing, TreeEntries, TreeGutter, TreeSelection, TreeViewport, TreeWindow,
     },
     preview::{
         AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, SourceHint,
@@ -238,6 +238,7 @@ pub(crate) struct EntryRow {
     pub matched: bool,
     pub target: Option<(PathBuf, bool)>,
     pub location: Option<SourceHint>,
+    pub gutter: TreeGutter,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::tui) struct PickAuthority {
@@ -284,6 +285,9 @@ impl TreeEntries for EntryProjection {
     }
     fn prepared_matches(&self, entry: usize) -> Option<&[(usize, usize)]> {
         Some(&self.rows[entry].highlights)
+    }
+    fn gutter(&self, entry: usize) -> TreeGutter {
+        self.rows[entry].gutter
     }
 }
 impl EntrySnapshot for crate::directory::Facts {
@@ -447,6 +451,7 @@ fn project_occurrences(
                 stamp: hits[0].stamp.clone(),
                 byte: hits[0].byte,
             }),
+            gutter: TreeGutter::default(),
         });
         if file_level {
             matched += 1;
@@ -490,6 +495,7 @@ fn project_occurrences(
                     stamp: hit.stamp.clone(),
                     byte: hit.byte,
                 }),
+                gutter: TreeGutter::default(),
             });
             matched += 1;
         }
@@ -585,6 +591,7 @@ fn project_directory(
                     stamp: hit.stamp.clone(),
                     byte: hit.byte,
                 }),
+            gutter: TreeGutter::default(),
         });
     }
     Ok(EntryProjection {
@@ -2754,6 +2761,7 @@ mod tests {
                 level: 0,
                 target: Some((self.root.clone(), true)),
                 location: None,
+                gutter: TreeGutter::default(),
             }];
             for name in ["alpha", "beta", ".hidden"] {
                 if name == ".hidden" && !self.hidden {
@@ -2772,6 +2780,7 @@ mod tests {
                         level: 1,
                         target: Some((self.root.join(name), true)),
                         location: None,
+                        gutter: TreeGutter::default(),
                     });
                 }
                 if name == "alpha" {
@@ -2783,6 +2792,7 @@ mod tests {
                         level: 2,
                         target: None,
                         location: None,
+                        gutter: TreeGutter::default(),
                     });
                 }
             }
@@ -4561,6 +4571,7 @@ mod tests {
                         true,
                     )),
                     location: None,
+                    gutter: TreeGutter::default(),
                 })
                 .collect(),
             matched: 0,
@@ -5075,6 +5086,7 @@ mod tests {
             level: 1,
             target: None,
             location: None,
+            gutter: TreeGutter::default(),
         });
         entries.tree.range_end = entries.projection.rows.len();
         let viewport = TreeViewport {

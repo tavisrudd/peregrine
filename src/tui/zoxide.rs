@@ -156,6 +156,7 @@ impl Snapshot {
                     matched: true,
                     target: Some((choice.path.clone(), true)),
                     location: None,
+                    gutter: super::outline_tree::TreeGutter::default(),
                 });
             }
         }

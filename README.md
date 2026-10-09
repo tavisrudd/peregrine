@@ -162,7 +162,10 @@ The collection survives query changes and rerooting, and belongs to that window.
 | `picker-clear-selection`  | Remove every collected target                          |
 | `picker-review-selection` | Toggle a searchable view of the collection             |
 
-Collected rows show a thin green gutter bar; targets requiring validation show `!`. The modeline shows
+Collected rows show a green background in the existing first tree column beneath
+the focused `›` marker; labels stay aligned with ordinary directory rows.
+Targets requiring validation show `!` in that column when they are not focused.
+The modeline shows
 the total selected and how many are absent from the current listing, in place of
 file metadata while collection is enabled. Review lets
 you remove hidden or stale targets with `Tab`. Each addition respects collection
@@ -2176,7 +2179,7 @@ buffer on screen again; `--print` follows it too.
 | `search-line-number`            | #7d8088                 | Line numbers of search results.                                       |
 | `search-wrapped-line-number`    | #dbb559                 | Line numbers of search results after the search wrapped.              |
 | `search-marker`                 | #54a6db                 | The marker of the selected search result.                             |
-| `picker-collected`              | #a6da95                 | The gutter bar beside a collected picker target.                     |
+| `picker-collected`              | on #a6da95              | The background of the first tree cell for a collected picker target.  |
 | `diff-hunk-header`              | #54a6db                 | Delta's hunk header in a commit view: file name, line number and box. |
 | `minibuffer-prompt`             | #c29bb9                 | A minibuffer prompt's label.                                          |
 | `directory-search-prompt`       | #c29bb9                 | A directory window's search prompt label.                             |
