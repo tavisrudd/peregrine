@@ -1142,7 +1142,12 @@ Rewrapping does not release the pane. Unchanged selection
 checks and warmed companion painting allocate nothing. The window
 facade owns target intent and request identity; =AuxiliaryPreview= owns its
 provisional provider, cancellation, readiness and publication. Geometry stages
-carry scalar space intent and retain the live companion on adoption. Hover is
+carry scalar space intent and retain the live companion on adoption. Content
+replacement, including subscribed controller refresh, captures each window's
+mode-enabled intent and constructs a fresh companion for the new document;
+selected targets, origin proofs, providers and pending jobs belong to the old
+snapshot and are discarded. A mode toggle invalidates a pending replacement
+before its first poll changes placement. Hover is
 revalidated against the same source link under the retained pointer after
 projection changes; moving the label away from that pointer clears hover. Shared
 frame policy chooses a right pane or a bottom pane, with origin chrome and

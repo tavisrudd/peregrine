@@ -138,6 +138,28 @@ mod tests {
     }
 
     #[test]
+    fn geometry_adoption_retains_live_preview_owner() {
+        let path = Path::new("preview-geometry.org");
+        let mut app = App::new("* Root\n", path, 100, 30);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, std::time::Duration::ZERO);
+        let owner = std::ptr::from_ref(app.link_preview.as_deref().unwrap());
+        let stage = App::from_document_with_runtime(
+            &app.buffer.document,
+            path,
+            54,
+            30,
+            app.buffer.runtime.clone(),
+        );
+        app.adopt_stage(stage);
+        assert_eq!(
+            std::ptr::from_ref(app.link_preview.as_deref().unwrap()),
+            owner
+        );
+        assert!(app.frame_layout().link_preview.is_some());
+    }
+
+    #[test]
     fn hover_ends_when_rewrap_moves_the_source_link_off_the_pointer() {
         let mut app = App::new(
             "* Root\nPoint stays here.\nA sufficiently long prefix before [[file:target.org][Hover target]].\n",

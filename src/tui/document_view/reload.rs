@@ -9,6 +9,7 @@ pub(in crate::tui) struct State {
     geometry_window: bool,
     geometry_wheel: bool,
     size: (usize, usize),
+    link_preview_enabled: bool,
     link_preview_space: window::LinkPreviewSpace,
     link_preview_covered: bool,
     link_preview_min_columns: usize,
@@ -55,6 +56,7 @@ impl State {
                 .as_ref()
                 .is_some_and(|preview| preview.wheel_scrolled),
             size: (app.width, app.height),
+            link_preview_enabled: app.link_preview.is_some(),
             link_preview_space: app.link_preview_space,
             link_preview_covered: app.link_preview_covered,
             link_preview_min_columns: app.link_preview_min_columns,
@@ -106,7 +108,8 @@ impl State {
         } else {
             capture_layout(app, narrowed)
         };
-        self.link_preview_min_columns == app.link_preview_min_columns
+        self.link_preview_enabled == app.link_preview.is_some()
+            && self.link_preview_min_columns == app.link_preview_min_columns
             && self.link_preview_space == app.link_preview_space
             && self.link_preview_covered == app.link_preview_covered
             && self.fold_revision == app.fold_generation
@@ -290,6 +293,13 @@ impl State {
                 }
             }
             app.buffer.marks = marks.into();
+        }
+        // Retain the minor-mode intent, not the old preview's origin, selection,
+        // cached providers or pending jobs. The next poll derives fresh facts
+        // from this replacement document. Geometry adoption moves the live
+        // companion separately and never constructs a replacement here.
+        if self.link_preview_enabled != app.link_preview.is_some() {
+            app.toggle_link_preview();
         }
         self.restore_projection(app, layout, mark.clone(), map, permit, true)
     }
@@ -1178,6 +1188,82 @@ mod tests {
             rebase_saved_mark(bare.clone(), Path::new("member.org"), &target, &permit).unwrap(),
             bare
         );
+    }
+
+    #[test]
+    fn changed_content_retains_preview_intent_and_can_disable_it() {
+        let permit = WorkerPermit::for_test();
+        let path = Path::new("preview-reload.org");
+        for width in [100, 54] {
+            let old = "* Root\n[[file:old.org][Old target]]\n";
+            let new = "* Root\n[[file:new.org][New target]]\n";
+            let mut previous = App::new(old, path, width, 30);
+            previous.set_point_row(previous.view.row_for_line(2).unwrap());
+            previous.toggle_link_preview();
+            previous.poll_link_preview(false, std::time::Duration::ZERO);
+            let state = State::capture(&mut previous, false);
+            let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, new, path);
+            let mut refreshed = App::from_document(&target, path, width, 30);
+            let map = Map::new(&state, &target, &[], &permit).unwrap();
+            state
+                .restore_with_map(&mut refreshed, &map, &permit, true)
+                .unwrap();
+            assert!(refreshed.link_preview.is_some());
+            assert!(!refreshed.link_preview_waiting());
+            assert_eq!(
+                crate::tui::buffer::LineLinks::preview_link(&refreshed, true)
+                    .unwrap()
+                    .target,
+                "file:new.org"
+            );
+            refreshed.poll_link_preview(false, std::time::Duration::ZERO);
+            assert!(refreshed.frame_layout().link_preview.is_some());
+            refreshed.toggle_link_preview();
+            refreshed.reflow(width, 30);
+            assert!(refreshed.link_preview.is_none());
+            assert!(refreshed.frame_layout().link_preview.is_none());
+        }
+    }
+
+    #[test]
+    fn preview_toggle_invalidates_pending_refresh_without_placement_change() {
+        let mut app = App::new("* Root\n", Path::new("preview-toggle.org"), 100, 30);
+        let off = State::capture(&mut app, false);
+        app.toggle_link_preview();
+        assert!(!off.still_current(&mut app, false, true));
+        let on = State::capture(&mut app, false);
+        app.toggle_link_preview();
+        assert!(!on.still_current(&mut app, false, true));
+    }
+
+    #[test]
+    fn shared_refresh_keeps_peer_preview_modes_independent() {
+        let permit = WorkerPermit::for_test();
+        let path = Path::new("peer-preview-reload.org");
+        let old = "* Root\n[[file:old.org][Target]]\n";
+        let mut primary = App::new(old, path, 100, 30);
+        let mut peer = primary.attached_view(54, 30, None);
+        primary.toggle_link_preview();
+        primary.poll_link_preview(false, std::time::Duration::ZERO);
+        let state = State::capture(&mut primary, false);
+        let peer_state = State::capture_window(&mut peer, false, &state);
+        let target = OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            "* Root\n[[file:new.org][Target]]\n",
+            path,
+        );
+        let map = Map::new(&state, &target, &[&peer_state], &permit).unwrap();
+        let mut refreshed = App::from_document(&target, path, 100, 30);
+        state
+            .restore_with_map(&mut refreshed, &map, &permit, true)
+            .unwrap();
+        let mut refreshed_peer = refreshed.attached_view(54, 30, None);
+        peer_state
+            .restore_with_map(&mut refreshed_peer, &map, &permit, false)
+            .unwrap();
+        assert!(refreshed.link_preview.is_some());
+        assert!(refreshed_peer.link_preview.is_none());
+        assert!(refreshed_peer.frame_layout().link_preview.is_none());
     }
 
     #[test]

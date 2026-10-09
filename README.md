@@ -1677,6 +1677,7 @@ types handled by the external editor.
 buffers. It is off by default and has no key binding. The preview follows the
 link under the mouse, then the link at point, then the first link on the current
 visual row. It does not look across other wrapped rows of the same source line.
+Enabled mode is window-local and survives buffer reloads and live provider refreshes.
 
 The preview appears on the right when enough width is available, or below
 contents on narrow screens. Right placement keeps enough contents width to

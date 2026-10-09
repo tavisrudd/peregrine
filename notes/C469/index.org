@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C469
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User: preview pane can become stuck empty while org-link-preview-mode reports off; possibly c list refresh
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a1221f-31b6-729f-86f6-1f6edcce1081
+:ADDED: [2026-10-09 Fri 12:23]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 12:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 12:45]
+  Note: Restore window-local preview intent across content replacement; final verification in the subscribed list.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C469 — Preserve link preview mode across buffer refresh
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1221f-31b6-729f-86f6-1f6d15ebd903
+:ADDED: [2026-10-09 Fri 12:23]
+:END:
+
+The user can reproduce an empty reserved pane by creating a card while an
+interactive =c list= buffer has =core/org-link-preview-mode= enabled. The
+subscribed controller update takes the ordinary guarded content-replacement
+path. Its document layout capture restores pane placement without restoring
+the window's companion runtime, leaving layout intent and mode state apart.
+
+[[file-rev:4cde4288:src/tui/navigation/reload.rs][The shared replacement transaction]]
+applies document state to the focused window and attached peers. Geometry
+adoption already retains the existing companion owner and needs no semantic
+change.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1221f-31b6-729f-86f6-1f6ca6146407
+:ADDED: [2026-10-09 Fri 12:23]
+:END:
+
+Allowed paths are the document reload and adoption modules, this card, and
+navigation context documentation. Preserve each window's explicit enabled
+intent across content replacement. Construct a fresh companion instead of
+transferring preview providers or source-position authority from the previous
+snapshot. Preserve the live companion through geometry-only adoption.
+
+Finish after regression coverage establishes enabled and disabled refresh,
+independent peer modes, mode-toggle publication guards and geometry retention;
+full repository checks and desktop/phone terminal refresh checks must pass.
+The terminal check exercises a live subscribed =c list= buffer, refresh and
+subsequent mode disable. Shared validation is coordinated with
+[[file:../C468/index.org][the companion border fix]].
+
+* DONE Coherent refresh mode state
+:PROPERTIES:
+:ID: org:01a1221f-31b5-7690-b0c5-fde28efba13b
+:ADDED: [2026-10-09 Fri 12:23]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 12:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+
+Content reload now captures the enabled flag separately from placement and
+includes it in publication eligibility. Restoration constructs a fresh
+companion through the existing mode toggle primitive before reflow. Ordinary
+reload and subscribed resource updates share this restoration, including
+attached peer windows; the old companion is released with the replaced view.
+Geometry restoration does not create a companion and adoption retains its
+live owner.
+
+Regression coverage exercises changed links without retained pending demand,
+mode disable after replacement, toggles before placement changes, independent
+peer intent and geometry owner identity. The workspace tests, formatting and warning-free clippy pass. Desktop and phone
+checks cover ordinary reload and live subscribed =c list= replacement. Changing
+card state refreshes both source and populated preview; =x p= then removes the
+pane, proving that the mode and placement remain coherent. Geometry resize and
+independent wheel checks also pass.
