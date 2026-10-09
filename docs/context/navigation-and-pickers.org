@@ -28,7 +28,7 @@ geometry alone does not establish old painted candidate or buffer identity.
   Orderless summaries. Policy excludes hidden, ignored and known junk entries;
   summaries retain ancestor context and distinguish omission from incomplete
   discovery.
-- [[file-rev:42da4454:src/directory/query.rs][src/directory/query.rs]]: immutable file and content query facts, prepared
+- [[file-rev:bc499f40:src/directory/query.rs][src/directory/query.rs]]: immutable file and content query facts, prepared
   independently of window geometry and selection.
 - [[file-rev:42da4454:src/directory/content.rs][src/directory/content.rs]]: bounded scoped ripgrep prefiltering, shared-predicate
   verification, source locations and full-context extract highlighting.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C461
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request with screenshots: x d and picker mode should match directories when the query ends in a slash
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-08 Thu 22:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-08 Thu 22:37]
+  Note: Implemented and verified in bc499f40.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -91,7 +95,7 @@ and no idle-frame work. The existing worker allocation ceiling must hold.
 :ADDED: [2026-10-08 Thu 22:33]
 :END:
 
-The shared query worker includes the final separator when matching directory
+[[file-rev:bc499f40:src/directory/query.rs][The shared query worker]] includes the final separator when matching directory
 entries. Query edits from =src= to =src/= retain directory focus and its ordinary
 preview; descendants remain visible. Nested and empty directories can be
 matches, while files such as =src.rs= do not match the slash. Enter descends
@@ -110,7 +114,7 @@ matching directories, selection retention, nonmatches and exclusions, bounded
 projection, pending and active content queries, and Unicode highlight bounds.
 Independent review found no runtime or contract issues.
 
-The completed-frame terminal checker passes at 100x30 and 54x30 in both
+[[file-rev:bc499f40:scripts/directory_slash_check.py][The completed-frame terminal checker]] passes at 100x30 and 54x30 in both
 ordinary directory mode and standalone picking. It checks preview, query
 editing, empty directory matching, no-result recovery, literal file and content
 searches, directory descent, cancellation and returned file paths. Opened
@@ -126,7 +130,7 @@ prompt ownership and the ordinary responsive directory preview.
 The comparison accepts the bounded query-preparation cost, without claiming a
 speed improvement. Both release arms and test executables use Rust 1.99.0,
 retained through the same cache. The clean control is =5a59925a7959=; the
-candidate contains only this card's owned changes. Executable digest prefixes
+candidate contains only this card's owned changes, committed as =bc499f40=. Executable digest prefixes
 are =0b90434bf3f3815b= and =1f0f5f70741104f9=.
 
 The existing empty-directory pipeline profile runs on the generated fixture
