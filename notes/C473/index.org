@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C473
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User: ov pick needs to allow selection collection of directories along with files.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a12246-a446-7633-821c-a87e17c8d393
+:ADDED: [2026-10-09 Fri 13:06]
+:END:
+#+title: C473 — Collect directory selections in ov pick
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12246-a446-7633-821c-a87d30237764
+:ADDED: [2026-10-09 Fri 13:06]
+:END:
+
+=ov pick= must collect directories alongside file and content-location picks.
+Use the existing multiselect UI and its green selected bar. The user does not
+want select-all. Directory collection must coexist with entering a directory
+to narrow the picker and with explicit final acceptance.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12246-a446-7633-821c-a87c9031245c
+:ADDED: [2026-10-09 Fri 13:06]
+:END:
+
+Inspect picker candidate identity, collection eligibility, output encoding and
+shell wrapper handoff. Allow directory entries through the shared collection
+mechanism without confusing descent with acceptance. Document any required
+output handling in the CLI and shell wrapper. Gate on mixed file/directory
+collection, deselection, query and root changes, final output and desktop/phone
+terminal UX.
+
+* TODO Collect directory selections in ov pick
+:PROPERTIES:
+:ID: org:01a12246-a446-7633-821c-a87b4e73ec4c
+:ADDED: [2026-10-09 Fri 13:06]
+:END:
+
+Read the picker and CLI context before selecting allowed implementation paths.
+Preserve content-location picks and their source coordinates. Collected
+directories need stable identity through query edits and directory descent.
+Reuse the shared selection UI; no separate directory collection list or
+select-all command.

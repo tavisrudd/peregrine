@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C472
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C471 validation: the unchanged directory_tree case fails on the deployed C468 baseline before preview opens.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a12246-2c70-7602-8732-22042ea597b3
+:ADDED: [2026-10-09 Fri 13:06]
+:END:
+#+title: C472 — Repair directory-tree preview acceptance fixture
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12246-2c70-7602-8732-220349ccc817
+:ADDED: [2026-10-09 Fri 13:06]
+:END:
+
+The directory-tree case in =scripts/picker_preview_pointer_check.py= uses
+=/preview-folder$/= and expects one matching directory and its preview.
+The deployed C468 baseline reports zero matches, before any preview opens.
+The Org, Markdown and source file-preview cases pass independently.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12246-2c70-7602-8732-22020d18019d
+:ADDED: [2026-10-09 Fri 13:06]
+:END:
+
+Repair the directory fixture query and hit selection to reflect the documented
+matching syntax without changing product behavior. Allowed paths are the
+acceptance script, its context documentation and this card. Check both widths
+on a known deployed baseline and a current candidate.
+
+* TODO Repair directory-tree preview acceptance fixture
+:PROPERTIES:
+:ID: org:01a12246-2c70-7602-8732-22012f1c9485
+:ADDED: [2026-10-09 Fri 13:06]
+:END:
+
+The current case is a stale acceptance fixture, not evidence of a C471 header
+regression. A broad =preview-folder/= query also includes descendant files,
+so its first matching mouse label can address the main tree instead of the
+preview. Require one directory candidate and preview-local coordinates.
