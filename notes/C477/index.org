@@ -23,7 +23,9 @@
 The first current-directory line in =x d= should show the full directory path,
 with the home directory abbreviated as =~/=. Highlight the project-root directory
 component in that path, following the user's Bash prompt example: the location
-stays readable while the project boundary stands out.
+stays readable while the project boundary stands out. When the current directory
+is the project root itself, keep normal header styling without the extra
+project-root highlight.
 
 * Scope and gate
 :PROPERTIES:
@@ -40,6 +42,8 @@ measurement and UI-testing contexts for the affected paths.
 
 Gate on full current-directory context for project roots, nested directories,
 home-relative paths, paths outside home and directories outside a project.
+Verify the project-root component is highlighted below the root and remains
+unhighlighted when the current directory equals the project root.
 Verify desktop and phone fitting, directory descent and root changes, and
 Unicode path components. Preserve existing preview placement and pointer
 coordinates.

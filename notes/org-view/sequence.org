@@ -83,7 +83,8 @@ One implementer per group; each card is its own commit.
 
 
 ** 3. User requests and decided designs
-- [[file:../C476/index.org][C476]] — Click x p previews at source positions, after C473 and C474 (user-selected next).
+- [[file:../C477/index.org][C477]] — Full directory header path and conditional project-root highlight (user-selected next).
+- [[file:../C476/index.org][C476]] — Click x p previews at source positions, after C473 and C474.
 - [[file:../C435/index.org][C435]] — Keep isearch colours anchored to the search origin (user-selected after C476).
 - [[file:../C475/index.org][C475]] — Shared inset border for x d previews.
 :PROPERTIES:
