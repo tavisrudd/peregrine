@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C456
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Implementation follow-up to user-requested C455 research; runtime work gated on proposal acceptance
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a11e48-d48d-760f-842b-eeade1d84129
 :ADDED: [2026-10-08 Thu 18:30]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 18:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C456 — Shared picker candidate identities and multi-selection
 #+date: 2026-10-08
@@ -25,9 +30,9 @@ controller. The detailed behavior is in
 [[id:org:01a11e48-95ad-72ee-b96f-540b06e80447][the selection proposal]] and
 [[id:org:01a11e48-95ad-72ee-b96f-540a696290a6][the ownership contract]].
 
-Activation gate: the user accepts the picker proposal. This card does not depend
-on the full [[file:../C255/index.org][completion display migration]], but its
-selection primitives must remain reusable by those future completion sources.
+Activation gate satisfied by the user's =go= after the proposal and C456 route.
+This card does not depend on the full
+[[file:../C255/index.org][completion display migration]], but its selection primitives must remain reusable by those future completion sources.
 [[file:../C457/index.org][The picker launcher]] depends on this card.
 
 * Scope and gate
@@ -38,9 +43,10 @@ selection primitives must remain reusable by those future completion sources.
 Allowed runtime paths: =src/tui/entry_view.rs= and a focused selection module
 beneath =src/tui/=, =src/tui/navigation/windows.rs=, =src/tui/navigation.rs=,
 =src/tui/keymap.rs=, =src/tui/help.rs=, =src/tui/buffer.rs=, =src/directory.rs=,
-=src/directory/query.rs=, =src/directory/content.rs=, =src/mode.rs= and
-=src/tui.rs= for small capability/command adapters. =WindowState= lives in the navigation/windows module; do not create a parallel
-owner.
+=src/directory/query.rs=, =src/directory/content.rs=, =src/mode.rs=,
+=src/tui.rs=, =src/tui/frame_state.rs= and =src/tui/input_orchestration.rs=
+for capability/command adapters and the existing minor-map/typeahead integration.
+=WindowState= lives in the navigation/windows module; do not create a parallel owner.
 Documentation writes: this card, README, affected context documents and the
 existing ownership ledger/design links when their contract changes.
 
@@ -51,39 +57,67 @@ picker renderer, matcher, preview lifecycle or per-mode behavior.
 
 Gate: one window-owned SelectionSession retains typed targets independently of
 rows and rerooted entry providers; commands and cached indicators use generic
-capabilities. File versus location identity, validation, bounds and bulk behavior
-follow the accepted proposal. Ordinary directory navigation stays usable. A test
-provider independent of directory facts demonstrates the interface is generic.
+capabilities. File versus location identity, validation and bounds follow the
+accepted proposal. User direction on 2026-10-08 excludes select-all; collection
+uses individual toggles and containing-file collection. Ordinary directory navigation
+stays usable. A test provider independent of directory facts demonstrates the interface is generic.
 
-* TODO Candidate capabilities
+* DONE Candidate capabilities
 :PROPERTIES:
 :ID: org:01a11e4a-0654-709a-a9e9-3eacf7c2b2b3
 :ADDED: [2026-10-08 Thu 18:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 19:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 Expose provider-qualified keys, typed targets and separate navigation/collection
 eligibility. Preserve raw paths and source stamp/byte proofs. File-level content
 results export files. Do not key several locations in one file only by path,
 use painted row numbers, or apply focus's nearest-location heuristic to collected
-positions. Add bounded complete-query enumeration independently of tree geometry;
-partial results prevent select-all from claiming completeness.
+positions. Candidate facts are optional independently of navigation eligibility;
+only displayed, focused candidates are individually collected.
 
-* TODO Selection session
+Implemented: provider-qualified opaque keys and raw typed targets share one
+directory identity constructor. Navigation, match eligibility and collection
+eligibility are independent. Individual occurrence rows preserve their exact
+location proofs; file-level matches expose files.
+
+* DONE Selection session
 :PROPERTIES:
 :ID: org:01a11e4a-0654-709a-a9e9-3eab061a242e
 :ADDED: [2026-10-08 Thu 18:32]
 :END:
-Implement shared toggle, collect-file, select-all, clear, selection-review and validation-state
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 19:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+Implement shared toggle, collect-file, clear, selection-review and validation-state
 operations. Retain toggle order and hidden targets across query/view/root changes.
 Keep state in the live window independently of entry-provider replacement and
-capture WindowRef, session, collection/query generations, provider/facts revision,
-completeness and request identity for bulk jobs.
-Cancel obsolete jobs and reject stale results. Fail atomically on collection
-limits; no silent eviction, dropping stale entries or moving selected coordinates.
+capture WindowRef, session, collection revision and the existing query/facts
+request generations for presentation work. Cancel obsolete jobs and reject stale
+results. Check collection limits before each addition; no silent eviction, dropping
+stale entries or moving selected coordinates.
 
-* TODO Commands and indicators
+Implemented: the existing window record owns an optional session, with ordered
+retained members, exact proof conflict rejection, target alias deduplication and
+atomic bounds. Entry rerooting retains the session; attached windows start
+independently. Departing entry mode clears it in selected and parked windows.
+Immutable selection snapshots feed worker projection and review preparation;
+publication uses the existing guarded query and facts authorities.
+
+* DONE Commands and indicators
 :PROPERTIES:
 :ID: org:01a11e4a-0654-709a-a9e9-3eaa42fcd78f
 :ADDED: [2026-10-08 Thu 18:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 19:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 Add the accepted picker minor-map commands, doc strings, help areas and capability
 eligibility. Supply collector policy to the existing entry controller; ordinary
@@ -93,15 +127,94 @@ missing and stale members can be removed individually without a new picker UI.
 Prepare visible selection flags and modeline total/hidden counts outside the
 paint loop. Warm indicator draw/polling must meet an allocation regression.
 
-* TODO Validation and integration
+Implemented: named minor-map actions toggle targets, collect containing files,
+clear and review. The review query uses the existing entry controller,
+matcher, preview and painter, restoring the original query on exit. Prepared
+indicators retain hidden members and expose unresolved ones. Collection totals
+use the modeline details budget, so long paths cannot hide them at phone width.
+Containing-file conversion is shared by directory results and collection review;
+it adds a file without replacing collected locations.
+Pending selection commands share bounded FIFO typeahead and cancellation.
+
+* DONE Validation and integration
 :PROPERTIES:
 :ID: org:01a11e4a-0654-709a-a9e9-3ea946d498f6
 :ADDED: [2026-10-08 Thu 18:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 19:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
 Cover mixed targets, several locations in one file, duplicate toggles, hidden
-selection, reroot, refresh/stale targets, incomplete discovery, offscreen select-all,
-limits and cancellation during worker results. Prove independent attached-window
-ownership where supported, and ordinary directory/preview behavior. Run code/docs
+selection, reroot, refresh/stale targets, limits and cancellation during worker
+results. Prove independent attached-window ownership where supported, and ordinary directory/preview behavior. Run code/docs
 checks and real-terminal screen/screenshot checks at desktop and phone widths.
 Retain control before source edits; compare affected query/draw paths with A/A
 and A/B plus allocation coverage. Record meaningful results and limits here.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a11e72-6ef2-71ff-a904-00e8edf1e385
+:ADDED: [2026-10-08 Thu 19:16]
+:END:
+The default entry path keeps collection disabled and does not create candidates
+or decorate rows. An active projection builds membership indexes once on its
+worker, then performs constant-time lookups for each visible row. Warm input and
+paint read cached flags and counts. The expected ordinary picker/draw delta is within measurement noise; collector mutation costs
+are bounded by the retained-member limits and tested separately.
+
+** Validation evidence
+:PROPERTIES:
+:ID: org:01a11e83-1ab4-73fb-bb48-d483a3c525ea
+:ADDED: [2026-10-08 Thu 19:34]
+:END:
+Code checks pass with no warnings. Regression coverage includes mixed file and
+location identities, changed proof rejection, raw filename bytes, target aliases,
+per-addition bounds, window independence, reroot/departure and deferred-command
+cancellation. A provider independent of directory facts exercises review and
+hidden/stale removal through the generic controller. Worker indicator preparation
+has bounded per-row allocations; warm polling and full chrome drawing allocate
+nothing at phone and desktop widths.
+
+Private-terminal checks at 100×30 and 54×30 cover rapid toggles, two locations in
+one file, containing-file collection in results and review, hidden selections,
+clear, query restoration, and deletion/refresh followed by stale-member removal.
+Both screens and opened screenshots were checked. The existing event-loop route
+check passes at both widths. Enter retains ordinary directory/file navigation;
+caller output and acceptance validation belong to [[file:../C457/index.org][the launcher]].
+
+** Retained comparison
+:PROPERTIES:
+:ID: org:01a11e8a-7879-75e8-b3c4-4ad275556d34
+:ADDED: [2026-10-08 Thu 19:42]
+:END:
+Control is clean revision =0445e82d6b01=; the candidate is this card's implementation
+tree, retained dirty before commit with no unrelated source edits. Both arms use
+Rust 1.99.0 and release builds through the retention script, including release
+test executables. Measurements use CPU 18, disabled address randomization, six
+rotating control/candidate/null orders, and 100×30 and 54×30 terminals. Counters
+were fully enabled; host load was approximately 1.8–2.6.
+
+Decorated print parity and source-scroll parity pass. On the frozen agents-guide
+corpus (SHA-256 =4647d2de7b25d49796c9f72416d80f1af483445f760cd3fc3b2ce3810cb03b06=),
+per-copy instruction ratios are 1.00043 at width 100 and 0.99932 at width 54;
+null medians are 1.00051 and 1.00007, with overlapping ranges. This is a wash,
+not a speedup. Warm source-scroll p95 increases by 1–2.5 microseconds, with no
+warm frames over 8 ms in either arm. The small draw delta is retained for the
+shared collection contract; all collection-specific preparation remains off-thread.
+Cold frame misses occur on both arms under the harness's shared-core worker load.
+
+The ordinary file-picker run uses 40 files, 80 lines and 12 paced navigation keys.
+Candidate/control key-latency p95 ratios are 1.017 at width 100 and 1.004 at width 54,
+inside the null spread. Final-preview ratios are 0.998 and 1.001. Every arm
+coalesces the same seven selections and reaches its final target.
+
+A separate explicit-directory comparison uses the committed nested-tree fixture
+generator with 1,000 files. Whole-command instruction ratios are 1.00126 at width
+100 and 0.99912 at width 54, within the null spread. Query/preview readiness ratios
+are approximately 0.990 and 1.001. Candidate retained RSS at the query checkpoint
+is about 74–82 KiB higher; this includes binary/layout changes and is not isolated
+collection storage. These runs cover ordinary paths with collection disabled.
+They do not establish active-collection mutation latency or an SSH transport limit;
+active collection is covered by allocation regressions and terminal checks.

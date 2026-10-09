@@ -1,6 +1,10 @@
 #+title: Picker mode and shell integration
 #+date: 2026-10-08
 
+The select-all recommendation is superseded by user direction on 2026-10-08:
+[[file:../C456/index.org][the selection foundation]] and
+[[file:../C457/index.org][the launcher]] collect individual targets only.
+
 * Recommendation
 :PROPERTIES:
 :ID: org:01a11e48-95ad-72ee-b96f-5410fbe0b989

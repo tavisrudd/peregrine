@@ -378,6 +378,13 @@ over repeated frames. =src/tui/alloc_regression.rs= holds the redraw-path
 regressions; their current results are listed in
 =docs/context/drawing-and-input.org= under "Current implementation and debt".
 
+Picker collection has a worker-preparation allocation regression at 16 and 256
+rows: at most one prefix growth per row plus 16 index/status allocations.
+Warm collection polling and full entry chrome/indicator drawing allocate nothing
+at widths 54 and 100. The ordinary disabled path creates no candidates or
+selection decoration. [[file:../../notes/C456/index.org][The collection foundation]]
+records the retained comparison and its boundary.
+
 ** Tests that must not depend on load
 :PROPERTIES:
 :ID: org:01a0fd28-f93f-73c7-adfc-782df663e81d

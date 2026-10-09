@@ -29,6 +29,10 @@ use std::{
     time::Duration,
 };
 
+mod selection;
+use super::selection::{Candidate, SelectionSession, SelectionSnapshot};
+use selection::ReviewOrigin;
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct EntryPolicy {
     pub hidden: bool,
@@ -185,8 +189,13 @@ impl EntryLaunch {
 pub(crate) struct EntrySearchOptions {
     pub(crate) scope: crate::search_pattern::syntax::MatchScope,
     pub(crate) occurrences: bool,
+    pub(crate) collect: bool,
 }
 pub(crate) trait EntryQuery: Send + Sync {
+    fn containing_file(&self, _candidate: &Candidate) -> Option<Arc<Candidate>> {
+        None
+    }
+
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
         None
     }
@@ -221,6 +230,7 @@ impl EntryQuery for LegacyQuery {
     }
 }
 pub(crate) struct EntryRow {
+    pub candidate: Option<Arc<Candidate>>,
     pub text: String,
     pub highlights: Vec<(usize, usize)>,
     pub level: usize,
@@ -276,7 +286,7 @@ impl EntrySnapshot for crate::directory::Facts {
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         let summary = self.summary(query, budget, selected, permit)?;
-        project_directory(self, summary, None, permit)
+        project_directory(self, summary, None, false, permit)
     }
     fn prepare_query(
         self: Arc<Self>,
@@ -302,6 +312,7 @@ impl EntrySnapshot for crate::directory::Facts {
             _ => None,
         };
         Ok(Some(Arc::new(DirectoryQueryProjection {
+            collect: options.collect,
             search,
             occurrences: options.occurrences,
             snapshot: self,
@@ -311,12 +322,16 @@ impl EntrySnapshot for crate::directory::Facts {
 }
 
 struct DirectoryQueryProjection {
+    collect: bool,
     occurrences: bool,
     search: Option<Arc<super::preview::PreviewSearchQuery>>,
     snapshot: Arc<crate::directory::Facts>,
     facts: crate::directory::QueryFacts,
 }
 impl EntryQuery for DirectoryQueryProjection {
+    fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
+        Some(candidate.containing_file())
+    }
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
         self.search.clone()
     }
@@ -352,17 +367,31 @@ impl EntryQuery for DirectoryQueryProjection {
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         if self.occurrences && self.facts.content_scope().is_some() {
-            return project_occurrences(&self.snapshot, &self.facts, budget, selected, permit);
+            return project_occurrences(
+                &self.snapshot,
+                &self.facts,
+                self.collect,
+                budget,
+                selected,
+                permit,
+            );
         }
         let summary = self
             .snapshot
             .project(&self.facts, budget, columns, selected, permit)?;
-        project_directory(&self.snapshot, summary, Some(&self.facts), permit)
+        project_directory(
+            &self.snapshot,
+            summary,
+            Some(&self.facts),
+            self.collect,
+            permit,
+        )
     }
 }
 fn project_occurrences(
     snapshot: &crate::directory::Facts,
     query: &crate::directory::QueryFacts,
+    collect: bool,
     budget: usize,
     selected: Option<&Path>,
     permit: &WorkerPermit,
@@ -378,6 +407,9 @@ fn project_occurrences(
         let prefix_width = icon.glyph.chars().count() + 1;
         let file_level = hits.len() == 1 && hits[0].file_level;
         rows.push(EntryRow {
+            candidate: collect.then(|| {
+                crate::directory::candidate_for(path.clone(), None, snapshot.relative_label(entry))
+            }),
             text: format!(
                 "{}{} {}\x1b[0m",
                 icon.face,
@@ -415,6 +447,21 @@ fn project_occurrences(
                 permit,
             );
             rows.push(EntryRow {
+                candidate: collect.then(|| {
+                    crate::directory::candidate_for(
+                        path.clone(),
+                        Some(SourceHint {
+                            stamp: hit.stamp.clone(),
+                            byte: hit.byte,
+                        }),
+                        format!(
+                            "{}:{} (byte {})",
+                            snapshot.relative_label(entry),
+                            hit.line,
+                            hit.byte
+                        ),
+                    )
+                }),
                 text,
                 highlights,
                 level: 1,
@@ -451,6 +498,7 @@ fn project_directory(
     facts: &crate::directory::Facts,
     summary: crate::directory::Summary,
     query: Option<&crate::directory::QueryFacts>,
+    collect: bool,
     permit: &WorkerPermit,
 ) -> Result<EntryProjection, String> {
     let mut rows = Vec::with_capacity(summary.rows.len());
@@ -483,6 +531,25 @@ fn project_directory(
             | crate::directory::RowKind::DepthLimited => None,
         };
         rows.push(EntryRow {
+            candidate: collect
+                .then(|| {
+                    target.as_ref().and_then(|(path, directory)| {
+                        if *directory {
+                            return None;
+                        }
+                        let hit = query.and_then(|query| query.content(row.entry?));
+                        let location = hit.filter(|hit| !hit.file_level).map(|hit| SourceHint {
+                            stamp: hit.stamp.clone(),
+                            byte: hit.byte,
+                        });
+                        Some(crate::directory::candidate_for(
+                            path.clone(),
+                            location,
+                            crate::paths::display_path(path),
+                        ))
+                    })
+                })
+                .flatten(),
             matched: matches!(row.kind, crate::directory::RowKind::Match),
             target,
             text: row.text,
@@ -570,6 +637,7 @@ struct Prepared {
     matches: Vec<usize>,
     keyboard_start: usize,
     selected: usize,
+    collection_status: String,
 }
 #[derive(Clone)]
 struct EntryIdentity {
@@ -609,6 +677,7 @@ impl Prepared {
         let mut prepared = Self {
             revision,
             generation: 0,
+            collection_status: String::new(),
             projection,
             selectable,
             matches,
@@ -668,6 +737,13 @@ struct QueryKey {
 struct OwnedQuery(Arc<RetiredQuery>);
 struct RetiredQuery(Option<Arc<dyn EntryQuery>>);
 impl OwnedQuery {
+    fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
+        self.0
+             .0
+            .as_ref()
+            .expect("live entry query")
+            .containing_file(candidate)
+    }
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
         self.0
              .0
@@ -730,6 +806,12 @@ struct EntryProviderOptions {
 }
 
 pub(super) struct EntryWindow {
+    collection: Option<SelectionSnapshot>,
+    pending_selection: Option<Command>,
+    review_origin: Option<ReviewOrigin>,
+    collection_status: String,
+    collection_error: Option<String>,
+    validation_revision: u64,
     buffer: Arc<EntryBuffer>,
     snapshot: OwnedSnapshot,
     revision: u64,
@@ -796,6 +878,12 @@ impl EntryWindow {
         let root_label =
             crate::input_safety::sanitize_label_owned(crate::paths::display_path(snapshot.root()));
         Self {
+            collection: None,
+            pending_selection: None,
+            review_origin: None,
+            collection_status: String::new(),
+            collection_error: None,
+            validation_revision: 0,
             root_label,
             selection_label: String::new(),
             modeline: Default::default(),
@@ -880,6 +968,7 @@ impl EntryWindow {
         next.buffer = self.buffer.clone();
         next.query = self.query.clone();
         next.search_options = self.search_options;
+        next.search_options.collect = false;
         next.query_key = self.query_facts.as_ref().and(self.query_key.clone());
         next.query_facts = self.query_facts.clone();
         next.input_cursor = self.input_cursor;
@@ -937,16 +1026,22 @@ impl EntryWindow {
             };
             let snapshot = self.snapshot.clone();
             let generation = self.query_generation;
+            let review = self.review_origin.as_ref().and(self.collection.clone());
             self.query_key = Some(key.clone());
             self.query_job = Some(WorkerJob::spawn_waking("entry-query", move |permit| {
-                let facts =
+                let facts: Arc<dyn EntryQuery> = if let Some(collection) = review {
+                    Arc::new(selection::ReviewQuery::prepare(
+                        collection, &key.query, permit,
+                    )?)
+                } else {
                     match Arc::clone(&snapshot).prepare_query(&key.query, key.options, permit)? {
                         Some(facts) => facts,
                         None => Arc::new(LegacyQuery {
                             snapshot,
                             query: key.query,
                         }),
-                    };
+                    }
+                };
                 Ok(Queried {
                     revision: key.revision,
                     generation,
@@ -963,6 +1058,7 @@ impl EntryWindow {
             .clone()
             .or_else(|| self.selected_identity());
         let revision = self.revision;
+        let collection = self.collection.clone();
         let generation = self.projection_generation;
         let budget = self.size.1.max(1);
         let columns = self.size.0;
@@ -976,6 +1072,9 @@ impl EntryWindow {
                     permit,
                 )?,
             );
+            if let Some(collection) = &collection {
+                prepared.decorate_selection(collection);
+            }
             prepared.prefer_identity(selected.as_ref());
             prepared.generation = generation;
             Ok(prepared)
@@ -1066,7 +1165,14 @@ impl EntryWindow {
         }
     }
     pub(super) fn modeline_details(&self) -> &str {
-        &self.metadata_details
+        Self::details(&self.collection_status, &self.metadata_details)
+    }
+    fn details<'a>(collection: &'a str, metadata: &'a str) -> &'a str {
+        if collection.is_empty() {
+            metadata
+        } else {
+            collection
+        }
     }
     pub(super) fn minibuffer_prompt(&self) -> Option<super::window::MinibufferPrompt<'_>> {
         (self.presentation == EntryPresentation::Navigation).then_some(
@@ -1101,6 +1207,7 @@ impl EntryWindow {
     fn install_projection(&mut self, prepared: Prepared) {
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.preferred_target = None;
+        self.collection_status = prepared.collection_status;
         self.projection = prepared.projection;
         retire(std::mem::replace(&mut self.selectable, prepared.selectable));
         retire(std::mem::replace(&mut self.matches, prepared.matches));
@@ -1407,6 +1514,9 @@ impl EntryWindow {
             },
         );
         retire(old);
+        if let Some(collection) = &self.collection {
+            self.collection_status = selection::collection_status(collection.members.len(), 0);
+        }
         retire(std::mem::take(&mut self.selectable));
         retire(std::mem::take(&mut self.matches));
         self.keyboard_start = 0;
@@ -1762,7 +1872,10 @@ impl EntryWindow {
         header.text(
             0,
             0,
-            self.preview.error().unwrap_or(&self.notice),
+            self.collection_error
+                .as_deref()
+                .or(self.preview.error())
+                .unwrap_or(&self.notice),
             layout.rects.header.width,
         );
         let mut rows = canvas.region(pair.entries);
@@ -1816,7 +1929,7 @@ impl EntryWindow {
             self.buffer.mode,
             rect.width,
             super::modeline::ModelineOptions {
-                details: &self.metadata_details,
+                details: Self::details(&self.collection_status, &self.metadata_details),
                 show_major_mode_name: false,
                 ..super::modeline::ModelineOptions::default()
             },
@@ -2367,6 +2480,7 @@ mod tests {
             permit.check()?;
             let matcher = super::super::Orderless::new(query);
             let mut rows = vec![EntryRow {
+                candidate: None,
                 matched: false,
                 text: "root/".to_owned(),
                 highlights: Vec::new(),
@@ -2380,6 +2494,7 @@ mod tests {
                 }
                 if matcher.matches(name) {
                     rows.push(EntryRow {
+                        candidate: None,
                         matched: true,
                         text: format!("  {name}/"),
                         highlights: matcher
@@ -2394,6 +2509,7 @@ mod tests {
                 }
                 if name == "alpha" {
                     rows.push(EntryRow {
+                        candidate: None,
                         matched: false,
                         text: "    10 unlisted".to_owned(),
                         highlights: Vec::new(),
@@ -4158,6 +4274,78 @@ mod tests {
     }
 
     #[test]
+    fn collection_belongs_to_window_and_survives_entry_reroot() {
+        use super::super::window::{FrameId, WindowId};
+        let fixture = FileFixture::new("collection-window-owner");
+        let mut nav = directory_navigation(&fixture);
+        nav.toggle_selection();
+        let candidate = crate::directory::candidate_for(
+            fixture.0.join("chosen.org"),
+            None,
+            "chosen".to_owned(),
+        );
+        nav.primary
+            .selection_session
+            .as_mut()
+            .unwrap()
+            .collect(candidate)
+            .unwrap();
+        let session = nav.primary.selection_session.as_ref().unwrap().id();
+        let peer = WindowRef {
+            frame: FrameId(0),
+            window: WindowId::at(2),
+        };
+        nav.attach_window(peer, 54, 20).unwrap();
+        assert!(nav.select_parked(peer));
+        assert!(nav.primary.selection_session.is_none());
+        nav.toggle_selection();
+        assert_ne!(
+            nav.primary.selection_session.as_ref().unwrap().id(),
+            session
+        );
+        assert!(nav
+            .primary
+            .selection_session
+            .as_ref()
+            .unwrap()
+            .members()
+            .is_empty());
+        assert!(nav.select_parked(WindowRef::PRIMARY));
+        assert_eq!(
+            nav.primary.selection_session.as_ref().unwrap().id(),
+            session
+        );
+        std::fs::create_dir_all(fixture.0.join("child")).unwrap();
+        let opening = Opening::reroot(
+            &nav,
+            &crate::mode::DIRECTORY_MODE,
+            fixture.0.join("child"),
+            None,
+            ScreenSize {
+                width: 120,
+                height: 30,
+            },
+        )
+        .unwrap();
+        poll_opening(&mut nav, opening);
+        assert_eq!(
+            nav.primary
+                .selection_session
+                .as_ref()
+                .unwrap()
+                .members()
+                .len(),
+            1
+        );
+        assert_eq!(
+            nav.primary.selection_session.as_ref().unwrap().id(),
+            session
+        );
+        nav.bury_buffer(120, 30);
+        assert!(nav.primary.selection_session.is_none());
+    }
+
+    #[test]
     fn attached_directory_keeps_its_provider_until_last_window_closes() {
         use super::super::window::{FrameId, WindowId, WindowRef};
         let fixture = FileFixture::new("directory-peer-lifetime");
@@ -4486,6 +4674,7 @@ mod tests {
         let mut entries = window();
         settle(&mut entries);
         entries.projection.rows.push(EntryRow {
+            candidate: None,
             matched: false,
             text: "… unlisted".to_owned(),
             highlights: Vec::new(),

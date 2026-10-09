@@ -1070,6 +1070,19 @@ fn marks_key(mark: &FileMark, key: &BufferKey) -> bool {
 }
 
 impl Navigation {
+    pub(super) fn toggle_selection(&mut self) {
+        if self.app.entries.is_none() || self.source_view.is_some() {
+            return;
+        }
+        self.primary.selection_session = if self.primary.selection_session.is_some() {
+            None
+        } else {
+            Some(super::selection::SelectionSession::new(self.selected))
+        };
+        if let Some(entries) = self.app.entries.as_mut() {
+            entries.poll_selection(self.primary.selection_session.as_mut());
+        }
+    }
     pub(super) fn input_mode(&self) -> Option<super::keymap::Mode> {
         self.source_view.as_ref().map_or_else(
             || {
@@ -1543,6 +1556,9 @@ impl Navigation {
             other => self.admit_provider(other),
         };
         let (identity, payload) = buffer.split();
+        if payload.major_mode().entries().is_none() {
+            self.primary.selection_session = None;
+        }
         let id = identity.runtime().map(|runtime| runtime.buffer);
         if let Some(id) = id {
             assert_eq!(
@@ -4050,6 +4066,10 @@ mod tests {
         nav.attach_window(reference, 54, 12).unwrap();
         let buffer = nav.selected_id;
         let original = nav.primary.runtime.unwrap();
+        nav.attached_window_mut(reference)
+            .unwrap()
+            .state
+            .selection_session = Some(super::super::selection::SelectionSession::new(reference));
         let independent_mark = nav.location();
         nav.attached_window_mut(reference)
             .unwrap()
@@ -4072,6 +4092,7 @@ mod tests {
         assert_eq!(active.buffer, original.buffer);
         let window = nav.attached_window_mut(reference).unwrap();
         assert_eq!(window.state.selected_id, buffer);
+        assert!(window.state.selection_session.is_none());
         assert_eq!(window.state.runtime, Some(active));
         assert_eq!(window.state.file_history.len(), 1);
         let Buffer::Source(view) = &window.view else {

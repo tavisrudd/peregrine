@@ -157,6 +157,7 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Isearch query, direction, origin and selected occurrence | Window's shared SearchSession engine         | Each window searches independently; replacement rebuilds results and restores only uniquely proved source anchors. |
 | Exact copied-text point hint and render correspondence   | Window facade and its prepared projection    | A hint requires its addressed row and preparation; relayout preserves it only through validated correspondence.    |
 | Visit history and remembered presentation                | WindowState and retained window facades      | Returning to a buffer restores that window's history and presentation, without consuming a peer's marks.           |
+| Ordered picker collection and retained target proofs     | WindowState's optional SelectionSession      | Entry reroot retains it; attached windows are independent; leaving entry capability clears it.                     |
 | Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                 | Input, display and echo state belong to the explicit frame.                                                        |
 | Buffer retention, global marks, log and file observation | SessionRuntime                               | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                       |
 
@@ -169,6 +170,20 @@ first interaction. Click-only scratch cell reconstruction is not an accepted
 terminal frame. Replacement drops it and restores the outgoing checkpoint;
 keyboard acceptance restores ordinary landing, while click acceptance retains
 the proved source point.
+
+[[file:../C456/index.org][The picker selection foundation]] retains provider-qualified
+candidate keys and typed raw file or stamped-byte targets in the invoking
+window's optional collection. Immutable query candidates remain producer facts;
+row flags, review projections and totals are worker-derived window presentation.
+Collection mutation advances its revision and revokes outstanding projection work.
+Projection publication uses the entry controller's window-local request generation
+and facts revision. Shared refresh
+marks retained members unresolved rather than dropping or relocating them.
+
+#+begin_example
+producer query facts -> immutable candidates -> window SelectionSession
+window snapshot -> projection/review worker -> cached rows and modeline totals
+#+end_example
 
 Progressive directory discovery belongs to the shared entry buffer. Initial
 admission transfers a finite worker continuation with the immutable prefix;
@@ -304,6 +319,7 @@ SessionRuntime
     SourceInterpretation -> facts, folds, local marks and shared syntax service
   Navigation -> retained providers, global marks and managed windows
     WindowState + facade -> history, point, viewport, zoom, search and companion
+    WindowState -> optional ordered collection and retained target proofs
       SourceDemand -> this window's membership in the shared syntax service
   FrameRuntime -> selection, input, display and echo
 #+end_example

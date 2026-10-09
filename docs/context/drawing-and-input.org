@@ -997,6 +997,17 @@ Shared modeline
 cache keys include optional selection details; filename hit widths reserve the
 same details budget as painting. Warm directory chrome and idle metadata polling
 have a zero-allocation regression.
+The optional picker minor map is layered above entry search, retaining its
+minibuffer editing map. Every collection action is a named =core/picker-*= command
+with capability-based availability and generated help. Collection flags and
+modeline totals are prepared with the immutable entry projection. Collector totals
+use the existing modeline details budget in place of file metadata so long paths
+do not suppress them; filename click allocation uses the same policy. Warm collector
+polling and tree indicator painting allocate nothing at widths 54 and 100.
+Pending collection input shares the frame's bounded typeahead queue and is
+released only after the deferred selection command has run. Cancellation resolves
+through the entry keymap and clears this queue before leaving the view.
+
 
 * Optional source match painting
 :PROPERTIES:

@@ -216,6 +216,12 @@ const AREAS: &[Area] = &[
         mode: None,
     },
     Area {
+        title: "Selection collector",
+        intro: "M-x core/picker-mode toggles multi-selection in the current entry window. TAB toggles the focused target and advances; M-RET collects its file. Filtering and root navigation retain collected files and content-search locations. Leaving the entry view discards the collection. Enter keeps ordinary directory navigation; returning picker results is not available yet.",
+        commands: &[Command::PickerMode],
+        mode: Some(Mode::Picker),
+    },
+    Area {
         title: "File picker",
         intro: "The keys of core/find-file-mode, the picker for project files; the name of each command starts with core/find-file.",
         commands: &[],
@@ -419,6 +425,18 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projecti
     for minor in keymap.minor_modes() {
         for (keys, command) in keymap.bindings(Scope::Minor(minor)) {
             Row::add(&mut rows, command, keys, Some(minor));
+        }
+        for command in minor.commands() {
+            if Command::EXECUTABLE.contains(&command)
+                && !rows.iter().any(|row| row.command.is_same_command(command))
+            {
+                Row::add(
+                    &mut rows,
+                    command,
+                    format!("M-x {}", command.identity().render(NameDisplay::Qualified)),
+                    Some(minor),
+                );
+            }
         }
     }
     for &command in Command::EXECUTABLE {
@@ -878,5 +896,23 @@ mod tests {
         std::fs::remove_file(doc.join("README.md")).unwrap();
         assert!(find_readme(Some(&bin), &root.join("gone")).is_none());
         std::fs::remove_dir_all(&root).unwrap();
+    }
+    #[test]
+    fn help_lists_bound_and_unbound_collector_commands() {
+        let map = Keymap::document_defaults();
+        let text = help_source(&map, &crate::mode::DIRECTORY_MODE)
+            .text
+            .into_owned();
+        assert!(text.contains("Selection collector"));
+        for name in [
+            "core/picker-mode",
+            "core/picker-toggle-selection",
+            "core/picker-collect-file",
+            "core/picker-clear-selection",
+            "core/picker-review-selection",
+        ] {
+            assert!(text.contains(name), "{name}");
+        }
+        assert!(text.contains("M-x core/picker-clear-selection"));
     }
 }

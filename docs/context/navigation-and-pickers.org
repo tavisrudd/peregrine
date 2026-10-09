@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
+#+routes: src/tui/selection.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -714,6 +714,44 @@ that does not query incomplete facts. The mode exposes an inherited =EntrySource
 =src/tui/entry_view.rs= supplies the generic entry controller, query editing,
 selection and opening. The controller uses the shared =OutlineTree= row painter,
 =Orderless=, search editor and =SearchSelection= primitives.
+
+The generic collection model lives in =src/tui/selection.rs=. =CandidateId= carries
+an explicit producer namespace and opaque bytes; =Target= distinguishes a raw
+lookup path from a stamped source byte. Display labels never supply identity.
+=EntryRow::candidate= is independent of navigation and query-match eligibility.
+=EntryQuery::containing_file= is a separate provider capability. Directory
+candidates reuse one identity constructor, preserve symlink spelling,
+and export files for whole-file predicates without a physical match location.
+The shared candidate model derives containing-file identities under the collection
+provider's namespace, preserving the original producer's opaque keys. Directory
+and review queries use that same conversion; exact target deduplication joins
+its file target to any already-collected file alias.
+
+
+=WindowState= optionally owns =SelectionSession=; enabling =core/picker-mode=
+creates it for that =WindowRef=. Entry rerooting retains it; attachment creates an
+independent window without collection enabled. Parked windows synchronize their
+collection snapshots during the normal background poll, including shared refresh
+invalidation. Departure to a mode without entry
+capability clears it, including parked-window mode admission and reload.
+The focused =entry_view/selection= adapter takes immutable snapshots, supplies
+row flags and total/not-listed modeline text through the existing projection and
+chrome, and uses the same controller for a searchable collection-review query.
+Review preserves collected order and exact proofs and restores the original
+query on exit. Stale or missing members remain removable rather than being dropped.
+Refresh conservatively invalidates retained proofs; acceptance validation belongs
+to [[file:../../notes/C457/index.org][the caller-output launcher]].
+
+Toggle order survives query and provider changes. Raw paths, files and locations
+at distinct bytes remain distinct; equivalent targets from another producer are
+deduplicated, while conflicting proofs cannot silently replace retained targets.
+Limits are 4,096 targets and 8 MiB of logical retained candidate data. Each addition
+checks both limits before mutating the collection. Projection publication uses
+the existing query/facts generations; collection changes advance the projection
+generation and cancel obsolete work. There is no select-all action or complete-query
+collection enumeration. A toggle awaiting query/projection
+readiness uses the event loop's existing bounded FIFO typeahead; Escape/C-g
+cancels the pending toggle and queued input before shared departure.
 
 Discovery facts, listing policy and remembered navigation roots belong to an
 =EntryBuffer= shared by attached windows.

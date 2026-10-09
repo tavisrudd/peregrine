@@ -267,10 +267,16 @@ pub(super) fn active_minor_modes(
     })
 }
 
-/// The buffer's own minor modes under the focused window's maps: today
-/// `core/survey-mode`, active only while no overlay, search, picker or tree
-/// owns the window's input, so its single-letter keys never reach a prompt.
-pub(super) fn with_buffer_minor_modes(mut modes: Vec<KeyMode>, survey: bool) -> Vec<KeyMode> {
+/// Layer collection over entry input and survey beneath ordinary buffer input.
+/// Overlays retain their own maps, so buffer actions never consume prompt keys.
+pub(super) fn with_buffer_minor_modes(
+    mut modes: Vec<KeyMode>,
+    survey: bool,
+    picker: bool,
+) -> Vec<KeyMode> {
+    if picker && modes.last() == Some(&KeyMode::EntrySearch) {
+        modes.push(KeyMode::Picker);
+    }
     if modes.is_empty() && survey {
         modes.push(KeyMode::Survey);
     }

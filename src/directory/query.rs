@@ -1,5 +1,6 @@
 //! Immutable query eligibility, separate from tree geometry and presentation.
 use super::{content, ContentMatch, ContentScope, EntryKind, Facts, Summary};
+use crate::tui::selection::{Candidate, CandidateId, SourceHint, Target};
 use crate::{
     search_pattern::{
         syntax::{ContentQuery, DirectoryQuery},
@@ -7,7 +8,40 @@ use crate::{
     },
     worker::WorkerPermit,
 };
-use std::{collections::HashMap, ops::Range, path::Path};
+use std::{
+    collections::HashMap,
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+/// One directory identity implementation for projected rows.
+/// The source stamp remains a validation proof in the target, never part of the
+/// opaque key or a serialized bookmark identity.
+pub(crate) fn candidate_for(
+    path: PathBuf,
+    hint: Option<SourceHint>,
+    label: String,
+) -> Arc<Candidate> {
+    let mut key = path.as_os_str().as_encoded_bytes().to_vec();
+    key.push(0);
+    let target = if let Some(hint) = hint {
+        key.push(b'L');
+        key.extend_from_slice(&(hint.byte as u64).to_be_bytes());
+        Target::Location { path, hint }
+    } else {
+        key.push(b'F');
+        Target::File(path)
+    };
+    Arc::new(Candidate {
+        id: CandidateId {
+            producer: "core/directory-mode",
+            key: key.into(),
+        },
+        target,
+        label: crate::input_safety::sanitize_label_owned(label),
+    })
+}
 
 pub(crate) struct QueryFacts {
     pub(super) matches: Vec<bool>,
@@ -175,5 +209,44 @@ impl Facts {
         permit: &WorkerPermit,
     ) -> Result<Summary, String> {
         super::summary::project(self, query, budget, columns, selected, permit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+
+    #[test]
+    fn raw_identity_survives_display_sanitization() {
+        let path = PathBuf::from(OsString::from_vec(b"/base/odd:\xff\n\x1b.rs".to_vec()));
+        let candidate = candidate_for(path.clone(), None, path.to_string_lossy().into_owned());
+        assert_eq!(candidate.target, Target::File(path.clone()));
+        let mut expected_key = path.as_os_str().as_encoded_bytes().to_vec();
+        expected_key.extend_from_slice(b"\0F");
+        assert_eq!(candidate.id.producer, "core/directory-mode");
+        assert_eq!(candidate.id.key.as_ref(), expected_key.as_slice());
+        assert!(!candidate.label.contains(['\n', '\x1b']));
+        let other = candidate_for(
+            PathBuf::from("/base/odd:\u{fffd}\n\x1b.rs"),
+            None,
+            candidate.label.clone(),
+        );
+        assert_ne!(candidate.id, other.id);
+    }
+
+    #[test]
+    fn lookup_spelling_preserves_aliases_and_parent_components() {
+        let path = PathBuf::from("/base/link/../file.rs");
+        let candidate = candidate_for(path.clone(), None, "file.rs".to_owned());
+        assert_eq!(candidate.target, Target::File(path.clone()));
+        assert!(candidate
+            .id
+            .key
+            .starts_with(path.as_os_str().as_encoded_bytes()));
+        let collapsed = candidate_for(PathBuf::from("/base/file.rs"), None, "file.rs".to_owned());
+        assert_ne!(candidate.id, collapsed.id);
+        let alias = candidate_for(PathBuf::from("/base/alias.rs"), None, "file.rs".to_owned());
+        assert_ne!(candidate.id, alias.id);
     }
 }

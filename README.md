@@ -149,6 +149,26 @@ terminal and cannot be combined with `--print`, `--plain`, `--pretty`, `--tree`,
 With `--jump id:ORG-ID` a directory is searched for the file holding that ID instead
 (see [Org ID lookup](#org-id-lookup)).
 
+`M-x picker-mode` enables collection in the current directory window. `Tab` toggles
+its focused file or content-search location and moves to the next match; `M-RET`
+collects the containing file. Directories and omission rows cannot be collected.
+The collection survives query changes and rerooting, and belongs to that window.
+
+| Command (`M-x`)           | Action                                                 |
+|---------------------------|--------------------------------------------------------|
+| `picker-clear-selection`  | Remove every collected target                          |
+| `picker-review-selection` | Toggle a searchable view of the collection             |
+
+Selected rows show `*`; targets requiring validation show `!`. The modeline shows
+the total selected and how many are absent from the current listing, in place of
+file metadata while collection is enabled. Review lets
+you remove hidden or stale targets with `Tab`. Each addition respects collection
+limits of 4,096 targets and 8 MiB of retained candidate data, leaving the collection
+unchanged when a limit is reached. Refresh keeps collected targets and marks them for
+validation. Leaving directory mode or toggling `picker-mode` off discards the
+collection. Enter continues to open the focused entry; caller output and shell
+integration are planned separately.
+
 #### Multiple files
 
 `ov first.org second.md code.rs` displays and focuses the first file before

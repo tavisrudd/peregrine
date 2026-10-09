@@ -90,6 +90,7 @@ mod preview;
 mod preview_point;
 mod resize_events;
 mod search_ui;
+pub(crate) mod selection;
 mod source_view;
 pub(crate) use source_view::highlight_excerpt;
 mod state_transfer;
@@ -6221,6 +6222,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
             .input_mode()
             .is_none_or(|mode| matches!(mode, KeyMode::Tree | KeyMode::EntrySearch));
     context.entries_live = nav.source_view.is_none() && nav.app.entries.is_some();
+    context.picker_active = nav.primary.selection_session.is_some();
     context.tree_focused = nav.source_view.as_ref().map_or_else(
         || window::CompanionView::tree_focused(&nav.app),
         window::CompanionView::tree_focused,
@@ -6682,6 +6684,8 @@ fn run_core(
             entries.set_preview_frame_interval(entry_frame_interval);
             entries.fit(entry_layout);
             runtime.frame.display.redraw |= entries.poll();
+            runtime.frame.display.redraw |=
+                entries.poll_selection(runtime.navigation.primary.selection_session.as_mut());
             if runtime.frame.input.overlay.is_none()
                 && runtime.frame.input.deferred_event.is_none()
                 && entries.take_pending_accept()
@@ -6738,7 +6742,14 @@ fn run_core(
             .entries
             .as_ref()
             .is_some_and(|entries| entries.launcher_invocation() && entries.opening_pending());
+        let selection_pending = runtime
+            .navigation
+            .app
+            .entries
+            .as_ref()
+            .is_some_and(entry_view::EntryWindow::selection_pending);
         if !launcher_opening
+            && !selection_pending
             && !runtime.frame.display.initial_resource.pending()
             && pending_initial_source.is_none()
             && runtime.navigation.stage_wait.is_none()
@@ -8466,7 +8477,26 @@ fn run_core(
             }
             continue;
         }
-        if runtime.frame.display.initial_resource.pending()
+        let selection_pending = runtime
+            .navigation
+            .app
+            .entries
+            .as_ref()
+            .is_some_and(entry_view::EntryWindow::selection_pending);
+        let cancel_selection = selection_pending
+            && matches!(&input,
+            Event::Key(key) if key.kind != KeyEventKind::Release
+                && runtime.frame.input.keymap.command_in(
+                    keymap::Scope::Minor(keymap::Mode::EntrySearch), *key
+                ) == Some(ViewCommand::BuryBuffer));
+        if cancel_selection {
+            if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                entries.cancel_selection_input();
+            }
+            runtime.frame.input.typeahead.clear();
+        }
+        if selection_pending && !cancel_selection
+            || runtime.frame.display.initial_resource.pending()
             || pending_initial_source.is_some()
             || runtime.navigation.stage_wait.is_some()
             || runtime.frame.input.window_wait.is_some()
@@ -8773,6 +8803,7 @@ fn run_core(
                             },
                         ),
                         survey::active(&runtime.navigation),
+                        runtime.navigation.primary.selection_session.is_some(),
                     ),
                     &[],
                 );
@@ -8890,6 +8921,20 @@ fn run_core(
                             && matches!(command, ViewCommand::BuryBuffer | ViewCommand::KillBuffer)
                         {
                             runtime.frame.input.cancel_deferred(ViewCommand::MenuAccept);
+                        }
+                        if command == ViewCommand::PickerMode {
+                            runtime.navigation.toggle_selection();
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                        if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                            if entries.selection_command(
+                                command,
+                                runtime.navigation.primary.selection_session.as_mut(),
+                            ) {
+                                runtime.frame.display.redraw = true;
+                                continue;
+                            }
                         }
                         let action = runtime
                             .navigation
@@ -10031,6 +10076,11 @@ fn run_core(
                                 | ViewCommand::EntryIgnore
                                 | ViewCommand::EntryContentScope
                                 | ViewCommand::EntryContentView
+                                | ViewCommand::PickerMode
+                                | ViewCommand::PickerToggleSelection
+                                | ViewCommand::PickerCollectFile
+                                | ViewCommand::PickerClearSelection
+                                | ViewCommand::PickerReviewSelection
                         ) =>
                 {
                     runtime.frame.input.deferred_command = Some(command);

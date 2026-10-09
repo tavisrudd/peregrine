@@ -27,9 +27,20 @@ The detailed contracts are
 [[id:org:01a11e48-95ad-72ee-b96f-540c954f5091][result encoding]] and
 [[id:org:01a11e48-95ad-72ee-b96f-540a696290a6][owner validation]].
 
-Activation gate: the user accepts the proposal and C456's reusable selection
-contract is integrated. The user confirmed content-search results as the initial scope on 2026-10-08;
+Activation gate: the user requested =go= on the proposed route; the reusable
+selection contract must be integrated before this card starts. The user confirmed content-search results as the initial scope on 2026-10-08;
 arbitrary preview-point collection belongs to a later separately scoped slice.
+
+The foundation supplies =WindowState::selection_session=, typed raw file or
+stamped-byte targets, individual row collection and the shared
+searchable review source. Collection is optional in ordinary entry windows;
+this invocation must enable it explicitly and add acceptance policy to the
+same controller. Existing pending collection commands use frame typeahead;
+acceptance must revoke or wait for that barrier before freezing the collection.
+
+User direction on 2026-10-08 excludes select-all. Accept the individually collected
+members, or the focused target when the collection is empty, through the existing
+acceptance proposal. Do not introduce bulk collection or complete-query enumeration.
 
 * Scope and gate
 :PROPERTIES:
@@ -39,7 +50,8 @@ arbitrary preview-point collection belongs to a later separately scoped slice.
 Allowed runtime paths: =src/cli.rs=, =src/main.rs=, a focused result-encoding
 module, =src/tui.rs=, =src/tui/presenter.rs=, =src/tui/external.rs=,
 =src/tui/key_input.rs=, =src/panic_report.rs=, =src/tui/frame_state.rs=,
-=src/tui/entry_view.rs=, =src/tui/navigation.rs= and its relevant window/startup
+=src/tui/entry_view.rs= and its selection adapter, =src/tui/selection.rs=,
+=src/tui/navigation.rs= and its relevant window/startup
 adapters, =src/tui/preview.rs=, =src/resource.rs=, =src/position.rs=,
 =src/mode.rs= and relevant CLI/PTY tests and benchmark scripts. No extension/file
 kind branches outside the loader. Documentation writes: this card, README,

@@ -288,6 +288,7 @@ impl SessionRuntime {
                         .flatten()
                 }),
                 survey::active(navigation),
+                navigation.primary.selection_session.is_some(),
             ),
             &[],
         );
@@ -720,6 +721,7 @@ impl SessionRuntime {
             if let Some(view) = self.navigation.parked_view_mut(reference) {
                 changed |= view.poll_background();
             }
+            changed |= self.navigation.poll_parked_selection(reference);
         }
         changed
     }

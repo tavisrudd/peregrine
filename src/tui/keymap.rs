@@ -178,6 +178,11 @@ pub(crate) enum Command {
     PreviewScrollUp,
     PreviewScrollDown,
     PreviewOpenPoint,
+    PickerMode,
+    PickerToggleSelection,
+    PickerCollectFile,
+    PickerClearSelection,
+    PickerReviewSelection,
     EntrySearch,
     EntryNextMatch,
     EntryPreviousMatch,
@@ -279,6 +284,7 @@ pub(super) enum Resolution {
 #[allow(dead_code)] // Custom modes are registered by the planned extension host.
 pub(crate) enum Mode {
     Tree,
+    Picker,
     EntrySearch,
     Isearch,
     HeadingSearch,
@@ -302,6 +308,7 @@ impl Mode {
     /// is in `core` (`core/find-file-mode`).
     pub(crate) fn name(self) -> Name {
         Name::core(match self {
+            Self::Picker => "picker-mode",
             Self::EntrySearch => "directory-search-mode",
             Self::Tree => "tree-mode",
             Self::Isearch => "isearch-mode",
@@ -717,6 +724,11 @@ impl Keymap {
         ] {
             map.bind_kbd_in(input, key, command).unwrap();
         }
+        let picker = Scope::Minor(Mode::Picker);
+        map.bind_kbd_in(picker, "TAB", Command::PickerToggleSelection)
+            .unwrap();
+        map.bind_kbd_in(picker, "M-RET", Command::PickerCollectFile)
+            .unwrap();
         let file = Scope::Minor(Mode::FindFile);
         let entries = Scope::Minor(Mode::EntrySearch);
         for (key, command) in [
@@ -1265,6 +1277,11 @@ impl Command {
             Self::PreviewScrollDown => "scroll preview down",
             Self::PreviewOpenPoint => "open preview at mouse point",
             Self::InputDeleteForward => "delete forward",
+            Self::PickerMode => "toggle picker mode",
+            Self::PickerToggleSelection => "toggle selection",
+            Self::PickerCollectFile => "collect file",
+            Self::PickerClearSelection => "clear selection",
+            Self::PickerReviewSelection => "review selection",
             Self::EntrySearch => "directory search",
             Self::EntryNextMatch => "next directory match",
             Self::EntryPreviousMatch => "previous directory match",
@@ -1407,6 +1424,11 @@ impl Command {
             Self::PreviewScrollDown => "Scroll the preview under the mouse downward without changing the candidate.",
             Self::PreviewOpenPoint => "Open the displayed preview at the source point under the mouse.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
+            Self::PickerMode => "Toggle multi-selection in the current entry window; leaving the entry view discards it.",
+            Self::PickerToggleSelection => "Toggle the focused collectable target and move to the next result.",
+            Self::PickerCollectFile => "Add the focused target’s containing file without removing collected locations.",
+            Self::PickerClearSelection => "Remove every collected target.",
+            Self::PickerReviewSelection => "Show or leave the retained collection, including hidden and unresolved targets.",
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
             Self::EntryNextMatch => "Select the next query match, skipping connecting directory rows.",
             Self::EntryPreviousMatch => "Select the previous query match, skipping connecting directory rows.",
@@ -1482,6 +1504,11 @@ impl Command {
     /// The commands `M-x` offers besides the major modes, in the order it
     /// lists them. Each has a name from [`Command::identity`].
     pub(super) const EXECUTABLE: &'static [Command] = &[
+        Self::PickerMode,
+        Self::PickerToggleSelection,
+        Self::PickerCollectFile,
+        Self::PickerClearSelection,
+        Self::PickerReviewSelection,
         Self::EntrySearch,
         Self::EntryNextMatch,
         Self::EntryPreviousMatch,
@@ -1753,6 +1780,11 @@ impl Command {
             Self::PreviewScrollDown => Id::in_mode(Mode::Minibuffer, "preview-scroll-down"),
             Self::PreviewOpenPoint => Id::in_mode(Mode::Minibuffer, "preview-open-point"),
             Self::InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
+            Self::PickerMode => Id::global("picker-mode"),
+            Self::PickerToggleSelection => Id::in_mode(Mode::Picker, "toggle-selection"),
+            Self::PickerCollectFile => Id::in_mode(Mode::Picker, "collect-file"),
+            Self::PickerClearSelection => Id::in_mode(Mode::Picker, "clear-selection"),
+            Self::PickerReviewSelection => Id::in_mode(Mode::Picker, "review-selection"),
             Self::EntrySearch => Id::global("directory-search"),
             Self::EntryNextMatch => Id::global("directory-next-match"),
             Self::EntryPreviousMatch => Id::global("directory-previous-match"),
@@ -1924,6 +1956,7 @@ pub(super) struct CommandContext {
     pub mode: &'static MajorMode,
     pub owner: Option<CommandOwner>,
     pub entries_live: bool,
+    pub picker_active: bool,
     pub tree_focused: bool,
     pub tree_visible: bool,
     pub narrowed: bool,
@@ -1946,6 +1979,7 @@ impl CommandContext {
             mode,
             owner: None,
             entries_live: false,
+            picker_active: false,
             tree_focused: false,
             tree_visible: false,
             narrowed: false,
@@ -1990,6 +2024,13 @@ impl Command {
             | Self::DisableTheme
             | Self::Quit => true,
             Self::Execute => context.window_input,
+            Self::PickerMode => context.window_input && context.entries_live,
+            Self::PickerToggleSelection
+            | Self::PickerCollectFile
+            | Self::PickerClearSelection
+            | Self::PickerReviewSelection => {
+                context.window_input && context.entries_live && context.picker_active
+            }
             Self::EntrySearch
             | Self::EntryNextMatch
             | Self::EntryPreviousMatch
@@ -4151,6 +4192,109 @@ mod tests {
         ] {
             map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
             assert_eq!(map.feed(key), Resolution::Command(command));
+        }
+    }
+    #[test]
+    fn picker_commands_require_live_selection_owner_capabilities() {
+        let commands: Vec<_> = Mode::Picker.commands().collect();
+        assert_eq!(commands.len(), 4);
+        for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
+            let mut context = CommandContext::for_mode(mode);
+            for command in &commands {
+                assert!(!command.available(&context));
+                assert!(!command.passes_key_through());
+            }
+            context.picker_active = true;
+            for command in &commands {
+                assert!(!command.available(&context));
+            }
+            context.entries_live = true;
+            for command in &commands {
+                assert!(command.available(&context));
+            }
+            context.window_input = false;
+            for command in &commands {
+                assert!(!command.available(&context));
+            }
+        }
+        for (command, name) in [
+            (
+                Command::PickerToggleSelection,
+                "core/picker-toggle-selection",
+            ),
+            (Command::PickerCollectFile, "core/picker-collect-file"),
+            (Command::PickerClearSelection, "core/picker-clear-selection"),
+            (
+                Command::PickerReviewSelection,
+                "core/picker-review-selection",
+            ),
+        ] {
+            assert_eq!(command.identity().render(NameDisplay::Qualified), name);
+        }
+        assert_eq!(
+            Mode::Picker.name().render(NameDisplay::Qualified),
+            "core/picker-mode"
+        );
+    }
+
+    #[test]
+    fn picker_map_layers_collection_over_directory_query_editing() {
+        let mut map = Keymap::document_defaults();
+        let tab = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        assert_ne!(
+            map.feed(tab),
+            Resolution::Command(Command::PickerToggleSelection)
+        );
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch, Mode::Picker],
+            &[],
+        );
+        assert_eq!(
+            map.feed(tab),
+            Resolution::Command(Command::PickerToggleSelection)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)),
+            Resolution::Command(Command::PickerCollectFile)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::InputStart)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE)),
+            Resolution::Command(Command::EntrySelfInsert)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            Resolution::Command(Command::MenuNext)
+        );
+    }
+    #[test]
+    fn picker_mode_activation_uses_entry_window_capability() {
+        assert_eq!(
+            Command::PickerMode
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/picker-mode"
+        );
+        assert!(Command::named().any(|command| command == Command::PickerMode));
+        assert!(!Command::PickerMode.passes_key_through());
+        for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
+            let mut context = CommandContext::for_mode(mode);
+            assert!(!Command::PickerMode.available(&context));
+            context.entries_live = true;
+            assert!(Command::PickerMode.available(&context));
+            context.picker_active = true;
+            assert!(Command::PickerMode.available(&context));
+            context.window_input = false;
+            assert!(!Command::PickerMode.available(&context));
         }
     }
 }

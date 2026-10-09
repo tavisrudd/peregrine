@@ -6,6 +6,7 @@ use crate::tui::window::WindowRef;
 
 #[derive(Default)]
 pub(in crate::tui) struct WindowState {
+    pub(in crate::tui) selection_session: Option<super::super::selection::SelectionSession>,
     pub(in crate::tui) selected_id: Option<BufferId>,
     pub(in crate::tui) runtime: Option<RuntimeId>,
     pub(in crate::tui) file_history: Vec<FileMark>,
@@ -221,6 +222,9 @@ impl Navigation {
                 None
             };
             old.state.runtime = Some(runtime);
+            if view.major_mode().entries().is_none() {
+                old.state.selection_session = None;
+            }
             let mut next = AttachedWindow {
                 state: old.state,
                 attachment,
@@ -302,6 +306,9 @@ impl Navigation {
             let mut state = previous.state;
             state.runtime = Some(runtime);
             let mut view = prepared.view;
+            if view.major_mode().entries().is_none() {
+                state.selection_session = None;
+            }
             if let Buffer::Source(source) = &mut view {
                 source.commit_worker_view();
             }
@@ -336,6 +343,16 @@ impl Navigation {
         self.attached_window_mut(reference)
             .ok()
             .map(|window| &mut window.view)
+    }
+
+    pub(in crate::tui) fn poll_parked_selection(&mut self, reference: WindowRef) -> bool {
+        let Ok(window) = self.attached_window_mut(reference) else {
+            return false;
+        };
+        window
+            .view
+            .entry_window()
+            .is_some_and(|entries| entries.poll_selection(window.state.selection_session.as_mut()))
     }
 
     /// Entry capability and provider identity belong to the attached window.

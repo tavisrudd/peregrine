@@ -858,8 +858,15 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-picker-location-scope>> User direction, 2026-10-08: the first picker
   release collects files and content-search locations. Arbitrary preview positions
   come later. [[file:../notes/C455/index.org][The picker research]] proposes the
-  shared multi-selection and caller-output contract; its other policies remain
-  recommendations until accepted.
+  shared multi-selection and caller-output contract.
+  [[file:../notes/C456/index.org][The selection foundation]] implements the
+  window-owned candidate collection after the user's =go= instruction. Caller
+  output and shell integration remain on their dependent cards.
+
+- <<decision-picker-no-select-all>> User direction, 2026-10-08: no select-all
+  action in picker mode. Collection uses individual target toggles and explicit
+  containing-file collection. [[file:../notes/C456/index.org][The selection foundation]]
+  and [[file:../notes/C457/index.org][the launcher contract]] reflect this scope.
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies
