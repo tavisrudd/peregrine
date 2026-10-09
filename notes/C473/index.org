@@ -25,6 +25,11 @@ Use the existing multiselect UI and its green selected bar. The user does not
 want select-all. Directory collection must coexist with entering a directory
 to narrow the picker and with explicit final acceptance.
 
+Directory collection is especially important for shell integration. The user
+proposes a runtime =ov pick --types …= option so the invoking client can specify
+valid target types. Define the accepted values and defaults when implementing
+this card, and have the wrapper explicitly request the types it can consume.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a12246-a446-7633-821c-a87c9031245c
@@ -34,7 +39,8 @@ to narrow the picker and with explicit final acceptance.
 Inspect picker candidate identity, collection eligibility, output encoding and
 shell wrapper handoff. Allow directory entries through the shared collection
 mechanism without confusing descent with acceptance. Document any required
-output handling in the CLI and shell wrapper. Gate on mixed file/directory
+output handling in the CLI and shell wrapper. Cover runtime type eligibility,
+shell-safe output and directory handoff. Gate on mixed file/directory
 collection, deselection, query and root changes, final output and desktop/phone
 terminal UX.
 
@@ -48,4 +54,5 @@ Read the picker and CLI context before selecting allowed implementation paths.
 Preserve content-location picks and their source coordinates. Collected
 directories need stable identity through query edits and directory descent.
 Reuse the shared selection UI; no separate directory collection list or
-select-all command.
+select-all command. Keep navigable directory context available when needed,
+while collection eligibility follows the client's runtime type policy.
