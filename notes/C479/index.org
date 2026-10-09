@@ -31,9 +31,10 @@ terminal height or ten rows, and forwards the resolved height to fzf. It obtains
 cursor position through a terminal response before launching the picker.
 
 An ov implementation can retain its current picker and preview behaviors inside
-an inline terminal region. A proposed =ov pick --height auto= option would let
-the shell wrapper request that presentation. This option is a design proposal,
-not an implemented CLI contract.
+an inline terminal region. The user favors a =--height= option analogous to fzf. Define its supported
+forms, including row counts, percentages and automatic height, before
+implementation. The shell wrapper can then request inline presentation.
+The option is not implemented yet.
 
 * Scope and gate
 :PROPERTIES:
@@ -70,3 +71,12 @@ region policy, then let direct Bash completion request inline presentation.
 Preserve query, collection, preview and output semantics. Add lifecycle,
 coordinate and real Bash terminal coverage at desktop and phone widths, inspect
 screenshots and update CLI and wrapper documentation.
+
+Implementation assessment: document and source renderers can retain their
+existing local-coordinate canvas. The shared presenter already centralizes
+terminal cursor moves and region clearing, so row-origin translation and bounded
+clearing are small drawing changes. Most work belongs to terminal-region
+ownership, cursor-position discovery, resize, mouse-coordinate translation and
+cleanup. A rough estimate is a few hundred lines of production code plus
+lifecycle, coordinate and interactive terminal tests; this is not a measured
+implementation size or schedule.
