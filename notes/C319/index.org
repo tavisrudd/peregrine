@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C319
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: Org companion previews the first link on selected line or hovered link; right when space, bottom otherwise; bottom hidden during minibuffer/menus
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 08:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 09:55]
+  Note: ec2b5ef4, ccfb60d8 and 3337d229: right/hover/bottom companion; code gates, live terminal and release comparisons pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -185,7 +189,7 @@ preview panes show the useful explanation.
 
 The intermediate foundation comparison preserves printed output at every tested
 width. Median instruction ratios range from 0.9975 to 1.0035. Source scrolling's
-warm p95 is 27–48 microseconds, close to control and A/A variation. Picker runs
+warm p95 is 33–48 microseconds, close to control and A/A variation. Picker runs
 complete without failures; median paired p95 ratios are 0.990 at 100 columns
 and 0.973 at 54 columns, with noise overlapping the A/A null. These measurements
 support the shared foundation only; the final visual-row geometry comparison
