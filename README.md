@@ -252,7 +252,11 @@ selected filename.
 
 Bare words search the shell’s current directory. A `~/`, absolute or relative
 directory prefix starts the picker in that directory; the last path component
-becomes the query, and a trailing slash starts with an empty query.
+becomes the query, and a trailing slash starts with an empty query. Inside a
+brace list such as `src/directory/{summary.rs,q}`, completion uses
+`src/directory` and the active item text before the cursor (`q`, or empty after
+the comma). It preserves earlier items and inserts multiple picks as comma-separated
+items within the same braces.
 
 The wrapper requests all three result types explicitly. Home-relative directory
 arguments are inserted as `~/…`, with a shell-quoted suffix and an expandable

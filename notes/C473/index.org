@@ -134,3 +134,13 @@ absolute and relative prefixes, empty and partial queries, and missing-directory
 fallback. Bash syntax, ShellCheck, workspace tests, strict Clippy and formatting
 pass. Private desktop and phone terminals show expandable home shorthand and
 correct directory/query arguments without executing the inserted command.
+
+Simple brace-list completion uses the common directory prefix and only the
+active item before the cursor as its query. An empty item after a comma gives
+an empty query. Earlier items and the closing brace survive insertion, and
+multiple picks become shell-quoted comma-separated items within that prefix.
+
+Brace completion passes shell quoting and argument checks, including both
+requested empty and partial active-item queries. Private desktop and phone Bash
+checks preserve the earlier item, closing brace and trailing text. Repository
+workspace tests, strict Clippy, formatting, Bash syntax and ShellCheck pass.

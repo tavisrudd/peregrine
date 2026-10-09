@@ -124,7 +124,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
 
     def test_command_flags_quoted_context_and_directory_commands_delegate(self):
         for line in ["", "ech", "echo --flag", "cd partial", "pushd partial",
-                     'echo "quoted partial', "echo a | cat partial", "echo $", "echo ${HO"]:
+                     'echo "quoted partial', "echo a | cat partial", "echo $", "echo ${HO", "echo $OV_TEST_ROOT/{first,q}"]:
             state = self.run_completion(line)
             self.assertEqual(state[0], line.encode())
             self.assertEqual(state[2], b"1", line)
@@ -208,6 +208,35 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         state = self.run_completion("echo /", paths=[record(b"/chosen")])
         self.assertEqual(json.loads(self.args_file.read_text())[-3:], ["/", "--query", ""])
         self.assertEqual(state[0], b"echo /chosen")
+
+    def test_brace_item_uses_common_directory_and_query_at_cursor(self):
+        folder = self.base / "directory"
+        folder.mkdir()
+        directory = os.path.relpath(folder, ROOT)
+        paths = [os.fsencode(folder / "chosen file"), os.fsencode(folder / "a,b")]
+        for query in ["", "q"]:
+            before = "printf " + directory + "/{summary.rs," + query
+            state = self.run_completion(before + "} tail", point=len(before.encode()),
+                                        paths=[record(path) for path in paths])
+            self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                             [str(folder.resolve()), "--query", query])
+            expected = "printf " + directory + "/{summary.rs,chosen\\ file,a\\,b} tail"
+            self.assertEqual(state[0], expected.encode())
+            args = state[0][len(b"printf "):-len(b" tail")]
+            check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args],
+                                   cwd=ROOT, capture_output=True)
+            self.assertEqual(check.returncode, 0, check.stderr)
+            expected_paths = [os.fsencode(directory + "/summary.rs"),
+                              os.fsencode(directory + "/chosen file"),
+                              os.fsencode(directory + "/a,b")]
+            self.assertEqual(check.stdout, b"\0".join(expected_paths) + b"\0")
+
+    def test_brace_variable_prefix_delegates_at_the_active_item(self):
+        before = "echo $OV_TEST_ROOT/{first,q"
+        state = self.run_completion(before + "}", point=len(before.encode()))
+        self.assertEqual(state[0], (before + "}").encode())
+        self.assertEqual(state[2], b"1")
+        self.assertFalse(self.args_file.exists())
 
     def test_missing_path_directory_delegates_without_opening_picker(self):
         state = self.run_completion("echo " + str(self.base / "missing") + "/part")

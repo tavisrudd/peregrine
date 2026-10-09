@@ -49,7 +49,7 @@ _ov_completion_context() {
 }
 
 _ov_completion_splice() {
-    local LC_ALL=C before=$1 after=$2 cur=$3 prefix=$4 path_root=$5
+    local LC_ALL=C before=$1 after=$2 cur=$3 prefix=$4 path_root=$5 brace_prefix=${6-}
     local words='' path word suffix lookup_prefix=$path_root home_root=${HOME-}
     while [[ "$home_root" != / && "$home_root" == */ ]]; do
         home_root=${home_root%/}
@@ -61,7 +61,17 @@ _ov_completion_splice() {
     done
     [[ -z "$lookup_prefix" || "$lookup_prefix" == / ]] || lookup_prefix+='/'
     for path in "${OV_PICK_FILES[@]}"; do
-        if [[ -n "$home_root" && -d "$path" &&
+        if [[ -n "$brace_prefix" ]]; then
+            if [[ "$path" == "${lookup_prefix%/}" ]]; then
+                suffix='.'
+            elif [[ "$path" == "$lookup_prefix"* ]]; then
+                suffix=${path#"$lookup_prefix"}
+            else
+                # A common brace prefix cannot represent an unrelated path.
+                return 1
+            fi
+            printf -v word '%q' "$suffix"
+        elif [[ -n "$home_root" && -d "$path" &&
               ( "$path" == "$home_root" || "$path" == "${home_root%/}/"* ) ]]; then
             suffix=${path#"$home_root"}
             suffix=${suffix#/}
@@ -83,13 +93,21 @@ _ov_completion_splice() {
         else
             printf -v word '%q' "$path"
         fi
-        words+="${words:+ }$word"
+        if [[ -n "$brace_prefix" ]]; then
+            words+="${words:+,}$word"
+        else
+            words+="${words:+ }$word"
+        fi
     done
     [[ -n "$words" ]] || return 1
     before=${before%"$cur"}
     # At a cursor in the middle of a word, preserve its right-hand text as a
     # separate word rather than concatenate it onto the accepted filename.
-    [[ -z "$after" || "$after" == [[:blank:]]* ]] || words+=' '
+    if [[ -n "$brace_prefix" ]]; then
+        words="$brace_prefix$words"
+    else
+        [[ -z "$after" || "$after" == [[:blank:]]* ]] || words+=' '
+    fi
     READLINE_LINE="$before$words$after"
     READLINE_POINT=$(( ${#before} + ${#words} ))
 }
@@ -108,8 +126,29 @@ _ov_smart_completion() {
     case "$cmd" in
         cd|pushd|rmdir|mkdir|z) _ov_completion_fallback; return ;;
     esac
+    local brace_prefix='' brace_before='' brace_cur='' guard_after=$_ov_after
+    if [[ "$_ov_cur" =~ ^([^{}]*)\{([^{}]*)$ && "$_ov_after" == *'}'* ]]; then
+        local brace_path=${BASH_REMATCH[1]} brace_items=${BASH_REMATCH[2]} brace_part
+        if [[ ( -z "$brace_path" || "$brace_path" == */ ) && "$brace_items" == *,* ]]; then
+            if [[ "$brace_path$brace_items" == *[\'\"\\\$\`\;\&\|\<\>\(\)]* ]]; then
+                _ov_completion_fallback
+                return
+            fi
+            brace_part=${brace_items##*,}
+            if [[ "$brace_part" == */* ]]; then
+                _ov_completion_fallback
+                return
+            fi
+            brace_prefix=${_ov_cur%"$brace_part"}
+            brace_before=$_ov_before
+            brace_cur=$_ov_cur
+            _ov_before="${_ov_before%"$_ov_cur"}$brace_path$brace_part"
+            _ov_cur="$brace_path$brace_part"
+            guard_after=${_ov_after#*\}}
+        fi
+    fi
     local before_word=${_ov_before%"$_ov_cur"}
-    if [[ "$before_word$_ov_after" == *[\'\"\\\$\`\;\&\|\<\>\(\)\#\~\*\?\{\}]* ]]; then
+    if [[ "$before_word$guard_after" == *[\'\"\\\$\`\;\&\|\<\>\(\)\#\~\*\?\{\}]* ]]; then
         _ov_completion_fallback
         return
     fi
@@ -193,7 +232,11 @@ _ov_smart_completion() {
     # The separate array action retains ov pick's ordinary project-root default.
     local args=("${directory:-$PWD}" --query "$query")
     if ov_pick_files "${args[@]}"; then
-        _ov_completion_splice "$_ov_before" "$_ov_after" "$_ov_cur" "$prefix" "$path_root"
+        if [[ -n "$brace_prefix" ]]; then
+            _ov_completion_splice "$brace_before" "$_ov_after" "$brace_cur" '' "$path_root" "$brace_prefix"
+        else
+            _ov_completion_splice "$_ov_before" "$_ov_after" "$_ov_cur" "$prefix" "$path_root"
+        fi
     fi
 }
 

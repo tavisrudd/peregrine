@@ -182,7 +182,11 @@ retains seconds and zone offset and separately collects file ID and Git records.
 Alt-/ binding to =_ov_smart_completion=. The direct action searches the shell's
 current directory for bare words, or the directory named by a home-relative,
 absolute or relative path prefix. The remaining basename is the query; a trailing
-separator gives an empty query. It replaces the partial word left of the cursor, preserves
+separator gives an empty query. A simple brace list uses its common directory
+prefix and the active item before the cursor as the query, preserving earlier
+items and the closing brace. Collected paths under that prefix become quoted,
+comma-separated items; unrelated paths leave the line unchanged.
+It replaces the partial word left of the cursor, preserves
 text right of it and inserts safely quoted arguments without executing them.
 Mid-word suffixes gain a separator so they cannot change an accepted path.
 Unsupported contexts delegate to =fzf_bash_completion= when present.
