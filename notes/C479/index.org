@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C479
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User asks whether ov shell completion can open below the current command line like fzfx with fzf height support
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a1229e-1092-74d3-a895-311ec70eaf6e
+:ADDED: [2026-10-09 Fri 14:42]
+:END:
+#+title: C479 — Add inline terminal height for shell pickers
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1229e-1092-74d3-a895-311d2d956654
+:ADDED: [2026-10-09 Fri 14:42]
+:END:
+
+The user asks whether shell completion can open =ov pick= below the current
+command line, retaining visible shell context, as fzfx does through fzf height
+support. The existing ov terminal owner enters the alternate screen, and its
+presenter assumes a canvas beginning at terminal row zero.
+
+The local fzfx wrapper uses =--height=auto= for mixed picking. Its
+[[file-rev:53078ac:/home/tavis/src/fzfx/src/Main.hs][height resolver]] uses the space below the cursor, with a minimum of half the
+terminal height or ten rows, and forwards the resolved height to fzf. It obtains
+cursor position through a terminal response before launching the picker.
+
+An ov implementation can retain its current picker and preview behaviors inside
+an inline terminal region. A proposed =ov pick --height auto= option would let
+the shell wrapper request that presentation. This option is a design proposal,
+not an implemented CLI contract.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1229e-1092-74d3-a895-311ccff4c114
+:ADDED: [2026-10-09 Fri 14:42]
+:END:
+
+Inspect shared terminal ownership, frame presentation, geometry, input and CLI
+policy before selecting allowed paths. Add an explicit terminal presentation
+policy and viewport origin rather than a separate shell-picker renderer. Map
+local frame coordinates to terminal rows once in the shared presenter and input
+boundary. Reuse the normal entry, query, selection and preview interfaces.
+
+Read the drawing and input, navigation and pickers, file information and external,
+background work, performance, measurement and UI-testing contexts. Keep cursor
+position discovery bounded and preserve queued keyboard input. Reserve space
+below the shell command, scroll only when necessary, and restore terminal modes,
+Readline cursor and the region on acceptance, cancellation or failure.
+
+Gate on retained prompt and scrollback, exact pointer/cursor coordinates, preview
+scrolling and collection, resizing, shell-line wrapping, narrow terminals, redirected
+result streams and cleanup. Compare startup latency and frame cost against a
+retained control. Verify existing full-screen viewing and picking.
+
+* TODO Add inline terminal height for shell pickers
+:PROPERTIES:
+:ID: org:01a1229e-1092-74d3-a895-311b881062c2
+:ADDED: [2026-10-09 Fri 14:42]
+:END:
+
+Define the height and fallback contract, including terminal sizes below the
+minimum and cursor-position response delays. Implement the shared terminal
+region policy, then let direct Bash completion request inline presentation.
+Preserve query, collection, preview and output semantics. Add lifecycle,
+coordinate and real Bash terminal coverage at desktop and phone widths, inspect
+screenshots and update CLI and wrapper documentation.
