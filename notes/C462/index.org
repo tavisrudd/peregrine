@@ -39,7 +39,10 @@ existing root-change interfaces. The user explicitly requires ov to control
 the UI. Zoxide supplies directory candidates through a noninteractive query
 on a worker; ov owns the searchable menu, completion, movement, acceptance
 and cancellation. The choices come exclusively from zoxide; do not supplement
-them with recent files, directory scans, project roots or other history. Use one directory-selection command and one guarded result
+them with recent files, directory scans, project roots or other history.
+The focused directory has an ov-controlled preview in the right pane, using
+the shared directory preview behavior. Reading its entries for preview does
+not add choices to the zoxide menu. Use one directory-selection command and one guarded result
 application path. Do not launch zoxide interactive selection or fzf, or hand
 the terminal to an external picker.
 
@@ -57,7 +60,10 @@ file-info/external, resource providers if needed, measurement, UI-testing and
 performance before implementation.
 
 Gate: =M-z= offers an ov-controlled searchable zoxide directory menu in
-=x d= and =x f=. All selection input and drawing stay within ov.
+=x d= and =x f=. All selection input and drawing stay within ov. Moving
+selection updates the focused directory preview in the right pane through
+the shared preview controller. Check preview updates, cancellation of stale
+preview work and the existing responsive behavior at phone width.
 Accepting a directory refreshes that same interface at the selected cwd.
 From a document or source buffer, acceptance opens =x d= at the selected
 directory; cancellation retains the original buffer and its view. Use the
