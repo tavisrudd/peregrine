@@ -400,6 +400,35 @@ impl Navigation {
         result
     }
 
+    /// Prove a companion click before changing focus. This leases the parked
+    /// host only for the shared preview engine's painted-cell lookup; the
+    /// press is replayed after that host becomes selected.
+    pub(in crate::tui) fn parked_link_preview_point(
+        &mut self,
+        reference: WindowRef,
+        owner: super::super::buffer_store::BufferId,
+        command: super::super::keymap::Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> std::io::Result<bool> {
+        if self.attached_window_mut(reference).is_err() {
+            return Ok(false);
+        }
+        let Some(mut window) = self.attached_windows.remove(&reference) else {
+            return Ok(false);
+        };
+        let result =
+            match &mut window.view {
+                Buffer::Document(document) => document.app.link_preview.as_mut().map(|companion| {
+                    companion.proves_point(self, owner, command, row, column, serial)
+                }),
+                Buffer::Source(_) => None,
+            };
+        self.attached_windows.insert(reference, window);
+        result.unwrap_or(Ok(false))
+    }
+
     /// The buffer a parked window shows.
     fn parked_key(&self, window: &AttachedWindow) -> Option<BufferKey> {
         let key = self.store.resource_snapshot(window.state.selected_id?)?;

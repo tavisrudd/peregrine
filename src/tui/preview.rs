@@ -556,6 +556,12 @@ impl AuxiliaryPreview {
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
         self.engine.commit_paint(serial);
     }
+    pub(super) fn painted_owner(&self) -> Option<super::buffer_store::BufferId> {
+        self.engine
+            .painted
+            .as_ref()
+            .map(|painted| painted.stamp.buffer)
+    }
     pub(super) fn pointer(
         &mut self,
         nav: &mut Navigation,
@@ -649,6 +655,7 @@ const KEPT_LOADS: usize = 4;
 #[derive(Clone, PartialEq, Eq)]
 struct PaintStamp {
     window: super::window::WindowRef,
+    buffer: super::buffer_store::BufferId,
     snapshot: super::cell_map::Snapshot,
     body: super::canvas::Rect,
     top: usize,
@@ -660,6 +667,7 @@ impl PaintStamp {
     fn of(witness: &super::cell_map::Witness) -> Self {
         Self {
             window: witness.window,
+            buffer: witness.buffer,
             snapshot: witness.snapshot.clone(),
             body: witness.body,
             top: witness.top,
@@ -671,6 +679,9 @@ impl PaintStamp {
     fn same_view(&self, witness: &super::cell_map::Witness) -> bool {
         let mut stamp = Self::of(witness);
         stamp.top = self.top;
+        // Wheel input may address a parked host through its attached runtime.
+        // Exact presses still compare the full stamp below, including owner.
+        stamp.buffer = self.buffer;
         *self == stamp
     }
 }
@@ -829,7 +840,7 @@ impl Preview {
     }
     fn pointer_inner(
         &mut self,
-        mut nav: Option<&mut Navigation>,
+        nav: Option<&mut Navigation>,
         wheel_owner: Option<super::buffer_store::BufferId>,
         command: super::keymap::Command,
         row: usize,
@@ -880,7 +891,7 @@ impl Preview {
             super::keymap::Command::PreviewScrollUp | super::keymap::Command::PreviewScrollDown
         );
         let buffer = if let Placement::Auxiliary { shown, .. } = &mut self.placement {
-            let Some(mut current) = shown.take() else {
+            let Some(current) = shown.take() else {
                 return Ok(None);
             };
             // A document's staging job belongs to its owned provider, not
@@ -900,14 +911,10 @@ impl Preview {
                     })
                 })
             } else {
-                let Some(nav) = nav.as_deref_mut() else {
-                    *shown = Some(current);
-                    return Ok(None);
-                };
-                if current.buffer.runtime().is_none() {
-                    current.buffer = nav.admit_provider(current.buffer);
-                }
-                current.buffer.runtime().map(|runtime| runtime.buffer)
+                // Auxiliary paint uses its host's buffer identity. Prove the
+                // exact displayed cell under that same witness, then admit
+                // the transferred provider through normal navigation.
+                Some(painted.stamp.buffer)
             };
             let Some(buffer) = buffer else {
                 *shown = Some(current);

@@ -500,8 +500,9 @@ impl SessionRuntime {
         }
     }
 
-    /// Passive pane wheel input uses the same named preview commands and
-    /// completed-frame witness as entry previews, without selecting its host.
+    /// Companion input uses the same named preview commands and completed-frame
+    /// witness as entry previews. A wheel leaves the host unselected; a proved
+    /// body press selects it and opens the clicked source cell.
     pub(super) fn auxiliary_input(&mut self, mouse: MouseEvent) -> io::Result<bool> {
         if !self.frame.input.overlay.is_none() {
             return Ok(false);
@@ -556,11 +557,49 @@ impl SessionRuntime {
             keymap::PointerArea::PreviewContent,
             mouse,
         );
-        let Some(command @ (ViewCommand::PreviewScrollUp | ViewCommand::PreviewScrollDown)) =
-            command
+        let Some(
+            command @ (ViewCommand::PreviewScrollUp
+            | ViewCommand::PreviewScrollDown
+            | ViewCommand::PreviewOpenPoint),
+        ) = command
         else {
             return Ok(false);
         };
+        if command == ViewCommand::PreviewOpenPoint {
+            let (row, column) = (mouse.row as usize, mouse.column as usize);
+            if !link_preview::Companion::contains_body(layout, row, column) {
+                return Ok(true);
+            }
+            let serial = self.frame.display.presenter.presented_serial();
+            if !selected {
+                if !self.navigation.parked_link_preview_point(
+                    reference,
+                    owner.buffer,
+                    command,
+                    row,
+                    column,
+                    serial,
+                )? {
+                    return Ok(true);
+                }
+                self.select_other_press(layout.window, mouse);
+            } else {
+                let size = (
+                    self.frame.display.requested.width,
+                    self.frame.display.requested.height,
+                );
+                self.navigation.open_link_preview_point(
+                    owner.buffer,
+                    command,
+                    row,
+                    column,
+                    serial,
+                    size,
+                )?;
+            }
+            self.frame.display.redraw = true;
+            return Ok(true);
+        }
         let serial = self.frame.display.presenter.presented_serial();
         if selected {
             self.navigation.window_mut().auxiliary_scroll(
@@ -703,13 +742,23 @@ impl SessionRuntime {
         if !matches!(mouse.kind, MouseEventKind::Down(_)) {
             return OtherWindowInput::Consumed;
         }
+        self.select_other_press(other.window, mouse)
+    }
+
+    /// Reuse the normal focus-and-replay transition for a press in another
+    /// window, including a press on its companion's proved body.
+    fn select_other_press(
+        &mut self,
+        window: window::WindowId,
+        mouse: MouseEvent,
+    ) -> OtherWindowInput {
         if self.navigation.staging() {
             // The selected window's stage lands first, as `C-x o` waits; the
             // press then selects the other window and lands there.
             self.frame.input.window_wait = Some(WindowWait::Press(Event::Mouse(mouse)));
             return OtherWindowInput::Consumed;
         }
-        if !self.select_window(other.window) {
+        if !self.select_window(window) {
             return OtherWindowInput::Consumed;
         }
         self.frame.display.others.clear();

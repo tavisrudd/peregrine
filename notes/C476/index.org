@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C476
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: make x p preview clickable at line:column like x d
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a1225a-2302-728d-aced-af432f0ff05a
 :ADDED: [2026-10-09 Fri 13:28]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 14:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 15:00]
+  Note: C476 Open link previews at clicked source positions (this commit); terminal and retained comparison gates pass.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C476 — Open link previews at the clicked position
 #+date: 2026-10-09
@@ -47,10 +56,15 @@ same-file and other-file targets, ordinary link following and back navigation.
 Clicks on borders, modelines and padding must not navigate. Preserve preview
 wheel scrolling and the existing =x d= pointer behavior.
 
-* TODO Open link previews at the clicked position
+* DONE Open link previews at the clicked position
 :PROPERTIES:
 :ID: org:01a1225a-2302-728d-aced-af402e7a8e4b
 :ADDED: [2026-10-09 Fri 13:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 14:59] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Reuse the presented preview's validated position mapping for a named mouse
@@ -58,3 +72,27 @@ command and enter its target in the main window at that source position.
 Keep link-preview lifecycle and navigation history consistent with existing
 preview acceptance. Add regression coverage and terminal evidence for pointer
 coordinates, then update the user-facing and area documentation.
+
+- The link companion now sends a body press through the shared completed-frame
+  preview proof and opens the resolved provider at that source byte. The
+  provider's loaded identity, rather than the link request's origin identity,
+  governs another-file handoff. Copied source bytes retain literal authority;
+  generated anchors remain coordinate-only. A same-file click records a link
+  mark for =b=, and =q= returns from another file. Returning reselects the
+  companion at the unchanged origin link.
+- Real terminal checks passed at desktop and phone widths for same-file and
+  other-file Org, Markdown and Rust content, wrapped document rows, scrolled
+  previews, raw click on link text, inert chrome and padding, and back
+  navigation. A parked companion selected its host before opening. Ordinary
+  =x d= and =x f= file-preview wheel, Enter and click cases passed at both
+  widths. Private terminal screenshots were opened and checked for border,
+  modeline, wrapping and colour. Formatting, workspace tests and clippy passed.
+- A six-round interleaved comparison of retained =169046a29aa6= and the C476
+  tree atop =5c843560= found identical print output and source-scroll parity,
+  with no failed picker runs at 100×30 or 54×30. Document instruction ratios
+  stayed within input-path layout variation; source-scroll frame medians and
+  upper percentiles matched within about one microsecond. Paired picker
+  latency ratios overlapped the A/A null. These workloads cover shared
+  render, draw and picker paths, not the latency of a click itself; the latter
+  is checked by completed terminal frames. Standalone picker default-type
+  policy changed between revisions but is outside these workloads.

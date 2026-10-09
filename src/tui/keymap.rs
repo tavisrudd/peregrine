@@ -111,7 +111,7 @@ pub(crate) enum Command {
     BuryBuffer,
     /// Toggle the buffer between fundamental and its standard major mode.
     ToggleFundamentalMode,
-    /// Toggle the passive companion preview of the current link.
+    /// Toggle the companion preview of the current link.
     OrgLinkPreviewMode,
     Quit,
     Start,
@@ -1391,7 +1391,7 @@ impl Command {
         match self {
             Self::KillBuffer => "Kill the current buffer and release its state; show the previous buffer, or quit when none is left.",
             Self::ToggleFundamentalMode => "Toggle between fundamental-mode and the buffer's standard major mode, keeping point and companion state.",
-            Self::OrgLinkPreviewMode => "Toggle a passive companion preview of the hovered link, link at point, or first link on the current visual row. Off by default; keeps point and navigation history unchanged.",
+            Self::OrgLinkPreviewMode => "Toggle the companion preview of the hovered link, link at point, or first link on the current visual row. Off by default; scroll it with the wheel or click a source point to enter it.",
             Self::BuryBuffer => "Hide the current buffer and retain its state; show a previous buffer when one exists.",
             Self::Quit => "Quit org-view from any buffer.",
             Self::Start => "Move point to the start of the buffer, leaving a mark.",
@@ -1454,7 +1454,7 @@ impl Command {
             Self::InputDeleteBackward => "Delete the character before the cursor.",
             Self::PreviewScrollUp => "Scroll the preview under the mouse upward without changing the selected target.",
             Self::PreviewScrollDown => "Scroll the preview under the mouse downward without changing the selected target.",
-            Self::PreviewOpenPoint => "Open the displayed preview at the source point under the mouse; in standalone multi-select picking, collect that exact location and keep picking.",
+            Self::PreviewOpenPoint => "Open the displayed preview at the source point under the mouse, including link companions; in standalone multi-select picking, collect that exact location and keep picking.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::PickerMode => "Toggle multi-selection in the current entry window; leaving the entry view discards it.",
             Self::PickerToggleSelection => "Toggle the focused collectable target and move to the next result.",

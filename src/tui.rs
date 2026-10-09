@@ -8863,9 +8863,6 @@ fn run_core(
             if runtime.divider_input(mouse) {
                 continue;
             }
-            if runtime.auxiliary_input(mouse)? {
-                continue;
-            }
             // A press in another window selects it, then lands there once
             // the frame showing it selected is presented.
             if (pending_source_open.is_some() || pending_visit.is_some())
@@ -8873,6 +8870,9 @@ fn run_core(
                 && runtime.presses_other_window(mouse)
             {
                 runtime.frame.input.window_wait = Some(frame_state::WindowWait::Press(input));
+                continue;
+            }
+            if runtime.auxiliary_input(mouse)? {
                 continue;
             }
             match runtime.other_window_input(mouse) {

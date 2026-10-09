@@ -228,9 +228,25 @@ pub(super) fn file_location(
         } else {
             mark.source_column.saturating_add(column.saturating_sub(1))
         };
-        // A physical/member resource address cannot retain another prepared
-        // document's occurrence identity.
-        mark.exact = None;
+        // A physical/member resource cannot retain another prepared document's
+        // occurrence identity. Copied bytes can instead carry a literal proof
+        // against that physical source; generated anchors stay coordinate-only.
+        mark.exact = mark
+            .exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::prepared)
+            .and_then(|position| {
+                let copied = position.copied_origin()?;
+                if !Arc::ptr_eq(&copied.source.resource, &origin.source.resource) {
+                    return None;
+                }
+                crate::position::LiteralPosition::new(
+                    &copied.source.resource,
+                    copied.offset,
+                    position.affinity(),
+                )
+                .map(crate::position::SnapshotPosition::Literal)
+            });
         if origin.source.path != path {
             mark.heading_offset = None;
             mark.line_in_heading = 0;

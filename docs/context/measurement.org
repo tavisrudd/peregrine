@@ -76,7 +76,7 @@ support code.
   picker acceptance and tree resize through the real event loop at desktop and
   phone widths; its invocation and screenshot companion are in the
   [[file-rev:16d0846f:docs/context/ui-testing.org][UI-testing recipe]].
-- =scripts/link_preview_check.py=: completed-frame passive companion checks. The optional
+- =scripts/link_preview_check.py=: completed-frame link companion checks. The optional
   =--responsive= probe reports write-to-frame milliseconds for first-row fallback,
   next-row fallback with an open pane, point on the second link, hover and cold hover
   from an unlinked heading. Small local fixtures have a 250 ms acceptance deadline
@@ -84,7 +84,9 @@ support code.
   not a frame-budget measurement. The callable =check_responsiveness= accepts
   =deadline=None, cold_hover=False= for retained controls whose cold-hover path
   cannot open. =--responsive --measure-only= selects that diagnostic comparison;
-  candidate acceptance includes cold hover and the deadline. =--wheel= separately
+  candidate acceptance includes cold hover and the deadline. =--click= checks
+  proved source-position handoff in Org, Markdown and source providers after
+  scrolling and wrapping at both widths. =--wheel= separately
   checks long-provider scrolling, unchanged contents point and single filename
   chrome. =--bottom= runs these optional checks at both desktop and phone widths.
   =--same-document-header= checks reclaimed local and remote preview header rows,

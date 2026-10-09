@@ -74,13 +74,7 @@ impl TargetPreparation for LinkPreparation {
     }
 
     fn loaded_key(&self, _request: &Request, buffer: &Buffer) -> BufferKey {
-        match buffer {
-            Buffer::Document(document) => (
-                document.app.buffer.path.clone(),
-                document.app.buffer.resource.revision.clone(),
-            ),
-            Buffer::Source(source) => source.mark_key(),
-        }
+        loaded_key(buffer)
     }
 
     fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
@@ -204,6 +198,18 @@ impl TargetPreparation for LinkPreparation {
                 }
             }
         }
+    }
+}
+
+/// Link targets start with the origin as a provisional request key. The
+/// resolved provider supplies the physical key used when it is handed off.
+pub(super) fn loaded_key(buffer: &Buffer) -> BufferKey {
+    match buffer {
+        Buffer::Document(document) => (
+            document.app.buffer.path.clone(),
+            document.app.buffer.resource.revision.clone(),
+        ),
+        Buffer::Source(source) => source.mark_key(),
     }
 }
 

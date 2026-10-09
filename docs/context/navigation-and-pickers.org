@@ -699,8 +699,15 @@ Synthetic directory rows have entry identity but no proved file byte position,
 so clicks there do not fabricate source locations.
 
 Unused preview retains only constant-sized metadata, with no interaction state
-or additional per-row preparation. Auxiliary providers enter the session registry
-on first pointer interaction so their cells never borrow the host buffer identity.
+or additional per-row preparation. Auxiliary paint stamps carry the host's
+buffer ID as the completed-frame owner and the provider's own producer snapshot.
+Exact clicks prove cells against that same stamp before the provider is admitted
+through normal navigation. This avoids changing identity between paint and proof;
+the source snapshot and live projection still have to match.
+When a previewed document's prepared snapshot resolves to another physical
+resource, =file_location= converts an unchanged copied byte into a validated
+literal position on that resource. Generated anchors retain only line and
+column and cannot satisfy exact click acceptance.
 Target replacement drops the optional scratch projection. The allocation
 regression covers warm stage, commit and idle polling; release comparisons on
 [[file:../../notes/C420/index.org][the experiment card]] record measured limits.
@@ -1135,7 +1142,7 @@ The distinct minor map exposes the shared minibuffer commands. Standalone
 picker invocation does not admit the zoxide command.
 
 
-* Passive link companion
+* Link companion
 :PROPERTIES:
 :ID: org:01a12169-671d-71db-bfa9-7d3ec45591d3
 :ADDED: [2026-10-09 Fri 09:05]
@@ -1195,6 +1202,16 @@ auxiliary drawing and painted pointer staging apply the same idempotent policy.
 Ordinary peer windows keep their own header height when sharing frame rows, and
 acceptance or cancellation restores normal chrome. Wheel input
 scrolls the shown provider through the shared preview engine without moving contents point.
+Left click in the companion body uses =AuxiliaryPreview::pointer=, the same
+completed-frame source-cell proof and provider handoff as entry previews. It
+accepts the displayed provider at the clicked source line and column, even on
+link text. Chrome and unproved padding are inert. A click in another window's
+companion selects that host and replays after its next presented frame. The
+origin keeps its mode intent and navigation history; returning to it reselects
+the preview even when the link at point has not changed. A same-file click lands
+the proved mark in the current document and records an ordinary link jump, so
+=b= restores the original point and the window's folds and companion. =q=
+returns from another-file handoff.
 Failures show
 only their own explanation. Clearing intent cancels and removes stale content;
 hiding cancels mode-runtime, syntax and optional search demand while retaining

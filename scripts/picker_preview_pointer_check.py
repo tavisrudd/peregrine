@@ -169,6 +169,8 @@ def inactive_preview(binary: Path, root: Path, scratch: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--skip-directory-tree", action="store_true",
+                        help="run file-preview parity without the directory-tree fixture")
     args = parser.parse_args()
     cache = Path.home() / ".cache/org-view/scratch"
     cache.mkdir(parents=True, exist_ok=True)
@@ -190,7 +192,8 @@ def main() -> None:
                 for suffix in ("org", "md", "rs"):
                     exercise(args.binary.resolve(), root, width, mode, suffix,
                              scratch / f"view-{width}-{mode}-{suffix}")
-            directory_tree(args.binary.resolve(), root, width, scratch / f"tree-{width}")
+            if not args.skip_directory_tree:
+                directory_tree(args.binary.resolve(), root, width, scratch / f"tree-{width}")
         inactive_preview(args.binary.resolve(), root, scratch / "inactive")
 
 

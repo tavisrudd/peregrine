@@ -5,7 +5,7 @@ use super::{
     motion::PointMotion,
     preview::{AuxiliaryPreview, PreviewOptions, Target},
     window::{FrameLayout, LinkPreviewSpace},
-    App,
+    App, Navigation,
 };
 use crate::document::{OutlineDocument, PreparedRevision};
 use std::{collections::VecDeque, io, time::Duration};
@@ -190,6 +190,14 @@ impl Companion {
             .layout(owner)
             .with_preview_chrome(true)
     }
+    pub(super) fn contains_body(owner: FrameLayout, row: usize, column: usize) -> bool {
+        let Some(rect) = owner.link_preview else {
+            return false;
+        };
+        let body = Self::provider_layout(owner, rect).rects.body;
+        column.checked_sub(body.x).is_some_and(|x| x < body.width)
+            && row.checked_sub(body.y).is_some_and(|y| y < body.height)
+    }
     pub(super) fn stage_paint(
         &mut self,
         owner: super::buffer_store::BufferId,
@@ -215,6 +223,72 @@ impl Companion {
         serial: Option<u64>,
     ) -> io::Result<()> {
         self.preview.scroll(owner, command, row, column, serial)
+    }
+    pub(super) fn proves_point(
+        &mut self,
+        nav: &mut Navigation,
+        owner: super::buffer_store::BufferId,
+        command: super::keymap::Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> io::Result<bool> {
+        if self.preview.painted_owner() != Some(owner) {
+            return Ok(false);
+        }
+        Ok(self
+            .preview
+            .pointer_mark(nav, command, row, column, serial)?
+            .is_some())
+    }
+}
+impl Navigation {
+    /// The companion owns intent; the shared preview engine proves the click,
+    /// lands its provider at that source cell and hands it to normal history.
+    pub(super) fn open_link_preview_point(
+        &mut self,
+        owner: super::buffer_store::BufferId,
+        command: super::keymap::Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+        size: (usize, usize),
+    ) -> io::Result<bool> {
+        let Some(mut companion) = self.app.link_preview.take() else {
+            return Ok(false);
+        };
+        let picked = if companion.preview.painted_owner() == Some(owner) {
+            companion
+                .preview
+                .pointer(self, command, row, column, serial, size)
+        } else {
+            Ok(None)
+        };
+        if picked.as_ref().is_ok_and(Option::is_some) {
+            // The provider left the pane. Force selection again if history
+            // returns to this window with the same link still at point.
+            companion.offset = None;
+        }
+        self.app.link_preview = Some(companion);
+        let Some((_, buffer)) = picked? else {
+            return Ok(false);
+        };
+        // Link preparation starts with the host as its provisional request
+        // key; use the provider's resolved physical identity for handoff.
+        let key = target::loaded_key(buffer.payload());
+        if key == self.key() {
+            // A same-file preview is a separate interpretation of this
+            // buffer. Land the proved mark in the current window so its folds
+            // and companion survive, and record an ordinary link jump for b.
+            let mark = buffer.view().preview_location(&key);
+            let before = self.app.current_mark();
+            if !self.window_mut().land_on_mark(&mark) {
+                return Ok(false);
+            }
+            self.app.record_link_jump(before);
+            return Ok(true);
+        }
+        Ok(self.accept_picked(key, buffer))
     }
 }
 impl App {
@@ -444,6 +518,223 @@ mod tests {
         assert_eq!(placed.rects.header.height, 0);
         assert_eq!(placed.echo.height, 0);
         assert_eq!(placed.rects.modeline.y + 1, rect.y + rect.height - 2);
+    }
+
+    #[test]
+    fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return() {
+        let path = std::path::PathBuf::from("preview.org");
+        let mut nav =
+            super::super::navigation::Navigation::new(linked(), None, false, path.clone());
+        let app = &mut nav.app;
+        app.set_point_row(app.link_hits()[0].row);
+        let origin = app.source_point().cloned();
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        app.link_preview.as_mut().unwrap().preview.settle_for_test();
+        app.poll_link_preview(false, Duration::ZERO);
+        let layout = app.frame_layout();
+        let rect = layout.link_preview.unwrap();
+        let body = Companion::provider_layout(layout, rect).rects.body;
+        let mut canvas = Canvas::new(100, 30);
+        app.link_preview
+            .as_mut()
+            .unwrap()
+            .draw(&mut canvas, layout, rect)
+            .unwrap();
+        let row = (body.y..body.y + body.height)
+            .find(|&row| canvas.row_text(row).contains("Alpha body"))
+            .unwrap();
+        let column = canvas
+            .row_text(row)
+            .split_once("Alpha body")
+            .unwrap()
+            .0
+            .chars()
+            .count()
+            + 6;
+        assert!(Companion::contains_body(layout, row, column));
+        assert!(!Companion::contains_body(layout, rect.y, column));
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        nav.app
+            .link_preview
+            .as_mut()
+            .unwrap()
+            .stage_paint(owner, layout);
+        nav.app.link_preview.as_mut().unwrap().commit_paint(Some(1));
+        let foreign_owner = nav
+            .store
+            .register(
+                super::super::buffer_store::Provisional {
+                    key: super::super::buffer_store::ResourceKey(
+                        path.with_file_name("foreign"),
+                        None,
+                    ),
+                    payload: (),
+                },
+                crate::mode::mode_for(&path),
+            )
+            .unwrap()
+            .lease
+            .runtime()
+            .buffer;
+        assert_ne!(foreign_owner, owner);
+        assert!(!nav
+            .open_link_preview_point(
+                foreign_owner,
+                super::super::keymap::Command::PreviewOpenPoint,
+                row,
+                column,
+                Some(1),
+                (100, 30),
+            )
+            .unwrap());
+        assert!(!nav
+            .open_link_preview_point(
+                owner,
+                super::super::keymap::Command::PreviewOpenPoint,
+                row,
+                column,
+                Some(0),
+                (100, 30),
+            )
+            .unwrap());
+        assert_eq!(nav.current_path, path);
+        assert!(nav
+            .open_link_preview_point(
+                owner,
+                super::super::keymap::Command::PreviewOpenPoint,
+                row,
+                column,
+                Some(1),
+                (100, 30),
+            )
+            .unwrap());
+        assert_eq!(nav.current_path, path);
+        assert_eq!(
+            nav.location().source_mark().exact.unwrap().byte(),
+            linked().source.find("Alpha body").unwrap() + 6
+        );
+        nav.app.discard_current_mark();
+        assert!(nav.app.pop_mark());
+        assert_eq!(
+            nav.app.source_point().map(|point| point.byte()),
+            origin.map(|point| point.byte())
+        );
+        assert!(nav.app.link_preview.is_some());
+        assert!(nav.app.link_preview.as_ref().unwrap().offset.is_none());
+        nav.app.poll_link_preview(false, Duration::ZERO);
+        nav.app
+            .link_preview
+            .as_mut()
+            .unwrap()
+            .preview
+            .settle_for_test();
+        assert!(nav
+            .app
+            .link_preview
+            .as_ref()
+            .unwrap()
+            .preview
+            .displayed_target()
+            .is_some());
+    }
+
+    #[test]
+    fn companion_click_transfers_another_file_with_its_proved_column() {
+        let root = std::env::temp_dir().join(format!("ov-link-click-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let origin = root.join("origin.org");
+        let target = root.join("target.org");
+        let source = "#+STARTUP: showall\n* Origin\n[[file:target.org][go]]\n";
+        let destination = "#+STARTUP: showall\n* Target\nTARGET BODY\n";
+        std::fs::write(&origin, source).unwrap();
+        std::fs::write(&target, destination).unwrap();
+        let document =
+            OutlineDocument::from_source(crate::mode::mode_for(&origin), source, &origin);
+        let app = App::from_document(&document, &origin, 100, 30);
+        let mut nav = super::super::navigation::Navigation::new(app, None, false, origin.clone());
+        let app = &mut nav.app;
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        app.link_preview.as_mut().unwrap().preview.settle_for_test();
+        app.poll_link_preview(false, Duration::ZERO);
+        let layout = app.frame_layout();
+        let rect = layout.link_preview.unwrap();
+        let mut canvas = Canvas::new(100, 30);
+        app.link_preview
+            .as_mut()
+            .unwrap()
+            .draw(&mut canvas, layout, rect)
+            .unwrap();
+        let row = (rect.y..rect.y + rect.height)
+            .find(|&row| canvas.row_text(row).contains("TARGET BODY"))
+            .unwrap();
+        let column = canvas
+            .row_text(row)
+            .split_once("TARGET BODY")
+            .unwrap()
+            .0
+            .chars()
+            .count()
+            + 7;
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        nav.app
+            .link_preview
+            .as_mut()
+            .unwrap()
+            .stage_paint(owner, layout);
+        nav.app.link_preview.as_mut().unwrap().commit_paint(Some(1));
+        assert!(!nav
+            .open_link_preview_point(
+                owner,
+                super::super::keymap::Command::PreviewOpenPoint,
+                row,
+                column,
+                Some(0),
+                (100, 30),
+            )
+            .unwrap());
+        assert_eq!(nav.current_path, origin);
+        assert!(nav
+            .open_link_preview_point(
+                owner,
+                super::super::keymap::Command::PreviewOpenPoint,
+                row,
+                column,
+                Some(1),
+                (100, 30),
+            )
+            .unwrap());
+        assert_eq!(nav.current_path, target);
+        assert_eq!(
+            nav.location().source_mark().exact.unwrap().byte(),
+            destination.find("TARGET BODY").unwrap() + 7
+        );
+        assert!(matches!(
+            nav.bury_buffer(100, 30),
+            Some(super::super::navigation::Visit::Shown)
+        ));
+        assert_eq!(nav.current_path, origin);
+        assert!(nav.app.link_preview.is_some());
+        assert!(nav.app.link_preview.as_ref().unwrap().offset.is_none());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

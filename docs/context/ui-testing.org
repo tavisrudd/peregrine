@@ -298,6 +298,8 @@ split-window case verifies inactive Rust preview scrolling, focus retention,
 expansion and click opening. Code-level tests separately prove raw byte correspondence across wrapping, Unicode, tabs and CRLF, stale-frame
 rejection and displayed-versus-selected acceptance. Private tmux screenshots
 remain required for visual review.
+=--skip-directory-tree= runs the file-preview and inactive-window cases alone
+when a change does not touch synthetic directory-tree rows.
 
 #+begin_src sh
 # Use a Python environment containing pyte.
@@ -498,14 +500,14 @@ choom -n 1000 -- python3 scripts/zoxide_check.py --binary target/debug/org-view
 #+end_src
 
 
-* Passive link companion
+* Link companion
 :PROPERTIES:
 :ID: org:01a12170-2c79-75ee-9556-2415c2ce6d5e
 :ADDED: [2026-10-09 Fri 09:12]
 :END:
 
 The completed-frame checker drives the named mode toggle, point precedence,
-passive companion input, retained previews on unlinked rows and resize at desktop and phone widths.
+companion input, retained previews on unlinked rows and resize at desktop and phone widths.
 It reuses the core PTY observer and logging opener stubs. =--responsive= adds
 small local fixtures with distinct Org list-item rows: first-row fallback,
 next-row fallback while the pane is open, point on the second link on a row,
@@ -514,7 +516,10 @@ write-to-completed-frame milliseconds and rejects responses exceeding 250 ms.
 This generous regression ceiling catches the position-notice delay rather than
 claiming the frame budget. =--wheel= checks independent scrolling of a long
 companion, unchanged contents point and one filename modeline without a repeated
-target header. =--bottom= includes phone placement in the optional checks.
+target header. =--click= opens proved source cells in same-file and other-file
+Org, Markdown and source previews, returns with =b= or =q=, and ignores border,
+modeline and padding presses at both widths. =--bottom= includes phone placement
+in the optional checks.
 
 For a retained control that cannot open from cold hover, invoke
 =check_responsiveness(binary, root, width, deadline=None, cold_hover=False)= or
@@ -522,5 +527,5 @@ For a retained control that cannot open from cold hover, invoke
 
 #+begin_src sh
 # Python must supply pyte; the viewer process group is stopped on every exit.
-choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org-view --hover --bottom --responsive --wheel
+choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org-view --hover --bottom --responsive --wheel --click
 #+end_src

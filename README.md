@@ -1697,13 +1697,14 @@ types handled by the external editor.
 
 #### Link preview
 
-`M-x org-link-preview-mode` toggles a passive link preview in Org and Markdown
+`M-x org-link-preview-mode` toggles a link preview in Org and Markdown
 buffers. It is off by default.
 
 | Key or command                  | Action                             |
 |---------------------------------|------------------------------------|
 | `x p` (Org)                     | Toggle the link preview mode       |
 | `M-x org-link-preview-mode`      | Toggle in Org and Markdown buffers |
+| Left click in preview           | Open at the clicked source point   |
 
 The preview follows the link under the mouse, then the link at point, then the
 first link on the current visual row. It does not look across other wrapped rows
@@ -1728,9 +1729,14 @@ Previewing keeps the current buffer, point, folds, zoom and navigation history.
 Use `RET` or click the link to follow it. Local and file links use the same
 resolution as following them. Links in registered resources use their provider,
 including generated buffers without a source file. Ambiguous filesystem IDs,
-web links and directory targets show an explanation. The preview modeline shows the file name. Scroll the wheel
-over the preview to browse it without moving contents point or changing the
-selected link. Clicks in the companion do not follow links.
+web links and directory targets show an explanation. The preview modeline shows
+the file name. Scroll the wheel over the preview to browse it without moving
+contents point or changing the selected link.
+
+Left click enters the displayed file at the clicked source line and column,
+including when the clicked text is a link. Border, modeline and
+unmapped padding clicks do nothing. `q` returns from another file; `b` returns
+to the previous point after a same-file click.
 
 #### Storing links
 
@@ -2203,7 +2209,7 @@ buffer on screen again; `--print` follows it too.
 | `outline-path`                  | #808080                 | Separators and the ellipsis of an outline path in heading search.     |
 | `outline-id`                    | #60656f                 | A heading's ID beside it in the tree.                                 |
 | `vertical-border`               | #5a5a5a                 | Divider between a buffer's tree companion and contents.               |
-| `preview-border`                | #464646                 | The faint inset border around a passive link preview.                 |
+| `preview-border`                | #464646                 | The faint inset border around a link preview.                         |
 | `vertical-border-highlight`     | #54a6db bold            | The divider between two windows while hovered or dragged.             |
 | `outline-symbol`                | #52aedf                 | Symbol names in a source outline and imenu.                            |
 | `outline-keyword`               | #c594c5                 | Declaration keywords in a source outline and imenu.                    |

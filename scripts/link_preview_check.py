@@ -116,8 +116,7 @@ def check(binary: Path, root: Path, width: int, *, with_hover: bool = False,
             check_bottom_prompt_restore(viewer)
         if with_hover:
             check_hover(viewer)
-        # Click and wheel inside the passive companion must leave point alone.
-        viewer.click("BETA BODY")
+        # The wheel browses the companion without opening its provider.
         viewer.click("BETA BODY", button=65)
         viewer.execute("org-link-preview-mode")
         viewer.wait_for(lambda screen: "BETA BODY" not in screen and "M-x" not in screen,
@@ -170,6 +169,163 @@ def check_wrapped(binary: Path, root: Path, *, with_bottom: bool = False) -> Non
     finally:
         viewer.close()
 
+
+def click_cell(viewer: Viewer, column: int, row: int) -> None:
+    """Press and release one zero-based screen cell through the normal keymap."""
+    at = f"{column + 1};{row + 1}".encode()
+    viewer.send(b"\x1b[<0;" + at + b"M" + b"\x1b[<0;" + at + b"m")
+
+
+def check_click(binary: Path, root: Path, width: int, suffix: str,
+                *, same_file: bool = False) -> None:
+    """Open a proved companion cell and return to the originating link."""
+    origin = root / "click-origin.org"
+    target = origin if same_file else root / f"click-target.{suffix}"
+    marker = "CLICKED_SOURCE_COLUMN"
+    if same_file:
+        origin.write_text(
+            "#+STARTUP: showall\n* Origin\n[[*Local][go local]]\n"
+            f"* Local\n{marker} and [[https://example.org][CLICKED LINK]]\n"
+        )
+    else:
+        origin.write_text(
+            "#+STARTUP: showall\n* Origin\n"
+            f"[[file:{target.name}][go target]]\n"
+        )
+        if suffix == "org":
+            target.write_text(
+                f"#+STARTUP: showall\n* Target\n{marker} "
+                "and [[https://example.org][CLICKED LINK]]\n"
+            )
+        elif suffix == "md":
+            target.write_text(f"# Target\n\n{marker}\n")
+        else:
+            target.write_text(f"fn target() {{\n    let value = \"{marker}\";\n}}\n")
+    viewer = Viewer(binary, [origin], width, root)
+    try:
+        viewer.wait_text("go ")
+        viewer.execute("org-link-preview-mode")
+        viewer.send(b"\x1b[B")
+        viewer.wait_for(lambda screen: screen.count(marker) >= (2 if same_file else 1)
+                        and "M-x" not in screen,
+                        "link companion displayed its target")
+        rows = viewer.rows()
+        preview_row = max(i for i, line in enumerate(rows) if marker in line)
+        left = (width - 1) // 2 + 1 if width >= 80 else 0
+        border_row = 1 if width >= 80 else 1 + (viewer.height - 3 + 1) // 2
+        origin_point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
+        for column, row in ((left, border_row), (width - 5, viewer.height - 5),
+                            (width - 5, viewer.height - 7)):
+            click_cell(viewer, column, row)
+            viewer._read_frame(time.monotonic() + 0.2)
+            assert "go " in viewer.text() and marker in viewer.text(), viewer.text()
+            assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == origin_point, (
+                f"chrome or padding moved point at {(column, row)}\n{viewer.text()}")
+        click_label = "CLICKED LINK" if same_file or suffix == "org" else marker
+        click_row = max(i for i, line in enumerate(viewer.rows()) if click_label in line)
+        click_column = viewer.rows()[click_row].rfind(click_label)
+        click_cell(viewer, click_column + 8, click_row)
+        if same_file:
+            viewer.wait_text("External links have no")
+        else:
+            viewer.wait_for(lambda screen: "go target" not in screen,
+                            "companion click opened its displayed provider")
+        assert click_label in viewer.rows()[viewer.screen.cursor.y], (
+            f"click did not land on displayed source line\n{viewer.text()}")
+        assert target.name in viewer.text(), viewer.text()
+        viewer.send(b"b" if same_file else b"q")
+        viewer.wait_for(lambda screen: "go local" in screen and screen.count(marker) >= 2
+                        if same_file else "go target" in screen and marker in screen,
+                        "back returned to the link origin and preview")
+        assert not viewer.open_log.exists(), "click followed a preview link externally"
+    finally:
+        viewer.close()
+
+
+def check_click_scrolled(binary: Path, root: Path, width: int, suffix: str) -> None:
+    """Click a wrapped source column after independently scrolling a provider."""
+    origin = root / "scrolled-origin.org"
+    target = root / f"scrolled-target.{suffix}"
+    origin.write_text(
+        "#+STARTUP: showall\n* Origin\n"
+        f"[[file:{target.name}][go scrolled]]\n"
+    )
+    marker = "WRAPPED_CLICK_COLUMN"
+    rows = []
+    for index in range(45):
+        # Document providers wrap long lines; source providers clip them.
+        prefix = "prefix " * (2 if suffix == "rs" else 12)
+        content = f"ROW {index:03d} " + (prefix + marker if index == 34 else "plain")
+        rows.append(("// " if suffix == "rs" else "- ") + content + "\n")
+    header = "#+STARTUP: showall\n* Target\n" if suffix == "org" else (
+        "# Target\n\n" if suffix == "md" else "fn target() {\n")
+    target.write_text(header + "".join(rows) + ("}\n" if suffix == "rs" else ""))
+    viewer = Viewer(binary, [origin], width, root)
+    try:
+        viewer.wait_text("go scrolled")
+        viewer.execute("org-link-preview-mode")
+        viewer.send(b"\x1b[B")
+        viewer.wait_text("ROW 000")
+        first = next(i for i, line in enumerate(viewer.rows()) if "ROW 000" in line)
+        column = viewer.rows()[first].index("ROW 000") + 2
+        for _ in range(80):
+            if marker in viewer.text():
+                break
+            before = viewer.frames
+            at = f"{column + 1};{first + 1}".encode()
+            viewer.send(b"\x1b[<65;" + at + b"M")
+            viewer.wait_for(lambda screen: viewer.frames > before,
+                            "scrolled companion frame")
+        else:
+            raise AssertionError(f"wrapped target did not scroll into view\n{viewer.text()}")
+        row = next(i for i, line in enumerate(viewer.rows()) if marker in line)
+        col = viewer.rows()[row].index(marker) + 8
+        click_cell(viewer, col, row)
+        viewer.wait_for(lambda screen: "go scrolled" not in screen,
+                        "scrolled click opened target")
+        assert marker in viewer.rows()[viewer.screen.cursor.y], (
+            f"scrolled click missed source row\n{viewer.text()}")
+        viewer.send(b"q")
+        viewer.wait_text("go scrolled")
+        assert not viewer.open_log.exists(), "scrolled click performed external handoff"
+    finally:
+        viewer.close()
+
+
+
+def check_click_parked(binary: Path, root: Path) -> None:
+    """A proved click in another window selects its host before handoff."""
+    origin = root / "parked-origin.org"
+    target = root / "parked-target.org"
+    origin.write_text("#+STARTUP: showall\n* Origin\n"
+                      "[[file:parked-target.org][go parked]]\n")
+    target.write_text("#+STARTUP: showall\n* Target\nPARKED_CLICK_COLUMN\n")
+    viewer = Viewer(binary, [origin], 160, root)
+    try:
+        viewer.wait_text("go parked")
+        viewer.execute("split-window-right")
+        viewer.execute("other-window")
+        viewer.execute("org-link-preview-mode")
+        viewer.send(b"\x1b[B")
+        viewer.wait_text("PARKED_CLICK_COLUMN")
+        viewer.execute("other-window")
+        viewer.wait_for(lambda screen: screen.count("go parked") >= 2
+                        and "PARKED_CLICK_COLUMN" in screen,
+                        "other window retains its companion")
+        row = next(i for i, line in enumerate(viewer.rows()) if "PARKED_CLICK_COLUMN" in line)
+        column = viewer.rows()[row].index("PARKED_CLICK_COLUMN") + 7
+        click_cell(viewer, column, row)
+        viewer.wait_for(lambda screen: screen.count("go parked") == 1
+                        and "PARKED_CLICK_COLUMN" in screen,
+                        "parked companion click opened target")
+        assert "PARKED_CLICK_COLUMN" in viewer.rows()[viewer.screen.cursor.y]
+        viewer.send(b"q")
+        viewer.wait_for(lambda screen: screen.count("go parked") >= 2
+                        and "PARKED_CLICK_COLUMN" in screen,
+                        "parked companion returned to origin")
+        assert not viewer.open_log.exists()
+    finally:
+        viewer.close()
 
 
 def check_responsiveness(binary: Path, root: Path, width: int, *,
@@ -412,6 +568,8 @@ def main() -> None:
                         help="check inset border, modeline and blank outside row in header/wheel cases")
     parser.add_argument("--refresh", action="store_true",
                         help="check x p enable, changed-file reload and x p disable")
+    parser.add_argument("--click", action="store_true",
+                        help="check source-position clicks and return in Org, Markdown and source previews")
     args = parser.parse_args()
     if args.measure_only and not args.responsive:
         parser.error("--measure-only requires --responsive")
@@ -455,6 +613,25 @@ def main() -> None:
                 root.mkdir()
                 check_refresh_mode(args.binary.resolve(), root, width, boxed=args.boxed)
                 print(f"PASS preview mode across resource refresh at {width} columns")
+        if args.click:
+            for width in (100, 54):
+                for suffix, same_file in (("org", True), ("org", False),
+                                          ("md", False), ("rs", False)):
+                    root = Path(directory) / f"click-{width}-{suffix}-{same_file}"
+                    root.mkdir()
+                    check_click(args.binary.resolve(), root, width, suffix,
+                                same_file=same_file)
+                    print(f"PASS link-preview click at {width} columns in {suffix} "
+                          f"({'same' if same_file else 'other'} file)")
+                for suffix in ("org", "md", "rs"):
+                    root = Path(directory) / f"click-scrolled-{width}-{suffix}"
+                    root.mkdir()
+                    check_click_scrolled(args.binary.resolve(), root, width, suffix)
+                    print(f"PASS scrolled wrapped link-preview click at {width} columns in {suffix}")
+            root = Path(directory) / "click-parked"
+            root.mkdir()
+            check_click_parked(args.binary.resolve(), root)
+            print("PASS parked link-preview click at 160 columns")
 
 
 if __name__ == "__main__":

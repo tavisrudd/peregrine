@@ -432,7 +432,7 @@ faces! {
     OUTLINE_KEYWORD "outline-keyword" = fg(197, 148, 197);
     /// Divider between a buffer's tree companion and contents.
     VERTICAL_BORDER "vertical-border" = fg(90, 90, 90);
-    /// The faint inset border around a passive link preview.
+    /// The faint inset border around a link preview.
     PREVIEW_BORDER "preview-border" = fg(70, 70, 70);
     /// The divider between two windows while hovered or dragged.
     VERTICAL_BORDER_HIGHLIGHT "vertical-border-highlight" = fg(84, 166, 219).bold();

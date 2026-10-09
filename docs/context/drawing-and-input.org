@@ -1083,7 +1083,7 @@ labels; projection prepares the fitted labels and visible match offsets on a
 worker. Drawing and idle polling add no path fitting or candidate scan.
 
 
-* Passive link allocation
+* Link companion allocation
 :PROPERTIES:
 :ID: org:01a12169-672d-7023-8028-3924cb4bea3a
 :ADDED: [2026-10-09 Fri 09:05]
@@ -1103,10 +1103,14 @@ Whole-window tree focus suppresses the preview. Document companions request
 right-or-below placement; covered overlays hide either allocation.
 
 =FrameLayout.link_preview= is the allocation used by both ordinary shared
-provider painting and mouse routing. The pane is passive: clicking and hovering
-there cannot focus or move contents. Named preview wheel commands scroll its
+provider painting and mouse routing. Hover leaves focus and contents point alone.
+Named preview wheel commands scroll its
 provider through the shared painted-frame witness without changing contents
-point or target selection. =WindowPaint= stages auxiliary provider witnesses
+point or target selection. A left click is gated to the shared inset body's
+rectangle; the preview engine then proves the exact painted source cell before
+opening it. Border, modeline and padding cannot focus or open a provider. A
+body click in a parked companion selects its host and replays after presentation.
+=WindowPaint= stages auxiliary provider witnesses
 with their actual host owner and commits them only after successful presentation,
 including parked windows. Pending provider geometry rejects old pointer input.
 Warm staging and composition allocate nothing. Placement shifts this
@@ -1117,7 +1121,7 @@ rewrap loses the selected visual-row link. Cached preview relayout and
 styling use the existing whole-frame hold;
 window polling advances readiness before a held frame is tested.
 
-Passive previews use the shared =InsetWindow= geometry and =draw_box_border=
+Link previews use the shared =InsetWindow= geometry and =draw_box_border=
 painter, also used by confirmation windows. The =preview-border= face is fainter
 than =vertical-border=. The box wraps above the provider content and directly
 below its modeline, with one blank row outside the bottom. The ordinary provider
