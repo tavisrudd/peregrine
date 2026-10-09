@@ -144,8 +144,8 @@ phone bottom placement yielding to active prompts and menus. Each commit runs
 the code and documentation gates. The retained control is the committed main
 from before this card. The right companion is implemented through the shared auxiliary destination.
 It selects the link at point before the first displayed-row link, preserves
-source origins and mode, and has separate displayed/loading labels. Hover and
-phone bottom placement remain the next slices. Follow the [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][shared ownership model]] and
+source origins and mode, and has separate displayed/loading labels. Presented hover now takes precedence without moving point; leaving contents
+links restores point or visual-row selection. Phone bottom placement remains. Follow the [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][shared ownership model]] and
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]] at the boundaries below.
 
 ** Right companion evidence
@@ -169,6 +169,13 @@ publication refuses ready superseded candidates while ordinary pickers retain
 their existing policy. Same-origin textual targets reuse request identity and
 cached providers; different textual aliases can still require another load.
 The warmed target check and companion painter allocate nothing.
+The hover slice uses the existing presented link spans and shared pointer-leave
+behavior; moving over the companion or other non-contents areas revokes hover
+precedence. No hover action follows a link or adds navigation history. A new proved hover
+can retry a suppressed preview. Crossing into an inactive window's passive pane
+clears both windows' hover intent even while a menu is open; contents point and
+selected window stay unchanged. Desktop and phone terminal checks confirm hover
+precedence, leave restoration and passive pointer behavior.
 A long-prefix link remains on its visual row when the right pane opens, and
 phone wrapping does not borrow a link from the next visual row. Reflow preserves
 exact point; pending host projections retain intent without treating provisional

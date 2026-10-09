@@ -26,6 +26,7 @@ pub(super) struct Companion {
     surface: (usize, usize),
     suppressed: bool,
     layout_epoch: Option<LayoutEpoch>,
+    hover: Option<(usize, usize, usize)>,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct LayoutEpoch {
@@ -57,6 +58,7 @@ impl Companion {
             surface: (0, 0),
             suppressed: false,
             layout_epoch: None,
+            hover: None,
         }
     }
     fn update(
@@ -299,11 +301,14 @@ impl App {
             && (self.width, self.height) == companion.surface
             && companion.revision.as_ref() == Some(&revision)
             && companion.layout_epoch == Some(layout_epoch);
-        if !stable {
+        let new_hover = self.hovered_link.is_some()
+            && self.hovered_link != companion.hover
+            && self.preview_link(true).is_some();
+        if !stable || new_hover {
             companion.suppressed = false;
             self.link_preview_min_columns = 40;
         }
-        let fact = self.preview_link(false);
+        let fact = self.preview_link(true);
         // A pathological rewrap may still move the fallback out of this row.
         // Release the pane once, then wait for movement/resize before retrying.
         if stable
@@ -313,6 +318,7 @@ impl App {
         {
             companion.suppressed = true;
         }
+        companion.hover = self.hovered_link;
         companion.layout_epoch = Some(layout_epoch);
         companion.anchor = point;
         companion.surface = (self.width, self.height);
@@ -331,7 +337,7 @@ impl App {
         };
         self.link_preview_covered = covered;
         let layout = self.frame_layout();
-        let fact = eligible.then(|| self.preview_link(false)).flatten();
+        let fact = eligible.then(|| self.preview_link(true)).flatten();
         let changed = companion.update(
             &self.buffer.document,
             fact,
@@ -573,6 +579,35 @@ mod tests {
         assert_eq!(app.preview_link(false).unwrap().target, "*Beta");
         assert_eq!(app.preview_link(true).unwrap().target, "*Alpha");
     }
+    #[test]
+    fn hover_overrides_point_and_leaving_restores_it() {
+        let mut app = linked();
+        let row = app.link_hits()[0].row;
+        app.set_point_row(row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        let byte = app.source.find("*Beta][beta]").unwrap();
+        app.point = app
+            .buffer
+            .document
+            .position(byte, crate::document::Affinity::Before);
+        app.poll_link_preview(false, Duration::ZERO);
+        let point = app.source_point().cloned();
+        let beta = app.link_preview.as_ref().unwrap().offset;
+        let hit = app.view.links_on(row).first().unwrap();
+        app.link_preview.as_mut().unwrap().suppressed = true;
+        app.hovered_link = Some((row, hit.start, hit.end));
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(!app.link_preview.as_ref().unwrap().suppressed);
+        assert_ne!(app.link_preview.as_ref().unwrap().offset, beta);
+        assert_eq!(app.source_point(), point.as_ref());
+        app.hovered_link = None;
+        app.poll_link_preview(false, Duration::ZERO);
+        assert_eq!(app.link_preview.as_ref().unwrap().offset, beta);
+        assert_eq!(app.source_point(), point.as_ref());
+    }
+
     #[test]
     fn unchanged_selection_and_companion_paint_allocate_nothing() {
         let mut app = linked();

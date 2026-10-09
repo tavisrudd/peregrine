@@ -1391,7 +1391,7 @@ impl Command {
         match self {
             Self::KillBuffer => "Kill the current buffer and release its state; show the previous buffer, or quit when none is left.",
             Self::ToggleFundamentalMode => "Toggle between fundamental-mode and the buffer's standard major mode, keeping point and companion state.",
-            Self::OrgLinkPreviewMode => "Toggle a passive companion preview of the link at point or the first link on the displayed line. Off by default; keeps point and navigation history unchanged.",
+            Self::OrgLinkPreviewMode => "Toggle a passive companion preview of the hovered link, link at point, or first link on the current visual row. Off by default; keeps point and navigation history unchanged.",
             Self::BuryBuffer => "Hide the current buffer and retain its state; show a previous buffer when one exists.",
             Self::Quit => "Quit org-view from any buffer.",
             Self::Start => "Move point to the start of the buffer, leaving a mark.",

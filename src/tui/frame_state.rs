@@ -516,6 +516,9 @@ impl SessionRuntime {
             return OtherWindowInput::NotOther;
         };
         let Some(routed) = other.route_mouse(mouse) else {
+            if mouse.kind == MouseEventKind::Moved {
+                self.pointer_off_links();
+            }
             return OtherWindowInput::Consumed;
         };
         // The confirmation window and the file information page cover the
@@ -4072,6 +4075,64 @@ mod tests {
         warm(&mut session);
         let (_, allocations) = crate::alloc_count::count_allocations(|| warm(&mut session));
         assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn motion_into_inactive_passive_preview_clears_links_even_under_menu() {
+        let LinkSplit {
+            mut session,
+            selected,
+            other,
+            left,
+            right,
+            row,
+            _fixture,
+        } = link_split("hover-passive-inactive");
+        let body = session.frame.display.others[0].rects.body;
+        let preview = super::super::canvas::Rect {
+            x: body.x + body.width / 2,
+            width: body.width - body.width / 2,
+            ..body
+        };
+        session.frame.display.others[0].link_preview = Some(preview);
+        let motion = moved(preview.x, preview.y + 2);
+        assert!(session.frame.display.others[0]
+            .route_mouse(motion)
+            .is_none());
+        for menu in [false, true] {
+            session.frame.input.overlay = Overlay::None;
+            session.other_window_input(moved(right, row));
+            assert!(parked_app(&mut session, other).hovered_link.is_some());
+            let selected_body = session
+                .navigation
+                .app
+                .frame_layout()
+                .body_input(window::MouseTarget::Window(selected));
+            session
+                .navigation
+                .app
+                .update_hover_in(moved(left, row), selected_body);
+            assert!(session.navigation.app.hovered_link.is_some());
+            let point = session.navigation.app.source_point().cloned();
+            if menu {
+                session.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
+                    &session.frame.input.keymap,
+                    &crate::mode::ORG_MODE,
+                ));
+            }
+            session.frame.display.redraw = false;
+            session.pointer_at(motion);
+            assert!(matches!(
+                session.other_window_input(motion),
+                OtherWindowInput::Consumed
+            ));
+            assert!(session.navigation.app.hovered_link.is_none());
+            assert!(parked_app(&mut session, other).hovered_link.is_none());
+            assert_eq!(session.frame.input.hover_window, None);
+            assert_eq!(session.frame.selection.selected(), selected);
+            assert_eq!(session.navigation.app.source_point(), point.as_ref());
+            assert!(session.frame.display.redraw);
+        }
     }
 
     #[test]

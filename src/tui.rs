@@ -8843,7 +8843,7 @@ fn run_core(
                 frame_state::OtherWindowInput::NotOther => {}
             }
             let Some(routed) = runtime.frame.display.presented.route_mouse(mouse) else {
-                if mouse.kind == MouseEventKind::Moved && !runtime.frame.input.overlay.is_menu() {
+                if mouse.kind == MouseEventKind::Moved {
                     runtime.pointer_left();
                 }
                 continue;

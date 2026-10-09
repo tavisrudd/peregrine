@@ -1675,7 +1675,8 @@ types handled by the external editor.
 
 `M-x org-link-preview-mode` toggles a passive link preview in Org and Markdown
 buffers. It is off by default and has no key binding. The preview follows the
-link at point, then the first link on the current visual row. It does not look
+link under the mouse, then the link at point, then the first link on the current
+visual row. It does not look
 across the other wrapped rows of the same source line. Right placement keeps
 enough contents width to retain the selected link and leaves a usable preview;
 otherwise the contents fills the window. If rewrapping still removes that

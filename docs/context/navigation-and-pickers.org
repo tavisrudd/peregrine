@@ -1132,9 +1132,9 @@ picker invocation does not admit the zoxide command.
 :END:
 
 =core/org-link-preview-mode= toggles an off-by-default document-window companion.
-The generic =LineLinks= capability supplies borrowed link facts, with the link at
-point taking precedence over the first link on the current visual row. Other
-wrapped rows of the same physical source line do not supply a fallback. The
+The generic =LineLinks= capability supplies borrowed link facts, with the
+hovered link taking precedence over the link at point and then the first link on
+the current visual row. Other wrapped rows of the same physical source line do not supply a fallback. The
 window supplies the selected link's displayed end as a scalar contents-width
 minimum. If a completed rewrap still removes the link, it suppresses preview
 until point, resize or an explicit layout change revokes that suppression;
