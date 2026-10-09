@@ -71,6 +71,89 @@ impl Prepared {
     }
 }
 impl EntryWindow {
+    pub(super) fn collect_preview_candidate(
+        &mut self,
+        candidate: Arc<Candidate>,
+        session: &mut SelectionSession,
+    ) {
+        self.cancel_accept();
+        self.record_collection_result(session.collect(candidate));
+        self.poll_selection(Some(session));
+    }
+
+    fn record_collection_result(
+        &mut self,
+        result: Result<bool, crate::tui::selection::SelectionError>,
+    ) -> bool {
+        match result {
+            Ok(_) => {
+                self.collection_error = None;
+                true
+            }
+            Err(error) => {
+                self.collection_error = Some(error.to_string());
+                false
+            }
+        }
+    }
+    pub(in crate::tui) fn pick_configured(&self) -> bool {
+        self.pick_files_only.is_some()
+    }
+    pub(in crate::tui) fn pick_initial_error(&self) -> Option<&str> {
+        (self.unprepared && !self.opening_pending && !self.notice.is_empty())
+            .then_some(self.notice.as_str())
+    }
+    pub(in crate::tui) fn configure_pick(
+        &mut self,
+        options: &crate::pick::Options,
+        query: Option<String>,
+    ) {
+        self.pick_files_only = Some(options.format == crate::pick::Format::Paths0);
+        self.search_options.collect = true;
+        if let Some(query) = query {
+            // File-only queries ignore the occurrence option; content queries
+            // start with individual physical-line candidates.
+            self.search_options.occurrences = true;
+            self.query = query;
+            self.input_cursor = self.query.len();
+        }
+        self.query_key = None;
+        self.schedule();
+    }
+    pub(in crate::tui) fn pick_ready(&self) -> bool {
+        self.selection_ready()
+            && !self.opening_pending()
+            && !(self.selected_target().is_none() && self.discovery_pending())
+    }
+    pub(in crate::tui) fn defer_pick_accept(&mut self) {
+        self.pending_accept = true;
+    }
+    pub(in crate::tui) fn pick_authority(&self) -> PickAuthority {
+        PickAuthority {
+            revision: self.revision,
+            query: self.query_generation,
+            refresh: self.refresh_generation,
+            focus: self.selected,
+        }
+    }
+    pub(in crate::tui) fn focused_candidate(&self) -> Option<Arc<Candidate>> {
+        self.selectable
+            .get(self.selected)
+            .and_then(|row| self.projection.rows.get(*row))
+            .and_then(|row| row.candidate.clone())
+    }
+    pub(in crate::tui) fn focused_directory(&self) -> bool {
+        self.selected_target()
+            .is_some_and(|(_, directory)| *directory)
+    }
+    pub(in crate::tui) fn pick_notice(&mut self, notice: String) {
+        self.collection_error = Some(notice);
+    }
+    pub(in crate::tui) fn cancel_pick_notice(&mut self) {
+        if self.collection_error.as_deref() == Some("Validating selection…") {
+            self.collection_error = None;
+        }
+    }
     /// Synchronize only when window authority changes. Warm polling borrows scalars.
     pub(in crate::tui) fn poll_selection(
         &mut self,
@@ -187,6 +270,16 @@ impl EntryWindow {
                     self.collection_error = Some("This entry cannot be collected".to_owned());
                     return true;
                 };
+                if command == Command::PickerToggleSelection
+                    && self.pick_files_only == Some(true)
+                    && matches!(candidate.target, SelectionTarget::Location { .. })
+                {
+                    self.collection_error = Some(
+                        "paths0 accepts files only; use M-RET to collect the containing file"
+                            .to_owned(),
+                    );
+                    return true;
+                }
                 let result = if command == Command::PickerCollectFile {
                     if let Some(file) = self
                         .query_facts
@@ -202,9 +295,9 @@ impl EntryWindow {
                 } else {
                     session.toggle(candidate)
                 };
-                if let Err(error) = result {
-                    self.collection_error = Some(error.to_string());
-                } else if command == Command::PickerToggleSelection {
+                if self.record_collection_result(result)
+                    && command == Command::PickerToggleSelection
+                {
                     self.step_match(true);
                 }
             }

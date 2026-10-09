@@ -217,7 +217,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Selection collector",
-        intro: "M-x core/picker-mode toggles multi-selection in the current entry window. TAB toggles the focused target and advances; M-RET collects its file. Filtering and root navigation retain collected files and content-search locations. Leaving the entry view discards the collection. Enter keeps ordinary directory navigation; returning picker results is not available yet.",
+        intro: "M-x core/picker-mode toggles multi-selection in an ordinary entry window. TAB toggles the focused target and advances; M-RET collects its file. Filtering and root navigation retain the collection. In ov pick, Enter validates and returns the collection, or the focused target when empty; Escape cancels without results. Directories remain navigation actions. core/picker-accept and core/picker-cancel provide named invocation commands.",
         commands: &[Command::PickerMode],
         mode: Some(Mode::Picker),
     },

@@ -112,8 +112,13 @@ pub(super) fn use_controlling_terminal() -> io::Result<()> {
                 format!("no terminal to read keys from: {error}"),
             )
         })?;
+    use_terminal_input(&tty)
+}
+
+/// Bind the event reader and hangup watcher to the UI transport's terminal.
+pub(super) fn use_terminal_input(tty: &std::fs::File) -> io::Result<()> {
     // SAFETY: both descriptors are open; `dup2` replaces standard input.
-    if unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(&tty), 0) } < 0 {
+    if unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(tty), 0) } < 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(())

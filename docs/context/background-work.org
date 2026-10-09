@@ -340,6 +340,18 @@ each window prepares its current query and projection independently.
 
 The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 2 and 4 in =performance.org=.
 
+* Picker acceptance
+:PROPERTIES:
+:ID: org:01a11ea2-50e3-7603-8d5a-63cf05542ee9
+:ADDED: [2026-10-08 Thu 20:08]
+:END:
+The invoking window retains one cancellable validation job over a frozen ordered
+candidate batch. =src/pick.rs= groups exact raw paths and reads coherent bounded
+snapshots through the shared loading transaction. The UI publishes only for the
+captured window/runtime, session/revision and entry query/facts/focus authority.
+Collection mutation, query changes, intentional input and teardown revoke the job.
+Failure keeps the collection and repaints its error; no result bytes leave the UI.
+
 * Entry selection metadata
 :PROPERTIES:
 :ID: org:01a119a6-d98f-71f8-8187-0f6a69b6218d

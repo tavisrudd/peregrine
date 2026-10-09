@@ -18,8 +18,12 @@ use crossterm::{
 };
 use ov_render::{FrameComposer, StyledCell};
 use std::{
-    io::{self, Write},
+    cell::RefCell,
+    fs::File,
+    io::{self, BufWriter, Write},
+    os::fd::AsRawFd,
     process::{Command, Stdio},
+    rc::Rc,
 };
 
 pub(super) fn pointer_shape_sequence(hand: bool, tmux: bool) -> &'static str {
@@ -37,7 +41,7 @@ pub(super) fn pointer_shape_sequence(hand: bool, tmux: bool) -> &'static str {
 pub(super) const CLIPBOARD_LIMIT: usize = 64 * 1024;
 
 /// `text` as standard base64 with padding, for OSC 52.
-fn base64(text: &[u8]) -> Vec<u8> {
+pub(crate) fn base64(text: &[u8]) -> Vec<u8> {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = Vec::with_capacity(text.len().div_ceil(3) * 4);
     for chunk in text.chunks(3) {
@@ -75,11 +79,125 @@ pub(super) fn clipboard_sequence(text: &str) -> Option<Vec<u8>> {
     Some(sequence)
 }
 
-pub(super) struct TerminalGuard;
+/// The session's UI destination. Picker results retain standard output while
+/// all terminal traffic uses the separately opened controlling terminal.
+pub(super) enum UiOutput {
+    Stdout(io::Stdout),
+    Tty(Rc<RefCell<BufWriter<File>>>),
+}
+
+impl UiOutput {
+    pub(super) fn stdout() -> Self {
+        Self::Stdout(io::stdout())
+    }
+
+    /// Bind input before starting the hangup watcher or crossterm reader.
+    pub(super) fn controlling_terminal() -> io::Result<Self> {
+        let tty = File::options()
+            .read(true)
+            .write(true)
+            .open("/dev/tty")
+            .map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    format!("picker needs a controlling terminal: {error}"),
+                )
+            })?;
+        super::key_input::use_terminal_input(&tty)?;
+        Ok(Self::Tty(Rc::new(RefCell::new(BufWriter::new(tty)))))
+    }
+
+    fn clone_transport(&self) -> Self {
+        match self {
+            Self::Stdout(_) => Self::stdout(),
+            Self::Tty(tty) => Self::Tty(Rc::clone(tty)),
+        }
+    }
+
+    pub(super) fn size(&self) -> io::Result<(u16, u16)> {
+        let Self::Tty(tty) = self else {
+            return terminal::size();
+        };
+        let tty = tty.borrow();
+        let mut size = libc::winsize {
+            ws_row: 0,
+            ws_col: 0,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        };
+        // SAFETY: the terminal descriptor is open and size is a valid writable
+        // winsize for the duration of this ioctl.
+        if unsafe { libc::ioctl(tty.get_ref().as_raw_fd(), libc::TIOCGWINSZ, &mut size) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if size.ws_col == 0 || size.ws_row == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "terminal has no size",
+            ));
+        }
+        Ok((size.ws_col, size.ws_row))
+    }
+
+    /// A terminal editor uses the same device, even when the caller redirects
+    /// stdout and stderr. Detached programs already receive null descriptors.
+    pub(super) fn configure_child(&self, command: &mut Command) -> io::Result<()> {
+        if let Self::Tty(tty) = self {
+            let tty = tty.borrow();
+            command
+                .stdin(tty.get_ref().try_clone()?)
+                .stdout(tty.get_ref().try_clone()?)
+                .stderr(tty.get_ref().try_clone()?);
+        }
+        Ok(())
+    }
+}
+
+impl Write for UiOutput {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::Stdout(output) => output.write(bytes),
+            Self::Tty(output) => output.borrow_mut().write(bytes),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Stdout(output) => output.flush(),
+            Self::Tty(output) => output.borrow_mut().flush(),
+        }
+    }
+}
+
+pub(super) struct TerminalGuard {
+    output: UiOutput,
+    active: bool,
+}
+
+impl TerminalGuard {
+    pub(super) fn new(output: &UiOutput) -> Self {
+        Self {
+            output: output.clone_transport(),
+            active: true,
+        }
+    }
+
+    /// Complete cleanup before admitting picker output. Drop still covers
+    /// unwinding, while this path preserves any restoration/write failure.
+    pub(super) fn finish(mut self) -> io::Result<()> {
+        let result = external::leave_terminal(&mut self.output);
+        if result.is_ok() {
+            self.active = false;
+        }
+        result
+    }
+}
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
-        let _ = external::leave_terminal(&mut io::stdout());
+        if self.active {
+            let _ = external::leave_terminal(&mut self.output);
+        }
     }
 }
 
@@ -352,12 +470,13 @@ pub(super) fn resume_screen(
     presenter: &mut ScreenPresenter,
     screen: ScreenSize,
     deferred_event: &mut Option<Event>,
+    output: &UiOutput,
 ) {
     presenter.forget_terminal();
     if deferred_event.is_some() {
         return;
     }
-    if let Ok((width, height)) = terminal::size() {
+    if let Ok((width, height)) = output.size() {
         if (width as usize, height as usize) != (screen.width, screen.height) {
             *deferred_event = Some(Event::Resize(width, height));
         }
@@ -405,6 +524,91 @@ pub(super) fn refresh_tmux_clients() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn terminal_pair(width: u16, height: u16) -> (File, UiOutput) {
+        use std::os::fd::FromRawFd;
+        let mut master = -1;
+        let mut slave = -1;
+        let size = libc::winsize {
+            ws_row: height,
+            ws_col: width,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        };
+        // SAFETY: the output descriptors and winsize point to valid storage;
+        // null name/termios request the system defaults.
+        assert_eq!(
+            unsafe {
+                libc::openpty(
+                    &mut master,
+                    &mut slave,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    &size,
+                )
+            },
+            0
+        );
+        // SAFETY: openpty returned fresh descriptors, each owned exactly once.
+        unsafe {
+            (
+                File::from_raw_fd(master),
+                UiOutput::Tty(Rc::new(RefCell::new(BufWriter::new(File::from_raw_fd(
+                    slave,
+                ))))),
+            )
+        }
+    }
+
+    #[test]
+    fn ui_transport_uses_its_terminal_for_size_and_cloned_writes() {
+        use std::io::Read;
+        for (width, height) in [(100, 30), (54, 24)] {
+            let (mut master, mut output) = terminal_pair(width, height);
+            assert_eq!(output.size().unwrap(), (width, height));
+            let mut cleanup_output = output.clone_transport();
+            output.write_all(b"frame").unwrap();
+            cleanup_output.write_all(b"cleanup").unwrap();
+            cleanup_output.flush().unwrap();
+            let mut bytes = [0; 12];
+            master.read_exact(&mut bytes).unwrap();
+            assert_eq!(&bytes, b"framecleanup");
+        }
+    }
+
+    #[test]
+    fn terminal_children_receive_ui_transport_on_all_descriptors() {
+        use std::io::Read;
+        let (mut master, output) = terminal_pair(100, 30);
+        let mut command = Command::new("sh");
+        command.args([
+            "-c",
+            "test -t 0 && test -t 1 && test -t 2 && printf out && printf err >&2",
+        ]);
+        output.configure_child(&mut command).unwrap();
+        assert!(command.status().unwrap().success());
+        let mut bytes = [0; 6];
+        master.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, b"outerr");
+    }
+
+    #[test]
+    fn warm_ui_transport_writes_allocate_nothing() {
+        use std::io::Read;
+        let (mut master, mut output) = terminal_pair(54, 24);
+        output.write_all(b"a").unwrap();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..256 {
+                output.write_all(b"x").unwrap();
+            }
+        });
+        assert_eq!(allocations, 0);
+        output.flush().unwrap();
+        let mut bytes = [0; 257];
+        master.read_exact(&mut bytes).unwrap();
+        assert_eq!(bytes[0], b'a');
+        assert!(bytes[1..].iter().all(|byte| *byte == b'x'));
+    }
 
     #[test]
     fn clipboard_sequence_is_osc_52_with_padded_base64() {

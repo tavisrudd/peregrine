@@ -483,7 +483,7 @@ impl AuxiliaryPreview {
         serial: Option<u64>,
         size: (usize, usize),
     ) -> std::io::Result<Option<(BufferKey, OwnedBuffer)>> {
-        let Some(mark) = self.engine.pointer(nav, command, row, column, serial)? else {
+        let Some(mark) = self.pointer_mark(nav, command, row, column, serial)? else {
             return Ok(None);
         };
         self.engine.interaction = None;
@@ -492,6 +492,17 @@ impl AuxiliaryPreview {
         };
         buffer.view_mut().land_on_mark(&mark);
         Ok(Some((key, buffer)))
+    }
+    /// Admit the same proved preview click without transferring its provider.
+    pub(super) fn pointer_mark(
+        &mut self,
+        nav: &mut Navigation,
+        command: super::keymap::Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> std::io::Result<Option<FileMark>> {
+        self.engine.pointer(nav, command, row, column, serial)
     }
     pub(super) fn clear(&mut self) {
         self.engine.reset_interaction(None);

@@ -6,6 +6,7 @@ use crate::tui::window::WindowRef;
 
 #[derive(Default)]
 pub(in crate::tui) struct WindowState {
+    pub(in crate::tui) pick_invocation: Option<super::super::pick_invocation::Invocation>,
     pub(in crate::tui) selection_session: Option<super::super::selection::SelectionSession>,
     pub(in crate::tui) selected_id: Option<BufferId>,
     pub(in crate::tui) runtime: Option<RuntimeId>,

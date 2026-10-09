@@ -166,8 +166,58 @@ you remove hidden or stale targets with `Tab`. Each addition respects collection
 limits of 4,096 targets and 8 MiB of retained candidate data, leaving the collection
 unchanged when a limit is reached. Refresh keeps collected targets and marks them for
 validation. Leaving directory mode or toggling `picker-mode` off discards the
-collection. Enter continues to open the focused entry; caller output and shell
-integration are planned separately.
+collection. Enter continues to open the focused entry; standalone picking is below.
+
+#### Picker results
+
+`ov pick [DIR]` opens the same search and preview with collection enabled. Press
+`Tab` to collect files or matching locations, `M-RET` to collect a containing file,
+and `RET` to return the collection in toggle order. With no collection, `RET`
+returns the focused result or enters a directory. `Esc` or `C-g` cancels. The
+`M-x picker-accept` and `M-x picker-cancel` commands perform the same actions.
+Click a result row to focus it. Click a proved position in the preview to add
+that exact line and column to the collection and keep picking; repeated clicks
+at the same position keep one pick. Preview collection needs multi-select and
+a format that supports locations (`text` or `jsonl`).
+
+```sh
+ov pick . --query 'src # WorkerPermit' --format jsonl
+choice=$(ov pick --single)
+ov pick --format paths0 > selected-files.bin
+```
+
+Without `DIR`, search starts at the project root or current directory. `--query`
+sets the initial search; content results start as individual matching lines.
+`--single` accepts only the focused target and disables collection commands.
+There is no select-all. This invocation keeps directory navigation, previews,
+query editing, review and theme controls; file/buffer switching is unavailable.
+
+The UI and keys use the controlling terminal even when stdin, stdout and stderr
+are redirected. Stdin is left unread. Results reach stdout only after validation
+and terminal cleanup; diagnostics use stderr. Exit status is 0 for accepted
+results, 1 for cancellation or no result, and 2 for an error. A missing or changed
+selected file leaves the UI open so you can remove it or clear the collection.
+Refresh preserves old location proofs; remove and select the fresh result to
+replace a stale location.
+
+| `--format` | Result records                                                                            |
+|------------|-------------------------------------------------------------------------------------------|
+| `text`     | Default: path or `path:line:column`, one per line, relative to invocation cwd when possible. |
+| `jsonl`    | Typed version-1 JSON records with absolute, lossless `path_bytes_base64`.                   |
+| `paths0`   | Raw absolute file paths separated by NUL; locations require `M-RET` conversion.             |
+
+Text output rejects non-UTF-8 paths and path control characters before emitting
+any record. Colons are allowed, so text is for convenience, not machine parsing.
+JSON records have `version`, `kind` (`file` or `location`), `path_bytes_base64`,
+and an optional exact UTF-8 `path`. Locations also have `byte` (zero-based),
+`line` and `column` (one-based), and `column_unit: "unicode-scalar"`. Columns
+count Unicode scalar values, including a tab as one character. Coordinates refer
+to the validated snapshot; another process can observe a later file version.
+Acceptance reads at most 4 MiB per location file and 64 MiB across the batch.
+
+Viewer output flags, document stdin, frontend sockets and multiple directory
+operands are rejected. Use `./pick` or `-- pick` to view a file named `pick`.
+Shell insertion and tmux popup wrappers are planned separately.
 
 #### Multiple files
 

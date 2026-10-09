@@ -53,7 +53,7 @@ const HELP_STYLES: Styles = Styles::styled()
     version,
     styles = HELP_STYLES,
     about = "Read-only terminal viewer for Org, Markdown, and source files",
-    after_help = "Peek: ov peek TARGET [FILE] [OPTIONS] narrows to TARGET. Only an Org ID may omit FILE; lookup starts at the current Git root, or current directory outside Git. Use ./peek to open a file named peek."
+    after_help = "Peek: ov peek TARGET [FILE] [OPTIONS] narrows to TARGET. Only an Org ID may omit FILE; lookup starts at the current Git root, or current directory outside Git. Pick: ov pick [DIR] [--query QUERY] [--single] [--format text|jsonl|paths0] returns selected files or locations. Use ./peek or ./pick to open literal files with those names."
 )]
 struct Cli {
     /// Inherited duplex JSONL controller socket; terminal input remains separate
@@ -119,6 +119,99 @@ struct Cli {
     /// Time N plain renders (default: 1000)
     #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "1000", conflicts_with = "tui")]
     bench: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum PickFormat {
+    Text,
+    Jsonl,
+    Paths0,
+}
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "ov pick",
+    styles = HELP_STYLES,
+    about = "Pick files or content-search locations; accepted results go to stdout",
+    after_help = "The UI uses the controlling terminal, including when stdout is redirected. Standard input is left unread. Tab toggles individual selections; Enter accepts the collection, or the focused file/location when empty. Escape cancels. Use ./pick or -- pick to view a literal file named pick."
+)]
+struct PickCli {
+    /// Local directory to search (default: the current project or invocation directory)
+    #[arg(value_name = "DIR")]
+    directory: Option<PathBuf>,
+    /// Initial directory query; content queries start with individual matching lines
+    #[arg(long, value_name = "QUERY", default_value = "")]
+    query: String,
+    /// Accept only the focused result, without multi-selection
+    #[arg(long)]
+    single: bool,
+    /// Output encoding; paths0 accepts files only
+    #[arg(long, value_enum, default_value = "text")]
+    format: PickFormat,
+}
+
+fn parse_pick_invocation(arguments: &[OsString]) -> Result<Option<PickCli>, clap::Error> {
+    if !arguments.get(1).is_some_and(|argument| argument == "pick") {
+        return Ok(None);
+    }
+    PickCli::try_parse_from(arguments[..1].iter().chain(arguments[2..].iter())).map(Some)
+}
+
+impl PickCli {
+    fn launch(&self, invocation_directory: &Path) -> io::Result<tui::entry_view::EntryLaunch> {
+        let root = match &self.directory {
+            None => tui::entry_view::EntryRootStart::Project,
+            Some(directory) => {
+                if directory == Path::new("-") {
+                    return Err(io::Error::other(
+                        "pick needs a local directory; stdin is not a candidate source",
+                    ));
+                }
+                // Keep raw path spelling: a symlink followed by .. must retain
+                // its filesystem lookup meaning, rather than lexical normalization.
+                let directory = if directory.is_absolute() {
+                    directory.clone()
+                } else {
+                    invocation_directory.join(directory)
+                };
+                if !std::fs::metadata(&directory)?.is_dir() {
+                    return Err(io::Error::other("pick needs a local directory"));
+                }
+                tui::entry_view::EntryRootStart::Explicit(directory)
+            }
+        };
+        Ok(tui::entry_view::EntryLaunch {
+            mode: crate::mode::launcher_mode(),
+            invocation_directory: invocation_directory.to_owned(),
+            root,
+        })
+    }
+
+    fn run(self) -> io::Result<i32> {
+        let invocation_cwd = env::current_dir()?;
+        let launch = self.launch(&invocation_cwd)?;
+        let options = crate::pick::Options {
+            single: self.single,
+            format: match self.format {
+                PickFormat::Text => crate::pick::Format::Text,
+                PickFormat::Jsonl => crate::pick::Format::Jsonl,
+                PickFormat::Paths0 => crate::pick::Format::Paths0,
+            },
+            invocation_cwd,
+            initial_query: self.query,
+        };
+        tui::faces::load_user_faces();
+        match tui::run_pick(launch, options)? {
+            crate::pick::Outcome::Accepted(accepted) => {
+                // run_pick has completed terminal cleanup and encoding preflight.
+                let mut stdout = io::stdout().lock();
+                stdout.write_all(&accepted.bytes)?;
+                stdout.flush()?;
+                Ok(0)
+            }
+            crate::pick::Outcome::Cancelled => Ok(1),
+        }
+    }
 }
 
 /// Normalize the target-first shorthand before the ordinary option parser.
@@ -398,8 +491,16 @@ const DEFAULT_MIME: &str = "text/x-org";
 
 pub(crate) fn run() {
     install_worker_panic_hook();
+    let arguments: Vec<_> = env::args_os().collect();
+    if let Some(pick) = parse_pick_invocation(&arguments).unwrap_or_else(|error| error.exit()) {
+        let status = pick.run().unwrap_or_else(|error| {
+            eprintln!("org-view: {error}");
+            2
+        });
+        process::exit(status);
+    }
     let program = env::args().next().unwrap_or_default();
-    let (mut args, peek) = parse_invocation(env::args_os()).unwrap_or_else(|error| error.exit());
+    let (mut args, peek) = parse_invocation(arguments).unwrap_or_else(|error| error.exit());
     if let Err(error) = args.normalize_stdin() {
         eprintln!("org-view: {error}");
         process::exit(2);
@@ -861,6 +962,127 @@ mod tests {
                 .iter()
                 .map(|argument| std::ffi::OsString::from(*argument)),
         )
+    }
+
+    fn pick_invocation(arguments: &[&str]) -> Result<Option<super::PickCli>, clap::Error> {
+        super::parse_pick_invocation(
+            &arguments
+                .iter()
+                .map(|argument| std::ffi::OsString::from(*argument))
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn pick_has_its_own_options_and_reserves_only_the_first_literal_argument() {
+        let args = pick_invocation(&["ov", "pick"]).unwrap().unwrap();
+        assert!(args.directory.is_none());
+        assert!(args.query.is_empty());
+        assert!(!args.single);
+        assert!(matches!(args.format, super::PickFormat::Text));
+        let args = pick_invocation(&[
+            "ov",
+            "pick",
+            "src",
+            "--query",
+            "# EntryWindow",
+            "--single",
+            "--format",
+            "jsonl",
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(args.directory, Some("src".into()));
+        assert_eq!(args.query, "# EntryWindow");
+        assert!(args.single);
+        assert!(matches!(args.format, super::PickFormat::Jsonl));
+        assert!(matches!(
+            pick_invocation(&["ov", "pick", "--format", "paths0"])
+                .unwrap()
+                .unwrap()
+                .format,
+            super::PickFormat::Paths0
+        ));
+        for arguments in [
+            vec!["ov", "./pick"],
+            vec!["ov", "--", "pick"],
+            vec!["ov", "--plain", "pick"],
+            vec!["ov", "notes.org", "--name", "pick"],
+        ] {
+            assert!(pick_invocation(&arguments).unwrap().is_none());
+            assert!(invocation(&arguments).is_ok());
+        }
+        assert_eq!(
+            pick_invocation(&["ov", "pick", "--help"])
+                .unwrap_err()
+                .kind(),
+            clap::error::ErrorKind::DisplayHelp
+        );
+    }
+
+    #[test]
+    fn pick_rejects_viewer_options_multiple_directories_and_unknown_formats() {
+        for flag in [
+            "--print",
+            "--plain",
+            "--pretty",
+            "--tree",
+            "--tui",
+            "--stdin",
+            "--zoom",
+            "--jump",
+            "--search",
+            "--frontend-fd",
+            "--cwd",
+            "--mime",
+            "--source-context",
+        ] {
+            assert!(pick_invocation(&["ov", "pick", flag]).is_err(), "{flag}");
+        }
+        assert!(pick_invocation(&["ov", "pick", "one", "two"]).is_err());
+        assert!(pick_invocation(&["ov", "pick", "--format", "csv"]).is_err());
+    }
+
+    #[test]
+    fn pick_directory_resolution_retains_raw_lookup_spelling() {
+        use crate::test_fixtures::FixtureDir;
+        use std::os::unix::{ffi::OsStringExt, fs::symlink};
+        let fixture = FixtureDir::new(&[("actual/child/file.txt", b"body"), ("file.txt", b"file")]);
+        symlink(
+            fixture.path().join("actual/child"),
+            fixture.path().join("alias"),
+        )
+        .unwrap();
+        let args = pick_invocation(&["ov", "pick", "alias/.."])
+            .unwrap()
+            .unwrap();
+        let launch = args.launch(fixture.path()).unwrap();
+        let super::tui::entry_view::EntryRootStart::Explicit(root) = launch.root else {
+            panic!("explicit root expected")
+        };
+        assert_eq!(
+            root.as_os_str(),
+            fixture.path().join("alias/..").as_os_str()
+        );
+        assert_eq!(
+            std::fs::canonicalize(&root).unwrap(),
+            fixture.path().join("actual")
+        );
+        assert!(pick_invocation(&["ov", "pick", "file.txt"])
+            .unwrap()
+            .unwrap()
+            .launch(fixture.path())
+            .is_err());
+        assert!(pick_invocation(&["ov", "pick", "-"])
+            .unwrap()
+            .unwrap()
+            .launch(fixture.path())
+            .is_err());
+        let raw_name = std::ffi::OsString::from_vec(b"raw-\xff".to_vec());
+        let args = super::parse_pick_invocation(&["ov".into(), "pick".into(), raw_name.clone()])
+            .unwrap()
+            .unwrap();
+        assert_eq!(args.directory.unwrap().as_os_str(), raw_name);
     }
 
     #[test]

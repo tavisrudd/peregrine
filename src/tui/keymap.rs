@@ -183,6 +183,8 @@ pub(crate) enum Command {
     PickerCollectFile,
     PickerClearSelection,
     PickerReviewSelection,
+    PickerAccept,
+    PickerCancel,
     EntrySearch,
     EntryNextMatch,
     EntryPreviousMatch,
@@ -1282,6 +1284,8 @@ impl Command {
             Self::PickerCollectFile => "collect file",
             Self::PickerClearSelection => "clear selection",
             Self::PickerReviewSelection => "review selection",
+            Self::PickerAccept => "accept picker results",
+            Self::PickerCancel => "cancel picker invocation",
             Self::EntrySearch => "directory search",
             Self::EntryNextMatch => "next directory match",
             Self::EntryPreviousMatch => "previous directory match",
@@ -1422,13 +1426,15 @@ impl Command {
             Self::InputDeleteBackward => "Delete the character before the cursor.",
             Self::PreviewScrollUp => "Scroll the preview under the mouse upward without changing the candidate.",
             Self::PreviewScrollDown => "Scroll the preview under the mouse downward without changing the candidate.",
-            Self::PreviewOpenPoint => "Open the displayed preview at the source point under the mouse.",
+            Self::PreviewOpenPoint => "Open the displayed preview at the source point under the mouse; in standalone multi-select picking, collect that exact location and keep picking.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::PickerMode => "Toggle multi-selection in the current entry window; leaving the entry view discards it.",
             Self::PickerToggleSelection => "Toggle the focused collectable target and move to the next result.",
             Self::PickerCollectFile => "Add the focused target’s containing file without removing collected locations.",
             Self::PickerClearSelection => "Remove every collected target.",
             Self::PickerReviewSelection => "Show or leave the retained collection, including hidden and unresolved targets.",
+            Self::PickerAccept => "Accept the collected files and locations, or the focused target when empty, and return results to the caller after validation. Available in ov pick.",
+            Self::PickerCancel => "Cancel ov pick and return to the caller without any selection records.",
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
             Self::EntryNextMatch => "Select the next query match, skipping connecting directory rows.",
             Self::EntryPreviousMatch => "Select the previous query match, skipping connecting directory rows.",
@@ -1509,6 +1515,8 @@ impl Command {
         Self::PickerCollectFile,
         Self::PickerClearSelection,
         Self::PickerReviewSelection,
+        Self::PickerAccept,
+        Self::PickerCancel,
         Self::EntrySearch,
         Self::EntryNextMatch,
         Self::EntryPreviousMatch,
@@ -1785,6 +1793,8 @@ impl Command {
             Self::PickerCollectFile => Id::in_mode(Mode::Picker, "collect-file"),
             Self::PickerClearSelection => Id::in_mode(Mode::Picker, "clear-selection"),
             Self::PickerReviewSelection => Id::in_mode(Mode::Picker, "review-selection"),
+            Self::PickerAccept => Id::in_mode(Mode::Picker, "accept"),
+            Self::PickerCancel => Id::in_mode(Mode::Picker, "cancel"),
             Self::EntrySearch => Id::global("directory-search"),
             Self::EntryNextMatch => Id::global("directory-next-match"),
             Self::EntryPreviousMatch => Id::global("directory-previous-match"),
@@ -1957,6 +1967,7 @@ pub(super) struct CommandContext {
     pub owner: Option<CommandOwner>,
     pub entries_live: bool,
     pub picker_active: bool,
+    pub pick_invocation: bool,
     pub tree_focused: bool,
     pub tree_visible: bool,
     pub narrowed: bool,
@@ -1980,6 +1991,7 @@ impl CommandContext {
             owner: None,
             entries_live: false,
             picker_active: false,
+            pick_invocation: false,
             tree_focused: false,
             tree_visible: false,
             narrowed: false,
@@ -1999,10 +2011,82 @@ impl CommandContext {
 }
 
 impl Command {
+    /// Standalone pickers retain their entry owner until acceptance or cancellation.
+    /// Raw key/pointer dispatch and named-command eligibility share this policy;
+    /// this question does not require the key payload or an overlay origin.
+    pub(super) fn standalone_pick_allowed(self) -> bool {
+        matches!(
+            self,
+            Self::Quit
+                | Self::Suspend
+                | Self::Execute
+                | Self::KillBuffer
+                | Self::BuryBuffer
+                | Self::LoadTheme
+                | Self::EnableTheme
+                | Self::DisableTheme
+                | Self::Start
+                | Self::End
+                | Self::LineDown
+                | Self::LineUp
+                | Self::PageDown
+                | Self::HalfPageDown
+                | Self::HalfPageUp
+                | Self::MenuNext
+                | Self::MenuPrevious
+                | Self::MenuNextWrap
+                | Self::MenuPreviousWrap
+                | Self::MenuAccept
+                | Self::MenuCancel
+                | Self::SelectionStart
+                | Self::SelectionEnd
+                | Self::InputStart
+                | Self::InputEnd
+                | Self::InputBackwardChar
+                | Self::InputForwardChar
+                | Self::InputBackwardWord
+                | Self::InputForwardWord
+                | Self::InputDeleteWord
+                | Self::InputCapitalizeWord
+                | Self::InputLowercaseWord
+                | Self::InputUppercaseWord
+                | Self::InputKillLine
+                | Self::InputKillAll
+                | Self::InputKillBackwardWord
+                | Self::InputDeleteBackward
+                | Self::InputDeleteForward
+                | Self::PreviewScrollUp
+                | Self::PreviewScrollDown
+                | Self::PickerToggleSelection
+                | Self::PickerCollectFile
+                | Self::PickerClearSelection
+                | Self::PickerReviewSelection
+                | Self::PickerAccept
+                | Self::PickerCancel
+                | Self::EntrySearch
+                | Self::EntryNextMatch
+                | Self::EntryPreviousMatch
+                | Self::EntrySelfInsert
+                | Self::EntrySelectRow
+                | Self::EntryParent
+                | Self::EntryToggleRoot
+                | Self::EntryRefresh
+                | Self::EntryHidden
+                | Self::EntryIgnore
+                | Self::EntryContentScope
+                | Self::EntryContentView
+                | Self::ConfirmYes
+                | Self::ConfirmNo
+        )
+    }
+
     /// Whether this named operation is supported by its invocation owner.
     /// Exhaustive command metadata keeps new commands from inheriting a blanket
     /// global permission. This asks pure facts, independently of key bindings.
     pub(super) fn available(self, context: &CommandContext) -> bool {
+        if context.pick_invocation && !self.standalone_pick_allowed() {
+            return false;
+        }
         let mode = context.mode;
         let entries = context.entries_live && mode.entries().is_some();
         let ordinary = context.window_input && !entries;
@@ -2025,6 +2109,7 @@ impl Command {
             | Self::Quit => true,
             Self::Execute => context.window_input,
             Self::PickerMode => context.window_input && context.entries_live,
+            Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
             Self::PickerToggleSelection
             | Self::PickerCollectFile
             | Self::PickerClearSelection
@@ -4196,7 +4281,10 @@ mod tests {
     }
     #[test]
     fn picker_commands_require_live_selection_owner_capabilities() {
-        let commands: Vec<_> = Mode::Picker.commands().collect();
+        let commands: Vec<_> = Mode::Picker
+            .commands()
+            .filter(|command| !matches!(command, Command::PickerAccept | Command::PickerCancel))
+            .collect();
         assert_eq!(commands.len(), 4);
         for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
             let mut context = CommandContext::for_mode(mode);
@@ -4235,6 +4323,70 @@ mod tests {
             Mode::Picker.name().render(NameDisplay::Qualified),
             "core/picker-mode"
         );
+    }
+
+    #[test]
+    fn standalone_picker_admission_keeps_the_entry_owner_and_named_outcomes() {
+        let mut context = CommandContext::for_mode(&crate::mode::DIRECTORY_MODE);
+        context.entries_live = true;
+        context.picker_active = true;
+        assert!(Command::OpenProjectFile.available(&context));
+        assert!(Command::Help.available(&context));
+        assert!(!Command::PickerAccept.available(&context));
+        assert!(!Command::PickerCancel.available(&context));
+        context.pick_invocation = true;
+        for command in [
+            Command::OpenProjectFile,
+            Command::OpenMarkedBuffer,
+            Command::ShowLog,
+            Command::Help,
+            Command::PickerMode,
+            Command::SetMajorMode(&crate::mode::ORG_MODE),
+            Command::PreviousBuffer,
+            Command::NextBuffer,
+            Command::SplitWindowRight,
+            Command::OtherWindow,
+            Command::PreviewOpenPoint,
+            Command::EditInEditor,
+        ] {
+            assert!(!command.standalone_pick_allowed(), "{command:?}");
+            assert!(!command.available(&context), "{command:?}");
+        }
+        for command in [
+            Command::PickerAccept,
+            Command::PickerCancel,
+            Command::PickerToggleSelection,
+            Command::PickerCollectFile,
+            Command::PickerReviewSelection,
+            Command::MenuAccept,
+            Command::Execute,
+            Command::EntryParent,
+            Command::Suspend,
+            Command::Quit,
+        ] {
+            assert!(command.standalone_pick_allowed(), "{command:?}");
+            assert!(command.available(&context), "{command:?}");
+        }
+        for command in [
+            Command::InputDeleteBackward,
+            Command::EntrySelfInsert,
+            Command::EntrySelectRow,
+            Command::PreviewScrollDown,
+            Command::MenuCancel,
+        ] {
+            assert!(command.standalone_pick_allowed(), "{command:?}");
+            assert!(
+                !command.available(&context),
+                "payload command must stay out of M-x"
+            );
+        }
+        for (command, name) in [
+            (Command::PickerAccept, "core/picker-accept"),
+            (Command::PickerCancel, "core/picker-cancel"),
+        ] {
+            assert_eq!(command.identity().render(NameDisplay::Qualified), name);
+            assert!(Command::EXECUTABLE.contains(&command));
+        }
     }
 
     #[test]

@@ -239,6 +239,13 @@ pub(crate) struct EntryRow {
     pub target: Option<(PathBuf, bool)>,
     pub location: Option<SourceHint>,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::tui) struct PickAuthority {
+    revision: u64,
+    query: u64,
+    refresh: u64,
+    focus: usize,
+}
 pub(crate) struct EntryProjection {
     /// Rows before this boundary are available only through explicit pointer selection.
     pub keyboard_start_row: usize,
@@ -859,6 +866,7 @@ pub(super) struct EntryWindow {
     unprepared: bool,
     invocation: EntryInvocation,
     launch_retry: Option<EntryLaunch>,
+    pick_files_only: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -955,6 +963,7 @@ impl EntryWindow {
             unprepared: false,
             invocation: EntryInvocation::Buffer,
             launch_retry: None,
+            pick_files_only: None,
         }
     }
     pub(super) fn attached(&self) -> Self {
@@ -1816,6 +1825,52 @@ impl EntryWindow {
         self.cancel_accept();
         self.preview
             .pointer(nav, command, row, column, serial, size)
+    }
+    pub(super) fn preview_pick_click(
+        &mut self,
+        nav: &mut super::navigation::Navigation,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> io::Result<bool> {
+        if !self.pick_ready()
+            || self
+                .preview_target()
+                .is_none_or(|target| !self.preview.ready_for(&target))
+        {
+            return Ok(false);
+        }
+        let Some(mark) =
+            self.preview
+                .pointer_mark(nav, Command::PreviewOpenPoint, row, column, serial)?
+        else {
+            return Ok(false);
+        };
+        if self.pick_files_only == Some(true) {
+            self.pick_notice(
+                "paths0 accepts files only; use M-RET to collect the containing file".to_owned(),
+            );
+            return Ok(true);
+        }
+        let Some(session) = nav.primary.selection_session.as_mut() else {
+            self.pick_notice(
+                "Preview collection is unavailable with --single; use RET to accept the focused result".to_owned(),
+            );
+            return Ok(true);
+        };
+        let source = mark.source_mark();
+        let Some(candidate) = source
+            .exact
+            .as_ref()
+            .and_then(|position| Candidate::from_literal(&mark.path, position))
+        else {
+            self.pick_notice(
+                "This preview position has no exact physical source location".to_owned(),
+            );
+            return Ok(true);
+        };
+        self.collect_preview_candidate(candidate, session);
+        Ok(true)
     }
     pub(super) fn set_preview_frame_interval(&mut self, interval: Duration) {
         self.preview.set_frame_interval(interval);

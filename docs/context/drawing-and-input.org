@@ -496,7 +496,13 @@ wake. Tree-only views and viewport previews always answer with point.
   echo and panel rectangles take precedence over minimum window geometry.
 - =src/tui/presenter.rs=: =ScreenPresenter=, the only terminal writer: stages the
   canvas in =ov_render::FrameComposer=, encodes changed cells, synchronized update,
-  pointer shape, =TerminalGuard=. =set_clipboard= writes an OSC 52 clipboard
+  pointer shape, =TerminalGuard=. =UiOutput= keeps ordinary stdout presentation
+  and a standalone picker's separately opened controlling terminal explicit.
+  Picker output uses one shared buffered writer; the guard appends cleanup to
+  that same buffer, with checked completion before returning accepted results.
+  Panic unwinding restores it before diagnostic reporting. Initial size, resize
+  and resume query the chosen terminal. Warm writer calls allocate nothing.
+  =set_clipboard= writes an OSC 52 clipboard
   sequence between frames (never inside one), and refuses text whose base64
   form is longer than =CLIPBOARD_LIMIT= (64 KiB).
 - =src/tui/key_input.rs=: the one =poll= and =read= of terminal input, which fold an

@@ -18,6 +18,7 @@ mod org_node;
 mod org_scan;
 mod panic_report;
 mod paths;
+mod pick;
 mod position;
 mod producer;
 mod query;

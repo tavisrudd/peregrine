@@ -381,3 +381,27 @@ top-row and resting point anchors at the same viewport/current row. It can
 report legitimate header transitions in both retained control and candidate;
 [[file:../../notes/C444/index.org][the checker correction]] tracks this limitation.
 Row, color and current-line checks remain useful independently.
+
+* Standalone picker
+:PROPERTIES:
+:ID: org:01a11ea3-877b-7497-ba39-898108b463a0
+:ADDED: [2026-10-08 Thu 20:09]
+:END:
+=scripts/pick_cli_check.py= uses the completed-frame observer with a controlling
+PTY and independently redirected stdin, stdout and stderr. Desktop and phone
+runs verify default/single selection, mixed files and two locations in one file,
+file-only NUL output, JSONL coordinates, text preflight errors, cancellation,
+stale-file recovery, rapid query/toggle/Enter ordering and startup cancellation.
+Actual shell command substitution and result-write failure use the same fixture.
+Result-row clicks change focus; preview clicks accumulate exact locations
+without closing the picker. Named acceptance and cancellation run through M-x.
+Each outcome checks restored terminal attributes. Missing controlling terminal
+exits 2 without records. Raw invalid-UTF-8 filename PTY cases run only on a
+filesystem supporting those names; byte-level encoding tests remain mandatory.
+Panic cleanup uses the existing capture tests and shared guard; there is no
+runtime panic injection hook.
+
+#+begin_src sh
+# Use a Python environment containing pyte and the current candidate binary.
+choom -n 1000 -- python3 scripts/pick_cli_check.py --binary target/debug/org-view
+#+end_src

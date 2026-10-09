@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C457
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Implementation follow-up to user-requested C455 research; runtime work gated on proposal acceptance
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a11e48-d4d0-7739-a0df-093721619c4a
 :ADDED: [2026-10-08 Thu 18:30]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 19:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C457 — Picker CLI results and terminal transport
 #+date: 2026-10-08
@@ -29,7 +34,8 @@ The detailed contracts are
 
 Activation gate: the user requested =go= on the proposed route; the reusable
 selection contract must be integrated before this card starts. The user confirmed content-search results as the initial scope on 2026-10-08;
-arbitrary preview-point collection belongs to a later separately scoped slice.
+The user extended this scope to preview clicks: collect the exact clicked
+line and column without exiting, using the shared proved pointer mapping.
 
 The foundation supplies =WindowState::selection_session=, typed raw file or
 stamped-byte targets, individual row collection and the shared
@@ -53,7 +59,8 @@ module, =src/tui.rs=, =src/tui/presenter.rs=, =src/tui/external.rs=,
 =src/tui/entry_view.rs= and its selection adapter, =src/tui/selection.rs=,
 =src/tui/navigation.rs= and its relevant window/startup
 adapters, =src/tui/preview.rs=, =src/resource.rs=, =src/position.rs=,
-=src/mode.rs= and relevant CLI/PTY tests and benchmark scripts. No extension/file
+=src/mode.rs=, =src/tui/keymap.rs= and =src/tui/help.rs= for named invocation
+commands and shared command admission, and relevant CLI/PTY tests and benchmark scripts. No extension/file
 kind branches outside the loader. Documentation writes: this card, README,
 affected contexts and existing ownership/design references.
 
@@ -65,10 +72,15 @@ the controlling terminal; accepted files and validated locations return typed
 results after terminal cleanup. Cancellation/errors emit no result records.
 Ordinary viewer print/stdin/startup behavior passes its existing tests.
 
-* TODO Terminal transport and outcomes
+* DONE Terminal transport and outcomes
 :PROPERTIES:
 :ID: org:01a11e4a-0664-7150-b0af-e8c028578eee
 :ADDED: [2026-10-08 Thu 18:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 20:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 Thread one explicit UI transport through the presenter and terminal guard,
 including panic/error cleanup, size/input initialization and editor/suspend paths.
@@ -76,10 +88,21 @@ Do not redirect result stdout onto /dev/tty or copy run_core. Introduce typed
 accepted/cancelled outcomes without treating ordinary viewer exit as acceptance.
 Use one window-owned collector and an explicit invocation acceptance policy.
 
-* TODO Acceptance and encoding
+The presenter and terminal guard share one explicit transport. Standalone picking
+opens the controlling terminal for keys, size queries and UI output; stdout
+remains the result stream. Typed outcomes return through the shared event loop
+and cleanup completes before CLI writes. Ordinary viewers retain their stdout
+transport and editor handoff uses the selected terminal.
+
+* DONE Acceptance and encoding
 :PROPERTIES:
 :ID: org:01a11e4a-0664-7150-b0af-e8bf69e4b0e1
 :ADDED: [2026-10-08 Thu 18:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 20:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 Freeze the current collection or focused-target fallback on the named accept
 command. Resolve files and exact source hints on a bounded cancellable worker,
@@ -90,10 +113,22 @@ contracts after cleanup. Preserve raw Unix filename bytes, documented column
 units, ordering and exit statuses; never parse UI labels or ripgrep text output.
 Preflight format errors before writing any records.
 
-* TODO Picker invocation
+The window-owned invocation freezes ordered candidates and validates on a
+cancellable worker. File groups reuse coherent source snapshots; stamped byte
+proofs produce physical scalar coordinates. Text, JSONL and paths0 encode the
+whole batch before output. Window, runtime, session revision, query, refresh and
+focus guard completion. Intentional input cancels validation, and errors leave
+the collection available for correction.
+
+* DONE Picker invocation
 :PROPERTIES:
 :ID: org:01a11e4a-0664-7150-b0af-e8be993ed39e
 :ADDED: [2026-10-08 Thu 18:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 20:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 Implement the accepted subcommand, root policy, initial query, single/multi policy
 and output format. Content queries start in occurrence view. Preserve startup seed,
@@ -101,10 +136,22 @@ FIFO command handling and cancellation while admission/discovery is pending.
 Reject incompatible viewer flags and frontend combinations. Help/M-x commands
 and README describe actual invocation and location semantics.
 
-* TODO Validation and integration
+=ov pick= admits a local directory, initial query, single-selection policy and
+result format. Multi-select is the default. Named accept/cancel commands share
+key dispatch and M-x availability. Result-row clicks move focus; preview clicks
+collect exact proved physical positions without leaving the picker, including
+positions outside a content match. Duplicate clicks remain one member. Formats
+and policies that cannot collect locations report an explanation.
+
+* DONE Validation and integration
 :PROPERTIES:
 :ID: org:01a11e4a-0664-7150-b0af-e8bd739d950e
 :ADDED: [2026-10-08 Thu 18:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 20:33] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 Capture PTY display and result pipes independently; assert ANSI-stripped screen
 text and exact result bytes. Cover command substitution, redirected descriptors,
@@ -116,3 +163,80 @@ screen/screenshot checks at desktop/phone widths and all code/docs checks.
 Retain control before editing; compare changed terminal/startup and entry paths,
 using bounded new invocation/occurrence workloads rather than claiming find-file
 benchmarks alone cover them. Record meaningful limits here.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a11ea3-8798-745a-8e51-74d36fe1cc53
+:ADDED: [2026-10-08 Thu 20:09]
+:END:
+Ordinary rendering retains the same canvas, presenter, frame buffers and stdout
+writer, with one predictable transport branch per write. The picker allocates a
+buffered controlling-terminal writer once, retaining it through guard cleanup.
+Idle invocation checks read scalar policy; only acceptance freezes candidates and
+starts validation. Location groups load one coherent snapshot per raw path under
+bounded worker reads; encoding happens on that worker before returning any bytes.
+The expected ordinary-path delta is within control variation. New transport warm
+writes and collection chrome must remain allocation-free.
+
+** Validation evidence
+:PROPERTIES:
+:ID: org:01a11eb6-93f0-770b-bb20-22c2321f6a77
+:ADDED: [2026-10-08 Thu 20:30]
+:END:
+Workspace tests, formatting and warning-free Clippy pass. The actual CLI PTY
+checker covers mixed targets, single selection, all formats, command
+substitution, independent redirected descriptors, result-write failures,
+cancellation, stale-file recovery, queued input and named commands at desktop
+and phone widths. Preview clicks collect two distinct columns on a nonmatching
+line and remain open until Enter; result-row clicks select the correct target.
+Terminal attributes are restored for every outcome. Ordinary viewer event routes
+pass their terminal checker. Desktop and phone screenshots were opened and
+inspected, including the green collection gutter and hidden-location count.
+
+Physical-coordinate tests cover Unicode, tabs and CRLF. Raw non-UTF-8 filename
+creation is unsupported by this host filesystem, so its terminal fixture is
+skipped; byte-level serialization and shell transport tests retain that coverage.
+Panic cleanup uses the shared guard and existing capture tests; the checker does
+not inject a runtime panic. Warm controlling-terminal writes and ordinary
+collection chrome remain allocation-free.
+
+** Retained comparison
+:PROPERTIES:
+:ID: org:01a11eb9-42a4-71d2-bf10-e91aa234f2bb
+:ADDED: [2026-10-08 Thu 20:33]
+:END:
+The clean control is =d9d2b8ebdcfc=; the candidate contains this card's Rust
+implementation. Both were retained with tests in the shared target directory
+using Rust 1.99.0 (b940084d7), release profile. Executable SHA-256 values are
+=258424381c30f4fc7c590541d868d77499c7d170b2910321ad2796d71d05da25=
+and =7e7df45f134ff9d2ea3fc296f640360c8a1dd4b516b6daec3d515ee3dfcd97e1=.
+The candidate was retained from the working tree; pending shell packaging and
+documentation contributed no Rust code.
+
+The interleaved six-round comparison used CPU 18, ASLR off, six rotating corpus
+path layouts and 100 percent PMU enabled time. Decorated output parity passed
+at widths 100 and 54. Per-copy instruction median ratios were 0.99964 and
+1.00066, with A/A nulls 1.00003 and 1.00038. Cycle intervals overlapped and
+support no speed claim. Print-round load was 0.90 to 0.91; later pointer runs
+observed load up to 3.40.
+
+Source-scroll output and position parity passed with no harness failures.
+Frame medians changed by roughly one microsecond on several cases; p95 stayed
+at or below 46 microseconds in both arms. This small cost is accepted for the
+shared explicit transport branch. Ordinary picker listing and final-preview
+paired median ratios stayed near one; selection coalescing matched all arms.
+Observed key p95 varied with the A/A null. The find-file workload covers shared
+transport regression, not standalone occurrence acceptance. The retained
+release candidate separately passes the bounded standalone PTY workload with
+initial content queries, mixed collection, exact preview clicks, validation,
+cleanup and result pipes; these functional checks make no latency-floor claim.
+
+The comparison used the agents-guide Markdown corpus with SHA-256
+=4647d2de7b25d49796c9f72416d80f1af483445f760cd3fc3b2ce3810cb03b06=
+and source-view Rust corpus with SHA-256
+=5fbd79a9c838b9ec217d64aaa04373e0d251da27d3da4ffc926bed97cd1cc7e0=.
+Reproduce by retaining the control and implementation revisions with
+=scripts/retain-bin.sh --tests= and comparing them with =scripts/bench_ab.py=:
+=--doc tests/corpus/agents-guide.md --synthetic-blocks 0 --rounds 6 --layouts 6
+--picker --picker-files 40 --picker-lines 80 --picker-keys 12=. Use their retained
+test executables for the default source-scroll workload.

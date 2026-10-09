@@ -623,3 +623,16 @@ choom -n 1000 -- python3 scripts/directory_phase_profile.py RETAINED_TESTS \
 :END:
 
 All rules of the measurement section of =performance.org=.
+
+* Standalone picker workloads
+:PROPERTIES:
+:ID: org:01a11ea3-878a-7319-9a10-45ef5af4ffe0
+:ADDED: [2026-10-08 Thu 20:09]
+:END:
+The standalone =pick= transport and acceptance run through the existing presenter
+and entry controller. Ordinary viewer/source-scroll and directory comparisons
+cover shared transport branches and disabled invocation policy. The standalone
+PTY checker separately verifies initial content occurrence queries, collection,
+validation and result transport, including command substitution and cleanup.
+These functional observations are not a physical input or SSH latency floor.
+Warm terminal writes and idle collection chrome retain allocation regressions.

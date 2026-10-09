@@ -380,10 +380,20 @@ fn needs_terminal(program: &str, arguments: &[String]) -> bool {
     }
 }
 
-/// Run an editor. A terminal editor gets the released terminal with inherited
-/// stdio; any other editor runs in the background, and a failed exit shows
+/// Run an editor. A terminal editor gets the released UI terminal; any other
+/// editor runs in the background, and a failed exit shows
 /// later as a notice.
-pub(super) fn run_editor(launch: EditorLaunch, output: &mut impl Write) -> io::Result<()> {
+pub(super) fn run_editor(
+    mut launch: EditorLaunch,
+    output: &mut super::presenter::UiOutput,
+) -> io::Result<()> {
+    if launch.terminal {
+        output.configure_child(&mut launch.command)?;
+    }
+    run_editor_configured(launch, output)
+}
+
+fn run_editor_configured(launch: EditorLaunch, output: &mut impl Write) -> io::Result<()> {
     let EditorLaunch {
         mut command,
         terminal,
@@ -707,7 +717,7 @@ mod tests {
         };
         let started = std::time::Instant::now();
         let mut output = Vec::new();
-        run_editor(launch, &mut output).unwrap();
+        run_editor_configured(launch, &mut output).unwrap();
         assert!(started.elapsed() < std::time::Duration::from_millis(250));
         assert!(output.is_empty());
         let deadline = started + std::time::Duration::from_secs(10);

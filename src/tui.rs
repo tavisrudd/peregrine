@@ -83,9 +83,11 @@ mod outline_tree;
 mod overlay;
 pub(crate) mod root_policy;
 use crate::panic_report;
+mod pick_invocation;
 mod position_notice;
 mod preparation;
 mod presenter;
+pub(crate) use presenter::base64 as encode_base64;
 mod preview;
 mod preview_point;
 mod resize_events;
@@ -161,7 +163,7 @@ use position_notice::{should_show_position_notice, NoticeFade, PositionData, Pos
 use preparation::{
     fit_active_view, fit_shown_document, run_search_stage, spawn_view_update, stage_view_change,
 };
-use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard};
+use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard, UiOutput};
 use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change, WinchFlag};
 #[cfg(test)]
 use search_ui::line_result_rows as line_search_result_rows;
@@ -6168,6 +6170,30 @@ struct Startup<'a> {
     duplicate: Option<&'a crate::paths::DuplicateId>,
     extra_files: &'a [PathBuf],
     frontend_uri: Option<String>,
+    pick: Option<crate::pick::Options>,
+}
+
+pub(crate) fn run_pick(
+    launch: entry_view::EntryLaunch,
+    options: crate::pick::Options,
+) -> io::Result<crate::pick::Outcome> {
+    let path = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
+    let empty = OutlineDocument::from_projection(
+        crate::mode::placeholder_mode(),
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+    )
+    .expect("empty picker startup projection");
+    run_session(
+        &empty,
+        &path,
+        None,
+        false,
+        Startup {
+            entry_launch: Some(launch),
+            pick: Some(options),
+            ..Startup::default()
+        },
+    )
 }
 
 fn run_interactive(
@@ -6177,16 +6203,45 @@ fn run_interactive(
     zoom: bool,
     startup: Startup<'_>,
 ) -> io::Result<()> {
+    run_session(source, path, target, zoom, startup).map(|_| ())
+}
+
+fn run_session(
+    source: &OutlineDocument,
+    path: &Path,
+    target: Option<InitialTarget>,
+    zoom: bool,
+    startup: Startup<'_>,
+) -> io::Result<crate::pick::Outcome> {
+    let mut output = if startup.pick.is_some() {
+        UiOutput::controlling_terminal()?
+    } else {
+        if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "interactive Org explorer needs a terminal",
+            ));
+        }
+        UiOutput::stdout()
+    };
     let _fatal = fatal_signal::FatalSignals::register();
     key_input::watch_for_hangup();
-    let result = panic_report::run_capturing(|| run_core(source, path, target, zoom, startup));
+    let result = panic_report::run_capturing(|| {
+        let guard = TerminalGuard::new(&output);
+        let result = run_core(source, path, target, zoom, startup, &mut output);
+        let cleanup = guard.finish();
+        match result {
+            Ok(outcome) => cleanup.map(|_| outcome),
+            Err(error) => Err(error),
+        }
+    });
     // Workers may still wait on children (a project scan, git, delta);
     // they must not outlive the viewer, whether it quit or panicked.
     async_open::kill_child_groups();
     // Input ending (the terminal closed, or a fatal signal noticed while the
     // loop waited) is a quit, not a failure to report to a dead terminal.
     let result = match result {
-        Err(error) if key_input::is_input_ended(&error) => Ok(()),
+        Err(error) if key_input::is_input_ended(&error) => Ok(crate::pick::Outcome::Cancelled),
         other => other,
     };
     // A fatal signal ended the loop as a quit; now end as the signal would.
@@ -6223,6 +6278,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
             .is_none_or(|mode| matches!(mode, KeyMode::Tree | KeyMode::EntrySearch));
     context.entries_live = nav.source_view.is_none() && nav.app.entries.is_some();
     context.picker_active = nav.primary.selection_session.is_some();
+    context.pick_invocation = nav.primary.pick_invocation.is_some();
     context.tree_focused = nav.source_view.as_ref().map_or_else(
         || window::CompanionView::tree_focused(&nav.app),
         window::CompanionView::tree_focused,
@@ -6294,7 +6350,8 @@ fn run_core(
     target: Option<InitialTarget>,
     zoom: bool,
     startup: Startup<'_>,
-) -> io::Result<()> {
+    mut output: &mut UiOutput,
+) -> io::Result<crate::pick::Outcome> {
     let Startup {
         initial_mode_runtime,
         initial_source_job,
@@ -6302,16 +6359,11 @@ fn run_core(
         duplicate,
         extra_files,
         mut frontend_uri,
+        pick,
     } = startup;
-    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "interactive Org explorer needs a terminal",
-        ));
-    }
     // Before the first size query, so a resize from here on is never lost.
     let winch = WinchFlag::register();
-    let (width, height) = terminal::size()?;
+    let (width, height) = output.size()?;
     // The one terminal size for this session. Every resize event updates it
     // before dispatch; views, pickers, jobs and the presenter all read it.
     let screen = ScreenSize {
@@ -6380,8 +6432,6 @@ fn run_core(
         }
         app
     };
-    let _guard = TerminalGuard;
-    let mut output = io::stdout();
     external::enter_terminal(&mut output)?;
     let background_ends: Vec<_> = if fast_section.is_some() {
         vec![source.len()]
@@ -6570,20 +6620,28 @@ fn run_core(
             },
         },
     };
-    pending_entries = entry_launch.take().and_then(|launch| {
+    pending_entries = if let Some(launch) = entry_launch.take() {
         match launch.admit(&mut runtime.navigation, runtime.frame.display.requested) {
             Ok(opening) => opening,
+            Err(error) if pick.is_some() => return Err(io::Error::other(error)),
             Err(error) => {
                 runtime.navigation.echo(error);
                 None
             }
         }
-    });
+    } else {
+        None
+    };
+    if let Some(options) = pick {
+        runtime.navigation.primary.pick_invocation =
+            Some(pick_invocation::Invocation::new(options));
+        pick_invocation::configure(&mut runtime.navigation);
+    }
     loop {
         // SIGHUP or SIGTERM: return like a quit, which drops every job and
         // restores the terminal; `run_interactive` then kills the children.
         if fatal_signal::received().is_some() {
-            return Ok(());
+            return Ok(crate::pick::Outcome::Cancelled);
         }
         runtime
             .frame
@@ -6673,6 +6731,15 @@ fn run_core(
             pending_entries = None;
             runtime.frame.display.redraw = true;
         }
+        pick_invocation::configure(&mut runtime.navigation);
+        if runtime.navigation.primary.pick_invocation.is_some() {
+            let Some(entries) = runtime.navigation.app.entries.as_ref() else {
+                return Ok(crate::pick::Outcome::Cancelled);
+            };
+            if let Some(error) = entries.pick_initial_error() {
+                return Err(io::Error::other(error));
+            }
+        }
         let entry_layout = runtime.navigation.app.frame_layout();
         let entry_frame_interval = paced_frame_interval(
             runtime.frame.display.requested.width,
@@ -6701,6 +6768,30 @@ fn run_core(
                 runtime.frame.display.requested.height,
             ) {
                 runtime.navigation.accept_picked(key, buffer);
+                runtime.frame.display.redraw = true;
+            }
+        }
+        if runtime
+            .navigation
+            .primary
+            .pick_invocation
+            .as_ref()
+            .is_some_and(pick_invocation::Invocation::pending)
+        {
+            let may_finish = runtime.frame.input.overlay.is_none()
+                && runtime.frame.input.deferred_event.is_none()
+                && runtime.frame.input.typeahead.is_empty()
+                && !key_input::poll(Duration::ZERO)?;
+            if let Some(outcome) = pick_invocation::poll(&mut runtime.navigation, may_finish) {
+                return Ok(outcome);
+            }
+            if runtime
+                .navigation
+                .primary
+                .pick_invocation
+                .as_ref()
+                .is_some_and(|invocation| !invocation.pending())
+            {
                 runtime.frame.display.redraw = true;
             }
         }
@@ -7512,7 +7603,7 @@ fn run_core(
                     || !service.client.connected()
                     || Instant::now() >= deadline
             }) {
-                return Ok(());
+                return Ok(crate::pick::Outcome::Cancelled);
             }
             if !service.client.connected() && service.pending.is_some() {
                 pending_source_open = None;
@@ -8313,7 +8404,7 @@ fn run_core(
                 &winch,
                 runtime.frame.display.surface,
                 || key_input::poll(Duration::ZERO),
-                terminal::size,
+                || output.size(),
             )? {
                 Some(resize) => resize,
                 None => key_input::read()?,
@@ -8339,6 +8430,26 @@ fn run_core(
             .input(Instant::now(), Trigger::of(&input));
         if ignored_input(&input) {
             continue;
+        }
+        let changes_pick_request = match &input {
+            Event::Key(key) => key.kind != KeyEventKind::Release && key.code != KeyCode::Null,
+            Event::Mouse(mouse) => matches!(
+                mouse.kind,
+                MouseEventKind::Down(_)
+                    | MouseEventKind::Drag(_)
+                    | MouseEventKind::ScrollUp
+                    | MouseEventKind::ScrollDown
+            ),
+            Event::Paste(_) => true,
+            _ => false,
+        };
+        if changes_pick_request {
+            if let Some(invocation) = runtime.navigation.primary.pick_invocation.as_mut() {
+                invocation.cancel_request();
+                if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                    entries.cancel_pick_notice();
+                }
+            }
         }
         if runtime.navigation.app.entries.is_some()
             && runtime
@@ -8369,7 +8480,7 @@ fn run_core(
             }
         }
         if override_quits(&mut runtime.frame.input.keymap, &input) {
-            return Ok(());
+            return Ok(crate::pick::Outcome::Cancelled);
         }
         if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
             root_path = root;
@@ -8390,12 +8501,10 @@ fn run_core(
         // (the read above always leaves `runtime.frame.input.deferred_event` empty), and a
         // replayed C-l refreshes the tmux clients then.
         let checks_size = winch.take() || refreshes;
-        let (resized, replay) = resize_on_size_change(
-            input,
-            checks_size,
-            runtime.frame.display.surface,
-            terminal::size,
-        );
+        let (resized, replay) =
+            resize_on_size_change(input, checks_size, runtime.frame.display.surface, || {
+                output.size()
+            });
         input = resized;
         if replay.is_some() {
             runtime.frame.input.deferred_event = replay;
@@ -8458,7 +8567,7 @@ fn run_core(
                 _ => false,
             };
             if bury {
-                return Ok(());
+                return Ok(crate::pick::Outcome::Cancelled);
             }
             match typeahead_input(&input) {
                 TypeaheadInput::Quit | TypeaheadInput::Queue => {
@@ -8510,7 +8619,7 @@ fn run_core(
                     if pending_initial_source.is_some()
                         || runtime.frame.display.initial_resource.pending() =>
                 {
-                    return Ok(());
+                    return Ok(crate::pick::Outcome::Cancelled);
                 }
                 TypeaheadInput::Quit | TypeaheadInput::Queue => {
                     if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
@@ -8606,6 +8715,19 @@ fn run_core(
                             mouse.row as usize,
                             mouse.column as usize,
                         ) {
+                            if command == ViewCommand::PreviewOpenPoint
+                                && runtime.navigation.primary.pick_invocation.is_some()
+                            {
+                                entries.preview_pick_click(
+                                    &mut runtime.navigation,
+                                    mouse.row as usize,
+                                    mouse.column as usize,
+                                    serial,
+                                )?;
+                                runtime.navigation.app.entries = Some(entries);
+                                runtime.frame.display.redraw = true;
+                                continue;
+                            }
                             let opened = entries.preview_pointer(
                                 &mut runtime.navigation,
                                 command,
@@ -8888,7 +9010,27 @@ fn run_core(
                         service.dispatched();
                     }
                 }
-                let resolution = runtime.frame.input.resolve_key(key, from_deferred);
+                let mut resolution = runtime.frame.input.resolve_key(key, from_deferred);
+                if runtime.navigation.primary.pick_invocation.is_some() {
+                    if let KeyResolution::Command(command) = resolution {
+                        if !command.standalone_pick_allowed() {
+                            runtime
+                                .navigation
+                                .echo("This command is unavailable during picking".to_owned());
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                        resolution = match command {
+                            ViewCommand::PickerAccept => {
+                                KeyResolution::Command(ViewCommand::MenuAccept)
+                            }
+                            ViewCommand::PickerCancel => {
+                                KeyResolution::Command(ViewCommand::BuryBuffer)
+                            }
+                            _ => resolution,
+                        };
+                    }
+                }
                 runtime.frame.input.which_key_visible = false;
                 runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
                     .then(|| Instant::now() + WHICH_KEY_DELAY);
@@ -8907,7 +9049,7 @@ fn run_core(
                                     | ViewCommand::Quit
                             )
                         {
-                            return Ok(());
+                            return Ok(crate::pick::Outcome::Cancelled);
                         }
                         if matches!(
                             command,
@@ -8921,6 +9063,45 @@ fn run_core(
                             && matches!(command, ViewCommand::BuryBuffer | ViewCommand::KillBuffer)
                         {
                             runtime.frame.input.cancel_deferred(ViewCommand::MenuAccept);
+                        }
+                        if command == ViewCommand::MenuAccept
+                            && runtime
+                                .navigation
+                                .primary
+                                .pick_invocation
+                                .as_ref()
+                                .is_some_and(|invocation| {
+                                    runtime
+                                        .navigation
+                                        .app
+                                        .entries
+                                        .as_ref()
+                                        .is_some_and(|entries| {
+                                            invocation.handles_enter(
+                                                entries,
+                                                runtime
+                                                    .navigation
+                                                    .primary
+                                                    .selection_session
+                                                    .as_ref(),
+                                            )
+                                        })
+                                })
+                        {
+                            if let Some(outcome) = pick_invocation::request(&mut runtime.navigation)
+                            {
+                                return Ok(outcome);
+                            }
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                        if command == ViewCommand::PickerMode
+                            && runtime.navigation.primary.pick_invocation.is_some()
+                        {
+                            runtime.navigation.echo(
+                                "Collection policy belongs to this picker invocation".to_owned(),
+                            );
+                            continue;
                         }
                         if command == ViewCommand::PickerMode {
                             runtime.navigation.toggle_selection();
@@ -9026,7 +9207,9 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
-                    KeyResolution::Command(ViewCommand::Quit) => return Ok(()),
+                    KeyResolution::Command(ViewCommand::Quit) => {
+                        return Ok(crate::pick::Outcome::Cancelled)
+                    }
                     KeyResolution::Command(command) if command.is_window_command() => {
                         if pending_source_open.is_some() || pending_visit.is_some() {
                             // The open lands in the window that asked for it.
@@ -9322,12 +9505,13 @@ fn run_core(
                         };
                         let status = match launch.and_then(|launch| {
                             let terminal = launch.terminal;
-                            let result = external::run_editor(launch, &mut output);
+                            let result = external::run_editor(launch, output);
                             if terminal {
                                 resume_screen(
                                     &mut runtime.frame.display.presenter,
                                     runtime.frame.display.surface,
                                     &mut runtime.frame.input.deferred_event,
+                                    output,
                                 );
                             }
                             result
@@ -9351,6 +9535,7 @@ fn run_core(
                             &mut runtime.frame.display.presenter,
                             runtime.frame.display.surface,
                             &mut runtime.frame.input.deferred_event,
+                            output,
                         );
                         if let Err(error) = stopped {
                             set_echo(
@@ -9490,7 +9675,7 @@ fn run_core(
                         };
                         let Some((visit, route)) = visit else {
                             if command == ViewCommand::KillBuffer {
-                                return Ok(());
+                                return Ok(crate::pick::Outcome::Cancelled);
                             }
                             runtime.frame.display.redraw = true;
                             continue;
@@ -9835,7 +10020,7 @@ fn run_core(
                     runtime.frame.display.requested.width,
                     runtime.frame.display.requested.height,
                 ) else {
-                    return Ok(());
+                    return Ok(crate::pick::Outcome::Cancelled);
                 };
                 // A return supersedes a link still opening.
                 pending_source_open = None;
@@ -10077,6 +10262,8 @@ fn run_core(
                                 | ViewCommand::EntryContentScope
                                 | ViewCommand::EntryContentView
                                 | ViewCommand::PickerMode
+                                | ViewCommand::PickerAccept
+                                | ViewCommand::PickerCancel
                                 | ViewCommand::PickerToggleSelection
                                 | ViewCommand::PickerCollectFile
                                 | ViewCommand::PickerClearSelection
@@ -10158,7 +10345,7 @@ fn run_core(
             ) {
                 FilePickerAction::Keep => runtime.frame.input.overlay = Overlay::FilePicker(picker),
                 FilePickerAction::Closed => {}
-                FilePickerAction::Quit => return Ok(()),
+                FilePickerAction::Quit => return Ok(crate::pick::Outcome::Cancelled),
                 FilePickerAction::Accepted { new_root } => {
                     if let Some(new_root) = new_root {
                         root_path = new_root;
@@ -10314,7 +10501,7 @@ fn run_core(
                 }
                 if runtime.navigation.app.tree_only() {
                     if runtime.navigation.app.key(key) {
-                        return Ok(());
+                        return Ok(crate::pick::Outcome::Cancelled);
                     }
                     runtime.frame.display.redraw = true;
                 } else if runtime.navigation.app.viewport_preview.is_some() {
@@ -10322,7 +10509,7 @@ fn run_core(
                         || (key.modifiers.contains(KeyModifiers::ALT)
                             && key.code == KeyCode::Char('/'))
                     {
-                        return Ok(());
+                        return Ok(crate::pick::Outcome::Cancelled);
                     }
                     if key.code == KeyCode::Esc
                         || key.modifiers.contains(KeyModifiers::CONTROL)
@@ -10351,12 +10538,12 @@ fn run_core(
                         runtime.frame.input.burst = 0;
                         runtime.frame.display.redraw = true;
                     } else if runtime.navigation.app.key(key) {
-                        return Ok(());
+                        return Ok(crate::pick::Outcome::Cancelled);
                     } else {
                         runtime.frame.display.redraw = true;
                     }
                 } else if runtime.navigation.app.key(key) {
-                    return Ok(());
+                    return Ok(crate::pick::Outcome::Cancelled);
                 } else {
                     runtime.frame.display.redraw = true;
                 }

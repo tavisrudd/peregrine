@@ -68,6 +68,41 @@ pub(crate) struct Candidate {
     pub(crate) label: String,
 }
 impl Candidate {
+    /// A picker-owned location from producer-proved literal source bytes.
+    /// Keep the lookup spelling supplied by the mark; snapshot loading may use
+    /// another spelling of the same file. The stamp is validation proof only.
+    pub(crate) fn from_literal(
+        path: &Path,
+        position: &crate::position::LiteralPosition,
+    ) -> Option<Arc<Self>> {
+        let resource = position.resource();
+        if resource.revision.is_some() || !resource.has_physical_origin() {
+            return None;
+        }
+        let stamp = resource.file_stamp.clone()?;
+        let (line, column) = resource.line_column(position.byte())?;
+        let mut key = path.as_os_str().as_encoded_bytes().to_vec();
+        key.extend_from_slice(b"\0L");
+        key.extend_from_slice(&(position.byte() as u64).to_be_bytes());
+        Some(Arc::new(Self {
+            id: CandidateId {
+                producer: "core/picker-mode",
+                key: key.into(),
+            },
+            target: Target::Location {
+                path: path.to_owned(),
+                hint: SourceHint {
+                    stamp,
+                    byte: position.byte(),
+                },
+            },
+            label: crate::input_safety::sanitize_label_owned(format!(
+                "{}:{line}:{column}",
+                crate::paths::display_path(path)
+            )),
+        }))
+    }
+
     /// The collection provider owns derived file keys; original producer keys
     /// remain opaque. Exact target deduplication joins this file to other aliases.
     pub(crate) fn containing_file(&self) -> Arc<Self> {
@@ -198,7 +233,6 @@ impl SelectionSession {
     pub(crate) fn revision(&self) -> u64 {
         self.revision
     }
-    #[cfg(test)]
     pub(crate) fn members(&self) -> &[Arc<Candidate>] {
         &self.members
     }
@@ -352,6 +386,65 @@ mod tests {
 
     fn stamp(path: &str) -> crate::resource::FileStamp {
         crate::resource::FileStamp::from_metadata(&std::fs::metadata(path).unwrap())
+    }
+
+    #[test]
+    fn preview_locations_keep_literal_proof_and_raw_lookup_spelling() {
+        let text = "a\té\r\nnext\n";
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("source", text.as_bytes())]);
+        let loaded_path = fixture.path().join("source");
+        let resource =
+            crate::resource::ResourceData::from_file(text.as_bytes().to_vec(), None, &loaded_path);
+        let position =
+            crate::position::LiteralPosition::new(&resource, 4, crate::document::Affinity::Before)
+                .unwrap();
+        let lookup = fixture.path().join("alias/../source");
+        let candidate = Candidate::from_literal(&lookup, &position).unwrap();
+        assert_eq!(candidate.id.producer, "core/picker-mode");
+        assert_eq!(candidate.target.path().as_os_str(), lookup.as_os_str());
+        let Target::Location { hint, .. } = &candidate.target else {
+            panic!("literal preview must produce a location");
+        };
+        assert_eq!(hint.byte, 4);
+        assert_eq!(Some(&hint.stamp), resource.file_stamp.as_ref());
+        assert!(candidate.label.ends_with(":1:4"));
+
+        let mut session = SelectionSession::new(WindowRef::PRIMARY);
+        assert!(session.collect(candidate.clone()).unwrap());
+        let mut alias = (*candidate).clone();
+        alias.id.producer = "test/search";
+        alias.id.key = Arc::from(b"opaque-search-key".as_slice());
+        assert!(!session.collect(Arc::new(alias)).unwrap());
+        assert!(!session.collect(candidate).unwrap());
+        let second =
+            crate::position::LiteralPosition::new(&resource, 6, crate::document::Affinity::Before)
+                .unwrap();
+        assert!(session
+            .collect(Candidate::from_literal(&lookup, &second).unwrap())
+            .unwrap());
+        assert_eq!(session.members().len(), 2);
+    }
+
+    #[test]
+    fn preview_locations_refuse_unstamped_and_pinned_snapshots() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("source", b"text")]);
+        let path = fixture.path().join("source");
+        for resource in [
+            crate::resource::ResourceData::new(b"text".to_vec(), None),
+            crate::resource::ResourceData::from_file(
+                b"text".to_vec(),
+                Some("HEAD".to_owned()),
+                &path,
+            ),
+        ] {
+            let position = crate::position::LiteralPosition::new(
+                &resource,
+                0,
+                crate::document::Affinity::Before,
+            )
+            .unwrap();
+            assert!(Candidate::from_literal(&path, &position).is_none());
+        }
     }
 
     #[test]
