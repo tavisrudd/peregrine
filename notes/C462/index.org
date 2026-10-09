@@ -38,7 +38,8 @@ and [[file-rev:07b9cf77:src/tui/file_picker.rs][the file picker]] through their
 existing root-change interfaces. The user explicitly requires ov to control
 the UI. Zoxide supplies directory candidates through a noninteractive query
 on a worker; ov owns the searchable menu, completion, movement, acceptance
-and cancellation. Use one directory-selection command and one guarded result
+and cancellation. The choices come exclusively from zoxide; do not supplement
+them with recent files, directory scans, project roots or other history. Use one directory-selection command and one guarded result
 application path. Do not launch zoxide interactive selection or fzf, or hand
 the terminal to an external picker.
 
