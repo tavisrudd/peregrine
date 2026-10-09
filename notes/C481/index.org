@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C481
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User bug report: after buffer reload, including c list refresh, a visible outline tree can no longer be closed with q
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a122aa-6838-70b6-bab8-9415a4ac43fa
 :ADDED: [2026-10-09 Fri 14:55]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 15:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C481 — Keep outline trees closable after buffer reload
 #+date: 2026-10-09
@@ -38,13 +43,46 @@ retained visibility, actual focus and active keymap state. Finish after =q=
 closes the restored tree at desktop and phone widths, with peer-window and
 preview-mode retention intact. Do not introduce a view-specific workaround.
 
-* TODO Coherent outline state after refresh
+* DONE Coherent outline state after refresh
 :PROPERTIES:
 :ID: org:01a122aa-6838-70b6-bab8-9412529f7283
 :ADDED: [2026-10-09 Fri 14:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 15:32] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Compare replacement state with the earlier preview-mode fix. Identify the
 state that disagrees after replacement and repair its authoritative transfer or
 publication boundary. Cover closing by the real named command after both file
 reload and a generated-buffer update.
+
+The reload retained the tree controller's visibility and focus, but it also
+left =companion_preview= true after using that temporary reservation to reflow
+the replacement. =core/tree-hide= cleared the native tree's =shown= state;
+the leftover reservation still requested a wide companion pane. Restoration
+now releases the reservation after rebuilding the native tree. A geometry
+worker separately restores its captured live reservation after preparation,
+and link-preview mode keeps its independent intent.
+
+The shared replacement regression checks a file and a virtual Org packet with
+focused and contents-focused peer windows. It invokes the named hide command
+and verifies that the pane disappears. Real-terminal checks also exercised
+ordinary Org and source reloads and a subscribed =c list= refresh at desktop
+and phone widths, including pointers over the tree and contents. The updated
+packet appeared, and =q= closed the tree without exiting the viewer. The
+prepended heading remains reachable with Home; its absence from the initial
+tree frame is the retained selection and viewport, not stale outline data.
+Private terminal screenshots confirmed both the open and closed geometry.
+
+This adds one scalar write per replacement and no frame or row work. Against
+clean =89ac2f36=, a retained candidate from the C481 worktree passed six
+interleaved control/candidate/A-A rounds at 100 and 54 columns with matching
+decorated output. Median per-copy instruction ratios across the document
+corpus were 0.99685–1.00253, within the corpus path-layout spread; A-A nulls
+stayed near 1. Source-scroll output matched with no failed runs, and cold/warm
+frame percentiles were effectively unchanged. The comparison does not time
+the rare reload itself; the live terminal checks establish that behavior.
+Workspace tests, Clippy with warnings denied, and formatting passed.

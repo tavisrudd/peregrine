@@ -194,7 +194,10 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/document_view/reload.rs=: document state capture and restoration for
   explicit reload, using unique worker-side origin correspondence to transfer
   validated positions. Ambiguous saved marks are discarded; outline anchors
-  supply ordinary point and scope fallback.
+  supply ordinary point and scope fallback. A temporary companion reservation
+  holds contents width during reflow; after the native tree is rebuilt, its
+  =shown= state alone owns pane placement. Closing the restored tree therefore
+  releases the pane even when the replacement arrived from a controller.
 - =src/tui/document_view/adoption.rs=: staged App adoption using shared logical
   layout transfer, rebasing,
   search landing and retained window state. Existing workers still publish App;

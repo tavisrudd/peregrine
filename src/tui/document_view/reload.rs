@@ -466,6 +466,10 @@ impl State {
             tree.state.accepting = layout.companion.accepting;
             tree.state.hide_after_accept = layout.companion.hide_after_accept;
         }
+        // Reflow used this temporary reservation before the native tree was
+        // rebuilt. The tree now owns visibility; retaining the reservation
+        // would leave its pane open after HideTree clears `shown`.
+        app.companion_preview = false;
         if let Some(capture) = &self.search {
             capture.restore(
                 app,
@@ -1264,6 +1268,55 @@ mod tests {
         assert!(refreshed.link_preview.is_some());
         assert!(refreshed_peer.link_preview.is_none());
         assert!(refreshed_peer.frame_layout().link_preview.is_none());
+    }
+
+    #[test]
+    fn replaced_document_and_virtual_packet_release_tree_reservation_after_hide() {
+        let permit = WorkerPermit::for_test();
+        for name in ["outline-reload.org", "ov+cards://list"] {
+            let path = Path::new(name);
+            let old = OutlineDocument::from_source(
+                &crate::mode::ORG_MODE,
+                "* First\nbody\n* Second\nbody\n",
+                path,
+            );
+            let mut primary = App::from_document(&old, path, 100, 30);
+            let mut peer = primary.attached_view(54, 30, None);
+            primary.enter_tree();
+            peer.enter_tree();
+            // A visible companion may remain open while contents has focus.
+            window::companion_command(&mut peer, keymap::Command::ToggleTree);
+            assert!(primary.tree_visible);
+            assert!(!peer.tree_visible);
+            assert!(peer.tree_cache.as_ref().unwrap().state.shown);
+
+            let state = State::capture(&mut primary, false);
+            let peer_state = State::capture_window(&mut peer, false, &state);
+            let target = OutlineDocument::from_source(
+                &crate::mode::ORG_MODE,
+                "* Added\nnew body\n* First\nbody\n* Second\nbody\n",
+                path,
+            );
+            let map = Map::new(&state, &target, &[&peer_state], &permit).unwrap();
+            let mut refreshed = App::from_document(&target, path, 100, 30);
+            state
+                .restore_with_map(&mut refreshed, &map, &permit, true)
+                .unwrap();
+            let mut refreshed_peer = refreshed.attached_view(54, 30, None);
+            peer_state
+                .restore_with_map(&mut refreshed_peer, &map, &permit, false)
+                .unwrap();
+
+            for (app, focused) in [(&mut refreshed, true), (&mut refreshed_peer, false)] {
+                assert_eq!(app.tree_visible, focused);
+                assert!(app.tree_cache.as_ref().unwrap().state.shown);
+                assert!(!app.companion_preview);
+                assert!(window::companion_command(app, keymap::Command::HideTree));
+                assert!(!app.tree_visible);
+                assert!(!app.tree_cache.as_ref().unwrap().state.shown);
+                assert!(app.frame_layout().companion.is_none());
+            }
+        }
     }
 
     #[test]
