@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C481
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User bug report: after buffer reload, including c list refresh, a visible outline tree can no longer be closed with q
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a122aa-6838-70b6-bab8-9415a4ac43fa
+:ADDED: [2026-10-09 Fri 14:55]
+:END:
+#+title: C481 — Keep outline trees closable after buffer reload
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a122aa-6838-70b6-bab8-94142d35799c
+:ADDED: [2026-10-09 Fri 14:55]
+:END:
+
+A visible outline tree can become impossible to close with =q= after a
+buffer reload, notably a subscribed =c list= refresh. The user suspects the
+same state-transfer defect as [[file:../C469/index.org][the link-preview refresh bug]] and asks to fix the
+shared root cause if confirmed.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a122aa-6838-70b6-bab8-9413a7ebb59a
+:ADDED: [2026-10-09 Fri 14:55]
+:END:
+
+Allowed paths are shared document/source reload and adoption, outline companion
+state and command dispatch, regression checks and relevant context docs.
+Reproduce ordinary and subscribed replacement with a visible tree; distinguish
+retained visibility, actual focus and active keymap state. Finish after =q=
+closes the restored tree at desktop and phone widths, with peer-window and
+preview-mode retention intact. Do not introduce a view-specific workaround.
+
+* TODO Coherent outline state after refresh
+:PROPERTIES:
+:ID: org:01a122aa-6838-70b6-bab8-9412529f7283
+:ADDED: [2026-10-09 Fri 14:55]
+:END:
+
+Compare replacement state with the earlier preview-mode fix. Identify the
+state that disagrees after replacement and repair its authoritative transfer or
+publication boundary. Cover closing by the real named command after both file
+reload and a generated-buffer update.

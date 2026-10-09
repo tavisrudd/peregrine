@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C480
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: Org header lines such as c list keep individual links clickable; text before :: links back to the heading itself
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a122a8-bf33-74b9-b9fe-e698cfffa644
+:ADDED: [2026-10-09 Fri 14:54]
+:END:
+#+title: C480 — Preserve individual links in Org header lines
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a122a8-bf33-74b9-b9fe-e697b34313e8
+:ADDED: [2026-10-09 Fri 14:54]
+:END:
+
+Generated Org headings such as =c list= contain several links after =::=.
+The header currently treats the rendered heading as one navigation target.
+The user wants each embedded link to retain its own clickable target; the
+text before =::= may navigate back to the heading itself.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a122a8-bf33-74b9-b9fe-e696c398742e
+:ADDED: [2026-10-09 Fri 14:54]
+:END:
+
+Allowed paths are shared header preparation and hit testing, Org link facts,
+regression checks, README and drawing/navigation context documentation. Preserve
+source and presented-frame authority when mapping header cells to links. Finish
+after separate links, heading-prefix clicks, clipped and wrapped headers, and
+ordinary headers work at desktop and phone widths.
+
+* TODO Clickable header link spans
+:PROPERTIES:
+:ID: org:01a122a8-bf33-74b9-b9fe-e69544170f20
+:ADDED: [2026-10-09 Fri 14:54]
+:END:
+
+Prepare header link spans through the shared header contract. Preserve each
+original target after =::= and use the heading destination for the prefix.
+Verify pointer precedence and clipping without adding a separate Org painter.
