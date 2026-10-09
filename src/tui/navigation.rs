@@ -213,6 +213,17 @@ impl Buffer {
         }
     }
 
+    /// Canonical identity of the displayed payload, independently of its request.
+    pub(super) fn resource_identity(&self) -> (&Path, &Option<String>) {
+        match self {
+            Self::Document(document) => (
+                &document.app.buffer.path,
+                &document.app.buffer.resource.revision,
+            ),
+            Self::Source(view) => (view.link_path(), &view.buffer.resource.revision),
+        }
+    }
+
     pub(super) fn resource_data(&self) -> std::sync::Arc<crate::resource::ResourceData> {
         match self {
             Self::Document(document) => document.app.buffer.resource.clone(),

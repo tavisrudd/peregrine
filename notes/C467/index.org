@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C467
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: avoid repeating current-document header in same-file link previews
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a12201-4169-7524-9c55-2d73fbfb831c
+:ADDED: [2026-10-09 Fri 11:51]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 11:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C467 — Hide duplicate same-document preview headers
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12201-4169-7524-9c55-2d728e9cc00f
+:ADDED: [2026-10-09 Fri 11:51]
+:END:
+
+The user requests one visible document header when a passive link preview
+targets another position in the current resource. The filename modeline remains.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12201-4169-7524-9c55-2d71bd854588
+:ADDED: [2026-10-09 Fri 11:51]
+:END:
+
+Allowed paths are the shared header painter, auxiliary preview options, link
+companion, shared buffer identity and their tests, terminal checkers, README,
+design decisions and routed context docs.
+Keep provider body/modeline and mouse geometry unchanged. Match the displayed
+resolved resource identity, including revision; do not use pending selection or
+header text equality. Verify same-resource and other-resource previews, retained
+loading, wheel and resizing at desktop and phone widths.
+
+* DONE Hide duplicate same-document preview headers
+:PROPERTIES:
+:ID: org:01a12201-4169-7524-9c55-2d703f910947
+:ADDED: [2026-10-09 Fri 11:51]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 12:07] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+
+The shared painter accepts an empty header rectangle to omit header text,
+without shifting content or pointer geometry. The link companion selects this
+option when the displayed canonical resource and revision match the host.
+Other previews keep their existing header policy.
+
+This removes a header draw for each same-resource preview frame and adds one
+bounded resource-key comparison. It adds no preparation, scan or allocation.
+
+Same-resource previews omit only the breadcrumb text and retain the reserved
+row, body, filename modeline and painted pointer geometry. Other-resource
+previews retain their breadcrumb. The comparison reads the displayed payload's
+borrowed canonical path and revision; a request's fallback origin key cannot
+misclassify an external-file preview. Independent review confirmed the retained
+provider policy during loading and the shared default header policy for pickers.
+
+Completed-frame checks pass at widths 100 and 54 for local named anchors,
+external-file headings, both modelines, independent preview wheel movement,
+retained previews, hover and resizing. The actual =c list= section-count ID
+resolves back to the same generated resource and omits the duplicate header.
+The migration-plan preview, click and return remain working. Private-terminal
+screenshots at both widths confirm alignment and the blank header row.
+
+Formatting, workspace tests, clippy and card validation pass. Warm companion
+painting and unchanged selection retain their zero-allocation regression gate.
+Six interleaved release rounds against the production-equivalent control from
+[[file:../C466/index.org][provider resolution]] have identical decorated ADR output and median instruction
+ratios of 1.000 at both widths, matching the control null. Shared source-scroll
+output parity holds and warm arrow, page and wheel cases have no frames over
+8 ms. The comparison uses Rust 1.99.0, CPU 18, address randomization disabled,
+fully enabled counters and the existing print/source-scroll recipe; it checks
+the shared paths with the companion disabled, while the enabled path has its
+allocation and terminal checks above.

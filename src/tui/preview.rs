@@ -376,6 +376,13 @@ impl AuxiliaryPreview {
         self.engine.auxiliary_shown().map(|shown| &shown.target)
     }
 
+    pub(super) fn displays_resource(&self, key: &BufferKey) -> bool {
+        self.engine.auxiliary_shown().is_some_and(|shown| {
+            let (path, revision) = shown.buffer.payload().resource_identity();
+            path == key.0 && revision == &key.1
+        })
+    }
+
     /// Hidden companions retain their intent and cached provider, while revoked
     /// selection prevents cancelled worker results from publishing off screen.
     pub(super) fn suspend(&mut self) {
@@ -471,6 +478,19 @@ impl AuxiliaryPreview {
         canvas: &mut super::canvas::Canvas,
         layout: super::window::FrameLayout,
     ) -> std::io::Result<()> {
+        self.draw_in_with_header(canvas, layout, true)
+    }
+
+    /// Host-selected chrome policy leaves body and pointer geometry unchanged.
+    pub(super) fn draw_in_with_header(
+        &mut self,
+        canvas: &mut super::canvas::Canvas,
+        mut layout: super::window::FrameLayout,
+        show_header: bool,
+    ) -> std::io::Result<()> {
+        if !show_header {
+            layout.rects.header.height = 0;
+        }
         if let Placement::Auxiliary {
             shown: Some(shown), ..
         } = &mut self.engine.placement

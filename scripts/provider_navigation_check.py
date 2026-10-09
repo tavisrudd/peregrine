@@ -14,7 +14,9 @@ toggling, cancellation and return to the originating card packet. Set
 ``--c-binary`` and ``--ov-binary`` to test non-installed builds. The optional
 ``--link-preview`` case previews the migration-plan ID from ``c list``, follows
 it with an ordinary click and returns to the generated list. Use
-``--link-preview-only`` to run that case alone at both widths.
+``--link-preview-only`` to run that case alone at both widths. Add
+``--same-document-header`` to check the top todo-count ID's header suppression
+in the same generated list resource.
 """
 
 from __future__ import annotations
@@ -376,6 +378,33 @@ def exercise_link_preview(c_binary: Path, ov_binary: Path, root: Path,
         assert not (scratch / "open.log").exists(), "preview or click performed external handoff"
 
 
+def exercise_generated_header(c_binary: Path, ov_binary: Path, root: Path,
+                              width: int, scratch: Path) -> None:
+    """A c list section-count ID resolves back to the same generated resource."""
+    scratch.mkdir(parents=True)
+    command = c_command(c_binary, root, ["list"], explicit_root=True)
+    with Terminal(command, cwd=root / "src", width=width,
+                  scratch=scratch, ov_binary=ov_binary) as view:
+        view.wait_screen("generated c list packet")
+        view.send(b"\x13todo:")
+        view.wait_for(lambda screen: prompt_contains(screen, "Isearch", "todo:"),
+                      "generated todo section-count link")
+        view.send(b"\r")
+        view.wait_for(lambda screen: "Isearch" not in screen and "todo:" in screen,
+                      "point on generated todo section-count ID")
+        before = view.frames
+        view.send(b"\x1bxorg-link-preview-mode\r")
+        view.wait_for(lambda screen: view.frames > before and "M-x" not in screen
+                      and "list" in view.rows()[-4] and "list" in view.rows()[-2],
+                      "same-generated-resource preview filename modeline")
+        pane_x = (width - 1) // 2 + 1 if width >= 80 else 0
+        pane_y = 1 if width >= 80 else 1 + (HEIGHT - 3 + 1) // 2
+        assert not view.rows()[pane_y][pane_x:].strip(), (
+            f"generated todo preview repeated the source breadcrumb\n{view.text()}")
+        assert "Failed" not in view.text(), view.text()
+        assert not (scratch / "open.log").exists(), "generated preview performed external handoff"
+
+
 def packet_present(screen: str, snapshot: str) -> bool:
     """Use visible packet prose, not the modeline or transient echo line."""
     candidates = [line.strip() for line in snapshot.splitlines()
@@ -410,6 +439,8 @@ def main() -> None:
                         help="also preview and follow the migration-plan ID from c list")
     parser.add_argument("--link-preview-only", action="store_true",
                         help="run only the generated c list link-preview case")
+    parser.add_argument("--same-document-header", action="store_true",
+                        help="also check header suppression for c list's top todo-count ID")
     parser.add_argument("--scratch", type=Path,
                         default=Path.home() / ".cache/org-view/c441-pty")
     args = parser.parse_args()
@@ -436,6 +467,9 @@ def main() -> None:
                                      dir=args.scratch) as temporary:
         run_root = Path(temporary)
         for width in WIDTHS:
+            if args.same_document_header:
+                exercise_generated_header(c_binary, ov_binary, root, width,
+                                          run_root / f"{width}-generated-header")
             if args.link_preview or args.link_preview_only:
                 exercise_link_preview(c_binary, ov_binary, root, width,
                                       run_root / f"{width}-link-preview")

@@ -277,6 +277,9 @@ impl HeaderLine {
         rect: Rect,
         now: Instant,
     ) {
+        if rect.height == 0 {
+            return;
+        }
         let mut region = canvas.region(rect);
         let canvas = &mut region;
         let width = rect.width;

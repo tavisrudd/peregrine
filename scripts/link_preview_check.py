@@ -238,6 +238,81 @@ def check_wheel(binary: Path, root: Path, width: int) -> None:
         assert not viewer.open_log.exists(), "preview wheel performed external handoff"
 
 
+def check_same_document_header(binary: Path, root: Path, width: int) -> None:
+    """Keep origin breadcrumbs while suppressing only same-document preview headers."""
+    origin = root / "same-header.org"
+    origin.write_text(
+        "#+STARTUP: showall\n* HEADER ORIGIN\n"
+        + "".join(f"- Origin filler {index:03d}\n" for index in range(45))
+        + "- [[#local-destination][LOCAL LINK]] then "
+        "[[file:other-header.org::*Remote destination][REMOTE LINK]]\n"
+        "** Local destination\n<<local-destination>>\n"
+        + "".join(f"- LOCAL PREVIEW ROW {index:03d}\n" for index in range(80))
+    )
+    (root / "other-header.org").write_text(
+        "#+STARTUP: showall\n* REMOTE HEADER\n"
+        + "".join(f"- Remote filler {index:03d}\n" for index in range(35))
+        + "** Remote destination\n"
+        + "".join(f"- REMOTE PREVIEW ROW {index:03d}\n" for index in range(80))
+    )
+
+    def search(viewer: Viewer, query: str) -> None:
+        viewer.send(b"\x13" + query.encode())
+        viewer.wait_for(lambda screen: "Isearch" in screen and query in screen,
+                        f"contents search for {query}")
+        viewer.send(b"\r")
+        viewer.wait_for(lambda screen: "Isearch" not in screen and query in screen,
+                        f"point on {query}")
+
+    # The passive pane retains the normal header row, body and filename modeline.
+    pane_x = (width - 1) // 2 + 1 if width >= 80 else 0
+    pane_y = 1 if width >= 80 else 1 + (30 - 3 + 1) // 2
+
+    def wheel(viewer: Viewer, marker: str) -> None:
+        point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
+        for row, line in enumerate(viewer.rows()):
+            if row <= pane_y:
+                continue
+            column = line.find(marker, pane_x)
+            if column >= 0:
+                event = f"\x1b[<65;{column + 1};{row + 1}M".encode()
+                viewer.send(event * 32)
+                viewer.wait_for(lambda _screen: marker not in "\n".join(
+                    line[pane_x:] for line in viewer.rows()[pane_y + 1:]),
+                    f"independent wheel on {marker}")
+                assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == point, (
+                    "preview wheel moved origin point")
+                return
+        raise AssertionError(f"preview wheel marker missing: {marker}\n{viewer.text()}")
+
+    with Viewer(binary, [origin], width, root) as viewer:
+        viewer.wait_text("Origin filler")
+        search(viewer, "LOCAL LINK")
+        before = viewer.frames
+        viewer.execute("org-link-preview-mode")
+        viewer.wait_for(lambda screen: viewer.frames > before and "M-x" not in screen
+                        and screen.count("same-header.org") == 2
+                        and "LOCAL PREVIEW ROW 000" in "\n".join(
+                            line[pane_x:] for line in viewer.rows()[pane_y + 1:]),
+                        "same-document preview provider and filename modeline")
+        assert "HEADER ORIGIN" in viewer.rows()[0], viewer.text()
+        assert not viewer.rows()[pane_y][pane_x:].strip(), (
+            f"same-document preview repeated its breadcrumb\n{viewer.text()}")
+        assert viewer.text().count("same-header.org") == 2, (
+            f"same-document preview lost its filename modeline\n{viewer.text()}")
+        wheel(viewer, "LOCAL PREVIEW ROW 000")
+        assert not viewer.rows()[pane_y][pane_x:].strip(), viewer.text()
+        search(viewer, "REMOTE LINK")
+        viewer.wait_text("REMOTE PREVIEW ROW 000")
+        assert "HEADER ORIGIN" in viewer.rows()[0], viewer.text()
+        assert "REMOTE HEADER" in viewer.rows()[pane_y][pane_x:], (
+            f"other-file preview lost its breadcrumb\n{viewer.text()}")
+        assert "other-header" in viewer.text(), "other-file preview lost its filename modeline"
+        wheel(viewer, "REMOTE PREVIEW ROW 000")
+        assert "REMOTE HEADER" in viewer.rows()[pane_y][pane_x:], viewer.text()
+        assert not viewer.open_log.exists(), "passive header check performed external handoff"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
@@ -251,6 +326,8 @@ def main() -> None:
                         help="with --responsive, measure retained baseline without deadline or cold hover")
     parser.add_argument("--wheel", action="store_true",
                         help="check independent long-preview wheel scrolling and filename chrome")
+    parser.add_argument("--same-document-header", action="store_true",
+                        help="check suppressed local breadcrumbs, retained remote headers and wheel")
     args = parser.parse_args()
     if args.measure_only and not args.responsive:
         parser.error("--measure-only requires --responsive")
@@ -260,13 +337,15 @@ def main() -> None:
         for width in (100, 54):
             root = Path(directory) / str(width)
             root.mkdir()
-            check(args.binary.resolve(), root, width, with_hover=args.hover, with_bottom=args.bottom)
+            check(args.binary.resolve(), root, width, with_hover=args.hover,
+                  with_bottom=args.bottom or args.same_document_header)
             print(f"PASS link preview at {width} columns")
         root = Path(directory) / "wrapped"
         root.mkdir()
-        check_wrapped(args.binary.resolve(), root, with_bottom=args.bottom)
+        check_wrapped(args.binary.resolve(), root,
+                      with_bottom=args.bottom or args.same_document_header)
         print("PASS wrapped-row link preview")
-        for width in ((100, 54) if args.bottom else (100,)):
+        for width in ((100, 54) if args.bottom or args.same_document_header else (100,)):
             if args.responsive:
                 root = Path(directory) / f"response-{width}"
                 root.mkdir()
@@ -282,6 +361,11 @@ def main() -> None:
                 root.mkdir()
                 check_wheel(args.binary.resolve(), root, width)
                 print(f"PASS independent link-preview wheel at {width} columns")
+            if args.same_document_header:
+                root = Path(directory) / f"same-header-{width}"
+                root.mkdir()
+                check_same_document_header(args.binary.resolve(), root, width)
+                print(f"PASS same-document preview header at {width} columns")
 
 
 if __name__ == "__main__":

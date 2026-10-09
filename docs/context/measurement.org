@@ -87,6 +87,8 @@ support code.
   candidate acceptance includes cold hover and the deadline. =--wheel= separately
   checks long-provider scrolling, unchanged contents point and single filename
   chrome. =--bottom= runs these optional checks at both desktop and phone widths.
+  =--same-document-header= checks local header suppression, remote header retention,
+  both modelines and independent wheel scrolling at desktop and phone widths.
   These timings include process scheduling, resource preparation and PTY observation.
 - =scripts/terminal_wake_check.py=: terminal-input/SIGWINCH overlap checks that
   require dispatch without further input, plus terminal-loss and fatal-signal
@@ -112,7 +114,9 @@ support code.
   actual card producer for project roots, explicit root selection and generated
   provider overview/single/combined packets. It verifies file and directory
   search and retained provider navigation at widths 100 and 54; it does not
-  collect runtime counters or claim preview latency.
+  collect runtime counters or claim preview latency. The optional
+  =--same-document-header= case checks that =c list= section-count links retain
+  filename chrome and omit the duplicate header on their same generated resource.
 - =scripts/directory_occurrence_check.py=: completed-frame checks of content
   view switching, occurrence landing, resize, whole-file policy, cancellation
   and unchanged filename-only previews at desktop and phone widths.

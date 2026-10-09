@@ -17,6 +17,7 @@ mod target;
 pub(super) struct Companion {
     preview: AuxiliaryPreview,
     revision: Option<PreparedRevision>,
+    origin: Option<super::navigation::BufferKey>,
     offset: Option<(usize, bool)>,
     selected: Option<Target>,
     generation: u64,
@@ -47,6 +48,7 @@ impl Companion {
         Self {
             preview: AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION),
             revision: None,
+            origin: None,
             offset: None,
             selected: None,
             generation: 0,
@@ -74,6 +76,7 @@ impl Companion {
             self.offset = offset;
             if self.revision.as_ref() != Some(&revision) {
                 self.requests.clear();
+                self.origin = Some((path.to_owned(), resource_revision.clone()));
             }
             if self.revision.as_ref() != Some(&revision) {
                 self.selected = None;
@@ -177,7 +180,12 @@ impl Companion {
         }
         let provider = rect;
         let layout = Self::provider_layout(owner, provider);
-        self.preview.draw_in(canvas, layout)?;
+        let show_header = !self
+            .origin
+            .as_ref()
+            .is_some_and(|key| self.preview.displays_resource(key));
+        self.preview
+            .draw_in_with_header(canvas, layout, show_header)?;
         Ok(())
     }
     fn provider_layout(owner: FrameLayout, rect: Rect) -> FrameLayout {

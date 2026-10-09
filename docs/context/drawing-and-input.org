@@ -1114,3 +1114,7 @@ Enabled link-preview mode retains allocation on unlinked rows and after a
 rewrap loses the selected visual-row link. Cached preview relayout and
 styling use the existing whole-frame hold;
 window polling advances readiness before a held frame is tested.
+
+Same-resource passive previews give the shared header painter a zero-height
+header rectangle. The reserved row remains blank, and provider body/modeline
+rectangles and painted pointer witnesses retain their existing geometry.

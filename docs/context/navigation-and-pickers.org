@@ -1170,8 +1170,11 @@ snapshot and explicit mode. They do not change canonical origin or peer folds.
 Prepared producers report their resolved physical provider key separately from
 request identity. Passive publication keeps the last displayed target while the
 new selection loads. The provider modeline names the displayed file, and
-loading adds no target header or status text. Wheel input scrolls the
-shown provider through the shared preview engine without moving contents point.
+loading adds no target header or status text. Same-resource previews omit their
+header when the displayed canonical path and revision match the host; other
+resources retain their header. Comparison uses the displayed payload identity,
+independently of the request fallback key and the pending selection. Wheel input
+scrolls the shown provider through the shared preview engine without moving contents point.
 Failures show
 only their own explanation. Clearing intent cancels and removes stale content;
 hiding cancels mode-runtime, syntax and optional search demand while retaining

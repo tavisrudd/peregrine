@@ -784,6 +784,7 @@ Zoom is per window, including when two windows display the same buffer.
   shared preview engine and completed-frame witness.
   [[file:../notes/C465/index.org][Stable allocation]] retains the pane between links without loading chrome.
   [[file:../notes/C466/index.org][Provider resolution]] shares registered-resource destinations with following links.
+  [[file:../notes/C467/index.org][Preview headers]] omit duplicate same-resource chrome while retaining modelines.
 - <<decision-link-preview-mode>> The Org link-preview companion is a minor
   mode toggled by a named command, not always on in Org buffers. It arrives
   in three slices: a wide right companion for the link at point or the selected
@@ -799,7 +800,11 @@ Zoom is per window, including when two windows display the same buffer.
   [[file:../notes/C465/index.org][stable link preview]]). The user requests
   prompt responses for all three selection sources, including hover opening from
   an unlinked point. Ready previews show the filename in their modeline without
-  another target header. Wheel input over the preview scrolls its provider while
+  another target header. Previews within the current canonical resource and
+  revision omit their breadcrumb header; other-resource previews keep it
+  (user clarification, 2026-10-09,
+  [[file:../notes/C467/index.org][preview header policy]]).
+  Wheel input over the preview scrolls its provider while
   preserving origin point and keyboard focus (2026-10-09,
   [[file:../notes/C464/index.org][responsive preview interaction]]).
 - <<decision-source-enter>> Enter opens links in every buffer, including source
