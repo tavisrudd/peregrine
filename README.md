@@ -939,6 +939,11 @@ as well as paths below it, including in `ov pick`. Nested paths such as
 Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
 The starting directory is selected initially, with a blank preview and the tree
 using the full window body. Moving to a child enables the normal preview pane.
+The preview uses the same faint closed border as link previews: content starts
+inside the top edge, the filename modeline sits above the bottom edge, and one
+blank row remains outside it. It has no header or echo area. Border, modeline
+and padding are passive; clicks and wheel input act only in the preview body.
+Shared entry previews in the native directory-choice menu use the same inset.
 Keyboard movement skips the root thereafter; mouse clicks can select it again.
 Returning to the first child reveals the root above it when both rows fit.
 Clearing the query with `C-u`, Backspace or `C-a C-k` restores the initial root

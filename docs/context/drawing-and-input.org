@@ -1130,7 +1130,7 @@ rewrap loses the selected visual-row link. Cached preview relayout and
 styling use the existing whole-frame hold;
 window polling advances readiness before a held frame is tested.
 
-Link previews use the shared =InsetWindow= geometry and =draw_box_border=
+Link and directory entry previews use the shared =InsetWindow= geometry and =draw_box_border=
 painter, also used by confirmation windows. The =preview-border= face is fainter
 than =vertical-border=. The box wraps above the provider content and directly
 below its modeline, with one blank row outside the bottom. The ordinary provider
@@ -1138,6 +1138,14 @@ fit budget places its reserved echo row at the lower border; the placed layout
 excludes that row from its surface and exposes no echo area. Select, resize,
 paint and pointer staging all use this same inset allocation. Border and outside
 padding are passive; wheel authority belongs only to the painted provider body.
+
+=AuxiliaryAllocation= wraps the shared inset geometry. =AuxiliaryPreview= consumes
+it for selection fitting, resize, painting and staged pointer authority, and owns
+the border and error-body painter for both link companions and entry previews.
+Entry pane splits retain their outer allocations; the provider fits the interior.
+Root selection has no preview allocation. Pointer admission excludes the border,
+modeline and external blank row. Warm inset composition has a zero-allocation
+regression for Org, Markdown, source and directory providers at both widths.
 
 All preview windows use =FrameLayout::with_preview_chrome= to remove the header
 rectangle and give its height to the body without moving modelines or panels.

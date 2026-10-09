@@ -293,7 +293,9 @@ review and retained instruction comparisons remain separate evidence.
 and phone widths for Org, Markdown and Rust previews in find-file and directory
 mode. It verifies preview wheel movement, cancellation, ordinary Enter landing,
 click-to-open after scrolling and resize. Directory tree previews exercise
-wheel movement, rejection of synthetic source positions and return reset. A
+wheel movement, rejection of synthetic source positions and return reset. Directory
+cases also check closed inset spacing and reject click and wheel input on border,
+modeline and outside padding. A
 split-window case verifies inactive Rust preview scrolling, focus retention,
 expansion and click opening. Code-level tests separately prove raw byte correspondence across wrapping, Unicode, tabs and CRLF, stale-frame
 rejection and displayed-versus-selected acceptance. Private tmux screenshots

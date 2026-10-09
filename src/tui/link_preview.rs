@@ -143,12 +143,12 @@ impl Companion {
         }
         self.visible = visible;
         if let (Some(rect), Some(target)) = (rect, self.selected.as_ref()) {
-            let fit = super::window::InsetWindow::new(rect).fit;
+            let allocation = super::window::AuxiliaryAllocation::inset(rect);
             self.preview.set_frame_interval(interval);
             if changed || visibility_changed {
-                self.preview.select(target.clone(), fit.width, fit.height);
+                self.preview.select_in(target.clone(), allocation);
             } else {
-                self.preview.resize(fit.width, fit.height);
+                self.preview.resize_in(allocation);
             }
         }
         changed | visibility_changed | (visible && self.preview.poll())
@@ -169,26 +169,14 @@ impl Companion {
         owner: FrameLayout,
         rect: Rect,
     ) -> io::Result<()> {
-        let inset = super::window::InsetWindow::new(rect);
-        let layout = Self::provider_layout(owner, rect);
-        // Status never overwrites provider chrome. Errors occupy the body below
-        // the blank header; loading leaves the shown provider intact.
-        if let Some(error) = self.preview.error() {
-            {
-                let mut pane = canvas.region(layout.rects.body);
-                pane.text(0, 0, error, layout.rects.body.width);
-            }
-            super::window::draw_box_border(canvas, inset.border, &super::faces::PREVIEW_BORDER);
-            return Ok(());
-        }
-        self.preview.draw_in(canvas, layout)?;
-        super::window::draw_box_border(canvas, inset.border, &super::faces::PREVIEW_BORDER);
-        Ok(())
+        self.preview.draw_allocated(
+            canvas,
+            owner,
+            super::window::AuxiliaryAllocation::inset(rect),
+        )
     }
     fn provider_layout(owner: FrameLayout, rect: Rect) -> FrameLayout {
-        super::window::InsetWindow::new(rect)
-            .layout(owner)
-            .with_preview_chrome(true)
+        super::window::AuxiliaryAllocation::inset(rect).layout(owner)
     }
     pub(super) fn contains_body(owner: FrameLayout, row: usize, column: usize) -> bool {
         let Some(rect) = owner.link_preview else {
@@ -207,8 +195,11 @@ impl Companion {
             .link_preview
             .filter(|_| self.visible && self.preview.error().is_none())
         {
-            self.preview
-                .stage_paint(owner, Self::provider_layout(layout, rect));
+            self.preview.stage_allocated(
+                owner,
+                layout,
+                super::window::AuxiliaryAllocation::inset(rect),
+            );
         }
     }
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {

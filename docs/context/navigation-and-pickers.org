@@ -936,7 +936,12 @@ query and summary methods; the entry-provider profiling module uses the shared
 factory and preview engine. Neither adds instrumentation to the executable.
 The nested-tree measurement recipe is in the measurement context.
 
-=AuxiliaryPreview= is a placement adapter over the one =Preview= engine. It
+=AuxiliaryPreview= is a placement adapter over the one =Preview= engine. Shared
+=AuxiliaryAllocation= supplies inset fitting and placed headerless geometry to
+entry previews and link companions. The adapter paints their faint closed border
+and keeps errors inside the body; provider modelines sit directly above the lower
+edge with a blank row outside. Select, resize and pointer staging use that same
+allocation, and only its body admits pointer actions. It
 retains the directory buffer as the active view, while sharing target selection,
 the four-load cache, worker, candidate readiness, superseded selection and paced
 publication with picker preview. A selection retains the preceding whole preview
@@ -1077,7 +1082,8 @@ composition belongs to the frame. Metadata is fetched only for the selected
 filesystem entry through the shared file-info reader, independently of auxiliary
 preview loading. A new selection or refresh drops the preceding metadata job and
 clears its details. Publication checks the selected raw path and snapshot revision.
-Preview-only directory trees expose no input prompt or selection modeline.
+Preview-only directory trees expose no input prompt. Their filename modeline uses
+the same cached painter as ordinary entry windows, inside the shared inset.
 
 * Content preview highlighting
 :PROPERTIES:

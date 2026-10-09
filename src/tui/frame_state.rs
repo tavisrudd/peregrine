@@ -3652,6 +3652,10 @@ mod tests {
             super::window::EntryPreviewPlacement::Responsive,
         )
         .preview;
+        let preview = super::window::AuxiliaryAllocation::inset(preview)
+            .layout(other)
+            .rects
+            .body;
         let reference = session.reference(directory_window);
         let before = session
             .navigation
@@ -3831,6 +3835,10 @@ mod tests {
             super::window::EntryPreviewPlacement::Responsive,
         )
         .preview;
+        let preview = super::window::AuxiliaryAllocation::inset(preview)
+            .layout(other)
+            .rects
+            .body;
         let preview_top = |session: &mut SessionRuntime| {
             session
                 .navigation

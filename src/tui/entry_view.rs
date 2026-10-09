@@ -12,7 +12,9 @@ use super::{
         Target, TargetPreparation,
     },
     search_ui::{edit_query, QueryEdit, SearchSelection},
-    window::{EntryPreviewPlacement, FrameLayout, PanelRequest, ResponsivePolicy, WindowRef},
+    window::{
+        AuxiliaryAllocation, EntryPreviewPlacement, FrameLayout, ResponsivePolicy, WindowRef,
+    },
     App, ScreenSize,
 };
 use crate::{
@@ -1234,7 +1236,7 @@ impl EntryWindow {
         }
         if let Some(target) = self.preview_target() {
             self.preview
-                .select(target, self.preview_rect.width, self.preview_rect.height);
+                .select_in(target, AuxiliaryAllocation::inset(self.preview_rect));
         } else {
             self.preview.clear();
         }
@@ -1420,7 +1422,8 @@ impl EntryWindow {
         let pair = self.allocations(layout);
         let size = (pair.entries.width, pair.entries.height);
         self.preview_rect = pair.preview;
-        self.preview.resize(pair.preview.width, pair.preview.height);
+        self.preview
+            .resize_in(AuxiliaryAllocation::inset(pair.preview));
         if self.size != size {
             self.size = size;
             self.schedule();
@@ -1969,24 +1972,19 @@ impl EntryWindow {
         self.preview.displayed_top_for_test()
     }
     pub(super) fn preview_contains(&self, layout: FrameLayout, row: usize, column: usize) -> bool {
-        let rect = self.allocations(layout).preview;
-        (rect.x..rect.x.saturating_add(rect.width)).contains(&column)
-            && (rect.y..rect.y.saturating_add(rect.height)).contains(&row)
+        AuxiliaryAllocation::inset(self.allocations(layout).preview)
+            .contains_body(layout, row, column)
     }
     pub(super) fn stage_preview_paint(
         &mut self,
         owner: super::buffer_store::BufferId,
         layout: FrameLayout,
     ) {
-        let mut preview = FrameLayout::in_rect(
-            layout.frame,
-            layout.window,
-            self.allocations(layout).preview,
-            PanelRequest::default(),
-            0,
+        self.preview.stage_allocated(
+            owner,
+            layout,
+            AuxiliaryAllocation::inset(self.allocations(layout).preview),
         );
-        preview.active = false;
-        self.preview.stage_paint(owner, preview);
     }
     pub(super) fn commit_preview_paint(&mut self, serial: Option<u64>) {
         self.preview.commit_paint(serial);
@@ -2141,24 +2139,12 @@ impl EntryWindow {
                 },
             },
         );
-        if self.presentation == EntryPresentation::Preview {
-            return Ok(());
-        }
-        if let Some(local) = self.preview.frame_layout() {
-            let mut preview = FrameLayout::in_rect(
-                layout.frame,
-                layout.window,
-                pair.preview,
-                PanelRequest::default(),
-                0,
-            );
-            // Readiness uses the same width/height as this auxiliary allocation.
-            let _ = local;
-            preview.active = false;
-            self.preview.draw_in(canvas, preview)?;
-        } else if let Some(error) = self.preview.error() {
-            let mut preview = canvas.region(pair.preview);
-            preview.text(0, 0, error, pair.preview.width);
+        if self.presentation == EntryPresentation::Navigation {
+            self.preview.draw_allocated(
+                canvas,
+                layout,
+                AuxiliaryAllocation::inset(pair.preview),
+            )?;
         }
         let rect = layout.rects.modeline;
         let label = if self.selection_label.is_empty() {
@@ -2424,7 +2410,7 @@ fn assemble_entry_provider(
     entries.preview_rect = pair.preview;
     entries
         .preview
-        .resize(pair.preview.width, pair.preview.height);
+        .resize_in(AuxiliaryAllocation::inset(pair.preview));
     app.entries = Some(entries);
     Ok((
         (path, None),
@@ -2816,6 +2802,7 @@ mod profile_harness;
 
 #[cfg(test)]
 mod tests {
+    use super::super::window::PanelRequest;
     use super::*;
     use crate::alloc_count::count_allocations;
     use crossterm::event::{KeyCode, KeyModifiers};
@@ -4069,6 +4056,80 @@ mod tests {
             assert!(entries.preview_rect.width > 0 && entries.preview_rect.height > 0);
             settle(entries);
             assert!(entries.preview.ready_for(&fixture.target()));
+        }
+    }
+
+    #[test]
+    fn directory_auxiliary_inset_fits_all_providers_and_admits_only_body() {
+        let fixture = FileFixture::new("inset-providers");
+        std::fs::write(fixture.0.join("chosen.md"), "# Markdown\nPreview body\n").unwrap();
+        std::fs::write(fixture.0.join("chosen.rs"), "fn preview_body() {}\n").unwrap();
+        std::fs::create_dir(fixture.0.join("child")).unwrap();
+        std::fs::write(fixture.0.join("child/inside.org"), "* Inside\n").unwrap();
+        let mut entries = fixture.entries();
+        for query in ["chosen.org", "chosen.md", "chosen.rs", "child/$"] {
+            entries.query = query.to_owned();
+            entries.schedule();
+            settle(&mut entries);
+            assert_eq!(entries.selected_target().unwrap().1, query == "child/$");
+            for width in [100, 54, 100] {
+                let layout = FrameLayout::single(
+                    ScreenSize { width, height: 30 },
+                    PanelRequest::default(),
+                    1,
+                );
+                entries.fit(layout);
+                entries.select_preview();
+                settle(&mut entries);
+                let outer = entries.allocations(layout).preview;
+                let allocation = AuxiliaryAllocation::inset(outer);
+                let provider = allocation.layout(layout);
+                let fitted = entries.preview.frame_layout().expect("prepared provider");
+                assert_eq!(
+                    fitted.rects.body.width, provider.rects.body.width,
+                    "{query}"
+                );
+                assert_eq!(
+                    fitted.rects.body.height, provider.rects.body.height,
+                    "{query}"
+                );
+                assert_eq!(provider.rects.header.height, 0);
+                assert_eq!(provider.echo.height, 0);
+                assert_eq!(provider.rects.body.y, outer.y + 1);
+                assert_eq!(provider.rects.modeline.y, outer.y + outer.height - 3);
+                let mut canvas = Canvas::new(width, 30);
+                entries.draw(&mut canvas, layout).unwrap();
+                assert!(canvas.row_text(outer.y).contains("┌"), "{query}");
+                let label = if query == "child/$" { "child" } else { query };
+                assert!(
+                    canvas.row_text(provider.rects.modeline.y).contains(label),
+                    "{query}"
+                );
+                assert!(canvas.row_text(outer.y + outer.height - 2).contains("┘"));
+                for row in outer.y..outer.y + outer.height {
+                    for column in outer.x..outer.x + outer.width {
+                        let body = provider.rects.body;
+                        let expected = row >= body.y
+                            && row < body.y + body.height
+                            && column >= body.x
+                            && column < body.x + body.width;
+                        assert_eq!(entries.preview_contains(layout, row, column), expected);
+                    }
+                }
+                assert!(canvas
+                    .row_text(outer.y + outer.height - 1)
+                    .chars()
+                    .skip(outer.x)
+                    .take(outer.width)
+                    .all(char::is_whitespace));
+                let (_, allocations) = count_allocations(|| {
+                    for _ in 0..20 {
+                        canvas.begin_frame(width, 30);
+                        entries.draw(&mut canvas, layout).unwrap();
+                    }
+                });
+                assert_eq!(allocations, 0, "warm inset provider {query} at {width}");
+            }
         }
     }
 

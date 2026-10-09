@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import tempfile
+import time
 
 from core_event_check import Viewer
 
@@ -26,6 +27,31 @@ def wheel(view: Viewer, label: str, ticks: int = 8) -> None:
                               "one completed preview wheel step")
             return
     raise AssertionError(view.text())
+
+
+def inset_chrome(view: Viewer, target: str) -> None:
+    deadline = time.monotonic() + 0.2
+    while view._read_frame(deadline):
+        pass
+    rows = view.rows()
+    top = next(i for i, row in enumerate(rows) if "┌" in row and "┐" in row)
+    bottom = next(i for i, row in enumerate(rows) if "└" in row and "┘" in row)
+    left = rows[top].index("┌")
+    right = rows[top].index("┐")
+    assert target in rows[bottom - 1], f"modeline outside inset\n{view.text()}"
+    assert rows[bottom + 1][left:right + 1].strip() == "", view.text()
+    # Ignored input need not produce a frame. Consume any completed updates
+    # during a bounded observation interval, then compare the settled image.
+    for row, column in [(top, left + 1), (top + 1, left),
+                        (bottom - 1, left + 1), (bottom, left + 1),
+                        (bottom + 1, left + 1)]:
+        view.send(f"\x1b[<65;{column + 1};{row + 1}M"
+                  f"\x1b[<0;{column + 1};{row + 1}M"
+                  f"\x1b[<0;{column + 1};{row + 1}m".encode())
+        deadline = time.monotonic() + 0.2
+        while view._read_frame(deadline):
+            pass
+        assert view.rows() == rows, f"chrome changed directory preview\n{view.text()}"
 
 
 def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
@@ -51,9 +77,11 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
                           and (f"{prompt} {target}" in text and "1 matches" in text if mode == "directory-mode"
                                else target in text and "1/1" in text), "requested preview target")
         enter()
-        first_row = 0 if mode == "find-project-file" else 1
+        first_row = 0 if mode == "find-project-file" else 2
         assert "ROW_000" in view.rows()[first_row], (
             f"preview retained a header row\n{view.text()}")
+        if mode == "directory-mode":
+            inset_chrome(view, target)
         before = view.frames
         wheel(view, "ROW_000")
         view.wait_for(lambda text: view.frames > before and "ROW_000" not in text
@@ -101,9 +129,10 @@ def directory_tree(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.wait_text("Origin body.")
         view.execute("directory-mode")
         view.wait_text("Search:")
-        view.send(b"/preview-folder$/")
+        view.send(b"preview-folder/$")
         view.wait_for(lambda text: "1 matches" in text and "child-000.org" in text,
                       "directory tree preview")
+        inset_chrome(view, "preview-folder")
         for row, line in enumerate(view.rows(), 1):
             column = line.find("child-000.org")
             if column >= 0:
@@ -114,12 +143,12 @@ def directory_tree(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.wait_for(lambda text: "child-000.org" not in text and "child-008.org" in text
                       and "1 matches" in text and "Search:" in text,
                       "wheel scrolls directory preview tree")
-        before = view.frames
         view.click("child-008.org")
         # Entry rows lack source-byte correspondence and cannot open a point.
-        view.send(b"\x0c")
-        view.wait_for(lambda text: view.frames > before and "Search:" in text
-                      and "child-008.org" in text, "synthetic preview click stays in directory")
+        deadline = time.monotonic() + 0.2
+        while view._read_frame(deadline):
+            pass
+        assert "Search:" in view.text() and "child-008.org" in view.text(), view.text()
         view.send(b"\x07")
         view.wait_text("Origin body.")
         view.execute("directory-mode")

@@ -395,6 +395,46 @@ impl AuxiliaryPreview {
         }
     }
 
+    pub(super) fn select_in(
+        &mut self,
+        target: Target,
+        allocation: super::window::AuxiliaryAllocation,
+    ) {
+        self.select(target, allocation.fit().width, allocation.fit().height);
+    }
+    pub(super) fn resize_in(&mut self, allocation: super::window::AuxiliaryAllocation) {
+        self.resize(allocation.fit().width, allocation.fit().height);
+    }
+    pub(super) fn draw_allocated(
+        &mut self,
+        canvas: &mut super::canvas::Canvas,
+        owner: super::window::FrameLayout,
+        allocation: super::window::AuxiliaryAllocation,
+    ) -> std::io::Result<()> {
+        let layout = allocation.layout(owner);
+        if let Some(error) = self.error() {
+            let mut body = canvas.region(layout.rects.body);
+            body.text(0, 0, error, layout.rects.body.width);
+        } else {
+            self.draw_in(canvas, layout)?;
+        }
+        allocation.draw_border(canvas);
+        Ok(())
+    }
+    pub(super) fn stage_allocated(
+        &mut self,
+        owner: super::buffer_store::BufferId,
+        layout: super::window::FrameLayout,
+        allocation: super::window::AuxiliaryAllocation,
+    ) {
+        let provider = allocation.layout(layout);
+        self.engine.pending_paint = None;
+        if self.error().is_none() && provider.rects.body.width > 0 && provider.rects.body.height > 0
+        {
+            self.stage_paint(owner, provider);
+        }
+    }
+
     pub(super) fn select(&mut self, target: Target, width: usize, height: usize) {
         if std::mem::take(&mut self.suspended) {
             if let Placement::Auxiliary {
@@ -1656,6 +1696,76 @@ mod auxiliary_tests {
             false,
             path.to_owned(),
         )
+    }
+
+    #[test]
+    fn allocated_error_and_empty_body_revoke_provider_pointer_authority() {
+        let mut nav = pointer_host();
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let layout = nav.app.frame_layout();
+        let allocation = super::super::window::AuxiliaryAllocation::inset(layout.rects.body);
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select_in(long_target("inset-error"), allocation);
+        preview.settle_for_test();
+        preview.stage_allocated(owner, layout, allocation);
+        preview.commit_paint(Some(1));
+        assert_eq!(preview.painted_owner(), Some(owner));
+        let mut missing = target("missing");
+        missing.key.0 = "/missing-c475-error-preview.org".into();
+        missing.text = None;
+        preview.select_in(missing, allocation);
+        preview.settle_for_test();
+        assert!(preview.error().is_some());
+        assert!(
+            preview.frame_layout().is_some(),
+            "old provider remains cached"
+        );
+        let mut canvas = super::super::canvas::Canvas::new(80, 20);
+        preview
+            .draw_allocated(&mut canvas, layout, allocation)
+            .unwrap();
+        let body = allocation.layout(layout).rects.body;
+        assert!(canvas.row_text(body.y).contains("Preview failed"));
+        preview.stage_allocated(owner, layout, allocation);
+        preview.commit_paint(Some(2));
+        assert!(preview.painted_owner().is_none());
+        let point = preview.displayed_top_for_test();
+        preview
+            .scroll(
+                owner,
+                super::super::keymap::Command::PreviewScrollDown,
+                body.y,
+                body.x,
+                Some(2),
+            )
+            .unwrap();
+        assert_eq!(preview.displayed_top_for_test(), point);
+        assert!(preview
+            .pointer_mark(
+                &mut nav,
+                super::super::keymap::Command::PreviewOpenPoint,
+                body.y,
+                body.x,
+                Some(2)
+            )
+            .unwrap()
+            .is_none());
+        preview.select_in(long_target("inset-error"), allocation);
+        preview.settle_for_test();
+        let empty = super::super::window::AuxiliaryAllocation::inset(super::super::canvas::Rect {
+            width: 2,
+            height: 4,
+            ..layout.rects.body
+        });
+        preview.stage_allocated(owner, layout, empty);
+        preview.commit_paint(Some(3));
+        assert!(preview.painted_owner().is_none());
     }
 
     fn long_target(name: &str) -> Target {

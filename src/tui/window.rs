@@ -924,6 +924,33 @@ impl InsetWindow {
     }
 }
 
+/// One auxiliary provider allocation, shared by fitting, paint and pointer staging.
+#[derive(Clone, Copy)]
+pub(super) struct AuxiliaryAllocation {
+    inset: InsetWindow,
+}
+impl AuxiliaryAllocation {
+    pub(super) fn inset(surface: Rect) -> Self {
+        Self {
+            inset: InsetWindow::new(surface),
+        }
+    }
+    pub(super) fn fit(self) -> Rect {
+        self.inset.fit
+    }
+    pub(super) fn layout(self, owner: FrameLayout) -> FrameLayout {
+        self.inset.layout(owner).with_preview_chrome(true)
+    }
+    pub(super) fn contains_body(self, owner: FrameLayout, row: usize, column: usize) -> bool {
+        let body = self.layout(owner).rects.body;
+        column.checked_sub(body.x).is_some_and(|x| x < body.width)
+            && row.checked_sub(body.y).is_some_and(|y| y < body.height)
+    }
+    pub(super) fn draw_border(self, canvas: &mut Canvas) {
+        draw_box_border(canvas, self.inset.border, &faces::PREVIEW_BORDER);
+    }
+}
+
 /// Shared closed window border; callers paint any background or title separately.
 pub(super) fn draw_box_border(canvas: &mut Canvas, rect: Rect, face: &faces::FaceSpec) {
     if rect.width < 2 || rect.height < 2 {

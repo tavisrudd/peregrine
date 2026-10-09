@@ -2,13 +2,24 @@
 :PROPERTIES:
 :CARD_ID:  C475
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User c new/next: use the same inset preview border in x d as in x p.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a1224b-9532-70f6-8919-abfbfd69560a
 :ADDED: [2026-10-09 Fri 13:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 15:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → TODO [2026-10-09 Fri 16:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state TODO → STARTED [2026-10-09 Fri 16:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C475 — Add the shared inset border to directory previews
 #+date: 2026-10-09
@@ -45,13 +56,53 @@ and modeline/border/blank-row spacing. Border and padding are passive. Keep
 collection gutters and search input aligned. Apply the existing performance
 and warm-allocation checks to any affected drawing path.
 
-* TODO Add the shared inset border to directory previews
+* DONE Add the shared inset border to directory previews
 :PROPERTIES:
 :ID: org:01a1224b-9532-70f6-8919-abf8c44a204a
 :ADDED: [2026-10-09 Fri 13:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 16:29] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Use the same inset allocation for provider fitting, drawing and presented
 pointer witnesses. Check directory-tree previews as well as Org, Markdown and
 source files, so all =x d= preview providers receive the same border policy.
 Preserve the shared preview engine and its selection and acceptance behavior.
+
+The shared allocation supplies fitting, headerless placement, border painting and
+presented pointer witnesses for both entry and link auxiliary previews. Directory
+providers reuse the cached entry modeline instead of leaving its reserved row
+blank. Root selection retains the full tree without a preview. Errors and empty
+bodies publish no pointer authority for a retained provider.
+
+Desktop and phone terminal checks cover Org, Markdown, source and directory
+providers, resize, ordinary acceptance, clicked-source landing, independent wheel
+scrolling, inactive windows and synthetic tree positions. Border, modeline and
+outside padding reject click and wheel input. Opened screenshots confirm the
+filename modeline directly above the lower edge and the external blank row.
+Native directory choices and link companions retain their selection and cancellation
+behavior. Warm composition allocates nothing for every provider at both widths.
+
+The pre-comparison cost estimate adds only perimeter painting: about 166 edge
+cells for a 100×30 right pane and 128 for a 54×30 upper pane. At an estimated
+0.1–1 microsecond per cell, that is roughly 0.02–0.17 milliseconds of composition
+work, plus cached directory modeline painting. No new full-content traversal is
+introduced. Print and ordinary source-scroll comparisons do not enter directory
+preview chrome; their results bound shared-path regressions rather than measuring
+the new border's cost directly.
+
+The retained release comparison uses the production content of revision
+=3d5f4d0b= as control, Rust 1.99.0, six rotating rounds and corpus layouts,
+widths 100 and 54, CPU 18 and fully enabled counters. Every print result and
+source-scroll result preserves output parity. Median print instruction ratios
+range from 0.99973 to 1.00113; the A/A medians range from 0.99930 to 1.00069.
+Warm source-scroll frames remain 29–38 microseconds with no frame above eight
+milliseconds. Picker checks complete without failures at both widths. The phone
+paired key-latency p95 ratio is 1.028 against an A/A ratio of 1.049, and its final
+preview ratio is 1.018 against an A/A ratio of 1.018. These are wash results,
+with no evidence of a shared-path regression or a speedup claim. The comparison
+uses the committed README content as a frozen corpus input; the direct inset
+path is covered by the terminal and allocation checks described above.
