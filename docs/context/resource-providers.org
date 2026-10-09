@@ -37,6 +37,12 @@ file cannot bypass that ceiling; oversize input fails without publishing bytes.
 :ID: org:01a11a9a-34af-703e-9964-d27100161ab5
 :ADDED: [2026-10-08 Thu 01:21]
 :END:
+Link following and passive link previews share provider-context selection and
+worker-only destination resolution. A registered source's authority supplies its
+namespace even when generated text has no physical source position. The provider
+returns a canonical resource and optional ID, heading, anchor or line selector;
+preview loading applies that selector without adopting the provider into a window.
+
 A resource address differs from a buffer identity. Aliases resolve to a canonical
 address before admission. A requested historical revision is distinct from the
 provider's opaque content version, connection identity and request generation.

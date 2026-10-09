@@ -18,6 +18,22 @@ pub(super) fn request(
     fallback: BufferKey,
     generation: u64,
 ) -> Target {
+    request_with_client(
+        document,
+        link,
+        fallback,
+        generation,
+        crate::frontend::active(),
+    )
+}
+
+fn request_with_client(
+    document: OutlineDocument,
+    link: SelectedLink,
+    fallback: BufferKey,
+    generation: u64,
+    client: Option<Arc<crate::frontend::Client>>,
+) -> Target {
     let source = link
         .prepared_offset
         .and_then(|offset| document.origins().resolve(offset))
@@ -32,6 +48,7 @@ pub(super) fn request(
             revision: generation,
             options: link.prepared_offset.map_or(0, |offset| offset as u64),
         },
+        client,
     };
     Target {
         key: fallback,
@@ -48,6 +65,7 @@ struct LinkPreparation {
     link: String,
     fallback: BufferKey,
     identity: PreparationIdentity,
+    client: Option<Arc<crate::frontend::Client>>,
 }
 
 impl TargetPreparation for LinkPreparation {
@@ -67,6 +85,18 @@ impl TargetPreparation for LinkPreparation {
 
     fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
         permit.check()?;
+        if let Some(uri) = crate::frontend::link_resolution_uri(
+            self.client.as_deref(),
+            &self.link,
+            self.source.as_ref().map(|source| source.resource.as_ref()),
+            &self.fallback.0,
+        ) {
+            let client = self.client.as_deref().ok_or("controller disconnected")?;
+            let link = navigation::resolve_resource_link(
+                permit, client, &uri, &self.link, None, None, None,
+            )?;
+            return navigation::load_link_preview(permit, request, link, None, None);
+        }
         if crate::tui::is_web_link(&self.link) {
             return Err("External links have no passive preview".to_owned());
         }
@@ -346,6 +376,81 @@ mod tests {
         };
         assert!(preview.app.source.contains("Target body"));
         assert!(document.contains("Origin"));
+    }
+
+    #[test]
+    fn generated_id_uses_provider_resolution_and_lands_on_resolved_selector() {
+        use std::io::{BufRead, Write};
+        let fixture = crate::test_fixtures::FixtureDir::new(&[(
+            "target.org",
+            b"* Before\nOther body\n* Destination\n:PROPERTIES:\n:ID: provider-destination\n:END:\nResolved body\n",
+        )]);
+        let path = crate::frontend::virtual_path("vfs://cards/list.org").unwrap();
+        let source = "* Generated list\n[[id:provider-destination][Migration plan]]\n";
+        let document = OutlineDocument::from_projection(
+            crate::mode::mode_for(Path::new("list.org")),
+            Projection::plain(Cow::Borrowed(source)),
+        )
+        .unwrap();
+        assert!(document
+            .origins()
+            .resolve(source.find("id:").unwrap())
+            .is_none());
+        let (connection, mut controller) = crate::frontend::test_connection(None);
+        let client = connection.client.clone();
+        let worker = WorkerJob::spawn("Generated preview resolve", move |permit| {
+            let target = super::request_with_client(
+                document,
+                SelectedLink {
+                    target: "id:provider-destination".to_owned(),
+                    prepared_offset: Some(source.find("id:").unwrap()),
+                },
+                (path, None),
+                1,
+                Some(client),
+            );
+            let request = Request {
+                target,
+                width: 80,
+                height: 12,
+                picker: PickerRows {
+                    rows: 0,
+                    contents_only: true,
+                    current_line: false,
+                },
+            };
+            let preparation = request.target.preparation.as_ref().unwrap();
+            let buffer = preparation.prepare(permit, &request)?;
+            Ok((preparation.loaded_key(&request, &buffer), buffer))
+        });
+        let mut reader = std::io::BufReader::new(controller.try_clone().unwrap());
+        let mut record = String::new();
+        reader.read_line(&mut record).unwrap();
+        let operation: serde_json::Value = serde_json::from_str(&record).unwrap();
+        assert_eq!(operation["method"], "fs.resolve");
+        assert_eq!(operation["params"]["uri"], "vfs://cards/list.org");
+        assert_eq!(operation["params"]["target"], "id:provider-destination");
+        let destination = fixture.path().join("target.org");
+        writeln!(
+            controller,
+            "{}",
+            serde_json::json!({
+                "jsonrpc": "2.0", "id": operation["id"],
+                "result": {"uri": format!("file:{}", destination.display()),
+                    "target": {"id": "provider-destination"}}
+            })
+        )
+        .unwrap();
+        let (key, buffer) = worker.wait_result().unwrap();
+        assert_eq!(key, (destination, None));
+        let Buffer::Document(preview) = buffer else {
+            panic!("document preview");
+        };
+        assert_eq!(
+            preview.app.source_point().unwrap().byte(),
+            preview.app.source.find("* Destination").unwrap()
+        );
+        assert!(preview.app.source.contains("Resolved body"));
     }
 
     #[test]

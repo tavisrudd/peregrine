@@ -1159,7 +1159,9 @@ working-file-first fallback. File searches use ordinary document/source landing.
 External IDs use the project resolver and refuse ambiguous results. Worker ID
 verification checks cancellation between candidates and reads coherent snapshots.
 The ID scanner inside an individual candidate remains cooperative-cancellation
-debt. Browser/editor, unsupported controller URI and directory targets report a
+debt. Registered-resource context and destination selectors use the same provider
+resolution as following links, including generated buffers without a physical
+source. Browser/editor, unregistered controller URI and directory targets report a
 bounded explanation; relative targets without source correspondence are refused.
 Previewing performs no browser/editor handoff or web fetch.
 

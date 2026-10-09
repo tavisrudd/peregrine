@@ -896,6 +896,11 @@ fn pump(
 }
 
 #[cfg(test)]
+pub(super) fn test_connection(initial: Option<Value>) -> (Connection, UnixStream) {
+    tests::connection_with_initial(initial)
+}
+
+#[cfg(test)]
 mod tests {
     use super::protocol::Control;
     use super::*;
@@ -905,7 +910,7 @@ mod tests {
     fn connection() -> (Connection, UnixStream) {
         connection_with_initial(None)
     }
-    fn connection_with_initial(initial: Option<Value>) -> (Connection, UnixStream) {
+    pub(super) fn connection_with_initial(initial: Option<Value>) -> (Connection, UnixStream) {
         let (viewer, controller) = UnixStream::pair().unwrap();
         controller
             .set_read_timeout(Some(Duration::from_secs(5)))

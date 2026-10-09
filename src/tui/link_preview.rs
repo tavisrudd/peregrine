@@ -19,7 +19,6 @@ pub(super) struct Companion {
     revision: Option<PreparedRevision>,
     offset: Option<(usize, bool)>,
     selected: Option<Target>,
-    labels: VecDeque<(u64, String)>,
     generation: u64,
     visible: bool,
     requests: VecDeque<CachedTarget>,
@@ -50,7 +49,6 @@ impl Companion {
             revision: None,
             offset: None,
             selected: None,
-            labels: VecDeque::new(),
             generation: 0,
             visible: false,
             requests: VecDeque::new(),
@@ -80,7 +78,6 @@ impl Companion {
             if self.revision.as_ref() != Some(&revision) {
                 self.selected = None;
                 self.preview.clear();
-                self.labels.clear();
             }
             self.revision = Some(revision);
             self.selected = fact
@@ -109,7 +106,7 @@ impl Companion {
                                 }
                         })
                         .map(|cached| cached.target.clone());
-                    let target = match cached {
+                    match cached {
                         Some(target) => target,
                         None => {
                             self.generation = self.generation.wrapping_add(1);
@@ -132,27 +129,7 @@ impl Companion {
                             });
                             target
                         }
-                    };
-                    let generation = target.preparation.as_ref().unwrap().identity().revision;
-                    if self.labels.iter().any(|(id, _)| *id == generation) {
-                        return target;
                     }
-                    if self.labels.len() == 6 {
-                        let shown = self
-                            .preview
-                            .displayed_target()
-                            .and_then(|target| target.preparation.as_ref())
-                            .map(|producer| producer.identity().revision);
-                        if let Some(index) = self
-                            .labels
-                            .iter()
-                            .position(|(generation, _)| Some(*generation) != shown)
-                        {
-                            self.labels.remove(index);
-                        }
-                    }
-                    self.labels.push_back((generation, label));
-                    target
                 })
                 .or_else(|| self.selected.take());
         }
@@ -175,16 +152,6 @@ impl Companion {
         }
         changed | visibility_changed | (visible && self.preview.poll())
     }
-    fn label(&self, target: &Target) -> &str {
-        let generation = target
-            .preparation
-            .as_ref()
-            .map(|producer| producer.identity().revision);
-        self.labels
-            .iter()
-            .find(|(id, _)| Some(*id) == generation)
-            .map_or("Link preview", |(_, label)| label)
-    }
     pub(super) fn waiting(&self) -> bool {
         self.visible && self.preview.waiting()
     }
@@ -201,13 +168,11 @@ impl Companion {
         owner: FrameLayout,
         rect: Rect,
     ) -> io::Result<()> {
-        // Only failures need a target label. Loading leaves the shown provider intact.
+        // Status never overwrites provider chrome. Errors occupy the body below
+        // the blank header; loading leaves the shown provider intact.
         if let Some(error) = self.preview.error() {
             let mut pane = canvas.region(rect);
-            if let Some(selected) = &self.selected {
-                pane.text(0, 0, self.label(selected), rect.width);
-            }
-            pane.text(0, 1, error, rect.width);
+            pane.text(1, 0, error, rect.width);
             return Ok(());
         }
         let provider = rect;
@@ -389,6 +354,33 @@ mod tests {
                 assert!(canvas.row_text(row).trim().is_empty());
             }
         }
+    }
+
+    #[test]
+    fn error_starts_in_body_with_blank_header() {
+        let path = std::path::Path::new("preview.org");
+        let document = OutlineDocument::from_source(
+            crate::mode::mode_for(path),
+            "#+STARTUP: showall\n* Origin\n[[https://example.com][external]]\n",
+            path,
+        );
+        let mut app = App::from_document(&document, path, 100, 30);
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        let layout = app.frame_layout();
+        let rect = layout.link_preview.unwrap();
+        let companion = app.link_preview.as_mut().unwrap();
+        companion.preview.settle_for_test();
+        let error = companion.preview.error().unwrap().to_owned();
+        let mut canvas = Canvas::new(100, 30);
+        companion.draw(&mut canvas, layout, rect).unwrap();
+        assert!(canvas.row_text(rect.y).trim().is_empty());
+        let body = canvas.row_text(rect.y + 1);
+        let shown: String = body.chars().skip(rect.x).take(rect.width).collect();
+        assert_eq!(shown.trim_end(), &error[..rect.width.min(error.len())]);
     }
 
     #[test]
@@ -770,6 +762,24 @@ mod tests {
                     .unwrap();
                 super::super::window::WindowPaint::stage_auxiliary_paint(app, owner, layout);
                 super::super::window::WindowPaint::commit_auxiliary_paint(app, Some(1));
+            }
+        });
+        assert_eq!(allocations, 0);
+        let plain = app
+            .view
+            .plain_rows()
+            .position(|row| row.contains("plain row"))
+            .unwrap();
+        app.set_point_row(plain);
+        app.poll_link_preview(false, Duration::ZERO);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                assert!(!app.poll_link_preview(false, Duration::ZERO));
+                app.link_preview
+                    .as_mut()
+                    .unwrap()
+                    .draw(&mut canvas, layout, rect)
+                    .unwrap();
             }
         });
         assert_eq!(allocations, 0);

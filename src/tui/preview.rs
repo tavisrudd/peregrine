@@ -371,6 +371,7 @@ impl AuxiliaryPreview {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn displayed_target(&self) -> Option<&Target> {
         self.engine.auxiliary_shown().map(|shown| &shown.target)
     }

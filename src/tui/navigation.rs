@@ -2541,38 +2541,15 @@ impl Navigation {
     ) -> OpenJob {
         OpenJob::spawn(uri.clone(), "Resource resolution", move |permit| {
             let client = crate::frontend::active().ok_or("controller disconnected")?;
-            let answer = client
-                .resolve(permit, &uri, target.as_deref().unwrap_or(&uri))
-                .map_err(|error| error.to_string())?;
-            let canonical = answer["uri"].as_str().ok_or("resolve omitted URI")?;
-            let path = if let Some(path) = canonical.strip_prefix("file:") {
-                let path = PathBuf::from(path);
-                if !path.is_absolute() {
-                    return Err("resolved file path is not absolute".into());
-                }
-                path
-            } else {
-                crate::frontend::virtual_path(canonical).map_err(|error| error.to_string())?
-            };
-            let selected = &answer["target"];
-            let search = search
-                .or_else(|| selected["id"].as_str().map(|id| format!("id:{id}")))
-                .or_else(|| {
-                    selected["heading"]
-                        .as_str()
-                        .map(|heading| format!("*{heading}"))
-                })
-                .or_else(|| selected["anchor"].as_str().map(str::to_owned));
-            let link = FileLink {
-                path,
-                revision: revision.or_else(|| answer["revision"].as_str().map(str::to_owned)),
-                line: line.or_else(|| {
-                    selected["line"]
-                        .as_u64()
-                        .and_then(|line| usize::try_from(line).ok())
-                }),
+            let link = resolve_resource_link(
+                permit,
+                &client,
+                &uri,
+                target.as_deref().unwrap_or(&uri),
+                revision,
                 search,
-            };
+                line,
+            )?;
             let envelope = super::load_resource_envelope(&link, None, width)
                 .map_err(|error| error.to_string())?;
             let link = FileLink {
@@ -3562,6 +3539,50 @@ fn link_target(link: &FileLink, raw: &str, source: &str) -> io::Result<Option<In
         || org_file_search_target(source, &link.path, search),
         |line| Ok(InitialTarget::Jump(JumpTarget::Line(line))),
     )?))
+}
+
+/// Resolve provider destinations and selectors without adopting their buffers.
+pub(super) fn resolve_resource_link(
+    permit: &WorkerPermit,
+    client: &crate::frontend::Client,
+    uri: &str,
+    target: &str,
+    revision: Option<String>,
+    search: Option<String>,
+    line: Option<usize>,
+) -> Result<FileLink, String> {
+    let answer = client
+        .resolve(permit, uri, target)
+        .map_err(|error| error.to_string())?;
+    let canonical = answer["uri"].as_str().ok_or("resolve omitted URI")?;
+    let path = if let Some(path) = canonical.strip_prefix("file:") {
+        let path = PathBuf::from(path);
+        if !path.is_absolute() {
+            return Err("resolved file path is not absolute".into());
+        }
+        path
+    } else {
+        crate::frontend::virtual_path(canonical).map_err(|error| error.to_string())?
+    };
+    let selected = &answer["target"];
+    let search = search
+        .or_else(|| selected["id"].as_str().map(|id| format!("id:{id}")))
+        .or_else(|| {
+            selected["heading"]
+                .as_str()
+                .map(|heading| format!("*{heading}"))
+        })
+        .or_else(|| selected["anchor"].as_str().map(str::to_owned));
+    Ok(FileLink {
+        path,
+        revision: revision.or_else(|| answer["revision"].as_str().map(str::to_owned)),
+        line: line.or_else(|| {
+            selected["line"]
+                .as_u64()
+                .and_then(|line| usize::try_from(line).ok())
+        }),
+        search,
+    })
 }
 
 /// Find the file below `root` that holds the Org ID `id`, for the `id:`

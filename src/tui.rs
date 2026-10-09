@@ -5959,33 +5959,17 @@ fn activate_document_link(
     let origin =
         prepared_offset.and_then(|offset| nav.app.buffer.document.origins().resolve(offset));
     if !external {
-        let target_uri = crate::frontend::accepts(&link).then(|| link.clone());
-        let source_uri = origin
-            .as_ref()
-            .and_then(|origin| {
-                origin
-                    .source
-                    .resource
-                    .authority
-                    .as_ref()
-                    .and_then(|authority| crate::frontend::uri(authority.path()))
-            })
-            .or_else(|| {
-                origin
-                    .is_none()
-                    .then(|| crate::frontend::uri(&nav.current_path))
-                    .flatten()
-            });
-        if let Some(uri) = target_uri.or_else(|| source_uri.clone()) {
+        let client = crate::frontend::active();
+        if let Some(uri) = crate::frontend::link_resolution_uri(
+            client.as_deref(),
+            &link,
+            origin
+                .as_ref()
+                .map(|origin| origin.source.resource.as_ref()),
+            &nav.current_path,
+        ) {
             messages.push_link(&link, LinkEvent::Follow);
-            return Some(nav.resolve_resource(
-                uri,
-                source_uri.map(|_| link),
-                None,
-                None,
-                None,
-                screen.width,
-            ));
+            return Some(nav.resolve_resource(uri, Some(link), None, None, None, screen.width));
         }
     }
     // Relative resolution requires a known physical source. Generated text may

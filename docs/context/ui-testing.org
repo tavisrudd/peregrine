@@ -367,6 +367,13 @@ open the old selection. It also checks missing/equal-project messages.
 choom -n 1000 -- python3 scripts/directory_root_toggle_check.py --binary target/debug/org-view
 #+end_src
 
+The optional =provider_navigation_check.py --link-preview-only= route invokes
+actual =c list=, searches the migration-plan ID link, enables passive preview,
+follows the source link and returns to the generated packet. It checks newer
+completed frames and the active modeline at desktop and phone widths, with
+logging opener stubs. This proves provider resolution rather than filesystem
+fallback for generated links.
+
 The =frontend_startup_check.py= checker observes every completed frame for Org,
 Markdown and source resources at 100 and 54 columns. Immediate and withheld
 initialization/read replies verify that the internal buffer is never presented.

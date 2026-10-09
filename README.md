@@ -1690,8 +1690,9 @@ between links and while the next target loads. No loading header is shown.
 
 Previewing keeps the current buffer, point, folds, zoom and navigation history.
 Use `RET` or click the link to follow it. Local and file links use the same
-resolution as following them; ambiguous IDs, web links and directory targets
-show an explanation. The preview modeline shows the file name. Scroll the wheel
+resolution as following them. Links in registered resources use their provider,
+including generated buffers without a source file. Ambiguous filesystem IDs,
+web links and directory targets show an explanation. The preview modeline shows the file name. Scroll the wheel
 over the preview to browse it without moving contents point or changing the
 selected link. Clicks in the companion do not follow links.
 

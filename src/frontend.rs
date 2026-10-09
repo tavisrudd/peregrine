@@ -29,8 +29,30 @@ pub(crate) fn connect_for_print(fd: i32) -> io::Result<Connection> {
 pub(crate) fn active() -> Option<Arc<Client>> {
     ACTIVE.get()?.upgrade()
 }
-pub(crate) fn accepts(target: &str) -> bool {
-    active().is_some_and(|client| client.accepts(target))
+/// The provider context for a link, including generated resources without file origins.
+pub(crate) fn link_resolution_uri(
+    client: Option<&Client>,
+    target: &str,
+    source: Option<&ResourceData>,
+    fallback: &Path,
+) -> Option<String> {
+    if client.is_some_and(|client| client.accepts(target)) {
+        return Some(target.to_owned());
+    }
+    match source {
+        Some(source) => source
+            .authority
+            .as_ref()
+            .and_then(|authority| uri(authority.path())),
+        None => uri(fallback),
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn test_connection(
+    initial: Option<serde_json::Value>,
+) -> (Connection, std::os::unix::net::UnixStream) {
+    transport::test_connection(initial)
 }
 pub(crate) fn label(path: &Path) -> Option<String> {
     is_virtual(path).then(|| uri(path)).flatten()

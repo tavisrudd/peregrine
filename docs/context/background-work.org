@@ -413,7 +413,11 @@ The document-window link companion captures prepared source origins and resolves
 targets on the existing preview worker. Request identity differs from the loaded
 physical provider key; the producer supplies both without borrowing canonical
 window state. Snapshot loading preserves the captured interpretation mode and
-prepares independent folds. Hidden or closed companions revoke selection and
+prepares independent folds. Registered-resource links use the same provider
+resolution and destination selectors as ordinary following, under the preview
+worker's permit. Generated resources need no physical source position when their
+provider supplies the link context. Resolved providers remain provisional until
+an ordinary action admits them. Hidden or closed companions revoke selection and
 cancel active work; showing retained content requests only visible styling.
 
 Visible companion readiness is polled before position notices and other idle

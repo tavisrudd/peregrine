@@ -11,7 +11,10 @@ publishes ``fs.read.navigation`` for generated packets::
 The script invokes ``c next``, ``c CARD`` and ``c CARD CARD`` in a PTY at
 desktop and phone widths, then checks project file and directory search, root
 toggling, cancellation and return to the originating card packet. Set
-``--c-binary`` and ``--ov-binary`` to test non-installed builds.
+``--c-binary`` and ``--ov-binary`` to test non-installed builds. The optional
+``--link-preview`` case previews the migration-plan ID from ``c list``, follows
+it with an ordinary click and returns to the generated list. Use
+``--link-preview-only`` to run that case alone at both widths.
 """
 
 from __future__ import annotations
@@ -331,6 +334,48 @@ def exercise_explicit_provider(c_binary: Path, ov_binary: Path, root: Path,
         view.close()
 
 
+def exercise_link_preview(c_binary: Path, ov_binary: Path, root: Path,
+                          width: int, scratch: Path) -> None:
+    """Preview the migration-plan ID in the actual generated c list packet."""
+    scratch.mkdir(parents=True)
+    command = c_command(c_binary, root, ["list"], explicit_root=True)
+    with Terminal(command, cwd=root / "src", width=width,
+                  scratch=scratch, ov_binary=ov_binary) as view:
+        view.wait_screen("generated c list packet")
+        before = view.frames
+        view.send(b"\x13migration plan")
+        view.wait_for(lambda screen: view.frames > before
+                      and prompt_contains(screen, "Isearch", "migration plan"),
+                      "migration-plan contents search")
+        view.send(b"\r")
+        view.wait_for(lambda screen: "Isearch" not in screen
+                      and "migration plan" in screen,
+                      "point on migration-plan ID link")
+        before = view.frames
+        view.send(b"\x1bxorg-link-preview-mode\r")
+        view.wait_for(lambda screen: view.frames > before
+                      and "M-x" not in screen and "Plan status" in screen,
+                      "provider-resolved migration-plan passive preview")
+        assert "Failed" not in view.text(), view.text()
+        assert "Loading:" not in view.text(), view.text()
+        # The proved source point remains on the link after pane allocation.
+        # Clicking it follows the same provider destination while the origin
+        # remains available in history.
+        column, row = view.screen.cursor.x + 1, view.screen.cursor.y + 1
+        before = view.frames
+        view.send(f"\x1b[<0;{column};{row}M\x1b[<0;{column};{row}m".encode())
+        view.wait_for(lambda screen: view.frames > before and "Plan status" in screen
+                      and "migration-plan" in view.rows()[-2],
+                      "ordinary click follows migration-plan ID")
+        before = view.frames
+        view.send(b"q")
+        view.wait_for(lambda screen: view.frames > before
+                      and "migration plan" in screen
+                      and "migration-plan" not in view.rows()[-2],
+                      "return to originating generated list")
+        assert not (scratch / "open.log").exists(), "preview or click performed external handoff"
+
+
 def packet_present(screen: str, snapshot: str) -> bool:
     """Use visible packet prose, not the modeline or transient echo line."""
     candidates = [line.strip() for line in snapshot.splitlines()
@@ -361,6 +406,10 @@ def main() -> None:
     parser.add_argument("--content-query", default="AGENTS.md # Emacs-style UX")
     parser.add_argument("--expected-file", default="README.md")
     parser.add_argument("--expected-content-path", default="AGENTS.md")
+    parser.add_argument("--link-preview", action="store_true",
+                        help="also preview and follow the migration-plan ID from c list")
+    parser.add_argument("--link-preview-only", action="store_true",
+                        help="run only the generated c list link-preview case")
     parser.add_argument("--scratch", type=Path,
                         default=Path.home() / ".cache/org-view/c441-pty")
     args = parser.parse_args()
@@ -387,6 +436,11 @@ def main() -> None:
                                      dir=args.scratch) as temporary:
         run_root = Path(temporary)
         for width in WIDTHS:
+            if args.link_preview or args.link_preview_only:
+                exercise_link_preview(c_binary, ov_binary, root, width,
+                                      run_root / f"{width}-link-preview")
+            if args.link_preview_only:
+                continue
             for index, (operation, explicit_root) in enumerate(scenarios):
                 exercise(c_binary, ov_binary, root, invocation_dir, operation,
                          explicit_root,
@@ -395,7 +449,7 @@ def main() -> None:
                          args.expected_file, args.expected_content_path)
             exercise_explicit_provider(c_binary, ov_binary, root, invocation_dir,
                                        width, run_root / f"{width}-provider")
-    print("C441 navigation PTY acceptance passed at 100 and 54 columns")
+    print("Provider navigation PTY acceptance passed at 100 and 54 columns")
 
 
 if __name__ == "__main__":

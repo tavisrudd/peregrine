@@ -1,0 +1,98 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C466
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: migration plan previews fail from c list although clicking works; stray i before Failed
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a121e0-2aea-773c-a2ef-460b75ff9ce8
+:ADDED: [2026-10-09 Fri 11:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 11:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C466 — Generated buffer link preview resolution
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a121e0-2aea-773c-a2ef-460a2230940d
+:ADDED: [2026-10-09 Fri 11:15]
+:END:
+
+The migration-plan ID link from the generated =c list= buffer opens correctly
+but fails in passive preview. An error message also retains a stray initial
+=i= from the target label.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a121e0-2aea-773c-a2ef-460961261bd4
+:ADDED: [2026-10-09 Fri 11:15]
+:END:
+
+Allowed paths are the shared frontend context/resolution API, navigation,
+link-preview target and painter, their regression checks and routed docs.
+Use provider resolution on the existing preview worker; preserve provisional
+loading and source-less generated-buffer boundaries. Verify the actual =c list=
+link at widths 100 and 54, error coordinates and blank header, code checks,
+private-terminal screenshots and a retained shared-path comparison.
+
+* DONE Generated buffer link preview resolution
+:PROPERTIES:
+:ID: org:01a121e0-2aea-773c-a2ef-46088747c203
+:ADDED: [2026-10-09 Fri 11:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 11:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+
+Following a link uses the registered provider namespace before filesystem
+resolution. Preview lacked that route and rejected generated IDs without a
+physical source origin. Both consumers now use shared provider-context selection
+and destination/selector resolution. Preparation remains on the existing worker
+and does not adopt a buffer or change navigation history.
+
+The error painter passed row and column in reverse order: it overwrote an
+=id:= target label from column one, leaving =i= behind. Errors now start in
+the body below a blank header, and the unnecessary target-label cache is gone.
+
+Validation passes workspace tests, formatting and warning-free clippy. A
+socket-backed regression proves generated IDs use the provider URI and returned
+landing selector. Actual =c list= preview, clicking and return pass at 100 and
+54 columns. Private-terminal screens at both widths confirm target content and
+blank error headers without the stray prefix. Warm retained-preview polling and
+painting allocate nothing, including unlinked rows.
+
+The broad frame checker passes folding and narrowing. Its staged-burst cases
+still differ from sequential input with preview mode disabled: Markdown title
+visibility and Org body/color snapshots. The clean control reproduces the same
+54-column Markdown header and both Org observations. These remain the bounded
+[[file:../C311/index.org][staged-input investigation]], not an accepted preview repair.
+
+The retained release comparison covers this fix and
+[[file:../C465/index.org][stable pane allocation]]. The control is =1fc75b8a2c9c=;
+the candidate is =88a81a254380= plus this card's source, checker, documentation
+and active-card changes, without foreign edits. Both use Rust 1.99.0, release,
+CPU 18 and disabled ASLR. Six interleaved rounds include an A/A null and full
+counter enablement at 100×30 and 54×30. The corpus is the unchanged renderer ADR
+(SHA-256 =c8a439fddc11b61cc9a4a16266742707ba7483fca4059cfe60d84cf7f6bae702=).
+Instruction ratios are 0.99987 and 0.99977 with an exact 1.0 null: a wash. Print
+and source-scroll output parity hold; warm scroll medians differ by at most one
+microsecond, without warm frame misses. Picker key/final-preview observations
+remain within null variation with identical selection coalescing. Load was
+about 7 during counters and 3 during picker observations; cycles are noisy and
+support no improvement claim. These shared-path checks do not measure provider
+round-trip latency or physical input/display/SSH latency.
+
+Reproduce by retaining the control and the committed implementation with
+=scripts/retain-bin.sh REV --tests=, then comparing their executable and test
+arms through =scripts/bench_ab.py= with =--doc docs/adr-0001-render-system.org=,
+=--synthetic-blocks 0 --rounds 6 --scroll-rounds 6 --picker --picker-files 24
+--picker-lines 12 --picker-keys 6=.
