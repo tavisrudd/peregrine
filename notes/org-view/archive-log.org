@@ -368,3 +368,4 @@ Append one short dated line per completed C task, with a link to its report.
 :END:
 
 Written by =c set C<ID> done --note ...=; do not edit past lines.
+- [2026-10-09 Fri 15:03] [[file:../C476/index.org][C476]] — 803ee142; shared preview clicks verified in Org, Markdown and source files, with independent review and retained comparison.

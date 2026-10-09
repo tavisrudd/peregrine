@@ -370,7 +370,7 @@ choom -n 1000 -- python3 scripts/directory_root_toggle_check.py --binary target/
 #+end_src
 
 The optional =provider_navigation_check.py --link-preview-only= route invokes
-actual =c list=, searches the migration-plan ID link, enables passive preview,
+actual =c list=, searches the migration-plan ID link, enables link preview,
 follows the source link and returns to the generated packet. It checks newer
 completed frames and the active modeline at desktop and phone widths, with
 logging opener stubs. This proves provider resolution rather than filesystem
