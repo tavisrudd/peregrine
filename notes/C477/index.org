@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C477
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: x d current-directory header shows full path with home as ~/ and project-root highlight like Bash prompt
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a12287-cb92-70bf-bc0e-c6cb0bb01be4
+:ADDED: [2026-10-09 Fri 14:18]
+:END:
+#+title: C477 — Show full directory paths with highlighted project roots
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12287-cb92-70bf-bc0e-c6cac1fa7ca3
+:ADDED: [2026-10-09 Fri 14:18]
+:END:
+
+The first current-directory line in =x d= should show the full directory path,
+with the home directory abbreviated as =~/=. Highlight the project-root directory
+component in that path, following the user's Bash prompt example: the location
+stays readable while the project boundary stands out.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12287-cb92-70bf-bc0e-c6c980e7a6c6
+:ADDED: [2026-10-09 Fri 14:18]
+:END:
+
+Inspect the shared directory header and path presentation before choosing
+implementation paths. Reuse shared path formatting and faces with an explicit
+project-root highlight; do not introduce a separate directory rendering path.
+Use retained project and home context rather than filesystem discovery during
+drawing. Read the drawing and input, navigation and pickers, performance,
+measurement and UI-testing contexts for the affected paths.
+
+Gate on full current-directory context for project roots, nested directories,
+home-relative paths, paths outside home and directories outside a project.
+Verify desktop and phone fitting, directory descent and root changes, and
+Unicode path components. Preserve existing preview placement and pointer
+coordinates.
+
+* TODO Show full directory paths with highlighted project roots
+:PROPERTIES:
+:ID: org:01a12287-cb91-741e-9a30-a6a3edcaa805
+:ADDED: [2026-10-09 Fri 14:18]
+:END:
+
+Prepare the full current-directory path once with home abbreviation and a
+proved project-root component span. Apply the project-root face through shared
+header painting while retaining responsive width handling. Add regression and
+terminal coverage, inspect both-width screenshots, and update the user-facing
+and area documentation.
