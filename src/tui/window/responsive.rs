@@ -49,6 +49,8 @@ pub(in crate::tui) struct BodyMinimum(pub usize);
 pub(in crate::tui) enum LinkPreviewSpace {
     #[default]
     Disabled,
+    // Policy regressions isolate right placement from bottom fallback.
+    #[cfg(test)]
     RightOnly,
     RightOrBelow,
 }

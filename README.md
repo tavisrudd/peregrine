@@ -1676,12 +1676,17 @@ types handled by the external editor.
 `M-x org-link-preview-mode` toggles a passive link preview in Org and Markdown
 buffers. It is off by default and has no key binding. The preview follows the
 link under the mouse, then the link at point, then the first link on the current
-visual row. It does not look
-across the other wrapped rows of the same source line. Right placement keeps
-enough contents width to retain the selected link and leaves a usable preview;
-otherwise the contents fills the window. If rewrapping still removes that
-link from the current row, the preview hides until point, terminal size or an
-explicit layout change gives it another opportunity.
+visual row. It does not look across other wrapped rows of the same source line.
+
+The preview appears on the right when enough width is available, or below
+contents on narrow screens. Right placement keeps enough contents width to
+retain the selected link. Very small windows show contents alone. Prompts,
+search and menus hide the bottom preview; closing them restores the current
+target.
+
+If rewrapping still removes the link from the current row, the preview hides
+until point, terminal size or an explicit layout change gives it another
+opportunity. Hovering a different link also retries.
 
 Previewing keeps the current buffer, point, folds, zoom and navigation history.
 Use `RET` or click the link to follow it. Local and file links use the same

@@ -1087,7 +1087,7 @@ worker. Drawing and idle polling add no path fitting or candidate scan.
 :ADDED: [2026-10-09 Fri 09:05]
 :END:
 
-=LayoutRequest.link_preview= supplies disabled, right-only or right/bottom intent
+=LayoutRequest.link_preview= supplies disabled or right/bottom intent
 to =ResponsivePolicy=. The policy resolves the outline first, then divides the
 remaining contents body. Origin chrome, frame echo and outline allocation retain
 priority. =LayoutRequest.link_preview_min_columns= supplies the contents width
@@ -1096,8 +1096,9 @@ Right placement requires at least eighty columns in the remaining contents
 allocation, that minimum plus a separator and twenty-eight preview columns,
 and six body rows. It keeps the larger of half the available width or the
 requested contents minimum. Bottom placement retains full contents width,
-requires twenty columns and twelve body rows, and yields to active panels. Whole-window tree focus suppresses the preview. The first runtime
-slice requests right-only placement.
+requires twenty columns and twelve body rows, and yields to active panels.
+Whole-window tree focus suppresses the preview. Document companions request
+right-or-below placement; covered overlays hide either allocation.
 
 =FrameLayout.link_preview= is the allocation used by both ordinary shared
 provider painting and mouse exclusion. The pane is passive: clicking, hovering

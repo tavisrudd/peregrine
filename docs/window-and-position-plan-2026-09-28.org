@@ -772,6 +772,13 @@ Zoom is per window, including when two windows display the same buffer.
   body's top row, and when it empties it hides and reveals that row, so text
   never moves on screen; the body does not shift by a row as in Emacs (user
   decision 2026-10-05, backlog survey, card C340).
+- <<implementation-link-preview>> The passive link companion uses the
+  shared auxiliary preview controller and frame policy. The window supplies
+  borrowed link facts and immutable origin snapshots; the controller owns
+  provisional preparation, displayed identity and publication. Right placement
+  retains the selected visual-row link's width; bottom placement yields to
+  active panels. Pending projections retain intent and changed origins cancel
+  obsolete preparation. The [[file:../notes/C319/index.org][implementation card]] records validation and limits.
 - <<decision-link-preview-mode>> The Org link-preview companion is a minor
   mode toggled by a named command, not always on in Org buffers. It arrives
   in three slices: a wide right companion for the link at point or the selected

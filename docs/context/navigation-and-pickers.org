@@ -1142,10 +1142,14 @@ ordinary redraw does not retry the same unstable placement. Unchanged selection
 checks and warmed companion painting allocate nothing. The window
 facade owns target intent and request identity; =AuxiliaryPreview= owns its
 provisional provider, cancellation, readiness and publication. Geometry stages
-carry scalar space intent and retain the live companion on adoption.
+carry scalar space intent and retain the live companion on adoption. Shared
+frame policy chooses a right pane or a bottom pane, with origin chrome and
+active panels retaining priority. Bottom placement hides during searches and
+covered prompts, and restoration selects the current eligible target. Cached
+providers relayout without rereading their snapshots.
 
-=src/tui/link_preview.rs= adapts these facts to the one shared preview engine.
-=src/tui/link_preview/target.rs= resolves immutable origin snapshots on its existing
+[[file-rev:ccfb60d8:src/tui/link_preview.rs][The link companion]] adapts these facts to the one shared preview engine.
+[[file-rev:ec2b5ef4:src/tui/link_preview/target.rs][Its target adapter]] resolves immutable origin snapshots on its existing
 worker. Local headings, anchors, code references, line targets and Org IDs use
 the captured physical source, including included and historical members.
 =file:= and =file-rev:= use the existing origin-aware file resolver and

@@ -145,7 +145,7 @@ the code and documentation gates. The retained control is the committed main
 from before this card. The right companion is implemented through the shared auxiliary destination.
 It selects the link at point before the first displayed-row link, preserves
 source origins and mode, and has separate displayed/loading labels. Presented hover now takes precedence without moving point; leaving contents
-links restores point or visual-row selection. Phone bottom placement remains. Follow the [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][shared ownership model]] and
+links restores point or visual-row selection. Phone bottom placement now uses the same frame policy. Follow the [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][shared ownership model]] and
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]] at the boundaries below.
 
 ** Right companion evidence
@@ -289,51 +289,85 @@ contents/tree requests + preview intent + active panels
   -> frame policy -> presented rectangles -> paint and mouse routing
 #+end_example
 
-* TODO Companion placement
+* DONE Companion placement
 :PROPERTIES:
 :ID: org:01a10988-e679-7167-b5c3-51d481f67c1a
 :ADDED: [2026-10-04 Sun 17:48]
 :END:
-Extend typed frame requests with bounded preview-window support. Features supply
-usable minimum/preferred space; the frame policy chooses right, bottom or hidden.
-The user's right/bottom rule is authoritative and companion-specific. Preserve
-the outline tree's existing side-by-side or focused-whole behavior.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 09:54] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+The shared frame policy resolves the existing tree/contents pair first, then
+allocates preview against the remaining contents body. Origin header, modeline
+and frame echo stay outside the pair. Whole-window tree focus suppresses preview;
+returning to contents restores intent. Tree focus and divider sizing keep their
+existing behavior.
 
-Recommend allocating the existing tree/contents pair first, then placing preview
-against the remaining contents allocation. A focused whole-window tree suppresses
-the link preview; returning to contents restores its intent. Compare this with
-reserving preview before the tree: that alternative can unexpectedly collapse a
-summoned tree. Validate both on representative wide and phone geometries before
-fixing the policy. Right placement requires usable bodies for both windows;
-bottom placement requires usable contents and preview rows. When even that pair
-does not fit, hide preview while preserving contents and the frame-bottom echo.
-Derive minima from existing frame policy; fractions and numeric breakpoints are
-provisional heuristics, not accepted user decisions. The selected visual-row
-link supplies a contents-width minimum before right space is assigned. If the
-remaining allocation cannot retain that link and a usable preview, this first
-slice leaves contents alone; later bottom placement retains the full width.
-A completed rewrap that still loses the link suppresses automatic placement
-until point, resize or an explicit layout change, without repeated retries.
+Right placement requires eighty available columns, six body rows, the selected
+visual-row link's contents minimum and twenty-eight preview columns. It gives
+contents the larger of half the available width or that minimum. Otherwise a
+body with twenty columns and twelve rows places preview below contents at full
+width. Smaller allocations retain contents alone. These numeric bounds are
+implementation heuristics, not separate user decisions.
 
-Bottom preview yields to actual active minibuffer and menu requests, including
-native search and external pickers, and restores without restarting selection or
-loading. An inactive zero-row panel is distinct from an active prompt with zero
-candidates. Right preview may remain when allocations fit; panel priority and
-full-frame modal requests still apply. Suppression is a layout result, not a
-change to remembered visibility or keyboard focus. Mouse hover over preview must
-not recursively replace its target. Draw and hit routing use the same successfully
-presented rectangles and target identity through pending resize/content work.
+Active search panels and covered prompts or menus hide bottom preview. Cached
+intent survives hiding, offscreen demand is suspended, and restoration selects
+the current eligible target without rereading retained snapshots. Covering
+menus also hide right placement. A shortened body keeps exact contents point
+visible. Clicking, hovering or scrolling the passive preview cannot select it,
+move contents or start a recursive preview. Draw and hit routing share the
+successfully presented rectangles, including shifted and inactive windows.
 
-* TODO Integration acceptance
+Visual-row width retention is monotonic within one settled point/layout epoch.
+If rewrapping still removes the fallback, placement hides once until movement,
+resize, explicit fold/layout change or a new proved hover retries. Provisional
+host rows preserve the last intent instead of treating temporary absence as a
+new selection. A changed origin revision cancels obsolete preparation during
+that wait.
+
+* DONE Integration acceptance
 :PROPERTIES:
 :ID: org:01a10988-e678-7a8f-8f2e-60a6619e2b82
 :ADDED: [2026-10-04 Sun 17:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 09:54] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 Deliver the three slices in Context in order (right companion for the
 selected row, then hover, then phone bottom placement), each with its own
 integration checks. Each batch preserves existing picker behavior;
 the final batch records delivered behavior and any remaining decisions here.
-Update README, affected context and the window-plan implementation evidence.
+README, area context and the window-plan implementation evidence describe the
+completed companion. Independent review covered shared provider demand,
+publication eligibility, captured origins, point preservation, frame allocation
+and pointer leave behavior. Desktop and phone terminal checks verify point and
+hover precedence, passive input, truthful failure rows and repeated resize.
+Phone prompts and search hide and restore the current target. Private-terminal
+screenshots were opened at desktop, phone and tiny sizes; whole-tree focus hides
+preview and returning to contents restores it. The wrapped fallback does not
+borrow a link from another visual row. Warm selection and painting retain the
+zero-allocation gate.
+
+The final release comparison against pre-card control =3a09a0d71d68= covers the
+changed frame policy and unchanged source/picker paths with interleaved rounds
+and a control/control null. README print output matches at both widths;
+instruction medians are 0.9972 and 1.0013 of control, within layout variation.
+Warm source-frame p95 medians match control at 33–47 microseconds, with no warm
+frames exceeding eight milliseconds. Both picker observers complete without
+failures; paired p95 key-latency medians are 1.003 and 0.966 of control, and their
+ranges overlap the null. This final comparison complements the broader
+foundation corpus above; it does not measure every cold link target or external
+filesystem. The release terminal gate separately checks the enabled companion.
+
+Remaining limits are deliberate: passive web, controller URI and directory
+links show explanations, ambiguous external IDs are not chosen silently, and
+different textual aliases can load separate provisional providers. ID scanning
+inside one verification candidate remains cancellation debt recorded in the
+navigation context. No remaining UI decision blocks this card.
 
 | Case                          | Required outcome                                                         |
 |-------------------------------+--------------------------------------------------------------------------|

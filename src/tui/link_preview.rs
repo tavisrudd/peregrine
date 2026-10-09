@@ -2,6 +2,7 @@
 use super::{
     buffer::{LineLinks, PreviewLink, SelectedLink},
     canvas::{Canvas, Rect},
+    motion::PointMotion,
     preview::{AuxiliaryPreview, PreviewOptions, Target},
     window::{FrameLayout, LinkPreviewSpace, PanelRequest},
     App,
@@ -331,11 +332,14 @@ impl App {
             || previous_minimum != self.link_preview_min_columns
             || (self.link_preview_space != LinkPreviewSpace::Disabled) != eligible;
         self.link_preview_space = if eligible {
-            LinkPreviewSpace::RightOnly
+            LinkPreviewSpace::RightOrBelow
         } else {
             LinkPreviewSpace::Disabled
         };
         self.link_preview_covered = covered;
+        if changed_intent {
+            self.keep_point_visible();
+        }
         let layout = self.frame_layout();
         let fact = eligible.then(|| self.preview_link(true)).flatten();
         let changed = companion.update(
@@ -435,7 +439,7 @@ mod tests {
         app.poll_link_preview(false, Duration::ZERO);
         assert_eq!(app.link_preview.as_ref().unwrap().offset, offset);
         assert!(!app.link_preview.as_ref().unwrap().suppressed);
-        assert_eq!(app.link_preview_space, LinkPreviewSpace::RightOnly);
+        assert_eq!(app.link_preview_space, LinkPreviewSpace::RightOrBelow);
         app.poll_link_preview(true, Duration::ZERO);
         assert!(!app.link_preview.as_ref().unwrap().visible);
         assert_eq!(app.link_preview.as_ref().unwrap().offset, offset);
@@ -559,7 +563,42 @@ mod tests {
         assert!(app.poll_link_preview(false, Duration::ZERO));
         assert!(!app.link_preview.as_ref().unwrap().suppressed);
         assert_eq!(app.link_preview_min_columns, 40);
-        assert_eq!(app.link_preview_space, LinkPreviewSpace::RightOnly);
+        assert_eq!(app.link_preview_space, LinkPreviewSpace::RightOrBelow);
+    }
+
+    #[test]
+    fn phone_companion_yields_to_cover_and_search_then_restores() {
+        let mut app = linked();
+        app.reflow(54, 30);
+        app.set_point_row(app.link_hits()[0].row);
+        let point = app.source_point().cloned();
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        let layout = app.frame_layout();
+        let preview = layout.link_preview.unwrap();
+        assert!(preview.y >= layout.rects.body.y + layout.rects.body.height);
+        assert_eq!(app.source_point(), point.as_ref());
+        let target = app.link_preview.as_ref().unwrap().offset;
+        app.poll_link_preview(true, Duration::ZERO);
+        assert!(app.frame_layout().link_preview.is_none());
+        assert!(!app.link_preview.as_ref().unwrap().visible);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.frame_layout().link_preview.is_some());
+        assert_eq!(app.link_preview.as_ref().unwrap().offset, target);
+        app.start_search(1);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.frame_layout().link_preview.is_none());
+        assert!(!app.link_preview.as_ref().unwrap().visible);
+        app.cancel_search();
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.frame_layout().link_preview.is_some());
+        assert_eq!(app.source_point(), point.as_ref());
+        app.reflow(54, 7);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.frame_layout().link_preview.is_none());
+        app.reflow(54, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.frame_layout().link_preview.is_some());
     }
 
     #[test]

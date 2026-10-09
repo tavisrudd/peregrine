@@ -501,5 +501,5 @@ It reuses the core PTY observer and logging opener stubs.
 
 #+begin_src sh
 # Python must supply pyte; the viewer process group is stopped on every exit.
-choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org-view --hover --bottom
 #+end_src
