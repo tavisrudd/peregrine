@@ -838,6 +838,15 @@ unreadable or unscanned contents appear as unexplored. Elision rows are not
 selectable. Retained root children or selected ancestor chains can overflow the
 height budget; the shared tree viewport scrolls those rows.
 
+Directory eligibility matches root-relative paths with a final separator for
+directories, so =src/= admits the directory itself as well as descendants.
+Anchors and exclusions inspect that same spelling. Raw entry identities and
+collected labels do not acquire the separator. Active content results remain
+files and locations; a pending empty content half retains path eligibility.
+Appending the separator may grow a worker-prepared matching string; the cold
+allocation and query CPU cost is recorded on [[file:../../notes/C461/index.org][the separator-matching card]].
+The existing summary worker allocation ceiling remains unchanged.
+
 Content input is parsed by the standalone search-pattern module as file syntax,
 an unescaped =#= outside closed regexes and bare character classes, then content
 syntax. A pending empty content half filters paths without reading contents.

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C461
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request with screenshots: x d and picker mode should match directories when the query ends in a slash
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a11eb0-e751-76b4-9091-d28f12d58a88
 :ADDED: [2026-10-08 Thu 20:24]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 22:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C461 — Trailing slash directory matching
 #+date: 2026-10-08
@@ -44,12 +49,117 @@ query behavior. Confirm selection and preview at desktop and phone widths.
 Record any ambiguity around descendant visibility before changing it; this
 request requires directory matching, not an unrelated filtering redesign.
 
-* TODO Trailing slash directory matching
+* DONE Trailing slash directory matching
 :PROPERTIES:
 :ID: org:01a11eb0-e751-76b4-9091-d28c2b98311c
 :ADDED: [2026-10-08 Thu 20:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 22:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Extend the shared query eligibility rule so the trailing separator admits
 the matching directory. Preserve normal tree navigation and focused-target
 semantics, add a regression, and update the user-facing query description.
+
+** Matching convention
+:PROPERTIES:
+:ID: org:01a11f1d-b12e-7291-b48f-9b241b967b1b
+:ADDED: [2026-10-08 Thu 22:23]
+:END:
+
+Directory query candidates include their final separator, matching the tree's
+path spelling. A query such as =src/= admits the directory itself and retains
+its existing descendant matches. This does not introduce directory-only
+filtering. Anchors and exclusions inspect that same spelling: =src/$= matches
+the directory, and =!src/= excludes it. Active content searches still admit
+only file results; an empty content half keeps ordinary path eligibility.
+Symlinks retain their current classification without filesystem probes.
+
+One bounded batch changes the worker's matching candidate, adds regressions
+and terminal coverage for both callers, and updates the query description.
+Facts, query generations, selection identity, preview and owner lifetimes
+remain with their existing controllers. The cost estimate is one appended
+byte per directory candidate during query preparation, no extra matcher pass
+and no idle-frame work. The existing worker allocation ceiling must hold.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a11f27-59ac-70f8-9b0d-71ccd1671fdd
+:ADDED: [2026-10-08 Thu 22:33]
+:END:
+
+The shared query worker includes the final separator when matching directory
+entries. Query edits from =src= to =src/= retain directory focus and its ordinary
+preview; descendants remain visible. Nested and empty directories can be
+matches, while files such as =src.rs= do not match the slash. Enter descends
+through the existing controller in both callers. Active content searches retain
+file/location results. Raw identities and exported file paths are unchanged.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a11f27-59ab-704b-a044-235bf1ae26bf
+:ADDED: [2026-10-08 Thu 22:33]
+:END:
+
+Formatting, workspace tests and warning-free Clippy pass. The existing worker
+allocation ceiling remains unchanged. Regressions cover nested and empty
+matching directories, selection retention, nonmatches and exclusions, bounded
+projection, pending and active content queries, and Unicode highlight bounds.
+Independent review found no runtime or contract issues.
+
+The completed-frame terminal checker passes at 100x30 and 54x30 in both
+ordinary directory mode and standalone picking. It checks preview, query
+editing, empty directory matching, no-result recovery, literal file and content
+searches, directory descent, cancellation and returned file paths. Opened
+private-tmux screenshots at both widths confirm directory focus, match painting,
+prompt ownership and the ordinary responsive directory preview.
+
+** Performance boundary
+:PROPERTIES:
+:ID: org:01a11f2a-4e90-742c-b82c-9e4bf64536cf
+:ADDED: [2026-10-08 Thu 22:37]
+:END:
+
+The comparison accepts the bounded query-preparation cost, without claiming a
+speed improvement. Both release arms and test executables use Rust 1.99.0,
+retained through the same cache. The clean control is =5a59925a7959=; the
+candidate contains only this card's owned changes. Executable digest prefixes
+are =0b90434bf3f3815b= and =1f0f5f70741104f9=.
+
+The existing empty-directory pipeline profile runs on the generated fixture
+with 1,000 files and 447 directories, digest =8b0247fd4c22720f=, at widths
+100 and 54 with a 30-row budget. Six rotating control/candidate/null rounds
+follow one discarded warmup, pinned to CPU 18 with address randomization off.
+Facts, eligibility and summary counts match. User-mode counters are fully
+enabled. Whole-pipeline instruction medians are 0.99944 and 0.99937 of control;
+null medians are 1.00078 and 0.99931. Cycle medians are 0.99157 and 0.98703;
+these do not establish a query speed improvement because discovery and process
+startup dominate the counted pipeline.
+
+The measured query stage grows from 9,453 allocations to 9,523: seventy
+directory strings need additional capacity for the separator. Median query CPU
+changes from 396.5 to 399 microseconds at width 100, and from 394.5 to 401 at
+width 54. This is cold worker preparation, with no added matcher pass or idle
+frame work. The standing small-fixture worker ceiling remains unchanged.
+
+The ordinary file-picker comparison completes at both widths with equivalent
+selection coalescing and preview publication. Paired preview timing medians
+are 1.00149 and 0.99846 of control; key p95 differences remain within the
+null's wall-timing variation. The workload uses forty files, eighty lines per
+file and twelve Down keys at twelve-millisecond intervals. It guards shared
+picker behavior; the terminal checker proves the new slash behavior separately.
+
+Reproduction uses retained executables from the control and implementation
+revisions. Generate the same fixture with =directory_tree_fixture.prepare_cached(1000)=.
+For each width, set =OV_DIRECTORY_PROFILE_ROOT= to that generated root,
+=OV_DIRECTORY_PROFILE_COLS= to the width, =OV_DIRECTORY_PROFILE_ROWS= to 30 and
+=OV_DIRECTORY_PROFILE_FILES= to 1000. Run the retained test executable with
+=--ignored --exact directory::profile_harness::profile_from_environment --nocapture --test-threads=1=.
+Use =directory_phase_profile.record= for phase CPU and allocation records and
+=bench_ab.perf_run= for whole-process counters, rotating =bench_ab.ORDERS=.
+The picker comparison uses =scripts/bench_ab.py --picker-only --rounds 6
+--picker-files 40 --picker-lines 80 --picker-keys 12=. These profiles do not
+measure physical key release or SSH transport.

@@ -170,7 +170,12 @@ impl Facts {
                 prepared.content.extend(group);
                 prepared.content_ranges[entry] = start..prepared.content.len();
             }
-            let text = self.relative_label(entry);
+            let mut text = self.relative_label(entry);
+            if self.is_dir(entry) {
+                // Match the directory spelling shown by the tree, including
+                // its separator, without changing raw identities or labels.
+                text.push('/');
+            }
             if !matcher.matches(&text) {
                 continue;
             }

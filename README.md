@@ -900,6 +900,10 @@ it reaches the project root. Ordinary endpoint toggles start a fresh empty query
 Search starts immediately: type an Orderless query, select
 with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a directory.
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
+Directory paths include their final `/`: `src/` matches the directory itself
+as well as paths below it, including in `ov pick`. Nested paths such as
+`pkg/src/` work the same way. Anchors and exclusions use that spelling, so
+`src/$` matches the directory and `!src/` excludes it and its descendants.
 `C-s` and `C-r` move through matching files and directories without wrapping.
 Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
 The starting directory is selected initially, with a blank preview and the tree

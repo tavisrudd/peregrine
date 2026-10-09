@@ -586,6 +586,92 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
 }
 
 #[test]
+fn trailing_slash_matches_directories_without_hiding_descendants() {
+    let tree = Tree::new();
+    tree.file("src/child.rs");
+    tree.file("src.rs");
+    tree.file("other/child.rs");
+    fs::create_dir_all(tree.0.join("pkg/src")).unwrap();
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let directory = tree.0.join("src");
+    for query in ["src", "src/"] {
+        let summary = facts.summary(query, 30, Some(&directory), &permit).unwrap();
+        assert_eq!(
+            summary.selected.map(|entry| facts.path(entry)),
+            Some(directory.clone())
+        );
+        assert!(summary.rows.iter().any(|row| row.kind == RowKind::Match
+            && row.entry.map(|entry| facts.path(entry)) == Some(directory.clone())));
+    }
+    let summary = facts.summary("src/", 30, None, &permit).unwrap();
+    assert_eq!(
+        summary.selected.map(|entry| facts.path(entry)),
+        Some(directory.clone())
+    );
+    let matched: Vec<_> = summary
+        .rows
+        .iter()
+        .filter(|row| row.kind == RowKind::Match)
+        .map(|row| facts.path(row.entry.unwrap()))
+        .collect();
+    assert!(matched.contains(&directory));
+    assert!(matched.contains(&tree.0.join("src/child.rs")));
+    assert!(matched.contains(&tree.0.join("pkg/src")));
+    assert!(!matched.contains(&tree.0.join("src.rs")));
+    assert!(!matched.contains(&tree.0.join("other/child.rs")));
+    for query in ["pkg/src/", "pkg/src/$"] {
+        let summary = facts.summary(query, 2, None, &permit).unwrap();
+        assert_eq!(summary.matched, 1);
+        assert_eq!(
+            summary.selected.map(|entry| facts.path(entry)),
+            Some(tree.0.join("pkg/src"))
+        );
+    }
+    assert_eq!(
+        facts
+            .summary("missing/", 30, None, &permit)
+            .unwrap()
+            .matched,
+        0
+    );
+    let excluded = facts.summary("!src/", 30, None, &permit).unwrap();
+    assert!(!excluded.rows.iter().any(|row| row.kind == RowKind::Match
+        && row.entry.map(|entry| facts.path(entry)) == Some(directory.clone())));
+}
+
+#[test]
+fn trailing_slash_preserves_content_eligibility_and_highlight_coordinates() {
+    use crate::search_pattern::syntax::DirectoryQuery;
+    let tree = Tree::new();
+    tree.file("é/src/child.rs");
+    fs::write(tree.0.join("é/src/child.rs"), "needle\n").unwrap();
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    for (text, expected) in [("é/src/ #", 2), ("é/src/ # needle", 1)] {
+        let query = facts
+            .prepare_query(&DirectoryQuery::parse(text), ContentScope::Line, &permit)
+            .unwrap();
+        let summary = facts.project(&query, 30, 54, None, &permit).unwrap();
+        assert_eq!(summary.matched, expected);
+        for row in &summary.rows {
+            let plain = crate::tui::strip_ansi(&row.text);
+            assert!(row
+                .highlights
+                .iter()
+                .all(|&(start, end)| start <= end && end <= plain.chars().count()));
+        }
+        if text.ends_with("needle") {
+            assert!(summary
+                .rows
+                .iter()
+                .filter(|row| row.kind == RowKind::Match)
+                .all(|row| !facts.is_dir(row.entry.unwrap())));
+        }
+    }
+}
+
+#[test]
 fn styled_summary_worker_allocations_remain_bounded() {
     let tree = Tree::new();
     for branch in ["alpha", "beta", "gamma"] {

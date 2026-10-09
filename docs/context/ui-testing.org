@@ -30,6 +30,11 @@ choom -n 1000 -- python3 scripts/command_availability_check.py --binary target/d
 #+end_src
 
 * Directory mode
+=scripts/directory_slash_check.py= checks trailing-separator eligibility in
+ordinary directory mode and standalone picking at desktop and phone widths.
+It covers query edits, nested and empty directory choices, nonmatches, ordinary
+file and content searches, preview, directory descent and final picker output.
+
 :PROPERTIES:
 :ID: org:01a11726-f2c4-72f5-b9a7-794284f6c46c
 :ADDED: [2026-10-07 Wed 09:16]
