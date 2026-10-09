@@ -46,3 +46,11 @@ ordinary headers work at desktop and phone widths.
 Prepare header link spans through the shared header contract. Preserve each
 original target after =::= and use the heading destination for the prefix.
 Verify pointer precedence and clipping without adding a separate Org painter.
+
+The shared [[file-rev:803ee142:src/tui/header_line.rs][header contract]] currently receives a plain label and one heading
+destination per breadcrumb segment. Its cached layout stores one hit range for
+that destination. Extend this contract to lend embedded link spans alongside
+the label, then let the existing header layout clip and map those spans.
+Modes without embedded links keep the default empty span capability. The
+shared header must retain link identity with its held breadcrumb, rather than
+looking up a newer heading label after an old header was painted.
