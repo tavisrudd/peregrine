@@ -360,6 +360,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-09 Fri 13:06] [[file:../C471/index.org][C471]] — ee464168; workspace, allocation and desktop/phone preview gates pass.
 - [2026-10-09 Fri 14:06] [[file:../C473/index.org][C473]] — 196cf234 integrated with 178b2c90; combined workspace, shell and desktop/phone picker checks passed.
 - [2026-10-09 Fri 15:51] [[file:../C478/index.org][C478]] — Verified startup and recovery gates in d2a370dd
+- [2026-10-09 Fri 16:10] [[file:../C477/index.org][C477]] — Integrated verified fix 04b4dfc7
 * meta
 :PROPERTIES:
 :LANE:     org-view

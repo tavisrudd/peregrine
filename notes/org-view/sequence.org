@@ -83,7 +83,6 @@ One implementer per group; each card is its own commit.
 
 
 ** 3. User requests and decided designs
-- [[file:../C477/index.org][C477]] — Full directory header path and conditional project-root highlight (user-selected).
 - [[file:../C475/index.org][C475]] — Shared inset border for x d previews (user-selected).
 - [[file:../C482/index.org][C482]] — Sticky hover preview with conditional cursor movement release (user-selected).
 - [[file:../C435/index.org][C435]] — Keep isearch colours anchored to the search origin.
