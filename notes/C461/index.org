@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C461
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request with screenshots: x d and picker mode should match directories when the query ends in a slash
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a11eb0-e751-76b4-9091-d28f12d58a88
+:ADDED: [2026-10-08 Thu 20:24]
+:END:
+#+title: C461 — Trailing slash directory matching
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11eb0-e751-76b4-9091-d28e7d899c82
+:ADDED: [2026-10-08 Thu 20:24]
+:END:
+
+The user reported this in =x d= and picker mode on 2026-10-08. Query
+=src= permits focus on the =src/= directory, while =src/= moves focus to
+a descendant file and treats the directory as path context only. A trailing
+slash should match directory entries themselves. Both interfaces share the
+entry query controller, so implement the rule once there.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11eb0-e751-76b4-9091-d28d355f6eb6
+:ADDED: [2026-10-08 Thu 20:24]
+:END:
+
+Allowed paths: shared directory query eligibility and projections, search
+syntax only if needed, regression and terminal checks, README and affected
+context documents. Read navigation/pickers, drawing/input, measurement,
+UI-testing and performance before implementation.
+
+Gate: =src/= matches and permits focus on the =src/= directory in both
+ordinary =x d= and standalone =ov pick=. Check nested directory paths,
+nonmatches, query editing from =src= to =src/=, and existing file/content
+query behavior. Confirm selection and preview at desktop and phone widths.
+Record any ambiguity around descendant visibility before changing it; this
+request requires directory matching, not an unrelated filtering redesign.
+
+* TODO Trailing slash directory matching
+:PROPERTIES:
+:ID: org:01a11eb0-e751-76b4-9091-d28c2b98311c
+:ADDED: [2026-10-08 Thu 20:24]
+:END:
+
+Extend the shared query eligibility rule so the trailing separator admits
+the matching directory. Preserve normal tree navigation and focused-target
+semantics, add a regression, and update the user-facing query description.
