@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C482
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: retain the last x p mouse-hover preview when a cursor-selected preview was active before hovering; cursor movement clears the retained hover preview
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 15:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 16:46]
+  Note: Implemented and verified in f189b8c3.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
