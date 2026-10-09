@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C466
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: migration plan previews fail from c list although clicking works; stray i before Failed
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 11:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 11:36]
+  Note: Provider resolution and error layout: b059c88e; retained comparison and terminal gates verified.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -91,8 +95,17 @@ about 7 during counters and 3 during picker observations; cycles are noisy and
 support no improvement claim. These shared-path checks do not measure provider
 round-trip latency or physical input/display/SSH latency.
 
-Reproduce by retaining the control and the committed implementation with
-=scripts/retain-bin.sh REV --tests=, then comparing their executable and test
-arms through =scripts/bench_ab.py= with =--doc docs/adr-0001-render-system.org=,
-=--synthetic-blocks 0 --rounds 6 --scroll-rounds 6 --picker --picker-files 24
---picker-lines 12 --picker-keys 6=.
+The committed implementation is =b059c88e=; the retained candidate has the same
+production behavior. Reproduce without preexisting retained artifacts:
+
+#+begin_src sh
+# Retain both committed release executables and their test arms.
+scripts/retain-bin.sh 1fc75b8a2c9c --tests
+scripts/retain-bin.sh b059c88e --tests
+# Substitute the executable and test paths printed by those two commands.
+python3 scripts/bench_ab.py CONTROL CANDIDATE \
+  --control-tests CONTROL_TESTS --candidate-tests CANDIDATE_TESTS \
+  --doc docs/adr-0001-render-system.org --synthetic-blocks 0 \
+  --rounds 6 --scroll-rounds 6 --picker --picker-files 24 \
+  --picker-lines 12 --picker-keys 6
+#+end_src

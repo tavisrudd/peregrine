@@ -782,6 +782,8 @@ Zoom is per window, including when two windows display the same buffer.
   [[file:../notes/C464/index.org][Responsive interaction]] advances preview readiness before idle deadlines,
   preserves validated hover across reflow and routes wheel input through the
   shared preview engine and completed-frame witness.
+  [[file:../notes/C465/index.org][Stable allocation]] retains the pane between links without loading chrome.
+  [[file:../notes/C466/index.org][Provider resolution]] shares registered-resource destinations with following links.
 - <<decision-link-preview-mode>> The Org link-preview companion is a minor
   mode toggled by a named command, not always on in Org buffers. It arrives
   in three slices: a wide right companion for the link at point or the selected
