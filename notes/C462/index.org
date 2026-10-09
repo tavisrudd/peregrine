@@ -35,10 +35,12 @@ behavior, not a requirement to duplicate fzfx's process replacement.
 
 Reuse [[file-rev:07b9cf77:src/tui/entry_view.rs][the shared entry controller]]
 and [[file-rev:07b9cf77:src/tui/file_picker.rs][the file picker]] through their
-existing root-change interfaces. Zoxide selection should use the shared menu
-and completion behavior, with one directory-selection command and one guarded
-result application path. Inspect whether zoxide listing output can feed the
-native menu before choosing terminal handoff to its interactive command.
+existing root-change interfaces. The user explicitly requires ov to control
+the UI. Zoxide supplies directory candidates through a noninteractive query
+on a worker; ov owns the searchable menu, completion, movement, acceptance
+and cancellation. Use one directory-selection command and one guarded result
+application path. Do not launch zoxide interactive selection or fzf, or hand
+the terminal to an external picker.
 
 * Scope and gate
 :PROPERTIES:
@@ -53,7 +55,8 @@ context documents. Read navigation/pickers, drawing/input, background work,
 file-info/external, resource providers if needed, measurement, UI-testing and
 performance before implementation.
 
-Gate: =M-z= offers a searchable zoxide directory menu in =x d= and =x f=.
+Gate: =M-z= offers an ov-controlled searchable zoxide directory menu in
+=x d= and =x f=. All selection input and drawing stay within ov.
 Accepting a directory refreshes that same interface at the selected cwd.
 From a document or source buffer, acceptance opens =x d= at the selected
 directory; cancellation retains the original buffer and its view. Use the
