@@ -350,6 +350,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-08 Thu 22:19] [[file:../C462/index.org][C462]] — Implemented and verified in f549b00c.
 - [2026-10-08 Thu 22:37] [[file:../C461/index.org][C461]] — Implemented and verified in bc499f40.
 - [2026-10-09 Fri 09:55] [[file:../C319/index.org][C319]] — ec2b5ef4, ccfb60d8 and 3337d229: right/hover/bottom companion; code gates, live terminal and release comparisons pass.
+- [2026-10-09 Fri 10:52] [[file:../C464/index.org][C464]] — Delivered and verified in 2cba7a7d; all selection paths responsive, cold hover opens, modeline owns filename, and preview wheel preserves focus.
 * meta
 :PROPERTIES:
 :LANE:     org-view

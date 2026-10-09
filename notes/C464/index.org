@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C464
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User reports link previews orders of magnitude slower than x d / x f; diagnose and restore responsive loading.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 10:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 10:52]
+  Note: Delivered and verified in 2cba7a7d; all selection paths responsive, cold hover opens, modeline owns filename, and preview wheel preserves focus.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -98,7 +102,7 @@ the companion acceptance evidence.
 A six-round interleaved comparison used clean control =cc667e932803= and its
 retained working-tree candidate with this implementation, rustc 1.99.0, CPU 18,
 address randomization disabled and a discarded warmup for each arm and width.
-The small local fixture comes from =scripts/link_preview_check.py=; its origin
+The small local fixture comes from [[file-rev:2cba7a7d:scripts/link_preview_check.py][the link-preview checker]]; its origin
 SHA-256 is =ff70d509d9da99784162910068643b38f127bf6fae63252495f278320bd318dc=.
 The following medians measure input write to completed terminal frame in
 milliseconds. The control null closely reproduces the control delays.
@@ -119,7 +123,7 @@ Separate cold-hover acceptance completed in about 5 ms at desktop width and
 local scheduling and observer timings, not an SSH or physical display floor.
 The phone's already-responsive point and hover paths are a wash.
 
-The ordinary retained comparison used the render ADR corpus
+The ordinary retained comparison used [[file-rev:2cba7a7d:docs/adr-0001-render-system.org][the render ADR corpus]]
 (SHA-256 =c8a439fddc11b61cc9a4a16266742707ba7483fca4059cfe60d84cf7f6bae702=),
 source scrolling and the existing file-picker workload with the same arm
 rotation. Print output and scroll parity passed. Print instruction ratios were
@@ -129,3 +133,8 @@ claim. Warm source frame medians differed by at most one microsecond. Picker
 selection coalescing matched and its key/final-preview latencies stayed within
 the null variation. Those disabled-companion workloads establish regression
 coverage; the enabled companion fixture establishes the removed delays.
+
+The delivered implementation is in [[file-rev:2cba7a7d:src/tui/link_preview.rs][the companion]] and
+[[file-rev:2cba7a7d:src/tui/preview.rs][the shared preview engine]].
+[[file-rev:2cba7a7d:src/tui/document_view/projection.rs][Projection revalidation]] preserves cold hover,
+and [[file-rev:2cba7a7d:src/tui.rs][the event loop]] advances preview work before idle waits.

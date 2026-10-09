@@ -779,6 +779,9 @@ Zoom is per window, including when two windows display the same buffer.
   retains the selected visual-row link's width; bottom placement yields to
   active panels. Pending projections retain intent and changed origins cancel
   obsolete preparation. The [[file:../notes/C319/index.org][implementation card]] records validation and limits.
+  [[file:../notes/C464/index.org][Responsive interaction]] advances preview readiness before idle deadlines,
+  preserves validated hover across reflow and routes wheel input through the
+  shared preview engine and completed-frame witness.
 - <<decision-link-preview-mode>> The Org link-preview companion is a minor
   mode toggled by a named command, not always on in Org buffers. It arrives
   in three slices: a wide right companion for the link at point or the selected
@@ -790,7 +793,12 @@ Zoom is per window, including when two windows display the same buffer.
   are not a fallback. Preserve enough contents width to retain that selected
   link before assigning right-preview space. If a pathological rewrap still
   loses it, hide preview until point, resize or an explicit layout change
-  permits a new attempt; do not oscillate between layouts.
+  permits a new attempt; do not oscillate between layouts. The user requests
+  prompt responses for all three selection sources, including hover opening from
+  an unlinked point. Ready previews show the filename in their modeline without
+  another target header. Wheel input over the preview scrolls its provider while
+  preserving origin point and keyboard focus (2026-10-09,
+  [[file:../notes/C464/index.org][responsive preview interaction]]).
 - <<decision-source-enter>> Enter opens links in every buffer, including source
   contents, through the shared link activation command. It follows the link
   under point, or the first link on the displayed line when point is outside
