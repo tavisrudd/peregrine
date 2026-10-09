@@ -353,6 +353,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-09 Fri 10:52] [[file:../C464/index.org][C464]] — Delivered and verified in 2cba7a7d; all selection paths responsive, cold hover opens, modeline owns filename, and preview wheel preserves focus.
 - [2026-10-09 Fri 11:36] [[file:../C465/index.org][C465]] — Stable pane and loading chrome: 88a81a25; combined validation on C466.
 - [2026-10-09 Fri 11:36] [[file:../C466/index.org][C466]] — Provider resolution and error layout: b059c88e; retained comparison and terminal gates verified.
+- [2026-10-09 Fri 12:07] [[file:../C467/index.org][C467]] — 4cde4288; same-resource and remote headers verified at 100 and 54 columns
 * meta
 :PROPERTIES:
 :LANE:     org-view
