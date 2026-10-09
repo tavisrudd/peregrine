@@ -119,3 +119,13 @@ preview response checks separately pass the 250-millisecond deadline. No
 meaningful performance regression is observed. Reproduce with the standard
 [[file-rev:df1994ea:docs/context/measurement.org][retained comparison recipe]], using
 this fix against the integrated allocation baseline.
+
+The supplemental picker-only comparison uses the same retained pair and six
+rotating rounds at both widths. Every arm reaches its final selection and
+preview, with identical observed preview and coalesced-selection counts.
+Candidate key-arrival p95 is about 27 and 24 milliseconds; final-preview p50
+is about 60 and 59 milliseconds. The paired key-p95 medians are 1.00003 and
+1.06041 against null medians 1.01293 and 1.07816; final-preview medians are
+1.00120 and 1.02836 against null medians 1.01625 and 1.03535. These arrival
+measurements remain within the A/A spread and show no meaningful shared-input
+regression.
