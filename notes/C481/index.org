@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C481
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User bug report: after buffer reload, including c list refresh, a visible outline tree can no longer be closed with q
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 15:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 15:32]
+  Note: Verified fix 7aa4ce8e
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
