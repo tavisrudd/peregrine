@@ -1,0 +1,96 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C468
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: faint window-style border above preview header and below modeline, preserve a blank line without preview echo area
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a1221d-54dc-722d-bec9-c5dbae09b9cb
+:ADDED: [2026-10-09 Fri 12:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 12:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C468 — Inset border around passive link previews
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1221d-54dc-722d-bec9-c5dafe8cd66d
+:ADDED: [2026-10-09 Fri 12:21]
+:END:
+
+The user requests a faint closed border around passive link previews, above
+the header and directly below the filename modeline. Retain one blank row
+outside the bottom edge and remove the preview echo area.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1221d-54dc-722d-bec9-c5d9fcc67eef
+:ADDED: [2026-10-09 Fri 12:21]
+:END:
+
+Allowed paths are shared window inset geometry/border drawing, the existing
+confirmation border client, faces, link companion placement and tests, terminal
+checkers, README, design decisions and routed context docs. Keep the source
+window, pane retention and passive mouse policy. Gate on desktop/phone terminal
+frames and screenshots, modeline/border/blank spacing, resize, wheel authority,
+zero warm allocations and workspace checks.
+
+* DONE Inset border around passive link previews
+:PROPERTIES:
+:ID: org:01a1221d-54dc-722d-bec9-c5d85042ade9
+:ADDED: [2026-10-09 Fri 12:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 12:47] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+
+Use shared inset geometry and border painting. The border has the normal
+window divider's glyph family with a fainter face, and encloses provider chrome
+and content. Border and blank padding cannot receive pointer authority.
+
+A 49 by 27 preview adds roughly 146 border cells per frame. Painting is bounded
+by visible perimeter, with borrowed glyphs and no allocations, parsing or I/O.
+Reuse the retained production-equivalent control from the preceding header
+change for the combined affected-path comparison.
+
+Shared inset geometry now supplies preview fitting, drawing and pointer staging.
+The closed border uses =preview-border= (#464646), compared with the ordinary
+divider's #5a5a5a. The provider modeline sits directly above the bottom edge;
+its ordinary echo reservation lands on that edge and is excluded from the
+painted provider surface. One blank row remains outside. Confirmation windows
+use the same border painter with their existing face and title.
+
+Workspace tests, formatting and warning-free clippy pass. Real-terminal checks
+and opened screenshots at 100 and 54 columns cover all four faint edges, both
+headers, modelines, outside spacing, resize and independent wheel scrolling.
+The generated =c list= link preview still follows registered destinations, and
+reload checks cover local files and live controller updates. Warm border and
+companion painting retain zero allocations. Independent review found no
+duplicated preview behavior or authority granted to border and padding cells.
+
+The retained release comparison uses the preceding C467 implementation,
+committed in [[file-rev:4cde4288:src/tui/link_preview.rs][the header change]],
+against this fix combined with [[file:../C469/index.org][refresh retention]] and
+[[file:../C470/index.org][the Org binding]]. Both arms use Rust 1.99.0, the same
+release cache and retained test executables. Six interleaved rounds with an
+identical-control null rotate six corpus paths on CPU 18 with address
+randomization disabled; counters are 100% enabled. Pretty-print output of
+[[file-rev:4cde4288:docs/adr-0001-render-system.org][the renderer ADR]] has SHA-256
+=c8a439fddc11b61cc9a4a16266742707ba7483fca4059cfe60d84cf7f6bae702=.
+Instruction ratios are 1.00025 at width 100 and 1.00011 at width 54, within
+the path variation; the null is 1.00000. Output parity passes.
+
+Shared source scrolling at 100 by 30 and 54 by 30 has warm frame medians of
+30–39 microseconds, within one microsecond of the control, with no warm frames
+over 8 ms. This is a wash, not a speed improvement. Those counters measure
+the shared paths with the companion disabled; enabled preview coverage is
+functional and allocation evidence, not an isolated border latency measurement.

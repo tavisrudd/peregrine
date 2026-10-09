@@ -4,7 +4,7 @@ use super::{
     canvas::{Canvas, Rect},
     motion::PointMotion,
     preview::{AuxiliaryPreview, PreviewOptions, Target},
-    window::{FrameLayout, LinkPreviewSpace, PanelRequest},
+    window::{FrameLayout, LinkPreviewSpace},
     App,
 };
 use crate::document::{OutlineDocument, PreparedRevision};
@@ -146,11 +146,12 @@ impl Companion {
         }
         self.visible = visible;
         if let (Some(rect), Some(target)) = (rect, self.selected.as_ref()) {
+            let fit = super::window::InsetWindow::new(rect).fit;
             self.preview.set_frame_interval(interval);
             if changed || visibility_changed {
-                self.preview.select(target.clone(), rect.width, rect.height);
+                self.preview.select(target.clone(), fit.width, fit.height);
             } else {
-                self.preview.resize(rect.width, rect.height);
+                self.preview.resize(fit.width, fit.height);
             }
         }
         changed | visibility_changed | (visible && self.preview.poll())
@@ -171,37 +172,29 @@ impl Companion {
         owner: FrameLayout,
         rect: Rect,
     ) -> io::Result<()> {
+        let inset = super::window::InsetWindow::new(rect);
+        let layout = inset.layout(owner);
         // Status never overwrites provider chrome. Errors occupy the body below
         // the blank header; loading leaves the shown provider intact.
         if let Some(error) = self.preview.error() {
-            let mut pane = canvas.region(rect);
-            pane.text(1, 0, error, rect.width);
+            {
+                let mut pane = canvas.region(layout.rects.body);
+                pane.text(0, 0, error, layout.rects.body.width);
+            }
+            super::window::draw_box_border(canvas, inset.border, &super::faces::PREVIEW_BORDER);
             return Ok(());
         }
-        let provider = rect;
-        let layout = Self::provider_layout(owner, provider);
         let show_header = !self
             .origin
             .as_ref()
             .is_some_and(|key| self.preview.displays_resource(key));
         self.preview
             .draw_in_with_header(canvas, layout, show_header)?;
+        super::window::draw_box_border(canvas, inset.border, &super::faces::PREVIEW_BORDER);
         Ok(())
     }
     fn provider_layout(owner: FrameLayout, rect: Rect) -> FrameLayout {
-        let mut layout = FrameLayout::in_rect(
-            owner.frame,
-            owner.window,
-            rect,
-            PanelRequest {
-                active: false,
-                rows: 0,
-            },
-            0,
-        );
-        layout.active = false;
-        layout.input_active = false;
-        layout
+        super::window::InsetWindow::new(rect).layout(owner)
     }
     pub(super) fn stage_paint(
         &mut self,
@@ -358,9 +351,19 @@ mod tests {
             assert!(companion.selected.is_none());
             let mut canvas = Canvas::new(width, 30);
             companion.draw(&mut canvas, layout, rect).unwrap();
-            for row in rect.y..rect.y + rect.height {
-                assert!(canvas.row_text(row).trim().is_empty());
+            let inset = super::super::window::InsetWindow::new(rect);
+            let provider = inset.layout(layout);
+            for row in provider.rects.total.y..provider.rects.total.y + provider.rects.total.height
+            {
+                let text = canvas.row_text(row);
+                assert!(text
+                    .chars()
+                    .skip(provider.rects.total.x)
+                    .take(provider.rects.total.width)
+                    .all(char::is_whitespace));
             }
+            assert!(canvas.row_text(rect.y).contains('┌'));
+            assert!(canvas.row_text(rect.y + rect.height - 1).trim().is_empty());
         }
     }
 
@@ -385,10 +388,23 @@ mod tests {
         let error = companion.preview.error().unwrap().to_owned();
         let mut canvas = Canvas::new(100, 30);
         companion.draw(&mut canvas, layout, rect).unwrap();
-        assert!(canvas.row_text(rect.y).trim().is_empty());
-        let body = canvas.row_text(rect.y + 1);
-        let shown: String = body.chars().skip(rect.x).take(rect.width).collect();
-        assert_eq!(shown.trim_end(), &error[..rect.width.min(error.len())]);
+        let provider = Companion::provider_layout(layout, rect);
+        let header = canvas.row_text(provider.rects.header.y);
+        assert!(header
+            .chars()
+            .skip(provider.rects.header.x)
+            .take(provider.rects.header.width)
+            .all(char::is_whitespace));
+        let body = canvas.row_text(provider.rects.body.y);
+        let shown: String = body
+            .chars()
+            .skip(provider.rects.body.x)
+            .take(provider.rects.body.width)
+            .collect();
+        assert_eq!(
+            shown.trim_end(),
+            &error[..provider.rects.body.width.min(error.len())]
+        );
     }
 
     #[test]
@@ -405,6 +421,10 @@ mod tests {
         companion.preview.settle_for_test();
         let mut canvas = Canvas::new(100, 30);
         companion.draw(&mut canvas, layout, rect).unwrap();
+        for row in rect.y..rect.y + rect.height - 1 {
+            let cells = canvas.row(row);
+            assert_eq!(cells[rect.x].fg, cells[rect.x + rect.width - 1].fg);
+        }
         let text = (rect.y..rect.y + rect.height)
             .map(|row| {
                 canvas
@@ -427,9 +447,10 @@ mod tests {
             "filename is owned by modeline"
         );
         let provider = companion.preview.frame_layout().unwrap();
-        // WindowRects omit the frame-owned prompt and echo rows; the echo
-        // boundary measures the full requested provider surface.
-        assert_eq!(provider.echo.y + provider.echo.height, rect.height);
+        assert_eq!(provider.echo.y + provider.echo.height, rect.height - 2);
+        let placed = Companion::provider_layout(layout, rect);
+        assert_eq!(placed.echo.height, 0);
+        assert_eq!(placed.rects.modeline.y + 1, rect.y + rect.height - 2);
     }
 
     #[test]
@@ -561,13 +582,22 @@ mod tests {
             prepared,
             cancelled: cancelled.clone(),
         }));
+        let inset = super::super::window::InsetWindow::new(rect);
         companion
             .preview
-            .select(target.clone(), rect.width, rect.height - 2);
+            .select(target.clone(), inset.fit.width, inset.fit.height);
         ready.recv_timeout(Duration::from_secs(2)).unwrap();
         let mut canvas = Canvas::new(100, 30);
         companion.draw(&mut canvas, layout, rect).unwrap();
-        assert!((0..30).all(|row| canvas.row_text(row).trim().is_empty()));
+        let provider = inset.layout(layout);
+        for row in provider.rects.total.y..provider.rects.total.y + provider.rects.total.height {
+            assert!(canvas
+                .row_text(row)
+                .chars()
+                .skip(provider.rects.total.x)
+                .take(provider.rects.total.width)
+                .all(char::is_whitespace));
+        }
         assert!(companion.preview.displayed_target().is_none());
         let old_revision = companion.revision.clone();
         app.buffer.document = OutlineDocument::from_source(

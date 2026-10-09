@@ -1695,8 +1695,10 @@ target.
 While the mode is enabled, the pane stays open even on rows without links.
 It is blank until the first target is available, then retains the last preview
 between links and while the next target loads. No loading header is shown.
-Links within the current document omit the duplicate preview header; links to other documents keep their own header. The filename
-modeline remains visible in both cases.
+Links within the current document omit the duplicate preview header; links to
+other documents keep their own header. The filename modeline remains visible in
+both cases. A faint inset border encloses the header, content and modeline, with
+one blank row outside the bottom edge. The preview has no echo area.
 
 Previewing keeps the current buffer, point, folds, zoom and navigation history.
 Use `RET` or click the link to follow it. Local and file links use the same
@@ -2177,6 +2179,7 @@ buffer on screen again; `--print` follows it too.
 | `outline-path`                  | #808080                 | Separators and the ellipsis of an outline path in heading search.     |
 | `outline-id`                    | #60656f                 | A heading's ID beside it in the tree.                                 |
 | `vertical-border`               | #5a5a5a                 | Divider between a buffer's tree companion and contents.               |
+| `preview-border`                | #464646                 | The faint inset border around a passive link preview.                 |
 | `vertical-border-highlight`     | #54a6db bold            | The divider between two windows while hovered or dragged.             |
 | `outline-symbol`                | #52aedf                 | Symbol names in a source outline and imenu.                            |
 | `outline-keyword`               | #c594c5                 | Declaration keywords in a source outline and imenu.                    |

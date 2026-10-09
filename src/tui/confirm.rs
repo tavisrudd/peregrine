@@ -278,26 +278,20 @@ impl Confirmation {
             buttons_row,
             box_rows,
         } = layout;
-        let right = left + outer;
         let bottom = top + box_rows - 1;
         for row in top..=bottom {
             fill(canvas, row, left, outer);
-            if row == top || row == bottom {
-                let (first, last) = if row == top {
-                    ("┌", "┐")
-                } else {
-                    ("└", "┘")
-                };
-                write(canvas, row, left, first, 1, &faces::CONFIRM_BORDER);
-                for x in left + 1..right - 1 {
-                    write(canvas, row, x, "─", 1, &faces::CONFIRM_BORDER);
-                }
-                write(canvas, row, right - 1, last, 1, &faces::CONFIRM_BORDER);
-            } else {
-                write(canvas, row, left, "│", 1, &faces::CONFIRM_BORDER);
-                write(canvas, row, right - 1, "│", 1, &faces::CONFIRM_BORDER);
-            }
         }
+        super::window::draw_box_border(
+            canvas,
+            super::canvas::Rect {
+                x: left,
+                y: top,
+                width: outer,
+                height: box_rows,
+            },
+            &faces::CONFIRM_BORDER,
+        );
         // The question as the top border's title.
         let title_room = outer.saturating_sub(4);
         let end = write(canvas, top, left + 1, " ", 1, &faces::CONFIRM_WINDOW);

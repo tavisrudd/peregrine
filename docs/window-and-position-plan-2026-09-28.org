@@ -785,6 +785,8 @@ Zoom is per window, including when two windows display the same buffer.
   [[file:../notes/C465/index.org][Stable allocation]] retains the pane between links without loading chrome.
   [[file:../notes/C466/index.org][Provider resolution]] shares registered-resource destinations with following links.
   [[file:../notes/C467/index.org][Preview headers]] omit duplicate same-resource chrome while retaining modelines.
+  [[file:../notes/C468/index.org][Inset borders]] enclose provider chrome with faint window-border glyphs,
+  no provider echo area and a blank row outside the lower edge.
 - <<decision-link-preview-mode>> The Org link-preview companion is a minor
   mode toggled by a named command or =x p= in the Org major-mode map, not
   always on in Org buffers (2026-10-09, [[file:../notes/C470/index.org][Org preview binding]]). It arrives

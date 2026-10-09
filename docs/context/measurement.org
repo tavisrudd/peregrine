@@ -89,6 +89,9 @@ support code.
   chrome. =--bottom= runs these optional checks at both desktop and phone widths.
   =--same-document-header= checks local header suppression, remote header retention,
   both modelines and independent wheel scrolling at desktop and phone widths.
+  =--boxed= also checks inset edges, the modeline immediately above the lower
+  border and the blank row outside the box. =--refresh= exercises the Org =x p=
+  binding, changed-file reload with the mode enabled and subsequent disable.
   These timings include process scheduling, resource preparation and PTY observation.
 - =scripts/terminal_wake_check.py=: terminal-input/SIGWINCH overlap checks that
   require dispatch without further input, plus terminal-loss and fatal-signal

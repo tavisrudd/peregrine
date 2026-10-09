@@ -16,7 +16,8 @@ toggling, cancellation and return to the originating card packet. Set
 it with an ordinary click and returns to the generated list. Use
 ``--link-preview-only`` to run that case alone at both widths. Add
 ``--same-document-header`` to check the top todo-count ID's header suppression
-in the same generated list resource.
+in the same generated list resource. Add ``--boxed`` for inset border, filename
+modeline and outside blank-row assertions in these preview cases.
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ import subprocess
 import tempfile
 import termios
 import time
+
+from link_preview_check import preview_box
 
 try:
     import pyte
@@ -337,7 +340,7 @@ def exercise_explicit_provider(c_binary: Path, ov_binary: Path, root: Path,
 
 
 def exercise_link_preview(c_binary: Path, ov_binary: Path, root: Path,
-                          width: int, scratch: Path) -> None:
+                          width: int, scratch: Path, *, boxed: bool = False) -> None:
     """Preview the migration-plan ID in the actual generated c list packet."""
     scratch.mkdir(parents=True)
     command = c_command(c_binary, root, ["list"], explicit_root=True)
@@ -360,6 +363,8 @@ def exercise_link_preview(c_binary: Path, ov_binary: Path, root: Path,
                       "provider-resolved migration-plan passive preview")
         assert "Failed" not in view.text(), view.text()
         assert "Loading:" not in view.text(), view.text()
+        if boxed:
+            preview_box(view, "migration-plan")
         # The proved source point remains on the link after pane allocation.
         # Clicking it follows the same provider destination while the origin
         # remains available in history.
@@ -379,7 +384,7 @@ def exercise_link_preview(c_binary: Path, ov_binary: Path, root: Path,
 
 
 def exercise_generated_header(c_binary: Path, ov_binary: Path, root: Path,
-                              width: int, scratch: Path) -> None:
+                              width: int, scratch: Path, *, boxed: bool = False) -> None:
     """A c list section-count ID resolves back to the same generated resource."""
     scratch.mkdir(parents=True)
     command = c_command(c_binary, root, ["list"], explicit_root=True)
@@ -395,11 +400,15 @@ def exercise_generated_header(c_binary: Path, ov_binary: Path, root: Path,
         before = view.frames
         view.send(b"\x1bxorg-link-preview-mode\r")
         view.wait_for(lambda screen: view.frames > before and "M-x" not in screen
-                      and "list" in view.rows()[-4] and "list" in view.rows()[-2],
+                      and "list" in view.rows()[-5 if boxed else -4]
+                      and "list" in view.rows()[-2],
                       "same-generated-resource preview filename modeline")
         pane_x = (width - 1) // 2 + 1 if width >= 80 else 0
         pane_y = 1 if width >= 80 else 1 + (HEIGHT - 3 + 1) // 2
-        assert not view.rows()[pane_y][pane_x:].strip(), (
+        pane_right = width
+        if boxed:
+            pane_x, pane_y, pane_right = preview_box(view, "list")
+        assert not view.rows()[pane_y][pane_x:pane_right].strip(), (
             f"generated todo preview repeated the source breadcrumb\n{view.text()}")
         assert "Failed" not in view.text(), view.text()
         assert not (scratch / "open.log").exists(), "generated preview performed external handoff"
@@ -441,6 +450,8 @@ def main() -> None:
                         help="run only the generated c list link-preview case")
     parser.add_argument("--same-document-header", action="store_true",
                         help="also check header suppression for c list's top todo-count ID")
+    parser.add_argument("--boxed", action="store_true",
+                        help="check inset preview border and outside blank row in optional preview cases")
     parser.add_argument("--scratch", type=Path,
                         default=Path.home() / ".cache/org-view/c441-pty")
     args = parser.parse_args()
@@ -467,12 +478,12 @@ def main() -> None:
                                      dir=args.scratch) as temporary:
         run_root = Path(temporary)
         for width in WIDTHS:
-            if args.same_document_header:
+            if args.same_document_header or args.boxed:
                 exercise_generated_header(c_binary, ov_binary, root, width,
-                                          run_root / f"{width}-generated-header")
+                                          run_root / f"{width}-generated-header", boxed=args.boxed)
             if args.link_preview or args.link_preview_only:
                 exercise_link_preview(c_binary, ov_binary, root, width,
-                                      run_root / f"{width}-link-preview")
+                                      run_root / f"{width}-link-preview", boxed=args.boxed)
             if args.link_preview_only:
                 continue
             for index, (operation, explicit_root) in enumerate(scenarios):

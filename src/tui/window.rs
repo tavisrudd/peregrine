@@ -871,6 +871,72 @@ pub(super) fn draw_windows(
     Ok(())
 }
 
+/// A passive inset encloses the provider header, body and modeline, with one
+/// blank row outside its bottom edge. The provider's ordinary fit budget keeps
+/// its reserved echo row at that edge; it is excluded from the painted surface.
+#[derive(Clone, Copy)]
+pub(super) struct InsetWindow {
+    pub(super) border: Rect,
+    pub(super) fit: Rect,
+}
+impl InsetWindow {
+    pub(super) fn new(surface: Rect) -> Self {
+        Self {
+            border: Rect {
+                height: surface.height.saturating_sub(1),
+                ..surface
+            },
+            fit: Rect {
+                x: surface.x.saturating_add(1),
+                y: surface.y.saturating_add(1),
+                width: surface.width.saturating_sub(2),
+                height: surface.height.saturating_sub(2),
+            },
+        }
+    }
+    pub(super) fn layout(self, owner: FrameLayout) -> FrameLayout {
+        let mut layout = FrameLayout::in_rect(
+            owner.frame,
+            owner.window,
+            self.fit,
+            PanelRequest::default(),
+            0,
+        );
+        layout.surface = layout.rects.total;
+        layout.echo.height = 0;
+        layout.active = false;
+        layout.input_active = false;
+        layout
+    }
+}
+
+/// Shared closed window border; callers paint any background or title separately.
+pub(super) fn draw_box_border(canvas: &mut Canvas, rect: Rect, face: &faces::FaceSpec) {
+    if rect.width < 2 || rect.height < 2 {
+        return;
+    }
+    let mut region = canvas.region(rect);
+    let right = rect.width - 1;
+    let bottom = rect.height - 1;
+    region.text(0, 0, "┌", 1);
+    region.text(0, right, "┐", 1);
+    region.text(bottom, 0, "└", 1);
+    region.text(bottom, right, "┘", 1);
+    for column in 1..right {
+        region.text(0, column, "─", 1);
+        region.text(bottom, column, "─", 1);
+    }
+    let style = super::canvas::Patch::face(face);
+    region.patch(0, 0, rect.width, style);
+    region.patch(bottom, 0, rect.width, style);
+    for row in 1..bottom {
+        region.text(row, 0, "│", 1);
+        region.text(row, right, "│", 1);
+        region.patch(row, 0, 1, style);
+        region.patch(row, right, right + 1, style);
+    }
+}
+
 /// Draw a divider down `rect`, from a header row to the row above the
 /// modelines, in `face`. On the header row it lies on the header band, which
 /// then runs from the window on its left to the next one without a seam.
@@ -1289,6 +1355,61 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn inset_border_encloses_provider_chrome_with_external_blank_padding() {
+        let surface = super::Rect {
+            x: 50,
+            y: 1,
+            width: 49,
+            height: 27,
+        };
+        let owner = super::FrameLayout::in_rect(
+            super::FrameId(0),
+            super::WindowId::FIRST,
+            super::Rect {
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 30,
+            },
+            super::PanelRequest::default(),
+            0,
+        );
+        let inset = super::InsetWindow::new(surface);
+        let layout = inset.layout(owner);
+        assert_eq!(layout.rects.header.y, 2);
+        assert_eq!(layout.rects.body.y, 3);
+        assert_eq!(layout.rects.body.width, 47);
+        assert_eq!(layout.rects.modeline.y, 25);
+        assert_eq!(inset.border.y + inset.border.height - 1, 26);
+        assert_eq!(layout.echo.height, 0);
+        assert_eq!(layout.surface, layout.rects.total);
+        let mut canvas = super::Canvas::new(100, 30);
+        super::draw_box_border(&mut canvas, inset.border, &super::faces::PREVIEW_BORDER);
+        assert!(canvas.row_text(1).contains("┌"));
+        assert!(canvas.row_text(26).contains("┘"));
+        assert!(canvas.row_text(27).trim().is_empty());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                super::draw_box_border(&mut canvas, inset.border, &super::faces::PREVIEW_BORDER);
+            }
+        });
+        assert_eq!(allocations, 0);
+        for width in 0..3 {
+            for height in 0..3 {
+                super::draw_box_border(
+                    &mut canvas,
+                    super::Rect {
+                        width,
+                        height,
+                        ..surface
+                    },
+                    &super::faces::PREVIEW_BORDER,
+                );
+            }
+        }
+    }
+
     use super::*;
 
     #[test]

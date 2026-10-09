@@ -435,6 +435,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   =core/confirm-mode=: every yes-or-no question (today opening a web link),
   drawn over the window as an =Overlay=, with clickable buttons and a
   countdown to an automatic No that the event loop wakes for (=due=, =tick=).
+  Its filled window and title use the shared closed-border painter from
+  =src/tui/window.rs=.
 - =src/tui/preparation.rs=: unchanged stage preparation and shown/active-view
   fitting adapters. =src/tui/visibility_dispatch.rs= contains fold/cycle/visibility
   waiting-command and palette adapters, including temporary
@@ -1154,7 +1156,9 @@ projection changes; moving the label away from that pointer clears hover. Shared
 frame policy chooses a right pane or a bottom pane, with origin chrome and
 active panels retaining priority. Bottom placement hides during searches and
 covered prompts, and restoration selects the current eligible target. Cached
-providers relayout without rereading their snapshots.
+providers relayout without rereading their snapshots. Shared inset window geometry
+places a faint closed border above the header and below the filename modeline,
+with a separate blank row beneath it and no provider echo area.
 
 [[file-rev:ccfb60d8:src/tui/link_preview.rs][The link companion]] adapts these facts to the one shared preview engine.
 [[file-rev:ec2b5ef4:src/tui/link_preview/target.rs][Its target adapter]] resolves immutable origin snapshots on its existing
