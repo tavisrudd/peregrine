@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C475
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User c new/next: use the same inset preview border in x d as in x p.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a1224b-9532-70f6-8919-abfbfd69560a
+:ADDED: [2026-10-09 Fri 13:12]
+:END:
+#+title: C475 — Add the shared inset border to directory previews
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1224b-9532-70f6-8919-abfab83e26aa
+:ADDED: [2026-10-09 Fri 13:12]
+:END:
+
+Directory-mode (=x d=) previews should have the same faint closed inset
+border as passive link previews (=x p=). Reuse the border and geometry from
+[[file:../C468/index.org][the inset implementation]]. Keep the headerless preview policy from
+[[file:../C471/index.org][preview chrome]]: content begins inside the top edge, the filename
+modeline sits directly above the lower edge, and a blank row remains outside
+the bottom. The preview has no echo area.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1224b-9532-70f6-8919-abf9ef193a11
+:ADDED: [2026-10-09 Fri 13:12]
+:END:
+
+Allowed paths are shared inset window geometry, directory entry preview
+fitting and painting, shared preview authority, regression and terminal checks,
+and affected README and context documentation. Extend the shared allocation
+interface rather than copying border drawing or creating a directory-specific
+preview implementation.
+
+Gate on desktop and phone screenshots for file and directory targets, resize,
+first selection, root selection without a preview, wheel and click coordinates,
+and modeline/border/blank-row spacing. Border and padding are passive. Keep
+collection gutters and search input aligned. Apply the existing performance
+and warm-allocation checks to any affected drawing path.
+
+* TODO Add the shared inset border to directory previews
+:PROPERTIES:
+:ID: org:01a1224b-9532-70f6-8919-abf8c44a204a
+:ADDED: [2026-10-09 Fri 13:12]
+:END:
+
+Use the same inset allocation for provider fitting, drawing and presented
+pointer witnesses. Check directory-tree previews as well as Org, Markdown and
+source files, so all =x d= preview providers receive the same border policy.
+Preserve the shared preview engine and its selection and acceptance behavior.

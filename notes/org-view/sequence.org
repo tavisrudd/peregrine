@@ -83,6 +83,7 @@ One implementer per group; each card is its own commit.
 
 
 ** 3. User requests and decided designs
+- [[file:../C475/index.org][C475]] — Shared inset border for x d previews (user-selected next).
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f97fcce337f3
 :ADDED: [2026-10-05 Mon 19:36]
