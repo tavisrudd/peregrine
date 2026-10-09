@@ -70,7 +70,7 @@ viewer flags and document stdin are rejected. Stdin is left unread; UI input
 binds the controlling terminal before the hangup watcher starts. The caller's
 stdout and stderr remain result and diagnostic streams.
 
-=src/pick.rs= owns typed file/location results, worker validation and complete
+[[file-rev:e44cf42a:src/pick.rs][src/pick.rs]] owns typed file/location results, worker validation and complete
 preflight encoding. Files require regular-file metadata; locations use bounded
 coherent resource snapshots, matching search stamps and the same literal-byte
 proof as preview landing. Groups preserve raw path spelling and load each

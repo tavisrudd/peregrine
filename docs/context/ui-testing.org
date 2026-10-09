@@ -387,7 +387,7 @@ Row, color and current-line checks remain useful independently.
 :ID: org:01a11ea3-877b-7497-ba39-898108b463a0
 :ADDED: [2026-10-08 Thu 20:09]
 :END:
-=scripts/pick_cli_check.py= uses the completed-frame observer with a controlling
+[[file-rev:e44cf42a:scripts/pick_cli_check.py][scripts/pick_cli_check.py]] uses the completed-frame observer with a controlling
 PTY and independently redirected stdin, stdout and stderr. Desktop and phone
 runs verify default/single selection, mixed files and two locations in one file,
 file-only NUL output, JSONL coordinates, text preflight errors, cancellation,

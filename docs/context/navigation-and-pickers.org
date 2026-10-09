@@ -745,7 +745,7 @@ query on exit. Stale or missing members remain removable rather than being dropp
 Refresh conservatively invalidates retained proofs. The standalone
 [[file:../../notes/C457/index.org][caller-output launcher]] retains its invocation
 policy and validation job in the same window record, independently of reroots.
-=src/tui/pick_invocation.rs= freezes ordered members or the focused candidate,
+[[file-rev:e44cf42a:src/tui/pick_invocation.rs][src/tui/pick_invocation.rs]] freezes ordered members or the focused candidate,
 validates on one cancellable worker, and admits a result only for matching
 window/runtime, collection session/revision, query/facts/refresh and focus.
 Intentional input revokes validation; queued input takes priority over completion.

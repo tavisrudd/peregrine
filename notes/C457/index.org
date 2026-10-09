@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C457
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Implementation follow-up to user-requested C455 research; runtime work gated on proposal acceptance
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-08 Thu 19:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-08 Thu 20:34]
+  Note: e44cf42a; CLI and preview collection verified, retained comparison accepted
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -205,8 +209,8 @@ collection chrome remain allocation-free.
 :ID: org:01a11eb9-42a4-71d2-bf10-e91aa234f2bb
 :ADDED: [2026-10-08 Thu 20:33]
 :END:
-The clean control is =d9d2b8ebdcfc=; the candidate contains this card's Rust
-implementation. Both were retained with tests in the shared target directory
+The clean control is =d9d2b8ebdcfc=; the candidate is the Rust implementation
+committed as =e44cf42a=. Both were retained with tests in the shared target directory
 using Rust 1.99.0 (b940084d7), release profile. Executable SHA-256 values are
 =258424381c30f4fc7c590541d868d77499c7d170b2910321ad2796d71d05da25=
 and =7e7df45f134ff9d2ea3fc296f640360c8a1dd4b516b6daec3d515ee3dfcd97e1=.
@@ -236,7 +240,7 @@ The comparison used the agents-guide Markdown corpus with SHA-256
 and source-view Rust corpus with SHA-256
 =5fbd79a9c838b9ec217d64aaa04373e0d251da27d3da4ffc926bed97cd1cc7e0=.
 Reproduce by retaining the control and implementation revisions with
-=scripts/retain-bin.sh --tests= and comparing them with =scripts/bench_ab.py=:
+[[file-rev:e44cf42a:scripts/retain-bin.sh][retain-bin.sh]] with =--tests= and comparing them with [[file-rev:e44cf42a:scripts/bench_ab.py][bench_ab.py]]:
 =--doc tests/corpus/agents-guide.md --synthetic-blocks 0 --rounds 6 --layouts 6
 --picker --picker-files 40 --picker-lines 80 --picker-keys 12=. Use their retained
 test executables for the default source-scroll workload.
