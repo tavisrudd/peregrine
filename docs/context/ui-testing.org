@@ -450,7 +450,7 @@ shellcheck shell/bash-completion.bash
 :ADDED: [2026-10-08 Thu 22:07]
 :END:
 
-=scripts/zoxide_check.py= drives the native menu at desktop and phone widths
+[[file-rev:f549b00c:scripts/zoxide_check.py][scripts/zoxide_check.py]] drives the native menu at desktop and phone widths
 with an isolated zoxide executable and database output. It verifies that only
 =query --list= is invoked, directory preview contents remain outside the
 choices, and acceptance changes the exact directory within the originating

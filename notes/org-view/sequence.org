@@ -66,13 +66,6 @@ reviews and tests the combined result, and integrates the ready fixes.
 Live status is managed by `c`. Clean up this list as work is done.
 
 
-** User-selected next
-:PROPERTIES:
-:ID: org:01a11efa-aef0-7791-adfa-a17aa91ceed6
-:ADDED: [2026-10-08 Thu 21:45]
-:END:
-
-
 ** 1. Real bugs
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f981ad65b3b4

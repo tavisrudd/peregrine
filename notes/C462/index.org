@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C462
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request, 2026-10-08: M-z selects a zoxide cwd in x d and x f; from another buffer select first, then open x d; follow fzfx shell behavior.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-08 Thu 21:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-08 Thu 22:19]
+  Note: Implemented and verified in f549b00c.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -183,6 +187,9 @@ accepted directory buffers use the selected window's allocation.
 :ADDED: [2026-10-08 Thu 22:18]
 :END:
 
+The implementation is [[file-rev:f549b00c:src/tui/zoxide.rs][the native directory menu]]
+and [[file-rev:f549b00c:scripts/zoxide_check.py][its terminal checker]].
+
 The retained comparison accepts the shared-path changes without a measured
 speed improvement. The clean control is =8d3e73f3840c=; the candidate contains
 only this card's owned changes. Both release arms and their retained test
@@ -211,7 +218,7 @@ New-menu allocation tests and the isolated terminal checker cover the native
 menu separately.
 
 Reproduce from the control revision and this card's implementation revision:
-retain each with =scripts/retain-bin.sh --tests=, then compare the resulting
+retain =8d3e73f3840c= and =f549b00c= with =scripts/retain-bin.sh --tests=, then compare the resulting
 executables and test executables through =scripts/bench_ab.py=. Use
 =--doc tests/corpus/agents-guide.md --synthetic-blocks 0 --rounds 6 --layouts 6=
 and =--picker --picker-files 40 --picker-lines 80 --picker-keys 12=, with

@@ -347,6 +347,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-08 Thu 20:34] [[file:../C457/index.org][C457]] — e44cf42a; CLI and preview collection verified, retained comparison accepted
 - [2026-10-08 Thu 20:36] [[file:../C458/index.org][C458]] — e1087b46; typed shell contracts and actual Bash acceptance/cancellation verified
 - [2026-10-08 Thu 21:43] [[file:../C459/index.org][C459]] — Implemented and verified in 07b9cf77
+- [2026-10-08 Thu 22:19] [[file:../C462/index.org][C462]] — Implemented and verified in f549b00c.
 * meta
 :PROPERTIES:
 :LANE:     org-view

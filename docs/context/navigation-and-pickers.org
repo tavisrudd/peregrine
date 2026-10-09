@@ -20,6 +20,9 @@ focus the tree. Current data/position mappings retain their existing owners;
 geometry alone does not establish old painted candidate or buffer identity.
 
 * Modules
+- [[file-rev:f549b00c:src/tui/zoxide.rs][src/tui/zoxide.rs]]: the frame-owned directory-choice overlay. Zoxide
+  supplies immutable choices; the shared entry controller owns filtering,
+  movement, preview and drawing. A guarded worker validates destination roots.
 - [[file-rev:42da4454:src/directory.rs][src/directory.rs]] and its scan and summary modules: the directory entry capability,
   immutable raw-name facts, bounded breadth-first discovery and worker-prepared
   Orderless summaries. Policy excludes hidden, ignored and known junk entries;
@@ -29,7 +32,7 @@ geometry alone does not establish old painted candidate or buffer identity.
   independently of window geometry and selection.
 - [[file-rev:42da4454:src/directory/content.rs][src/directory/content.rs]]: bounded scoped ripgrep prefiltering, shared-predicate
   verification, source locations and full-context extract highlighting.
-- [[file-rev:07b9cf77:src/tui/entry_view.rs][src/tui/entry_view.rs]]: the generic generated-entry controller. Shared buffer
+- [[file-rev:f549b00c:src/tui/entry_view.rs][src/tui/entry_view.rs]]: the generic generated-entry controller. Shared buffer
   facts and refresh generation are separate from each window's query, selection,
   query preparation, geometry projection and auxiliary preview. Opening admits a memory-only carrier
   through ordinary navigation; synthetic rows have entry identity without
