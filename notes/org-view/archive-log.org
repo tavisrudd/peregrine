@@ -359,6 +359,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-09 Fri 12:47] [[file:../C468/index.org][C468]] — Verified inset geometry, zero warm allocations and release comparison; commit follows C469 9f65115e and C470 f35671cc.
 - [2026-10-09 Fri 13:06] [[file:../C471/index.org][C471]] — ee464168; workspace, allocation and desktop/phone preview gates pass.
 - [2026-10-09 Fri 14:06] [[file:../C473/index.org][C473]] — 196cf234 integrated with 178b2c90; combined workspace, shell and desktop/phone picker checks passed.
+- [2026-10-09 Fri 15:51] [[file:../C478/index.org][C478]] — Verified startup and recovery gates in d2a370dd
 * meta
 :PROPERTIES:
 :LANE:     org-view
