@@ -1136,9 +1136,9 @@ The generic =LineLinks= capability supplies borrowed link facts, with the
 hovered link taking precedence over the link at point and then the first link on
 the current visual row. Other wrapped rows of the same physical source line do not supply a fallback. The
 window supplies the selected link's displayed end as a scalar contents-width
-minimum. If a completed rewrap still removes the link, it suppresses preview
-until point, resize or an explicit layout change revokes that suppression;
-ordinary redraw does not retry the same unstable placement. Unchanged selection
+minimum. Enabled mode reserves the pane even without an eligible link. The
+initial pane is blank; unlinked rows retain the last selected target and provider.
+Rewrapping does not release the pane. Unchanged selection
 checks and warmed companion painting allocate nothing. The window
 facade owns target intent and request identity; =AuxiliaryPreview= owns its
 provisional provider, cancellation, readiness and publication. Geometry stages
@@ -1168,7 +1168,7 @@ snapshot and explicit mode. They do not change canonical origin or peer folds.
 Prepared producers report their resolved physical provider key separately from
 request identity. Passive publication keeps the last displayed target while the
 new selection loads. The provider modeline names the displayed file, and
-a temporary loading message names the selected target. Wheel input scrolls the
+loading adds no target header or status text. Wheel input scrolls the
 shown provider through the shared preview engine without moving contents point.
 Failures show
 only their own explanation. Clearing intent cancels and removes stale content;

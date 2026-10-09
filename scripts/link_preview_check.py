@@ -95,7 +95,9 @@ def check(binary: Path, root: Path, width: int, *, with_hover: bool = False,
         viewer.execute("org-link-preview-mode")
         viewer.wait_text("BETA BODY")
         viewer.send(b"\x1b[B" * 2)
-        viewer.wait_for(lambda screen: "BETA BODY" not in screen, "unlinked row hides preview")
+        viewer.wait_for(lambda screen: "BETA BODY" in screen and "plain row" in viewer.rows()[viewer.screen.cursor.y],
+                        "unlinked row retains preview")
+        assert "Loading:" not in viewer.text()
         viewer.send(b"\x1b[A" * 2)
         viewer.wait_text("BETA BODY")
         viewer.send(b"\x1b[B" * 4)
@@ -129,9 +131,9 @@ def check_wrapped(binary: Path, root: Path, *, with_bottom: bool = False) -> Non
         viewer.wait_text("WRAPPED TARGET BODY")
         assert "prefix prefix prefix prefix prefix prefix prefix alpha" in viewer.text(), (
             "opening the pane moved the fallback off its visual row")
-        # A link on the next visual row must not supply the fallback, even
-        # when a bottom allocation would fit.
-        viewer.resize(54, lambda screen: "WRAPPED TARGET BODY" not in screen
+        # Rewrapping onto another row retains the last target and pane; it
+        # must not cause alternating wide/narrow origin layouts.
+        viewer.resize(54, lambda screen: "WRAPPED TARGET BODY" in screen
                       and "prefix prefix" in screen)
         viewer.resize(100, lambda screen: "WRAPPED TARGET BODY" in screen)
         assert not viewer.open_log.exists()
@@ -176,6 +178,7 @@ def check_responsiveness(binary: Path, root: Path, width: int, *,
         viewer.wait_for(lambda screen: viewer.frames > before and "M-x" not in screen,
                         "enabled companion on unlinked heading")
         assert "RESPONSE BODY" not in viewer.text()
+        assert "Loading:" not in viewer.text()
 
     with Viewer(binary, [origin], width, root) as viewer:
         enable(viewer)

@@ -791,9 +791,10 @@ Zoom is per window, including when two windows display the same buffer.
   the link at point, then the first link on the current visual row (user
   clarification, 2026-10-09). Wrapped rows of the same physical source line
   are not a fallback. Preserve enough contents width to retain that selected
-  link before assigning right-preview space. If a pathological rewrap still
-  loses it, hide preview until point, resize or an explicit layout change
-  permits a new attempt; do not oscillate between layouts. The user requests
+  link before assigning right-preview space. While enabled, retain pane allocation
+  and the last target on unlinked rows, including after rewrapping loses the
+  link; do not show a loading header (user clarification, 2026-10-09,
+  [[file:../notes/C465/index.org][stable link preview]]). The user requests
   prompt responses for all three selection sources, including hover opening from
   an unlinked point. Ready previews show the filename in their modeline without
   another target header. Wheel input over the preview scrolls its provider while

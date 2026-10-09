@@ -1684,9 +1684,9 @@ retain the selected link. Very small windows show contents alone. Prompts,
 search and menus hide the bottom preview; closing them restores the current
 target.
 
-If rewrapping still removes the link from the current row, the preview hides
-until point, terminal size or an explicit layout change gives it another
-opportunity. Hovering a different link also retries.
+While the mode is enabled, the pane stays open even on rows without links.
+It is blank until the first target is available, then retains the last preview
+between links and while the next target loads. No loading header is shown.
 
 Previewing keeps the current buffer, point, folds, zoom and navigation history.
 Use `RET` or click the link to follow it. Local and file links use the same

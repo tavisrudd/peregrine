@@ -496,7 +496,7 @@ choom -n 1000 -- python3 scripts/zoxide_check.py --binary target/debug/org-view
 :END:
 
 The completed-frame checker drives the named mode toggle, point precedence,
-passive companion input, unlinked rows and resize at desktop and phone widths.
+passive companion input, retained previews on unlinked rows and resize at desktop and phone widths.
 It reuses the core PTY observer and logging opener stubs. =--responsive= adds
 small local fixtures with distinct Org list-item rows: first-row fallback,
 next-row fallback while the pane is open, point on the second link on a row,

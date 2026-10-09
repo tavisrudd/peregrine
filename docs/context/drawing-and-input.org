@@ -1110,8 +1110,7 @@ including parked windows. Pending provider geometry rejects old pointer input.
 Warm staging and composition allocate nothing. Placement shifts this
 rectangle, and row sharing resolves each window's own intent from the full body
 band, preserving its own contents-width minimum through temporary hiding.
-If a completed rewrap still loses the selected visual-row link, window intent
-suppresses preview until point, resize or an explicit layout change; it does
-not repeatedly reclaim and restore the same width. Cached preview relayout and
+Enabled link-preview mode retains allocation on unlinked rows and after a
+rewrap loses the selected visual-row link. Cached preview relayout and
 styling use the existing whole-frame hold;
 window polling advances readiness before a held frame is tested.

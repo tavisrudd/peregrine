@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C465
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: keep preview pane open while preview mode is active and suppress loading header
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a121dd-839b-70c5-ad68-862c6b27ee6f
+:ADDED: [2026-10-09 Fri 11:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 11:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C465 — Stable link preview pane
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a121dd-839b-70c5-ad68-862b39b8fa5f
+:ADDED: [2026-10-09 Fri 11:12]
+:END:
+
+The user requests stable pane allocation while link-preview mode is enabled,
+including unlinked rows, and no loading header text. This follows
+[[file:../C464/index.org][responsive link preview]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a121dd-839b-70c5-ad68-862a1baea853
+:ADDED: [2026-10-09 Fri 11:12]
+:END:
+
+Allowed paths are the link companion, its terminal checker, README and routed
+context documents. Keep the shared preview engine and responsive placement.
+Verify initial blank allocation, retention between links, hidden-panel restoration,
+resize, loading without header text and independent wheel scrolling at desktop
+and phone widths. Run code checks and inspect private-terminal screenshots.
+
+* DONE Stable link preview pane
+:PROPERTIES:
+:ID: org:01a121dd-839b-70c5-ad68-86296e133f8d
+:ADDED: [2026-10-09 Fri 11:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 11:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+
+The window reserves its preview allocation while the mode is enabled. No-link
+rows retain the last target; origin replacement clears it. The shared engine
+retains the previous provider while a new selection loads, without overlay text.
+
+Removing the old hide/reopen transition avoids two geometry changes per gap.
+There is no new scan, allocation or worker on the warm path.
+
+Validation covers initial blank allocation, a retained provider without reloading
+on unlinked rows, replacement-origin invalidation and a withheld worker that
+paints no loading text. Workspace tests and warning-free clippy pass. Terminal
+checks and inspected private-tmux screens pass at widths 100 and 54, including
+resize, cover/search restoration, cold hover and independent wheel scrolling.
+The retained shared-path comparison is recorded with the adjacent
+[[file:../C466/index.org][provider-resolution fix]].
