@@ -29,7 +29,7 @@ geometry alone does not establish old painted candidate or buffer identity.
   independently of window geometry and selection.
 - [[file-rev:42da4454:src/directory/content.rs][src/directory/content.rs]]: bounded scoped ripgrep prefiltering, shared-predicate
   verification, source locations and full-context extract highlighting.
-- [[file-rev:4203bd75:src/tui/entry_view.rs][src/tui/entry_view.rs]]: the generic generated-entry controller. Shared buffer
+- [[file-rev:07b9cf77:src/tui/entry_view.rs][src/tui/entry_view.rs]]: the generic generated-entry controller. Shared buffer
   facts and refresh generation are separate from each window's query, selection,
   query preparation, geometry projection and auxiliary preview. Opening admits a memory-only carrier
   through ordinary navigation; synthetic rows have entry identity without

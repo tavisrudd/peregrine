@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C459
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: M-. after Enter directory zoom should restore project root focus and undo zoom while preserving the query
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-08 Thu 21:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-08 Thu 21:43]
+  Note: Implemented and verified in 07b9cf77
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -84,7 +88,7 @@ is reused as control: its Rust sources match this card's starting tree.
 :ADDED: [2026-10-08 Thu 21:42]
 :END:
 
-Directory Enter marks window-local root zoom. The existing named root command
+[[file-rev:07b9cf77:src/tui/entry_view.rs][The shared entry controller]] marks window-local root zoom on directory Enter. The existing named root command
 returns to the retained project root even when invocation and project endpoints
 are equal. Guarded installation preserves the live query and editing cursor,
 selects the root at the top and clears its preview. Parent movement retains the
@@ -103,7 +107,7 @@ edits arriving during preparation and checks root focus after projection.
 The new root-preference lookup allocates nothing across a large row fixture.
 Independent review found no remaining runtime issue.
 
-The directory root-toggle terminal harness passes at desktop and phone widths,
+[[file-rev:07b9cf77:scripts/directory_root_toggle_check.py][The directory root-toggle terminal harness]] passes at desktop and phone widths,
 covering equal and distinct endpoints, nested zoom, empty and nonmatching
 queries, the painted editing cursor, immediate Enter/root-return ordering and
 cancellation of held work. Opened screenshots at both widths show the focused
