@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C478
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User bug report: ov pick --query visibly flickers compared with equivalent directory-only launch; both should feel instant with no flicker
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a12299-a6d4-71c4-ac69-4737ee2fbcd0
+:ADDED: [2026-10-09 Fri 14:37]
+:END:
+#+title: C478 — Remove startup flicker with initial picker queries
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12299-a6d4-71c4-ac69-47361f3a0694
+:ADDED: [2026-10-09 Fri 14:37]
+:END:
+
+Launching =ov pick= with =--query= visibly flickers compared with launching it
+at a directory that produces the same listing. Both launches should feel instant
+and present a stable first frame. Investigate whether the initial query arrives
+after directory admission, causing an intermediate listing, viewport or geometry
+change before the settled queried view.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12299-a6d4-71c4-ac69-4735faf08ae2
+:ADDED: [2026-10-09 Fri 14:37]
+:END:
+
+Inspect CLI initial-query transfer, shared entry launch and projection admission,
+collection setup and first-frame presentation. Select allowed paths after reading
+the navigation and pickers, drawing and input, background work, performance,
+measurement and UI-testing contexts. Preserve shared picker behavior rather than
+introducing an invocation-specific drawing path.
+
+Gate on coherent startup frames for directory-only and initial-query launches,
+including equivalent file listings, directory queries and content searches at
+desktop and phone widths. Cover empty results, immediately typed input,
+cancellation, collection and preview placement. Measure startup and readiness
+against a retained control and inspect real terminal frames and screenshots.
+
+* TODO Remove startup flicker with initial picker queries
+:PROPERTIES:
+:ID: org:01a12299-a6d4-71c4-ac69-4734b321ac8f
+:ADDED: [2026-10-09 Fri 14:37]
+:END:
+
+Capture all completed startup frames and identify the visible transition before
+changing admission. Ensure the initial query and picker geometry participate in
+the first eligible projection, without delaying or mixing subsequent input.
+Reuse shared state and generation ownership. Add a regression for the discovered
+transition, verify wide and phone startup behavior, and update affected docs.
