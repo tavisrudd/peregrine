@@ -1724,6 +1724,15 @@ first link on the current visual row. It does not look across other wrapped rows
 of the same source line. Enabled mode is window-local and survives buffer reloads
 and live provider refreshes.
 
+If the preview already has a cursor-selected target when you hover a link, the
+last hovered preview stays visible when the pointer leaves. This also applies
+while the cursor-selected target is loading. Moving point within the same visual
+row releases it. Moving to another visual row releases it when that row has an
+eligible link; an unlinked row keeps it. After release, selection follows point
+and the first link on its visual row again. Hovering another link always takes
+precedence. Preview wheel scrolling and rewrapping do not release the retained
+hover selection. Reloading the buffer or disabling the mode clears it.
+
 The preview appears on the right when enough width is available, or below
 contents on narrow screens. Right placement keeps enough contents width to
 retain the selected link. Very small windows show contents alone. Prompts,

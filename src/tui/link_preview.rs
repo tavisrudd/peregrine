@@ -26,6 +26,39 @@ pub(super) struct Companion {
     surface: (usize, usize),
     layout_epoch: Option<LayoutEpoch>,
     hover: Option<(usize, usize, usize)>,
+    retained_hover: Option<RetainedLink>,
+    cursor_selected: bool,
+    hover_retention_armed: bool,
+    point_row: usize,
+    motion_epochs: (u64, u64),
+}
+/// A link fact backed by the companion's prepared revision. It carries no
+/// viewport coordinates, so rewrapping cannot turn it into another link.
+#[derive(Clone, Copy)]
+struct RetainedLink {
+    offset: usize,
+    len: usize,
+    anchor: bool,
+    minimum_columns: usize,
+}
+impl RetainedLink {
+    fn from_fact(fact: PreviewLink<'_>) -> Self {
+        Self {
+            offset: fact.prepared_offset,
+            len: fact.target.len(),
+            anchor: fact.anchor,
+            minimum_columns: fact.minimum_columns,
+        }
+    }
+    fn fact(self, app: &App) -> Option<PreviewLink<'_>> {
+        let start = self.offset.checked_sub(app.source_byte_base)?;
+        Some(PreviewLink {
+            target: app.source.get(start..start.checked_add(self.len)?)?,
+            anchor: self.anchor,
+            minimum_columns: self.minimum_columns,
+            prepared_offset: self.offset,
+        })
+    }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct LayoutEpoch {
@@ -56,6 +89,11 @@ impl Companion {
             surface: (0, 0),
             layout_epoch: None,
             hover: None,
+            retained_hover: None,
+            cursor_selected: false,
+            hover_retention_armed: false,
+            point_row: 0,
+            motion_epochs: (0, 0),
         }
     }
     fn update(
@@ -305,6 +343,9 @@ impl App {
             self.link_preview_covered = covered;
             if companion.revision.as_ref() != Some(&self.buffer.document.revision()) {
                 let was_visible = companion.visible;
+                companion.retained_hover = None;
+                companion.cursor_selected = false;
+                companion.hover_retention_armed = false;
                 companion.suspend();
                 self.link_preview = Some(companion);
                 return covered_changed | was_visible;
@@ -339,11 +380,44 @@ impl App {
         if !stable || new_hover {
             self.link_preview_min_columns = 40;
         }
-        let fact = self.preview_link(true);
+        let cursor_fact = self.preview_link(false);
+        let hovered_fact = self.hovered_preview_link();
+        let same_revision = companion.revision.as_ref() == Some(&revision);
+        if !same_revision {
+            companion.retained_hover = None;
+            companion.cursor_selected = false;
+            companion.hover_retention_armed = false;
+        } else if (self.cursor_visibility.motion_epochs().1 != companion.motion_epochs.1
+            || (self.cursor_visibility.motion_epochs().0 != companion.motion_epochs.0
+                && point != companion.anchor))
+            && (self.cursor == companion.point_row || cursor_fact.is_some())
+        {
+            // Deliberate source movement and dispatcher-proved cell movement
+            // are distinct from proxy installation, reflow and preview scrolling.
+            companion.retained_hover = None;
+            companion.hover_retention_armed = false;
+        }
+        if hovered_fact.is_some() && companion.hover.is_none() {
+            companion.hover_retention_armed =
+                companion.cursor_selected || companion.retained_hover.is_some();
+        }
+        if let Some(fact) = hovered_fact.filter(|_| companion.hover_retention_armed) {
+            companion.retained_hover = Some(RetainedLink::from_fact(fact));
+        }
+        let retained_fact = companion.retained_hover.and_then(|link| link.fact(self));
+        let fact = hovered_fact.or(retained_fact).or(cursor_fact);
+        if hovered_fact.is_some() || retained_fact.is_some() {
+            companion.cursor_selected = false;
+        } else if cursor_fact.is_some() {
+            companion.cursor_selected = true;
+        }
+        companion.point_row = self.cursor;
+        companion.motion_epochs = self.cursor_visibility.motion_epochs();
         companion.hover = self.hovered_link;
         companion.layout_epoch = Some(layout_epoch);
         companion.anchor = point;
         companion.surface = (self.width, self.height);
+        let active_hover = hovered_fact.is_some();
         let minimum = fact.map_or(40, |fact| fact.minimum_columns.max(40));
         self.link_preview_min_columns = self.link_preview_min_columns.max(minimum);
         let changed_intent = self.link_preview_covered != covered
@@ -355,7 +429,11 @@ impl App {
             self.keep_point_visible();
         }
         let layout = self.frame_layout();
-        let fact = self.preview_link(true);
+        let fact = active_hover
+            .then(|| self.hovered_preview_link())
+            .flatten()
+            .or_else(|| companion.retained_hover.and_then(|link| link.fact(self)))
+            .or_else(|| self.preview_link(false));
         let changed = companion.update(
             &self.buffer.document,
             fact,
@@ -845,6 +923,9 @@ mod tests {
         app.set_point_row(app.link_hits()[0].row);
         app.toggle_link_preview();
         app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        hover_first_link(&mut app);
+        assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
         let layout = app.frame_layout();
         let rect = layout.link_preview.unwrap();
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -885,6 +966,8 @@ mod tests {
         app.poll_link_preview(false, Duration::ZERO);
         let companion = app.link_preview.as_ref().unwrap();
         assert_eq!(companion.revision, old_revision);
+        assert!(companion.retained_hover.is_none());
+        assert!(!companion.hover_retention_armed);
         assert!(!companion.visible);
         assert!(!companion.preview.waiting());
         assert!(companion.preview.displayed_target().is_none());
@@ -1007,7 +1090,7 @@ mod tests {
         assert_eq!(app.preview_link(true).unwrap().target, "*Alpha");
     }
     #[test]
-    fn hover_overrides_point_and_leaving_restores_it() {
+    fn hover_retains_selection_until_same_row_point_movement() {
         let mut app = linked();
         let row = app.link_hits()[0].row;
         app.set_point_row(row);
@@ -1027,10 +1110,283 @@ mod tests {
         app.poll_link_preview(false, Duration::ZERO);
         assert_ne!(app.link_preview.as_ref().unwrap().offset, beta);
         assert_eq!(app.source_point(), point.as_ref());
+        let alpha = app.link_preview.as_ref().unwrap().offset;
+        app.hovered_link = None;
+        app.poll_link_preview(false, Duration::ZERO);
+        assert_eq!(app.link_preview.as_ref().unwrap().offset, alpha);
+        assert_eq!(app.source_point(), point.as_ref());
+        app.jump_with_mark(|app| {
+            app.point = app
+                .buffer
+                .document
+                .position(byte + 1, crate::document::Affinity::Before);
+        });
+        app.poll_link_preview(false, Duration::ZERO);
+        assert_eq!(app.link_preview.as_ref().unwrap().offset, beta);
+        assert!(app.link_preview.as_ref().unwrap().retained_hover.is_none());
+    }
+
+    fn hover_first_link(app: &mut App) {
+        let hit = app.view.links_on(app.link_hits()[0].row).first().unwrap();
+        app.hovered_link = Some((hit.row, hit.start, hit.end));
+        app.poll_link_preview(false, Duration::ZERO);
+        app.hovered_link = None;
+        app.poll_link_preview(false, Duration::ZERO);
+    }
+    #[test]
+    fn successive_hovered_links_replace_retention_with_and_without_departure() {
+        let mut app = linked();
+        let row = app.link_hits()[0].row;
+        app.set_point_row(row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        hover_first_link(&mut app);
+        let alpha = app.link_preview.as_ref().unwrap().offset;
+        let hit = app.view.links_on(app.link_hits()[0].row).get(1).unwrap();
+        app.hovered_link = Some((hit.row, hit.start, hit.end));
+        app.poll_link_preview(false, Duration::ZERO);
+        let beta = app.link_preview.as_ref().unwrap().offset;
+        assert_ne!(alpha, beta);
         app.hovered_link = None;
         app.poll_link_preview(false, Duration::ZERO);
         assert_eq!(app.link_preview.as_ref().unwrap().offset, beta);
-        assert_eq!(app.source_point(), point.as_ref());
+        hover_first_link(&mut app);
+        assert_eq!(app.link_preview.as_ref().unwrap().offset, alpha);
+        let hit = app.view.links_on(app.link_hits()[0].row).get(1).unwrap();
+        app.hovered_link = Some((hit.row, hit.start, hit.end));
+        app.poll_link_preview(false, Duration::ZERO);
+        let hit = app.view.links_on(app.link_hits()[0].row).first().unwrap();
+        app.hovered_link = Some((hit.row, hit.start, hit.end));
+        app.poll_link_preview(false, Duration::ZERO);
+        app.hovered_link = None;
+        app.poll_link_preview(false, Duration::ZERO);
+        assert_eq!(app.link_preview.as_ref().unwrap().offset, alpha);
+    }
+
+    #[test]
+    fn retained_hover_survives_unlinked_row_reflow_and_releases_on_linked_row() {
+        for width in [100, 54] {
+            let mut app = linked();
+            app.reflow(width, 30);
+            let row = app.link_hits()[0].row;
+            app.set_point_row(row);
+            app.toggle_link_preview();
+            app.poll_link_preview(false, Duration::ZERO);
+            app.reflow(width, 30);
+            let beta = app.source.find("*Beta][beta]").unwrap();
+            app.point = app
+                .buffer
+                .document
+                .position(beta, crate::document::Affinity::Before);
+            app.poll_link_preview(false, Duration::ZERO);
+            hover_first_link(&mut app);
+            let alpha = app.link_preview.as_ref().unwrap().offset;
+            let plain = app
+                .view
+                .plain_rows()
+                .position(|row| row.contains("plain row"))
+                .unwrap();
+            app.jump_with_mark(|app| app.set_point_row(plain));
+            app.poll_link_preview(false, Duration::ZERO);
+            assert_eq!(app.link_preview.as_ref().unwrap().offset, alpha);
+            assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
+            app.reflow(width + 1, 30);
+            app.poll_link_preview(false, Duration::ZERO);
+            assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
+            app.jump_with_mark(|app| app.set_point_row(app.link_hits()[0].row));
+            app.poll_link_preview(false, Duration::ZERO);
+            assert!(app.link_preview.as_ref().unwrap().retained_hover.is_none());
+            assert_eq!(app.preview_link(false).unwrap().target, "*Alpha");
+        }
+    }
+    #[test]
+    fn wrapped_unlinked_row_retains_hover_until_movement_within_that_row() {
+        for width in [100, 54] {
+            let source = format!(
+                "#+STARTUP: showall\n* Origin\n[[*Alpha][alpha]] then [[*Beta][beta]] {}\n\n* Alpha\nAlpha body\n* Beta\nBeta body\n",
+                "unlinked continuation ".repeat(12)
+            );
+            let path = std::path::Path::new("wrapped.org");
+            let document = OutlineDocument::from_source(crate::mode::mode_for(path), &source, path);
+            let mut app = App::from_document(&document, path, width, 30);
+            app.set_point_row(app.link_hits()[0].row);
+            app.toggle_link_preview();
+            app.poll_link_preview(false, Duration::ZERO);
+            app.reflow(width, 30);
+            let hit = app.view.links_on(app.link_hits()[0].row).get(1).unwrap();
+            app.hovered_link = Some((hit.row, hit.start, hit.end));
+            app.poll_link_preview(false, Duration::ZERO);
+            app.hovered_link = None;
+            app.poll_link_preview(false, Duration::ZERO);
+            let selected = app.link_preview.as_ref().unwrap().offset;
+            let continuation = app.link_hits()[0].row + 1;
+            assert!(app.view.links_on(continuation).is_empty());
+            app.jump_with_mark(|app| app.set_point_row(continuation));
+            app.poll_link_preview(false, Duration::ZERO);
+            assert_eq!(app.link_preview.as_ref().unwrap().offset, selected);
+            assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
+            let byte = app.source_point().unwrap().byte();
+            app.jump_with_mark(|app| {
+                app.point = app
+                    .buffer
+                    .document
+                    .position(byte + 1, crate::document::Affinity::Before);
+            });
+            app.poll_link_preview(false, Duration::ZERO);
+            assert!(app.link_preview.as_ref().unwrap().retained_hover.is_none());
+        }
+    }
+
+    #[test]
+    fn paging_retains_hover_on_unlinked_rows_and_releases_on_linked_rows() {
+        for width in [100, 54] {
+            let mut prototype = linked();
+            prototype.set_point_row(prototype.link_hits()[0].row);
+            prototype.reflow(width, 30);
+            prototype.toggle_link_preview();
+            prototype.poll_link_preview(false, Duration::ZERO);
+            prototype.reflow(width, 30);
+            let half = crate::tui::motion::half_page(prototype.viewport_height());
+            let mut source =
+                "#+STARTUP: showall\n* Origin\n- [[*Alpha][alpha]] then [[*Beta][beta]]\n"
+                    .to_owned();
+            for index in 1..=half * 2 {
+                if index == half * 2 {
+                    source.push_str("- [[*Gamma][gamma]]\n");
+                } else {
+                    source.push_str(&format!("- plain row {index}\n"));
+                }
+            }
+            source.push_str("\n* Alpha\nAlpha body\n* Beta\nBeta body\n* Gamma\nGamma body\n");
+            let path = std::path::Path::new("paging.org");
+            let mut app = App::new(&source, path, width, 30);
+            app.set_point_row(app.link_hits()[0].row);
+            app.toggle_link_preview();
+            app.poll_link_preview(false, Duration::ZERO);
+            app.reflow(width, 30);
+            app.poll_link_preview(false, Duration::ZERO);
+            assert_eq!(crate::tui::motion::half_page(app.viewport_height()), half);
+            let hit = app.view.links_on(app.cursor).get(1).unwrap();
+            app.hovered_link = Some((hit.row, hit.start, hit.end));
+            app.poll_link_preview(false, Duration::ZERO);
+            app.hovered_link = None;
+            app.poll_link_preview(false, Duration::ZERO);
+            let beta = app.link_preview.as_ref().unwrap().offset;
+            app.apply_move(crate::tui::motion::Move::HalfPages(1));
+            assert!(app.preview_link(false).is_none());
+            app.poll_link_preview(false, Duration::ZERO);
+            assert_eq!(app.link_preview.as_ref().unwrap().offset, beta);
+            assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
+            app.apply_scroll_burst(crate::tui::ScrollBurst::Page(1), half as isize);
+            assert_eq!(app.preview_link(false).unwrap().target, "*Gamma");
+            app.poll_link_preview(false, Duration::ZERO);
+            assert!(app.link_preview.as_ref().unwrap().retained_hover.is_none());
+        }
+    }
+
+    #[test]
+    fn same_source_byte_cell_movement_releases_retained_hover() {
+        use crate::tui::{
+            cursor_tests,
+            motion::{CursorWindow, VisualPoint},
+        };
+        let source = "#+STARTUP: showall\n* Origin\na界\t [[*Alpha][alpha]] then [[*Beta][beta]]\n\n* Alpha\nAlpha body\n* Beta\nBeta body\n";
+        let path = std::path::Path::new("cells.org");
+        let mut nav = Navigation::new(
+            App::new(source, path, 100, 30),
+            None,
+            false,
+            path.to_owned(),
+        );
+        nav.app.set_point_row(nav.app.link_hits()[0].row);
+        nav.app.point = nav.app.buffer.document.position(
+            source.find('界').unwrap(),
+            crate::document::Affinity::Before,
+        );
+        nav.app.toggle_link_preview();
+        nav.app.poll_link_preview(false, Duration::ZERO);
+        nav.app.reflow(100, 30);
+        nav.app.poll_link_preview(false, Duration::ZERO);
+        let (canvas, witness) = cursor_tests::present(&mut nav, 100);
+        let start = cursor_tests::at(&canvas, &witness, source.find('界').unwrap());
+        let hit = nav.app.view.links_on(nav.app.cursor).get(1).unwrap();
+        nav.app.hovered_link = Some((hit.row, hit.start, hit.end));
+        nav.app.poll_link_preview(false, Duration::ZERO);
+        nav.app.hovered_link = None;
+        nav.app.poll_link_preview(false, Duration::ZERO);
+        assert!(nav
+            .app
+            .link_preview
+            .as_ref()
+            .unwrap()
+            .retained_hover
+            .is_some());
+        let moved = cursor_tests::step(
+            &canvas,
+            &witness,
+            start,
+            crate::tui::cursor_motion::CursorCommand::ForwardCell,
+        );
+        assert_eq!(moved.target.hit, start.target.hit);
+        let point = VisualPoint {
+            witness,
+            target: moved.target,
+            goal_column: None,
+        };
+        let changed =
+            crate::tui::cursor_dispatch::point_changes_cell(&nav.app, &canvas.positions, &point);
+        assert!(changed);
+        crate::tui::cursor_dispatch::install_stop(&mut nav.app, point, changed);
+        assert_eq!(nav.app.character_hit(), Some(start.target.hit));
+        nav.app.poll_link_preview(false, Duration::ZERO);
+        assert!(nav
+            .app
+            .link_preview
+            .as_ref()
+            .unwrap()
+            .retained_hover
+            .is_none());
+        assert_eq!(nav.app.preview_link(false).unwrap().target, "*Alpha");
+    }
+
+    #[test]
+    fn projection_point_changes_and_noop_intent_do_not_release_hover() {
+        let mut app = linked();
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        hover_first_link(&mut app);
+        let plain = app
+            .view
+            .plain_rows()
+            .position(|row| row.contains("plain row"))
+            .unwrap();
+        // Visibility reconciliation installs a proved proxy without motion intent.
+        app.set_point_row(plain);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
+        app.jump_with_mark(|app| app.set_point_row(app.cursor));
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
+    }
+
+    #[test]
+    fn cold_hover_does_not_arm_retention_and_disable_discards_it() {
+        let mut app = linked();
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        hover_first_link(&mut app);
+        assert!(app.link_preview.as_ref().unwrap().retained_hover.is_none());
+        app.set_point_row(app.link_hits()[0].row);
+        app.poll_link_preview(false, Duration::ZERO);
+        hover_first_link(&mut app);
+        assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
+        app.toggle_link_preview();
+        app.toggle_link_preview();
+        assert!(app.link_preview.as_ref().unwrap().retained_hover.is_none());
     }
 
     #[test]
@@ -1055,6 +1411,7 @@ mod tests {
         app.poll_link_preview(false, Duration::ZERO);
         app.reflow(100, 30);
         app.poll_link_preview(false, Duration::ZERO);
+        hover_first_link(app);
         app.link_preview.as_mut().unwrap().preview.settle_for_test();
         app.poll_link_preview(false, Duration::ZERO);
         let layout = app.frame_layout();

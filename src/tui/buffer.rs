@@ -105,6 +105,9 @@ pub(super) trait LineLinks {
     fn preview_link(&self, _hover: bool) -> Option<PreviewLink<'_>> {
         None
     }
+    fn hovered_preview_link(&self) -> Option<PreviewLink<'_>> {
+        None
+    }
     fn link_at_point(&self) -> Option<SelectedLink> {
         None
     }

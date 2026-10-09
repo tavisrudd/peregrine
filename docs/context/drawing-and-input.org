@@ -104,6 +104,15 @@ wake. Tree-only views and viewport previews always answer with point.
   content anchor restores only while the movement epoch and snapshot owner survive;
   same-source-byte movement to another cell advances that epoch. This state has no
   mark-ring interface and neither hiding nor restoration creates a mark.
+  The reducer exposes scalar deliberate-intent and proved-cell-movement epochs.
+  The shared dispatcher compares the prior accepted cell with pointer targets;
+  keyboard outcomes already prove a changed cell. No-op point-command intent still
+  cancels hide/reveal restoration, but advances no actual-cell epoch. Projection
+  reconciliation advances neither epoch. Explicit =PointMotion= command and
+  point-moving burst entry points notify the same owner through a default capability hook;
+  projection clamps and =keep_point_visible= do not. Preview wheel motion belongs
+  to its provider's owner. Window effects combine these signals
+  with source-point changes without another cursor reducer or row-text lookup.
   An explicit heading reveal follows the parked content anchor while its
   visible proxy is untouched, so a proxy on the next heading cannot reveal
   the wrong fold.

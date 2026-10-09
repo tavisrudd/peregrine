@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C482
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: retain the last x p mouse-hover preview when a cursor-selected preview was active before hovering; cursor movement clears the retained hover preview
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a122ad-1d12-72bd-9647-f83b9768aadd
 :ADDED: [2026-10-09 Fri 14:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 15:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C482 — Keep hovered link previews until cursor movement
 #+date: 2026-10-09
@@ -20,8 +25,8 @@
 :ADDED: [2026-10-09 Fri 14:58]
 :END:
 
-When =x p= already displays a cursor-selected preview, mouse hover should
-replace it and leave the last hovered preview visible after the pointer leaves
+When =x p= already has a cursor-selected target, including a loading target,
+mouse hover should replace it and leave the last hovered preview visible after the pointer leaves
 the link. Movement within the same visual row removes that retained hover selection.
 Movement to another row removes it only when the new row has an eligible link;
 a row without a link retains the last hovered preview.
@@ -32,17 +37,29 @@ a row without a link retains the last hovered preview.
 :ADDED: [2026-10-09 Fri 14:58]
 :END:
 
-Allowed paths are the shared link companion selection/lifecycle, regression
-checks, README and navigation context documentation. Preserve hover precedence
-and presented source identity. Verify cursor-selected preview followed by hover
+Allowed paths are the shared link companion selection and lifecycle; shared
+cursor dispatch, cursor visibility and =PointMotion= scalar movement facts;
+their regression checks; and README, navigation, drawing and source context
+documentation. Preserve hover precedence
+and presented source identity. The shared cursor extension follows the
+[[file-rev:bbdcda3c:docs/context/drawing-and-input.org][drawing and input contract]] and the
+[[file-rev:bbdcda3c:docs/context/source-view.org][source view contract]]. Verify cursor-selected preview followed by hover
 and mouse departure, successive hovered links, same-row cursor movement,
 movement to linked and unlinked rows, reload, mode
 disable and independent wheel scrolling at desktop and phone widths.
 
-* TODO Retained hover selection
+* DONE Retained hover selection
 :PROPERTIES:
 :ID: org:01a122ad-1d11-7794-bd7d-4b512b0c9fe6
 :ADDED: [2026-10-09 Fri 14:58]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-09 Fri 16:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- State "DONE"       from "STARTED" [2026-10-09 Fri 16:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Retain the last hovered selection only when a cursor-selected preview existed
@@ -50,3 +67,51 @@ before hovering. Clear retention for movement within the same visual row or to
 a new row containing an eligible link; retain it on a new row without a link.
 After clearing, let the cursor/visual-row candidate select normally. Avoid retaining stale source proofs
 across content replacement, and keep the preview pane stable while loading.
+
+The window companion retains only the hovered link's prepared byte range,
+anchor kind and width requirement. Its prepared revision validates those facts;
+the shared preview engine continues to own request cancellation, providers and
+publication. The shared =LineLinks= capability now exposes hover-only facts so
+selection does not repeat the producer's hit lookup. Cursor-derived selection
+intent supplies eligibility even while its provider is loading. Existing
+retention carries that eligibility across successive hovered links until point
+movement releases it. Content replacement and mode disable discard the old
+selection proof.
+
+The existing cursor visibility owner exposes separate scalar epochs for deliberate
+intent and dispatcher-proved cell movement. The companion pairs intent with a
+changed source point, and observes changed cells independently for tab and wide
+glyph interiors. Pointer movement compares accepted cells before installation;
+keyboard movement already has a proved prior and next cell. Projection-only
+proxy changes and no-op cursor intent cannot release retained selection. The
+cursor reducer retains its existing hide/reveal cancellation behavior.
+
+Regression coverage includes successive hover changes, wrapped unlinked rows,
+linked-row and same-row release, paging, same-byte tab and wide-glyph cell
+movement, no-op intent, projection-only proxies, and replacement cancellation.
+Document and source hide/reveal checks retain the hidden anchor when an actual
+wheel scroll leaves its visible proxy unchanged. Warm retained-companion polling
+and drawing, and accepted pointer comparison and installation, allocate nothing.
+
+The guarded workspace tests, clippy and formatting checks pass. Completed real
+terminal frames and opened private-tmux screenshots verify the desktop and phone
+layouts, hover departure, movement release and independent wheel behavior. The
+changed-resource reload check requires changed content to be published before
+asserting cursor selection resumes. The inset borders, filename modelines and
+same-document header policy remain unchanged; preview clicks and return also
+pass for Org, Markdown and source providers.
+
+The release comparison against the source-equivalent pre-card control at
+[[file-rev:df1994ea:src/tui/link_preview.rs][the integrated allocation baseline]] uses
+six interleaved arm orders and corpus-path layouts, an A/A null, instruction
+counts, output parity and the source-scroll harness at 100 and 54 columns.
+All print and scroll output matches, with no harness failures. Per-copy
+instruction medians range from 0.99793 to 1.00141 relative to control; the
+source-heavy fixture is 0.99951 and 1.00111 at the two widths, within null and
+layout spread. Warm source-frame p95 is at most 47 microseconds, with no warm
+frames over eight milliseconds. Cold cases show background-worker preemption
+in all arms; they do not isolate hover selection latency. The completed-frame
+preview response checks separately pass the 250-millisecond deadline. No
+meaningful performance regression is observed. Reproduce with the standard
+[[file-rev:df1994ea:docs/context/measurement.org][retained comparison recipe]], using
+this fix against the integrated allocation baseline.

@@ -22,7 +22,7 @@ fn document(text: &str, path: &str, width: usize) -> Navigation {
     )
 }
 
-fn present(nav: &mut Navigation, width: usize) -> (Canvas, Witness) {
+pub(super) fn present(nav: &mut Navigation, width: usize) -> (Canvas, Witness) {
     let mut canvas = Canvas::new(width, 30);
     let buffer = nav
         .displayed_identity
@@ -43,7 +43,7 @@ fn present(nav: &mut Navigation, width: usize) -> (Canvas, Witness) {
     (canvas, witness)
 }
 
-fn at(canvas: &Canvas, witness: &Witness, byte: usize) -> CursorState {
+pub(super) fn at(canvas: &Canvas, witness: &Witness, byte: usize) -> CursorState {
     CursorState {
         target: canvas
             .positions
@@ -61,7 +61,7 @@ fn at(canvas: &Canvas, witness: &Witness, byte: usize) -> CursorState {
     }
 }
 
-fn step(
+pub(super) fn step(
     canvas: &Canvas,
     witness: &Witness,
     state: CursorState,
@@ -77,6 +77,15 @@ fn step(
             state.target
         ),
     }
+}
+
+fn install_proved_cell(view: &mut impl CursorWindow, canvas: &Canvas, point: VisualPoint) {
+    let moved = super::cursor_dispatch::point_changes_cell(view, &canvas.positions, &point);
+    let before = view.visibility_state().unwrap().motion_epochs();
+    super::cursor_dispatch::install_stop(view, point, moved);
+    let after = view.visibility_state().unwrap().motion_epochs();
+    assert_eq!(after.0, before.0.wrapping_add(1));
+    assert_eq!(after.1, before.1.wrapping_add(u64::from(moved)));
 }
 
 #[test]
@@ -219,17 +228,34 @@ fn installed_wide_and_tab_cells_are_the_cursor_cells_actually_painted() {
     let mut state = at(&canvas, &witness, text.find("a\u{301}").unwrap());
     let mut visited = Vec::new();
     loop {
-        nav.app.put_cell_point(VisualPoint {
-            witness: witness.clone(),
-            target: state.target,
-            goal_column: state.goal_column,
-        });
+        install_proved_cell(
+            &mut nav.app,
+            &canvas,
+            VisualPoint {
+                witness: witness.clone(),
+                target: state.target,
+                goal_column: state.goal_column,
+            },
+        );
         (canvas, witness) = present(&mut nav, 80);
         assert_eq!(
             canvas.cursor(),
             Some((state.target.column, state.target.row))
         );
         assert_eq!(canvas.cursor_point(), Some(state.target.hit));
+        let epochs = nav.app.cursor_visibility.motion_epochs();
+        let same = VisualPoint {
+            witness: witness.clone(),
+            target: state.target,
+            goal_column: None,
+        };
+        assert!(!super::cursor_dispatch::point_changes_cell(
+            &nav.app,
+            &canvas.positions,
+            &same
+        ));
+        install_proved_cell(&mut nav.app, &canvas, same);
+        assert_eq!(nav.app.cursor_visibility.motion_epochs().1, epochs.1);
         assert_eq!(
             canvas.positions.accepted_cursor(&witness, state.target.hit),
             canvas.cursor()
@@ -243,11 +269,15 @@ fn installed_wide_and_tab_cells_are_the_cursor_cells_actually_painted() {
     for expected in visited[..visited.len() - 1].iter().rev() {
         state = step(&canvas, &witness, state, CursorCommand::BackwardCell);
         assert_eq!(&state.target, expected);
-        nav.app.put_cell_point(VisualPoint {
-            witness: witness.clone(),
-            target: state.target,
-            goal_column: state.goal_column,
-        });
+        install_proved_cell(
+            &mut nav.app,
+            &canvas,
+            VisualPoint {
+                witness: witness.clone(),
+                target: state.target,
+                goal_column: state.goal_column,
+            },
+        );
         (canvas, witness) = present(&mut nav, 80);
         assert_eq!(canvas.cursor(), Some((expected.column, expected.row)));
         assert_eq!(canvas.cursor_point(), Some(expected.hit));
@@ -544,7 +574,7 @@ fn motion_from_the_title_row_starts_at_the_nearest_content_cell() {
         let point = nearest_start(&nav.app, &canvas.positions, &witness, command)
             .expect("motion has a nearest proven cell");
         assert_eq!(point.target.hit.byte, first, "{command:?}");
-        super::cursor_dispatch::install_stop(&mut nav.app, point);
+        super::cursor_dispatch::install_stop(&mut nav.app, point, true);
         let (canvas, _) = present(&mut nav, 80);
         assert!(canvas.cursor().is_some(), "{command:?} shows the cursor");
         assert_eq!(canvas.cursor_point().map(|hit| hit.byte), Some(first));
@@ -571,7 +601,11 @@ fn files_without_a_title_keep_point_on_the_first_row() {
 
 #[test]
 fn document_hide_reveal_restores_content_without_adding_marks() {
-    let text = "* Heading\ninside content\n* Other\nother content\n";
+    let text = format!(
+        "* Intro\nintro body\n\n* Heading\ninside content\n* Other\nother content\n{}",
+        "tail row\n\n".repeat(40)
+    );
+    let text = text.as_str();
     let mut nav = document(text, "visibility.org", 80);
     let (canvas, witness) = present(&mut nav, 80);
     let original = at(&canvas, &witness, text.find("content").unwrap());
@@ -582,6 +616,7 @@ fn document_hide_reveal_restores_content_without_adding_marks() {
             target: original.target,
             goal_column: None,
         },
+        true,
     );
     present(&mut nav, 80);
     let marks = nav.app.own_marks().len();
@@ -592,6 +627,18 @@ fn document_hide_reveal_restores_content_without_adding_marks() {
         .positions
         .cell_for_hit(&witness, original.target.hit)
         .is_none());
+    let proxy = nav.app.underlying_point();
+    let epochs = nav.app.cursor_visibility.motion_epochs();
+    let top = nav.app.top;
+    super::motion::PointMotion::apply_scroll_burst(
+        &mut nav.app,
+        super::ScrollBurst::Wheel(1, 2),
+        1,
+    );
+    assert!(nav.app.top > top, "wheel actually scrolls the viewport");
+    present(&mut nav, 80);
+    assert_eq!(nav.app.underlying_point(), proxy);
+    assert_eq!(nav.app.cursor_visibility.motion_epochs(), epochs);
     nav.app.set_fold(Some(false));
     let (revealed, witness) = present(&mut nav, 80);
     assert_eq!(nav.app.underlying_point(), Some(original.target.hit));
@@ -615,6 +662,7 @@ fn deliberate_cell_motion_cancels_document_hidden_point_restoration() {
             target: original.target,
             goal_column: None,
         },
+        true,
     );
     present(&mut nav, 80);
     let marks = nav.app.own_marks().len();
@@ -637,6 +685,7 @@ fn deliberate_cell_motion_cancels_document_hidden_point_restoration() {
             target: moved.target,
             goal_column: None,
         },
+        true,
     );
     nav.app.folded = Default::default();
     nav.app.reflow(80, 30);
@@ -652,7 +701,11 @@ fn source_hide_reveal_and_motion_keep_window_local_restoration() {
         buffer_store::{BufferStore, Provisional},
         FileLink, SourceView,
     };
-    let text = "\tfn example() {\n    let content = 1;\n}\nfn other() {}\n";
+    let text = format!(
+        "// Intro\n// More\n\n\tfn example() {{\n    let content = \"界\";\n}}\nfn other() {{}}\n{}",
+        "// tail row\n".repeat(40)
+    );
+    let text = text.as_str();
     let path = Path::new("visibility.rs");
     let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
     let link = FileLink {
@@ -698,6 +751,46 @@ fn source_hide_reveal_and_motion_keep_window_local_restoration() {
         (canvas, witness)
     };
     let (canvas, witness) = draw(&mut view);
+    let wide = at(&canvas, &witness, text.find('界').unwrap());
+    install_proved_cell(
+        &mut view,
+        &canvas,
+        VisualPoint {
+            witness: witness.clone(),
+            target: wide.target,
+            goal_column: None,
+        },
+    );
+    let (canvas, witness) = draw(&mut view);
+    let same = VisualPoint {
+        witness: witness.clone(),
+        target: wide.target,
+        goal_column: None,
+    };
+    assert!(!super::cursor_dispatch::point_changes_cell(
+        &view,
+        &canvas.positions,
+        &same
+    ));
+    install_proved_cell(&mut view, &canvas, same);
+    let moved = step(&canvas, &witness, wide, CursorCommand::ForwardCell);
+    assert_eq!(moved.target.hit, wide.target.hit);
+    assert_ne!(moved.target.column, wide.target.column);
+    let epochs = view.visibility_state().unwrap().motion_epochs();
+    install_proved_cell(
+        &mut view,
+        &canvas,
+        VisualPoint {
+            witness,
+            target: moved.target,
+            goal_column: None,
+        },
+    );
+    assert_eq!(
+        view.visibility_state().unwrap().motion_epochs().1,
+        epochs.1 + 1
+    );
+    let (canvas, witness) = draw(&mut view);
     let original = at(&canvas, &witness, text.find("content").unwrap());
     super::cursor_dispatch::install_stop(
         &mut view,
@@ -706,15 +799,27 @@ fn source_hide_reveal_and_motion_keep_window_local_restoration() {
             target: original.target,
             goal_column: None,
         },
+        true,
     );
     draw(&mut view);
     let marks = view.own_marks().len();
     let fold = |view: &mut SourceView, close: bool| {
-        view.set_fold_for_test(0, close);
+        view.set_fold_for_test(1, close);
     };
     fold(&mut view, true);
     draw(&mut view);
     assert_ne!(view.underlying_point(), Some(original.target.hit));
+    let proxy = view.underlying_point();
+    let epochs = view.visibility_state().unwrap().motion_epochs();
+    let top = super::motion::PointMotion::window_rows(&view).top;
+    super::motion::PointMotion::apply_scroll_burst(&mut view, super::ScrollBurst::Wheel(1, 2), 1);
+    assert!(
+        super::motion::PointMotion::window_rows(&view).top > top,
+        "wheel actually scrolls the viewport"
+    );
+    draw(&mut view);
+    assert_eq!(view.underlying_point(), proxy);
+    assert_eq!(view.visibility_state().unwrap().motion_epochs(), epochs);
     fold(&mut view, false);
     draw(&mut view);
     assert_eq!(view.underlying_point(), Some(original.target.hit));
@@ -728,6 +833,15 @@ fn source_hide_reveal_and_motion_keep_window_local_restoration() {
         "tab interior movement retains the source byte"
     );
     assert_ne!(moved.target.column, proxy.target.column);
+    assert!(super::cursor_dispatch::point_changes_cell(
+        &view,
+        &canvas.positions,
+        &VisualPoint {
+            witness: witness.clone(),
+            target: moved.target,
+            goal_column: None,
+        }
+    ));
     super::cursor_dispatch::install_stop(
         &mut view,
         VisualPoint {
@@ -735,6 +849,7 @@ fn source_hide_reveal_and_motion_keep_window_local_restoration() {
             target: moved.target,
             goal_column: None,
         },
+        true,
     );
     fold(&mut view, false);
     draw(&mut view);
@@ -765,6 +880,7 @@ fn enter_prefers_the_link_under_the_visible_point_and_falls_back_on_the_row() {
                     target: second.target,
                     goal_column: None,
                 },
+                true,
             );
             assert_eq!(
                 nav.app.first_link_on_line().unwrap().target,
@@ -783,6 +899,7 @@ fn enter_prefers_the_link_under_the_visible_point_and_falls_back_on_the_row() {
                     target: neutral.target,
                     goal_column: None,
                 },
+                true,
             );
             assert_eq!(
                 nav.app.enter_link().unwrap().target,
@@ -815,6 +932,7 @@ fn visible_standard_and_custom_todo_keywords_have_individual_cursor_cells() {
                         target: state.target,
                         goal_column: None,
                     },
+                    true,
                 );
                 (canvas, witness) = present(&mut nav, width);
                 assert_eq!(
@@ -874,6 +992,7 @@ fn after_text_pointer_uses_the_same_end_cell_as_end_of_line() {
                 target: clicked,
                 goal_column: None,
             },
+            true,
         );
         let (painted, _) = present(&mut nav, width);
         assert_eq!(painted.cursor(), Some((end.target.column, end.target.row)));
@@ -896,6 +1015,7 @@ fn visible_heading_stars_supply_painted_cursor_cells() {
                     target: star.target,
                     goal_column: None,
                 },
+                true,
             );
             (canvas, witness) = present(&mut nav, width);
             assert_eq!(canvas.cursor(), Some((star.target.column, star.target.row)));
@@ -947,6 +1067,7 @@ fn styled_heading_and_checkbox_content_survives_presentation_and_reflow() {
                             target: state.target,
                             goal_column: None,
                         },
+                        true,
                     );
                     (canvas, witness) = present(&mut nav, width);
                     assert_eq!(
@@ -986,6 +1107,7 @@ fn styled_heading_and_checkbox_content_survives_presentation_and_reflow() {
                     target: priority.target,
                     goal_column: None,
                 },
+                true,
             );
             let mark = nav.app.current_mark().unwrap();
             nav.app.push_mark(mark);
@@ -1103,6 +1225,7 @@ fn block_labels_keep_clicked_point_visible_and_move_without_hidden_steps() {
                         target: clicked,
                         goal_column: None,
                     },
+                    true,
                 );
                 let (canvas, witness) = present(&mut nav, width);
                 assert_eq!(canvas.cursor(), Some((clicked.column, clicked.row)));
@@ -1132,6 +1255,7 @@ fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
                 target: original.target,
                 goal_column: None,
             },
+            true,
         );
         present(&mut nav, width);
         nav.app.set_fold(Some(true));
@@ -1187,7 +1311,7 @@ fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
                 MouseTarget::Window(layout.window),
                 Some(rejected.clone()),
             );
-            super::cursor_dispatch::install_stop(&mut nav.app, rejected);
+            super::cursor_dispatch::install_stop(&mut nav.app, rejected, true);
             assert_eq!(nav.app.underlying_point(), point);
             assert_eq!(nav.app.top, top);
             assert_eq!(nav.app.own_marks().len(), marks);
@@ -1255,7 +1379,7 @@ fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
                 Some((layout, MouseTarget::Window(layout.window))),
                 Some(rejected.clone()),
             );
-            super::cursor_dispatch::install_stop(&mut view, rejected);
+            super::cursor_dispatch::install_stop(&mut view, rejected, true);
             assert_eq!(view.underlying_point(), point);
             assert_eq!(view.mark().screen_offset, mark.screen_offset);
             assert_eq!(view.own_marks().len(), marks);
@@ -1303,6 +1427,9 @@ fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() 
         stale.witness.layout = stale.witness.layout.wrapping_add(1);
         let layout = nav.app.frame_layout();
         let click = |app: &mut App, point: Option<VisualPoint>, event: MouseEvent| {
+            let moved = point.as_ref().is_some_and(|point| {
+                super::cursor_dispatch::point_changes_cell(app, &canvas.positions, point)
+            });
             app.mouse_in_with_position(
                 event,
                 layout,
@@ -1310,7 +1437,7 @@ fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() 
                 point.clone(),
             );
             if let Some(point) = point {
-                super::cursor_dispatch::install_stop(app, point);
+                super::cursor_dispatch::install_stop(app, point, moved);
             }
         };
         for _ in 0..4 {
@@ -1357,7 +1484,7 @@ fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() 
                     MouseTarget::Window(layout.window),
                     None,
                 );
-                super::cursor_dispatch::install_stop(&mut nav.app, stale.clone());
+                super::cursor_dispatch::install_stop(&mut nav.app, stale.clone(), true);
                 assert_eq!(nav.app.underlying_point(), proxy);
             }
         });
@@ -1431,13 +1558,16 @@ fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() 
         let mut stale = accepted[0].clone();
         stale.witness.layout = stale.witness.layout.wrapping_add(1);
         let click = |view: &mut SourceView, point: Option<VisualPoint>, event: MouseEvent| {
+            let moved = point.as_ref().is_some_and(|point| {
+                super::cursor_dispatch::point_changes_cell(view, &canvas.positions, point)
+            });
             view.handle_in_with_position(
                 Event::Mouse(event),
                 Some((layout, MouseTarget::Window(layout.window))),
                 point.clone(),
             );
             if let Some(point) = point {
-                super::cursor_dispatch::install_stop(view, point);
+                super::cursor_dispatch::install_stop(view, point, moved);
             }
         };
         for _ in 0..4 {
@@ -1477,7 +1607,7 @@ fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() 
                     Some((layout, MouseTarget::Window(layout.window))),
                     None,
                 );
-                super::cursor_dispatch::install_stop(&mut view, stale.clone());
+                super::cursor_dispatch::install_stop(&mut view, stale.clone(), true);
                 assert_eq!(view.underlying_point(), proxy);
             }
         });
@@ -1511,7 +1641,7 @@ fn retained_keyboard_stop_reveals_its_content_after_continuation_scrolling() {
             retained.target.hit
         )
         .is_none());
-    super::cursor_dispatch::install_stop(&mut nav.app, retained.clone());
+    super::cursor_dispatch::install_stop(&mut nav.app, retained.clone(), true);
     let (canvas, witness) = present(&mut nav, 54);
     assert_eq!(nav.app.underlying_point(), Some(retained.target.hit));
     assert!(canvas

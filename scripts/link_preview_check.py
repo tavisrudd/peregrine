@@ -58,16 +58,60 @@ def check_hover(viewer: Viewer) -> None:
     viewer.wait_text("ALPHA BODY")
     assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == point, "hover moved contents point"
     hover(viewer, "plain row")
-    viewer.wait_text("BETA BODY")
+    viewer._read_frame(time.monotonic() + 0.25)
+    assert "ALPHA BODY" in viewer.text(), "leaving hover lost retained target"
     assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == point, "leaving hover moved point"
-    for text in ("BETA BODY", "beta.org"):
+    # The current hovered link wins over both retained selection and point.
+    hover(viewer, "beta")
+    viewer.wait_text("BETA BODY")
+    hover(viewer, "alpha then beta")
+    viewer.wait_text("ALPHA BODY")
+    hover(viewer, "plain row")
+    viewer._read_frame(time.monotonic() + 0.25)
+    for text in ("ALPHA BODY", "alpha.org"):
         hover(viewer, text, companion=True)
-        # A passive pane motion may produce no frame. Consume any completed
-        # frame it does emit before checking that contents point stayed put.
         viewer._read_frame(time.monotonic() + 0.25)
-        assert "BETA BODY" in viewer.text(), f"hovering companion {text!r} changed target"
+        assert "ALPHA BODY" in viewer.text(), f"hovering companion {text!r} changed target"
         assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == point, (
             f"hovering companion {text!r} moved contents point")
+    viewer.click("ALPHA BODY", button=65)
+    viewer._read_frame(time.monotonic() + 0.25)
+    assert "ALPHA BODY" in viewer.text(), "preview wheel released retained hover"
+    assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == point, "preview wheel moved point"
+    viewer.send(b"\x1b[B" * 2)
+    viewer.wait_for(lambda screen: "ALPHA BODY" in screen and
+                    "plain row" in viewer.rows()[viewer.screen.cursor.y],
+                    "unlinked row keeps retained hover")
+    before = viewer.frames
+    viewer.send(b"\x1b[A" * 2)
+    viewer.wait_for(lambda screen: viewer.frames > before and "BETA BODY" in screen
+                    and viewer.screen.cursor.y == point[1],
+                    "linked row releases retained hover")
+    hover(viewer, "alpha then beta")
+    viewer.wait_text("ALPHA BODY")
+    hover(viewer, "plain row")
+    viewer._read_frame(time.monotonic() + 0.25)
+    before = viewer.frames
+    previous_point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
+    viewer.send(b"\x1b[C")
+    viewer.wait_for(lambda screen: viewer.frames > before and "BETA BODY" in screen
+                    and viewer.screen.cursor.x == previous_point[0] + 1
+                    and viewer.screen.cursor.y == previous_point[1],
+                    "same-row movement releases retained hover")
+    # Reload must forget the hover's old source proof and reselect from point.
+    hover(viewer, "alpha then beta")
+    viewer.wait_text("ALPHA BODY")
+    hover(viewer, "plain row")
+    viewer._read_frame(time.monotonic() + 0.25)
+    # The fixture root is the opener log's parent, matching Viewer admission.
+    origin = viewer.open_log.parent / "origin.org"
+    origin.write_text(origin.read_text().replace("plain row", "plain row after reload"))
+    viewer.wait_text("(stale)")
+    before = viewer.frames
+    viewer.send(b"\x0c")
+    viewer.wait_for(lambda screen: viewer.frames > before and "BETA BODY" in screen
+                    and "plain row after reload" in screen,
+                    "published reload reselects cursor target")
     assert not viewer.open_log.exists(), "hover performed external handoff"
 
 

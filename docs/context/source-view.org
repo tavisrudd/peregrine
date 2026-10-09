@@ -185,7 +185,10 @@ document facade. Resize continues to retain source caches and native owners.
   adapter used by document windows. The shared viewport engine implements cell,
   displayed-word, displayed-row-boundary and preferred-column movement against
   successfully presented producer authority. Its preferred column is relative
-  to the contents body. =PointMotion= retains page, wheel and structural movement.
+  to the contents body. =PointMotion= retains page, wheel and structural movement. Its explicit
+  command and point-moving burst entry points notify the same cursor visibility owner;
+  geometry clamps do not. The shared dispatcher observes proved cell changes
+  separately from no-op user intent, including tab and wide-glyph interiors.
   Cursor installation derives scalar-column hints from the previous exact
   column or a prepared wrap-part base, inspecting at most 4096 source bytes.
   Sanitized display columns are not treated as raw-source scalar bases.

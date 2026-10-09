@@ -5536,6 +5536,9 @@ impl SourceView {
 }
 
 impl PointMotion for SourceView {
+    fn point_motion_started(&mut self) {
+        self.cursor_visibility.explicit_motion();
+    }
     fn motion_options(&self) -> MotionOptions {
         MotionOptions::TEXT
     }

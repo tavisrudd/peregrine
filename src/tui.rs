@@ -706,32 +706,46 @@ impl App {
     }
 }
 
-impl buffer::LineLinks for App {
-    fn supports_link_preview(&self) -> bool {
-        self.entries.is_none() && self.buffer.document.mode().document().is_some()
-    }
-    fn preview_link(&self, hover: bool) -> Option<buffer::PreviewLink<'_>> {
-        if self.tree_only() || self.viewport_preview.is_some() {
-            return None;
-        }
-        let hovered = hover
-            .then_some(self.hovered_link)
-            .flatten()
-            .and_then(|(row, start, end)| {
-                self.view
-                    .links_on(row)
-                    .iter()
-                    .find(|hit| hit.start == start && hit.end == end)
-            });
-        let hit = hovered
-            .or_else(|| self.point_link_span())
-            .or_else(|| self.view.links_on(self.cursor).first())?;
+impl App {
+    fn preview_link_fact(&self, hit: &crate::render::RowLink) -> Option<buffer::PreviewLink<'_>> {
         Some(buffer::PreviewLink {
             target: self.source.get(hit.drawn.target.0..hit.drawn.target.1)?,
             anchor: hit.drawn.anchor,
             minimum_columns: hit.end.saturating_add(1),
             prepared_offset: self.source_byte_base.checked_add(hit.drawn.target.0)?,
         })
+    }
+}
+
+impl buffer::LineLinks for App {
+    fn supports_link_preview(&self) -> bool {
+        self.entries.is_none() && self.buffer.document.mode().document().is_some()
+    }
+    fn preview_link(&self, hover: bool) -> Option<buffer::PreviewLink<'_>> {
+        if hover {
+            if let Some(fact) = self.hovered_preview_link() {
+                return Some(fact);
+            }
+        }
+        if self.tree_only() || self.viewport_preview.is_some() {
+            return None;
+        }
+        let hit = self
+            .point_link_span()
+            .or_else(|| self.view.links_on(self.cursor).first())?;
+        self.preview_link_fact(hit)
+    }
+    fn hovered_preview_link(&self) -> Option<buffer::PreviewLink<'_>> {
+        if self.tree_only() || self.viewport_preview.is_some() {
+            return None;
+        }
+        let (row, start, end) = self.hovered_link?;
+        let hit = self
+            .view
+            .links_on(row)
+            .iter()
+            .find(|hit| hit.start == start && hit.end == end)?;
+        self.preview_link_fact(hit)
     }
     fn link_at_point(&self) -> Option<buffer::SelectedLink> {
         if self.tree_only() || self.viewport_preview.is_some() {
@@ -759,6 +773,9 @@ impl buffer::LineLinks for App {
 }
 
 impl PointMotion for App {
+    fn point_motion_started(&mut self) {
+        self.cursor_visibility.explicit_motion();
+    }
     fn motion_options(&self) -> MotionOptions {
         MotionOptions::TEXT
     }
@@ -10235,6 +10252,13 @@ fn run_core(
                 }
                 _ => None,
             };
+            let pointer_moved = pointer_point.as_ref().is_some_and(|point| {
+                cursor_dispatch::point_changes_cell(
+                    runtime.navigation.source_view.as_ref().unwrap(),
+                    &runtime.frame.display.canvas.positions,
+                    point,
+                )
+            });
             let (close, clicked) = {
                 let view = runtime.navigation.source_view.as_mut().unwrap();
                 let close = view.handle_in_with_position(
@@ -10247,7 +10271,7 @@ fn run_core(
                     .map(|(link, external)| (view.link_path().to_owned(), link, external));
                 if clicked.is_none() && !close && view.input_mode().is_none() {
                     if let Some(point) = pointer_point {
-                        cursor_dispatch::install_stop(view, point);
+                        cursor_dispatch::install_stop(view, point, pointer_moved);
                     }
                 }
                 (close, clicked)
@@ -10816,6 +10840,14 @@ fn run_core(
                     mouse.row as usize,
                     mouse.column as usize,
                 );
+                let pointer_moved = mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                    && pointer_point.as_ref().is_some_and(|point| {
+                        cursor_dispatch::point_changes_cell(
+                            &runtime.navigation.app,
+                            &runtime.frame.display.canvas.positions,
+                            point,
+                        )
+                    });
                 let hit = pointer_point.clone();
                 let panel_input = runtime.frame.display.presented.panel_input(target);
                 if !panel_input
@@ -10903,7 +10935,11 @@ fn run_core(
                     && runtime.navigation.app.search().is_none()
                 {
                     if let Some(point) = pointer_point {
-                        cursor_dispatch::install_stop(&mut runtime.navigation.app, point);
+                        cursor_dispatch::install_stop(
+                            &mut runtime.navigation.app,
+                            point,
+                            pointer_moved,
+                        );
                     }
                 }
             }

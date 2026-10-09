@@ -75,6 +75,7 @@ struct Captured<I> {
 #[derive(Clone)]
 pub(super) struct VisibilityState<I> {
     epoch: u64,
+    cell_motion_epoch: u64,
     parked: Option<Parked<I>>,
     captured: Option<Captured<I>>,
     observed_owner: Option<I>,
@@ -86,6 +87,7 @@ impl<I> Default for VisibilityState<I> {
     fn default() -> Self {
         Self {
             epoch: 0,
+            cell_motion_epoch: 0,
             parked: None,
             captured: None,
             observed_owner: None,
@@ -100,6 +102,17 @@ impl<I: Clone + Eq> VisibilityState<I> {
         self.epoch = self.epoch.wrapping_add(1);
         self.parked = None;
         self.captured = None;
+    }
+
+    /// Scalar observation of deliberate intent and proved displayed-cell movement.
+    /// Projection reconciliation advances neither epoch.
+    pub(super) fn motion_epochs(&self) -> (u64, u64) {
+        (self.epoch, self.cell_motion_epoch)
+    }
+
+    /// The cursor dispatcher calls this only after comparing proved cells.
+    pub(super) fn record_cell_motion(&mut self) {
+        self.cell_motion_epoch = self.cell_motion_epoch.wrapping_add(1);
     }
 
     /// A reveal command follows the content anchor while its proxy is untouched.

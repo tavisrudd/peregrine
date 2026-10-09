@@ -43,7 +43,7 @@ fn same_projection(a: &Witness, b: &Witness) -> bool {
         && a.body.width == b.body.width
 }
 
-pub(super) fn install_stop(view: &mut impl CursorWindow, point: VisualPoint) {
+pub(super) fn install_stop(view: &mut impl CursorWindow, point: VisualPoint, cell_moved: bool) {
     if !view.cell_point_valid(&point) {
         return;
     }
@@ -51,6 +51,9 @@ pub(super) fn install_stop(view: &mut impl CursorWindow, point: VisualPoint) {
     // the source byte. It still cancels temporary visibility restoration.
     if let Some(state) = view.visibility_state() {
         state.explicit_motion();
+        if cell_moved {
+            state.record_cell_motion();
+        }
     }
     view.put_cell_point(point);
 }
@@ -62,9 +65,9 @@ fn install(runtime: &mut SessionRuntime, stop: cursor_motion::OwnedStop, goal: O
         goal_column: goal,
     };
     if let Some(view) = runtime.navigation.source_view.as_mut() {
-        install_stop(view, point);
+        install_stop(view, point, true);
     } else {
-        install_stop(&mut runtime.navigation.app, point);
+        install_stop(&mut runtime.navigation.app, point, true);
     }
 }
 
@@ -74,6 +77,36 @@ pub(super) fn capture_projection(view: &mut impl CursorWindow) {
             state.capture_before_projection(hit);
         }
     }
+}
+
+/// Compare the pointer's proved cell with the selected window's accepted point.
+/// The canvas supplies the natural cursor cell when no cell preference exists.
+pub(super) fn point_changes_cell(
+    view: &impl CursorWindow,
+    cells: &super::cell_map::PresentedCells,
+    point: &VisualPoint,
+) -> bool {
+    let Some(hit) = view.character_hit() else {
+        return true;
+    };
+    current_cell(cells, &point.witness, hit, view.visual_point())
+        .is_some_and(|previous| previous != point.target)
+}
+
+fn current_cell(
+    cells: &super::cell_map::PresentedCells,
+    witness: &Witness,
+    hit: Hit,
+    visual: Option<&VisualPoint>,
+) -> Option<super::cell_map::CellTarget> {
+    visual
+        .and_then(|point| point.projected(witness, hit))
+        .or_else(|| {
+            cells
+                .accepted_cursor(witness, hit)
+                .and_then(|(column, row)| cells.nearest_cell(witness, row, column))
+        })
+        .or_else(|| cells.cell_for_hit(witness, hit))
 }
 
 pub(super) fn pointer_point(
@@ -136,7 +169,7 @@ fn start_from_nearest_cell(
     let Some(point) = nearest_start(&runtime.navigation.app, cells, witness, operation) else {
         return;
     };
-    install_stop(&mut runtime.navigation.app, point);
+    install_stop(&mut runtime.navigation.app, point, true);
 }
 
 fn follows(
@@ -220,14 +253,7 @@ pub(super) fn run(
         return;
     }
     let cells = &runtime.frame.display.canvas.positions;
-    let target = visual
-        .and_then(|point| point.projected(&witness, hit))
-        .or_else(|| {
-            cells
-                .accepted_cursor(&witness, hit)
-                .and_then(|(column, row)| cells.nearest_cell(&witness, row, column))
-        })
-        .or_else(|| cells.cell_for_hit(&witness, hit));
+    let target = current_cell(cells, &witness, hit, visual);
     let initial = target.map(|target| CursorState {
         target,
         goal_column: visual

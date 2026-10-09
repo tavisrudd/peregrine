@@ -504,6 +504,10 @@ pub(super) trait PointMotion {
     /// The window's `C-l` cycle.
     fn recenter_cycle(&mut self) -> &mut RecenterCycle;
 
+    /// Explicit command entry points notify the existing cursor visibility owner.
+    /// Projection clamps and reveal/recenter helpers do not call this hook.
+    fn point_motion_started(&mut self) {}
+
     /// Moves point `delta` rows, scrolling only as far as point needs.
     fn move_point(&mut self, delta: isize) {
         let end = self.motion_options().end;
@@ -588,6 +592,7 @@ pub(super) trait PointMotion {
     }
 
     fn apply_move(&mut self, motion: Move) {
+        self.point_motion_started();
         let page = self.window_rows().rows();
         match motion {
             Move::Lines(lines) => self.move_point(lines),
@@ -605,6 +610,7 @@ pub(super) trait PointMotion {
         if burst.wheel_direction().is_some() {
             self.scroll(amount);
         } else {
+            self.point_motion_started();
             self.move_point(amount);
         }
     }

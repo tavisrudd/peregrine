@@ -1177,9 +1177,19 @@ picker invocation does not admit the zoxide command.
 
 =core/org-link-preview-mode= toggles an off-by-default document-window companion.
 Org binds it to =x p= in its major-mode map; Markdown exposes the named command.
-The generic =LineLinks= capability supplies borrowed link facts, with the
-hovered link taking precedence over the link at point and then the first link on
-the current visual row. Other wrapped rows of the same physical source line do not supply a fallback. The
+The generic =LineLinks= capability supplies borrowed cursor and hover-only link
+facts. Its composed selection uses the hovered link taking precedence over the link at point and then the first link on
+the current visual row. Other wrapped rows of the same physical source line do not supply a fallback.
+The window-local companion retains the last hovered prepared-source link when
+its prior selection came from the cursor. Active hover keeps precedence. Deliberate
+source-point movement or proved displayed-cell movement releases retention within
+the same visual row, or on another row with an eligible cursor candidate; another
+unlinked row retains it. The shared cursor visibility owner distinguishes real
+movement from no-op intent and projection-only proxy changes. Polling,
+preview wheel scrolling and geometry changes do not constitute point movement.
+The retained byte range is checked against the companion's prepared revision;
+content replacement and mode disable discard it with the companion. No viewport
+coordinates or provider ownership are copied into the retained link fact. The
 window supplies the selected link's displayed end as a scalar contents-width
 minimum. Enabled mode reserves the pane even without an eligible link. The
 initial pane is blank; unlinked rows retain the last selected target and provider.
