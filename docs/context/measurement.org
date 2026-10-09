@@ -141,6 +141,11 @@ support code.
   separate code regressions; wall observations do not measure instructions.
 - =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when a =src/**/*.rs= path matches no route.
 
+=scripts/directory_path_check.py= uses the completed-frame PTY observer for
+current-directory path text, project faces, Unicode descent and root pointer
+selection at desktop and phone widths. It is a correctness check, not a latency
+or counter measurement.
+
 * Tools
 :PROPERTIES:
 :ID:       org:01a0f3ca-783a-72c7-92d6-c6e13cd96e6d

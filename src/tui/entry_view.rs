@@ -902,6 +902,7 @@ pub(super) struct EntryWindow {
     presentation: EntryPresentation,
     modeline: super::modeline::ModelineCache,
     root_label: String,
+    root_path: crate::paths::DirectoryPathLabel,
     selection_label: String,
     metadata_path: Option<PathBuf>,
     metadata_revision: u64,
@@ -935,6 +936,12 @@ impl EntryWindow {
     ) -> Self {
         let root_label =
             crate::input_safety::sanitize_label_owned(crate::paths::display_path(snapshot.root()));
+        let root_path = crate::paths::DirectoryPathLabel::new(
+            snapshot.root(),
+            root_policy
+                .as_ref()
+                .and_then(|policy| policy.project_root.as_deref()),
+        );
         Self {
             collection: None,
             pending_selection: None,
@@ -943,6 +950,7 @@ impl EntryWindow {
             collection_error: None,
             validation_revision: 0,
             root_label,
+            root_path,
             selection_label: String::new(),
             modeline: Default::default(),
             metadata_path: None,
@@ -1305,7 +1313,46 @@ impl EntryWindow {
             }
         }
     }
-    fn install_projection(&mut self, prepared: Prepared) {
+    fn install_projection(&mut self, mut prepared: Prepared) {
+        if self.presentation == EntryPresentation::Navigation {
+            if let Some(row) = prepared.projection.rows.first_mut().filter(|row| {
+                row.level == 0
+                    && row
+                        .target
+                        .as_ref()
+                        .is_some_and(|(path, directory)| *directory && path == self.snapshot.root())
+            }) {
+                let icon = crate::mode::listing_icon(self.snapshot.root(), true);
+                let shift = self.root_path.text[..self.root_path.basename_start]
+                    .chars()
+                    .count();
+                for (start, end) in &mut row.highlights {
+                    *start += shift;
+                    *end += shift;
+                }
+                let text = &self.root_path.text;
+                let label = if let Some(span) = &self.root_path.project {
+                    format!(
+                        "{}{}{}\x1b[0m{}{}",
+                        &text[..span.start],
+                        super::faces::DIRECTORY_PROJECT_ROOT,
+                        &text[span.clone()],
+                        icon.face,
+                        &text[span.end..]
+                    )
+                } else {
+                    text.clone()
+                };
+                row.text = format!(
+                    "{}{}{} {}{}\x1b[0m",
+                    super::faces::OUTLINE_PATH,
+                    icon.face,
+                    icon.glyph,
+                    label,
+                    if text.ends_with('/') { "" } else { "/" }
+                );
+            }
+        }
         self.notice_is_error = false;
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.preferred_target = None;
@@ -3554,6 +3601,60 @@ mod tests {
         assert!(entries.metadata_details.is_empty());
         assert!(entries.selection_label.is_empty());
         assert!(entries.metadata_job.is_none());
+    }
+
+    #[test]
+    fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
+        let fixture = FileFixture::new("项目-root-path");
+        let mut entries = fixture.entries();
+        entries.root_path = crate::paths::DirectoryPathLabel::new(&fixture.0, fixture.0.parent());
+        entries.previewing = false;
+        entries.query = "项目".to_owned();
+        entries.fit(FrameLayout::single(
+            ScreenSize {
+                width: 100,
+                height: 30,
+            },
+            PanelRequest::default(),
+            1,
+        ));
+        settle(&mut entries);
+        let mut projection = entries
+            .snapshot
+            .prepare("", 30, None, &WorkerPermit::for_test())
+            .unwrap();
+        let indent = crate::mode::listing_icon(&fixture.0, true)
+            .glyph
+            .chars()
+            .count()
+            + 1;
+        let basename = fixture.0.file_name().unwrap().to_string_lossy();
+        let start = indent + basename.find("项目").unwrap();
+        projection.rows[0].highlights = vec![(start, start + 2)];
+        entries.install_projection(Prepared::new(entries.revision, projection));
+        let row = &entries.projection.rows[0];
+        let plain = super::super::strip_ansi(&row.text);
+        assert!(plain.contains(&format!("{}/", fixture.0.display())));
+        assert_eq!(row.target.as_ref().unwrap().0, fixture.0);
+        for &(start, end) in &row.highlights {
+            let matched: String = plain.chars().skip(start).take(end - start).collect();
+            assert_eq!(matched, "项目");
+        }
+        for width in [54, 100] {
+            let mut canvas = Canvas::new(width, 30);
+            let layout =
+                FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
+            entries.fit(layout);
+            settle(&mut entries);
+            entries.draw(&mut canvas, layout).unwrap();
+            let (_, count) = count_allocations(|| {
+                for _ in 0..20 {
+                    canvas.begin_frame(width, 30);
+                    entries.draw(&mut canvas, layout).unwrap();
+                }
+            });
+            assert_eq!(count, 0, "prepared directory path drawing allocated");
+        }
     }
 
     #[test]

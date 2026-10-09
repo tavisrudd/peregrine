@@ -311,6 +311,11 @@ choom -n 1000 -- python3 scripts/picker_preview_pointer_check.py --binary target
 :ID: org:01a119a2-dffb-7610-8dd6-964e0adfd0fe
 :ADDED: [2026-10-07 Wed 20:51]
 :END:
+=scripts/directory_path_check.py= verifies full home-relative and outside-home
+root paths at 100 and 54 columns. It checks project-component colour and face
+restoration after Unicode directory descent, explicit root clicks and project-root
+return. Equality with the project root retains ordinary styling.
+
 The completed-frame directory chrome checker verifies selection permissions and
 mtime, last-row query placement below the modeline, optional echo clipping, and
 M-x cursor ownership at desktop and phone widths. Window switching hides the

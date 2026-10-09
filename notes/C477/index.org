@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C477
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: x d current-directory header shows full path with home as ~/ and project-root highlight like Bash prompt
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a12287-cb92-70bf-bc0e-c6cb0bb01be4
 :ADDED: [2026-10-09 Fri 14:18]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 15:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C477 — Show full directory paths with highlighted project roots
 #+date: 2026-10-09
@@ -48,10 +53,18 @@ Verify desktop and phone fitting, directory descent and root changes, and
 Unicode path components. Preserve existing preview placement and pointer
 coordinates.
 
-* TODO Show full directory paths with highlighted project roots
+* DONE Show full directory paths with highlighted project roots
 :PROPERTIES:
 :ID: org:01a12287-cb91-741e-9a30-a6a3edcaa805
 :ADDED: [2026-10-09 Fri 14:18]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-09 Fri 15:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- State "DONE"       from "STARTED" [2026-10-09 Fri 16:08] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Prepare the full current-directory path once with home abbreviation and a
@@ -59,3 +72,74 @@ proved project-root component span. Apply the project-root face through shared
 header painting while retaining responsive width handling. Add regression and
 terminal coverage, inspect both-width screenshots, and update the user-facing
 and area documentation.
+
+The protected root row now shows the full current directory, with home abbreviated
+as =~/= and a configurable =directory-project-root= face on the project basename
+only when below that root. Equality and unrelated paths retain ordinary styling.
+The existing tree painter clips the prepared row and retains its raw entry target,
+preview allocation and pointer mapping. Path preparation retains project context;
+drawing performs no home lookup or filesystem discovery.
+
+Regression coverage includes home-relative and outside-home paths, no project,
+project equality, hidden home-root components, sibling prefixes, Unicode and
+sanitized control-containing components. An explicit prepared basename match
+keeps its span after the full-path prefix is added. Warm full-entry drawing has
+zero allocations at widths 100 and 54. Factoring home abbreviation preserves the
+existing absolute-path gate, avoiding additional allocations in relative-path
+callers such as xref drawing.
+
+The completed-frame [[file-rev:bbdcda3c:scripts/core_event_check.py][terminal observer]]
+verifies project colour and restoration, Unicode descent, root clicks and root
+return at both widths through the new directory path checker. Private terminal
+screenshots were opened and inspected at both widths for ordinary project-root
+styling and project-only emphasis below the root. The broader directory chrome
+checker reaches its obsolete empty-directory =0 matches= expectation on both the
+retained control and candidate; current empty-query notices remain blank. This is
+a baseline observer limitation, not a production regression.
+
+The cost estimate is one longer visible root row and no additional row passes or
+worker jobs. At most the existing width allocation's extra visible cells need
+text decoding; assuming about 0.1 microseconds per added cell predicts less than
+10 microseconds for a 100-column frame. This estimate is a model, not a measured
+latency claim. Preparation adds one retained text/span descriptor per window.
+
+The retained release comparison uses the production sources of =bbdcda3c= as
+control and this change as candidate. The reused control's embedded source
+corpus and manifest checksums establish its identity with the committed C478
+implementation. Both arms use Rust 1.99.0 and the same retained release build
+transaction recipe. The standard comparison covers six rotating interleaved
+rounds and an A/A null on CPU 18, with ASLR disabled and counters fully enabled.
+The frozen [[file-rev:bbdcda3c:tests/corpus/agents-guide.md][agents corpus]] has SHA-256
+=4647d2de7b25d49796c9f72416d80f1af483445f760cd3fc3b2ce3810cb03b06=.
+
+| Width | Candidate/control instructions | A/A null median | Control layout range |
+|-------+--------------------------------+-----------------+----------------------|
+|   100 | 1.00069                        | 0.99999         | 0.99784–1.00128      |
+|    54 | 1.00079                        | 1.00008         | 0.99625–1.00256      |
+
+Printed and scroll outputs match. Instruction differences sit inside the null
+and layout variation; this is a wash, not an improvement claim. Shared source
+scrolling retains zero warm frames above 8 ms, with warm p95 between 32.5 and
+46 microseconds. Cold worker scheduling still produces occasional over-budget
+frames on all arms. Picker runs complete with matching selection coalescing and
+preview counts; their key and preview timing differences remain inside the
+null variation. Load averages during print rounds were about 1.67. These shared
+checks do not separately time the new root row's preparation or decoding; its
+actual directory presentation is covered by terminal checks and the warm
+allocation regression.
+
+Reproduce the shared comparison with retained executables and paired tests from
+the control revision and the committed C477 implementation:
+
+#+begin_src sh
+# Use the frozen corpus and both terminal widths; the paired tests add source scrolling.
+choom -n 1000 -- python3 scripts/bench_ab.py CONTROL CANDIDATE \
+  --control-tests CONTROL_TESTS --candidate-tests CANDIDATE_TESTS \
+  --doc tests/corpus/agents-guide.md --synthetic-blocks 0 \
+  --rounds 6 --layouts 6 --picker --label c477-path
+#+end_src
+
+Full workspace tests, clippy with warnings denied, formatting and card validation
+pass. The strengthened directory path checker moves to the child and waits for
+its preview before clicking the root, proving selection changes rather than an
+already selected row.

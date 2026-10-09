@@ -148,9 +148,14 @@ pub(crate) fn display_home_path(path: &Path) -> String {
 }
 
 pub(crate) fn home_relative_path(path: &Path) -> String {
+    let home = path.is_absolute().then(|| env::var_os("HOME")).flatten();
+    home_relative_path_in(path, home.as_deref().map(Path::new))
+}
+
+fn home_relative_path_in(path: &Path, home: Option<&Path>) -> String {
     if path.is_absolute() {
-        if let Some(home) = env::var_os("HOME") {
-            if let Ok(relative) = path.strip_prefix(Path::new(&home)) {
+        if let Some(home) = home {
+            if let Ok(relative) = path.strip_prefix(home) {
                 return if relative.as_os_str().is_empty() {
                     "~".to_owned()
                 } else {
@@ -160,6 +165,51 @@ pub(crate) fn home_relative_path(path: &Path) -> String {
         }
     }
     path.display().to_string()
+}
+
+/// Prepared display text and a proved project basename range in sanitized bytes.
+/// The raw path remains the authority for navigation and search identity.
+pub(crate) struct DirectoryPathLabel {
+    pub(crate) text: String,
+    pub(crate) project: Option<std::ops::Range<usize>>,
+    pub(crate) basename_start: usize,
+}
+
+impl DirectoryPathLabel {
+    pub(crate) fn new(path: &Path, project: Option<&Path>) -> Self {
+        Self::with_home(path, project, env::var_os("HOME").as_deref().map(Path::new))
+    }
+
+    fn with_home(path: &Path, project: Option<&Path>, home: Option<&Path>) -> Self {
+        let text = crate::frontend::label(path).unwrap_or_else(|| {
+            input_safety::sanitize_label_owned(home_relative_path_in(path, home))
+        });
+        let basename = input_safety::sanitize_label_owned(
+            path.file_name()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy()
+                .into_owned(),
+        );
+        let basename_start = text.strip_suffix(&basename).map_or(0, str::len);
+        let project = project
+            .filter(|root| path != *root && path.starts_with(root))
+            .and_then(|root| {
+                // A home abbreviation must not invent a visible project component.
+                let root_label =
+                    input_safety::sanitize_label_owned(home_relative_path_in(root, home));
+                let basename = input_safety::sanitize_label_owned(
+                    root.file_name()?.to_string_lossy().into_owned(),
+                );
+                let start = root_label.len().checked_sub(basename.len())?;
+                (root_label.ends_with(&basename) && text.starts_with(&format!("{root_label}/")))
+                    .then_some(start..root_label.len())
+            });
+        Self {
+            text,
+            project,
+            basename_start,
+        }
+    }
 }
 
 /// The file to view, as an absolute path so link, editor and Git lookups do
@@ -401,6 +451,66 @@ fn sort_preferred(root: &Path, files: &mut [PathBuf]) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn directory_path_labels_prove_visible_project_components() {
+        let home = Some(std::path::Path::new("/home/test"));
+        for (path, root, expected, highlighted) in [
+            (
+                "/home/test/project",
+                Some("/home/test/project"),
+                "~/project",
+                None,
+            ),
+            (
+                "/home/test/project/deep",
+                Some("/home/test/project"),
+                "~/project/deep",
+                Some("project"),
+            ),
+            (
+                "/elsewhere/project/deep",
+                Some("/elsewhere/project"),
+                "/elsewhere/project/deep",
+                Some("project"),
+            ),
+            (
+                "/home/test/项目/é",
+                Some("/home/test/项目"),
+                "~/项目/é",
+                Some("项目"),
+            ),
+            (
+                "/home/test/project-other",
+                Some("/home/test/project"),
+                "~/project-other",
+                None,
+            ),
+            (
+                "/home/test/proj\x1bect/deep",
+                Some("/home/test/proj\x1bect"),
+                "~/proj?ect/deep",
+                Some("proj?ect"),
+            ),
+            ("/home/test/deep", Some("/home/test"), "~/deep", None),
+            ("/home/test/deep", None, "~/deep", None),
+            ("/", None, "/", None),
+        ] {
+            let label = super::DirectoryPathLabel::with_home(
+                std::path::Path::new(path),
+                root.map(std::path::Path::new),
+                home,
+            );
+            assert_eq!(label.text, expected);
+            assert_eq!(
+                label
+                    .project
+                    .as_ref()
+                    .map(|range| &label.text[range.clone()]),
+                highlighted
+            );
+        }
+    }
+
     use super::resolve_input_path;
     use crate::tui::{InitialTarget, JumpTarget};
     use std::fs;

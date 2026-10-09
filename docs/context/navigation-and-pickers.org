@@ -297,6 +297,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   (kind, file and revision or buffer name, mode, line, heading) that the
   planned kill ring (C391) keeps with each copy.
 - =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.
+  =DirectoryPathLabel= prepares home-relative directory text with a proved project
+  component span and basename correspondence; it performs no project discovery.
   =file_listing_command= supplies the shared file-picker/query discovery policy:
   hidden files are included only when the caller asks (the file picker asks for a
   root inside a project, or when the user toggled =M-h=; the query path always
@@ -1052,6 +1054,13 @@ query key prevents the same invalid text from being resubmitted on resize.
 The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 1 and 2 in =performance.org=.
 
 * Directory window chrome
+The protected current-directory row displays a prepared full home-relative path.
+Its raw target and basename search identity remain unchanged. Entry windows retain
+=DirectoryPathLabel= with a proved visible project basename span from =RootPolicy=;
+projection installation shifts existing basename match spans to that label.
+The =directory-project-root= face marks that component only below the project root.
+Preparation owns path formatting; shared tree painting owns width clipping.
+
 :PROPERTIES:
 :ID: org:01a119a6-d96c-772b-b53d-3c83e82e8b68
 :ADDED: [2026-10-07 Wed 20:55]

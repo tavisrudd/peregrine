@@ -1033,6 +1033,12 @@ preview draw and restored afterward, including drawing errors. Warm active and
 absent source-search painting have zero-allocation regressions.
 
 * Directory text styling
+The protected root row uses the same prepared styled text and tree painter as
+other entries. Its full path and project-root emphasis are prepared outside drawing;
+=directory-project-root= is independently customizable. The emphasis restores the
+ordinary directory face after its proved basename span. Warm path drawing performs
+no home lookup or filesystem discovery and remains allocation-free.
+
 The =picker-collected= face supplies the green background for collected rows in
 the existing first tree column. Worker projection stores =TreeGutter= beside
 row text and match spans; the shared tree painter preserves the focused =›=

@@ -142,6 +142,10 @@ anchor glyph; a bare URL stays as typed. `--plain` also applies to
 project is found. `ov DIR` starts at that explicit directory. Both use the directory
 mode search and preview; the prompt is ready while the full directory listing loads.
 Pasted text enters the query with control characters omitted.
+The first directory row shows the full current path, abbreviating the home directory as
+`~/`. Below a project root, its directory component uses the `directory-project-root`
+face; the project root itself keeps normal styling. Long paths clip to the available width.
+
 `M-.` toggles between the project root and invocation directory when available.
 After Enter zooms into a directory, it returns to the project root, restores root
 focus and keeps the current query and editing cursor. Choosing
@@ -2204,6 +2208,7 @@ buffer on screen again; `--print` follows it too.
 | `diff-hunk-header`              | #54a6db                 | Delta's hunk header in a commit view: file name, line number and box. |
 | `minibuffer-prompt`             | #c29bb9                 | A minibuffer prompt's label.                                          |
 | `directory-search-prompt`       | #c29bb9                 | A directory window's search prompt label.                             |
+| `directory-project-root`        | #c57bdb bold            | The project component in a current-directory path below its root.     |
 | `cursor`                        | on #dc322f              | The minibuffer's cursor.                                              |
 | `search-result`                 | terminal default        | The minibuffer, echo area and picker result rows.                     |
 | `search-selected-result`        | on #181818              | The selected picker result and the selected tree row while searching. |

@@ -410,6 +410,8 @@ faces! {
     SEARCH_PROMPT "minibuffer-prompt" = PROMPT_DEFAULT;
     /// A directory window's search prompt label.
     DIRECTORY_SEARCH_PROMPT "directory-search-prompt" = PROMPT_DEFAULT;
+    /// The project component in a current-directory path below its root.
+    DIRECTORY_PROJECT_ROOT "directory-project-root" = fg(197, 123, 219).bold();
     /// The minibuffer's cursor.
     MINIBUFFER_CURSOR "cursor" = bg(220, 50, 47);
     /// The minibuffer, echo area and picker result rows.
