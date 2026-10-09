@@ -10,8 +10,8 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Real bugs come first, then small independent fixes in groups, then user
-requests. The fused-renderer migration chain and other agent-proposed
+An explicit user-selected next card takes precedence. Otherwise, real bugs
+come first, then small independent fixes in groups, then user requests. The fused-renderer migration chain and other agent-proposed
 architecture are parked (=:parked:= tag) after the backlog survey of 2026-10-05;
 nothing below depends on them. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies architectural contracts; cards supply live gates.
@@ -65,6 +65,14 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 Live status is managed by `c`. Clean up this list as work is done.
 
+
+** User-selected next
+:PROPERTIES:
+:ID: org:01a11efa-aef0-7791-adfa-a17aa91ceed6
+:ADDED: [2026-10-08 Thu 21:45]
+:END:
+
+- [[file:../C462/index.org][C462]] — Zoxide directory menu on M-z; explicitly next by user request.
 
 ** 1. Real bugs
 :PROPERTIES:

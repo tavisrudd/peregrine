@@ -1,0 +1,85 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C462
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request, 2026-10-08: M-z selects a zoxide cwd in x d and x f; from another buffer select first, then open x d; follow fzfx shell behavior.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a11ef9-cc4c-700a-8b20-902acc780501
+:ADDED: [2026-10-08 Thu 21:44]
+:END:
+#+title: C462 — Zoxide directory menu on M-z
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11ef9-cc4c-700a-8b20-9029900ec6f8
+:ADDED: [2026-10-08 Thu 21:44]
+:END:
+
+The user requested =M-z= on 2026-10-08 as the next task. In =x d= and
+=x f=, choose a directory from zoxide and change the active listing's
+working directory. From another buffer, choose the directory first and
+then open =x d= at that exact directory.
+
+The local fzfx reference at revision =53078ac= binds =alt-z= to =SZoxide=
+in =~/src/fzfx/src/Main.hs=. Its =cmdZoxide= reopens the controlling terminal
+and runs =zoxide query --interactive=. A successful, nonempty selection
+relaunches at the chosen cwd, clearing the active query, file and directory
+queries, and saved file and directory selections. Relaunch rediscovers Git
+context. A cancelled or failed query does not relaunch. This is reference
+behavior, not a requirement to duplicate fzfx's process replacement.
+
+Reuse [[file-rev:07b9cf77:src/tui/entry_view.rs][the shared entry controller]]
+and [[file-rev:07b9cf77:src/tui/file_picker.rs][the file picker]] through their
+existing root-change interfaces. Zoxide selection should use the shared menu
+and completion behavior, with one directory-selection command and one guarded
+result application path. Inspect whether zoxide listing output can feed the
+native menu before choosing terminal handoff to its interactive command.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11ef9-cc4c-700a-8b20-9028f63811c1
+:ADDED: [2026-10-08 Thu 21:44]
+:END:
+
+Allowed paths: named commands and keymaps, shared menus and directory-selection
+adapters, existing directory and file-picker root-change controllers, cancellable
+zoxide process integration, relevant tests and terminal checks, README and affected
+context documents. Read navigation/pickers, drawing/input, background work,
+file-info/external, resource providers if needed, measurement, UI-testing and
+performance before implementation.
+
+Gate: =M-z= offers a searchable zoxide directory menu in =x d= and =x f=.
+Accepting a directory refreshes that same interface at the selected cwd.
+From a document or source buffer, acceptance opens =x d= at the selected
+directory; cancellation retains the original buffer and its view. Use the
+fzfx fresh-query behavior on successful directory changes. Cancellation,
+missing zoxide, empty results, invalid directories and command failures leave
+the current listing or buffer intact and produce an appropriate message.
+Check paths containing spaces, named-command invocation, repeated jumps and
+project-root navigation after the jump. Verify desktop and phone widths.
+
+The command owns a pending selection for the initiating frame and window.
+Workers use immutable inputs; switching or closing that owner, cancellation
+and a newer request invalidate stale results. Applying a result changes the
+selected view's root without silently altering other windows. Define the new
+root's project/invocation endpoints through the existing root policy before
+implementation. No process-wide cwd mutation is needed for listing behavior.
+
+* TODO Zoxide directory menu on M-z
+:PROPERTIES:
+:ID: org:01a11ef9-cc4c-700a-8b20-9027c609c206
+:ADDED: [2026-10-08 Thu 21:44]
+:END:
+
+Implement one named zoxide directory-selection command, bound to =M-z= in
+the relevant major-mode maps and globally for other buffers. Reuse the shared
+menu and root-change capabilities rather than adding separate menus for each
+caller. Fetch candidates on a cancellable worker, then apply a validated
+selection once to the initiating window. Add regression coverage for the three
+entry points and cancellation, run terminal and performance checks appropriate
+to the changed paths, and document the command and optional runtime dependency.
