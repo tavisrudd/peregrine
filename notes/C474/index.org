@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C474
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: ov pick adds an extra left column and flickers on first draw; reuse the column under the > marker for selection background.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 13:17]
   Note: Luna C474 implementation.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 13:47]
+  Note: 5bcd146b verified; guarded checks and six-round comparison passed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -51,10 +55,16 @@ and phone widths, with empty and populated collections. Check query changes,
 directory descent, resizing and pointer coordinates. Normal directory mode and
 standalone picker mode should use the same tree alignment.
 
-* TODO Reuse the existing picker gutter column
+* DONE Reuse the existing picker gutter column
 :PROPERTIES:
 :ID: org:01a1224a-34df-7135-bd6b-586e8c1645c5
 :ADDED: [2026-10-09 Fri 13:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 13:47] \\
+  Verified on desktop and phone widths; retained comparison passed.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Use a shared geometry or painting option instead of a separate picker tree
@@ -63,12 +73,27 @@ the background in the existing marker column. Preserve the foreground focus
 marker and collection visibility. Coordinate selection eligibility with
 [[file:../C473/index.org][directory collection]] without widening this layout fix.
 
-The prepared row now carries optional gutter decoration separately from its
-label and match spans. The shared tree painter applies the collection face as
-a background in column zero after row selection styling, so the focused marker
+The prepared row carries optional gutter decoration separately from its label
+and match spans. The shared tree painter applies the collection face as a
+background in column zero after row selection styling, so the focused marker
 keeps its foreground. Projection text and pointer columns do not grow when a
 collection is enabled. A 30-row screen presents at most roughly 24 tree rows:
-the updated painter performs one per-row gutter lookup and one one-cell patch
-for each collected visible row; the removed styled prefix no longer decodes
-two added cells or shifts every match range. The retained picker comparison
-will establish whether the event reduction changes runtime measurements.
+the painter performs one per-row gutter lookup and one one-cell patch per
+collected visible row; removing the styled prefix also avoids decoding two
+added cells or shifting every match range.
+
+The six-round retained comparison used =eebfe13f7d00= as control and
+=5bcd146b16ae= as candidate on core 18. Pretty-print output parity passed;
+per-copy instruction ratios were 1.000 and 1.000 for the README at 100 and 54
+columns, and 0.999 and 0.998 for the generated source-heavy document. The
+source-scroll harness had parity and no failures at either size; frame
+percentiles tracked its A/A null. Find-file picker readiness ratios were 0.995
+and 0.995 at 100 and 54 columns, within the null spread; picker input and
+preview latency differences also stayed within the run-to-run null spread.
+
+Private tmux checks showed the same tree-column alignment in normal directory
+mode and =ov pick= at both widths. The collected background occupies the
+existing marker cell, the focused =›= remains visible over it, and sibling
+labels stay aligned. Resizing and directory descent retained the layout;
+query filtering retained hidden collection state. =pick_cli_check.py= passed at
+both widths, including collection and mouse-coordinate cases.
