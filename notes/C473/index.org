@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C473
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: ov pick needs to allow selection collection of directories along with files.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 13:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 14:06]
+  Note: 196cf234 integrated with 178b2c90; combined workspace, shell and desktop/phone picker checks passed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -49,10 +53,15 @@ shell-safe output and directory handoff. Gate on mixed file/directory
 collection, deselection, query and root changes, final output and desktop/phone
 terminal UX.
 
-* TODO Collect directory selections in ov pick
+* DONE Collect directory selections in ov pick
 :PROPERTIES:
 :ID: org:01a12246-a446-7633-821c-a87b4e73ec4c
 :ADDED: [2026-10-09 Fri 13:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 14:06] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Read the picker and CLI context before selecting allowed implementation paths.
@@ -95,3 +104,9 @@ and 1.013, beside A/A ratios of 1.025 and 0.960; listing and final-preview
 ratios were near 1. A shorter sample had a noisy desktop key-latency ratio,
 which did not repeat. This workload drives the shared =x f= picker, so it guards
 shared input and preview behavior but does not isolate directory query preparation.
+
+Integration: =196cf234= and the shared gutter change =178b2c90= pass the
+combined workspace tests, strict Clippy, formatting, shell contracts and real
+picker checks at desktop and phone widths. Directory descent and immediate
+second-Enter acceptance retain the existing collection; the marker column stays
+aligned when collection marks change.
