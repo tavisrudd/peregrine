@@ -4,8 +4,8 @@
 
 _OV_PICK_SHELL_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-# Explicit file-array action. Content locations become their containing files;
-# exact filename bytes, order and duplicates survive the typed JSONL conversion.
+# Explicit path-array action. Content locations become their containing files;
+# directories pass through with exact path bytes, order and duplicates.
 ov_pick_files() {
     OV_PICK_FILES=()
     local scratch status
@@ -14,7 +14,7 @@ ov_pick_files() {
         command rm -rf -- "$scratch"
         return 2
     fi
-    if command "${OV_PICK_COMMAND:-ov}" pick --format jsonl "$@" > "$scratch/results"; then
+    if command "${OV_PICK_COMMAND:-ov}" pick --format jsonl --types file,directory,location "$@" > "$scratch/results"; then
         if "${OV_PICK_PYTHON:-python3}" "$_OV_PICK_SHELL_DIR/pick-files.py" \
             < "$scratch/results" > "$scratch/arguments"; then
             if mapfile -d '' -t OV_PICK_FILES < "$scratch/arguments"; then

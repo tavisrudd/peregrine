@@ -23,12 +23,29 @@ pub(crate) fn candidate_for(
     hint: Option<SourceHint>,
     label: String,
 ) -> Arc<Candidate> {
+    make_candidate(path, hint, false, label)
+}
+
+pub(crate) fn directory_candidate_for(path: PathBuf, label: String) -> Arc<Candidate> {
+    make_candidate(path, None, true, label)
+}
+
+fn make_candidate(
+    path: PathBuf,
+    hint: Option<SourceHint>,
+    directory: bool,
+    label: String,
+) -> Arc<Candidate> {
     let mut key = path.as_os_str().as_encoded_bytes().to_vec();
     key.push(0);
     let target = if let Some(hint) = hint {
+        debug_assert!(!directory);
         key.push(b'L');
         key.extend_from_slice(&(hint.byte as u64).to_be_bytes());
         Target::Location { path, hint }
+    } else if directory {
+        key.push(b'D');
+        Target::Directory(path)
     } else {
         key.push(b'F');
         Target::File(path)

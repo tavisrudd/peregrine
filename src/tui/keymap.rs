@@ -1461,7 +1461,7 @@ impl Command {
             Self::PickerCollectFile => "Add the focused target’s containing file without removing collected locations.",
             Self::PickerClearSelection => "Remove every collected target.",
             Self::PickerReviewSelection => "Show or leave the retained collection, including hidden and unresolved targets.",
-            Self::PickerAccept => "Accept the collected files and locations, or the focused target when empty, and return results to the caller after validation. Available in ov pick.",
+            Self::PickerAccept => "Accept the collected files, directories and locations, or the focused allowed target when empty, and return results to the caller after validation. Available in ov pick.",
             Self::PickerCancel => "Cancel ov pick and return to the caller without any selection records.",
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
             Self::EntryNextMatch => "Select the next query match, skipping connecting directory rows.",

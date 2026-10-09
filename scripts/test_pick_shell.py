@@ -35,9 +35,15 @@ class ResultConversion(unittest.TestCase):
                         record(paths[2]), record(paths[0], "location")])
         self.assertEqual(helper.convert(data), b"\0".join(paths + paths[:1]) + b"\0")
 
+    def test_directory_results_are_preserved_as_paths(self):
+        paths = [b"/tmp/folder one", b"/tmp/inside"]
+        self.assertEqual(helper.convert(records([record(paths[0], "directory"),
+                                                 record(paths[1], "file")])),
+                         b"\0".join(paths) + b"\0")
+
     def test_malformed_batches_are_rejected_before_output(self):
         good = record(b"/tmp/file")
-        invalid = [{**good, "version": True}, {**good, "kind": "directory"},
+        invalid = [{**good, "version": True}, {**good, "kind": "other"},
                    {**good, "path_bytes_base64": "?"}, record(b"relative"),
                    record(b"/tmp/null\0path"), {**good, "path": "/wrong"},
                    {**record(b"/tmp/file", "location"), "column": False},
@@ -107,7 +113,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         args = state[0][len(b"printf "):-len(b" suffix")]
         check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args], capture_output=True)
         self.assertEqual(check.stdout, b"\0".join(paths) + b"\0")
-        self.assertEqual(json.loads(self.args_file.read_text()), ["pick", "--format", "jsonl", str(ROOT), "--query", "old"])
+        self.assertEqual(json.loads(self.args_file.read_text()), ["pick", "--format", "jsonl", "--types", "file,directory,location", str(ROOT), "--query", "old"])
 
     def test_cancel_and_malformed_result_leave_readline_unchanged(self):
         for status, paths in [(1, [record(b"/tmp/ignored")]), (2, [record(b"/tmp/ignored")]),
@@ -133,7 +139,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
             state = self.run_completion(line, paths=[record(selected)])
             self.assertEqual(state[0], ('echo "' + expr + '"/nested/a\\ name:3:7').encode())
             self.assertEqual(json.loads(self.args_file.read_text()),
-                             ["pick", "--format", "jsonl", str(nested), "--query", "par"])
+                             ["pick", "--format", "jsonl", "--types", "file,directory,location", str(nested), "--query", "par"])
 
     def test_unicode_prefix_obeys_readline_byte_offsets(self):
         state = self.run_completion("echo 界 old tail", point=len("echo 界 old".encode()))
@@ -168,7 +174,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
     def test_plain_subdirectory_query_keeps_invocation_directory(self):
         self.run_completion("echo src/part")
         self.assertEqual(json.loads(self.args_file.read_text()),
-                         ["pick", "--format", "jsonl", str(ROOT), "--query", "src/part"])
+                         ["pick", "--format", "jsonl", "--types", "file,directory,location", str(ROOT), "--query", "src/part"])
 
 
 if __name__ == "__main__":

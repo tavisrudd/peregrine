@@ -188,13 +188,142 @@ def mixed(binary, fixture, width, scratch):
         assert records[0]["column_unit"] == "unicode-scalar"
 
 
+def directories(binary, fixture, width, scratch):
+    folder = fixture / "folder"
+    with Picker(binary, [str(fixture), "--query", "folder", "--types",
+                         "file,directory,location", "--format", "jsonl"], width,
+                scratch / "directory-mixed", fixture) as view:
+        view.wait_text("folder")
+        view.send(b"\t")
+        view.wait_text("1 selected")
+        view.send(b"\x15alpha")
+        view.wait_text("alpha.txt")
+        view.send(b"\t")
+        view.wait_text("2 selected")
+        view.execute("picker-accept")
+        records = [json.loads(line) for line in view.finish().splitlines()]
+        assert [record["kind"] for record in records] == ["directory", "file"], records
+        assert [base64.b64decode(record["path_bytes_base64"]) for record in records] == [
+            os.fsencode(folder), os.fsencode(fixture / "alpha.txt")], records
+
+    with Picker(binary, [str(fixture), "--query", "folder", "--types", "directory",
+                         "--format", "paths0"], width,
+                scratch / "directory-descent", fixture) as view:
+        view.wait_text("folder")
+        view.send(b"\t")
+        view.wait_text("1 selected")
+        view.send(b"\x1b[A")
+        view.send(b"\r")
+        view.wait_for(lambda screen: "Search: folder" not in screen and "nested.txt" in screen,
+                      "narrowed directory root")
+        view.quiet()
+        view.send(b"\x0c")
+        view.wait_text("alpha.txt")
+        view.execute("picker-review-selection")
+        view.wait_text("folder")
+        view.execute("picker-accept")
+        assert view.finish() == os.fsencode(folder) + b"\0"
+
+    with Picker(binary, [str(fixture), "--single", "--query", "folder", "--types",
+                         "directory", "--format", "jsonl"], width,
+                scratch / "directory-two-enter", fixture) as view:
+        view.wait_text("folder")
+        view.send(b"\r")
+        view.wait_for(lambda screen: "Search: folder" not in screen and "nested.txt" in screen,
+                      "narrowed directory root")
+        view.send(b"\r")
+        record = json.loads(view.finish())
+        assert record["kind"] == "directory", record
+        assert base64.b64decode(record["path_bytes_base64"]) == os.fsencode(folder)
+
+    with Picker(binary, [str(fixture), "--single", "--query", "folder", "--types",
+                         "file"], width,
+                scratch / "directory-excluded", fixture) as view:
+        view.wait_text("folder")
+        view.send(b"\r")
+        view.wait_for(lambda screen: "Search: folder" not in screen and "nested.txt" in screen,
+                      "narrowed directory root")
+        view.send(b"\r")
+        view.wait_text("Directory results are excluded by --types")
+        view.quiet()
+        view.send(b"\x07")
+        assert view.finish(status=1) == b""
+
+    with Picker(binary, [str(fixture), "--single", "--query", "folder", "--types",
+                         "directory", "--format", "jsonl"], width,
+                scratch / "directory-query-invalidates-second-enter", fixture) as view:
+        view.wait_text("Search: folder")
+        view.send(b"\r")
+        view.wait_for(lambda screen: "Search: folder" not in screen and "nested.txt" in screen,
+                      "narrowed directory root")
+        view.send(b"nested")
+        view.wait_text("Search: nested")
+        view.send(b"\x15")
+        view.wait_for(lambda screen: "Search: nested" not in screen and "nested.txt" in screen,
+                      "cleared narrowed query")
+        before = view.frames
+        view.send(b"\r")
+        view.wait_for(lambda _: view.frames > before, "handled root Enter")
+        assert view.process.poll() is None, "a query edit left second-Enter acceptance active"
+        view.quiet()
+        view.execute("picker-accept")
+        record = json.loads(view.finish())
+        assert record["kind"] == "directory", record
+
+    with Picker(binary, [str(fixture), "--query", "alpha", "--types",
+                         "file,directory", "--format", "jsonl"], width,
+                scratch / "directory-two-enter-with-marks", fixture) as view:
+        view.wait_text("alpha.txt")
+        view.send(b"\t")
+        view.wait_text("1 selected")
+        view.send(b"\x15folder")
+        view.wait_text("folder")
+        view.send(b"\r")
+        view.wait_for(lambda screen: "Search: folder" not in screen and "nested.txt" in screen,
+                      "narrowed directory root")
+        view.send(b"\r")
+        records = [json.loads(line) for line in view.finish().splitlines()]
+        assert [record["kind"] for record in records] == ["file", "directory"], records
+        assert [base64.b64decode(record["path_bytes_base64"]) for record in records] == [
+            os.fsencode(fixture / "alpha.txt"), os.fsencode(folder)], records
+
+    with Picker(binary, [str(fixture), "--query", "folder", "--types", "directory"], width,
+                scratch / "directory-deselect", fixture) as view:
+        view.wait_text("folder")
+        view.send(b"\t")
+        view.wait_text("1 selected")
+        view.execute("picker-review-selection")
+        view.wait_text("folder")
+        view.send(b"\t")
+        view.wait_text("0 selected")
+        view.send(b"\x07")
+        assert view.finish(status=1) == b""
+
+    with Picker(binary, [str(fixture), "--single", "--query", "folder", "--types",
+                         "directory", "--format", "jsonl"], width,
+                scratch / "directory-single", fixture) as view:
+        view.wait_text("folder")
+        view.execute("picker-accept")
+        record = json.loads(view.finish())
+        assert record["kind"] == "directory", record
+
+    with Picker(binary, [str(fixture), "--single", "--types", "directory",
+                         "--format", "jsonl"], width,
+                scratch / "directory-root", fixture) as view:
+        view.wait_text("Search:")
+        view.execute("picker-accept")
+        record = json.loads(view.finish())
+        assert record["kind"] == "directory", record
+        assert base64.b64decode(record["path_bytes_base64"]) == os.fsencode(fixture)
+
+
 def paths_and_cancel(binary, fixture, width, scratch):
     with Picker(binary, [str(fixture), "--query", "alpha # NEEDLE", "--format", "paths0"],
                 width, scratch / "paths", fixture) as view:
         view.wait_text("NEEDLE_TWO")
         view.choose_last("NEEDLE_ONE", copies=2)
         view.send(b"\t")
-        view.wait_text("paths0")
+        view.wait_text("excluded by --types")
         view.quiet()
         view.send(b"\x1b\r")
         view.wait_text("1 selected")
@@ -293,6 +422,8 @@ def main():
         fixture.mkdir()
         (fixture / "alpha.txt").write_bytes(b"NEEDLE_ONE\nNEEDLE_TWO\nPREVIEW_ONLY\n")
         (fixture / "beta.txt").write_bytes(b"second file\n")
+        (fixture / "folder").mkdir()
+        (fixture / "folder" / "nested.txt").write_bytes(b"nested file\n")
         (fixture / "control-\n.txt").write_bytes(b"CONTROL_BODY\n")
         try:
             raw_fd = os.open(os.fsencode(fixture) + b"/raw-\xff.txt",
@@ -308,7 +439,7 @@ def main():
                 os.close(raw_fd)
         for width in (100, 54):
             runs = scratch / str(width)
-            for check in (files, row_click, preview_click_and_commands, mixed,
+            for check in (files, row_click, preview_click_and_commands, mixed, directories,
                           paths_and_cancel, stale, raw_paths, shell_and_order):
                 check(binary, fixture, width, runs)
             print(f"pick {width}x{HEIGHT}: redirected transport, collection, formats and recovery passed")
@@ -316,6 +447,12 @@ def main():
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 start_new_session=True, timeout=5)
         assert no_tty.returncode == 2 and not no_tty.stdout and no_tty.stderr, no_tty
+        incompatible = subprocess.run(
+            [str(binary), "pick", str(fixture), "--format", "paths0", "--types", "location"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            start_new_session=True, timeout=5)
+        assert incompatible.returncode == 2 and not incompatible.stdout
+        assert b"paths0 cannot encode locations" in incompatible.stderr, incompatible
         print("pick: missing controlling terminal exits 2 without result records")
 
 

@@ -6874,7 +6874,11 @@ fn run_core(
                 && runtime.frame.input.deferred_event.is_none()
                 && entries.take_pending_accept()
             {
-                runtime.frame.input.deferred_command = Some(ViewCommand::MenuAccept);
+                runtime.frame.input.deferred_command =
+                    Some(runtime.navigation.primary.pick_invocation.as_mut().map_or(
+                        ViewCommand::MenuAccept,
+                        pick_invocation::Invocation::pending_command,
+                    ));
                 runtime.frame.input.deferred_event =
                     Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
             }
@@ -9238,9 +9242,6 @@ fn run_core(
                             continue;
                         }
                         resolution = match command {
-                            ViewCommand::PickerAccept => {
-                                KeyResolution::Command(ViewCommand::MenuAccept)
-                            }
                             ViewCommand::PickerCancel => {
                                 KeyResolution::Command(ViewCommand::BuryBuffer)
                             }
@@ -9331,32 +9332,23 @@ fn run_core(
                         {
                             runtime.frame.input.cancel_deferred(ViewCommand::MenuAccept);
                         }
-                        if command == ViewCommand::MenuAccept
-                            && runtime
-                                .navigation
-                                .primary
-                                .pick_invocation
-                                .as_ref()
-                                .is_some_and(|invocation| {
-                                    runtime
-                                        .navigation
-                                        .app
-                                        .entries
-                                        .as_ref()
-                                        .is_some_and(|entries| {
-                                            invocation.handles_enter(
-                                                entries,
-                                                runtime
-                                                    .navigation
-                                                    .primary
-                                                    .selection_session
-                                                    .as_ref(),
-                                            )
-                                        })
-                                })
+                        if command == ViewCommand::PickerAccept
+                            || command == ViewCommand::MenuAccept
+                                && runtime
+                                    .navigation
+                                    .primary
+                                    .pick_invocation
+                                    .as_ref()
+                                    .is_some_and(|invocation| {
+                                        runtime.navigation.app.entries.as_ref().is_some_and(
+                                            |entries| invocation.handles_enter(entries),
+                                        )
+                                    })
                         {
-                            if let Some(outcome) = pick_invocation::request(&mut runtime.navigation)
-                            {
+                            if let Some(outcome) = pick_invocation::request(
+                                &mut runtime.navigation,
+                                command == ViewCommand::PickerAccept,
+                            ) {
                                 return Ok(outcome);
                             }
                             runtime.frame.display.redraw = true;
@@ -9402,6 +9394,14 @@ fn run_core(
                             entry_view::Action::Root(root)
                             | entry_view::Action::EnterDirectory(root) => {
                                 runtime.cancel_entry_acceptance();
+                                if enter_directory {
+                                    pick_invocation::note_directory_enter(
+                                        &mut runtime.navigation,
+                                        &root,
+                                    );
+                                } else {
+                                    pick_invocation::clear_descent(&mut runtime.navigation);
+                                }
                                 let root_policy = runtime
                                     .navigation
                                     .app
@@ -9435,6 +9435,7 @@ fn run_core(
                             }
                             entry_view::Action::ToggleRoot => {
                                 runtime.cancel_entry_acceptance();
+                                pick_invocation::clear_descent(&mut runtime.navigation);
                                 match entry_view::Opening::toggle_root(
                                     &runtime.navigation,
                                     pending_entries.as_ref(),

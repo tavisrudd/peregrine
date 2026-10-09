@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert validated picker JSONL to containing-file arguments, never text suffixes."""
+"""Convert typed picker JSONL to path arguments, preserving directories."""
 import base64
 import json
 import sys
@@ -30,7 +30,7 @@ def convert(data):
         record = json.loads(line, object_pairs_hook=unique_object)
         if not isinstance(record, dict) or type(record.get("version")) is not int or record["version"] != 1:
             raise ValueError("unsupported picker record version")
-        if record.get("kind") not in ("file", "location"):
+        if record.get("kind") not in ("file", "directory", "location"):
             raise ValueError("unsupported picker result kind")
         encoded = record.get("path_bytes_base64")
         if not isinstance(encoded, str):

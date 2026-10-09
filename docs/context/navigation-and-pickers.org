@@ -746,12 +746,12 @@ selection and opening. The controller uses the shared =OutlineTree= row painter,
 =Orderless=, search editor and =SearchSelection= primitives.
 
 The generic collection model lives in [[file-rev:9f913187:src/tui/selection.rs][src/tui/selection.rs]]. =CandidateId= carries
-an explicit producer namespace and opaque bytes; =Target= distinguishes a raw
-lookup path from a stamped source byte. Display labels never supply identity.
+an explicit producer namespace and opaque bytes; =Target= distinguishes a file,
+directory or stamped source byte. Display labels never supply identity.
 =EntryRow::candidate= is independent of navigation and query-match eligibility.
 =EntryQuery::containing_file= is a separate provider capability. Directory
-candidates reuse one identity constructor, preserve symlink spelling,
-and export files for whole-file predicates without a physical match location.
+file and directory candidates preserve symlink spelling and have distinct target
+identities. Whole-file predicates export files without a physical match location.
 The shared candidate model derives containing-file identities under the collection
 provider's namespace, preserving the original producer's opaque keys. Directory
 and review queries use that same conversion; exact target deduplication joins
@@ -781,8 +781,13 @@ window/runtime, collection session/revision, query/facts/refresh and focus.
 Intentional input revokes validation; queued input takes priority over completion.
 Errors repaint immediately and keep the collection usable. Geometry and hover
 preserve acceptance. The frame owns named-command admission and FIFO input,
-not a second acceptance queue. Entry policy keeps single selection and file-only
-paths0 eligibility explicit. The standalone invocation prevents departure into
+not a second acceptance queue. Entry policy keeps single selection and runtime
+=--types= eligibility explicit. In standalone picking, =RET= descends a focused
+directory even when the collection has members. A second =RET= on the newly
+focused root accepts that directory along with existing members; query edits or
+focus movement end this shortcut. Ordinary directory-mode navigation is unchanged.
+The named =picker-accept= command finalizes from any row.
+The standalone invocation prevents departure into
 ordinary files; ordinary collection mode still opens its focused entry.
 
 The standalone invocation keeps result-row clicks as focus changes. Preview
@@ -790,8 +795,8 @@ clicks use =AuxiliaryPreview::pointer_mark=, the same proved pointer mapping as
 ordinary preview opening, and collect exact literal source positions without
 transferring the preview buffer or accepting the invocation. Unproved mappings
 are refused. Collection retains raw lookup spelling, immutable source stamp
-and byte; duplicate clicks are idempotent. Single selection and =paths0= refuse
-preview-location collection with an explanatory notice.
+and byte; duplicate clicks are idempotent. Single selection and type policies
+excluding locations refuse preview-location collection with an explanatory notice.
 
 
 Toggle order survives query and provider changes. Raw paths, files and locations

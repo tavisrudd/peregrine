@@ -13,10 +13,34 @@ pub(crate) enum Format {
     Paths0,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Types(u8);
+impl Types {
+    pub(crate) const FILE: Self = Self(1);
+    pub(crate) const DIRECTORY: Self = Self(2);
+    pub(crate) const LOCATION: Self = Self(4);
+    pub(crate) const DEFAULT: Self = Self(1 | 4);
+
+    pub(crate) fn insert(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+    pub(crate) fn contains(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+    pub(crate) fn permits(self, target: &Target) -> bool {
+        match target {
+            Target::File(_) => self.contains(Self::FILE),
+            Target::Directory(_) => self.contains(Self::DIRECTORY),
+            Target::Location { .. } => self.contains(Self::LOCATION),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Options {
     pub(crate) single: bool,
     pub(crate) format: Format,
+    pub(crate) types: Types,
     pub(crate) invocation_cwd: PathBuf,
     pub(crate) initial_query: String,
 }
@@ -24,6 +48,9 @@ pub(crate) struct Options {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PickResult {
     File {
+        path: PathBuf,
+    },
+    Directory {
         path: PathBuf,
     },
     Location {
@@ -36,7 +63,7 @@ pub(crate) enum PickResult {
 impl PickResult {
     fn path(&self) -> &Path {
         match self {
-            Self::File { path } | Self::Location { path, .. } => path,
+            Self::File { path } | Self::Directory { path } | Self::Location { path, .. } => path,
         }
     }
 }
@@ -68,9 +95,12 @@ pub(crate) fn validate_and_encode(
     let mut paths = Vec::with_capacity(candidates.len());
     for (index, candidate) in candidates.iter().enumerate() {
         permit.check()?;
+        if !options.types.permits(&candidate.target) {
+            return Err("Result type is excluded by --types".to_owned());
+        }
         if options.format == Format::Paths0 && matches!(candidate.target, Target::Location { .. }) {
             return Err(
-                "paths0 accepts files only; use M-RET to collect the containing file".to_owned(),
+                "paths0 accepts paths only; use M-RET to collect the containing file".to_owned(),
             );
         }
         let path = candidate.target.path();
@@ -93,6 +123,13 @@ pub(crate) fn validate_and_encode(
         let has_locations = indexes
             .iter()
             .any(|index| matches!(candidates[*index].target, Target::Location { .. }));
+        if has_locations
+            && indexes
+                .iter()
+                .any(|index| matches!(candidates[*index].target, Target::Directory(_)))
+        {
+            return Err(member_error(path, "target type changed since search"));
+        }
         let resource = if has_locations {
             let resource = crate::loading::read_file_snapshot_bounded(
                 path,
@@ -105,8 +142,13 @@ pub(crate) fn validate_and_encode(
         } else {
             let metadata =
                 std::fs::metadata(path).map_err(|error| member_error(path, &error.to_string()))?;
-            if !metadata.is_file() {
-                return Err(member_error(path, "not a regular file"));
+            let valid = indexes.iter().all(|index| match candidates[*index].target {
+                Target::File(_) => metadata.is_file(),
+                Target::Directory(_) => metadata.is_dir(),
+                Target::Location { .. } => false,
+            });
+            if !valid {
+                return Err(member_error(path, "target type changed since search"));
             }
             None
         };
@@ -115,6 +157,7 @@ pub(crate) fn validate_and_encode(
             let path = paths[*index].clone();
             let result = match &candidates[*index].target {
                 Target::File(_) => PickResult::File { path },
+                Target::Directory(_) => PickResult::Directory { path },
                 Target::Location { hint, .. } => {
                     let resource = resource.as_ref().expect("location group has a snapshot");
                     if resource.file_stamp.as_ref() != Some(&hint.stamp) {
@@ -202,7 +245,7 @@ pub(crate) fn encode(
             Format::Jsonl => {
                 let mut record = serde_json::json!({
                     "version": 1,
-                    "kind": if matches!(result, PickResult::File { .. }) { "file" } else { "location" },
+                    "kind": match result { PickResult::File { .. } => "file", PickResult::Directory { .. } => "directory", PickResult::Location { .. } => "location" },
                     "path_bytes_base64": String::from_utf8(crate::tui::encode_base64(path.as_os_str().as_encoded_bytes())).expect("base64 is ASCII"),
                 });
                 if let Some(path) = path.to_str() {
@@ -221,8 +264,8 @@ pub(crate) fn encode(
                 output.push(b'\n');
             }
             Format::Paths0 => {
-                if !matches!(result, PickResult::File { .. }) {
-                    return Err("paths0 accepts file results only".to_owned());
+                if matches!(result, PickResult::Location { .. }) {
+                    return Err("paths0 accepts path results only".to_owned());
                 }
                 output.extend_from_slice(path.as_os_str().as_encoded_bytes());
                 output.push(0);
@@ -240,6 +283,7 @@ mod tests {
         Options {
             single: false,
             format,
+            types: Types::DEFAULT,
             invocation_cwd: cwd.to_owned(),
             initial_query: String::new(),
         }
@@ -350,6 +394,74 @@ mod tests {
         );
     }
     #[test]
+    fn mixed_directory_file_and_location_keep_types_order_and_coordinates() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("child/a", "α\n".as_bytes())]);
+        let directory = fixture.path().join("child");
+        let file = directory.join("a");
+        let members = [
+            candidate(Target::Directory(directory.clone())),
+            location(&file, 2),
+            candidate(Target::File(file.clone())),
+        ];
+        let mut opts = options(fixture.path(), Format::Jsonl);
+        opts.types.insert(Types::DIRECTORY);
+        let accepted = validate_and_encode(&members, &opts, &WorkerPermit::for_test()).unwrap();
+        let records: Vec<serde_json::Value> = accepted
+            .bytes
+            .split(|byte| *byte == b'\n')
+            .filter(|line| !line.is_empty())
+            .map(|line| serde_json::from_slice(line).unwrap())
+            .collect();
+        assert_eq!(
+            records
+                .iter()
+                .map(|record| record["kind"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["directory", "location", "file"]
+        );
+        assert_eq!(records[1]["byte"], 2);
+        assert_eq!(records[1]["line"], 1);
+        assert_eq!(records[1]["column"], 2);
+        assert_eq!(
+            encode(&accepted.results, Format::Text, fixture.path()).unwrap(),
+            b"child\nchild/a:1:2\nchild/a\n"
+        );
+        assert!(validate_and_encode(
+            &members,
+            &options(fixture.path(), Format::Jsonl),
+            &WorkerPermit::for_test()
+        )
+        .is_err());
+        opts.types = Types::DIRECTORY;
+        assert!(validate_and_encode(&members, &opts, &WorkerPermit::for_test()).is_err());
+        opts.types = Types::DEFAULT;
+        opts.types.insert(Types::DIRECTORY);
+        let changed_directory = [
+            candidate(Target::Directory(file.clone())),
+            location(&file, 2),
+        ];
+        assert!(validate_and_encode(&changed_directory, &opts, &WorkerPermit::for_test()).is_err());
+        let only_paths = [
+            candidate(Target::Directory(directory.clone())),
+            candidate(Target::File(file)),
+        ];
+        opts.types.insert(Types::FILE);
+        opts.format = Format::Paths0;
+        let paths = validate_and_encode(&only_paths, &opts, &WorkerPermit::for_test()).unwrap();
+        assert_eq!(
+            paths.bytes,
+            [
+                directory.as_os_str().as_encoded_bytes(),
+                &[0],
+                only_paths[1].target.path().as_os_str().as_encoded_bytes(),
+                &[0]
+            ]
+            .concat()
+        );
+        std::fs::remove_dir_all(&directory).unwrap();
+        assert!(validate_and_encode(&only_paths, &opts, &WorkerPermit::for_test()).is_err());
+    }
+    #[test]
     #[cfg(unix)]
     fn jsonl_retains_raw_filename_bytes_and_explicit_coordinate_units() {
         use std::os::unix::ffi::OsStringExt;
@@ -429,7 +541,7 @@ mod tests {
         )
         .err()
         .unwrap();
-        assert!(error.contains("paths0 accepts files only"));
+        assert!(error.contains("paths0 accepts paths only"));
     }
 
     #[test]

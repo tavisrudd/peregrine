@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C473
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User: ov pick needs to allow selection collection of directories along with files.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a12246-a446-7633-821c-a87e17c8d393
 :ADDED: [2026-10-09 Fri 13:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 13:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C473 — Collect directory selections in ov pick
 #+date: 2026-10-09
@@ -56,3 +61,37 @@ directories need stable identity through query edits and directory descent.
 Reuse the shared selection UI; no separate directory collection list or
 select-all command. Keep navigable directory context available when needed,
 while collection eligibility follows the client's runtime type policy.
+
+Delivered behavior: directories use the existing window collection, retain their
+raw path identity across query and root changes, and share the green selection
+bar and review. =--types= accepts comma-separated =file=, =directory= and
+=location=. Text and JSONL default to =file,location=; paths0 defaults to =file=
+and rejects location eligibility. Every policy keeps directory navigation.
+=RET= first descends a focused directory even with collected targets. A second
+=RET= on that newly focused root, before a query edit or focus movement, accepts
+it along with existing picks. =Tab= remains a non-exiting directory toggle.
+This shortcut belongs only to standalone picking; ordinary directory-mode Enter
+is unchanged. The named =picker-accept= command finalizes the collection, or the
+focused allowed target when it is empty. Validation checks a directory's current
+filesystem type before any output. The Bash wrapper requests all three types,
+passes directories as path arguments and converts locations to containing files.
+
+Validation: workspace tests, strict Clippy, formatting, shell syntax and shell
+conversion checks pass. The real picker passed desktop and phone PTY cases for
+mixed results, coordinates, query changes, two-Enter directory acceptance,
+directory descent, parent-root return, deselection, explicit final acceptance,
+shell-safe output and errors.
+Opened screenshots showed the selected bar and responsive layout at both widths;
+interactive Bash Alt-/ inserted a directory at both widths without executing the
+line. The filesystem used for PTY checks rejected invalid UTF-8 filenames; byte
+encoding tests cover those names independently.
+
+Performance: each projected directory gains one candidate only while collection
+is active, in worker preparation; the redraw path gains no work. A retained
+control/candidate comparison from baseline =eebfe13f= used twelve interleaved
+picker rounds at 100×30 and 54×30 on core 18 with Rust 1.99.0. Both widths
+completed without failures. Median candidate/control key-p95 ratios were 0.999
+and 1.013, beside A/A ratios of 1.025 and 0.960; listing and final-preview
+ratios were near 1. A shorter sample had a noisy desktop key-latency ratio,
+which did not repeat. This workload drives the shared =x f= picker, so it guards
+shared input and preview behavior but does not isolate directory query preparation.

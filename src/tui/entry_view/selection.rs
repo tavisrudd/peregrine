@@ -97,7 +97,7 @@ impl EntryWindow {
         }
     }
     pub(in crate::tui) fn pick_configured(&self) -> bool {
-        self.pick_files_only.is_some()
+        self.pick_types.is_some()
     }
     pub(in crate::tui) fn pick_initial_error(&self) -> Option<&str> {
         (self.unprepared && !self.opening_pending && !self.notice.is_empty())
@@ -108,7 +108,7 @@ impl EntryWindow {
         options: &crate::pick::Options,
         query: Option<String>,
     ) {
-        self.pick_files_only = Some(options.format == crate::pick::Format::Paths0);
+        self.pick_types = Some(options.types);
         self.search_options.collect = true;
         if let Some(query) = query {
             // File-only queries ignore the occurrence option; content queries
@@ -135,6 +135,9 @@ impl EntryWindow {
             refresh: self.refresh_generation,
             focus: self.selected,
         }
+    }
+    pub(in crate::tui) fn pick_query_focus(&self) -> (u64, usize) {
+        (self.query_generation, self.selected)
     }
     pub(in crate::tui) fn focused_candidate(&self) -> Option<Arc<Candidate>> {
         self.selectable
@@ -270,17 +273,15 @@ impl EntryWindow {
                     self.collection_error = Some("This entry cannot be collected".to_owned());
                     return true;
                 };
-                if command == Command::PickerToggleSelection
-                    && self.pick_files_only == Some(true)
-                    && matches!(candidate.target, SelectionTarget::Location { .. })
-                {
-                    self.collection_error = Some(
-                        "paths0 accepts files only; use M-RET to collect the containing file"
-                            .to_owned(),
-                    );
-                    return true;
-                }
                 let result = if command == Command::PickerCollectFile {
+                    if self
+                        .pick_types
+                        .is_some_and(|types| !types.contains(crate::pick::Types::FILE))
+                    {
+                        self.collection_error =
+                            Some("File results are excluded by --types".to_owned());
+                        return true;
+                    }
                     if let Some(file) = self
                         .query_facts
                         .as_ref()
@@ -293,6 +294,14 @@ impl EntryWindow {
                         return true;
                     }
                 } else {
+                    if self
+                        .pick_types
+                        .is_some_and(|types| !types.permits(&candidate.target))
+                    {
+                        self.collection_error =
+                            Some("This result type is excluded by --types".to_owned());
+                        return true;
+                    }
                     session.toggle(candidate)
                 };
                 if self.record_collection_result(result)
@@ -340,7 +349,8 @@ impl ReviewQuery {
 }
 impl EntryQuery for ReviewQuery {
     fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
-        Some(candidate.containing_file())
+        (!matches!(candidate.target, SelectionTarget::Directory(_)))
+            .then(|| candidate.containing_file())
     }
     fn project(
         &self,
@@ -358,9 +368,12 @@ impl EntryQuery for ReviewQuery {
                 highlights: Vec::new(),
                 level: 0,
                 matched: true,
-                target: Some((candidate.target.path().to_owned(), false)),
+                target: Some((
+                    candidate.target.path().to_owned(),
+                    matches!(candidate.target, SelectionTarget::Directory(_)),
+                )),
                 location: match &candidate.target {
-                    SelectionTarget::File(_) => None,
+                    SelectionTarget::File(_) | SelectionTarget::Directory(_) => None,
                     SelectionTarget::Location { hint, .. } => Some(hint.clone()),
                 },
             });

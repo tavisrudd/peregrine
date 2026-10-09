@@ -348,7 +348,8 @@ struct DirectoryQueryProjection {
 }
 impl EntryQuery for DirectoryQueryProjection {
     fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
-        Some(candidate.containing_file())
+        (!matches!(candidate.target, super::selection::Target::Directory(_)))
+            .then(|| candidate.containing_file())
     }
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
         self.search.clone()
@@ -551,20 +552,25 @@ fn project_directory(
         rows.push(EntryRow {
             candidate: collect
                 .then(|| {
-                    target.as_ref().and_then(|(path, directory)| {
+                    target.as_ref().map(|(path, directory)| {
                         if *directory {
-                            return None;
+                            return crate::directory::directory_candidate_for(
+                                path.clone(),
+                                crate::paths::display_path(path),
+                            );
                         }
-                        let hit = query.and_then(|query| query.content(row.entry?));
+                        let hit = row
+                            .entry
+                            .and_then(|entry| query.and_then(|query| query.content(entry)));
                         let location = hit.filter(|hit| !hit.file_level).map(|hit| SourceHint {
                             stamp: hit.stamp.clone(),
                             byte: hit.byte,
                         });
-                        Some(crate::directory::candidate_for(
+                        crate::directory::candidate_for(
                             path.clone(),
                             location,
                             crate::paths::display_path(path),
-                        ))
+                        )
                     })
                 })
                 .flatten(),
@@ -879,7 +885,7 @@ pub(super) struct EntryWindow {
     unprepared: bool,
     invocation: EntryInvocation,
     launch_retry: Option<EntryLaunch>,
-    pick_files_only: Option<bool>,
+    pick_types: Option<crate::pick::Types>,
     root_zoomed: bool,
     keep_initial_focus: bool,
 }
@@ -980,7 +986,7 @@ impl EntryWindow {
             unprepared: false,
             invocation: EntryInvocation::Buffer,
             launch_retry: None,
-            pick_files_only: None,
+            pick_types: None,
             root_zoomed: false,
             keep_initial_focus: false,
         }
@@ -1928,10 +1934,19 @@ impl EntryWindow {
         else {
             return Ok(false);
         };
-        if self.pick_files_only == Some(true) {
-            self.pick_notice(
-                "paths0 accepts files only; use M-RET to collect the containing file".to_owned(),
-            );
+        if self
+            .pick_types
+            .is_some_and(|types| !types.contains(crate::pick::Types::LOCATION))
+        {
+            let notice = if self
+                .pick_types
+                .is_some_and(|types| types.contains(crate::pick::Types::FILE))
+            {
+                "Location results are excluded by --types; use M-RET to collect the containing file"
+            } else {
+                "Location results are excluded by --types"
+            };
+            self.pick_notice(notice.to_owned());
             return Ok(true);
         }
         let Some(session) = nav.primary.selection_session.as_mut() else {

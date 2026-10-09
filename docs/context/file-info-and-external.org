@@ -65,20 +65,24 @@ represent expanded blocks from several documents.
 :ADDED: [2026-10-08 Thu 20:08]
 :END:
 =ov pick [DIR]= uses the existing entry launcher with a window-owned invocation
-policy. The separate CLI parser admits =--query=, =--single= and =--format=;
+policy. The separate CLI parser admits =--query=, =--single=, =--format= and
+=--types= (=file,directory,location=, with a format-specific default);
 viewer flags and document stdin are rejected. Stdin is left unread; UI input
 binds the controlling terminal before the hangup watcher starts. The caller's
 stdout and stderr remain result and diagnostic streams.
 
-[[file-rev:e44cf42a:src/pick.rs][src/pick.rs]] owns typed file/location results, worker validation and complete
-preflight encoding. Files require regular-file metadata; locations use bounded
+[[file-rev:e44cf42a:src/pick.rs][src/pick.rs]] owns typed file, directory and location results,
+worker validation and complete preflight encoding. Files require regular-file
+metadata and directories require directory metadata; locations use bounded
 coherent resource snapshots, matching search stamps and the same literal-byte
 proof as preview landing. Groups preserve raw path spelling and load each
 location file once. Limits are 4 MiB per file and 64 MiB per batch.
 Text output is relative to the captured invocation directory where possible;
 JSONL and paths0 use absolute raw paths. JSONL base64 is authoritative and shares
 the existing encoder. Line/column count physical Unicode scalar coordinates.
-Text rejects invalid UTF-8 paths and controls; paths0 rejects locations.
+Text rejects invalid UTF-8 paths and controls; paths0 rejects locations and
+defaults to file eligibility. Directory entries remain navigable regardless of
+collection eligibility.
 
 Interactive execution returns an explicit accepted or cancelled outcome.
 The CLI writes preflighted results only after checked terminal cleanup, with
@@ -181,8 +185,9 @@ Mid-word suffixes gain a separator so they cannot change an accepted path.
 Unsupported contexts delegate to =fzf_bash_completion= when present.
 
 [[file-rev:e1087b46:shell/pick-files.py][The typed result consumer]] preflights bounded version-1 JSONL using authoritative
-base64 path bytes before emitting NUL-delimited arguments. Its explicit
-containing-file conversion accepts typed file and location records and never
+base64 path bytes before emitting NUL-delimited arguments. The wrapper explicitly
+requests every type it consumes. Its containing-file conversion accepts typed
+file and location records, passes directories through, and never
 parses numeric filename suffixes. The Bash array retains raw absolute paths,
 order and duplicates. Readline renders relative paths only when their raw cwd
 prefix is proved; supported environment paths retain quoted variable expansion.

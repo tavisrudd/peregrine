@@ -53,7 +53,7 @@ const HELP_STYLES: Styles = Styles::styled()
     version,
     styles = HELP_STYLES,
     about = "Read-only terminal viewer for Org, Markdown, and source files",
-    after_help = "Peek: ov peek TARGET [FILE] [OPTIONS] narrows to TARGET. Only an Org ID may omit FILE; lookup starts at the current Git root, or current directory outside Git. Pick: ov pick [DIR] [--query QUERY] [--single] [--format text|jsonl|paths0] returns selected files or locations. Use ./peek or ./pick to open literal files with those names."
+    after_help = "Peek: ov peek TARGET [FILE] [OPTIONS] narrows to TARGET. Only an Org ID may omit FILE; lookup starts at the current Git root, or current directory outside Git. Pick: ov pick [DIR] [--query QUERY] [--single] [--types file,directory,location] [--format text|jsonl|paths0] returns selected targets. Use ./peek or ./pick to open literal files with those names."
 )]
 struct Cli {
     /// Inherited duplex JSONL controller socket; terminal input remains separate
@@ -128,12 +128,19 @@ enum PickFormat {
     Paths0,
 }
 
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum PickType {
+    File,
+    Directory,
+    Location,
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "ov pick",
     styles = HELP_STYLES,
-    about = "Pick files or content-search locations; accepted results go to stdout",
-    after_help = "The UI uses the controlling terminal, including when stdout is redirected. Standard input is left unread. Tab toggles individual selections; Enter accepts the collection, or the focused file/location when empty. Escape cancels. Use ./pick or -- pick to view a literal file named pick."
+    about = "Pick files, directories or content-search locations; accepted results go to stdout",
+    after_help = "The UI uses the controlling terminal, including when stdout is redirected. Standard input is left unread. Tab toggles allowed selections; Enter first descends a focused directory, then accepts it from the narrowed root. M-x picker-accept accepts explicitly. Escape cancels. Use ./pick or -- pick to view a literal file named pick."
 )]
 struct PickCli {
     /// Local directory to search (default: the current project or invocation directory)
@@ -145,9 +152,12 @@ struct PickCli {
     /// Accept only the focused result, without multi-selection
     #[arg(long)]
     single: bool,
-    /// Output encoding; paths0 accepts files only
+    /// Output encoding; paths0 accepts files and directories
     #[arg(long, value_enum, default_value = "text")]
     format: PickFormat,
+    /// Collectable result types, separated by commas (default: file,location; paths0: file)
+    #[arg(long, value_enum, value_delimiter = ',', value_name = "TYPES")]
+    types: Vec<PickType>,
 }
 
 fn parse_pick_invocation(arguments: &[OsString]) -> Result<Option<PickCli>, clap::Error> {
@@ -190,6 +200,37 @@ impl PickCli {
     fn run(self) -> io::Result<i32> {
         let invocation_cwd = env::current_dir()?;
         let launch = self.launch(&invocation_cwd)?;
+        let types = if self.types.is_empty() {
+            if matches!(self.format, PickFormat::Paths0) {
+                crate::pick::Types::FILE
+            } else {
+                crate::pick::Types::DEFAULT
+            }
+        } else {
+            let mut types = crate::pick::Types::FILE;
+            // Start from the first explicit value, so --types directory has no
+            // implicit file eligibility.
+            for (index, item) in self.types.iter().enumerate() {
+                let value = match item {
+                    PickType::File => crate::pick::Types::FILE,
+                    PickType::Directory => crate::pick::Types::DIRECTORY,
+                    PickType::Location => crate::pick::Types::LOCATION,
+                };
+                if index == 0 {
+                    types = value;
+                } else {
+                    types.insert(value);
+                }
+            }
+            types
+        };
+        if matches!(self.format, PickFormat::Paths0) && types.contains(crate::pick::Types::LOCATION)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "paths0 cannot encode locations; exclude location from --types",
+            ));
+        }
         let options = crate::pick::Options {
             single: self.single,
             format: match self.format {
@@ -197,6 +238,7 @@ impl PickCli {
                 PickFormat::Jsonl => crate::pick::Format::Jsonl,
                 PickFormat::Paths0 => crate::pick::Format::Paths0,
             },
+            types,
             invocation_cwd,
             initial_query: self.query,
         };
@@ -980,6 +1022,7 @@ mod tests {
         assert!(args.query.is_empty());
         assert!(!args.single);
         assert!(matches!(args.format, super::PickFormat::Text));
+        assert!(args.types.is_empty());
         let args = pick_invocation(&[
             "ov",
             "pick",
@@ -996,6 +1039,20 @@ mod tests {
         assert_eq!(args.query, "# EntryWindow");
         assert!(args.single);
         assert!(matches!(args.format, super::PickFormat::Jsonl));
+        let typed = pick_invocation(&[
+            "ov",
+            "pick",
+            "--types",
+            "directory,file",
+            "--format",
+            "paths0",
+        ])
+        .unwrap()
+        .unwrap();
+        assert!(matches!(
+            typed.types.as_slice(),
+            [super::PickType::Directory, super::PickType::File]
+        ));
         assert!(matches!(
             pick_invocation(&["ov", "pick", "--format", "paths0"])
                 .unwrap()
@@ -1041,6 +1098,7 @@ mod tests {
         }
         assert!(pick_invocation(&["ov", "pick", "one", "two"]).is_err());
         assert!(pick_invocation(&["ov", "pick", "--format", "csv"]).is_err());
+        assert!(pick_invocation(&["ov", "pick", "--types", "other"]).is_err());
     }
 
     #[test]

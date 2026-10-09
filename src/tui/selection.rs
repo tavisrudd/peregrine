@@ -17,6 +17,7 @@ pub(crate) struct CandidateId {
 #[derive(Clone, Debug)]
 pub(crate) enum Target {
     File(PathBuf),
+    Directory(PathBuf),
     Location { path: PathBuf, hint: SourceHint },
 }
 impl PartialEq for Target {
@@ -25,7 +26,7 @@ impl PartialEq for Target {
             return false;
         }
         match (self, other) {
-            (Self::File(_), Self::File(_)) => true,
+            (Self::File(_), Self::File(_)) | (Self::Directory(_), Self::Directory(_)) => true,
             (Self::Location { hint, .. }, Self::Location { hint: other, .. }) => hint == other,
             _ => false,
         }
@@ -38,13 +39,22 @@ impl Hash for Target {
         // proof revisions at the same physical byte. Equal targets always
         // have the same hash, without exposing FileStamp internals.
         self.path().as_os_str().hash(state);
+        self.kind().hash(state);
         self.byte().hash(state);
     }
 }
 impl Target {
     pub(crate) fn path(&self) -> &Path {
         match self {
-            Self::File(path) | Self::Location { path, .. } => path,
+            Self::File(path) | Self::Directory(path) | Self::Location { path, .. } => path,
+        }
+    }
+
+    pub(crate) fn kind(&self) -> u8 {
+        match self {
+            Self::File(_) => 1,
+            Self::Directory(_) => 2,
+            Self::Location { .. } => 3,
         }
     }
 
@@ -55,7 +65,7 @@ impl Target {
 
     fn byte(&self) -> Option<usize> {
         match self {
-            Self::File(_) => None,
+            Self::File(_) | Self::Directory(_) => None,
             Self::Location { hint, .. } => Some(hint.byte),
         }
     }
@@ -134,12 +144,14 @@ impl PartialEq for TargetIdentity {
     fn eq(&self, other: &Self) -> bool {
         self.0.target.path().as_os_str() == other.0.target.path().as_os_str()
             && self.0.target.byte() == other.0.target.byte()
+            && self.0.target.kind() == other.0.target.kind()
     }
 }
 impl Eq for TargetIdentity {}
 impl Hash for TargetIdentity {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.0.target.path().as_os_str().hash(state);
+        self.0.target.kind().hash(state);
         self.0.target.byte().hash(state);
     }
 }
@@ -486,6 +498,35 @@ mod tests {
             .collect(file("files", b"parent", "/one/link/../name"))
             .unwrap();
         assert_eq!(session.members().len(), 4);
+    }
+
+    #[test]
+    fn directory_identity_survives_query_labels_and_root_changes() {
+        let mut session = SelectionSession::new(WindowRef::PRIMARY);
+        let path = PathBuf::from("/project/nested");
+        let initial = crate::directory::directory_candidate_for(path.clone(), "nested".to_owned());
+        session.toggle(initial.clone()).unwrap();
+        let filtered =
+            crate::directory::directory_candidate_for(path.clone(), "project/nested".to_owned());
+        assert_eq!(initial.id, filtered.id);
+        assert!(session.contains(&filtered.id));
+        let sibling = crate::directory::directory_candidate_for(
+            PathBuf::from("/project/other"),
+            "other".to_owned(),
+        );
+        session.collect(sibling).unwrap();
+        assert_eq!(session.members().len(), 2);
+        session.toggle(filtered).unwrap();
+        assert_eq!(session.members().len(), 1);
+        assert_eq!(
+            session.members()[0].target.path(),
+            Path::new("/project/other")
+        );
+        assert!(!session.contains_target(&Target::Directory(path.clone())));
+        session
+            .collect(file("files", b"same-path", "/project/other"))
+            .unwrap();
+        assert_eq!(session.members().len(), 2);
     }
 
     #[test]

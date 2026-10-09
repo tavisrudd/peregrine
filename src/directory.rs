@@ -16,7 +16,7 @@ use std::{
 };
 
 pub(crate) use content::{ContentMatch, ContentScope};
-pub(crate) use query::{candidate_for, QueryFacts};
+pub(crate) use query::{candidate_for, directory_candidate_for, QueryFacts};
 pub(crate) use summary::append_content_excerpt;
 pub(crate) use summary::{RowKind, Summary};
 

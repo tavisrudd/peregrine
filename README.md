@@ -153,8 +153,8 @@ With `--jump id:ORG-ID` a directory is searched for the file holding that ID ins
 (see [Org ID lookup](#org-id-lookup)).
 
 `M-x picker-mode` enables collection in the current directory window. `Tab` toggles
-its focused file or content-search location and moves to the next match; `M-RET`
-collects the containing file. Directories and omission rows cannot be collected.
+its focused file, directory or content-search location and moves to the next match;
+`M-RET` collects the containing file of a file or location. Omission rows cannot be collected.
 The collection survives query changes and rerooting, and belongs to that window.
 
 | Command (`M-x`)           | Action                                                 |
@@ -174,24 +174,32 @@ collection. Enter continues to open the focused entry; standalone picking is bel
 #### Picker results
 
 `ov pick [DIR]` opens the same search and preview with collection enabled. Press
-`Tab` to collect files or matching locations, `M-RET` to collect a containing file,
-and `RET` to return the collection in toggle order. With no collection, `RET`
-returns the focused result or enters a directory. `Esc` or `C-g` cancels. The
-`M-x picker-accept` and `M-x picker-cancel` commands perform the same actions.
+`Tab` to collect an allowed file, directory or matching location, and `M-RET` to
+collect a containing file. `RET` first descends a focused directory, even with
+collected targets. A second `RET` on its newly focused root, before editing the
+query or moving focus, accepts that directory alongside any collected targets.
+On a file or location, `RET` returns the collection in toggle order, or the
+focused result when empty. `M-x picker-accept` explicitly accepts the collection
+from any row, or the focused allowed target when empty. `Esc`, `C-g` and
+`M-x picker-cancel` cancel.
 Click a result row to focus it. Click a proved position in the preview to add
 that exact line and column to the collection and keep picking; repeated clicks
 at the same position keep one pick. Preview collection needs multi-select and
 a format that supports locations (`text` or `jsonl`).
 
 ```sh
-ov pick . --query 'src # WorkerPermit' --format jsonl
+ov pick . --query 'src # WorkerPermit' --format jsonl --types file,directory,location
 choice=$(ov pick --single)
-ov pick --format paths0 > selected-files.bin
+ov pick --format paths0 --types file,directory > selected-paths.bin
 ```
 
 Without `DIR`, search starts at the project root or current directory. `--query`
 sets the initial search; content results start as individual matching lines.
 `--single` accepts only the focused target and disables collection commands.
+`--types` takes a comma-separated list of `file`, `directory` and `location`.
+The default is `file,location` for text and JSONL, and `file` for paths0.
+Directories remain visible and navigable with every type policy. `paths0`
+rejects a policy containing `location` before opening the UI.
 There is no select-all. This invocation keeps directory navigation, previews,
 query editing, review and theme controls; file/buffer switching is unavailable.
 
@@ -203,15 +211,15 @@ selected file leaves the UI open so you can remove it or clear the collection.
 Refresh preserves old location proofs; remove and select the fresh result to
 replace a stale location.
 
-| `--format` | Result records                                                                            |
-|------------|-------------------------------------------------------------------------------------------|
+| `--format` | Result records                                                                              |
+|------------|---------------------------------------------------------------------------------------------|
 | `text`     | Default: path or `path:line:column`, one per line, relative to invocation cwd when possible. |
-| `jsonl`    | Typed version-1 JSON records with absolute, lossless `path_bytes_base64`.                   |
-| `paths0`   | Raw absolute file paths separated by NUL; locations require `M-RET` conversion.             |
+| `jsonl`    | Typed version-1 JSON records with absolute, lossless `path_bytes_base64`.                    |
+| `paths0`   | Raw absolute file or directory paths separated by NUL; locations require `M-RET` conversion. |
 
 Text output rejects non-UTF-8 paths and path control characters before emitting
 any record. Colons are allowed, so text is for convenience, not machine parsing.
-JSON records have `version`, `kind` (`file` or `location`), `path_bytes_base64`,
+JSON records have `version`, `kind` (`file`, `directory` or `location`), `path_bytes_base64`,
 and an optional exact UTF-8 `path`. Locations also have `byte` (zero-based),
 `line` and `column` (one-based), and `column_unit: "unicode-scalar"`. Columns
 count Unicode scalar values, including a tab as one character. Coordinates refer
@@ -239,14 +247,15 @@ the command line unchanged. Text after the cursor survives; when the cursor is
 inside a word, a separator keeps its remaining text from becoming part of a
 selected filename.
 
-This completion action converts each typed location to its containing file.
+The wrapper requests all three result types explicitly. It passes directories as
+directory arguments and converts each typed location to its containing file.
 Order and duplicates survive, and a filename ending in `:3:7` remains a filename.
 Supported `$VAR/` and `${VAR}/` path prefixes remain variable expressions, with
 quoted expansion. Command names, flags, variable completion, directory commands
 such as `cd`, and quoted or complex shell contexts delegate to
 `fzf_bash_completion` when it is available; otherwise they leave the line alone.
 
-For an independent file array, use:
+For an independent path array, use:
 
 ```sh
 if ov_pick_files . --query '#WorkerPermit'; then

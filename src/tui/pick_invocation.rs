@@ -5,6 +5,7 @@ use super::selection::SelectionSession;
 use super::window::WindowRef;
 use crate::pick::{self, Options, Outcome};
 use crate::worker::WorkerJob;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Authority {
@@ -17,10 +18,16 @@ struct Acceptance {
     authority: Authority,
     job: WorkerJob<pick::Accepted>,
 }
+struct Descent {
+    root: PathBuf,
+    query_focus: Option<(u64, usize)>,
+}
 pub(in crate::tui) struct Invocation {
     options: Options,
     initial_query: Option<String>,
     acceptance: Option<Acceptance>,
+    pending_explicit: bool,
+    descent: Option<Descent>,
 }
 impl Invocation {
     pub(in crate::tui) fn new(mut options: Options) -> Self {
@@ -28,6 +35,8 @@ impl Invocation {
             initial_query: Some(std::mem::take(&mut options.initial_query)),
             options,
             acceptance: None,
+            pending_explicit: false,
+            descent: None,
         }
     }
     pub(in crate::tui) fn configure(&mut self, entries: &mut EntryWindow) {
@@ -39,6 +48,34 @@ impl Invocation {
             };
             entries.configure_pick(&self.options, query);
         }
+        if let Some(descent) = self.descent.as_mut() {
+            if entries.root() == descent.root {
+                let current = entries.pick_query_focus();
+                if descent.query_focus.is_some_and(|saved| saved != current) {
+                    self.descent = None;
+                } else {
+                    descent.query_focus = Some(current);
+                }
+            }
+        }
+    }
+    pub(in crate::tui) fn note_directory_enter(&mut self, root: PathBuf) {
+        self.descent = Some(Descent {
+            root,
+            query_focus: None,
+        });
+    }
+    pub(in crate::tui) fn clear_descent(&mut self) {
+        self.descent = None;
+    }
+    fn narrowed_root(&self, entries: &EntryWindow) -> bool {
+        self.descent.as_ref().is_some_and(|descent| {
+            entries.root() == descent.root
+                && descent.query_focus == Some(entries.pick_query_focus())
+                && entries.focused_candidate().is_some_and(|candidate| {
+                    matches!(&candidate.target, super::selection::Target::Directory(path) if path == &descent.root)
+                })
+        })
     }
     pub(in crate::tui) fn single(&self) -> bool {
         self.options.single
@@ -48,6 +85,14 @@ impl Invocation {
     }
     pub(in crate::tui) fn cancel_request(&mut self) {
         self.acceptance = None;
+        self.pending_explicit = false;
+    }
+    pub(in crate::tui) fn pending_command(&mut self) -> super::keymap::Command {
+        if std::mem::take(&mut self.pending_explicit) {
+            super::keymap::Command::PickerAccept
+        } else {
+            super::keymap::Command::MenuAccept
+        }
     }
     fn authority(
         owner: WindowRef,
@@ -69,18 +114,35 @@ impl Invocation {
         runtime: Option<super::buffer_store::RuntimeId>,
         entries: &mut EntryWindow,
         session: Option<&SelectionSession>,
+        explicit: bool,
     ) -> Option<Outcome> {
         self.cancel_request();
         if !entries.pick_ready() {
+            self.pending_explicit = explicit;
             entries.defer_pick_accept();
             return None;
         }
+        let narrowed_root = !explicit && self.narrowed_root(entries);
         let mut members = session
             .filter(|_| !self.options.single)
             .map(|value| value.members().to_vec())
             .unwrap_or_default();
+        if narrowed_root {
+            if !self.options.types.contains(pick::Types::DIRECTORY) {
+                entries.pick_notice("Directory results are excluded by --types".to_owned());
+                return None;
+            }
+            if let Some(candidate) = entries.focused_candidate() {
+                if !members
+                    .iter()
+                    .any(|member| member.target == candidate.target)
+                {
+                    members.push(candidate);
+                }
+            }
+        }
         if members.is_empty() {
-            if entries.focused_directory() {
+            if entries.focused_directory() && !explicit {
                 return None;
             }
             if let Some(candidate) = entries.focused_candidate() {
@@ -100,14 +162,20 @@ impl Invocation {
         entries.pick_notice("Validating selection…".to_owned());
         None
     }
-    pub(in crate::tui) fn handles_enter(
-        &self,
-        entries: &EntryWindow,
-        session: Option<&SelectionSession>,
-    ) -> bool {
-        !entries.pick_ready()
-            || !entries.focused_directory()
-            || session.is_some_and(|value| !self.options.single && !value.members().is_empty())
+    pub(in crate::tui) fn handles_enter(&self, entries: &EntryWindow) -> bool {
+        !entries.pick_ready() || !entries.focused_directory() || self.narrowed_root(entries)
+    }
+}
+
+pub(in crate::tui) fn note_directory_enter(nav: &mut Navigation, root: &Path) {
+    if let Some(invocation) = nav.primary.pick_invocation.as_mut() {
+        invocation.note_directory_enter(root.to_owned());
+    }
+}
+
+pub(in crate::tui) fn clear_descent(nav: &mut Navigation) {
+    if let Some(invocation) = nav.primary.pick_invocation.as_mut() {
+        invocation.clear_descent();
     }
 }
 
@@ -123,7 +191,7 @@ pub(in crate::tui) fn configure(nav: &mut Navigation) {
     }
 }
 
-pub(in crate::tui) fn request(nav: &mut Navigation) -> Option<Outcome> {
+pub(in crate::tui) fn request(nav: &mut Navigation, explicit: bool) -> Option<Outcome> {
     let owner = nav.selected_window_ref();
     let runtime = nav.primary.runtime;
     let invocation = nav.primary.pick_invocation.as_mut()?;
@@ -133,6 +201,7 @@ pub(in crate::tui) fn request(nav: &mut Navigation) -> Option<Outcome> {
         runtime,
         entries,
         nav.primary.selection_session.as_ref(),
+        explicit,
     )
 }
 
@@ -205,6 +274,7 @@ mod tests {
         nav.primary.pick_invocation = Some(Invocation::new(Options {
             single: false,
             format: pick::Format::Text,
+            types: pick::Types::DEFAULT,
             invocation_cwd: root.to_owned(),
             initial_query: "agents-guide".to_owned(),
         }));
