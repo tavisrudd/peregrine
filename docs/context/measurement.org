@@ -338,6 +338,27 @@ and paired timing ratios without asserting frame or output parity. The scan-read
 figure means all fixture names reached one PTY frame; it is not a large-tree
 throughput measure or an isolated filesystem-scan time.
 
+=scripts/pick_cli_check.py --compare-startup CONTROL CANDIDATE= measures the
+directory picker's initial-query admission using six rotating control,
+candidate and control-null launches at each width. It records first-frame,
+query-prompt, full-match-list and preview-body readiness, along with blank-query,
+pre-listing, pre-preview and complete-frame observations of selected-label and
+preview-body columns and their transitions. A missing body column is recorded
+as unpainted content, not as evidence that the reserved preview rectangle moved.
+Final screen hashes must match. This isolates =ov pick DIR --query= from the warm =x f=
+interaction measured below; it is a PTY timing comparison and does not collect
+hardware counters or replace the runtime instruction-count comparison for
+changes whose hot-path cost needs one.
+
+#+begin_src sh
+# Use retained release binaries and Python with pyte.
+nix shell --impure --expr \
+  'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+  --command choom -n 1000 -- python3 scripts/pick_cli_check.py --compare-startup \
+  ~/.cache/org-view/bin/org-view-<control> \
+  ~/.cache/org-view/bin/org-view-<candidate> --rounds 6
+#+end_src
+
 =--picker-query= additionally types the given query after the navigation keys,
 one character per configured interval. It accepts ASCII letters, digits and
 hyphens, so the prompt's path separator can be identified even when the root

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C478
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User bug report: ov pick --query visibly flickers compared with equivalent directory-only launch; both should feel instant with no flicker
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a12299-a6d4-71c4-ac69-4737ee2fbcd0
 :ADDED: [2026-10-09 Fri 14:37]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 14:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C478 — Remove startup flicker with initial picker queries
 #+date: 2026-10-09
@@ -44,10 +49,16 @@ desktop and phone widths. Cover empty results, immediately typed input,
 cancellation, collection and preview placement. Measure startup and readiness
 against a retained control and inspect real terminal frames and screenshots.
 
-* TODO Remove startup flicker with initial picker queries
+* DONE Remove startup flicker with initial picker queries
 :PROPERTIES:
 :ID: org:01a12299-a6d4-71c4-ac69-4734b321ac8f
 :ADDED: [2026-10-09 Fri 14:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 15:47] \\
+  Startup admission and recovery gates passed; release comparison recorded on this task.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Capture all completed startup frames and identify the visible transition before
@@ -55,3 +66,29 @@ changing admission. Ensure the initial query and picker geometry participate in
 the first eligible projection, without delaying or mixing subsequent input.
 Reuse shared state and generation ownership. Add a regression for the discovered
 transition, verify wide and phone startup behavior, and update affected docs.
+
+The shared entry-launch seed now carries the picker's initial query and type
+policy, so the prompt shows the requested query in its first completed frame.
+The opening worker uses that same query for its first projection, and the
+invocation consumes the seeded query instead of applying it again after a
+directory descent. Invalid initial queries retain the loaded listing and keep
+the prompt editable; editing to a valid query clears the error and recovers.
+Geometry and preview placement remain owned by the shared entry presenter.
+
+The startup PTY gate passed at 100 and 54 columns for filename, directory and
+content queries, empty results, immediate typing, cancellation, preview
+placement, and invalid-query recovery. Workspace tests, Clippy, the debug build
+and documentation name searches passed; context-route tests remained green.
+The private tmux screenshots show stable
+tree and preview columns at both widths.
+
+A six-round release A/B used the integrated C481 control at f2d475a2 and a
+C478 candidate on the same base, with a 64-file =file-= query. The control's
+first requested-query frame arrived at a median 23.4 ms wide and 38.3 ms on
+phone; C478 showed that query in its first completed frame at 4.3 and 4.4 ms.
+The candidate emitted no blank-query frames (the control emitted one), while
+full-listing readiness was similar at 22.3/39.0 ms versus 23.4/39.4 ms. Preview
+body readiness was also similar at 39.9/72.4 ms versus 39.2/72.8 ms. Both
+widths completed with final-screen parity and stable final columns. The
+control-null arm tracked the control for listing and preview readiness, so the
+measured startup difference was above the A/A timing variation.

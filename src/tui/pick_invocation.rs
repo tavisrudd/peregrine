@@ -40,7 +40,12 @@ impl Invocation {
         }
     }
     pub(in crate::tui) fn configure(&mut self, entries: &mut EntryWindow) {
-        if !entries.pick_configured() {
+        if entries.pick_configured() {
+            // The launcher admitted this same query into its seed and prepared
+            // provider. Consume it here so a later directory descent does not
+            // apply the startup query to the new root.
+            self.initial_query.take();
+        } else {
             let query = if entries.opening_pending() {
                 None
             } else {
@@ -255,6 +260,7 @@ mod tests {
             mode: crate::mode::launcher_mode(),
             invocation_directory: root.to_owned(),
             root: EntryRootStart::Explicit(root.to_owned()),
+            pick_startup: None,
         };
         let opening = launch
             .admit(

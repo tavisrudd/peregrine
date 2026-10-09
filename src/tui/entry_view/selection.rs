@@ -98,7 +98,15 @@ impl EntryWindow {
         options: &crate::pick::Options,
         query: Option<String>,
     ) {
-        self.pick_types = Some(options.types);
+        self.set_pick_options(options.types, query);
+        self.query_key = None;
+        self.schedule();
+    }
+    pub(super) fn configure_pick_startup(&mut self, startup: &super::PickStartup) {
+        self.set_pick_options(startup.types, Some(startup.query.clone()));
+    }
+    fn set_pick_options(&mut self, types: crate::pick::Types, query: Option<String>) {
+        self.pick_types = Some(types);
         self.search_options.collect = true;
         if let Some(query) = query {
             // File-only queries ignore the occurrence option; content queries
@@ -107,8 +115,6 @@ impl EntryWindow {
             self.query = query;
             self.input_cursor = self.query.len();
         }
-        self.query_key = None;
-        self.schedule();
     }
     pub(in crate::tui) fn pick_ready(&self) -> bool {
         self.selection_ready()

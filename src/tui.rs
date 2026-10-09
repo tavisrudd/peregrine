@@ -6233,6 +6233,7 @@ pub(crate) fn run_pick(
     launch: entry_view::EntryLaunch,
     options: crate::pick::Options,
 ) -> io::Result<crate::pick::Outcome> {
+    let launch = launch.with_pick_options(&options);
     let path = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_projection(
         crate::mode::placeholder_mode(),

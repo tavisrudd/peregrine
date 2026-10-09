@@ -197,7 +197,11 @@ ov pick --format paths0 --types file,directory > selected-paths.bin
 ```
 
 Without `DIR`, search starts at the project root or current directory. `--query`
-sets the initial search; content results start as individual matching lines.
+sets the initial search, which appears in the launcher's first frame; matching
+rows use the same reserved preview layout from that frame onward. Content results
+start as individual matching lines, and their preview content still loads asynchronously.
+An invalid initial query keeps the loaded listing and editable query; correcting
+the query resumes filtering.
 `--single` accepts only the focused target and disables collection commands.
 `--types` takes a comma-separated list of `file`, `directory` and `location`.
 The default is `file,location,directory` for text and JSONL, and `file,directory` for paths0.

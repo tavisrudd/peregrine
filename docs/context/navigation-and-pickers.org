@@ -1031,6 +1031,18 @@ directory-search map's named bury command to exit. A successful file accept clos
 the launcher and makes that file the session root. Directory argument output flags
 and a missing terminal remain CLI errors.
 
+Standalone =ov pick --query= transfers its startup query and collection policy into both
+the root seed and the prepared launcher provider. The prompt and preview geometry are
+therefore fitted from that query before the first frame, and the worker installs its
+filtered projection directly rather than publishing an unfiltered listing first. Queued
+input still replays after provider admission, so typed edits follow the startup query.
+The selected target's preview uses the shared asynchronous preview owner and can arrive
+in a later frame without changing the reserved layout.
+If preparing the startup query returns a recoverable query error, the launcher still
+installs the loaded snapshot as an unfiltered collection listing, keeps the original
+query and visible error, and retries filtering after the user edits the query. The
+query key prevents the same invalid text from being resubmitted on resize.
+
 * Invariants this area leans on
 :PROPERTIES:
 :ID:       org:01a0f3ca-796a-747d-99fb-9455db46b780

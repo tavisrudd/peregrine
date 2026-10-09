@@ -194,6 +194,7 @@ impl PickCli {
             mode: crate::mode::launcher_mode(),
             invocation_directory: invocation_directory.to_owned(),
             root,
+            pick_startup: None,
         })
     }
 
@@ -635,6 +636,7 @@ pub(crate) fn run() {
             mode: crate::mode::launcher_mode(),
             invocation_directory: directory,
             root: tui::entry_view::EntryRootStart::Project,
+            pick_startup: None,
         }) {
             eprintln!("org-view: {error}");
             process::exit(1);
@@ -664,6 +666,7 @@ pub(crate) fn run() {
                 mode: crate::mode::launcher_mode(),
                 invocation_directory,
                 root: tui::entry_view::EntryRootStart::Explicit(directory),
+                pick_startup: None,
             }) {
                 eprintln!("org-view: {error}");
                 process::exit(1);

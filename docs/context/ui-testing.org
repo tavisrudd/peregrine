@@ -450,6 +450,16 @@ filesystem supporting those names; byte-level encoding tests remain mandatory.
 Panic cleanup uses the existing capture tests and shared guard; there is no
 runtime panic injection hook.
 
+The same checker captures every completed =--query= startup frame. It compares
+the queried rows with an equivalent directory-only listing, verifies that the
+seed prompt already contains the initial query and filtered rows never publish
+unrelated entries, and checks that selected tree labels and preview body text
+retain their fitted columns in every populated frame at desktop and phone widths.
+Empty, directory-only and content queries settle correctly, and early typed
+input appends to the initial query before cancellation. An invalid startup regex
+keeps the loaded listing and query prompt available, then a valid replacement
+query produces the filtered preview.
+
 #+begin_src sh
 # Use a Python environment containing pyte and the current candidate binary.
 choom -n 1000 -- python3 scripts/pick_cli_check.py --binary target/debug/org-view

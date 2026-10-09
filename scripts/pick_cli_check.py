@@ -2,7 +2,9 @@
 """Exercise ov pick with a controlling PTY and separately redirected streams.
 
 Run with Python containing pyte. Results are read only after terminal cleanup;
-screen observations use the shared completed-frame observer.
+screen observations use the shared completed-frame observer. The optional
+``--compare-startup`` mode compares initial-query admission with interleaved
+control, candidate and control-null arms.
 """
 from __future__ import annotations
 
@@ -10,16 +12,19 @@ import argparse
 import base64
 import errno
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import pty
 import select
 import signal
+import statistics
 import subprocess
 import tempfile
 import termios
 import time
+from wcwidth import wcswidth
 
 from core_event_check import Viewer, HEIGHT, pyte
 
@@ -45,6 +50,7 @@ class Picker(Viewer):
         command = [str(binary), "pick", *arguments]
         if shell is not None:
             command = ["bash", "--noprofile", "--norc", "-c", shell, "pick-check", *command]
+        self.started_ns = time.perf_counter_ns()
         self.process = subprocess.Popen(
             command, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd,
@@ -58,7 +64,16 @@ class Picker(Viewer):
         self.stream = pyte.ByteStream(self.screen)
         self.pending = bytearray()
         self.frames = 0
+        self.completed_frames = []
+        self.completed_ns = []
         self.output = bytearray()
+
+    def _read_frame(self, deadline):
+        complete = super()._read_frame(deadline)
+        if complete:
+            self.completed_frames.append(self.text())
+            self.completed_ns.append(time.perf_counter_ns())
+        return complete
 
     def quiet(self):
         if select.select([self.process.stdout], [], [], 0)[0]:
@@ -407,10 +422,261 @@ def shell_and_order(binary, fixture, width, scratch):
         assert view.finish(status=2, diagnostics=True) == b""
 
 
+def initial_query_startup(binary, fixture, width, scratch):
+    root = scratch / "query-root"
+    root.mkdir(parents=True)
+    for name, body in (("matched-a.txt", "first result\n"),
+                       ("matched-b.txt", "second result\n"),
+                       ("content.txt", "needle in body\n"),
+                       ("unrelated.txt", "not a result\n")):
+        (root / name).write_text(body)
+    (root / "folder").mkdir()
+    matches = scratch / "matches-only"
+    matches.mkdir()
+    for name in ("matched-a.txt", "matched-b.txt"):
+        (matches / name).write_text((root / name).read_text())
+
+    with Picker(binary, [str(matches)], width, scratch / "directory-only", matches) as view:
+        view.wait_text("matched-a.txt")
+        view.wait_text("matched-b.txt")
+        directory_names = [name for name in ("matched-a.txt", "matched-b.txt")
+                           if any(name in row and ("├" in row or "└" in row)
+                                  for row in view.rows())]
+        assert directory_names == ["matched-a.txt", "matched-b.txt"], view.text()
+        view.send(b"\x07")
+        assert view.finish(status=1) == b""
+
+
+    with Picker(binary, [str(root), "--query", "matched"], width,
+                scratch / "query-start", root) as view:
+        view.wait_text("matched-a.txt")
+        view.wait_text("first result")
+        frames = view.completed_frames
+        assert frames, "initial query emitted no completed frame"
+        assert "Search: matched" in frames[0], frames[0]
+        assert all("Search: matched" in frame for frame in frames), frames
+        assert all("unrelated.txt" not in frame for frame in frames), frames
+        assert "matched-b.txt" in view.text()
+        query_names = [name for name in ("matched-a.txt", "matched-b.txt")
+                       if any(name in row and ("├" in row or "└" in row)
+                              for row in view.rows())]
+        assert query_names == directory_names, (query_names, directory_names, view.text())
+        tree_columns = set()
+        preview_columns = set()
+        for frame in frames:
+            rows = frame.splitlines()
+            selected_row = next((row for row in rows
+                                 if "matched-a.txt" in row and row.lstrip().startswith("›")), None)
+            if selected_row is not None:
+                tree_columns.add(wcswidth(
+                    selected_row[:selected_row.index("matched-a.txt")]))
+                preview_body = next((row for row in rows if "first result" in row), None)
+                if preview_body is not None:
+                    preview_columns.add(wcswidth(
+                        preview_body[:preview_body.index("first result")]))
+        assert len(tree_columns) == 1, tree_columns
+        assert len(preview_columns) == 1, preview_columns
+        preview_column = next(iter(preview_columns))
+        assert (preview_column > 20) == (width == 100), preview_column
+        view.send(b"\x07")
+        assert view.finish(status=1) == b""
+
+    with Picker(binary, [str(root), "--query", "matched"], width,
+                scratch / "query-early-input", root) as view:
+        view.send(b"x")
+        view.wait_text("Search: matchedx")
+        assert "Search: matched" in view.completed_frames[0], view.completed_frames
+        assert "matchedx" in view.text(), view.text()
+        view.send(b"\x07")
+        assert view.finish(status=1) == b""
+
+    with Picker(binary, [str(root), "--query", "/chosen/g"], width,
+                scratch / "query-invalid-recovery", root) as view:
+        view.wait_text("Unsupported regex flags: g")
+        assert "Search: /chosen/g" in view.text(), view.text()
+        assert "matched-a.txt" in view.text(), view.text()
+        view.send(b"\x15matched")
+        view.wait_text("first result")
+        assert "Search: matched" in view.text(), view.text()
+        assert "Unsupported regex flags: g" not in view.text(), view.text()
+        view.send(b"\x07")
+        assert view.finish(status=1) == b""
+
+    with Picker(binary, [str(root), "--query", "no-such-entry"], width,
+                scratch / "query-empty", root) as view:
+        view.wait_text("0 matches")
+        assert "Search: no-such-entry" in view.text()
+        assert all("Search: no-such-entry" in frame for frame in view.completed_frames)
+        view.send(b"\x07")
+        assert view.finish(status=1) == b""
+
+    with Picker(binary, [str(root), "--query", "folder"], width,
+                scratch / "query-directory", root) as view:
+        view.wait_text("folder/")
+        assert "Search: folder" in view.completed_frames[0]
+        assert all("unrelated.txt" not in frame for frame in view.completed_frames)
+        view.send(b"\x07")
+        assert view.finish(status=1) == b""
+
+    with Picker(binary, [str(root), "--query", "# needle"], width,
+                scratch / "query-content", root) as view:
+        view.wait_text("content.txt")
+        view.wait_text("needle in body")
+        assert "Search: # needle" in view.completed_frames[0]
+        assert all("Search: # needle" in frame for frame in view.completed_frames)
+        view.send(b"\x07")
+        assert view.finish(status=1) == b""
+
+
+def startup_measure_run(binary, root, width, scratch, query, count):
+    marker = "OV_STARTUP_BODY_000"
+    with Picker(binary, [str(root), "--query", query], width, scratch, root) as view:
+        view.wait_for(
+            lambda screen: f"{count} matches" in screen and marker in screen,
+            f"{count} startup matches and initial preview",
+        )
+        frames = view.completed_frames
+        times = view.completed_ns
+        query_frames = [index for index, frame in enumerate(frames)
+                        if f"Search: {query}" in frame]
+        listing_frames = [index for index, frame in enumerate(frames)
+                          if f"{count} matches" in frame]
+        preview_frames = [index for index, frame in enumerate(frames) if marker in frame]
+        assert query_frames and listing_frames and preview_frames, view.text()
+        final_text = view.text()
+        selected_columns = set()
+        preview_columns = set()
+        geometry_states = []
+        for frame in frames:
+            lines = frame.splitlines()
+            selected = next((line for line in lines
+                             if line.lstrip().startswith("›") and "file-000" in line), None)
+            selected_column = None
+            if selected is not None:
+                selected_column = wcswidth(selected[:selected.index("file-000")])
+                selected_columns.add(selected_column)
+            body = next((line for line in lines if marker in line), None)
+            preview_column = None
+            if body is not None:
+                preview_column = wcswidth(body[:body.index(marker)])
+                preview_columns.add(preview_column)
+            geometry_states.append((selected_column, preview_column))
+        completed = len(frames)
+        distinct_positions = list(dict.fromkeys(geometry_states))
+        position_transitions = [
+            {"frame": index, "from": geometry_states[index - 1], "to": geometry_states[index]}
+            for index in range(1, completed)
+            if geometry_states[index - 1] != geometry_states[index]
+        ]
+        result = {
+            "first_frame_ms": (times[0] - view.started_ns) / 1e6,
+            "query_frame_ms": (times[query_frames[0]] - view.started_ns) / 1e6,
+            "listing_ready_ms": (times[listing_frames[0]] - view.started_ns) / 1e6,
+            "preview_ready_ms": (times[preview_frames[0]] - view.started_ns) / 1e6,
+            "completed_frames": completed,
+            "blank_query_frames": sum(f"Search: {query}" not in frame for frame in frames),
+            "pre_listing_frames": sum(index < listing_frames[0]
+                                      for index in range(completed)),
+            "pre_preview_frames": sum(index < preview_frames[0]
+                                      for index in range(completed)),
+            "selected_columns": sorted(selected_columns),
+            "preview_columns": sorted(preview_columns),
+            "position_states": distinct_positions,
+            "position_transitions": position_transitions,
+            "position_transition_count": len(position_transitions),
+            "final_screen_sha256": hashlib.sha256(final_text.encode("utf-8")).hexdigest(),
+        }
+        view.send(b"\x07")
+        assert view.finish(status=1) == b""
+        return result
+
+
+def startup_comparison(control, candidate, rounds, query, widths):
+    cache = Path.home() / ".cache/org-view/scratch"
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="pick-startup-", dir=cache) as temporary:
+        scratch = Path(temporary)
+        fixture = scratch / "fixture"
+        fixture.mkdir()
+        count = 64
+        for index in range(count):
+            name = f"file-{index:03}.txt"
+            (fixture / name).write_text(f"OV_STARTUP_BODY_{index:03}\n" + "body\n" * 8)
+        orders = (("control", "candidate", "control-null"),
+                  ("candidate", "control-null", "control"),
+                  ("control-null", "control", "candidate"))
+        binaries = {"control": control, "candidate": candidate, "control-null": control}
+        all_results = {}
+        failures = []
+        for width in widths:
+            by_arm = {arm: [] for arm in binaries}
+            parity = {arm: [] for arm in binaries}
+            for round_index in range(rounds):
+                for arm in orders[round_index % len(orders)]:
+                    run_scratch = scratch / f"{width}x{HEIGHT}" / f"round-{round_index}" / arm
+                    try:
+                        row = startup_measure_run(
+                            binaries[arm], fixture, width, run_scratch, query, count)
+                        by_arm[arm].append(row)
+                        parity[arm].append(row["final_screen_sha256"])
+                    except (OSError, AssertionError, RuntimeError, TimeoutError) as error:
+                        failures.append({"width": width, "round": round_index,
+                                         "arm": arm, "error": str(error)})
+            comparison = {}
+            if not failures:
+                for metric in ("first_frame_ms", "query_frame_ms", "listing_ready_ms",
+                               "preview_ready_ms", "blank_query_frames", "pre_listing_frames",
+                               "pre_preview_frames", "completed_frames",
+                               "position_transition_count"):
+                    a = [row[metric] for row in by_arm["control"]]
+                    b = [row[metric] for row in by_arm["candidate"]]
+                    null = [row[metric] for row in by_arm["control-null"]]
+                    med_a = statistics.median(a)
+                    med_b = statistics.median(b)
+                    med_null = statistics.median(null)
+                    comparison[metric] = {
+                        "control_median": med_a,
+                        "candidate_median": med_b,
+                        "candidate_over_control": med_b / med_a if med_a else None,
+                        "control_null_median": med_null,
+                        "null_over_control": med_null / med_a if med_a else None,
+                    }
+            all_results[f"{width}x{HEIGHT}"] = {
+                "complete": not failures and all(len(rows) == rounds for rows in by_arm.values()),
+                "comparison": comparison,
+                "arms": by_arm,
+                "final_screen_parity": len(set(hash_value for values in parity.values()
+                                                for hash_value in values)) == 1,
+            }
+        print(json.dumps({"query": query, "matches": count, "rounds": rounds,
+                          "failure_count": len(failures), "failures": failures,
+                          "sizes": all_results}, indent=2, sort_keys=True))
+        if failures or any(not result["complete"] or not result["final_screen_parity"]
+                           for result in all_results.values()):
+            raise SystemExit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--compare-startup", nargs=2, type=Path, metavar=("CONTROL", "CANDIDATE"),
+                        help="measure ov pick --query startup against a retained control")
+    parser.add_argument("--rounds", type=int, default=6)
+    parser.add_argument("--query", default="file-", help="query used by --compare-startup")
+    parser.add_argument("--sizes", default="100,54", help="comma-separated widths for startup comparison")
     args = parser.parse_args()
+    if args.compare_startup:
+        if args.rounds < 3:
+            parser.error("--rounds must be at least 3 for interleaved startup comparisons")
+        try:
+            widths = tuple(int(width) for width in args.sizes.split(","))
+        except ValueError:
+            parser.error("--sizes must be comma-separated terminal widths")
+        if not widths or any(width < 40 for width in widths):
+            parser.error("--sizes must contain widths of at least 40 columns")
+        startup_comparison(args.compare_startup[0].resolve(), args.compare_startup[1].resolve(),
+                           args.rounds, args.query, widths)
+        return
     binary = args.binary.resolve()
     cache = Path.home() / ".cache/org-view/scratch"
     cache.mkdir(parents=True, exist_ok=True)
@@ -438,7 +704,8 @@ def main():
         for width in (100, 54):
             runs = scratch / str(width)
             for check in (files, row_click, preview_click_and_commands, mixed, directories,
-                          paths_and_cancel, stale, raw_paths, shell_and_order):
+                          paths_and_cancel, stale, raw_paths, shell_and_order,
+                          initial_query_startup):
                 check(binary, fixture, width, runs)
             print(f"pick {width}x{HEIGHT}: redirected transport, collection, formats and recovery passed")
         no_tty = subprocess.run([str(binary), "pick", str(fixture)], stdin=subprocess.DEVNULL,

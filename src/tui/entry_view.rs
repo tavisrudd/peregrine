@@ -132,9 +132,24 @@ pub(crate) struct EntryLaunch {
     pub(crate) mode: &'static MajorMode,
     pub(crate) invocation_directory: PathBuf,
     pub(crate) root: EntryRootStart,
+    pub(crate) pick_startup: Option<PickStartup>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PickStartup {
+    query: String,
+    types: crate::pick::Types,
 }
 
 impl EntryLaunch {
+    pub(crate) fn with_pick_options(mut self, options: &crate::pick::Options) -> Self {
+        self.pick_startup = Some(PickStartup {
+            query: options.initial_query.clone(),
+            types: options.types,
+        });
+        self
+    }
+
     pub(super) fn admit(
         self,
         nav: &mut Navigation,
@@ -148,9 +163,14 @@ impl EntryLaunch {
             EntryRootStart::Project => &self.invocation_directory,
             EntryRootStart::Explicit(root) => root,
         };
-        if let Some((key, buffer)) =
-            prepare_seed_provider(source, self.mode, seed_root, EntryPolicy::default(), size)?
-        {
+        if let Some((key, buffer)) = prepare_seed_provider(
+            source,
+            self.mode,
+            seed_root,
+            EntryPolicy::default(),
+            self.pick_startup.as_ref(),
+            size,
+        )? {
             if !nav.switch_buffer(key, buffer, Leave::REPLACE) {
                 return Err("Could not install the directory launcher".to_owned());
             }
@@ -834,6 +854,7 @@ struct EntryProviderOptions {
     presentation: EntryPresentation,
     root_policy: Option<super::root_policy::RootPolicy>,
     invocation: EntryInvocation,
+    pick_startup: Option<PickStartup>,
 }
 
 pub(super) struct EntryWindow {
@@ -859,6 +880,7 @@ pub(super) struct EntryWindow {
     query_job: Option<WorkerJob<Queried>>,
     query_key: Option<QueryKey>,
     query_facts: Option<OwnedQuery>,
+    startup_query_error: Option<String>,
     query_generation: u64,
     projection_generation: u64,
     search_options: EntrySearchOptions,
@@ -962,6 +984,7 @@ impl EntryWindow {
             query_job: None,
             query_key: None,
             query_facts: None,
+            startup_query_error: None,
             query_generation: 0,
             projection_generation: 0,
             search_options: EntrySearchOptions::default(),
@@ -1012,6 +1035,7 @@ impl EntryWindow {
         next.search_options.collect = false;
         next.query_key = self.query_facts.as_ref().and(self.query_key.clone());
         next.query_facts = self.query_facts.clone();
+        next.startup_query_error = self.startup_query_error.clone();
         next.input_cursor = self.input_cursor;
         next.revision = self.revision;
         next.presentation = self.presentation;
@@ -1076,6 +1100,11 @@ impl EntryWindow {
                 || key.options != self.search_options
         });
         if changed {
+            let retry_unfiltered = self.startup_query_error.is_some()
+                && self
+                    .query_key
+                    .as_ref()
+                    .is_some_and(|key| key.query == self.query);
             self.query_generation = self.query_generation.wrapping_add(1);
             self.query_facts = None;
             let key = QueryKey {
@@ -1087,18 +1116,21 @@ impl EntryWindow {
             let generation = self.query_generation;
             let review = self.review_origin.as_ref().and(self.collection.clone());
             self.query_key = Some(key.clone());
+            if !retry_unfiltered {
+                self.startup_query_error = None;
+            }
+            let query = if retry_unfiltered {
+                String::new()
+            } else {
+                key.query.clone()
+            };
             self.query_job = Some(WorkerJob::spawn_waking("entry-query", move |permit| {
                 let facts: Arc<dyn EntryQuery> = if let Some(collection) = review {
-                    Arc::new(selection::ReviewQuery::prepare(
-                        collection, &key.query, permit,
-                    )?)
+                    Arc::new(selection::ReviewQuery::prepare(collection, &query, permit)?)
                 } else {
-                    match Arc::clone(&snapshot).prepare_query(&key.query, key.options, permit)? {
+                    match Arc::clone(&snapshot).prepare_query(&query, key.options, permit)? {
                         Some(facts) => facts,
-                        None => Arc::new(LegacyQuery {
-                            snapshot,
-                            query: key.query,
-                        }),
+                        None => Arc::new(LegacyQuery { snapshot, query }),
                     }
                 };
                 Ok(Queried {
@@ -1306,28 +1338,32 @@ impl EntryWindow {
             {
                 self.notice = "Limited scan".to_owned();
             }
-            return;
+        } else {
+            self.notice = format!(
+                "{} {}{}{}{}",
+                self.projection.matched,
+                if self.presentation == EntryPresentation::Preview {
+                    "entries"
+                } else {
+                    "matches"
+                },
+                if self.projection.partial {
+                    " · limited scan"
+                } else {
+                    ""
+                },
+                if self.projection.overflow && self.presentation == EntryPresentation::Preview {
+                    " · scroll"
+                } else {
+                    ""
+                },
+                self.query_facts.as_ref().map_or("", OwnedQuery::status),
+            );
         }
-        self.notice = format!(
-            "{} {}{}{}{}",
-            self.projection.matched,
-            if self.presentation == EntryPresentation::Preview {
-                "entries"
-            } else {
-                "matches"
-            },
-            if self.projection.partial {
-                " · limited scan"
-            } else {
-                ""
-            },
-            if self.projection.overflow && self.presentation == EntryPresentation::Preview {
-                " · scroll"
-            } else {
-                ""
-            },
-            self.query_facts.as_ref().map_or("", OwnedQuery::status),
-        );
+        if let Some(error) = self.startup_query_error.as_ref() {
+            self.notice_is_error = true;
+            self.notice = error.clone();
+        }
     }
     pub(super) fn fit(&mut self, layout: FrameLayout) {
         self.fitted_layout = Some(layout);
@@ -2219,6 +2255,10 @@ fn prepare_entry_provider(
     size: ScreenSize,
     permit: &WorkerPermit,
 ) -> Result<(BufferKey, Buffer), String> {
+    let startup_query = options
+        .pick_startup
+        .as_ref()
+        .map(|startup| startup.query.clone());
     let load = if options.presentation == EntryPresentation::Preview {
         EntryLoad {
             snapshot: source.load_preview(root, policy, permit)?,
@@ -2237,16 +2277,38 @@ fn prepare_entry_provider(
     let entries = app.entries.as_mut().expect("assembled entry window");
     let pair = entries.allocations(layout);
     let options = entries.search_options;
-    let query = match Arc::clone(&entries.snapshot).prepare_query("", options, permit)? {
-        Some(query) => query,
-        None => Arc::new(LegacyQuery {
-            snapshot: entries.snapshot.clone(),
-            query: String::new(),
-        }),
-    };
+    let query_text = entries.query.clone();
+    let (query, query_error) =
+        match Arc::clone(&entries.snapshot).prepare_query(&query_text, options, permit) {
+            Ok(Some(query)) => (query, None),
+            Ok(None) => (
+                Arc::new(LegacyQuery {
+                    snapshot: entries.snapshot.clone(),
+                    query: query_text.clone(),
+                }) as Arc<dyn EntryQuery>,
+                None,
+            ),
+            Err(error) if startup_query.is_some() => {
+                let fallback =
+                    match Arc::clone(&entries.snapshot).prepare_query("", options, permit)? {
+                        Some(query) => query,
+                        None => Arc::new(LegacyQuery {
+                            snapshot: entries.snapshot.clone(),
+                            query: String::new(),
+                        }),
+                    };
+                (fallback, Some(error))
+            }
+            Err(error) => return Err(error),
+        };
     let facts = OwnedQuery::new(query);
-    let selected = (entries.presentation == EntryPresentation::Navigation)
-        .then(|| entries.snapshot.initial_selection())
+    let selected = query_error
+        .is_none()
+        .then(|| {
+            (entries.presentation == EntryPresentation::Navigation)
+                .then(|| entries.snapshot.initial_selection())
+                .flatten()
+        })
         .flatten();
     let projection = facts.project(
         pair.entries.height.max(1),
@@ -2256,10 +2318,11 @@ fn prepare_entry_provider(
     )?;
     entries.query_key = Some(QueryKey {
         revision: 0,
-        query: String::new(),
+        query: query_text,
         options,
     });
     entries.query_facts = Some(facts);
+    entries.startup_query_error = query_error;
     entries.install_projection(Prepared::new(0, projection));
     entries
         .buffer
@@ -2282,6 +2345,7 @@ fn assemble_entry_provider(
         presentation,
         root_policy,
         invocation,
+        pick_startup,
     } = options;
     let path = source.buffer_path(snapshot.root());
     let document = OutlineDocument::from_projection(
@@ -2304,6 +2368,9 @@ fn assemble_entry_provider(
     entries.invocation = invocation;
     entries.presentation = presentation;
     entries.previewing = presentation == EntryPresentation::Navigation;
+    if let Some(startup) = pick_startup.as_ref() {
+        entries.configure_pick_startup(startup);
+    }
     let pair = entries.allocations(app.frame_layout());
     entries.fitted_layout = Some(app.frame_layout());
     entries.size = (pair.entries.width, pair.entries.height);
@@ -2323,6 +2390,7 @@ fn prepare_seed_provider(
     mode: &'static MajorMode,
     root: &Path,
     policy: EntryPolicy,
+    pick_startup: Option<&PickStartup>,
     size: ScreenSize,
 ) -> Result<Option<(BufferKey, Buffer)>, String> {
     let Some(snapshot) = source.seed(root, policy) else {
@@ -2335,6 +2403,7 @@ fn prepare_seed_provider(
         policy,
         EntryProviderOptions {
             invocation: EntryInvocation::Launcher,
+            pick_startup: pick_startup.cloned(),
             ..EntryProviderOptions::default()
         },
         size,
@@ -2406,6 +2475,7 @@ impl Opening {
                     EntryProviderOptions {
                         root_policy,
                         invocation: EntryInvocation::Launcher,
+                        pick_startup: launch.pick_startup.clone(),
                         ..EntryProviderOptions::default()
                     },
                     size,
@@ -3675,6 +3745,7 @@ mod tests {
             &crate::mode::DIRECTORY_MODE,
             &fixture.0,
             EntryPolicy::default(),
+            None,
             ScreenSize {
                 width: 54,
                 height: 30,
@@ -3710,6 +3781,123 @@ mod tests {
         )
         .unwrap();
         assert_eq!(seed_key, full_key);
+    }
+
+    #[test]
+    fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
+        let fixture = FileFixture::new("launcher-query-startup");
+        let source = &crate::directory::DirectorySource;
+        let startup = PickStartup {
+            query: "chosen".to_owned(),
+            types: crate::pick::Types::DEFAULT,
+        };
+
+        for width in [100, 54] {
+            let size = ScreenSize { width, height: 30 };
+            let (_, seed_buffer) = prepare_seed_provider(
+                source,
+                &crate::mode::DIRECTORY_MODE,
+                &fixture.0,
+                EntryPolicy::default(),
+                Some(&startup),
+                size,
+            )
+            .unwrap()
+            .unwrap();
+            let Buffer::Document(seed_document) = seed_buffer else {
+                panic!("directory seed is a document provider")
+            };
+            let seed_app = &seed_document.app;
+            let seed = seed_app.entries.as_ref().unwrap();
+            assert!(seed.opening_pending());
+            assert_eq!(seed.query, startup.query);
+            assert_eq!(seed.input_cursor, startup.query.len());
+            assert!(seed.search_options.collect && seed.search_options.occurrences);
+            assert_eq!(seed.pick_types, Some(startup.types));
+            assert!(seed.preview_rect.width > 0 && seed.preview_rect.height > 0);
+            let seed_layout = seed.allocations(seed_app.frame_layout());
+
+            let (_, full_buffer) = prepare_entry_provider(
+                source,
+                &crate::mode::DIRECTORY_MODE,
+                &fixture.0,
+                EntryPolicy::default(),
+                EntryProviderOptions {
+                    invocation: EntryInvocation::Launcher,
+                    pick_startup: Some(startup.clone()),
+                    ..EntryProviderOptions::default()
+                },
+                size,
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+            let Buffer::Document(full_document) = full_buffer else {
+                panic!("directory provider is a document buffer")
+            };
+            let full_app = &full_document.app;
+            let full = full_app.entries.as_ref().unwrap();
+            assert_eq!(full.query, startup.query);
+            assert_eq!(full.query_key.as_ref().unwrap().query, startup.query);
+            assert!(!full.selectable.is_empty());
+            let full_layout = full.allocations(full_app.frame_layout());
+            assert_eq!(seed_layout.entries, full_layout.entries);
+            assert_eq!(seed_layout.preview, full_layout.preview);
+            assert_eq!(seed.size, full.size);
+        }
+    }
+
+    #[test]
+    fn invalid_initial_pick_query_keeps_the_loaded_listing_for_recovery() {
+        let fixture = FileFixture::new("launcher-query-error");
+        let startup = PickStartup {
+            query: "/chosen/g".to_owned(),
+            types: crate::pick::Types::DEFAULT,
+        };
+        let (_, buffer) = prepare_entry_provider(
+            &crate::directory::DirectorySource,
+            &crate::mode::DIRECTORY_MODE,
+            &fixture.0,
+            EntryPolicy::default(),
+            EntryProviderOptions {
+                invocation: EntryInvocation::Launcher,
+                pick_startup: Some(startup.clone()),
+                ..EntryProviderOptions::default()
+            },
+            ScreenSize {
+                width: 100,
+                height: 30,
+            },
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        let Buffer::Document(mut document) = buffer else {
+            panic!("directory provider is a document provider")
+        };
+        let entries = document.app.entries.as_mut().unwrap();
+        for _ in 0..8 {
+            if entries.acceptance_ready() {
+                break;
+            }
+            entries.wait_ready();
+        }
+        assert!(entries.acceptance_ready());
+        assert_eq!(entries.query, startup.query);
+        assert_eq!(entries.query_key.as_ref().unwrap().query, startup.query);
+        assert!(entries.query_facts.is_some());
+        assert!(entries.startup_query_error.is_some());
+        assert!(entries.notice_is_error);
+        assert!(entries.notice.contains("Unsupported regex flags: g"));
+        assert!(entries
+            .projection
+            .rows
+            .iter()
+            .any(|row| row.text.contains("chosen.org")));
+        assert!(entries
+            .projection
+            .rows
+            .iter()
+            .any(|row| row.candidate.is_some()));
+        assert!(!entries.selectable.is_empty());
     }
 
     fn incomplete_window(fixture: &FileFixture) -> EntryWindow {
@@ -3970,6 +4158,7 @@ mod tests {
                 mode: &crate::mode::DIRECTORY_MODE,
                 invocation_directory: invocation.clone(),
                 root: root_start,
+                pick_startup: None,
             };
             let opening = launch.admit(&mut nav, size).unwrap().unwrap();
             let seed_key = nav.key();
@@ -4010,6 +4199,7 @@ mod tests {
             mode: &crate::mode::DIRECTORY_MODE,
             invocation_directory: outside.0.clone(),
             root: EntryRootStart::Project,
+            pick_startup: None,
         }
         .admit(&mut nav, size)
         .unwrap()
@@ -4062,6 +4252,7 @@ mod tests {
             mode: &crate::mode::DIRECTORY_MODE,
             invocation_directory: nested.clone(),
             root: EntryRootStart::Explicit(broken_root.clone()),
+            pick_startup: None,
         };
         let first_opening = request.admit(&mut nav, size).unwrap().unwrap();
         poll_opening(&mut nav, first_opening);
@@ -4102,6 +4293,7 @@ mod tests {
             &crate::mode::DIRECTORY_MODE,
             &fixture.0,
             EntryPolicy::default(),
+            None,
             ScreenSize {
                 width: 54,
                 height: 30,
@@ -4151,6 +4343,7 @@ mod tests {
             &crate::mode::DIRECTORY_MODE,
             &fixture.0,
             EntryPolicy::default(),
+            None,
             ScreenSize {
                 width: 54,
                 height: 30,
@@ -4239,6 +4432,7 @@ mod tests {
             mode: &crate::mode::DIRECTORY_MODE,
             invocation_directory: fixture.0.clone(),
             root: EntryRootStart::Explicit(fixture.0.clone()),
+            pick_startup: None,
         }
         .admit(&mut nav, size)
         .unwrap()
