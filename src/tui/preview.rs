@@ -568,6 +568,25 @@ impl AuxiliaryPreview {
         buffer.view_mut().land_on_mark(&mark);
         Ok(Some((key, buffer)))
     }
+    /// Relative auxiliary scrolling uses the same presented witness and
+    /// checkpoint as picker interaction without admitting a provisional provider.
+    pub(super) fn scroll(
+        &mut self,
+        owner: super::buffer_store::BufferId,
+        command: super::keymap::Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> std::io::Result<()> {
+        if matches!(
+            command,
+            super::keymap::Command::PreviewScrollUp | super::keymap::Command::PreviewScrollDown
+        ) {
+            self.engine
+                .pointer_inner(None, Some(owner), command, row, column, serial)?;
+        }
+        Ok(())
+    }
     /// Admit the same proved preview click without transferring its provider.
     pub(super) fn pointer_mark(
         &mut self,
@@ -799,6 +818,17 @@ impl Preview {
         column: usize,
         serial: Option<u64>,
     ) -> std::io::Result<Option<FileMark>> {
+        self.pointer_inner(Some(nav), None, command, row, column, serial)
+    }
+    fn pointer_inner(
+        &mut self,
+        mut nav: Option<&mut Navigation>,
+        wheel_owner: Option<super::buffer_store::BufferId>,
+        command: super::keymap::Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> std::io::Result<Option<FileMark>> {
         if !matches!(
             command,
             super::keymap::Command::PreviewScrollUp
@@ -838,17 +868,50 @@ impl Preview {
         } else {
             None
         };
+        let wheel = matches!(
+            command,
+            super::keymap::Command::PreviewScrollUp | super::keymap::Command::PreviewScrollDown
+        );
         let buffer = if let Placement::Auxiliary { shown, .. } = &mut self.placement {
             let Some(mut current) = shown.take() else {
                 return Ok(None);
             };
-            if current.buffer.runtime().is_none() {
-                current.buffer = nav.admit_provider(current.buffer);
+            // A document's staging job belongs to its owned provider, not
+            // its view facade. Old painted geometry cannot authorize input
+            // while that provider prepares the replacement allocation.
+            if current.buffer.geometry_pending() {
+                *shown = Some(current);
+                return Ok(None);
             }
-            let buffer = current.buffer.runtime().expect("admitted preview").buffer;
+            let buffer = if wheel {
+                wheel_owner.or_else(|| {
+                    nav.as_ref().and_then(|nav| {
+                        nav.displayed_identity
+                            .as_ref()?
+                            .runtime()
+                            .map(|runtime| runtime.buffer)
+                    })
+                })
+            } else {
+                let Some(nav) = nav.as_deref_mut() else {
+                    *shown = Some(current);
+                    return Ok(None);
+                };
+                if current.buffer.runtime().is_none() {
+                    current.buffer = nav.admit_provider(current.buffer);
+                }
+                current.buffer.runtime().map(|runtime| runtime.buffer)
+            };
+            let Some(buffer) = buffer else {
+                *shown = Some(current);
+                return Ok(None);
+            };
             *shown = Some(current);
             buffer
         } else {
+            let Some(nav) = nav.as_deref() else {
+                return Ok(None);
+            };
             let Some(buffer) = nav
                 .displayed_identity
                 .as_ref()
@@ -860,7 +923,7 @@ impl Preview {
             buffer
         };
         let view = match &mut self.placement {
-            Placement::Window => nav.window_mut(),
+            Placement::Window => nav.expect("window preview host").window_mut(),
             Placement::Auxiliary {
                 shown: Some(shown), ..
             } => shown.buffer.view_mut(),
@@ -868,10 +931,6 @@ impl Preview {
         };
         let witness = view.preview_witness(buffer, layout);
 
-        let wheel = matches!(
-            command,
-            super::keymap::Command::PreviewScrollUp | super::keymap::Command::PreviewScrollDown
-        );
         if view.geometry_pending()
             || !painted.stamp.same_view(&witness)
             || (!wheel && painted.stamp != PaintStamp::of(&witness))
@@ -1616,6 +1675,96 @@ mod auxiliary_tests {
         preview.stage_paint(owner, layout);
         preview.commit_paint(Some(serial));
         layout
+    }
+
+    #[test]
+    fn auxiliary_wheel_requires_committed_geometry_and_keeps_provider_provisional() {
+        let nav = pointer_host();
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
+        preview.select(long_target("passive-scroll"), 80, 20);
+        settle(&mut preview);
+        let layout = preview.frame_layout().unwrap();
+        let point = preview.displayed_top_for_test();
+        preview.stage_paint(owner, layout);
+        preview
+            .scroll(
+                owner,
+                super::super::keymap::Command::PreviewScrollDown,
+                layout.rects.body.y,
+                layout.rects.body.x,
+                Some(1),
+            )
+            .unwrap();
+        assert_eq!(
+            preview.displayed_top_for_test(),
+            point,
+            "uncommitted drawing grants no wheel authority"
+        );
+        preview.commit_paint(Some(1));
+        preview
+            .scroll(
+                owner,
+                super::super::keymap::Command::PreviewScrollDown,
+                layout.rects.body.y,
+                layout.rects.body.x,
+                Some(2),
+            )
+            .unwrap();
+        assert_eq!(
+            preview.displayed_top_for_test(),
+            point,
+            "stale serial grants no wheel authority"
+        );
+        for _ in 0..4 {
+            preview
+                .scroll(
+                    owner,
+                    super::super::keymap::Command::PreviewScrollDown,
+                    layout.rects.body.y,
+                    layout.rects.body.x,
+                    Some(1),
+                )
+                .unwrap();
+        }
+        assert!(preview.displayed_top_for_test() > point);
+        assert!(
+            preview
+                .engine
+                .auxiliary_shown()
+                .unwrap()
+                .buffer
+                .runtime()
+                .is_none(),
+            "relative scrolling does not register a passive provider"
+        );
+        assert!(
+            preview.engine.interaction.is_some(),
+            "shared checkpoint owns manual scroll"
+        );
+        settle(&mut preview);
+        preview.resize(54, 14);
+        let top = preview.displayed_top_for_test();
+        preview
+            .scroll(
+                owner,
+                super::super::keymap::Command::PreviewScrollDown,
+                layout.rects.body.y,
+                layout.rects.body.x,
+                Some(1),
+            )
+            .unwrap();
+        assert_eq!(
+            preview.displayed_top_for_test(),
+            top,
+            "old allocation cannot scroll a refitted provider"
+        );
     }
 
     #[test]

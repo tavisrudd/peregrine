@@ -766,6 +766,26 @@ impl FrameLayout {
 /// A projection painter supplies rows and effects; the frame composes the
 /// same companion and contents leaves for every major mode.
 pub(super) trait WindowPaint {
+    /// Stage auxiliary providers with the host's real owner before presentation.
+    fn stage_auxiliary_paint(
+        &mut self,
+        _owner: super::buffer_store::BufferId,
+        _layout: FrameLayout,
+    ) {
+    }
+    /// Commit only successful completed frames; absent staging revokes old hits.
+    fn commit_auxiliary_paint(&mut self, _serial: Option<u64>) {}
+    /// Passive auxiliary views may consume named preview wheel commands.
+    fn auxiliary_scroll(
+        &mut self,
+        _owner: super::buffer_store::BufferId,
+        _command: super::keymap::Command,
+        _row: usize,
+        _column: usize,
+        _serial: Option<u64>,
+    ) -> io::Result<()> {
+        Ok(())
+    }
     fn reconcile_cursor(
         &mut self,
         _layout: FrameLayout,

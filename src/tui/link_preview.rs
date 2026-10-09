@@ -167,11 +167,9 @@ impl Companion {
         if let (Some(rect), Some(target)) = (rect, self.selected.as_ref()) {
             self.preview.set_frame_interval(interval);
             if changed || visibility_changed {
-                self.preview
-                    .select(target.clone(), rect.width, rect.height.saturating_sub(2));
+                self.preview.select(target.clone(), rect.width, rect.height);
             } else {
-                self.preview
-                    .resize(rect.width, rect.height.saturating_sub(2));
+                self.preview.resize(rect.width, rect.height);
             }
         }
         changed | visibility_changed | (visible && self.preview.poll())
@@ -202,8 +200,8 @@ impl Companion {
         owner: FrameLayout,
         rect: Rect,
     ) -> io::Result<()> {
-        // Reserve one label row above the ordinary shared provider painter.
-        // Failure names the selected link, never old rows under that label.
+        // Only loading and failure need an extra target label. Ready providers
+        // already have their ordinary header and filename modeline.
         if let Some(error) = self.preview.error() {
             let mut pane = canvas.region(rect);
             if let Some(selected) = &self.selected {
@@ -213,33 +211,23 @@ impl Companion {
             return Ok(());
         }
         let loading = self.preview.waiting();
-        let shown = self.preview.displayed_target();
-        let mut label = canvas.region(Rect { height: 1, ..rect });
-        if let Some(shown) = shown {
-            label.text(0, 0, self.label(shown), rect.width);
-        } else if let Some(selected) = &self.selected {
-            label.text(0, 0, self.label(selected), rect.width);
-        }
+        let provider = rect;
+        let layout = Self::provider_layout(owner, provider);
+        self.preview.draw_in(canvas, layout)?;
         if loading {
-            let mut status = canvas.region(Rect {
-                y: rect.y + 1,
-                height: 1,
-                ..rect
-            });
+            let mut status = canvas.region(Rect { height: 1, ..rect });
             status.text(0, 0, "Loading: ", rect.width);
             if let Some(selected) = &self.selected {
                 status.text(9, 0, self.label(selected), rect.width.saturating_sub(9));
             }
         }
-        let provider = Rect {
-            y: rect.y.saturating_add(2),
-            height: rect.height.saturating_sub(2),
-            ..rect
-        };
+        Ok(())
+    }
+    fn provider_layout(owner: FrameLayout, rect: Rect) -> FrameLayout {
         let mut layout = FrameLayout::in_rect(
             owner.frame,
             owner.window,
-            provider,
+            rect,
             PanelRequest {
                 active: false,
                 rows: 0,
@@ -248,7 +236,33 @@ impl Companion {
         );
         layout.active = false;
         layout.input_active = false;
-        self.preview.draw_in(canvas, layout)
+        layout
+    }
+    pub(super) fn stage_paint(
+        &mut self,
+        owner: super::buffer_store::BufferId,
+        layout: FrameLayout,
+    ) {
+        if let Some(rect) = layout
+            .link_preview
+            .filter(|_| self.visible && self.preview.error().is_none())
+        {
+            self.preview
+                .stage_paint(owner, Self::provider_layout(layout, rect));
+        }
+    }
+    pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
+        self.preview.commit_paint(serial);
+    }
+    pub(super) fn scroll(
+        &mut self,
+        owner: super::buffer_store::BufferId,
+        command: super::keymap::Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> io::Result<()> {
+        self.preview.scroll(owner, command, row, column, serial)
     }
 }
 impl App {
@@ -379,6 +393,47 @@ mod tests {
             OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
         App::from_document(&document, path, 100, 30)
     }
+    #[test]
+    fn ready_companion_uses_full_pane_without_duplicate_target_label() {
+        let mut app = linked();
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        let layout = app.frame_layout();
+        let rect = layout.link_preview.unwrap();
+        let companion = app.link_preview.as_mut().unwrap();
+        companion.preview.settle_for_test();
+        let mut canvas = Canvas::new(100, 30);
+        companion.draw(&mut canvas, layout, rect).unwrap();
+        let text = (rect.y..rect.y + rect.height)
+            .map(|row| {
+                canvas
+                    .row_text(row)
+                    .chars()
+                    .skip(rect.x)
+                    .take(rect.width)
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !text.contains("#*Alpha"),
+            "ready target label repeats provider information"
+        );
+        assert!(!text.contains("Loading:"));
+        assert_eq!(
+            text.matches("preview.org").count(),
+            1,
+            "filename is owned by modeline"
+        );
+        let provider = companion.preview.frame_layout().unwrap();
+        // WindowRects omit the frame-owned prompt and echo rows; the echo
+        // boundary measures the full requested provider surface.
+        assert_eq!(provider.echo.y + provider.echo.height, rect.height);
+    }
+
     #[test]
     fn long_prefix_keeps_visual_row_intent_through_reflow() {
         let path = std::path::Path::new("preview.org");
@@ -649,7 +704,20 @@ mod tests {
 
     #[test]
     fn unchanged_selection_and_companion_paint_allocate_nothing() {
-        let mut app = linked();
+        let mut navigation = super::super::navigation::Navigation::new(
+            linked(),
+            None,
+            false,
+            std::path::PathBuf::from("preview.org"),
+        );
+        let owner = navigation
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let app = &mut navigation.app;
         let row = app.link_hits()[0].row;
         app.set_point_row(row);
         app.toggle_link_preview();
@@ -674,6 +742,8 @@ mod tests {
                     .unwrap()
                     .draw(&mut canvas, layout, rect)
                     .unwrap();
+                super::super::window::WindowPaint::stage_auxiliary_paint(app, owner, layout);
+                super::super::window::WindowPaint::commit_auxiliary_paint(app, Some(1));
             }
         });
         assert_eq!(allocations, 0);

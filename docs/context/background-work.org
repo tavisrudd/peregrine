@@ -415,3 +415,7 @@ physical provider key; the producer supplies both without borrowing canonical
 window state. Snapshot loading preserves the captured interpretation mode and
 prepares independent folds. Hidden or closed companions revoke selection and
 cancel active work; showing retained content requests only visible styling.
+
+Visible companion readiness is polled before position notices and other idle
+notice timers, and pending preview work bypasses header and pulse deadline waits. Preview worker publication uses its existing result channel;
+notice fades cannot delay a keyboard-selected target until their next phase.

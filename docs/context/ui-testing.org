@@ -497,9 +497,21 @@ choom -n 1000 -- python3 scripts/zoxide_check.py --binary target/debug/org-view
 
 The completed-frame checker drives the named mode toggle, point precedence,
 passive companion input, unlinked rows and resize at desktop and phone widths.
-It reuses the core PTY observer and logging opener stubs.
+It reuses the core PTY observer and logging opener stubs. =--responsive= adds
+small local fixtures with distinct Org list-item rows: first-row fallback,
+next-row fallback while the pane is open, point on the second link on a row,
+hovered selection and cold hover from an unlinked heading. It reports elapsed
+write-to-completed-frame milliseconds and rejects responses exceeding 250 ms.
+This generous regression ceiling catches the position-notice delay rather than
+claiming the frame budget. =--wheel= checks independent scrolling of a long
+companion, unchanged contents point and one filename modeline without a repeated
+target header. =--bottom= includes phone placement in the optional checks.
+
+For a retained control that cannot open from cold hover, invoke
+=check_responsiveness(binary, root, width, deadline=None, cold_hover=False)= or
+=--responsive --measure-only=. Candidate acceptance uses the full checks.
 
 #+begin_src sh
 # Python must supply pyte; the viewer process group is stopped on every exit.
-choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org-view --hover --bottom
+choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org-view --hover --bottom --responsive --wheel
 #+end_src

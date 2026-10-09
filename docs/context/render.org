@@ -679,6 +679,12 @@ inputs count toward the query byte budget.
   are kept, so a warm index allocates nothing. The one read of the styled
   output remains until the render writes typed runs (the spike's card
   sequence).
+- Document hover survives reflow and prepared-stage adoption only when the same
+  canonical target span and preparation revision still identify the link under
+  the retained window-local pointer. Projection boundaries remap its displayed
+  row tuple through existing link hits; wrapping, folding or replacement that
+  removes the hit clears hover and its transient echo. This bounded revalidation
+  allocates nothing and adds no ordinary per-frame source scan.
 - The viewer's own hash maps (Markdown heading slugs and anchor targets,
   resolved code-span targets, Org =CUSTOM_ID= labels) use =StableHashMap=
   in =src/render.rs=, whose SipHash keys are fixed. Randomly seeded keys gave

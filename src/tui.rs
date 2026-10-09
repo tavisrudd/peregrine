@@ -997,6 +997,33 @@ impl window::WindowInput for App {
 }
 
 impl window::WindowPaint for App {
+    fn stage_auxiliary_paint(
+        &mut self,
+        owner: buffer_store::BufferId,
+        layout: window::FrameLayout,
+    ) {
+        if let Some(companion) = self.link_preview.as_mut() {
+            companion.stage_paint(owner, layout);
+        }
+    }
+    fn commit_auxiliary_paint(&mut self, serial: Option<u64>) {
+        if let Some(companion) = self.link_preview.as_mut() {
+            companion.commit_paint(serial);
+        }
+    }
+    fn auxiliary_scroll(
+        &mut self,
+        owner: buffer_store::BufferId,
+        command: keymap::Command,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> io::Result<()> {
+        if let Some(companion) = self.link_preview.as_mut() {
+            companion.scroll(owner, command, row, column, serial)?;
+        }
+        Ok(())
+    }
     fn reconcile_cursor(
         &mut self,
         layout: window::FrameLayout,
@@ -3154,6 +3181,7 @@ impl App {
     /// highlighted and its target echoed. Motion and clicks both call it.
     /// Returns true when the highlight or the echo changed.
     fn update_hover_in(&mut self, mouse: MouseEvent, body: Option<window::InputRegion>) -> bool {
+        self.hover_pointer = Some(mouse);
         let span = self.link_span_at_in(mouse, body);
         let hovered = span.map(|hit| (hit.row, hit.start, hit.end));
         // Motion over the link already hovered and echoed changes nothing,
@@ -7648,6 +7676,18 @@ fn run_core(
                 // overlay closes but before the directory is painted again.
                 if runtime.frame.input.overlay.is_none() {
                     entry_pointer::stage(&mut runtime.navigation, layout);
+                    if let Some(owner) = runtime
+                        .navigation
+                        .displayed_identity
+                        .as_ref()
+                        .and_then(|identity| identity.runtime())
+                        .map(|runtime| runtime.buffer)
+                    {
+                        runtime
+                            .navigation
+                            .window_mut()
+                            .stage_auxiliary_paint(owner, layout);
+                    }
                     runtime.stage_other_entry_rows();
                 }
                 if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
@@ -7676,6 +7716,10 @@ fn run_core(
                     &mut runtime.navigation,
                     runtime.frame.display.presenter.presented_serial(),
                 );
+                runtime
+                    .navigation
+                    .window_mut()
+                    .commit_auxiliary_paint(serial);
                 runtime.commit_other_entry_rows();
                 runtime.frame.display.presented = layout;
                 if runtime.frame.input.deferred_event.is_none() {
@@ -7944,7 +7988,11 @@ fn run_core(
             .into_iter()
             .flatten()
             .min();
-            if let Some(due) = pulse_due {
+            // A visible preview still loading must reach result collection
+            // before a header hold or pulse deadline can put the loop to sleep.
+            let companion_waiting = runtime.navigation.source_view.is_none()
+                && runtime.navigation.app.link_preview_waiting();
+            if let Some(due) = pulse_due.filter(|_| !companion_waiting) {
                 if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
                     // Run the ordinary result collection on each animation
                     // deadline. Its waits are disabled for this already-paced
@@ -8413,6 +8461,16 @@ fn run_core(
         if deadline_frame && !key_input::poll(Duration::ZERO)? {
             continue;
         }
+        // Preview workers publish through their channel without a terminal wake.
+        // Poll ready content before notice fade timers can hold up publication.
+        if runtime.navigation.source_view.is_none()
+            && runtime.navigation.app.link_preview_waiting()
+            && early_event.is_none()
+            && runtime.frame.input.deferred_event.is_none()
+            && !key_input::poll(Duration::from_millis(1))?
+        {
+            continue;
+        }
         if early_event.is_none() && runtime.frame.input.deferred_event.is_none() {
             if let Some(due) = runtime.frame.input.which_key_due {
                 if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
@@ -8475,14 +8533,6 @@ fn run_core(
                 Duration::from_millis(16),
                 entry_view::EntryWindow::poll_interval,
             ))?
-        {
-            continue;
-        }
-        if runtime.navigation.source_view.is_none()
-            && runtime.navigation.app.link_preview_waiting()
-            && early_event.is_none()
-            && runtime.frame.input.deferred_event.is_none()
-            && !key_input::poll(Duration::from_millis(1))?
         {
             continue;
         }
@@ -8823,6 +8873,9 @@ fn run_core(
         let mouse_target = if let Event::Mouse(mouse) = input {
             runtime.pointer_at(mouse);
             if runtime.divider_input(mouse) {
+                continue;
+            }
+            if runtime.auxiliary_input(mouse)? {
                 continue;
             }
             // A press in another window selects it, then lands there once

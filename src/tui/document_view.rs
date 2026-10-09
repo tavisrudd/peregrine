@@ -120,6 +120,8 @@ pub(super) struct App {
     /// the content range it scanned.
     pub(super) layout_matches: Option<((usize, usize), MatchedRows)>,
     pub(super) hovered_link: Option<(usize, usize, usize)>,
+    /// Last window-local pointer used to resolve a contents link hover.
+    pub(super) hover_pointer: Option<MouseEvent>,
     pub(super) echo_message: Option<Echo>,
     /// The window's header line over this buffer's outline.
     pub(super) header: HeaderLine,
@@ -364,6 +366,7 @@ impl App {
             full_matches: None,
             layout_matches: None,
             hovered_link: None,
+            hover_pointer: None,
             echo_message: None,
             header: HeaderLine::default(),
             modeline: ModelineCache::default(),

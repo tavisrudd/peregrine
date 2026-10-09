@@ -139,6 +139,102 @@ def check_wrapped(binary: Path, root: Path, *, with_bottom: bool = False) -> Non
         viewer.close()
 
 
+
+def check_responsiveness(binary: Path, root: Path, width: int, *,
+                         deadline: float | None = 0.25,
+                         cold_hover: bool = True) -> dict[str, float]:
+    """Measure write-to-complete-frame latency; a None deadline is diagnostic.
+
+    cold_hover=False keeps the retained baseline measurable when its cold-hover
+    path cannot open a pane. Candidate acceptance includes this route.
+    """
+    origin = root / "response-origin.org"
+    origin.write_text(
+        "#+STARTUP: showall\n* Response origin\n"
+        "- first [[file:response-alpha.org][FIRST LINK]]\n"
+        "- next [[file:response-beta.org][NEXT LINK]] "
+        "[[file:response-gamma.org][POINT LINK]]\n"
+    )
+    for name in ("alpha", "beta", "gamma"):
+        (root / f"response-{name}.org").write_text(
+            f"#+STARTUP: showall\n* Response {name}\n{name.upper()} RESPONSE BODY\n"
+        )
+    elapsed: dict[str, float] = {}
+
+    def observe(viewer: Viewer, route: str, action, marker: str) -> None:
+        before = viewer.frames
+        started = time.monotonic()
+        action()
+        viewer.wait_for(lambda screen: viewer.frames > before and marker in screen,
+                        f"{route} response", timeout=deadline if deadline is not None else 3.0)
+        elapsed[route] = (time.monotonic() - started) * 1000
+
+    def enable(viewer: Viewer) -> None:
+        viewer.wait_text("FIRST LINK")
+        before = viewer.frames
+        viewer.execute("org-link-preview-mode")
+        viewer.wait_for(lambda screen: viewer.frames > before and "M-x" not in screen,
+                        "enabled companion on unlinked heading")
+        assert "RESPONSE BODY" not in viewer.text()
+
+    with Viewer(binary, [origin], width, root) as viewer:
+        enable(viewer)
+        observe(viewer, "first-row", lambda: viewer.send(b"\x1b[B"), "ALPHA RESPONSE BODY")
+        observe(viewer, "next-row", lambda: viewer.send(b"\x1b[B"), "BETA RESPONSE BODY")
+        # List items keep these fallback rows distinct in Org's projection.
+        # Move inside the second link, proving point overrides the first link.
+        row = viewer.rows()[viewer.screen.cursor.y]
+        destination = row.index("POINT LINK") + 1
+        distance = destination - viewer.screen.cursor.x
+        assert distance > 0, f"expected second link after point: {row!r}"
+        observe(viewer, "point-second-link",
+                lambda: viewer.send(b"\x1b[C" * distance), "GAMMA RESPONSE BODY")
+        point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
+        observe(viewer, "hover", lambda: hover(viewer, "FIRST LINK"), "ALPHA RESPONSE BODY")
+        assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == point, "hover moved point"
+        assert not viewer.open_log.exists(), "responsive preview performed external handoff"
+    if cold_hover:
+        cold_root = root / "cold-hover"
+        cold_root.mkdir()
+        with Viewer(binary, [origin], width, cold_root) as viewer:
+            enable(viewer)
+            point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
+            observe(viewer, "cold-hover", lambda: hover(viewer, "FIRST LINK"),
+                    "ALPHA RESPONSE BODY")
+            assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == point, "cold hover moved point"
+            assert not viewer.open_log.exists(), "cold hover performed external handoff"
+    return elapsed
+
+
+def check_wheel(binary: Path, root: Path, width: int) -> None:
+    """Scroll a long passive provider independently of the contents window."""
+    origin = root / "wheel-origin.org"
+    origin.write_text(
+        "#+STARTUP: showall\n* Wheel origin\n"
+        "- open [[file:wheel-target.org][WHEEL LINK]]\n"
+    )
+    (root / "wheel-target.org").write_text(
+        "#+STARTUP: showall\n* Wheel target\n"
+        + "".join(f"- WHEEL ROW {index:03d}\n" for index in range(80))
+    )
+    with Viewer(binary, [origin], width, root) as viewer:
+        viewer.wait_text("WHEEL LINK")
+        viewer.execute("org-link-preview-mode")
+        viewer.send(b"\x1b[B")
+        viewer.wait_text("WHEEL ROW 000")
+        point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
+        assert viewer.text().count("wheel-target.org") == 1, "duplicate preview filename chrome"
+        assert "file:wheel-target.org" not in viewer.text(), "redundant selected-target header"
+        # The event is addressed to a provider row, regardless of placement.
+        viewer.click("WHEEL ROW 000", button=65)
+        viewer.wait_for(lambda screen: "WHEEL ROW 000" not in screen and "WHEEL ROW" in screen,
+                        "independent preview wheel scrolling")
+        assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == point, "preview wheel moved contents point"
+        assert "WHEEL LINK" in viewer.text(), "preview wheel scrolled contents window"
+        assert viewer.text().count("wheel-target.org") == 1, "wheel duplicated filename modeline"
+        assert not viewer.open_log.exists(), "preview wheel performed external handoff"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
@@ -146,7 +242,15 @@ def main() -> None:
                         help="also check passive mouse-hover precedence")
     parser.add_argument("--bottom", action="store_true",
                         help="expect bottom previews at phone width and check prompt restoration")
+    parser.add_argument("--responsive", action="store_true",
+                        help="check small local link responses within 250 ms, including cold hover")
+    parser.add_argument("--measure-only", action="store_true",
+                        help="with --responsive, measure retained baseline without deadline or cold hover")
+    parser.add_argument("--wheel", action="store_true",
+                        help="check independent long-preview wheel scrolling and filename chrome")
     args = parser.parse_args()
+    if args.measure_only and not args.responsive:
+        parser.error("--measure-only requires --responsive")
     scratch = Path.home() / ".cache/org-view/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="link-preview-", dir=scratch) as directory:
@@ -159,6 +263,22 @@ def main() -> None:
         root.mkdir()
         check_wrapped(args.binary.resolve(), root, with_bottom=args.bottom)
         print("PASS wrapped-row link preview")
+        for width in ((100, 54) if args.bottom else (100,)):
+            if args.responsive:
+                root = Path(directory) / f"response-{width}"
+                root.mkdir()
+                elapsed = check_responsiveness(
+                    args.binary.resolve(), root, width,
+                    deadline=None if args.measure_only else 0.25,
+                    cold_hover=not args.measure_only,
+                )
+                print(f"PASS link responsiveness at {width} columns: "
+                      + ", ".join(f"{route}={ms:.1f} ms" for route, ms in elapsed.items()))
+            if args.wheel:
+                root = Path(directory) / f"wheel-{width}"
+                root.mkdir()
+                check_wheel(args.binary.resolve(), root, width)
+                print(f"PASS independent link-preview wheel at {width} columns")
 
 
 if __name__ == "__main__":

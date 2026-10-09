@@ -1142,7 +1142,9 @@ ordinary redraw does not retry the same unstable placement. Unchanged selection
 checks and warmed companion painting allocate nothing. The window
 facade owns target intent and request identity; =AuxiliaryPreview= owns its
 provisional provider, cancellation, readiness and publication. Geometry stages
-carry scalar space intent and retain the live companion on adoption. Shared
+carry scalar space intent and retain the live companion on adoption. Hover is
+revalidated against the same source link under the retained pointer after
+projection changes; moving the label away from that pointer clears hover. Shared
 frame policy chooses a right pane or a bottom pane, with origin chrome and
 active panels retaining priority. Bottom placement hides during searches and
 covered prompts, and restoration selects the current eligible target. Cached
@@ -1165,7 +1167,10 @@ Link previews prepare an independent interpretation, preserving the source
 snapshot and explicit mode. They do not change canonical origin or peer folds.
 Prepared producers report their resolved physical provider key separately from
 request identity. Passive publication keeps the last displayed target while the
-new selection loads, and labels identify those states separately. Failures show
+new selection loads. The provider modeline names the displayed file, and
+a temporary loading message names the selected target. Wheel input scrolls the
+shown provider through the shared preview engine without moving contents point.
+Failures show
 only their own explanation. Clearing intent cancels and removes stale content;
 hiding cancels mode-runtime, syntax and optional search demand while retaining
 cached content and target intent. Repeated links with the same textual target

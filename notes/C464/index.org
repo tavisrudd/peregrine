@@ -1,0 +1,131 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C464
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User reports link previews orders of magnitude slower than x d / x f; diagnose and restore responsive loading.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a121ab-e15b-71ef-856f-0830d00e61d8
+:ADDED: [2026-10-09 Fri 10:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 10:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C464 — Responsive link preview
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a121ab-e15b-71ef-856f-082f4e124bf3
+:ADDED: [2026-10-09 Fri 10:17]
+:END:
+
+The passive companion from [[file:../C319/index.org][C319]] must respond promptly to
+the hovered link, the link at point and the first link on the current visual row.
+Keyboard changes currently wait for position notices, and opening from hover on
+an unlinked row loses hover during geometry preparation. The user also requests
+one filename modeline and wheel scrolling inside the companion, matching pickers.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a121ab-e15b-71ef-856f-082e8a2266c7
+:ADDED: [2026-10-09 Fri 10:17]
+:END:
+
+Allowed paths are the shared input loop, preview options and pointer routing,
+document hover correspondence and prepared-stage adoption, their regression tests,
+terminal check scripts, README and routed context documents. Preserve shared
+provider preparation, source origins and passive contents point.
+
+The gate is prompt publication for all three selection sources, cold hover opening,
+no duplicate file header and independent preview wheel movement at desktop and
+phone widths. Validate real terminal frames and private-tmux screenshots, full
+code and docs checks, independent review and a retained performance comparison.
+
+* DONE Responsive companion interaction
+:PROPERTIES:
+:ID: org:01a121ab-e15b-71ef-856f-082d8cb62b3e
+:ADDED: [2026-10-09 Fri 10:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 10:51] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+
+The position notice waits up to one second before companion readiness is polled.
+The clean control showed a 901 ms point-selected target change, a 101 ms row
+change and a 39 ms hover change on a small local fixture at width 100. Cold
+hover from the heading did not open within two seconds. At width 54, first-row
+and next-row fallback each waited about one second.
+
+Move readiness polling before notice waits while preserving pending-input
+priority. Retain validated hover through layout preparation, use the shared
+preview chrome option and route wheel movement through the shared preview engine.
+The expected cost removes the notice delay without adding per-row or per-frame
+work; correctness and completed-frame latency must verify that estimate.
+
+The companion now polls before notice waits and bypasses header/pulse sleeps
+while its selected preview is pending. This keeps ordinary frame pacing and
+pending-input priority. Hover restoration validates the same canonical target
+span and preparation revision under the retained pointer after reflow or stage
+adoption, so an unlinked point can open a hovered target without moving point.
+The provider owns its filename modeline; ready previews have no extra target
+header. Named preview wheel commands use the shared engine, including inactive
+windows, and preserve origin point and focus. Pending provider geometry rejects
+old pointer input before admission or checkpoint changes.
+
+Workspace tests, formatting and clippy pass with zero warnings. Regression
+coverage includes hover invalidation after wrapping, folding and replacement;
+completed-frame pointer authority and stale allocations; provisional provider
+retention; inactive-window focus; and allocation-free warm selection, painting,
+witness staging and hover revalidation. Real terminal frames and opened private
+terminal screenshots verified desktop, phone, cold hover and inactive-pane wheel
+behavior. Existing file-preview wheel, click, cancellation and resize checks
+passed for Org, Markdown and Rust in both pickers at both widths.
+
+The directory-tree subsection of the older pointer checker uses
+=/preview-folder$/=, which returns zero matches in both retained arms. Its
+stale fixture is outside this fix; the file-preview and inactive-window checks
+were exercised separately. This limits that checker's full-suite result, not
+the companion acceptance evidence.
+
+A six-round interleaved comparison used clean control =cc667e932803= and its
+retained working-tree candidate with this implementation, rustc 1.99.0, CPU 18,
+address randomization disabled and a discarded warmup for each arm and width.
+The small local fixture comes from =scripts/link_preview_check.py=; its origin
+SHA-256 is =ff70d509d9da99784162910068643b38f127bf6fae63252495f278320bd318dc=.
+The following medians measure input write to completed terminal frame in
+milliseconds. The control null closely reproduces the control delays.
+
+| Width | Selection             | Control | Candidate | Control null |
+|-------+-----------------------+---------+-----------+--------------|
+|   100 | First row             |     5.8 |       5.3 |          5.5 |
+|   100 | Next row              |   103.1 |      34.5 |        102.9 |
+|   100 | Second link at point  |   899.7 |      27.8 |        899.6 |
+|   100 | Hover                 |    39.5 |       5.0 |         39.0 |
+|    54 | First row             |  1003.5 |      36.8 |       1003.6 |
+|    54 | Next row              |  1003.9 |      36.3 |       1003.3 |
+|    54 | Second link at point  |    70.5 |      71.1 |         71.0 |
+|    54 | Hover                 |     3.0 |       3.0 |          3.0 |
+
+Separate cold-hover acceptance completed in about 5 ms at desktop width and
+37 ms at phone width; the control could not open from that position. These are
+local scheduling and observer timings, not an SSH or physical display floor.
+The phone's already-responsive point and hover paths are a wash.
+
+The ordinary retained comparison used the render ADR corpus
+(SHA-256 =c8a439fddc11b61cc9a4a16266742707ba7483fca4059cfe60d84cf7f6bae702=),
+source scrolling and the existing file-picker workload with the same arm
+rotation. Print output and scroll parity passed. Print instruction ratios were
+0.9999 at width 100 and 0.9998 at width 54, with an exact 1.0000 null and fully
+enabled counters: a wash. Cycle subtraction was noisy and supplies no speed
+claim. Warm source frame medians differed by at most one microsecond. Picker
+selection coalescing matched and its key/final-preview latencies stayed within
+the null variation. Those disabled-companion workloads establish regression
+coverage; the enabled companion fixture establishes the removed delays.

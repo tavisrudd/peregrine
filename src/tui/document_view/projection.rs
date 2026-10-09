@@ -7,7 +7,63 @@ use super::*;
 /// is cut as before and the full render supplies it.
 const PREVIEW_BLOCK_CAP: usize = 256 * 1024;
 
+pub(super) struct HoverWitness {
+    revision: crate::document::PreparedRevision,
+    target: (usize, usize),
+    anchor: bool,
+    pointer: MouseEvent,
+}
+
 impl App {
+    /// Source identity survives relayout; the displayed row tuple does not.
+    pub(super) fn capture_link_hover(&self) -> Option<HoverWitness> {
+        let (row, start, end) = self.hovered_link?;
+        let hit = self
+            .view
+            .links_on(row)
+            .iter()
+            .find(|hit| hit.start == start && hit.end == end)?;
+        Some(HoverWitness {
+            revision: self.buffer.document.revision(),
+            target: (
+                self.source_byte_base.checked_add(hit.drawn.target.0)?,
+                self.source_byte_base.checked_add(hit.drawn.target.1)?,
+            ),
+            anchor: hit.drawn.anchor,
+            pointer: self.hover_pointer?,
+        })
+    }
+
+    /// Keep a hover only when the same source link remains under the pointer.
+    pub(super) fn restore_link_hover(&mut self, witness: Option<HoverWitness>) {
+        let hovered = witness.and_then(|witness| {
+            if witness.revision != self.buffer.document.revision() || self.tree_only() {
+                return None;
+            }
+            let layout = self.frame_layout();
+            let hit = self.link_span_at_in(
+                witness.pointer,
+                layout.body_input(window::MouseTarget::Window(layout.window)),
+            )?;
+            let target = (
+                self.source_byte_base.checked_add(hit.drawn.target.0)?,
+                self.source_byte_base.checked_add(hit.drawn.target.1)?,
+            );
+            (target == witness.target && hit.drawn.anchor == witness.anchor)
+                .then_some((hit.row, hit.start, hit.end))
+        });
+        if hovered.is_none()
+            && self.hovered_link.is_some()
+            && self
+                .echo_message
+                .as_ref()
+                .is_some_and(|echo| echo.kind() == EchoKind::Transient)
+        {
+            self.echo_message = None;
+        }
+        self.hovered_link = hovered;
+    }
+
     /// Render a bounded window around the viewport with the new fold and
     /// drawer state, so the change shows before the background render of the
     /// whole file lands. Returns `None` when the anchor lies above the window,
@@ -435,6 +491,7 @@ impl App {
     }
 
     pub(in crate::tui) fn reflow(&mut self, width: usize, height: usize) {
+        let hovered = self.capture_link_hover();
         let precise_point = self.source_point().cloned();
         if let Some(point) = precise_point.as_ref() {
             self.cursor_visibility
@@ -539,7 +596,6 @@ impl App {
         self.prefetch_cursor = 0;
         self.view.index_rows();
         self.layout_matches = None;
-        self.hovered_link = None;
         self.cursor = self.cursor.min(self.view.row_count().saturating_sub(1));
         if let Some(mode) = self.search().map(|s| s.mode) {
             if mode == SearchMode::Lines {
@@ -618,6 +674,7 @@ impl App {
         if self.tree_only() {
             self.prepare_tree_rows();
         }
+        self.restore_link_hover(hovered);
     }
 
     /// Whether the rows on hand were laid out for another body size, so the

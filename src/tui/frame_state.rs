@@ -500,6 +500,89 @@ impl SessionRuntime {
         }
     }
 
+    /// Passive pane wheel input uses the same named preview commands and
+    /// completed-frame witness as entry previews, without selecting its host.
+    pub(super) fn auxiliary_input(&mut self, mouse: MouseEvent) -> io::Result<bool> {
+        if !self.frame.input.overlay.is_none() {
+            return Ok(false);
+        }
+        let contains = |layout: window::FrameLayout| {
+            layout.link_preview.is_some_and(|rect| {
+                (mouse.column as usize)
+                    .checked_sub(rect.x)
+                    .is_some_and(|column| column < rect.width)
+                    && (mouse.row as usize)
+                        .checked_sub(rect.y)
+                        .is_some_and(|row| row < rect.height)
+            })
+        };
+        let layout = if contains(self.frame.display.presented) {
+            Some(self.frame.display.presented)
+        } else {
+            self.frame
+                .display
+                .others
+                .iter()
+                .copied()
+                .find(|layout| contains(*layout))
+        };
+        let Some(layout) = layout else {
+            return Ok(false);
+        };
+        let reference = self.reference(layout.window);
+        let selected = layout.window == self.frame.selection.selected();
+        let owner = if selected {
+            self.navigation
+                .displayed_identity
+                .as_ref()
+                .and_then(|identity| identity.runtime())
+        } else {
+            self.navigation.parked_runtime(reference)
+        };
+        let Some(owner) = owner else {
+            return Ok(false);
+        };
+        let mode = if selected {
+            self.navigation.major_mode()
+        } else {
+            let Some(view) = self.navigation.parked_view(reference) else {
+                return Ok(false);
+            };
+            view.major_mode()
+        };
+        let command = self.frame.input.keymap.mouse_command_for(
+            mode,
+            &[keymap::Mode::Minibuffer],
+            keymap::PointerArea::PreviewContent,
+            mouse,
+        );
+        let Some(command @ (ViewCommand::PreviewScrollUp | ViewCommand::PreviewScrollDown)) =
+            command
+        else {
+            return Ok(false);
+        };
+        let serial = self.frame.display.presenter.presented_serial();
+        if selected {
+            self.navigation.window_mut().auxiliary_scroll(
+                owner.buffer,
+                command,
+                mouse.row as usize,
+                mouse.column as usize,
+                serial,
+            )?;
+        } else if let Some(view) = self.navigation.parked_view_mut(reference) {
+            view.view_mut().auxiliary_scroll(
+                owner.buffer,
+                command,
+                mouse.row as usize,
+                mouse.column as usize,
+                serial,
+            )?;
+        }
+        self.frame.display.redraw = true;
+        Ok(true)
+    }
+
     /// Route `mouse` to the other visible window under it, if any. A press
     /// selects that window, as in Emacs, and continues there; the wheel
     /// scrolls it without selecting it.
@@ -812,6 +895,11 @@ impl SessionRuntime {
         for index in 0..self.frame.display.others.len() {
             let layout = self.frame.display.others[index];
             let reference = self.reference(layout.window);
+            if let Some(owner) = self.navigation.parked_runtime(reference) {
+                if let Some(view) = self.navigation.parked_view_mut(reference) {
+                    view.view_mut().stage_auxiliary_paint(owner.buffer, layout);
+                }
+            }
             if let Some((runtime, _, entries)) = self.navigation.parked_entry_window(reference) {
                 entry_pointer::stage_window(entries, runtime, layout);
             }
@@ -823,6 +911,9 @@ impl SessionRuntime {
         for index in 0..self.frame.display.others.len() {
             let layout = self.frame.display.others[index];
             let reference = self.reference(layout.window);
+            if let Some(view) = self.navigation.parked_view_mut(reference) {
+                view.view_mut().commit_auxiliary_paint(serial);
+            }
             if let Some((_, _, entries)) = self.navigation.parked_entry_window(reference) {
                 entry_pointer::commit_window(entries, serial);
                 entries.commit_preview_paint(serial);
@@ -2171,6 +2262,103 @@ mod tests {
             .draw_in(&mut session.frame.display.canvas, layout)
             .unwrap();
         session.draw_other_windows(layout).unwrap();
+    }
+
+    #[test]
+    fn passive_companion_wheel_in_parked_window_preserves_focus_and_origin_points() {
+        let fixture = Fixture::new("passive-wheel-parked");
+        fs::write(
+            fixture.path("a.org"),
+            "#+STARTUP: showall\n* Origin\n[[file:b.org][target]]\n",
+        )
+        .unwrap();
+        let width = 210;
+        let mut session = session(&fixture, width);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        let selected = session.frame.selection.selected();
+        let other = session.frame.selection.windows().next(selected).unwrap();
+        land_other_window(&mut session);
+        {
+            let app = parked_app(&mut session, other);
+            app.set_point_row(app.link_hits()[0].row);
+            app.toggle_link_preview();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                app.poll_link_preview(false, Duration::ZERO);
+                if app.reflow_pending() {
+                    app.reflow(app.width, app.height);
+                }
+                if !app.link_preview_waiting() && !app.reflow_pending() {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "parked link preview never settled"
+                );
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        let point = parked_app(&mut session, other).source_point().cloned();
+        let selected_point = session.navigation.app.source_point().cloned();
+        let layout = draw_frame(&mut session, width);
+        session.frame.display.presented = layout;
+        session.stage_other_entry_rows();
+        session
+            .frame
+            .display
+            .presenter
+            .present(&mut Vec::new(), &mut session.frame.display.canvas)
+            .unwrap();
+        session.commit_other_entry_rows();
+        let pane = session
+            .frame
+            .display
+            .others
+            .iter()
+            .find(|layout| layout.window == other)
+            .unwrap()
+            .link_preview
+            .unwrap();
+        let body = |session: &SessionRuntime| {
+            (pane.y + 1..pane.y + pane.height - 2)
+                .map(|row| {
+                    session
+                        .frame
+                        .display
+                        .canvas
+                        .row_text(row)
+                        .chars()
+                        .skip(pane.x)
+                        .take(pane.width)
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let before = body(&session);
+        let event = mouse(
+            MouseEventKind::ScrollDown,
+            (pane.x + 2) as u16,
+            (pane.y + 2) as u16,
+        );
+        for _ in 0..4 {
+            assert!(session.auxiliary_input(event).unwrap());
+        }
+        land_other_window(&mut session);
+        draw_frame(&mut session, width);
+        assert_ne!(
+            body(&session),
+            before,
+            "wheel must change parked preview rows"
+        );
+        assert_eq!(session.frame.selection.selected(), selected);
+        assert_eq!(
+            session.navigation.app.source_point(),
+            selected_point.as_ref()
+        );
+        assert_eq!(
+            parked_app(&mut session, other).source_point(),
+            point.as_ref()
+        );
     }
 
     #[test]

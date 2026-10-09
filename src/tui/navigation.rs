@@ -206,7 +206,7 @@ pub(super) fn modified_now(key: &BufferKey) -> io::Result<Option<SystemTime>> {
 }
 
 impl Buffer {
-    fn major_mode(&self) -> &'static MajorMode {
+    pub(super) fn major_mode(&self) -> &'static MajorMode {
         match self {
             Buffer::Document(document) => document.app.major_mode,
             Buffer::Source(view) => view.major_mode,
