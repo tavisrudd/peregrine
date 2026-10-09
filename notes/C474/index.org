@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C474
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User: ov pick adds an extra left column and flickers on first draw; reuse the column under the > marker for selection background.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a1224a-34e0-7138-b278-8f0295c36061
+:ADDED: [2026-10-09 Fri 13:10]
+:END:
+#+title: C474 — Reuse the existing picker gutter column
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1224a-34e0-7138-b278-8f010eb15f5f
+:ADDED: [2026-10-09 Fri 13:10]
+:END:
+
+=ov pick= currently adds a column to the left of the directory tree for its
+selection gutter. The tree shifts horizontally when the first picker frame is
+painted, producing a visible startup flicker.
+
+The user wants the original tree alignment: keep the =>= focus marker in its
+existing column and render the green collection indicator by changing the
+background of that same column beneath the marker. Do not reserve another
+column or indent the tree to make room for selection state.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1224a-34e0-7138-b278-8f00d73c0693
+:ADDED: [2026-10-09 Fri 13:10]
+:END:
+
+Inspect shared entry projection, picker selection painting and initial layout
+admission. Restrict implementation to the shared gutter geometry and painting,
+its regression and terminal checks, and affected documentation. Preserve the
+existing selection color, focus marker and collection behavior.
+
+Gate on stable tree columns from the initial through settled frame, at desktop
+and phone widths, with empty and populated collections. Check query changes,
+directory descent, resizing and pointer coordinates. Normal directory mode and
+standalone picker mode should use the same tree alignment.
+
+* TODO Reuse the existing picker gutter column
+:PROPERTIES:
+:ID: org:01a1224a-34df-7135-bd6b-586e8c1645c5
+:ADDED: [2026-10-09 Fri 13:10]
+:END:
+
+Use a shared geometry or painting option instead of a separate picker tree
+layout. Establish the gutter width before the first projection and paint only
+the background in the existing marker column. Preserve the foreground focus
+marker and collection visibility. Coordinate selection eligibility with
+[[file:../C473/index.org][directory collection]] without widening this layout fix.
