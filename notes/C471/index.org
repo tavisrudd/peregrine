@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C471
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User requests hiding the preview header to reclaim content space.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a12239-682e-714f-888a-104fa1fcd656
+:ADDED: [2026-10-09 Fri 12:52]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 12:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C471 — Hide header lines in every preview
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12239-682e-714f-888a-104e835f98db
+:ADDED: [2026-10-09 Fri 12:52]
+:END:
+
+The user requests no header line in any preview, including directory mode,
+file, buffer and mark pickers, zoxide and passive link companions. Reclaim the
+row for content; retain modelines and existing borders.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12239-682e-714f-888a-104d7a93f6d0
+:ADDED: [2026-10-09 Fri 12:52]
+:END:
+
+Allowed paths are shared window geometry, document and source layout adapters,
+the shared preview engine and link companion, preview acceptance scripts and
+routed documentation. Use the existing preview presentation option rather than
+per-picker branches. Gate on workspace checks, allocation coverage and desktop
+and phone terminal checks for passive, directory and file previews, wheel
+routing and accepted/cancelled provider headers.
+
+* DONE Headerless preview chrome
+:PROPERTIES:
+:ID: org:01a12239-682e-714f-888a-104ccd05159f
+:ADDED: [2026-10-09 Fri 12:52]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 13:06] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+
+Shared preview chrome suppresses the header rectangle and extends the body
+upward by its reserved height. Existing preview presentation intent supplies
+the option during provider fitting; auxiliary painting and pointer staging
+use the same geometry. Acceptance clears preview intent and restores normal
+chrome. No new per-row loops or worker work are introduced; the added displayed
+row uses existing preparation and painting. Reuse the recent C468 shared-path
+comparison for this scalar chrome policy and verify warm allocations.
+
+All preview panes now use content from their first body row, including Org,
+Markdown and source previews in file and directory mode. The filename modeline
+remains; passive link borders and their outside blank row remain in place.
+Shared frame rows retain each window's own header height, preventing a selected
+preview from suppressing an ordinary peer's header. Auxiliary fitting budgets
+the provider's hidden prompt separately, so fitted and painted bodies agree.
+Accepting or cancelling clears preview presentation intent and restores normal
+window chrome. The previous same-resource header comparison is removed.
+
+Workspace tests, formatting and warning-free clippy pass. Geometry regressions
+cover tiny heights, idempotent chrome, fixed modelines and independent peer
+headers. Existing warm companion, tree painting and responsive allocation
+checks remain green. This scalar policy introduces no per-row loops or new
+workers. The recent [[file:../C468/index.org][retained comparison]] covers unchanged shared
+paths; no new latency improvement is claimed. Independent review identified
+the peer-header propagation and verified its correction and fit compensation.
+
+Terminal checks pass for Org, Markdown and source previews in =x f= and =x d=
+at 100 and 54 columns, including first-row content, wheel, cancellation, Enter,
+click, resizing and an inactive split-window preview. Zoxide, passive link
+previews and generated =c list= destinations also pass at both widths. Opened
+private-tmux screenshots cover link, file and directory previews.
+The unrelated directory-tree fixture fails before preview on the deployed
+baseline and is tracked on [[file:../C472/index.org][its acceptance-fixture card]].

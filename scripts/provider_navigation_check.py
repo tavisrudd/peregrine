@@ -408,8 +408,8 @@ def exercise_generated_header(c_binary: Path, ov_binary: Path, root: Path,
         pane_right = width
         if boxed:
             pane_x, pane_y, pane_right = preview_box(view, "list")
-        assert not view.rows()[pane_y][pane_x:pane_right].strip(), (
-            f"generated todo preview repeated the source breadcrumb\n{view.text()}")
+        assert view.rows()[pane_y][pane_x:pane_right].strip(), (
+            f"generated preview retained an empty header row\n{view.text()}")
         assert "Failed" not in view.text(), view.text()
         assert not (scratch / "open.log").exists(), "generated preview performed external handoff"
 

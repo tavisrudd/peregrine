@@ -87,7 +87,7 @@ support code.
   candidate acceptance includes cold hover and the deadline. =--wheel= separately
   checks long-provider scrolling, unchanged contents point and single filename
   chrome. =--bottom= runs these optional checks at both desktop and phone widths.
-  =--same-document-header= checks local header suppression, remote header retention,
+  =--same-document-header= checks reclaimed local and remote preview header rows,
   both modelines and independent wheel scrolling at desktop and phone widths.
   =--boxed= also checks inset edges, the modeline immediately above the lower
   border and the blank row outside the box. =--refresh= exercises the Org =x p=

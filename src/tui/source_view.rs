@@ -2046,6 +2046,7 @@ impl SourceView {
         request.frame = self.frame_id;
         request.tree_share = self.tree_share;
         super::window::ResponsivePolicy::resolve(request)
+            .with_preview_chrome(external_menu && self.picker_contents_only)
     }
 
     pub(super) fn viewport(&self) -> usize {

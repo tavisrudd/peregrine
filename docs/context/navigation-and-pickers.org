@@ -1157,7 +1157,7 @@ frame policy chooses a right pane or a bottom pane, with origin chrome and
 active panels retaining priority. Bottom placement hides during searches and
 covered prompts, and restoration selects the current eligible target. Cached
 providers relayout without rereading their snapshots. Shared inset window geometry
-places a faint closed border above the header and below the filename modeline,
+places a faint closed border above the content and below the filename modeline,
 with a separate blank row beneath it and no provider echo area.
 
 [[file-rev:ccfb60d8:src/tui/link_preview.rs][The link companion]] adapts these facts to the one shared preview engine.
@@ -1180,10 +1180,12 @@ snapshot and explicit mode. They do not change canonical origin or peer folds.
 Prepared producers report their resolved physical provider key separately from
 request identity. Passive publication keeps the last displayed target while the
 new selection loads. The provider modeline names the displayed file, and
-loading adds no target header or status text. Same-resource previews omit their
-header when the displayed canonical path and revision match the host; other
-resources retain their header. Comparison uses the displayed payload identity,
-independently of the request fallback key and the pending selection. Wheel input
+loading adds no target header or status text. All previews reclaim the header
+row for content through shared =FrameLayout::with_preview_chrome=. Existing
+=PickerRows.contents_only= intent applies it during document and source fitting;
+auxiliary drawing and painted pointer staging apply the same idempotent policy.
+Ordinary peer windows keep their own header height when sharing frame rows, and
+acceptance or cancellation restores normal chrome. Wheel input
 scrolls the shown provider through the shared preview engine without moving contents point.
 Failures show
 only their own explanation. Clearing intent cancels and removes stale content;

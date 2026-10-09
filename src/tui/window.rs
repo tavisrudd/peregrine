@@ -483,6 +483,18 @@ pub(super) struct Placement {
 }
 
 impl FrameLayout {
+    /// Preview chrome reclaims the header row for content. Applying this to an
+    /// already fitted preview is idempotent; modeline and frame panels stay put.
+    pub(super) fn with_preview_chrome(mut self, preview: bool) -> Self {
+        if preview {
+            let rows = self.rects.header.height;
+            self.rects.body.y = self.rects.body.y.saturating_sub(rows);
+            self.rects.body.height = self.rects.body.height.saturating_add(rows);
+            self.rects.header.height = 0;
+        }
+        self
+    }
+
     pub(super) fn placed(mut self, placement: Placement) -> Self {
         let shift = |rect: &mut Rect| rect.x += placement.x;
         for rect in [
@@ -522,15 +534,17 @@ impl FrameLayout {
     }
 
     /// Another window shares the selected window's frame rows: the same
-    /// header, body and modeline rows above the same prompt, candidate and
-    /// echo rows, whatever its own view would reserve.
+    /// modeline rows above the same prompt, candidate and echo rows. Each
+    /// window retains its own header height and fits its body above that band.
     pub(super) fn sharing_rows(mut self, selected: FrameLayout) -> Self {
         let rows = |rect: &mut Rect, from: Rect| {
             rect.y = from.y;
             rect.height = from.height;
         };
         rows(&mut self.rects.total, selected.rects.total);
-        rows(&mut self.rects.header, selected.rects.header);
+        // Chrome belongs to each window; a selected preview must not remove
+        // an ordinary peer's header, or restore a preview peer's header.
+        self.rects.header.y = selected.rects.header.y;
         // Share the full body band, then resolve this window's own preview.
         // The selected window may already have shortened/narrowed its body.
         self.rects.body.y = self.rects.header.y.saturating_add(self.rects.header.height);
@@ -1355,6 +1369,65 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn shared_rows_preserve_each_windows_preview_chrome() {
+        let ordinary = FrameLayout::in_rect(
+            FrameId(0),
+            WindowId::FIRST,
+            Rect {
+                x: 0,
+                y: 0,
+                width: 54,
+                height: 30,
+            },
+            PanelRequest::default(),
+            0,
+        );
+        let preview = ordinary.with_preview_chrome(true);
+        let peer = ordinary.sharing_rows(preview);
+        assert_eq!(peer.rects.header.height, ordinary.rects.header.height);
+        assert_eq!(peer.rects.body, ordinary.rects.body);
+        let peer = preview.sharing_rows(ordinary);
+        assert_eq!(peer.rects.header.height, 0);
+        assert_eq!(peer.rects.body, preview.rects.body);
+        assert_eq!(peer.rects.modeline, ordinary.rects.modeline);
+    }
+
+    #[test]
+    fn preview_chrome_reclaims_header_without_moving_modeline_or_panels() {
+        for height in 0..32 {
+            let normal = FrameLayout::in_rect(
+                FrameId(0),
+                WindowId::FIRST,
+                Rect {
+                    x: 4,
+                    y: 3,
+                    width: 54,
+                    height,
+                },
+                PanelRequest {
+                    active: true,
+                    rows: 5,
+                },
+                0,
+            );
+            let preview = normal.with_preview_chrome(true);
+            assert_eq!(preview.rects.header.height, 0);
+            assert_eq!(preview.rects.body.y, normal.rects.header.y);
+            assert_eq!(
+                preview.rects.body.height,
+                normal.rects.body.height + normal.rects.header.height
+            );
+            assert_eq!(preview.rects.modeline, normal.rects.modeline);
+            assert_eq!(preview.panel.modeline, normal.panel.modeline);
+            assert_eq!(preview.panel.prompt, normal.panel.prompt);
+            assert_eq!(preview.panel.candidates, normal.panel.candidates);
+            assert_eq!(preview.echo, normal.echo);
+            assert_eq!(preview.with_preview_chrome(true).rects, preview.rects);
+            assert_eq!(normal.with_preview_chrome(false).rects, normal.rects);
+        }
+    }
+
     #[test]
     fn inset_border_encloses_provider_chrome_with_external_blank_padding() {
         let surface = super::Rect {

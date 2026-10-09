@@ -318,9 +318,9 @@ faces! {
     ORG_BLOCK_BORDER "org-block-border" = fg(98, 104, 110);
     /// The sigil that starts a wrapped continuation row.
     WRAP_SIGIL "wrap-sigil" = fg(68, 72, 78);
-    /// The title in a document preview's header.
+    /// The title in a document header.
     DOCUMENT_HEADER_TITLE "document-header-title" = fg(197, 123, 219).bold();
-    /// The file name in a document preview's header.
+    /// The file name in a document header.
     DOCUMENT_HEADER_FILE "document-header-file" = attrs(Face::DIM);
     /// The document title row's label.
     ORG_DOCUMENT_INFO_KEYWORD "org-document-info-keyword" = fg(137, 140, 145);

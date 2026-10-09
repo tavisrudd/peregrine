@@ -1542,8 +1542,9 @@ window. Preview content interaction prepares its source-cell map only on click.
 
 Minibuffer menus and prompts retain the open buffer's companion visibility.
 `M-x`, `g m`, and previews of another position in that buffer keep its companion.
-Previews of other buffers show contents only, preserving their tree state for
-acceptance. Fresh source previews defer outline parsing until acceptance and
+Preview windows hide their header line and give the row to content, while
+retaining the filename modeline. Previews of other buffers show contents only,
+preserving their tree state for acceptance. Fresh source previews defer outline parsing until acceptance and
 prepare no companion tree rows.
 
 Previews of a location (`x b`, `r`, `g m`) highlight the previewed line; `x f`
@@ -1695,9 +1696,9 @@ target.
 While the mode is enabled, the pane stays open even on rows without links.
 It is blank until the first target is available, then retains the last preview
 between links and while the next target loads. No loading header is shown.
-Links within the current document omit the duplicate preview header; links to
-other documents keep their own header. The filename modeline remains visible in
-both cases. A faint inset border encloses the header, content and modeline, with
+All preview windows omit their header line and use the reclaimed row for
+content. The filename modeline remains visible. A faint inset border encloses
+the link preview content and modeline, with
 one blank row outside the bottom edge. The preview has no echo area.
 
 Previewing keeps the current buffer, point, folds, zoom and navigation history.
@@ -2125,8 +2126,8 @@ buffer on screen again; `--print` follows it too.
 | `org-block`                     | on #1a1d24              | Source block backgrounds.                                             |
 | `org-block-border`              | #62686e                 | Source block frames.                                                  |
 | `wrap-sigil`                    | #44484e                 | The sigil that starts a wrapped continuation row.                     |
-| `document-header-title`         | #c57bdb bold            | The title in a document preview's header.                             |
-| `document-header-file`          | dim                     | The file name in a document preview's header.                         |
+| `document-header-title`         | #c57bdb bold            | The title in a document header.                                       |
+| `document-header-file`          | dim                     | The file name in a document header.                                   |
 | `org-document-info-keyword`     | #898c91                 | The document title row's label.                                       |
 | `org-document-title`            | #d2b48c bold            | The document title row's title.                                       |
 | `log-error`                     | #dc5f5f bold            | ERROR entries in `*log*`.                                             |

@@ -446,6 +446,7 @@ impl App {
             self.link_preview_space
         };
         window::ResponsivePolicy::resolve(request)
+            .with_preview_chrome(external_menu && self.picker_contents_only)
     }
 
     pub(in crate::tui) fn viewport_height(&self) -> usize {

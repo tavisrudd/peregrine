@@ -1117,12 +1117,18 @@ window polling advances readiness before a held frame is tested.
 
 Passive previews use the shared =InsetWindow= geometry and =draw_box_border=
 painter, also used by confirmation windows. The =preview-border= face is fainter
-than =vertical-border=. The box wraps above the provider header and directly
+than =vertical-border=. The box wraps above the provider content and directly
 below its modeline, with one blank row outside the bottom. The ordinary provider
 fit budget places its reserved echo row at the lower border; the placed layout
 excludes that row from its surface and exposes no echo area. Select, resize,
 paint and pointer staging all use this same inset allocation. Border and outside
 padding are passive; wheel authority belongs only to the painted provider body.
 
-Same-resource previews give the shared header painter a zero-height rectangle.
-Their reserved header row stays blank inside the box without shifting the body.
+All preview windows use =FrameLayout::with_preview_chrome= to remove the header
+rectangle and give its height to the body without moving modelines or panels.
+Document and source fitting read the existing preview presentation option;
+auxiliary drawing and pointer staging apply the same idempotent geometry.
+Auxiliary fitting includes the parked provider's hidden prompt row because its
+host owns that prompt; fitted and painted body heights agree. Shared frame rows
+preserve each window's own header height, so a preview does
+not hide ordinary peers' headers. Accepting or cancelling restores normal chrome.

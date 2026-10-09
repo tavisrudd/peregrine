@@ -17,7 +17,6 @@ mod target;
 pub(super) struct Companion {
     preview: AuxiliaryPreview,
     revision: Option<PreparedRevision>,
-    origin: Option<super::navigation::BufferKey>,
     offset: Option<(usize, bool)>,
     selected: Option<Target>,
     generation: u64,
@@ -48,7 +47,6 @@ impl Companion {
         Self {
             preview: AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION),
             revision: None,
-            origin: None,
             offset: None,
             selected: None,
             generation: 0,
@@ -76,7 +74,6 @@ impl Companion {
             self.offset = offset;
             if self.revision.as_ref() != Some(&revision) {
                 self.requests.clear();
-                self.origin = Some((path.to_owned(), resource_revision.clone()));
             }
             if self.revision.as_ref() != Some(&revision) {
                 self.selected = None;
@@ -173,7 +170,7 @@ impl Companion {
         rect: Rect,
     ) -> io::Result<()> {
         let inset = super::window::InsetWindow::new(rect);
-        let layout = inset.layout(owner);
+        let layout = Self::provider_layout(owner, rect);
         // Status never overwrites provider chrome. Errors occupy the body below
         // the blank header; loading leaves the shown provider intact.
         if let Some(error) = self.preview.error() {
@@ -184,17 +181,14 @@ impl Companion {
             super::window::draw_box_border(canvas, inset.border, &super::faces::PREVIEW_BORDER);
             return Ok(());
         }
-        let show_header = !self
-            .origin
-            .as_ref()
-            .is_some_and(|key| self.preview.displays_resource(key));
-        self.preview
-            .draw_in_with_header(canvas, layout, show_header)?;
+        self.preview.draw_in(canvas, layout)?;
         super::window::draw_box_border(canvas, inset.border, &super::faces::PREVIEW_BORDER);
         Ok(())
     }
     fn provider_layout(owner: FrameLayout, rect: Rect) -> FrameLayout {
-        super::window::InsetWindow::new(rect).layout(owner)
+        super::window::InsetWindow::new(rect)
+            .layout(owner)
+            .with_preview_chrome(true)
     }
     pub(super) fn stage_paint(
         &mut self,
@@ -368,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn error_starts_in_body_with_blank_header() {
+    fn error_starts_below_border_without_header() {
         let path = std::path::Path::new("preview.org");
         let document = OutlineDocument::from_source(
             crate::mode::mode_for(path),
@@ -389,12 +383,8 @@ mod tests {
         let mut canvas = Canvas::new(100, 30);
         companion.draw(&mut canvas, layout, rect).unwrap();
         let provider = Companion::provider_layout(layout, rect);
-        let header = canvas.row_text(provider.rects.header.y);
-        assert!(header
-            .chars()
-            .skip(provider.rects.header.x)
-            .take(provider.rects.header.width)
-            .all(char::is_whitespace));
+        assert_eq!(provider.rects.header.height, 0);
+        assert_eq!(provider.rects.body.y, rect.y + 1);
         let body = canvas.row_text(provider.rects.body.y);
         let shown: String = body
             .chars()
@@ -447,8 +437,11 @@ mod tests {
             "filename is owned by modeline"
         );
         let provider = companion.preview.frame_layout().unwrap();
-        assert_eq!(provider.echo.y + provider.echo.height, rect.height - 2);
+        assert_eq!(provider.echo.y + provider.echo.height, rect.height - 1);
         let placed = Companion::provider_layout(layout, rect);
+        assert_eq!(provider.rects.header.height, 0);
+        assert_eq!(provider.rects.body.height, placed.rects.body.height);
+        assert_eq!(placed.rects.header.height, 0);
         assert_eq!(placed.echo.height, 0);
         assert_eq!(placed.rects.modeline.y + 1, rect.y + rect.height - 2);
     }

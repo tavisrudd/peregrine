@@ -13520,7 +13520,11 @@ mod tests {
                 .then_some(super::faces::SELECTED_LINE.bg)
                 .flatten();
             assert_eq!(
-                cell_background(&frame, app.cursor - app.top + HEADER_ROWS, 0),
+                cell_background(
+                    &frame,
+                    app.cursor - app.top + app.frame_layout().rects.body.y,
+                    0
+                ),
                 expected
             );
         }
@@ -14317,7 +14321,7 @@ mod tests {
         let mut app = App::new("* Root\n** Child\n", Path::new("x.org"), 80, 24);
         app.start_outline_search();
         app.picker_rows = Some(5);
-        assert_eq!(app.viewport_height(), 24 - HEADER_ROWS - 2 - 5 - 1);
+        assert_eq!(app.viewport_height(), 24 - 2 - 5 - 1);
     }
 
     #[test]
@@ -16890,7 +16894,8 @@ mod tests {
             assert!(!app.tree_only());
             assert!(app.frame_layout().companion.is_none());
             assert_eq!(app.frame_layout().rects.body.width, width);
-            assert!(frame.row_text(1).contains("Candidate"));
+            assert_eq!(app.frame_layout().rects.header.height, 0);
+            assert!(frame.row_text(0).contains("Candidate"));
             let tree = app.tree_cache.as_ref().unwrap();
             assert_eq!((tree.cursor, tree.top, tree.lines.builds), saved);
             assert!(tree.state.shown);

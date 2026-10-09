@@ -376,13 +376,6 @@ impl AuxiliaryPreview {
         self.engine.auxiliary_shown().map(|shown| &shown.target)
     }
 
-    pub(super) fn displays_resource(&self, key: &BufferKey) -> bool {
-        self.engine.auxiliary_shown().is_some_and(|shown| {
-            let (path, revision) = shown.buffer.payload().resource_identity();
-            path == key.0 && revision == &key.1
-        })
-    }
-
     /// Hidden companions retain their intent and cached provider, while revoked
     /// selection prevents cancelled worker results from publishing off screen.
     pub(super) fn suspend(&mut self) {
@@ -421,6 +414,10 @@ impl AuxiliaryPreview {
     }
 
     pub(super) fn resize(&mut self, width: usize, height: usize) {
+        // Auxiliary hosts own their prompt. The parked provider uses the same
+        // preview presentation with a reserved prompt row, so include that
+        // hidden row in its fit budget to match the host's visible body.
+        let height = height.saturating_add(1);
         let Placement::Auxiliary {
             size, shown, ready, ..
         } = &mut self.engine.placement
@@ -478,19 +475,7 @@ impl AuxiliaryPreview {
         canvas: &mut super::canvas::Canvas,
         layout: super::window::FrameLayout,
     ) -> std::io::Result<()> {
-        self.draw_in_with_header(canvas, layout, true)
-    }
-
-    /// Host-selected chrome policy leaves body and pointer geometry unchanged.
-    pub(super) fn draw_in_with_header(
-        &mut self,
-        canvas: &mut super::canvas::Canvas,
-        mut layout: super::window::FrameLayout,
-        show_header: bool,
-    ) -> std::io::Result<()> {
-        if !show_header {
-            layout.rects.header.height = 0;
-        }
+        let layout = layout.with_preview_chrome(true);
         if let Placement::Auxiliary {
             shown: Some(shown), ..
         } = &mut self.engine.placement
@@ -559,6 +544,7 @@ impl AuxiliaryPreview {
         owner: super::buffer_store::BufferId,
         layout: super::window::FrameLayout,
     ) {
+        let layout = layout.with_preview_chrome(true);
         self.engine.pending_paint = None;
         if let Some(shown) = self.engine.auxiliary_shown() {
             self.engine.pending_paint = Some((
@@ -2219,12 +2205,12 @@ mod auxiliary_tests {
         preview.resize(32, 10);
         assert!(preview.accept(32, 10).is_none());
         settle(&mut preview);
-        assert_eq!(fitted(&mut preview), (32, 10));
+        assert_eq!(fitted(&mut preview), (32, 11));
         preview.resize(100, 24);
         assert!(!preview.ready_for(&selected));
         assert!(preview.frame_layout().is_some());
         settle(&mut preview);
-        assert_eq!(fitted(&mut preview), (100, 24));
+        assert_eq!(fitted(&mut preview), (100, 25));
     }
 
     #[test]
@@ -2305,7 +2291,7 @@ mod auxiliary_tests {
         assert!(!preview.holding_frame());
         assert_eq!(address(&preview), before);
         assert!(preview.ready_for(&selected));
-        assert_eq!(fitted(&mut preview), (32, 10));
+        assert_eq!(fitted(&mut preview), (32, 11));
     }
 
     #[test]

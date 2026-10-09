@@ -199,7 +199,7 @@ pub(super) fn hold_for_styling(
 pub(super) struct PickerRows {
     /// Rows the picker takes below the window.
     pub(super) rows: usize,
-    /// Suppress companions while another buffer is being previewed.
+    /// Suppress companions and reclaim the header row while previewing.
     pub(super) contents_only: bool,
     /// Draw the current-line highlight on the previewed line.
     pub(super) current_line: bool,

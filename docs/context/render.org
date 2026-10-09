@@ -726,3 +726,13 @@ those proofs and literal producer runs without publishing pointer authority.
 The optional effect paints worker-prepared raw-resource match spans with the
 existing isearch faces. Ordinary drawing leaves it absent and prepares no
 additional row correspondence for search.
+
+* Preview chrome
+:PROPERTIES:
+:ID: org:01a12240-c035-751c-9209-348754184177
+:ADDED: [2026-10-09 Fri 13:00]
+:END:
+Document preview fitting uses the shared headerless chrome policy. The reclaimed
+row belongs to content, while the filename modeline and picker panels stay in
+place. Acceptance restores the ordinary header. The policy and pointer geometry
+are documented in [[id:org:01a0f3ca-75e6-7fef-932d-3b1426d31acf][drawing and input]].

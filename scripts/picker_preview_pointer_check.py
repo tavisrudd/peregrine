@@ -51,6 +51,9 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
                           and (f"{prompt} {target}" in text and "1 matches" in text if mode == "directory-mode"
                                else target in text and "1/1" in text), "requested preview target")
         enter()
+        first_row = 0 if mode == "find-project-file" else 1
+        assert "ROW_000" in view.rows()[first_row], (
+            f"preview retained a header row\n{view.text()}")
         before = view.frames
         wheel(view, "ROW_000")
         view.wait_for(lambda text: view.frames > before and "ROW_000" not in text
@@ -68,6 +71,7 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
         view.send(b"\r")
         view.wait_for(lambda text: prompt not in text and "ROW_000" in text,
                       "Enter keeps ordinary start landing")
+        assert "ROW_000" not in view.rows()[0], "acceptance did not restore header"
         view.send(b"q")
         view.wait_text("Origin body.")
         enter()

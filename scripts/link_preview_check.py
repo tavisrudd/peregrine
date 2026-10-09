@@ -306,7 +306,7 @@ def check_refresh_mode(binary: Path, root: Path, width: int, *, boxed: bool = Fa
 
 
 def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: bool = False) -> None:
-    """Keep origin breadcrumbs while suppressing only same-document preview headers."""
+    """Keep origin breadcrumbs while reclaiming every preview header row."""
     origin = root / "same-header.org"
     origin.write_text(
         "#+STARTUP: showall\n* HEADER ORIGIN\n"
@@ -331,7 +331,7 @@ def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: b
         viewer.wait_for(lambda screen: "Isearch" not in screen and query in screen,
                         f"point on {query}")
 
-    # The passive pane retains the normal header row, body and filename modeline.
+    # The first row inside the pane belongs to content, not a header.
     pane_x = (width - 1) // 2 + 1 if width >= 80 else 0
     pane_y = 1 if width >= 80 else 1 + (30 - 3 + 1) // 2
     pane_right = width
@@ -368,26 +368,26 @@ def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: b
                             line[pane_x:pane_right] for line in viewer.rows()[pane_y + 1:]),
                         "same-document preview provider and filename modeline")
         assert "HEADER ORIGIN" in viewer.rows()[0], viewer.text()
-        assert not viewer.rows()[pane_y][pane_x:pane_right].strip(), (
-            f"same-document preview repeated its breadcrumb\n{viewer.text()}")
+        assert viewer.rows()[pane_y][pane_x:pane_right].strip(), (
+            f"preview did not reclaim its header row\n{viewer.text()}")
         assert viewer.text().count("same-header.org") == 2, (
             f"same-document preview lost its filename modeline\n{viewer.text()}")
         if boxed:
             preview_box(viewer, "same-header.org")
         wheel(viewer, "LOCAL PREVIEW ROW 000")
-        assert not viewer.rows()[pane_y][pane_x:pane_right].strip(), viewer.text()
+        assert "HEADER ORIGIN" not in viewer.rows()[pane_y][pane_x:pane_right], viewer.text()
         if boxed:
             preview_box(viewer, "same-header.org")
         search(viewer, "REMOTE LINK")
         viewer.wait_text("REMOTE PREVIEW ROW 000")
         assert "HEADER ORIGIN" in viewer.rows()[0], viewer.text()
-        assert "REMOTE HEADER" in viewer.rows()[pane_y][pane_x:pane_right], (
-            f"other-file preview lost its breadcrumb\n{viewer.text()}")
+        assert viewer.rows()[pane_y][pane_x:pane_right].strip() and "REMOTE HEADER" not in viewer.rows()[pane_y][pane_x:pane_right], (
+            f"other-file preview did not reclaim its header row\n{viewer.text()}")
         assert "other-header" in viewer.text(), "other-file preview lost its filename modeline"
         if boxed:
             preview_box(viewer, "other-header.org")
         wheel(viewer, "REMOTE PREVIEW ROW 000")
-        assert "REMOTE HEADER" in viewer.rows()[pane_y][pane_x:pane_right], viewer.text()
+        assert "REMOTE HEADER" not in viewer.rows()[pane_y][pane_x:pane_right], viewer.text()
         if boxed:
             preview_box(viewer, "other-header.org")
         assert not viewer.open_log.exists(), "passive header check performed external handoff"
@@ -407,7 +407,7 @@ def main() -> None:
     parser.add_argument("--wheel", action="store_true",
                         help="check independent long-preview wheel scrolling and filename chrome")
     parser.add_argument("--same-document-header", action="store_true",
-                        help="check suppressed local breadcrumbs, retained remote headers and wheel")
+                        help="check reclaimed local and remote header rows and wheel")
     parser.add_argument("--boxed", action="store_true",
                         help="check inset border, modeline and blank outside row in header/wheel cases")
     parser.add_argument("--refresh", action="store_true",
