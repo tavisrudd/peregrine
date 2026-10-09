@@ -1,0 +1,237 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C455
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: research an ov picker like ~/src/fzfx, with CLI flags, optional shell/tmux wrapper, multi-select files and line:col locations, and a future bookmark backend
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a11e2a-3bbe-71dc-9ccb-a3fdc7d95b34
+:ADDED: [2026-10-08 Thu 17:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-08 Thu 18:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C455 — Research picker mode and shell integration
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11e2a-e557-7526-82dc-6f20d163dc2d
+:ADDED: [2026-10-08 Thu 17:58]
+:END:
+The user requests research into an =ov= picker similar to the local fzfx
+project: CLI flags, possibly a wrapper for shell and tmux integration, and
+multi-selection of both files and =file:line:col= locations. A later bookmark
+backend should reuse the same selection UI; bookmark storage is deferred.
+
+The current directory launcher already searches paths and content, offers an
+occurrence view, and previews validated source locations. Acceptance opens a
+file in the viewer rather than returning a selection to a caller. Start from
+these shared entry, search, preview and navigation capabilities instead of
+building another picker controller. Coordinate with
+[[file:../C255/index.org][completion and selection multitool design]] without
+making its entire rollout a prerequisite.
+
+Relevant current contracts:
+- [[file-rev:867ec462:docs/context/navigation-and-pickers.org][Navigation and pickers]].
+- [[file-rev:867ec462:docs/context/file-info-and-external.org][CLI and external tools]].
+- [[file-rev:867ec462:docs/context/drawing-and-input.org][Commands and input]].
+- [[file-rev:867ec462:performance.org][Performance requirements]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11e2a-e557-7526-82dc-6f1f55df6626
+:ADDED: [2026-10-08 Thu 17:58]
+:END:
+This card is research and design only. Allowed writes are this card, a report
+in this directory if necessary, and bounded follow-up cards created through =c=.
+The window plan may record the confirmed user choice about initial location scope.
+Do not implement runtime changes or install shell bindings during this task.
+
+The gate is a concrete proposal for invocation, terminal and result channels,
+shared multi-selection, typed file and location results, shell/tmux integration,
+and the future bookmark-provider seam. Compare alternatives, recommend an
+initial slice, identify decisions that need user input, and create bounded
+implementation cards with dependencies and acceptance cases. CLI names and
+selection keys proposed here remain proposals until the design is accepted.
+
+* DONE Reference and reuse assessment
+:PROPERTIES:
+:ID: org:01a11e2a-e557-7526-82dc-6f1e1751864d
+:ADDED: [2026-10-08 Thu 17:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 18:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+Compare local fzfx CLI, selection persistence, content-result parsing, stdout
+output, Bash completion and tmux insertion with current =ov= capabilities.
+Inspect =~/src/fzfx= at research time; the initial reference is revision
+=53078ac=. Separate useful interaction patterns from implementation constraints
+that should not carry into =ov=.
+
+Initial inspection shows that fzfx enables fzf multi-select and outputs either
+paths or =file:line:col= strings. Its output stage sorts and deduplicates results;
+tmux output uses literal insertion surrounded by bracketed-paste sequences.
+The Bash wrapper integrates with readline completion. Assess these behaviors
+explicitly rather than assuming they are the desired contracts.
+
+Identify reusable traits and owners, missing capabilities and any overlap with
+[[file:../C255/index.org][the completion design]]. Read the current routed context
+and design contracts before recommending interface changes.
+
+Research result: reuse the entry provider/controller and shared preview, extend
+candidate identity and collector eligibility, and separate terminal/result writers.
+The [[id:org:01a11e48-95ad-72ee-b96f-540fe1543d5c][reuse assessment]] and
+[[id:org:01a11e48-95ad-72ee-b96f-540ef6677c7f][fzfx comparison]] identify concrete interfaces and limits.
+
+* DONE Invocation and result contract
+:PROPERTIES:
+:ID: org:01a11e2a-e557-7526-82dc-6f1d8fe5a71f
+:ADDED: [2026-10-08 Thu 17:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 18:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+Compare a picker subcommand with CLI flags and define root, initial query,
+file/content selection and single/multiple selection options. Decide whether
+external candidate input belongs in the initial slice or a later provider.
+
+Specify how interactive rendering and key input use the controlling terminal
+while stdout carries only accepted results, including command substitution and
+redirected or piped stdin/stdout. Define cancellation, empty selection, errors,
+exit status and terminal restoration. Preserve ordinary viewer invocation.
+
+Define typed results for a file and a location within that file. Specify path
+bases, raw filename preservation, coordinate origin and column units, ordering,
+deduplication, and multiple locations in one file. Compare readable
+=file:line:col= output with an unambiguous machine format; address colons,
+spaces, tabs, newlines and non-UTF-8 filenames. Decide how changing files affect
+validated location results and how locations differ from display-cell columns.
+
+Research result: recommend an explicit picker subcommand and typed accepted/cancelled
+outcomes with a controlling-terminal UI. Define text, JSONL and file-only paths0
+output, exact raw paths and one-based Unicode scalar columns. See
+[[id:org:01a11e48-95ad-72ee-b96f-540d821a5b42][transport]] and
+[[id:org:01a11e48-95ad-72ee-b96f-540c954f5091][the result contract]].
+
+* DONE Shared multi-selection
+:PROPERTIES:
+:ID: org:01a11e2a-e557-7526-82dc-6f1cee0b295d
+:ADDED: [2026-10-08 Thu 17:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 18:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+Design one generic selection mechanism over provider candidate identities.
+Providers expose small capabilities; the shared controller owns toggling,
+selection display, select-all/clear, acceptance and cancellation. Bind named
+commands through the appropriate keymap and expose them in help and M-x.
+
+Define selection retention across filtering, mode/view changes, rerooting and
+refresh, including hidden selections, removed candidates, ordering and selection
+limits. Distinguish highlighted focus from the accepted selection set. Define
+Enter with no toggled candidates, selecting file rows alongside occurrences,
+and duplicate or overlapping file/location selections.
+
+Record buffer/window/frame ownership, candidate identity and revision,
+invalidation, worker cancellation and close behavior. Keep matching, preview,
+point correspondence and hot-loop preparation on existing shared interfaces.
+
+Research result: one window-owned collection survives filtering and root changes,
+with exact location proofs, hidden-selection review, complete-query bulk selection
+and guarded worker publication. See
+[[id:org:01a11e48-95ad-72ee-b96f-540b06e80447][selection behavior]] and
+[[id:org:01a11e48-95ad-72ee-b96f-540a696290a6][ownership and invalidation]].
+
+* DONE Shell and tmux integration
+:PROPERTIES:
+:ID: org:01a11e2a-e557-7526-82dc-6f1b1ec92d4c
+:ADDED: [2026-10-08 Thu 17:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 18:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+Compare a small wrapper that consumes the result protocol with native tmux
+output. Recommend the minimum initial integration and give representative
+command-substitution, readline completion and tmux-pane insertion examples.
+
+Specify shell quoting, argument boundaries, insertion at the current cursor,
+partial-word replacement, target-pane selection, popup lifecycle and behavior
+outside tmux. Insertion must not execute the selected text automatically.
+Assess bracketed paste and changed or vanished target panes. Keep shell-specific
+editing policy separate from the generic picker and result contract.
+
+Research result: keep shell quoting and optional popup delivery in a small wrapper
+over lossless results. Admit simple unquoted Bash word-boundary insertion; defer
+general completion parsing. No automatic execution, prefix erasure or copy-mode
+changes. See [[id:org:01a11e48-95ad-72ee-b96f-54092e9ebe3a][the wrapper contract]].
+
+* DONE Bookmark provider seam
+:PROPERTIES:
+:ID: org:01a11e2a-e557-7526-82dc-6f1a8986f52d
+:ADDED: [2026-10-08 Thu 17:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 18:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+Describe how a future bookmark source supplies labels, stable identities and
+file or location targets to the same multi-selection and preview interfaces.
+Do not implement persistence, a bookmark format or bookmark management here.
+Identify the smallest provider contract needed now without requiring a bookmark
+backend for initial file and location selection.
+
+Research result: future bookmarks supply qualified record identities and typed
+targets through the same candidate/preview capabilities. Storage and moved-target
+resolution remain outside this task. See
+[[id:org:01a11e48-95ad-72ee-b96f-5408f399507f][the provider seam]].
+
+* DONE Implementation route
+:PROPERTIES:
+:ID: org:01a11e2a-e556-72f0-a999-33693e3d8720
+:ADDED: [2026-10-08 Thu 17:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-08 Thu 18:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+Recommend a bounded first release and create implementation cards only after
+the research establishes its contracts. Acceptance cases cover multiple files,
+several locations in one file, mixed file/location selections, selection
+retention and cancellation, Unicode coordinates, unusual filenames, clean
+result output, and shell/tmux insertion without execution.
+
+Runtime cards must include the repository's code and documentation checks,
+real-terminal validation at desktop and phone widths, worker lifecycle checks,
+and affected-path performance and allocation comparisons. This research card
+records the proposed route and remaining decisions, not runtime validation.
+
+Research delivered: the user confirmed content-search results first, with arbitrary
+preview positions later. Other proposed policies remain subject to acceptance.
+The dependency order is:
+- [[file:../C456/index.org][shared candidate identities and multi-selection]].
+- [[file:../C457/index.org][CLI results and terminal transport]], after C456.
+- [[file:../C458/index.org][Bash/tmux insertion]], after C457.
+
+The cards are queued with an explicit proposal-acceptance activation gate; existing
+ranked work is unchanged. Independent review resolved recoverable validation
+behavior, bulk-query authority, hidden-member removal, shell-context admission
+and symlink/parent-component path preservation. Full code checks and =c check=
+pass. This is design validation; no new runtime behavior, terminal verification
+or performance result is claimed. Acceptance cases are in
+[[id:org:01a11e48-95ac-720f-83fa-088798d425f8][the research gate]].

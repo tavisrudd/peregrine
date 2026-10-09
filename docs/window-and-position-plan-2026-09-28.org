@@ -855,6 +855,12 @@ Zoom is per window, including when two windows display the same buffer.
   =auto-dim-other-buffers= face, which a theme turns on by giving it a
   background (user decision 2026-10-06, card C395).
 
+- <<decision-picker-location-scope>> User direction, 2026-10-08: the first picker
+  release collects files and content-search locations. Arbitrary preview positions
+  come later. [[file:../notes/C455/index.org][The picker research]] proposes the
+  shared multi-selection and caller-output contract; its other policies remain
+  recommendations until accepted.
+
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies
 validated canonical prepared positions, window source point and saved-position

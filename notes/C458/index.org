@@ -1,0 +1,88 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C458
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Implementation follow-up to user-requested C455 research; runtime work gated on proposal acceptance
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a11e48-d514-741e-a186-4e099716da96
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+#+title: C458 — Bash and tmux picker insertion wrapper
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11e4a-0673-7294-9f3f-b80372279544
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+The [[file:../C455/index.org][picker research]] keeps shell quoting and tmux pane
+insertion in a wrapper over the typed result protocol. Depend on integrated
+[[file:../C457/index.org][picker CLI/results]] and its validated output contract.
+The [[id:org:01a11e48-95ad-72ee-b96f-54092e9ebe3a][shell/tmux proposal]] defines intended insertion behavior.
+
+Activation gate: the user accepts Bash insertion at the current cursor and optional
+tmux popup delivery. This is not a request for general smart completion, shell
+syntax parsing or location-aware editor launching.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11e4a-0673-7294-9f3f-b8025286b3a9
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Allowed paths: a small wrapper/helper under =shell/= or =scripts/=, relevant
+wrapper tests, =flake.nix= and package install declarations only as needed to ship
+the wrapper, README and routed context documents, and this card. Read file-info/
+external, UI-testing, cards and Org-link context before writing; add/update context
+routes for any new wrapper path. Do not install shell bindings into the user's
+configuration or send text to the user's tmux panes while testing.
+
+Gate: a file array and explicit readline insertion preserve argument boundaries;
+an optional tmux popup delivers the same prepared quoted words to its captured
+pane without pressing Enter. Status, cancellation and target errors produce no
+insertion. Locations remain typed until explicit conversion for the caller.
+
+* TODO Result consumer and Bash action
+:PROPERTIES:
+:ID: org:01a11e4a-0673-7294-9f3f-b8010d354fb9
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Consume JSONL for mixed targets or paths0 for file-only results through a bounded,
+status-aware helper. Do not store NUL bytes in command substitution, split newlines,
+strip location suffixes or use eval. Quote each argument for Bash and insert at an admitted unquoted word boundary
+with appropriate separators. Conservatively admit simple bare-word command lines
+and refuse quoted, escaped, expanded or operator-bearing contexts; do not replace
+prefixes or interpret general shell syntax. Keep the file-array action independent
+of this readline restriction. Document explicit caller choice for path:line:column arguments.
+Select final wrapper names after reviewing existing package conventions.
+
+* TODO Tmux popup action
+:PROPERTIES:
+:ID: org:01a11e4a-0673-7294-9f3f-b80008ef05b4
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Capture an explicit target pane ID before opening the popup. Use a private result
+file and clean it up on success, cancellation and signals. Deliver only after
+successful picker exit and parse/quote validation. Verify the installed tmux
+buffer/paste interface and bracketed-paste behavior. Fail on a vanished or copy-mode
+pane without erasing input, changing pane targets or executing the inserted text.
+Tmux delivery assumes a Bash prompt at an unquoted word boundary; document that
+caller precondition rather than inferring shell context from the pane.
+The plain Bash action works outside tmux; popup reports tmux is required.
+
+* TODO Validation and packaging
+:PROPERTIES:
+:ID: org:01a11e4a-0673-7294-9f3f-b7fffd8f37a6
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Test file and location argument round-trips, mixed results, spaces, colons, shell
+metacharacters, embedded newlines and non-UTF-8 filename bytes. Test supported word-boundary
+insertion and refusal inside tokens or quoted/complex existing command lines. Check helper bounds,
+malformed input and failed picker status cause no insertion. Exercise a private
+tmux server with desktop/phone screenshots, popup cancellation, missing target,
+copy mode and no automatic execution. Inspect shell buffers rather than executing
+selected commands. Run code/docs checks and wrapper-specific checks; document the
+optional dependencies and explicit setup, without changing user dotfiles.

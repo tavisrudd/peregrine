@@ -1,0 +1,106 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C457
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Implementation follow-up to user-requested C455 research; runtime work gated on proposal acceptance
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a11e48-d4d0-7739-a0df-093721619c4a
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+#+title: C457 — Picker CLI results and terminal transport
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11e4a-0664-7150-b0af-e8c29bb4e33e
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+The [[file:../C455/index.org][picker research]] proposes =ov pick [DIR]= with a
+controlling-terminal UI and stdout containing only accepted results. Implement
+[[file:../C456/index.org][shared candidate/multi-selection capabilities]] first.
+The detailed contracts are
+[[id:org:01a11e48-95ad-72ee-b96f-540d821a5b42][invocation and transport]],
+[[id:org:01a11e48-95ad-72ee-b96f-540c954f5091][result encoding]] and
+[[id:org:01a11e48-95ad-72ee-b96f-540a696290a6][owner validation]].
+
+Activation gate: the user accepts the proposal and C456's reusable selection
+contract is integrated. The user confirmed content-search results as the initial scope on 2026-10-08;
+arbitrary preview-point collection belongs to a later separately scoped slice.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11e4a-0664-7150-b0af-e8c1d40b5953
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Allowed runtime paths: =src/cli.rs=, =src/main.rs=, a focused result-encoding
+module, =src/tui.rs=, =src/tui/presenter.rs=, =src/tui/external.rs=,
+=src/tui/key_input.rs=, =src/panic_report.rs=, =src/tui/frame_state.rs=,
+=src/tui/entry_view.rs=, =src/tui/navigation.rs= and its relevant window/startup
+adapters, =src/tui/preview.rs=, =src/resource.rs=, =src/position.rs=,
+=src/mode.rs= and relevant CLI/PTY tests and benchmark scripts. No extension/file
+kind branches outside the loader. Documentation writes: this card, README,
+affected contexts and existing ownership/design references.
+
+Read file-info/external, navigation/pickers, drawing/input, background-work,
+resource-providers, measurement, UI-testing and performance before editing.
+
+Gate: command substitution and redirected stdout/stderr remain interactive on
+the controlling terminal; accepted files and validated locations return typed
+results after terminal cleanup. Cancellation/errors emit no result records.
+Ordinary viewer print/stdin/startup behavior passes its existing tests.
+
+* TODO Terminal transport and outcomes
+:PROPERTIES:
+:ID: org:01a11e4a-0664-7150-b0af-e8c028578eee
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Thread one explicit UI transport through the presenter and terminal guard,
+including panic/error cleanup, size/input initialization and editor/suspend paths.
+Do not redirect result stdout onto /dev/tty or copy run_core. Introduce typed
+accepted/cancelled outcomes without treating ordinary viewer exit as acceptance.
+Use one window-owned collector and an explicit invocation acceptance policy.
+
+* TODO Acceptance and encoding
+:PROPERTIES:
+:ID: org:01a11e4a-0664-7150-b0af-e8bf69e4b0e1
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Freeze the current collection or focused-target fallback on the named accept
+command. Resolve files and exact source hints on a bounded cancellable worker,
+grouping checks by file. Current owner/session/collection/request must match before
+completion; stale members keep the collection usable and emit nothing.
+Serialize typed results into the accepted text, JSONL and file-only paths0
+contracts after cleanup. Preserve raw Unix filename bytes, documented column
+units, ordering and exit statuses; never parse UI labels or ripgrep text output.
+Preflight format errors before writing any records.
+
+* TODO Picker invocation
+:PROPERTIES:
+:ID: org:01a11e4a-0664-7150-b0af-e8be993ed39e
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Implement the accepted subcommand, root policy, initial query, single/multi policy
+and output format. Content queries start in occurrence view. Preserve startup seed,
+FIFO command handling and cancellation while admission/discovery is pending.
+Reject incompatible viewer flags and frontend combinations. Help/M-x commands
+and README describe actual invocation and location semantics.
+
+* TODO Validation and integration
+:PROPERTIES:
+:ID: org:01a11e4a-0664-7150-b0af-e8bd739d950e
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Capture PTY display and result pipes independently; assert ANSI-stripped screen
+text and exact result bytes. Cover command substitution, redirected descriptors,
+no controlling terminal, input pipes, cancellation, panic/failed cleanup, write
+errors, stale/deleted files, two locations in one file and mixed results. Filename
+fixtures cover Unicode, colons, whitespace, quotes, newlines and invalid UTF-8
+bytes; content fixtures prove tabs, CRLF and scalar columns. Run real-terminal
+screen/screenshot checks at desktop/phone widths and all code/docs checks.
+Retain control before editing; compare changed terminal/startup and entry paths,
+using bounded new invocation/occurrence workloads rather than claiming find-file
+benchmarks alone cover them. Record meaningful limits here.

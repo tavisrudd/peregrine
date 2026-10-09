@@ -1,0 +1,420 @@
+#+title: Picker mode and shell integration
+#+date: 2026-10-08
+
+* Recommendation
+:PROPERTIES:
+:ID: org:01a11e48-95ad-72ee-b96f-5410fbe0b989
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+Add an explicit =ov pick [DIR]= invocation over the existing generated-entry
+controller. A shared, window-owned selection session collects typed files and
+source locations. Acceptance returns results and exits after terminal cleanup;
+ordinary directory-mode continues to open files. A small wrapper owns Bash
+insertion and optional tmux popup delivery. Bookmark storage remains deferred.
+
+This is a proposal, not implemented behavior or an accepted user decision.
+The user confirmed on 2026-10-08 that the first release collects content-search
+results and arbitrary positions come later. Use one location per matching physical
+line from the existing occurrence view. The remaining CLI, selection and wrapper
+policies below are recommendations for review.
+
+Prefer the subcommand over a global =--pick= flag: picking has a distinct
+terminal/output contract and avoids overloading viewer print and stdin flags.
+Do not replace the viewer's current no-argument directory launcher. The
+[[file:../C255/index.org][completion design]] can reuse selection primitives and
+command layering later; its display variants and mixed-source menus are not
+prerequisites. External candidate stdin, git-status facets, durable selection
+history, zoxide and bookmark management are outside the first release.
+
+* Current capabilities
+:PROPERTIES:
+:ID: org:01a11e48-95ad-72ee-b96f-540fe1543d5c
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+The inspected org-view baseline is =867ec462=; local fzfx is =53078ac=.
+These are source inspections, not a runtime or performance claim.
+
+| Existing interface                                       | Reuse and missing contract                                                          |
+|----------------------------------------------------------+-------------------------------------------------------------------------------------|
+| =EntrySource= and =EntrySnapshot=                        | Shared discovery, roots and worker preparation; expose candidate collection facts.  |
+| =EntryQuery= and =EntryProjection=                       | Query facts separate from geometry; full eligible candidates cannot mean only rows. |
+| =EntryWindow= and =OutlineTree=                          | Reuse query editing, movement, row painting and responsive preview.                 |
+| =EntryIdentity=                                          | Contains path, stamp/byte hint and match status; currently private and not durable. |
+| =SourceHint= and =ResourceData::line_column=             | Validate source boundary and derive physical coordinates from immutable bytes.      |
+| =EntryLaunch=                                            | Reuse the immediate seed and queued startup input; add invocation policy.           |
+| =WindowState=, =SessionRuntime= and =FrameRuntime=       | Keep collector owner and final session outcome explicit.                            |
+| =enter_terminal=, =leave_terminal= and =ScreenPresenter= | One terminal lifecycle; output transport must become explicit.                      |
+
+Source references:
+- [[file-rev:867ec462:src/tui/entry_view.rs][EntrySource, EntrySnapshot, EntryWindow and EntryLaunch]].
+- [[file-rev:867ec462:src/directory/query.rs][QueryFacts and content query preparation]].
+- [[file-rev:867ec462:src/directory/content.rs][ContentMatch and occurrence preparation]].
+- [[file-rev:867ec462:src/tui/preview.rs][SourceHint and the shared preview engine]].
+- [[file-rev:867ec462:src/resource.rs][ResourceData::line_column]].
+- [[file-rev:867ec462:src/tui.rs][run_core and entry acceptance]].
+- [[file-rev:867ec462:src/tui/presenter.rs][TerminalGuard and ScreenPresenter]].
+
+=EntrySnapshot::prepare=, =EntryQuery::project= and =EntryProjection.selected=
+still prefer a path rather than a full location identity. =Prepared::prefer_identity=
+chooses a nearby same-file occurrence for focus. That heuristic may remain useful
+for focus but cannot silently move a collected target. A location result must
+retain the exact source hint or become unresolved after its resource changes.
+
+The directory occurrence backend emits one candidate per matching physical line,
+with its first positive match byte. Whole-file predicates enumerate touched lines;
+exclusion-only file predicates retain a file-level result. Preserve this scope;
+selecting every positive span or arbitrary columns would require another slice.
+A file-level result must export a file, not a fabricated location at byte zero.
+
+* fzfx comparison
+:PROPERTIES:
+:ID: org:01a11e48-95ad-72ee-b96f-540ef6677c7f
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+[[file-rev:53078ac:~/src/fzfx/README.md][fzfx]] combines file finding, content
+search, multi-select, preview and root navigation. Its
+[[file-rev:53078ac:~/src/fzfx/src/Main.hs][selSavePrefix, cmdSelSave and cmdSelRestore]]
+save absolute selections across transitions, separately for file and directory
+modes. Restoration consumes saved selections and maps them to new rows. This
+is useful interaction precedent, but ov should retain a selection collection
+independently of rows and query filtering.
+
+=outputResults= sorts and deduplicates textual results and emits newline-separated
+paths or =file:line:col=. The
+[[file-rev:53078ac:~/src/fzfx/src/Fzfx/Core.hs][tryRg and tryBookmark parsers]] split
+colon fields, which makes colon-containing filenames ambiguous. ov should use
+typed targets before serialization and define ordering explicitly.
+
+The [[file-rev:53078ac:~/src/fzfx/shell/bash-completion.bash][Bash completion wrapper]]
+quotes path arguments but strips numeric location suffixes. It reads newline
+output and approximates command/current-word parsing, so it loses locations and
+cannot preserve newline filenames or general shell syntax. Adopt a deliberate
+word-insertion action first, with general completion dispatch deferred.
+
+fzfx tmux output joins results with spaces and sends literal text between
+bracketed-paste markers; literal delivery does not itself shell-quote filenames.
+It may cancel copy mode and erase a prefix. ov's wrapper should quote for its
+intended shell and leave copy-mode/prefix editing effects out of the first slice.
+No Enter key or command execution follows insertion.
+
+* Invocation and transport
+:PROPERTIES:
+:ID: org:01a11e48-95ad-72ee-b96f-540d821a5b42
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+Proposed syntax:
+
+#+begin_src sh
+# Pick multiple files or content-search locations from the current project.
+ov pick
+# Start a content query with the existing directory query grammar.
+ov pick ~/src/org-view --query '#EntryWindow'
+# Select one file and return an unambiguous path record.
+ov pick --single --format paths0
+# Return typed records for mixed files and locations.
+ov pick --format jsonl
+# Capture a convenient single text result while the UI uses the terminal.
+choice=$(ov pick --single)
+#+end_src
+
+=DIR= is optional and must be a local directory. Without it, use the current
+project/invocation root policy. =--query= sets the entry query after seed admission;
+content queries start in occurrence view. =--single= disables the multi-select map
+and accepts the focused result. Multi-select is the default. Reject viewer print,
+jump, document stdin, multiple file operands and frontend socket combinations
+rather than assigning new meanings to their options. =--format= belongs to pick.
+
+Resolve the controlling terminal explicitly. Rendering, size queries, raw mode,
+input/hangup setup and cleanup use that transport. Keep stdout as the result
+writer and stderr as the diagnostic writer even when either is redirected.
+=run_core= and =TerminalGuard= currently use stdout and reject redirected stdout;
+changing only CLI output_style or duping stdout onto /dev/tty is insufficient.
+Pass a shared output transport through the existing presenter and cleanup guard;
+avoid a second event loop or terminal cleanup implementation.
+
+For the first slice stdin is not a candidate stream and is left unread. Keys
+use the controlling terminal before the hangup watcher starts, following the
+existing =use_controlling_terminal= setup. A pipeline may redirect stdin without
+turning its bytes into candidates. Missing controlling terminal is an error.
+
+Return a typed =Accepted(results)= or =Cancelled= outcome from interactive
+execution. Freeze the collection when accepting, resolve it on a cancellable
+worker and admit only an exact owner/request result. Complete terminal cleanup
+before writing accepted stdout. Cancellation, terminal loss and member-validation failures
+must not produce selection records. Recoverable missing/stale-member failures keep
+the UI open for correction; fatal initialization/runtime errors exit 2. User cancellation or
+no selectable result exits 1; a nonempty accepted result exits 0. Fatal signals
+retain the existing signal behavior. A write failure exits 2; partial bytes after
+an OS write failure are unavoidable, and consumers must honor the exit status.
+
+* Result protocol
+:PROPERTIES:
+:ID: org:01a11e48-95ad-72ee-b96f-540c954f5091
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+Store a typed result independent of its label and display row:
+
+#+begin_example
+File     { absolute raw path }
+Location { absolute raw path, validated source revision, byte, line, column }
+#+end_example
+
+Paths preserve Unix filename bytes and become absolute by joining the captured
+base on preparation, without resolving symlinks or collapsing parent components.
+A symlink followed by =..= must retain its original lookup meaning. The displayed relative path is never identity. Text
+output is relative to the retained invocation directory when possible; structured
+and paths0 output use absolute paths. No process cwd change alters existing targets.
+Duplicates use the exact absolute path spelling and optional source location; a file and
+its locations are distinct and neither suppresses the other. Symlink aliases remain
+distinct paths. Preserve toggle order; toggling off and on appends at the end.
+
+Line and column are one-based physical UTF-8 text coordinates; column counts
+Unicode scalar values, including a tab as one character. Byte is zero-based in
+the validated raw snapshot. These are the existing =line_column= conventions,
+not terminal cells, graphemes or ripgrep byte columns. Invalid UTF-8 file contents
+cannot produce a text location. CRLF uses the original raw byte index and ordinary
+physical-line indexing. UI labels may show line and column without becoming proof.
+
+| Format   | Contract                                                                                     |
+|----------+----------------------------------------------------------------------------------------------|
+| =text=   | Default convenience output: path or path:line:column per line; human-oriented.               |
+| =jsonl=  | One version-1 typed JSON object per selection; lossless path bytes and explicit coordinates. |
+| =paths0= | Raw absolute paths terminated by NUL; accepts file results only.                             |
+
+=text= rejects non-UTF-8 paths and path control characters before any result bytes
+are written. Colons remain readable but potentially ambiguous; never parse text
+output in a wrapper. =paths0= must reject location collection and acceptance rather
+than silently discard coordinates. Its picker admits file collection only, so a
+content occurrence is explicitly ineligible until converted with the collect-file
+command. Directory rows remain navigation actions in every format.
+
+Each JSON object has =version: 1=, =kind: file|location= and =path_bytes_base64=,
+which is authoritative. =path= is an optional exact UTF-8 absolute path, never a
+lossy replacement. Location records additionally have =line=, =column=,
+=column_unit: unicode-scalar= and =byte=. The location is a validated snapshot
+coordinate, not a promise that another process observes the same file later.
+Do not serialize the private disk stamp as a durable bookmark identity.
+
+At acceptance, a bounded worker verifies files still exist as files and resolves
+location hints against coherent snapshots with matching stamps. Group location
+checks by file, deriving coordinates through =ResourceData::line_column= and the
+same proof as preview landing. One stale, unreadable or missing member prevents
+the whole collection from being emitted. Report it in the existing echo/log and
+allow removal or refresh. Refresh must not silently relocate a selected position.
+
+* Shared selection behavior
+:PROPERTIES:
+:ID: org:01a11e48-95ad-72ee-b96f-540b06e80447
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+Create a generic =SelectionSession= associated with the invoking =WindowRef=
+and its own session/request identities. The live window owns collection state;
+buffer facts remain immutable and shareable. Store the session independently of
+=EntryWindow= replacement in window state so rerooting retains it. A single picker
+invocation has one owner; a closing/reassigned owner cancels and destroys it.
+The initial standalone picker does not split windows or navigate into a normal
+file on Enter. This is invocation policy, not a mode-kind branch.
+
+Expose a small candidate capability returning a qualified stable key, a typed
+collectable target, and immutable validation facts. It must separately answer
+whether a row is navigable, collectible or a structural label. The generic
+controller owns commands, collection changes and acceptance policy. It may match
+on typed actions/results, never on file types or a list of mode names.
+
+Directory rows navigate but cannot be collected in the first release. File group
+labels are collectible file targets; occurrence rows are collectible locations.
+A first-hit tree row can carry a location, while =collect-file= explicitly adds
+its containing file. File-level predicates always expose file results. Elision,
+omission and synthetic headings never count as selectable results. Providers,
+not generic code, answer these facts.
+
+Suggested minor-mode commands and bindings:
+
+| Command                        | Binding   | Behavior                                                     |
+|--------------------------------+-----------+--------------------------------------------------------------|
+| =core/picker-toggle-selection= | =TAB=     | Toggle the focused collectable target, then move forward.    |
+| =core/picker-collect-file=     | =M-RET=   | Add the focused target's file without dropping locations.    |
+| =core/picker-select-all=       | =M-x=     | Add all eligible current-query results, including offscreen. |
+| =core/picker-clear-selection=  | =M-x=     | Remove every collected target.                               |
+| =core/picker-review-selection= | =M-x=     | Show the collection so hidden/stale members can be removed.  |
+| =core/picker-accept=           | =RET=     | Accept the collection, or focused target when it is empty.   |
+| =core/picker-cancel=           | =ESC/C-g= | Discard the collection and exit with status 1.               |
+
+Selection review supplies an immutable collection snapshot to the same generic
+entry controller. It includes hidden, missing and unresolved members; toggling
+one removes that member without loading or revalidating its file. The review
+command again restores the retained provider/query/focus. Review has no private
+renderer or input loop, and Escape still cancels the picker invocation. Collection
+mutation refreshes review facts and revokes pending acceptance.
+
+A directory-focused Enter navigates while the collection is empty; with collected
+results Enter accepts them. An explicit existing root/navigation command remains
+available while collecting. With neither a collection nor a focused collectible
+result, Enter on an empty settled query exits 1. Input queued before admission
+must preserve command order, including toggles and cancellation. Help and M-x
+use the same qualified command data. Text editing keeps the existing minibuffer
+map underneath the picker map.
+
+Filtering, source narrowing, root changes, geometry and theme changes preserve
+collected targets. Show total and hidden selections in the modeline using cached
+facts; show a prepared indicator beside visible collected candidates. View changes
+can remove a row without removing its collected target. Refresh invalidates source
+validation facts, but keeps the item unresolved until exact revalidation, explicit
+removal or clear. Stale targets cannot become newer same-byte positions by accident.
+
+A select-all operation consumes complete query candidate facts, not
+=EntryProjection.rows= or the viewport-height tree summary. Add a small query
+capability for bounded candidate enumeration. Wait for initial discovery completion
+and current query preparation, or clearly refuse incomplete data; partial discovery
+or query limits disable select-all, while individual available targets remain usable.
+Collect only matching files or occurrence rows, not content file group labels in
+addition to every location. Append new members in provider query order, preserving
+existing toggle order. Bulk operations are worker-prepared and applied atomically.
+
+Propose explicit initial collection limits of 4,096 results and 8 MiB of retained
+target/identity storage. Reaching a limit leaves a bulk operation unchanged and
+reports the limit; a single toggle fails without eviction. These are product bounds
+to validate, not measured performance guarantees. Avoid copying whole sources into
+the collection. Preprepare identities and indicator membership away from the paint
+loop; a warmed redraw borrows compact flags and performs no allocation. Do not
+preallocate the full byte bound before the first frame.
+
+* Ownership and lifecycle
+:PROPERTIES:
+:ID: org:01a11e48-95ad-72ee-b96f-540a696290a6
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+The following follows the [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][reviewed
+object model]]. Names of new records are proposed contracts.
+
+| Owner                 | State/effect                                      | Identity and invalidation                                                         |
+|-----------------------+---------------------------------------------------+-----------------------------------------------------------------------------------|
+| Entry buffer/provider | Discovery and immutable candidate/query facts     | Provider identity and facts revision; refresh replaces facts.                     |
+| Window selection      | Query, focus, collection and acceptance request   | WindowRef and SelectionSession ID; collection mutation cancels accept.            |
+| Frame                 | Active maps, minibuffer and presented hit witness | Frame/window owner plus presented layout and projection generation.               |
+| Worker                | Bulk selection or coherent target validation      | Session/owner, collection/query/facts revisions and request; reject stale output. |
+| Interactive session   | Accepted/cancelled final outcome                  | Complete once after exact validation; teardown cancels outstanding jobs.          |
+| Terminal transport    | UI writer, mode enter/leave and panic restoration | Same transport survives guard cleanup; never uses result stdout.                  |
+| CLI                   | Result encoding and exit status                   | Immutable accepted batch after cleanup; no labels or preview parsing.             |
+| Shell/tmux wrapper    | Quoted insertion into the requested input context | Captured shell/pane target; failed target causes no substitute delivery.          |
+
+Query/focus/collection changes revoke pending acceptance. Bulk selection also
+captures query generation, provider/facts revision and completeness evidence;
+query edits, refresh, reroot and provider replacement cancel or reject that batch. Reroot transfers only
+the same session's collection and starts new query/discovery generations; late
+results from the former controller cannot apply. Resize/theme replaces projection
+work but not candidate identity. Opening help/M-x postpones or cancels acceptance
+through existing overlay policy. Cancellation, owner deletion or terminal loss
+drops WorkerJobs; external work uses WorkerPermit deadlines and reap behavior.
+Validation failures retain the usable collection without installing a final outcome.
+
+#+begin_example
+entry provider -> immutable candidate keys and targets -> query controller
+                                                        |
+window SelectionSession <--- named commands and facts ---+
+           |
+       frozen batch -> validation worker -> exact owner/request check
+                                                  |
+                                       Accepted typed outcome
+                                                  |
+                 terminal cleanup -> CLI result writer -> wrapper insertion
+#+end_example
+
+* Shell and tmux boundary
+:PROPERTIES:
+:ID: org:01a11e48-95ad-72ee-b96f-54092e9ebe3a
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+Recommend a Bash wrapper first, with an explicit action that inserts arguments
+at READLINE_POINT in a simple unquoted command line. The first helper accepts
+only bare-word characters, spaces and tabs in the existing line, and requires
+a word boundary; it refuses quotes, escapes, expansions and shell operators.
+It inserts surrounding separators when needed. This conservative admission
+avoids implementing a general shell parser while making argument boundaries
+provable. The file-array action has no readline context restriction. Consume
+=jsonl= or file-only =paths0= through a status-aware bounded helper; Bash command
+substitution cannot preserve NUL records. A file-only helper can expose a Bash
+array, while a readline action builds separately quoted shell words. Do not use
+=eval=, strip numeric suffixes, split lines, or infer coordinates from filenames.
+
+For locations, an explicit wrapper action converts typed records into one quoted
+=path:line:column= argument when the destination expects that convention. Passing
+location arguments to a generic command remains the caller's choice. A file-only
+completion action requests =paths0= and cannot erase location data after acceptance.
+Smart completion's current-word replacement, quoted-context insertion and env-prefix
+preservation are later work; the first action inserts at an admitted word boundary
+and preserves surrounding text.
+
+Offer an optional tmux popup wrapper using the same picker/result helper. Capture
+an explicit pane ID before opening the popup, collect results through a private
+0600 temporary result file, verify successful exit, then insert prepared Bash-quoted
+text into that pane. The core picker has no tmux subprocesses or pane knowledge. Tmux delivery assumes
+a Bash prompt at an unquoted word boundary; a popup cannot prove the remote
+readline context. Document this caller precondition and test an empty/simple
+prompt, rather than claiming arbitrary pane programs interpret the words as argv.
+Prefer tmux's buffer/paste mechanism with bracketed-paste support and explicit
+no-Enter delivery; verify the installed tmux interface during implementation.
+Fail if the target disappeared or is in copy mode; do not cancel copy mode, erase
+existing input, choose a new pane or execute a command automatically. Outside tmux,
+the plain Bash insertion action remains available; the popup action reports that
+it needs tmux.
+
+Example consumer intentions, to document with the final wrapper's chosen names:
+
+#+begin_example
+Bash array action -> file paths preserved as separate argv values
+Readline action   -> quoted file or location words inserted at the cursor
+Tmux popup action -> same quoted words pasted into the captured target pane
+#+end_example
+
+* Bookmark extension
+:PROPERTIES:
+:ID: org:01a11e48-95ad-72ee-b96f-5408f399507f
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+The same candidate capability can later expose bookmark labels, provider-qualified
+record IDs and typed file/location targets. Two bookmarks may have different record
+IDs but the same target; collection identity and emitted-target deduplication remain
+separate. Preview obtains the target through the existing generic pipeline. Providers
+without local files may expose navigation targets but cannot claim local file-result
+support or physical coordinates.
+
+=EntrySource= is currently directory-shaped, including root paths and filesystem
+navigation defaults. A bookmark integration should add a small optional root/navigation
+capability and provider-specific factory inputs only when its actual source requires
+it. Do not make bookmarks masquerade as directory files or branch on bookmark mode
+through the event loop. Storage, durability and moved-target resolution belong to
+that future provider and the persistent-state design, not the selection session.
+
+* Decisions and acceptance
+:PROPERTIES:
+:ID: org:01a11e48-95ac-720f-83fa-088798d425f8
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+The defaults proposed above are sufficient to split implementation. The location scope is confirmed. User review
+should confirm toggle ordering/Enter policy and wrapper target semantics before
+runtime work begins. The research establishes no requirement to
+copy all fzfx options or finish the entire completion migration.
+
+Implementation acceptance must demonstrate mixed file/location collection, multiple
+lines within one file, file-plus-location distinction, hidden-selection retention,
+reroot/refresh behavior, stale-file rejection, offscreen select-all completeness,
+and cancellation during bulk/acceptance work. Unicode, tabs and CRLF prove coordinate
+units. Filename fixtures cover colons, spaces, quotes, dollar signs, backticks,
+newlines and non-UTF-8 bytes, with lossless structured/NUL output and text rejection.
+
+A PTY harness must capture the terminal and result descriptors separately: stdout
+contains no UI ANSI or cleanup bytes, redirected stderr does not disable the UI,
+failed/cancelled sessions emit no records, and terminal state restores after normal,
+failed and panic exits. Run desktop and phone UI checks with opened screenshots,
+existing directory/preview interaction checks and command/help coverage. Wrapper tests
+verify argument round-trips in supported insertion contexts, refusal inside words
+and quoted/complex commands, and insertion without execution or prefix deletion.
+
+Future runtime work retains a release control before source changes and measures
+the affected entry/query/draw and terminal paths with A/A and A/B evidence. The
+existing bench picker workload exercises find-file, so its results alone cannot
+establish the new picker invocation or occurrence/bulk-selection cost. Add bounded
+workloads for those operations, retain ordinary output parity, and cover warmed
+indicator paint/polling with allocation regressions. No runtime performance result
+is claimed by this research.

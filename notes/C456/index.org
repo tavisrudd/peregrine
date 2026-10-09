@@ -1,0 +1,107 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C456
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Implementation follow-up to user-requested C455 research; runtime work gated on proposal acceptance
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a11e48-d48d-760f-842b-eeade1d84129
+:ADDED: [2026-10-08 Thu 18:30]
+:END:
+#+title: C456 — Shared picker candidate identities and multi-selection
+#+date: 2026-10-08
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11e4a-0654-709a-a9e9-3eae70e973f3
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+The [[file:../C455/index.org][picker research]] proposes a reusable collection of
+files and exact content-search locations over the existing generated-entry
+controller. The detailed behavior is in
+[[id:org:01a11e48-95ad-72ee-b96f-540b06e80447][the selection proposal]] and
+[[id:org:01a11e48-95ad-72ee-b96f-540a696290a6][the ownership contract]].
+
+Activation gate: the user accepts the picker proposal. This card does not depend
+on the full [[file:../C255/index.org][completion display migration]], but its
+selection primitives must remain reusable by those future completion sources.
+[[file:../C457/index.org][The picker launcher]] depends on this card.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11e4a-0654-709a-a9e9-3ead3e54c059
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Allowed runtime paths: =src/tui/entry_view.rs= and a focused selection module
+beneath =src/tui/=, =src/tui/navigation/windows.rs=, =src/tui/navigation.rs=,
+=src/tui/keymap.rs=, =src/tui/help.rs=, =src/tui/buffer.rs=, =src/directory.rs=,
+=src/directory/query.rs=, =src/directory/content.rs=, =src/mode.rs= and
+=src/tui.rs= for small capability/command adapters. =WindowState= lives in the navigation/windows module; do not create a parallel
+owner.
+Documentation writes: this card, README, affected context documents and the
+existing ownership ledger/design links when their contract changes.
+
+Read navigation/pickers, drawing/input, background work, source-view,
+measurement, UI-testing and performance context before editing. Source adapters
+answer candidate facts; generic code owns collection and commands. No second
+picker renderer, matcher, preview lifecycle or per-mode behavior.
+
+Gate: one window-owned SelectionSession retains typed targets independently of
+rows and rerooted entry providers; commands and cached indicators use generic
+capabilities. File versus location identity, validation, bounds and bulk behavior
+follow the accepted proposal. Ordinary directory navigation stays usable. A test
+provider independent of directory facts demonstrates the interface is generic.
+
+* TODO Candidate capabilities
+:PROPERTIES:
+:ID: org:01a11e4a-0654-709a-a9e9-3eacf7c2b2b3
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Expose provider-qualified keys, typed targets and separate navigation/collection
+eligibility. Preserve raw paths and source stamp/byte proofs. File-level content
+results export files. Do not key several locations in one file only by path,
+use painted row numbers, or apply focus's nearest-location heuristic to collected
+positions. Add bounded complete-query enumeration independently of tree geometry;
+partial results prevent select-all from claiming completeness.
+
+* TODO Selection session
+:PROPERTIES:
+:ID: org:01a11e4a-0654-709a-a9e9-3eab061a242e
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Implement shared toggle, collect-file, select-all, clear, selection-review and validation-state
+operations. Retain toggle order and hidden targets across query/view/root changes.
+Keep state in the live window independently of entry-provider replacement and
+capture WindowRef, session, collection/query generations, provider/facts revision,
+completeness and request identity for bulk jobs.
+Cancel obsolete jobs and reject stale results. Fail atomically on collection
+limits; no silent eviction, dropping stale entries or moving selected coordinates.
+
+* TODO Commands and indicators
+:PROPERTIES:
+:ID: org:01a11e4a-0654-709a-a9e9-3eaa42fcd78f
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Add the accepted picker minor-map commands, doc strings, help areas and capability
+eligibility. Supply collector policy to the existing entry controller; ordinary
+navigation can remain single-focus until the launcher enables collection.
+Supply an immutable collection-review source through the same controller so hidden,
+missing and stale members can be removed individually without a new picker UI.
+Prepare visible selection flags and modeline total/hidden counts outside the
+paint loop. Warm indicator draw/polling must meet an allocation regression.
+
+* TODO Validation and integration
+:PROPERTIES:
+:ID: org:01a11e4a-0654-709a-a9e9-3ea946d498f6
+:ADDED: [2026-10-08 Thu 18:32]
+:END:
+Cover mixed targets, several locations in one file, duplicate toggles, hidden
+selection, reroot, refresh/stale targets, incomplete discovery, offscreen select-all,
+limits and cancellation during worker results. Prove independent attached-window
+ownership where supported, and ordinary directory/preview behavior. Run code/docs
+checks and real-terminal screen/screenshot checks at desktop and phone widths.
+Retain control before source edits; compare affected query/draw paths with A/A
+and A/B plus allocation coverage. Record meaningful results and limits here.
