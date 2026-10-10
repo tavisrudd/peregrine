@@ -680,9 +680,12 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   one xref UI; it builds an =XrefQuery= and runs =xref::find_definitions= on a
   worker. =src/xref.rs= asks the buffer's major mode for its ordered
   =XrefBackend= list (=MajorMode::xref_backends=, inherited through the
-  lineage, filtered by each backend's =applies=); the first backend that finds
-  locations answers, a pass moves to the next, and an error ends the search
-  with the backend's qualified name before its message. The command is
+  lineage, filtered by each backend's =applies=). Every backend starts at once
+  in its own =WorkerJob= with its own deadline; answers are taken in order: the
+  first backend that finds locations answers and dropping the later jobs
+  cancels them (killing =rg=), a pass moves to the next, and an error ends the
+  search with the backend's qualified name before its message. So a name the
+  locals pass cannot resolve does not wait for its parse before =rg= runs. The command is
   available exactly when some backend applies to the mode.
 - A new search waits in =FrameInput::xref_pending= with no overlay and no
   picker rows, so a unique result is followed without the picker drawing a
@@ -709,8 +712,6 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   query that fails to compile, and a buffer over 2 MiB. A warm resolve takes a
   few milliseconds on ordinary files and about 120 ms on a 1 MB Rust file
   (mostly parsing); queries compile once per process (a few milliseconds).
-  The chain asks backends in turn, so a name defined in another file waits for
-  the locals pass before =rg= starts.
 - =core/xref-lsp= (=src/xref/lsp.rs=) is asked after locals, for modes with a
   =LanguageServer= (=src/mode.rs=: the LSP language ID and a =Launcher=). Rust
   uses =RaMultiplex=: it attaches only when =ra-multiplex status= lists an

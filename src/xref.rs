@@ -14,7 +14,7 @@ pub(crate) mod lsp;
 use crate::mode::MajorMode;
 use crate::resource::ResourceBytes;
 use crate::tui::keymap::{Name, NameDisplay};
-use crate::worker::WorkerPermit;
+use crate::worker::{WorkerJob, WorkerPermit};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 /// A definition search stops at this deadline and shows what it found.
@@ -98,9 +98,10 @@ pub(crate) fn available(mode: &'static MajorMode) -> bool {
     backends(mode).next().is_some()
 }
 
-/// Ask `mode`'s backends in order for definitions of the query's
-/// identifier. The first backend that finds something answers; a backend
-/// error ends the search. No locations means no backend found any.
+/// Ask `mode`'s backends for definitions of the query's identifier. They
+/// run at once, each in its own job, and answer in order: the first backend
+/// that finds something answers, and the jobs after it are cancelled; a
+/// backend error ends the search. No locations means no backend found any.
 pub(crate) fn find_definitions(
     query: &XrefQuery,
     permit: &WorkerPermit,
@@ -114,21 +115,40 @@ pub(crate) fn find_definitions(
     ask(backends(query.mode), query, permit)
 }
 
+/// How often the search checks its backends' jobs.
+const BACKEND_POLL: Duration = Duration::from_millis(2);
+
 fn ask(
     backends: impl Iterator<Item = &'static dyn XrefBackend>,
     query: &XrefQuery,
     permit: &WorkerPermit,
 ) -> Result<Vec<Location>, String> {
-    for (index, backend) in backends.enumerate() {
-        if index > 0 {
+    let query = Arc::new(query.clone());
+    // Starting every backend at once spares a later one the wait for an
+    // earlier one's pass; dropping the remaining jobs cancels them.
+    let jobs: Vec<_> = backends
+        .map(|backend| {
+            let query = Arc::clone(&query);
+            let job =
+                WorkerJob::spawn_with_deadline("Xref backend", SEARCH_DEADLINE, move |permit| {
+                    backend.definitions(&query, permit)
+                });
+            (backend.name(), job)
+        })
+        .collect();
+    for (name, job) in jobs {
+        let answer = loop {
+            if let Some(answer) = job.poll() {
+                break answer;
+            }
             permit.check()?;
-        }
-        let answer = backend.definitions(query, permit).map_err(|error| {
-            format!("{}: {error}", backend.name().render(NameDisplay::Qualified))
-        })?;
-        if let Answer::Found(locations) = answer {
-            if !locations.is_empty() {
-                return Ok(locations);
+            std::thread::sleep(BACKEND_POLL);
+        };
+        match answer {
+            Ok(Answer::Found(locations)) if !locations.is_empty() => return Ok(locations),
+            Ok(_) => {}
+            Err(error) => {
+                return Err(format!("{}: {error}", name.render(NameDisplay::Qualified)));
             }
         }
     }
@@ -219,6 +239,26 @@ mod tests {
     static LATER: Fixed = Fixed("xref-later", Some(9));
     static BROKEN: Fixed = Fixed("xref-broken", Some(0));
 
+    /// A backend that answers only after a long time, unless cancelled.
+    struct Slow;
+
+    impl XrefBackend for Slow {
+        fn name(&self) -> Name {
+            Name::core("xref-slow")
+        }
+
+        fn definitions(&self, _: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
+            let started = std::time::Instant::now();
+            while started.elapsed() < Duration::from_secs(5) {
+                permit.check()?;
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(Answer::Pass)
+        }
+    }
+
+    static SLOW: Slow = Slow;
+
     #[test]
     fn the_first_backend_that_finds_answers() {
         let permit = WorkerPermit::for_test();
@@ -233,5 +273,9 @@ mod tests {
             ask_chain(&[&PASSES, &BROKEN, &FINDS]).unwrap_err(),
             "core/xref-broken: broken"
         );
+        // A slow later backend does not hold up an earlier answer.
+        let started = std::time::Instant::now();
+        assert_eq!(lines(ask_chain(&[&PASSES, &FINDS, &SLOW]).unwrap()), [3]);
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }

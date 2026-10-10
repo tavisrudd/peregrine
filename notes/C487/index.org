@@ -168,13 +168,11 @@ queries compile once per process in a few milliseconds. Buffers over 2 MiB
 pass to dumb-jump. No drawing, scrolling or startup path changed.
 
 Limits and follow-ups:
-- The chain asks backends one after another, so a name defined in another
-  file waits for the locals pass (about 100 ms in a 500 KB file) before =rg=
-  starts. Running the backends concurrently and taking answers in order would
-  remove that.
+- Backends now run concurrently and answer in order (each in its own job,
+  later ones cancelled once an earlier one answers), so a name defined in
+  another file no longer waits for the locals pass before =rg= starts.
 - An =if let= binding is also visible in the =else= branch, because the scope
   is the whole =if= expression.
-- Locals time counts against the one search deadline that =rg= also uses.
 - No import resolution: an imported name passes to dumb-jump. A pattern
   identifier that is really a constant (=None= in a =match=) is treated as a
   binding, as tree-sitter cannot tell them apart.
