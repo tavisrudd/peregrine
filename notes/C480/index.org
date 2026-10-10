@@ -54,3 +54,30 @@ the label, then let the existing header layout clip and map those spans.
 Modes without embedded links keep the default empty span capability. The
 shared header must retain link identity with its held breadcrumb, rather than
 looking up a newer heading label after an old header was painted.
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1235e-4045-75e7-8101-ded3d40312d2
+:ADDED: [2026-10-09 Fri 18:12]
+:END:
+2026-10-09. Extend the existing title preparation that supplies canonical
+heading labels. The renderer must supply displayed link spans and original
+target correspondence in that same preparation; do not parse rendered labels
+or add another Org painter. Prepared outline conversion and the legacy fixture
+route consume the same result.
+
+The shared header retains each label, embedded target and prepared revision
+proof together. Its held breadcrumb must not reinterpret an old target offset
+against replacement source. Equal labels with different targets invalidate the
+layout. Canonical link offsets and section-relative heading offsets remain
+distinct, including narrowing and included or historical origins.
+
+Layout maps only surviving original label bytes to terminal cells. Separators,
+ellipsis and clipped wide glyphs provide no embedded-link authority. Pointer
+dispatch follows embedded links through the existing named activation command
+before ordinary heading fallback. Modes without links use an empty capability.
+
+Retained link storage must reuse capacity or share immutable prepared facts;
+clearing an outer vector alone would discard owned target strings. Check warmed
+refresh, held transitions and layout at desktop and phone widths, retaining the
+existing ordinary and source allocation ceilings. Cover equal-label targets,
+keyword prefixes, Unicode clipping, replacement and physical-origin resolution.
