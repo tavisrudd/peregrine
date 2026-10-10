@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C483
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: activate a card minor mode for Org files with a meta heading and CARD_ID, displaying TODO_STATE before the title in standard TODO colors
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a12325-8cdb-7280-a1d3-acaca865cf56
+:ADDED: [2026-10-09 Fri 17:10]
+:END:
+#+title: C483 — Card minor mode with TODO state in title
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12325-8cdb-7280-a1d3-acab39491bd6
+:ADDED: [2026-10-09 Fri 17:10]
+:END:
+
+The user wants a card minor mode for Org buffers containing a meta heading
+with a =CARD_ID= property. Card metadata also supplies =TODO_STATE=.
+The title should display that state before its existing text, for example
+=Title: DONE C483 ...=, using the standard TODO keyword colors.
+This minor mode will host further card behaviors later.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12325-8cdb-7280-a1d3-acaabde6bd46
+:ADDED: [2026-10-09 Fri 17:10]
+:END:
+
+Allowed areas are mode activation and buffer-local minor-mode state, Org
+metadata facts, shared title preparation and rendering, focused tests, README
+and routed mode/render/navigation context documentation. Detect the meta
+heading and its properties through Org facts; do not add filename-based card
+detection or a separate card title painter.
+
+Gate: qualifying Org buffers activate the minor mode and show =TODO_STATE=
+before the title in the standard keyword face. Ordinary Org buffers and
+headings without =CARD_ID= keep their existing titles. Reloads update both
+activation and the displayed state without stale cached titles. Verify native
+files and generated card views, title wrapping and desktop/phone widths.
+
+* TODO Card minor mode with TODO state in title
+:PROPERTIES:
+:ID: org:01a12325-8cdb-7280-a1d3-aca91b7d7fad
+:ADDED: [2026-10-09 Fri 17:10]
+:END:
+
+Expose card metadata as small Org mode facts and activate a buffer-local minor
+mode when the meta heading contains =CARD_ID=. Support the existing
+=* COMMENT meta= card heading as well as =* meta=. Read =TODO_STATE= from that
+same heading's property drawer. Extend the shared title contract with a styled
+state prefix while preserving the existing title text and source authority.
+
+Use the existing TODO keyword face lookup for the state; do not hard-code
+card colors. Keep the minor-mode identity explicit so future card commands and
+behaviors can use it. Cover missing metadata, unrelated properties, unknown
+states, metadata changes on reload and mode removal when qualification ends.
+Record the behavior in README and affected context docs. Finish after the
+repository checks, real terminal checks and required rendering comparison.

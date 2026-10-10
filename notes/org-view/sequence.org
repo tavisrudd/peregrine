@@ -84,6 +84,8 @@ One implementer per group; each card is its own commit.
 
 ** 3. User requests and decided designs
 - [[file:../C435/index.org][C435]] — Keep isearch colours anchored to the search origin.
+- [[file:../C483/index.org][C483]] — Card minor mode with TODO state in the title (user-selected next).
+- [[file:../C480/index.org][C480]] — Preserve individual links in Org header lines (user-selected next).
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f97fcce337f3
 :ADDED: [2026-10-05 Mon 19:36]
