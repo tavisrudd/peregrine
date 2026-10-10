@@ -83,6 +83,8 @@ One implementer per group; each card is its own commit.
 
 
 ** 3. User requests and decided designs
+
+- [[file:../C490/index.org][C490]] — Subtle zoxide directory colors matching x f (user next).
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f97fcce337f3
 :ADDED: [2026-10-05 Mon 19:36]

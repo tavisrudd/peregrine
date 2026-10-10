@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C490
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User requests subtle colors for zoxide directory choices, starting with x f listing colors.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a123ec-6225-74b8-b030-a0204e3d1c8a
+:ADDED: [2026-10-09 Fri 20:47]
+:END:
+#+title: C490 — Color zoxide directory choices like find-file listings
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a123ec-6225-74b8-b030-a01f207c2fbb
+:ADDED: [2026-10-09 Fri 20:47]
+:END:
+
+The user wants subtle path colors to make native zoxide directory choices more
+readable. Start with the same coloring used by x f listings.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a123ec-6225-74b8-b030-a01e51ca324a
+:ADDED: [2026-10-09 Fri 20:47]
+:END:
+
+Inspect the shared file-picker path coloring and zoxide choice renderer. Reuse
+the same styling interface and faces, keeping filtering, choice order, selection
+contrast and directory previews intact. Cover both ordinary callers and ov pick.
+Gate: readable colored directory choices at desktop and phone widths, with
+matching x f styling and no new per-frame filesystem work.
+
+* TODO Color zoxide directory choices like find-file listings
+:PROPERTIES:
+:ID: org:01a123ec-6225-74b8-b030-a01d5c21c59f
+:ADDED: [2026-10-09 Fri 20:47]
+:END:
+
+Reuse the existing listing colors for native zoxide paths. Read routed picker,
+drawing and performance context before defining allowed implementation paths.
+Add focused regression coverage, update user and context docs, and inspect real
+desktop and phone terminal screenshots before closing the card.
