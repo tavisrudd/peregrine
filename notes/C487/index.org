@@ -94,8 +94,8 @@ Delivered: =src/xref.rs= holds =XrefQuery=, =Location=, the =XrefBackend=
 trait and the chain (=find_definitions=); =src/xref/dumb_jump.rs= is
 =core/xref-dumb-jump=, set on =prog-mode= and applying to modes with
 =DefinitionRules= (the renamed =Definitions= trait). The picker in
-=src/tui/xref.rs= only builds the query and shows locations; its echo names
-the answering backend when an earlier one passed. Backends answer =Found= or
+=src/tui/xref.rs= only builds the query and shows locations; a backend error
+reaches the echo area after the backend's name. Backends answer =Found= or
 =Pass=; the report's separate "resolved versus candidates" outcome was not
 needed yet, since one location already jumps directly. The design matches the
 existing proposal in the architecture review's "Later read-only LSP support"
@@ -130,27 +130,47 @@ Delivered: =src/xref/locals.rs= is =core/xref-locals=, asked before
 dumb-jump on =prog-mode=. The locals queries under =src/xref/locals/= are
 written for this repository against our grammar versions rather than vendored,
 so no licence or revision tracking is needed; bloop's and Helix's queries served
-as references only. Beyond the standard captures they use
-=@local.definition.outer= (a function's name belongs to the enclosing scope)
-and =@local.declaration= (a binding becomes visible after its declaration, so
-=let x = x + 1= and Lisp =let= read the outer binding). A mode's
-=LocalsGrammar= also lists its binding node kinds and the field positions that
-hold no binding (variant names in patterns, default values, path segments),
-which keeps fields, methods and paths out of local resolution. Resolution
-takes the nearest visible binding before point in the innermost scope, then a
-later one (hoisted functions, loops). =MajorMode::symbol_char= makes the
-symbol at point follow the mode, so Emacs Lisp names keep their hyphens.
+as references only. Each mode's =LocalsGrammar= (in =src/mode.rs=, beside its
+outline grammar, which supplies the tree-sitter language) adds its binding node
+kinds, the positions a pattern walk skips (struct pattern types, default
+values, match guards, attribute objects) and the positions where a name is not
+resolved by scope (fields, path segments, keyword argument names).
 
-Cost: a warm resolve at the end of =src/tui.rs= (about 1 MB) takes about 80 ms
-to parse and 40 ms to query on the worker; typical files take a few
-milliseconds. Restricting the query to the enclosing top-level item before a
-whole-file pass would cut the query share if it matters. Buffers over 2 MiB
-pass to dumb-jump.
+Beyond the standard captures the queries use =@local.definition.hoisted=
+(items, module-level and =var= names, comprehension variables),
+=@local.definition.outer= (a function's name, hoisted into the scope around
+its own), =@local.declaration= (a binding becomes visible after its
+declaration: =let x = x + 1=, =if let=, Lisp =let=) and
+=@local.scope.shallow= (a Python class body is invisible to its methods).
+Resolution takes the nearest ordered binding visible before point, innermost
+scope first, then a hoisted one; a later =let= never answers for an earlier
+use. Point on a hoisted binding itself passes, so the project search lists
+every definition of a function. =MajorMode::symbol_char= makes the symbol at
+point follow the mode, so Emacs Lisp names keep their hyphens and JavaScript
+names their =$=; the Emacs Lisp dumb-jump rule now matches names that end in
+punctuation and no longer matches longer names that share a prefix.
 
-Limits: no import resolution (an imported name passes to dumb-jump), Python
-class bodies count as an enclosing scope for their methods, and a pattern
-identifier that is really a constant (=None= in a =match=) is treated as a
-binding, as tree-sitter cannot tell them apart.
+A review before merge found the match-guard, =if let=, later-=let=,
+attribute-object, default-value and class-body cases; each now has a
+regression test. The point byte now counts invalid UTF-8 runs as the display
+does, and a query that fails to compile passes instead of ending the search.
+
+Cost: a warm resolve takes a few milliseconds on ordinary files (about 6 ms for
+28 KB and 74 KB Rust files) and about 120 ms on a 1 MB file, mostly parsing;
+queries compile once per process in a few milliseconds. Buffers over 2 MiB
+pass to dumb-jump. No drawing, scrolling or startup path changed.
+
+Limits and follow-ups:
+- The chain asks backends one after another, so a name defined in another
+  file waits for the locals pass (about 100 ms in a 500 KB file) before =rg=
+  starts. Running the backends concurrently and taking answers in order would
+  remove that.
+- An =if let= binding is also visible in the =else= branch, because the scope
+  is the whole =if= expression.
+- Locals time counts against the one search deadline that =rg= also uses.
+- No import resolution: an imported name passes to dumb-jump. A pattern
+  identifier that is really a constant (=None= in a =match=) is treated as a
+  binding, as tree-sitter cannot tell them apart.
 
 * TODO Rust language server backend via ra-multiplex
 :PROPERTIES:

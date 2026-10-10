@@ -1725,21 +1725,22 @@ the filename.
 `M-.` searches the project for the definition of the symbol at point. A unique
 result opens directly; multiple results open a picker with a live preview.
 Each major mode names the xref backends `M-.` asks, in order; the first that
-finds the symbol answers, and the echo area names it when an earlier backend
-found nothing. Source modes ask two backends:
+finds the symbol answers. Source modes ask two backends:
 
 - `core/xref-locals` parses the buffer with tree-sitter and finds the binding
   the name at point refers to by scope: a `let` or parameter, a loop, match or
-  destructuring variable, a closure or lambda argument, or a function defined
-  in the same file. An inner binding shadows an outer one. It covers Rust,
+  destructuring variable, a closure or lambda argument, or a function, item or
+  top-level variable defined in the same file. An inner binding shadows an
+  outer one, and a binding is seen only after its declaration. It covers Rust,
   Python, JavaScript, TypeScript, Go and Emacs Lisp; a field, method, path
-  segment or imported name passes to the next backend.
+  segment or imported name passes to the next backend, as does `M-.` on a
+  function's own name, so the project search can list its other definitions.
 - `core/xref-dumb-jump` matches per-language definition lines (functions, types
   and similar top-level names) across the project's files of the same language
   with `rg`.
 
 The symbol at point follows the mode's characters, so an Emacs Lisp name such as
-`ov-open-file` is one symbol.
+`ov-open-file` or a JavaScript name such as `$el` is one symbol.
 
 In Org documents, link descriptions may span source lines. The viewer renders
 the label before wrapping the surrounding paragraph, and each wrapped part

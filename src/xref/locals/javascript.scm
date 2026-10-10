@@ -15,6 +15,8 @@
 ] @local.scope
 
 (variable_declarator name: (_) @local.definition) @local.declaration
+; `var` is visible throughout its function.
+(variable_declaration (variable_declarator name: (_) @local.definition.hoisted))
 (formal_parameters (_) @local.definition)
 (arrow_function parameter: (identifier) @local.definition)
 (for_in_statement left: (_) @local.definition)

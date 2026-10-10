@@ -3288,24 +3288,18 @@ impl SourceView {
             .filter(|(line, _)| *line == self.point)
             .map(|(_, column)| column)
             .or_else(|| self.source_point().map(|_| self.editor_column()));
-        // Point's byte: the line start plus the column's characters.
-        let point_byte = self
-            .buffer
-            .line_starts
-            .get(self.point.saturating_sub(1))
-            .map(|&start| {
-                let line = &self.buffer.source[start..];
-                let line = &line[..line
-                    .iter()
-                    .position(|byte| *byte == b'\n')
-                    .unwrap_or(line.len())];
-                let chars = column.unwrap_or(1).saturating_sub(1);
-                start
-                    + String::from_utf8_lossy(line)
-                        .char_indices()
-                        .nth(chars)
-                        .map_or(line.len(), |(byte, _)| byte)
-            });
+        // Point's byte: the line start plus the column's characters, each
+        // invalid UTF-8 run counting as the one character the displayed
+        // line shows for it.
+        let point_byte = column.and_then(|column| {
+            let start = *self.buffer.line_starts.get(self.point.checked_sub(1)?)?;
+            let line = &self.buffer.source[start..];
+            let line = &line[..line
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .unwrap_or(line.len())];
+            Some(start + char_offset(line, column.saturating_sub(1)))
+        });
         XrefContext {
             path: self.buffer.path.clone(),
             line: self.point,
@@ -6296,6 +6290,30 @@ impl TreeEntries for SourceTreeEntries<'_> {
         write_source_tree_row(&mut row, &self.symbols[node], folded, false);
         row.into()
     }
+}
+
+/// The byte offset in `line` of its `chars`th character, counting each
+/// invalid UTF-8 run as one character as lossy decoding shows it; the
+/// line's length when it is shorter.
+fn char_offset(line: &[u8], mut chars: usize) -> usize {
+    let mut offset = 0;
+    for chunk in line.utf8_chunks() {
+        for (byte, _) in chunk.valid().char_indices() {
+            if chars == 0 {
+                return offset + byte;
+            }
+            chars -= 1;
+        }
+        offset += chunk.valid().len();
+        if !chunk.invalid().is_empty() {
+            if chars == 0 {
+                return offset;
+            }
+            chars -= 1;
+            offset += chunk.invalid().len();
+        }
+    }
+    offset
 }
 
 /// What `M-.` needs from the source view: where point is and the text
@@ -9853,6 +9871,20 @@ mod tests {
         let visible = VisibleLines::rebuild(100, &symbols, &HashSet::from([0]), Some(1));
         assert_eq!(visible.len, 11);
         assert_eq!(visible.line_at(0), Some(10));
+    }
+
+    #[test]
+    fn xref_point_bytes_count_invalid_runs_as_one_character() {
+        // "a", a truncated three-byte sequence that lossy decoding shows as
+        // one replacement character, "λ", "b": columns 1 to 4.
+        let line = b"a\xe2\x82\xce\xbbb";
+        assert_eq!(String::from_utf8_lossy(line).chars().count(), 4);
+        assert_eq!(super::char_offset(line, 0), 0);
+        assert_eq!(super::char_offset(line, 1), 1);
+        assert_eq!(super::char_offset(line, 2), 3);
+        assert_eq!(super::char_offset(line, 3), 5);
+        assert_eq!(super::char_offset(line, 9), line.len());
+        assert_eq!(super::char_offset(b"\tx", 1), 1);
     }
 
     #[test]

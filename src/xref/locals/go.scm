@@ -24,3 +24,8 @@
 (range_clause left: (expression_list) @local.definition)
 (type_switch_statement alias: (expression_list) @local.definition)
 (receive_statement left: (expression_list) @local.definition)
+
+; Package-level names are visible throughout the file.
+(source_file (var_declaration (var_spec name: (identifier) @local.definition.hoisted)))
+(source_file (var_declaration (var_spec_list (var_spec name: (identifier) @local.definition.hoisted))))
+(source_file (const_declaration (const_spec name: (identifier) @local.definition.hoisted)))

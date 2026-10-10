@@ -15,7 +15,7 @@ use crate::document::project_root;
 use crate::mode::MajorMode;
 use crate::paths::display_home_path;
 use crate::resource::ResourceBytes;
-use crate::xref::{Definitions, Location, XrefQuery, SEARCH_DEADLINE};
+use crate::xref::{Location, XrefQuery, SEARCH_DEADLINE};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use regex::Regex;
 use std::{
@@ -45,10 +45,10 @@ pub(super) struct XrefPicker {
     dirty: bool,
     results: Vec<Location>,
     selected: usize,
-    /// The echo-area message: an error, or which backend answered.
+    /// The echo-area message: an error or an empty result.
     echo: Option<String>,
     /// The running search; dropping it cancels the backends' work.
-    job: Option<WorkerJob<Definitions>>,
+    job: Option<WorkerJob<Vec<Location>>>,
 }
 
 impl SearchSelection for XrefPicker {
@@ -184,12 +184,10 @@ impl XrefPicker {
         self.job = None;
         match result {
             Ok(found) => {
-                self.echo = if found.locations.is_empty() {
-                    Some(format!("No definition found for {}", self.query))
-                } else {
-                    found.source_note()
-                };
-                self.results = found.locations;
+                self.echo = found
+                    .is_empty()
+                    .then(|| format!("No definition found for {}", self.query));
+                self.results = found;
             }
             Err(error) => self.echo = Some(error),
         }

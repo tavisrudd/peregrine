@@ -31,3 +31,6 @@
     "cl-defgeneric" "cl-defmethod" "defsubst"))
 ((list . (symbol) @_form . (symbol) . (list (symbol) @local.definition))
   (#any-of? @_form "cl-defun" "cl-defmacro" "cl-defmethod" "defsubst"))
+
+; Top-level variables are visible throughout the file.
+(source_file (special_form ["defvar" "defconst"] . (symbol) @local.definition.hoisted))

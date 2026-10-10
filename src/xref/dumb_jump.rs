@@ -293,6 +293,12 @@ mod tests {
         assert!(!re.is_match("let run = 1;"));
         let elisp = Regex::new(&definition_pattern(&EMACS_LISP_MODE, "ov-open").unwrap()).unwrap();
         assert!(elisp.is_match("(defun ov-open (file) file)"));
+        // A Lisp name may end in punctuation and must not match a longer one.
+        let starred =
+            Regex::new(&definition_pattern(&EMACS_LISP_MODE, "ov-open*").unwrap()).unwrap();
+        assert!(starred.is_match("(defun ov-open* (file) file)"));
+        assert!(starred.is_match("(defvar ov-open*)"));
+        assert!(!elisp.is_match("(defun ov-open-file (file) file)"));
     }
 
     #[test]

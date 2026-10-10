@@ -65,30 +65,6 @@ pub(crate) enum Answer {
     Pass,
 }
 
-/// A backend's answer with the backend that gave it.
-#[derive(Debug)]
-pub(crate) struct Definitions {
-    pub(crate) locations: Vec<Location>,
-    /// The backend that answered, or the last one asked when none found
-    /// anything.
-    pub(crate) backend: Name,
-    /// Whether an earlier backend passed before this one answered.
-    pub(crate) fallback: bool,
-}
-
-impl Definitions {
-    /// What the echo area says about where the locations came from: the
-    /// answering backend when it was not the first one asked.
-    pub(crate) fn source_note(&self) -> Option<String> {
-        (self.fallback && !self.locations.is_empty()).then(|| {
-            format!(
-                "Definitions from {}",
-                self.backend.render(NameDisplay::Qualified)
-            )
-        })
-    }
-}
-
 /// One way of finding definitions. Implementations are stateless; a
 /// backend's per-mode data (rules, queries, a server command) comes from
 /// the query's major mode.
@@ -103,7 +79,8 @@ pub(crate) trait XrefBackend: Sync {
     }
 
     /// Where `query.identifier` is defined. Runs on a worker; long work
-    /// polls `permit`. An error stops the search and is shown to the user.
+    /// polls `permit`. An error stops the search and is shown to the user,
+    /// after the backend's name.
     fn definitions(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String>;
 }
 
@@ -122,11 +99,17 @@ pub(crate) fn available(mode: &'static MajorMode) -> bool {
 
 /// Ask `mode`'s backends in order for definitions of the query's
 /// identifier. The first backend that finds something answers; a backend
-/// error ends the search.
+/// error ends the search. No locations means no backend found any.
 pub(crate) fn find_definitions(
     query: &XrefQuery,
     permit: &WorkerPermit,
-) -> Result<Definitions, String> {
+) -> Result<Vec<Location>, String> {
+    if !available(query.mode) {
+        return Err(format!(
+            "No definition search for {}",
+            query.mode.name.render(NameDisplay::Qualified)
+        ));
+    }
     ask(backends(query.mode), query, permit)
 }
 
@@ -134,35 +117,21 @@ fn ask(
     backends: impl Iterator<Item = &'static dyn XrefBackend>,
     query: &XrefQuery,
     permit: &WorkerPermit,
-) -> Result<Definitions, String> {
-    let mut last = None;
-    for backend in backends {
-        let fallback = last.is_some();
-        if fallback {
+) -> Result<Vec<Location>, String> {
+    for (index, backend) in backends.enumerate() {
+        if index > 0 {
             permit.check()?;
         }
-        last = Some(backend.name());
-        if let Answer::Found(locations) = backend.definitions(query, permit)? {
+        let answer = backend.definitions(query, permit).map_err(|error| {
+            format!("{}: {error}", backend.name().render(NameDisplay::Qualified))
+        })?;
+        if let Answer::Found(locations) = answer {
             if !locations.is_empty() {
-                return Ok(Definitions {
-                    locations,
-                    backend: backend.name(),
-                    fallback,
-                });
+                return Ok(locations);
             }
         }
     }
-    match last {
-        Some(backend) => Ok(Definitions {
-            locations: Vec::new(),
-            backend,
-            fallback: false,
-        }),
-        None => Err(format!(
-            "No definition search for {}",
-            query.mode.name.render(NameDisplay::Qualified)
-        )),
-    }
+    Ok(Vec::new())
 }
 
 #[cfg(test)]
@@ -189,10 +158,9 @@ mod tests {
             ..query(&RUST_MODE)
         };
         let found = find_definitions(&query, &WorkerPermit::for_test()).unwrap();
-        assert_eq!(found.backend, locals::Locals.name());
-        assert_eq!(found.locations[0].line, 2);
-        assert_eq!(found.locations[0].snippet, "let width = 3;");
-        assert_eq!(found.source_note(), None);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].line, 2);
+        assert_eq!(found[0].snippet, "let width = 3;");
     }
 
     fn query(mode: &'static MajorMode) -> XrefQuery {
@@ -213,7 +181,7 @@ mod tests {
         assert_eq!(error, "No definition search for core/json-mode");
     }
 
-    /// A backend that gives a fixed answer.
+    /// A backend that gives a fixed answer, or an error for line 0.
     struct Fixed(&'static str, Option<usize>);
 
     impl XrefBackend for Fixed {
@@ -222,40 +190,36 @@ mod tests {
         }
 
         fn definitions(&self, _: &XrefQuery, _: &WorkerPermit) -> Result<Answer, String> {
-            Ok(match self.1 {
-                Some(line) => Answer::Found(vec![Location {
+            match self.1 {
+                Some(0) => Err("broken".into()),
+                Some(line) => Ok(Answer::Found(vec![Location {
                     path: PathBuf::from("/repo/source"),
                     line,
                     snippet: String::new(),
-                }]),
-                None => Answer::Pass,
-            })
+                }])),
+                None => Ok(Answer::Pass),
+            }
         }
     }
 
     static PASSES: Fixed = Fixed("xref-passes", None);
     static FINDS: Fixed = Fixed("xref-finds", Some(3));
     static LATER: Fixed = Fixed("xref-later", Some(9));
+    static BROKEN: Fixed = Fixed("xref-broken", Some(0));
 
     #[test]
-    fn the_first_backend_that_finds_answers_and_names_a_fallback() {
+    fn the_first_backend_that_finds_answers() {
         let permit = WorkerPermit::for_test();
-        let chain: [&'static dyn XrefBackend; 3] = [&PASSES, &FINDS, &LATER];
-        let found = ask(chain.into_iter(), &query(&RUST_MODE), &permit).unwrap();
-        assert_eq!(found.locations[0].line, 3);
-        assert_eq!(found.backend, Name::core("xref-finds"));
+        let ask_chain = |chain: &[&'static dyn XrefBackend]| {
+            ask(chain.iter().copied(), &query(&RUST_MODE), &permit)
+        };
+        let lines = |found: Vec<Location>| found.iter().map(|at| at.line).collect::<Vec<_>>();
+        assert_eq!(lines(ask_chain(&[&PASSES, &FINDS, &LATER]).unwrap()), [3]);
+        assert_eq!(lines(ask_chain(&[&LATER, &FINDS]).unwrap()), [9]);
+        assert!(ask_chain(&[&PASSES]).unwrap().is_empty());
         assert_eq!(
-            found.source_note().as_deref(),
-            Some("Definitions from core/xref-finds")
+            ask_chain(&[&PASSES, &BROKEN, &FINDS]).unwrap_err(),
+            "core/xref-broken: broken"
         );
-
-        let chain: [&'static dyn XrefBackend; 2] = [&FINDS, &LATER];
-        let first = ask(chain.into_iter(), &query(&RUST_MODE), &permit).unwrap();
-        assert_eq!(first.source_note(), None);
-
-        let chain: [&'static dyn XrefBackend; 1] = [&PASSES];
-        let none = ask(chain.into_iter(), &query(&RUST_MODE), &permit).unwrap();
-        assert!(none.locations.is_empty());
-        assert_eq!(none.source_note(), None);
     }
 }

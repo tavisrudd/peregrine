@@ -25,7 +25,7 @@ use crate::tui::{
 };
 use crate::xref::{
     dumb_jump::DumbJump,
-    locals::{self, Locals, LocalsGrammar},
+    locals::{Locals, LocalsGrammar},
     XrefBackend,
 };
 use std::{
@@ -257,9 +257,10 @@ impl MajorMode {
     }
 
     /// What the `xref-locals` backend needs to resolve names by scope in
-    /// this mode's text.
-    pub(crate) fn locals(&'static self) -> Option<&'static LocalsGrammar> {
-        self.lineage().find_map(|mode| mode.locals)
+    /// this mode's text: the mode's locals query and its outline grammar.
+    pub(crate) fn locals(&'static self) -> Option<(&'static LocalsGrammar, tree_sitter::Language)> {
+        let grammar = self.lineage().find_map(|mode| mode.locals)?;
+        Some((grammar, self.symbols()?.language()?))
     }
 
     /// Whether `ch` can be part of a symbol in this mode's text.
@@ -590,6 +591,11 @@ impl OutlinePresentation for DefaultOutlinePresentation {}
 pub(crate) trait Symbols: Sync {
     /// The symbols of `source`, in order, with their nesting depth.
     fn symbols(&self, source: &[u8]) -> Vec<Symbol>;
+
+    /// The tree-sitter grammar the symbols come from, if any.
+    fn language(&self) -> Option<tree_sitter::Language> {
+        None
+    }
 }
 
 /// A mode's literal-line layout; movement operates on the resulting rows.
@@ -692,7 +698,7 @@ impl DefinitionRules for PythonDefinitions {
 impl DefinitionRules for ElispDefinitions {
     fn pattern(&self, name: &str) -> String {
         format!(
-            r"^\s*\((?:cl-)?(?:defun|defmacro|defsubst|defvar|defconst|defcustom|defgroup|defface|define-minor-mode|use-package)\s+{name}\b"
+            r"^\s*\((?:cl-)?(?:defun|defmacro|defsubst|defvar|defconst|defcustom|defgroup|defface|define-minor-mode|use-package)\s+{name}(?:[\s)]|$)"
         )
     }
 }
@@ -710,6 +716,112 @@ impl DefinitionRules for ScriptDefinitions {
         )
     }
 }
+
+pub(crate) static RUST_LOCALS: LocalsGrammar = LocalsGrammar::new(
+    include_str!("xref/locals/rust.scm"),
+    &["identifier", "shorthand_field_identifier"],
+    &[
+        ("tuple_struct_pattern", "type"),
+        ("struct_pattern", "type"),
+        ("match_pattern", "condition"),
+        ("scoped_identifier", "*"),
+        ("scoped_type_identifier", "*"),
+        ("parameter", "type"),
+        ("field_expression", "*"),
+        ("call_expression", "*"),
+        ("index_expression", "*"),
+        ("macro_invocation", "*"),
+    ],
+    &[
+        ("tuple_struct_pattern", "type"),
+        ("struct_pattern", "type"),
+        ("scoped_identifier", "*"),
+        ("scoped_type_identifier", "*"),
+        ("macro_invocation", "macro"),
+        ("use_declaration", "*"),
+        ("use_list", "*"),
+        ("use_as_clause", "*"),
+    ],
+);
+
+pub(crate) static PYTHON_LOCALS: LocalsGrammar = LocalsGrammar::new(
+    include_str!("xref/locals/python.scm"),
+    &["identifier"],
+    &[
+        ("attribute", "*"),
+        ("subscript", "*"),
+        ("call", "*"),
+        ("default_parameter", "value"),
+        ("typed_parameter", "type"),
+        ("typed_default_parameter", "type"),
+        ("typed_default_parameter", "value"),
+    ],
+    &[
+        ("attribute", "attribute"),
+        ("keyword_argument", "name"),
+        ("dotted_name", "*"),
+        ("aliased_import", "*"),
+        ("import_from_statement", "*"),
+    ],
+);
+
+const SCRIPT_BINDINGS: &[&str] = &["identifier", "shorthand_property_identifier_pattern"];
+
+const SCRIPT_PATTERN_SKIPS: &[(&str, &str)] = &[
+    ("assignment_pattern", "right"),
+    ("object_assignment_pattern", "right"),
+    ("pair_pattern", "key"),
+    ("required_parameter", "type"),
+    ("required_parameter", "value"),
+    ("optional_parameter", "type"),
+    ("optional_parameter", "value"),
+    ("member_expression", "*"),
+    ("subscript_expression", "*"),
+];
+
+const SCRIPT_UNSCOPED: &[(&str, &str)] = &[
+    ("member_expression", "property"),
+    ("import_specifier", "*"),
+    ("export_specifier", "*"),
+];
+
+pub(crate) static JS_LOCALS: LocalsGrammar = LocalsGrammar::new(
+    include_str!("xref/locals/javascript.scm"),
+    SCRIPT_BINDINGS,
+    SCRIPT_PATTERN_SKIPS,
+    SCRIPT_UNSCOPED,
+);
+
+pub(crate) static TYPESCRIPT_LOCALS: LocalsGrammar = LocalsGrammar::new(
+    concat!(
+        include_str!("xref/locals/javascript.scm"),
+        include_str!("xref/locals/typescript.scm")
+    ),
+    SCRIPT_BINDINGS,
+    SCRIPT_PATTERN_SKIPS,
+    SCRIPT_UNSCOPED,
+);
+
+/// TypeScript's locals compiled for the TSX grammar.
+pub(crate) static TSX_LOCALS: LocalsGrammar = LocalsGrammar::new(
+    concat!(
+        include_str!("xref/locals/javascript.scm"),
+        include_str!("xref/locals/typescript.scm")
+    ),
+    SCRIPT_BINDINGS,
+    SCRIPT_PATTERN_SKIPS,
+    SCRIPT_UNSCOPED,
+);
+
+pub(crate) static GO_LOCALS: LocalsGrammar = LocalsGrammar::new(
+    include_str!("xref/locals/go.scm"),
+    &["identifier"],
+    &[],
+    &[("selector_expression", "field")],
+);
+
+pub(crate) static ELISP_LOCALS: LocalsGrammar =
+    LocalsGrammar::new(include_str!("xref/locals/elisp.scm"), &["symbol"], &[], &[]);
 
 /// Faces for TODO keywords a mode's text declares beyond Org's own, such as
 /// `*log*`'s levels.
@@ -941,7 +1053,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
         glyph: "",
         face: faces::MODELINE_ICON_RUST,
     }),
-    locals: Some(&locals::RUST_LOCALS),
+    locals: Some(&RUST_LOCALS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -960,7 +1072,7 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
         glyph: "",
         face: faces::MODELINE_ICON_PYTHON,
     }),
-    locals: Some(&locals::PYTHON_LOCALS),
+    locals: Some(&PYTHON_LOCALS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -979,7 +1091,8 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
         glyph: "",
         face: faces::MODELINE_ICON_JAVASCRIPT,
     }),
-    locals: Some(&locals::JS_LOCALS),
+    locals: Some(&JS_LOCALS),
+    symbol_chars: Some("$"),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -1008,7 +1121,8 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
         glyph: "",
         face: faces::MODELINE_ICON_TYPESCRIPT,
     }),
-    locals: Some(&locals::TYPESCRIPT_LOCALS),
+    locals: Some(&TYPESCRIPT_LOCALS),
+    symbol_chars: Some("$"),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -1022,7 +1136,7 @@ pub(crate) static TSX_MODE: MajorMode = MajorMode {
         outline: source_outline::declarations,
         by_piece: true,
     }),
-    locals: Some(&locals::TSX_LOCALS),
+    locals: Some(&TSX_LOCALS),
     parent: Some(&TYPESCRIPT_MODE),
     ..MajorMode::BASE
 };
@@ -1037,7 +1151,7 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
         outline: source_outline::declarations,
         by_piece: true,
     }),
-    locals: Some(&locals::GO_LOCALS),
+    locals: Some(&GO_LOCALS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -1091,8 +1205,8 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
         glyph: "",
         face: faces::MODELINE_ICON_ELISP,
     }),
-    locals: Some(&locals::ELISP_LOCALS),
-    symbol_chars: Some("-+*/<>=!?$%&:^~@"),
+    locals: Some(&ELISP_LOCALS),
+    symbol_chars: Some("-+*/<>=!?$%&:^~"),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };

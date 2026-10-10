@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/tui/xref.rs src/xref.rs src/xref/*
+#+routes: src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/*
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -681,24 +681,34 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   worker. =src/xref.rs= asks the buffer's major mode for its ordered
   =XrefBackend= list (=MajorMode::xref_backends=, inherited through the
   lineage, filtered by each backend's =applies=); the first backend that finds
-  locations answers, a pass moves to the next, an error ends the search. When
-  the answer comes from a later backend, the picker's echo names it. The
-  command is available exactly when some backend applies to the mode.
+  locations answers, a pass moves to the next, and an error ends the search
+  with the backend's qualified name before its message. The command is
+  available exactly when some backend applies to the mode.
 - =core/xref-locals= (=src/xref/locals.rs=) comes first on =prog-mode=. It
-  applies to modes with a =LocalsGrammar= (grammar, a locals query under
-  =src/xref/locals/=, binding node kinds and non-binding field positions). It
-  parses the origin buffer on the worker (with permit cancellation), runs the
-  query, and resolves the name by walking point's scopes outward: the nearest
-  binding visible before point in the innermost scope wins, then a later one
-  (hoisted functions, loops). =@local.definition.outer= puts a function's name
-  in the enclosing scope; =@local.declaration= delays visibility to the end of
-  a declaration (=let x = x + 1=, Lisp =let=). A name at point in a field,
-  path or type position passes, as does a buffer over 2 MiB. A warm resolve on
-  a 1 MB Rust file costs about 80 ms of parsing and 40 ms of querying; queries
-  compile once per process.
+  applies to modes with a =LocalsGrammar= (static data in =src/mode.rs=: a
+  locals query under =src/xref/locals/=, binding node kinds, the positions a
+  pattern walk skips and the positions where a name is not resolved by scope);
+  the grammar is the mode's outline grammar (=Symbols::language=). It parses
+  the origin buffer on the worker (with permit cancellation during parsing and
+  every few hundred query matches), runs the query, and resolves the name by
+  walking point's scopes outward. The nearest ordered binding visible before
+  point in the innermost scope wins; failing that, a hoisted binding of a
+  visible scope (=@local.definition.hoisted=: items, module-level and
+  =var= names, comprehension variables; =@local.definition.outer=: a function's
+  name, in the scope around its own). =@local.declaration= delays visibility
+  to the end of a declaration (=let x = x + 1=, =if let=, Lisp =let=), and
+  =@local.scope.shallow= hides a Python class body's names from its methods.
+  A name at point in a field, path or type position passes, as do point on a
+  hoisted binding itself (so the project search lists every definition), a
+  query that fails to compile, and a buffer over 2 MiB. A warm resolve takes a
+  few milliseconds on ordinary files and about 120 ms on a 1 MB Rust file
+  (mostly parsing); queries compile once per process (a few milliseconds).
+  The chain asks backends in turn, so a name defined in another file waits for
+  the locals pass before =rg= starts.
 - The picker takes the symbol at point using =MajorMode::symbol_char= (the
-  mode's extra symbol characters, =-= and friends for Emacs Lisp), and passes
-  the buffer's text and point byte in the query.
+  mode's extra symbol characters: =-= and friends for Emacs Lisp, =$= for
+  JavaScript and TypeScript), and passes the buffer's text and point's byte in
+  the query. With no known column it passes no point, and locals passes.
 - =core/xref-dumb-jump= (=src/xref/dumb_jump.rs=) is the project-wide rule
   search over ripgrep, set on =prog-mode=. It applies to modes with
   =DefinitionRules= (per-mode definition-line regexes in =src/mode.rs=), and
