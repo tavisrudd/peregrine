@@ -74,6 +74,11 @@ The UI accepts it only with the ordinary resource publication; a replacement
 snapshot replaces the policy, and retained history keeps its original policy.
 No new mutable cache or cancellation owner is introduced.
 
+Local generated resources receive the captured session launch directory as
+directory-only policy. The generic generated-content envelope preserves it
+through preparation and refresh, separately from producer-proved origins;
+it grants no physical file authority.
+
 Default filesystem commands borrow the accepted selected buffer's context,
 never a displayed candidate preview or physical member's source origin. The
 shared root policy retains invocation and project endpoints for the file picker

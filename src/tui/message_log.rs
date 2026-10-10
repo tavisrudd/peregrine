@@ -853,7 +853,7 @@ mod tests {
         log.push("Opened b.org".to_owned());
         assert!(super::super::navigation::refresh_generated_view(
             &mut app,
-            || log.org_source()
+            || log.org_source().into()
         ));
         let last = app.rows()[app.cursor].clone();
         assert!(
@@ -867,7 +867,7 @@ mod tests {
         log.push("Opened c.org".to_owned());
         assert!(super::super::navigation::refresh_generated_view(
             &mut app,
-            || log.org_source()
+            || log.org_source().into()
         ));
         assert_eq!(app.cursor, cursor);
         assert_eq!(app.outline.len(), 5);
@@ -885,7 +885,7 @@ mod tests {
         log.push("Opened c2.org".to_owned());
         assert!(super::super::navigation::refresh_generated_view(
             &mut app,
-            || log.org_source()
+            || log.org_source().into()
         ));
         assert!(highlighted(&mut app));
         // A search in the log defers the refresh.
@@ -893,7 +893,7 @@ mod tests {
         log.push("Opened d.org".to_owned());
         assert!(!super::super::navigation::refresh_generated_view(
             &mut app,
-            || log.org_source()
+            || log.org_source().into()
         ));
     }
 

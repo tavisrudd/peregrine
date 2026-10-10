@@ -434,7 +434,7 @@ impl FilePicker {
         let generator = mode_for(&path).generator();
         let text = generator.map(|generator| {
             nav.note_generated(&path, generator.version(session));
-            Arc::new(generator.generate(session))
+            Arc::new(generator.content(session))
         });
         let landing = if generator.is_some_and(|generator| generator.opens_at_end()) {
             Landing::End
@@ -2442,11 +2442,34 @@ mod tests {
         picker.matches.push(0);
         assert_eq!(picker.labels, ["*tally*"]);
         let mut nav = window(&origin, 24);
-        picker.show_selection(&mut nav, &SessionData::with_log(&messages), 24);
+        let defaults = std::sync::Arc::new(crate::resource::NavigationContext {
+            directory: "/session-launch".into(),
+            project_root: None,
+        });
+        let mut session = SessionData::with_log(&messages);
+        session.navigation = Some(&defaults);
+        picker.show_selection(&mut nav, &session, 24);
         picker.preview.settle(&mut nav);
         assert!(picker.preview.ready_for(&(tally.clone(), None)));
         assert_eq!(nav.app.path, tally);
         assert!(nav.app.source.contains("2 messages"), "{}", nav.app.source);
+        assert!(nav.filesystem_navigation_context().is_none());
+        assert!(std::sync::Arc::ptr_eq(
+            nav.app
+                .buffer
+                .document
+                .resource()
+                .navigation
+                .as_ref()
+                .unwrap(),
+            &defaults,
+        ));
+        picker.preview.restore(&mut nav);
+        assert_eq!(nav.app.path, origin);
+        assert!(nav.filesystem_navigation_context().is_none());
+        picker.show_selection(&mut nav, &session, 24);
+        picker.preview.settle(&mut nav);
+        assert!(picker.preview.ready_for(&(tally.clone(), None)));
         let Some(((path, None), Buffer::Document(document))) = picker
             .preview
             .accept(&mut nav)
@@ -2456,6 +2479,17 @@ mod tests {
         };
         assert_eq!(path, tally);
         assert!(document.app.source.contains("2 messages"));
+        assert!(std::sync::Arc::ptr_eq(
+            document
+                .app
+                .buffer
+                .document
+                .resource()
+                .navigation
+                .as_ref()
+                .unwrap(),
+            &defaults,
+        ));
     }
 
     /// A generated buffer opened by `?` or `g l` is made afresh, not

@@ -39,6 +39,7 @@ pub(super) fn draw_minibuffer_prompt(
 }
 
 pub(super) struct SessionRuntime {
+    pub navigation_defaults: std::sync::Arc<crate::resource::NavigationContext>,
     pub navigation: Navigation,
     pub frontend: Option<frontend::Service>,
     pub messages: MessageLog,
@@ -1625,6 +1626,10 @@ mod tests {
         frame.display.requested.height = 30;
         frame.display.surface = ScreenSize { width, height: 30 };
         let mut session = SessionRuntime {
+            navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {
+                directory: fixture.path(""),
+                project_root: None,
+            }),
             navigation,
             frontend: None,
             messages: MessageLog::default(),
@@ -1702,6 +1707,10 @@ mod tests {
         frame.display.requested.height = 30;
         frame.display.surface = ScreenSize { width, height: 30 };
         let mut session = SessionRuntime {
+            navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {
+                directory: fixture.path(""),
+                project_root: None,
+            }),
             navigation,
             frontend: None,
             messages: MessageLog::default(),

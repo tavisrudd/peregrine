@@ -152,7 +152,10 @@ wake. Tree-only views and viewport previews always answer with point.
   selected anchor, result count and the existing resource/fold/geometry guards.
 
 - =src/tui/frame_state.rs=: the existing loop's actual session/frame owners.
-  SessionRuntime keeps Navigation, MessageLog and the file-monitor service.
+  SessionRuntime keeps Navigation, MessageLog, the file-monitor service and
+  immutable filesystem defaults captured at session admission. Generated-buffer
+  preparation borrows them through =SessionData=; input and drawing do not
+  resolve process cwd again for these defaults.
   The one live frame supplies displayed-resource subscriptions and receives
   monitoring notices; multiple-frame subscription union remains future work.
   FrameRuntime keeps explicit

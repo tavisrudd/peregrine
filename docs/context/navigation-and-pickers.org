@@ -1036,13 +1036,22 @@ presentation belongs to production integration.
 :ADDED: [2026-10-08 Thu 01:21]
 :END:
 The accepted selected resource may lend immutable filesystem navigation context
-through =Navigation::filesystem_navigation_context=. A shared immutable root
-policy retains invocation and project endpoints for the file picker and
-directory-mode. The file picker keeps related-map initial-root precedence;
-directory-mode opens at the project root or invocation directory and toggles
-between those endpoints. Explicit directory launchers and provider browsing keep
-their chosen roots. Physical link/source coordinates do not override this policy.
-Preview drawing, matching and ordinary filesystem buffers have no additional work.
+from its own resource through =Navigation::filesystem_navigation_context=.
+A shared immutable root policy retains invocation and project endpoints for the
+file picker and directory-mode. The file picker keeps related-map initial-root
+precedence; directory-mode opens at the project root or invocation directory and
+toggles between those endpoints. Explicit directory launchers and provider
+browsing keep their chosen roots. Physical link/source coordinates do not
+override this policy.
+
+The session captures its launch directory once; =SessionData= borrows those
+immutable directory-only defaults, and a generator's =GeneratedContent= carries
+them into opening, refresh and picker preparation, including retained virtual
+text for mark previews. Accepted generated resources retain the policy through
+history without a backing file, physical origin or project endpoint. Candidate
+previews do not replace the selected buffer's
+filesystem context. Ordinary files keep their existing defaults. Preview drawing,
+matching and ordinary filesystem buffers have no additional work.
 
 * Directory launcher
 :PROPERTIES:

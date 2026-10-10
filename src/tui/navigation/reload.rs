@@ -528,6 +528,7 @@ mod tests {
     use crate::position::LineMap;
     use crate::tui::outline_tree::TreeEntries;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use std::borrow::Cow;
     use std::time::Duration;
     struct File {
         root: PathBuf,

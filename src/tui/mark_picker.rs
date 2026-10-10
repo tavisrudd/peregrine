@@ -114,7 +114,7 @@ pub(super) struct MarkPicker {
     listed: usize,
     /// The text of the buffer on screen when it is no file on disk, such
     /// as `*log*`, for previews of its marks.
-    own_text: Option<(BufferKey, Arc<Projection<'static>>)>,
+    own_text: Option<(BufferKey, Arc<crate::mode::GeneratedContent>)>,
 }
 
 /// One source group for the label worker.
@@ -962,7 +962,13 @@ impl MarkPicker {
                 text: Cow::Owned(current_source.to_owned()),
                 literals: document.literals().clone(),
             };
-            (current.clone(), Arc::new(text))
+            (
+                current.clone(),
+                Arc::new(crate::mode::GeneratedContent {
+                    projection: text,
+                    navigation: document.resource().navigation.clone(),
+                }),
+            )
         });
         // Modes with no document parser can label current raw text directly.
         // Parsed current documents go through the label worker with their

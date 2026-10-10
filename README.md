@@ -766,6 +766,10 @@ header like any other, and `q`, `ESC` or `C-g` goes back to the buffer it was
 opened from; `?` on `*help*` stays there. `M-x describe-bindings` opens
 `*help*` as `?` does.
 
+Its section links navigate within the same help buffer with Enter or a click.
+Find-file from help starts in the directory where the viewer was launched,
+even when the invoking file is elsewhere.
+
 ### Keys and modifiers
 
 Keys match their modifiers exactly, as in Emacs: Shift, Ctrl or Alt with an

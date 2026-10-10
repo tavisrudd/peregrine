@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C434
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User report: headline links in ? / *help* do not work; inspect target formatting and org-mode derivation. The *help* buffer must use ov cwd so x f starts there.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a119e4-456f-70bd-940f-5db5b2eb3519
 :ADDED: [2026-10-07 Wed 22:02]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 18:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C434 — Repair help headline links and working directory
 #+date: 2026-10-07
@@ -50,10 +55,18 @@ through keyboard activation and clicking. Opening find-file from help starts
 from the viewer working directory. Return, cancellation, mode-specific help and
 ordinary Org/Markdown links retain their behavior.
 
-* TODO Repair help headline links and working directory
+* DONE Repair help headline links and working directory
 :PROPERTIES:
 :ID: org:01a119e4-456f-70bd-940f-5db25f463cc8
 :ADDED: [2026-10-07 Wed 22:02]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-09 Fri 18:32] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- State "DONE"       from "STARTED" [2026-10-09 Fri 19:28] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Reproduce headline-link activation in the deployed help buffer. Trace generated
@@ -74,6 +87,76 @@ widths in private terminals with opened screenshots. Keep external-link logging
 stubs installed before clicking; verify README links without launching a real
 browser or editor. Complete repository checks and affected-path measurement if
 input, resource loading or drawing behavior changes.
+
+The failure is the physical-origin admission guard preceding same-snapshot
+headline resolution. Registered providers retain precedence; a successfully
+resolved local headline now uses the ordinary Org landing path before that
+guard. Unresolved and relative-file targets still require physical authority.
+The session owns immutable launch-directory defaults. Generated resources carry
+that policy independently of any producer-proved source origins through opening,
+refresh, candidate preparation and retained history.
+
+Before measurement, the expected steady-state cost is unchanged: session reads
+borrow one existing Arc, and ordinary file resources carry no new policy.
+Generated open or refresh adds one Arc clone and stores that immutable policy;
+local activation resolves the same target once, with no new per-row or per-frame
+scan. The warm session-borrow allocation gate expects zero allocations. The
+release comparison must distinguish shared input/resource costs from the cold
+generated open and picker-preview paths it does not directly measure.
+
+
+Validation covers every emitted local help heading through the actual shared
+Enter and pointer landing paths, with prepared revision and destination proof.
+Generated-resource origins and navigation remain separate, previews do not
+replace selected-buffer defaults, cancellation restores the invoker, and
+changed-version refresh retains the launch directory. Warm session borrowing
+adds zero allocations. Full workspace tests, clippy and formatting pass.
+
+Completed-frame terminal checks at 100 and 54 columns cover help from Org and
+Rust files outside the launch directory, mode-specific target landing, the
+launch-root file picker, cancellation, fresh opening and return. Opened private
+terminal screenshots confirm both layouts. The generated README, Use link opens
+the README's Use section and returns without external handoff. Already-current
+help opening remains a no-op; changed-version refresh uses the shared tested
+Log path. General observer boundaries remain those recorded on
+[[file:../C480/index.org][the preceding header-link change]], including
+[[file:../C444/index.org][header timing]], [[file:../C485/index.org][Markdown narrow selection]]
+and [[file:../C310/index.org][stage header observation]]. No broad all-green claim is made.
+
+The Rust 1.99.0 release comparison uses six rotating control/candidate/null
+orders and six print path layouts on CPU 18 with ASLR off and counters fully
+enabled. Printed output is identical across the default corpus plus
+[[file:../C1/index.org][the named card fixture]] and 400 synthetic source blocks,
+at 100 and 54 columns. The named fixture SHA-256 is
+=4018c1988a22e426a9a0858db726751f44b397e44ca0545c8b76f5488c74bf33=.
+Instruction medians are effectively equal (largest candidate/control median
+1.000044); source scrolling has no parity or functional failures and warm p95
+medians remain 33–45 microseconds across control, candidate and null. Picker
+checks complete without failures at both sizes, within the paired null spread.
+
+The cold generated Help/Log setup, open and return supplement uses the existing
+=generated_buffers_open_directly_and_q_returns= test in both retained arms.
+Its six rotating instruction ratios have median 0.999950 and range
+0.997153–1.000908; the null has median 0.999277 and range 0.998271–1.002339,
+with counters fully enabled. This includes candidate launch-context test setup;
+it establishes no measurable cold regression, not an improvement or local-link
+activation latency result. The focused landing and zero-allocation gates cover
+those remaining behavior and warm-input boundaries.
+
+The control is the production source at =8c687b69=, source-identical to the
+retained header-link arm; the intervening shell seed and embedded README changes
+are disclosed rather than claimed identical. Candidate revision is the C434
+implementation commit containing this note. Both arms use the shared retention
+script's Rust 1.99.0 release recipe and paired tests. Reproduction uses the
+candidate revision's default corpus plus the named fixture, the default face
+policy, =source_scroll_harness= at 100x30 and 54x30 with six rounds, and picker
+settings of 200 files, 100 body lines, 30 keys at 12 ms with no query. Retain both
+committed revisions with =scripts/retain-bin.sh REV --tests=, then run
+=scripts/bench_ab.py= with those paired executables, six rounds/layouts and CPU 18.
+Pass each default corpus file and the named fixture with =--doc=, since explicit
+=--doc= replaces the default list. For the cold supplement, invoke
+=bench_ab.perf_run= on the exact existing test with =RUST_TEST_THREADS=1=, CPU 18,
+ASLR off and a 30-second deadline for all six permutations of the three arms.
 
 * COMMENT grooming
 :PROPERTIES:

@@ -5085,8 +5085,10 @@ fn session_data<'a>(
     messages: &'a MessageLog,
     keymap: &'a Keymap,
     mode: &'static MajorMode,
+    navigation: &'a std::sync::Arc<crate::resource::NavigationContext>,
 ) -> crate::mode::SessionData<'a> {
     crate::mode::SessionData {
+        navigation: Some(navigation),
         log: messages,
         keymap,
         mode,
@@ -6031,16 +6033,35 @@ fn activate_document_link(
             return Some(nav.resolve_resource(uri, Some(link), None, None, None, screen.width));
         }
     }
-    // Relative resolution requires a known physical source. Generated text may
-    // still carry self-contained URLs and absolute file targets.
-    if origin.is_none() && link_needs_source_base(&link) {
-        nav.app.echo_message = Some("This link has no source file position".to_owned().into());
-        return None;
-    }
     let origin_path = origin.as_ref().map_or_else(
         || nav.current_path.clone(),
         |origin| origin.source.path.clone(),
     );
+    let full_source = nav.document(startup);
+    let member_source = origin
+        .as_ref()
+        .filter(|origin| origin.source.path != nav.current_path)
+        .and_then(|origin| origin.source.resource.text().ok());
+    // Originless nonempty file paths cannot prove same-file identity. Avoid
+    // probing a synthetic path while resolving genuinely local selectors.
+    let local = if external
+        || origin.is_none()
+            && (link.starts_with("file:") || link.starts_with("file-rev:"))
+            && !empty_file_link_path(&link)
+    {
+        Ok(None)
+    } else {
+        internal_link(member_source.unwrap_or(full_source), &origin_path, &link)
+    };
+    // A successful same-snapshot target needs no physical source position.
+    // Unresolved and relative external targets retain their source-base gate.
+    if origin.is_none()
+        && link_needs_source_base(&link)
+        && !matches!(&local, Ok(Some(InternalLink::Here(_))))
+    {
+        nav.app.echo_message = Some("This link has no source file position".to_owned().into());
+        return None;
+    }
     if external {
         messages.push_link(&link, LinkEvent::Editor);
         nav.app.echo_message = Some(Echo::from(
@@ -6051,12 +6072,7 @@ fn activate_document_link(
         ));
         return None;
     }
-    let full_source = nav.document(startup);
-    let member_source = origin
-        .as_ref()
-        .filter(|origin| origin.source.path != nav.current_path)
-        .and_then(|origin| origin.source.resource.text().ok());
-    let job = match internal_link(member_source.unwrap_or(full_source), &origin_path, &link) {
+    let job = match local {
         Ok(Some(InternalLink::Here(target))) if origin_path != nav.current_path => {
             messages.push_link(&link, LinkEvent::Follow);
             Some(nav.follow_snapshot_link(
@@ -6483,6 +6499,7 @@ fn finish_zoxide_menu(
                     &runtime.messages,
                     &runtime.frame.input.keymap,
                     runtime.navigation.major_mode(),
+                    &runtime.navigation_defaults,
                 );
                 picker.show_selection(
                     &mut runtime.navigation,
@@ -6722,7 +6739,16 @@ fn run_core(
     } else {
         frame_state::InitialResource::default()
     };
+    let navigation_defaults = std::sync::Arc::new(crate::resource::NavigationContext {
+        directory: entry_launch
+            .as_ref()
+            .map_or_else(std::env::current_dir, |launch| {
+                Ok(launch.invocation_directory.clone())
+            })?,
+        project_root: None,
+    });
     let mut runtime = frame_state::SessionRuntime {
+        navigation_defaults,
         navigation: nav,
         frontend: crate::frontend::active().map(frontend::Service::new),
         messages,
@@ -7165,6 +7191,7 @@ fn run_core(
                                 &runtime.messages,
                                 &runtime.frame.input.keymap,
                                 runtime.navigation.major_mode(),
+                                &runtime.navigation_defaults,
                             );
                             picker.show_selection(
                                 &mut runtime.navigation,
@@ -7384,6 +7411,7 @@ fn run_core(
             &runtime.messages,
             &runtime.frame.input.keymap,
             runtime.navigation.major_mode(),
+            &runtime.navigation_defaults,
         )) {
             runtime.frame.display.timer.log_refreshed();
             runtime.frame.display.redraw = true;
@@ -8348,6 +8376,7 @@ fn run_core(
                         &runtime.messages,
                         &runtime.frame.input.keymap,
                         runtime.navigation.major_mode(),
+                        &runtime.navigation_defaults,
                     );
                     picker.show_selection(
                         &mut runtime.navigation,
@@ -9926,6 +9955,7 @@ fn run_core(
                             &runtime.messages,
                             &runtime.frame.input.keymap,
                             runtime.navigation.major_mode(),
+                            &runtime.navigation_defaults,
                         );
                         runtime.navigation.open_generated(
                             Path::new(generated_path(command)),
@@ -9975,6 +10005,7 @@ fn run_core(
                                         &runtime.messages,
                                         &runtime.frame.input.keymap,
                                         runtime.navigation.major_mode(),
+                                        &runtime.navigation_defaults,
                                     );
                                     runtime
                                         .navigation
@@ -10007,6 +10038,7 @@ fn run_core(
                             &runtime.messages,
                             &runtime.frame.input.keymap,
                             runtime.navigation.major_mode(),
+                            &runtime.navigation_defaults,
                         );
                         if let Some(visit) = runtime.navigation.step_buffer(
                             command == ViewCommand::PreviousBuffer,
@@ -10415,6 +10447,7 @@ fn run_core(
                         &runtime.messages,
                         &runtime.frame.input.keymap,
                         runtime.navigation.major_mode(),
+                        &runtime.navigation_defaults,
                     );
                     runtime.navigation.open_generated(
                         Path::new(generated_path(command)),
@@ -10661,6 +10694,7 @@ fn run_core(
                 &runtime.messages,
                 &runtime.frame.input.keymap,
                 runtime.navigation.major_mode(),
+                &runtime.navigation_defaults,
             );
             match picker.handle(
                 input,
@@ -24479,7 +24513,11 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 super::keymap::Command::ShowLog,
             ] {
                 let generated = Path::new(super::generated_path(command));
-                let session = super::session_data(&messages, &keymap, nav.major_mode());
+                let defaults = std::sync::Arc::new(crate::resource::NavigationContext {
+                    directory: std::path::PathBuf::from("/session-launch"),
+                    project_root: None,
+                });
+                let session = super::session_data(&messages, &keymap, nav.major_mode(), &defaults);
                 nav.open_generated(generated, &session, 80, 24);
                 assert_eq!(nav.current_path, generated, "{path:?}");
                 assert!(nav.shows_generated());
@@ -24490,6 +24528,242 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 assert_eq!(nav.current_path, path);
             }
         }
+    }
+
+    #[test]
+    fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
+        use super::{
+            activate_document_link, run_org_enter, LinkActivation, MessageLog, Navigation, Overlay,
+            ScreenSize,
+        };
+        let path = Path::new("/outside-launch/notes.org");
+        let startup = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            "* Invoker\nBody\n",
+            path,
+        );
+        let defaults = std::sync::Arc::new(crate::resource::NavigationContext {
+            directory: std::path::PathBuf::from("/session-launch"),
+            project_root: None,
+        });
+        let keymap = super::keymap::Keymap::document_defaults();
+        for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+            for width in [100, 54] {
+                let screen = ScreenSize { width, height: 30 };
+                let mut messages = MessageLog::default();
+                let mut session = super::session_data(&messages, &keymap, mode, &defaults);
+                let contents = crate::mode::HELP_MODE
+                    .generator()
+                    .unwrap()
+                    .content(&session);
+                let document = crate::document::OutlineDocument::from_generated(
+                    &crate::mode::HELP_MODE,
+                    contents,
+                )
+                .unwrap();
+                let hits =
+                    App::from_document(&document, Path::new(crate::mode::HELP_PATH), width, 30)
+                        .link_hits();
+                let local: Vec<_> = hits
+                    .into_iter()
+                    .filter(|hit| hit.target.starts_with('*'))
+                    .collect();
+                assert!(!local.is_empty());
+                for hit in local {
+                    for enter in [true, false] {
+                        let app = App::from_document(&startup, path, width, 30);
+                        let mut nav = Navigation::new(app, None, false, path.to_owned());
+                        session = super::session_data(&messages, &keymap, mode, &defaults);
+                        nav.open_generated(Path::new(crate::mode::HELP_PATH), &session, width, 30);
+                        let revision = nav.app.buffer.document.revision();
+                        let id = nav.selected_id;
+                        nav.app.set_point_row(hit.row);
+                        nav.app.point = nav.app.buffer.document.position(
+                            hit.prepared_offset.unwrap(),
+                            crate::document::Affinity::Before,
+                        );
+                        nav.app.top = hit.row;
+                        let layout = nav.app.frame_layout();
+                        let body =
+                            layout.body_input(super::window::MouseTarget::Window(layout.window));
+                        let mouse = MouseEvent {
+                            kind: MouseEventKind::Down(MouseButton::Left),
+                            column: hit.start as u16,
+                            row: super::HEADER_ROWS as u16,
+                            modifiers: KeyModifiers::NONE,
+                        };
+                        let activation = nav.app.link_hit_at_in(mouse, body).unwrap();
+                        assert_eq!(activation.target, hit.target);
+                        let mut overlay = Overlay::None;
+                        let expected = super::internal_link(
+                            &document,
+                            Path::new(crate::mode::HELP_PATH),
+                            &hit.target,
+                        )
+                        .unwrap()
+                        .unwrap();
+                        let super::InternalLink::Here(super::InitialTarget::Jump(
+                            super::JumpTarget::Line(line),
+                        )) = expected
+                        else {
+                            panic!("local generated heading")
+                        };
+                        let job = if enter {
+                            run_org_enter(&mut nav, &startup, &mut messages, &mut overlay, screen)
+                        } else {
+                            activate_document_link(
+                                &mut nav,
+                                &startup,
+                                LinkActivation {
+                                    link: activation.target,
+                                    prepared_offset: activation.prepared_offset,
+                                    external: false,
+                                    pointer: Some((mouse, body)),
+                                },
+                                &mut messages,
+                                &mut overlay,
+                                screen,
+                            )
+                        };
+                        assert!(job.is_none());
+                        assert_eq!(nav.app.current_mark().unwrap().source_line, line);
+                        assert_eq!(nav.app.buffer.document.revision(), revision);
+                        assert_eq!(nav.selected_id, id);
+                        assert_eq!(
+                            nav.filesystem_navigation_context().unwrap().directory,
+                            defaults.directory
+                        );
+                        assert!(nav
+                            .app
+                            .buffer
+                            .document
+                            .origins()
+                            .resolve(hit.prepared_offset.unwrap())
+                            .is_none());
+                        assert!(matches!(
+                            nav.bury_buffer(width, 30),
+                            Some(super::navigation::Visit::Shown)
+                        ));
+                        assert_eq!(nav.current_path, path);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn generated_navigation_does_not_grant_relative_link_authority() {
+        let document = crate::document::OutlineDocument::from_generated(
+            &crate::mode::ORG_MODE,
+            crate::mode::GeneratedContent {
+                projection: crate::document::Projection::plain(std::borrow::Cow::Borrowed(
+                    "* Here\n[[file:relative.org][relative]] [[id:absent][absent]]\n",
+                )),
+                navigation: Some(std::sync::Arc::new(crate::resource::NavigationContext {
+                    directory: std::path::PathBuf::from("/session-launch"),
+                    project_root: None,
+                })),
+            },
+        )
+        .unwrap();
+        let app = App::from_document(&document, Path::new(crate::mode::HELP_PATH), 100, 30);
+        let hits = app.link_hits();
+        let mut nav = super::navigation::Navigation::new(
+            app,
+            None,
+            false,
+            std::path::PathBuf::from(crate::mode::HELP_PATH),
+        );
+        for hit in hits {
+            let before = nav.app.current_mark();
+            assert!(super::activate_document_link(
+                &mut nav,
+                &document,
+                super::LinkActivation {
+                    link: hit.target,
+                    prepared_offset: hit.prepared_offset,
+                    external: false,
+                    pointer: None
+                },
+                &mut super::MessageLog::default(),
+                &mut super::Overlay::None,
+                super::ScreenSize {
+                    width: 100,
+                    height: 30
+                }
+            )
+            .is_none());
+            assert_eq!(
+                nav.app.echo_message.as_deref(),
+                Some("This link has no source file position")
+            );
+            assert_eq!(nav.app.current_mark(), before);
+        }
+        let resource = document.resource();
+        assert!(
+            resource.origin.is_none()
+                && resource.backing_path.is_none()
+                && resource.file_stamp.is_none()
+        );
+    }
+
+    #[test]
+    fn registered_generated_context_precedes_a_local_heading() {
+        let path = crate::frontend::virtual_path("cards:help").unwrap();
+        let document = crate::document::OutlineDocument::from_projection(
+            &crate::mode::HELP_MODE,
+            crate::document::Projection::plain(std::borrow::Cow::Borrowed(
+                "* Here\n[[* Here][local]]\n",
+            )),
+        )
+        .unwrap();
+        let app = App::from_document(&document, &path, 100, 30);
+        let hit = app.link_hits().pop().unwrap();
+        let mut nav = super::navigation::Navigation::new(app, None, false, path);
+        let before = nav.app.current_mark();
+        let job = super::activate_document_link(
+            &mut nav,
+            &document,
+            super::LinkActivation {
+                link: hit.target,
+                prepared_offset: hit.prepared_offset,
+                external: false,
+                pointer: None,
+            },
+            &mut super::MessageLog::default(),
+            &mut super::Overlay::None,
+            super::ScreenSize {
+                width: 100,
+                height: 30,
+            },
+        );
+        assert!(
+            job.is_some(),
+            "registered resource resolution precedes local lookup"
+        );
+        assert_eq!(nav.app.current_mark(), before);
+        drop(job);
+    }
+
+    #[test]
+    fn borrowing_session_navigation_defaults_does_not_allocate() {
+        let messages = super::MessageLog::default();
+        let keymap = super::keymap::Keymap::document_defaults();
+        let defaults = std::sync::Arc::new(crate::resource::NavigationContext {
+            directory: "/session-launch".into(),
+            project_root: None,
+        });
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                let session =
+                    super::session_data(&messages, &keymap, &crate::mode::ORG_MODE, &defaults);
+                assert!(std::sync::Arc::ptr_eq(
+                    session.navigation.unwrap(),
+                    &defaults
+                ));
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     /// Run this retained test executable in a private PTY, wait for the

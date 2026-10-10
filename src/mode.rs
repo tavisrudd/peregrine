@@ -689,7 +689,7 @@ pub(crate) trait Special: Sync {
     }
 
     /// How the session generates the text from its own data, for a
-    /// generated buffer: it has no file or directory, a preview copies its
+    /// generated buffer: it has no backing file, a preview copies its
     /// text, and it is generated again when shown or when its data changes.
     fn generator(&self) -> Option<&dyn Generator> {
         None
@@ -715,6 +715,8 @@ pub(crate) trait Special: Sync {
 /// here; the capability stays as it is.
 #[derive(Clone, Copy)]
 pub(crate) struct SessionData<'a> {
+    /// Immutable filesystem defaults captured when the viewer session starts.
+    pub(crate) navigation: Option<&'a std::sync::Arc<crate::resource::NavigationContext>>,
     /// The session's messages, which `*log*` shows.
     pub(crate) log: &'a crate::tui::message_log::MessageLog,
     /// The session's key bindings, which `*help*` lists.
@@ -732,6 +734,7 @@ impl<'a> SessionData<'a> {
     pub(crate) fn with_log(log: &'a crate::tui::message_log::MessageLog) -> Self {
         static KEYMAP: std::sync::OnceLock<crate::tui::keymap::Keymap> = std::sync::OnceLock::new();
         Self {
+            navigation: None,
             log,
             keymap: KEYMAP.get_or_init(crate::tui::keymap::Keymap::document_defaults),
             mode: &FUNDAMENTAL_MODE,
@@ -741,6 +744,13 @@ impl<'a> SessionData<'a> {
 
 /// How the session makes a generated buffer's text from its data.
 pub(crate) trait Generator: Sync {
+    /// Generated content carries filesystem defaults separately from source proof.
+    fn content(&self, session: &SessionData) -> GeneratedContent {
+        GeneratedContent {
+            projection: self.generate(session),
+            navigation: session.navigation.cloned(),
+        }
+    }
     /// A number that changes whenever the data the text is made from
     /// changes: a shown buffer is generated again only when it differs from
     /// the one its text was made at. This runs on every pass of the event
@@ -755,6 +765,22 @@ pub(crate) trait Generator: Sync {
     /// `*log*` does), rather than at its start.
     fn opens_at_end(&self) -> bool {
         false
+    }
+}
+
+/// Immutable generated text and its optional filesystem navigation policy.
+#[derive(Clone)]
+pub(crate) struct GeneratedContent {
+    pub(crate) projection: crate::document::Projection<'static>,
+    pub(crate) navigation: Option<std::sync::Arc<crate::resource::NavigationContext>>,
+}
+
+impl From<crate::document::Projection<'static>> for GeneratedContent {
+    fn from(projection: crate::document::Projection<'static>) -> Self {
+        Self {
+            projection,
+            navigation: None,
+        }
     }
 }
 

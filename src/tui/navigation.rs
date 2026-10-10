@@ -40,12 +40,11 @@ use std::sync::mpsc;
 use std::sync::Arc;
 use windows::{AttachedWindow, WindowState};
 
-use crate::document::{OutlineDocument, Projection};
+use crate::document::OutlineDocument;
 use crate::folds::Folds;
 use crate::mode::{mode_for, MajorMode, SessionData};
 use crate::paths::{resolve_input_path, DuplicateId, Resolved};
 use std::{
-    borrow::Cow,
     collections::{HashMap, HashSet, VecDeque},
     fs, io,
     path::{Path, PathBuf},
@@ -1023,12 +1022,12 @@ fn is_generated(path: &Path) -> bool {
 /// end, without generating: returns whether the buffer was rebuilt.
 pub(super) fn refresh_generated_view(
     app: &mut App,
-    generate: impl FnOnce() -> Projection<'static>,
+    generate: impl FnOnce() -> crate::mode::GeneratedContent,
 ) -> bool {
     if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
         return false;
     }
-    let source = match OutlineDocument::from_projection(app.major_mode, generate()) {
+    let source = match OutlineDocument::from_generated(app.major_mode, generate()) {
         Ok(source) => source,
         Err(error) => {
             app.echo_message = Some(error.into());
@@ -1274,7 +1273,7 @@ impl Navigation {
         };
         let version = generator.version(session);
         if self.generated_at.get(&self.current_path) == Some(&version)
-            || !refresh_generated_view(&mut self.app, || generator.generate(session))
+            || !refresh_generated_view(&mut self.app, || generator.content(session))
         {
             return false;
         }
@@ -2135,7 +2134,7 @@ impl Navigation {
             return;
         };
         let version = generator.version(session);
-        let contents = match OutlineDocument::from_projection(mode, generator.generate(session)) {
+        let contents = match OutlineDocument::from_generated(mode, generator.content(session)) {
             Ok(contents) => contents,
             Err(error) => {
                 self.echo(error);
@@ -3218,14 +3217,7 @@ fn load_buffer_from_input(
         // A generated buffer's text is already its mode's projection.
         Some(text) => crate::document::Prepared {
             runtime: mode_for(path).create_runtime(path),
-            document: OutlineDocument::from_projection(
-                mode_for(path),
-                Projection {
-                    origins: None,
-                    text: Cow::Owned(text.text.to_string()),
-                    literals: text.literals.clone(),
-                },
-            )?,
+            document: OutlineDocument::from_generated(mode_for(path), (**text).clone())?,
         },
         None => {
             let loaded = envelope.take().expect("loaded document envelope");
@@ -7063,6 +7055,54 @@ mod tests {
         assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
         step(&mut nav, true);
         assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn generated_refresh_retains_launch_directory_and_ordinary_buffer_defaults() {
+        let files = Files::new("generated-directory");
+        let mut nav = navigation_at(&files.a);
+        let defaults = Arc::new(crate::resource::NavigationContext {
+            directory: files.root.join("launch"),
+            project_root: None,
+        });
+        let path = Path::new(crate::mode::LOG_PATH);
+        let mut log = message_log::MessageLog::default();
+        log.push("before".to_owned());
+        let mut session = SessionData::with_log(&log);
+        session.navigation = Some(&defaults);
+        nav.open_generated(path, &session, WIDTH, HEIGHT);
+        let id = nav.selected_id;
+        let old = nav.app.buffer.document.revision();
+        assert!(Arc::ptr_eq(
+            &nav.filesystem_navigation_context().unwrap(),
+            &defaults
+        ));
+        log.push("after".to_owned());
+        let mut session = SessionData::with_log(&log);
+        session.navigation = Some(&defaults);
+        assert!(nav.refresh_generated(&session));
+        assert_ne!(nav.app.buffer.document.revision(), old);
+        assert_eq!(nav.selected_id, id);
+        assert!(Arc::ptr_eq(
+            nav.app
+                .buffer
+                .document
+                .resource()
+                .navigation
+                .as_ref()
+                .unwrap(),
+            &defaults
+        ));
+        let picker = super::super::file_picker::FilePicker::with_navigation(
+            path,
+            &[],
+            nav.key(),
+            nav.filesystem_navigation_context().as_deref(),
+        );
+        assert_eq!(picker.root(), defaults.directory);
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+        assert!(nav.filesystem_navigation_context().is_none());
     }
 
     /// A second generated buffer takes the same generic paths as `*log*`:

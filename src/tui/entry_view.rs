@@ -3388,9 +3388,9 @@ mod tests {
         let ready = Target {
             key: ("entry-ready-preview.org".into(), None),
             landing: Landing::Start,
-            text: Some(Arc::new(Projection::plain(Cow::Borrowed(
-                "* Ready\nRetained body.\n",
-            )))),
+            text: Some(Arc::new(
+                Projection::plain(Cow::Borrowed("* Ready\nRetained body.\n")).into(),
+            )),
             preparation: None,
             search: None,
         };

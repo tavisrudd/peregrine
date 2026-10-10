@@ -602,12 +602,30 @@ impl OutlineDocument {
         mode: &'static MajorMode,
         projection: Projection<'_>,
     ) -> Result<Self, String> {
+        Self::from_projection_with_navigation(mode, projection, None)
+    }
+
+    pub(crate) fn from_generated(
+        mode: &'static MajorMode,
+        content: crate::mode::GeneratedContent,
+    ) -> Result<Self, String> {
+        Self::from_projection_with_navigation(mode, content.projection, content.navigation)
+    }
+
+    fn from_projection_with_navigation(
+        mode: &'static MajorMode,
+        projection: Projection<'_>,
+        navigation: Option<Arc<crate::resource::NavigationContext>>,
+    ) -> Result<Self, String> {
         let Projection {
             text,
             literals,
             origins,
         } = projection;
-        let resource = crate::resource::ResourceData::new(text.into_owned().into_bytes(), None);
+        let mut resource = crate::resource::ResourceData::new(text.into_owned().into_bytes(), None);
+        Arc::get_mut(&mut resource)
+            .expect("new generated resource")
+            .navigation = navigation;
         let raw = resource.text().expect("projection is UTF-8");
         if origins.is_some() && crate::input_safety::sanitize_text(Cow::Borrowed(raw)) != raw {
             return Err("Source mappings require sanitized prepared text".into());
@@ -2039,6 +2057,57 @@ mod tests {
         });
         assert_eq!(spans, 64);
         assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn generated_navigation_and_producer_origins_remain_separate_authorities() {
+        use super::origins;
+        use std::sync::Arc;
+        let text = "* Generated\nCopied body\n";
+        let physical = Arc::new(origins::Snapshot {
+            path: "/producer/member.org".into(),
+            resource: crate::resource::ResourceData::new(text.as_bytes().to_vec(), None),
+        });
+        let navigation = Arc::new(crate::resource::NavigationContext {
+            directory: "/session-launch".into(),
+            project_root: None,
+        });
+        let document = super::OutlineDocument::from_generated(
+            &crate::mode::HELP_MODE,
+            crate::mode::GeneratedContent {
+                projection: super::Projection {
+                    text: std::borrow::Cow::Borrowed(text),
+                    literals: Default::default(),
+                    origins: Some(
+                        origins::Origins::new(
+                            text,
+                            vec![origins::Run {
+                                prepared: 0..text.len(),
+                                source: physical.clone(),
+                                mapping: origins::Mapping::Copied { start: 0 },
+                            }],
+                        )
+                        .unwrap(),
+                    ),
+                },
+                navigation: Some(navigation.clone()),
+            },
+        )
+        .unwrap();
+        let source = document.origins().resolve(14).unwrap();
+        assert!(Arc::ptr_eq(&source.source, &physical));
+        assert!(Arc::ptr_eq(
+            document.resource().navigation.as_ref().unwrap(),
+            &navigation
+        ));
+        assert!(document.resource().origin.is_none());
+        assert!(document.resource().backing_path.is_none());
+        assert!(document.resource().file_stamp.is_none());
+        let section = document.section(12..text.len());
+        assert!(Arc::ptr_eq(
+            section.resource().navigation.as_ref().unwrap(),
+            &navigation
+        ));
     }
 
     #[test]

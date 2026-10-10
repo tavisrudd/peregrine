@@ -32,6 +32,7 @@ use super::{
     navigation::{load_preview, BufferKey, Navigation, PreviewedBuffer},
     FileMark,
 };
+#[cfg(test)]
 use crate::document::Projection;
 use std::{
     sync::Arc,
@@ -152,7 +153,7 @@ pub(crate) struct PreviewSearchQuery {
 pub(super) struct Target {
     pub(super) key: BufferKey,
     pub(super) landing: Landing,
-    pub(super) text: Option<Arc<Projection<'static>>>,
+    pub(super) text: Option<Arc<crate::mode::GeneratedContent>>,
     pub(super) preparation: Option<Arc<dyn TargetPreparation>>,
     pub(super) search: Option<Arc<PreviewSearchQuery>>,
 }
@@ -1678,11 +1679,14 @@ mod auxiliary_tests {
         Target {
             key: (format!("{name}.org").into(), None),
             landing: Landing::Start,
-            text: Some(Arc::new(Projection {
-                origins: None,
-                text: Cow::Owned(format!("* {name}\nPreview body\n")),
-                literals: Default::default(),
-            })),
+            text: Some(Arc::new(
+                Projection {
+                    origins: None,
+                    text: Cow::Owned(format!("* {name}\nPreview body\n")),
+                    literals: Default::default(),
+                }
+                .into(),
+            )),
             preparation: None,
             search: None,
         }
@@ -1773,11 +1777,14 @@ mod auxiliary_tests {
         let text = (0..80)
             .map(|row| format!("* line {row} α界 body\n"))
             .collect::<String>();
-        target.text = Some(Arc::new(Projection {
-            text: Cow::Owned(text),
-            literals: Default::default(),
-            origins: None,
-        }));
+        target.text = Some(Arc::new(
+            Projection {
+                text: Cow::Owned(text),
+                literals: Default::default(),
+                origins: None,
+            }
+            .into(),
+        ));
         target
     }
 
