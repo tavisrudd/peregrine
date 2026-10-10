@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C491
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-09: an xref-find-references equivalent bound to M-k, through the xref backends
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 23:14]
+  Agent: opus-5.5-medium
+  Session-ID: 0db02475-445e-4a72-b0e9-46c163d66067
+- Card state STARTED → DONE [2026-10-09 Fri 23:24]
+  Note: Delivered in add480ad, merged 6b9ac78e
   Agent: opus-5.5-medium
   Session-ID: 0db02475-445e-4a72-b0e9-46c163d66067
 :END:

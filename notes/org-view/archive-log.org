@@ -372,6 +372,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-09 Fri 20:09] [[file:../C488/index.org][C488]] — Verified fix b0f1bda3; shell contracts and desktop/phone completion pass
 - [2026-10-09 Fri 20:48] [[file:../C489/index.org][C489]] — Verified fix 34c56096; shell contracts and desktop/phone completion pass
 - [2026-10-09 Fri 21:37] [[file:../C490/index.org][C490]] — Verified fix 1dc702e6; UI, allocation and retained comparison gates pass
+- [2026-10-09 Fri 23:24] [[file:../C491/index.org][C491]] — Delivered in add480ad, merged 6b9ac78e
 * meta
 :PROPERTIES:
 :LANE:     org-view
