@@ -1,0 +1,1846 @@
+#+title: Project architecture and TUI refactor audit
+
+* Review status
+:PROPERTIES:
+:ID: org:01a12834-0316-7421-b59f-116ca46c2833
+:ADDED: [2026-10-10 Sat 16:44]
+:END:
+The audit at =f064346c61c7afe094918496a1c5b22983d6866e= finds that the
+TUI root is both an implementation container and a dependency hub. Removing
+inline tests addresses file organization first. The larger problem is the
+surface of =App= and the feature behavior embedded in =run_core=; moving those
+implementations unchanged into child files alone does not repair ownership.
+
+The proposed destination is a thin document-window facade over explicit buffer
+and window owners, generic subsystem behavior and mode capabilities. A small
+session loop coordinates phases and applies eligible effects. Each retained
+=App= responsibility needs a reason. This report is a structural audit and a
+proposed plan, not an approved implementation or a whole-project correctness
+review. No runtime source has changed. Independent red-team review found no remaining blocker to presenting the amended
+plan. User acceptance remains the implementation gate on [[file:notes/C501/index.org][the card]].
+
+* Existing architecture maps
+:PROPERTIES:
+:ID: org:01a12834-0316-7421-b59f-116b898a6955
+:ADDED: [2026-10-10 Sat 16:44]
+:END:
+Use these partial maps as starting points and verify them against the current
+checkout. Connect their boundaries in this report, linking the owning document
+for detailed contracts instead of reproducing it. Identify omissions and
+contradictions explicitly. Historical reviews and intended designs require
+separate checks against current code and live cards.
+
+- [[file-rev:f064346c:docs/context/render.org][Render context]] maps document,
+  scan, fold, projection and query modules.
+- [[file-rev:f064346c:docs/context/drawing-and-input.org][Drawing and input context]]
+  maps frame state, window facades, presentation, movement and input modules.
+- [[file-rev:f064346c:docs/context/navigation-and-pickers.org][Navigation context]]
+  maps navigation, buffer storage, modes, pickers, preview and history.
+- [[file-rev:f064346c:docs/context/background-work.org][Background work context]]
+  maps workers, preparation, monitoring and result publication.
+- [[file-rev:f064346c:docs/context/source-view.org][Source view context]] maps
+  source preparation, outlines, highlighting and source window behavior.
+- [[file-rev:f064346c:docs/context/resource-providers.org][Resource provider context]]
+  maps resource loading, controller schemes and frontend boundaries.
+- [[file-rev:f064346c:docs/context/file-info-and-external.org][CLI and external context]]
+  maps CLI entry points, file information and external handoffs.
+- [[file-rev:f064346c:docs/window-and-position-plan-2026-09-28.org][Window and position plan]]
+  records user decisions, ownership contracts and architectural intent.
+- [[file-rev:f064346c:docs/adr-0001-render-system.org][Render system ADR]] records
+  render architecture, data ownership and intended interfaces.
+- [[file-rev:f064346c:docs/architecture-review-2026-09-26.org][Architecture review]]
+  supplies historical analysis and proposed contracts to reconcile with code.
+- [[file-rev:f064346c:performance.org][Performance requirements]] define
+  threading, cache ownership, bounded work and measurement constraints.
+- [[file-rev:f064346c:README.md][User-facing specification]] defines the
+  behavior that the refactor must preserve.
+
+
+The following earlier reports already map these relationships in detail:
+- [[file-rev:f064346c:notes/C299/report--current-architecture.org][Current architecture evidence]]
+  supplies historical ownership and representative execution flows.
+- [[file-rev:f064346c:notes/C299/report--target-architecture.org][Desired architecture and glossary]]
+  supplies the object model, identity vocabulary and lifecycle contracts.
+- [[file-rev:f064346c:notes/C299/report--migration-plan.org][Migration contracts]]
+  distinguish initial module moves from owner-changing work.
+- [[file-rev:f064346c:notes/C299/report--documentation-baseline.org][Documentation baseline]]
+  and [[file-rev:f064346c:notes/C299/report--card-dispositions.org][card dispositions]]
+  preserve prior reconciliation evidence. Their lane snapshots are historical.
+
+* Project module and dependency map
+:PROPERTIES:
+:ID: org:01a12834-0316-7421-b59f-116a9e8f1f62
+:ADDED: [2026-10-10 Sat 16:44]
+:END:
+The executable root delegates to CLI; the workspace also contains the pure
+cell/compositor crate. The structural review covers the module declarations,
+subtree inventory, imports, exposed contracts and current area module maps.
+It does not claim every implementation line in every module has been reviewed
+for correctness. The dedicated TUI audit below examines production
+responsibilities, the App API and all inline test families.
+
+| Module group | Current responsibility | Owner and downstream contracts |
+|--------------+------------------------+--------------------------------|
+| main, cli | Entry, argv, destination/style, initial source or document preparation, print/peek/tree/zoom and interactive handoff | CLI adapter; frame-independent preparation contract, retained diagnostics, no parallel query evaluator |
+| loading | Coherent resource snapshots, bounded reads, metadata-based mode selection, Envelope | Shared loading boundary; workers validate descriptor/path generation and publish immutable ResourceData |
+| resource | Immutable bytes/text, disk stamp/freshness, provider version/weak authority, physical origin, navigation context | Resource snapshot owner, distinct from live buffer ID or preparation revision |
+| input_safety | Binary/text admission, invalid UTF-8 and control sanitation with source-offset preservation | Shared input boundary; display sanitation grants no physical origin or terminal-control authority |
+| paths | Display naming, discovery policy, stdin memory carrier, input target and Org-ID resolution | Filesystem/navigation adapter; stdin retains separate virtual path and physical-authority limits |
+| producer | Bounded version-1 original-document sidecar and retained original snapshot | Worker preparation input, separate original/packet identities and origins |
+| frontend + protocol/transport | Registered controller/resource schemes, bounded JSON socket transport, revisions/cache, control envelope and connection | Resource/provider authority and transport; tui/frontend is the UI adapter; no mutable App exposure |
+| mode + runtime | Static inherited descriptors/capability slots, loader rules, per-buffer runtime, prepared content/origins/diagnostics/effects and applicability | Interpretation/runtime owns preparation state; generic window commands own behavior |
+| document + origins/structure | Prepared/section immutable text, literals, canonical revision/positions, source facts, diagnostics and origin maps; Markdown-to-Org interpretation | Prepared document shares immutable facts; section maps and display recipes are separate from physical resource identity |
+| org_scan, folds | Shared Org syntax/heading/item/block/property facts; startup visibility, survey facts; copy-on-write fold state and cycles | Mode text answers and buffer fold value; window zoom is distinct |
+| org_node | Typed generated Org text/links/blocks and one escaping serializer | Generated content; only typed links confer link authority |
+| render + code/table/fused/conversion/provenance/recipe_queries | Org/Markdown row preparation, reference fallback, fused pass, syntax blocks, tables, converter leases, producer/source correspondence | Window Renderer/Layout caches consume buffer facts/folds; ordinary headless output uses same preparation; recipes currently coexist with legacy whole-output maps |
+| latex | Inline/display math and scripts to display text | Pure text adapter; renderer consumes it, no window/session owner |
+| source_outline + data/elisp, commit_outline | Grammar-backed compact symbols/ancestry, JSON/TOML/Elisp outline answers and commit diff symbols | Stateless Symbols capability implementations; generic tree/movement/fold consumers own behavior |
+| search_pattern + syntax/properties/content_tests | Parsed Orderless lexical predicates, regex/fuzzy/literal matching, bounded occurrence scratch | Shared pure matching grammar; search, directory content and picker consumers own scope/selection |
+| directory + scan/query/summary/content | Immutable raw-name discovery facts, bounded BFS, filter summaries, ripgrep content predicate verification/extracts | Directory mode implements generic EntrySource; generated-entry controller owns interaction, query/selection/preview per window |
+| pick | Typed accepted file/directory/location records, stamp/byte validation and preflight text/JSONL/NUL encoding | Standalone result boundary; terminal cleanup precedes CLI output |
+| position | Immutable old/new line/outline replacement maps and conservative unique anchor transfer | Worker-created shared rebase facts; consumers retain independent window state |
+| xref + dumb_jump/rules/lsp/locals | Backend registry/data, rg definitions, LSP service/protocol and lexical local symbols | Worker/long-lived source services; tui/xref owns UI selection/preview |
+| worker, wake, panic_report | Job cancellation/deadlines/process ownership, latest-worker semantics, wake event and structured panic inbox | Shared infrastructure, distinct from mode/window service owners |
+| alloc_count, test_fixtures, context_routes | Test-only allocation measurement, embedded immutable fixtures and context-route guard | Measurement/test support; no production object-model owner |
+| crates/ov-render | Pure cells/faces/overlays, paint scratch, retained WindowSurface and FrameComposer diff, theme palette | Separate package with no parser, TTY writer or global UI; live Canvas/Presenter use cells/surface/composer, not PaintPlan/ThemePalette |
+| tests/, examples/, scripts/, shell/, build.rs, vendor/crossterm | CLI acceptance, fixtures/demo inputs, measurement/terminal/deploy helpers, shell consumers, embedded fixture generation, patched terminal event backend | Supporting boundaries; preserve baseline selection/output policy, host-wide build lock, artifact isolation and terminal cleanup |
+
+
+** Existing TUI owners
+:PROPERTIES:
+:ID: org:01a1283b-48c7-7122-bd9d-d00882491339
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+These groups account for the current TUI subtree. Parentheses name child
+modules. Detailed source maps remain in the linked area context documents.
+
+- Session/frame coordination: frame_state, navigation (windows/reload), buffer_store (worker_tests), preparation (geometry), visibility_dispatch, async_open, file_monitor, frontend, message_log, disk_log, visit_ring. FrameRuntime keeps explicit input/display/echo; SessionRuntime is registry/navigation/log/monitor owner. The generation/lease/publication owners already exist; do not create second authorities during extraction.
+- Frame layout/presentation: window (tree, input_region, responsive, responsive/fitting, responsive/presentation), canvas, presenter, cell_map, frame_timing, window_model_spike. Responsive policy owns allocation; accepted layout and cell witness commit only after successful output. The spike remains test-only, not a production nested-split claim.
+- Input: key_input, fatal_signal, resize_events, keymap, input_orchestration, input_pace, cursor_dispatch. Preserve terminal decoding, raw-input normalization, held FIFO/typeahead/deferred event ordering, prefix/focus and binding barriers.
+- Generic window behavior: buffer small traits, motion, cursor_motion, cursor_visibility, current_line, outline_tree, narrowing, header_line, label, modeline, position_notice, fold_state, mark_ring, state_transfer, fill_column. Concrete views answer facts through these interfaces; generic behavior should not be recopied into source/document/entry modules.
+- Document view: document_view plus interpretation/shared/projection/adoption/paint/reload/search/search_transfer and document_outline. Buffer interpretation owns immutable preparation, folds/marks; facade owns point/view/search/layout. Preparation/adoption checks stay aligned with generic request validity.
+- Source view: source_view plus interpretation/service/highlight/typed_syntax/projection/reload/visibility/scroll_harness. Shared SourceService owns unique syntax/checkpoints/outlines/results; each window owns demand membership, width projection and caches. Never cancel another attached window's service work by suspending one facade.
+- Generated entry view: entry_view plus selection/profile_harness, entry_pointer, root_policy. EntrySource/Snapshot/Query facts vs EntryWindow interaction/geometry/auxiliary-preview are distinct. directory implements these contracts; controller behavior is shared with zoxide and standalone picks.
+- Search/completion: search_ui/editing, orderless adapter, overlay, command_palette, file_picker/release, mark_picker, theme_picker, xref, zoxide, selection, pick_invocation. SearchSession and Preview remain single behavior owners; menu/panel geometry is frame policy, selected accepted resource differs from displayed preview resource.
+- Preview: preview, link_preview/target, preview_point. Generic Preview owns origin/request/readiness/cancel/accept lifecycle; auxiliary link and entry adapters reuse shared provider preparation and completed-frame witness.
+- User commands/output services: external, file_info/fetch/model/view, confirm, text_prompt, survey, store_link, kill, help, config, faces. kill.rs is clipboard kill-new. Survey is sole viewer file mutation exception. Help/log are generated major-mode buffers, confirmation is frame overlay until a reviewed transient-window migration. Faces remain shared runtime table although physically under tui.
+- Test support: alloc_regression, cursor_tests, source scroll_harness, entry profile_harness, buffer_store worker_tests, window_model_spike and many existing inline test modules. Reuse these owner-specific destinations where compatible before creating another generic tests monolith.
+
+
+** Execution and dependency directions
+:PROPERTIES:
+:ID: org:01a1283b-48c7-7122-bd9d-d007d2b58811
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+#+begin_example
+main -> cli -> loading -> ResourceData -> mode preparation
+                   |                         |
+                   |                         +-> document/query/source facts
+                   +-> print adapters        +-> mode runtime (buffer)
+                   +-> TUI admission
+                         SessionRuntime -> Navigation -> buffer registry/leases
+                              |
+                         FrameRuntime -> windows -> document/source/entry facades
+                              |                         |
+                         input dispatch           shared behavior + capabilities
+                              |
+                         prepare/adopt -> coherent Canvas -> ScreenPresenter
+                                                            |
+                                                        ov-render
+#+end_example
+
+This is an execution map, not a claim that Rust imports already form a directed
+acyclic layering. The following reverse edges are present:
+
+| Source boundary | Observed dependency | Implication for the plan |
+|-----------------+---------------------+--------------------------|
+| [[file-rev:f064346c:src/mode.rs][Modes and SessionData]] | TUI faces, command identifiers, generated-entry contracts, help/log adapters and git_show_content | Mode preparation and command data are physically above their consumers. |
+| [[file-rev:f064346c:src/render.rs][Renderer]] and code/fused/table children | tui::faces | Renderer has no terminal writer, but its theme contract remains UI-hosted. |
+| [[file-rev:f064346c:src/paths.rs][Paths and target lookup]] | InitialTarget, JumpTarget, org_id_in_file and run_command via TUI | Some edges are parent reexports of lower worker code; target ownership still needs separation. |
+| [[file-rev:f064346c:src/directory.rs][Directory capability]] and children | EntrySource, selection facts, root policy, excerpt highlighting, faces and strip_ansi under TUI | Mode facts and controller/presentation contracts are mixed at the physical boundary. |
+| [[file-rev:f064346c:src/pick.rs][Result protocol]] | TUI selection facts and presenter base64 | Shared result and encoding contracts are physically UI-hosted. |
+| [[file-rev:f064346c:src/xref.rs][Xref services]] and backends | keymap::Name and NameDisplay | Provider identity should not require terminal dispatch implementation. |
+| [[file-rev:f064346c:src/org_scan.rs][Org scanner]], document and panic reporting | Renderer grammar/hash/expected-panic helpers | Utility ownership also crosses lower-level boundaries outside the TUI. |
+| [[file-rev:f064346c:crates/ov-render/src/lib.rs][Cell/compositor crate]] | Crate-local cell/overlay/scratch/surface/theme | This separate dependency boundary has no application back edge. |
+
+Removing a parent reexport is not equivalent to lowering a domain contract.
+Owner-changing work must identify the contract and all consumers; relocating a
+function under =tui/= cannot be reported as eliminating a lower-to-TUI dependency.
+
+* Architectural contracts and discrepancies
+:PROPERTIES:
+:ID: org:01a12834-0316-7421-b59f-11690de584e8
+:ADDED: [2026-10-10 Sat 16:44]
+:END:
+** Ownership ledger
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39b58f5607ab
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Global means process-wide infrastructure or immutable shared definitions only
+where justified. It does not mean every object in the session may mutate a
+singleton. Session and frame scope stay explicit even with one live session
+and frame today.
+
+| Owner | State and effects it owns | Existing authority and caller boundary |
+|-------+---------------------------+----------------------------------------|
+| Shared infrastructure | Job controls, process teardown, wake and panic transport; immutable grammar/assets and command definitions | worker, wake, panic_report; resolve definitions outside hot paths. Individual jobs still belong to their requesting service. |
+| Session services | Live resource/buffer registry, interpretation leases, global marks, messages, file observation and provider connections | SessionRuntime with Navigation as registry gateway; no second registry or navigation switch owner. |
+| Frame | Selected window/focus, one overlay/minibuffer, key prefix handoff, held FIFO, scheduling, echo, allocation, accepted geometry/cells and presenter | FrameRuntime/Input/Display/Echo and ResponsivePolicy; pending paint cannot authorize input. |
+| Buffer interpretation | Accepted resource, major-mode runtime, prepared facts, canonical folds/drawers, local marks and source service | DocumentInterpretation/shared state or SourceInterpretation/SourceService; buffer identity differs from resource and window identity. |
+| Window | Exact point/affinity, preferred column, viewport, zoom, search and cancellation checkpoint, projected rows, highlighting demand and presentation caches | WindowRef and existing document/source/entry facade; each attached window retains independent state. |
+| Contents pane | Paint/input allocation of a window's projected contents | FrameLayout and window capabilities; rectangle is derived geometry, not a second buffer or point owner. |
+| Outline pane | Tree selection/top/search/focus and preview interaction for its host window, over buffer outline/fold facts | Companion/OutlineTree/TreeRows with one shared tree controller; projection cache depends on width/theme/outline/folds. |
+| Auxiliary preview pane | Speculative displayed provider, fitted viewport and accepted pointer witness; origin/selected target remain distinct | Existing Preview/AuxiliaryPreview; host window owns companion relationship, frame owns covering overlay. |
+| Major-mode descriptor | Qualified mode identity, inheritance, maps and small text/resource capabilities | MajorMode; file-type rules remain in loader. Descriptor does not own mutable window interaction. |
+| Major-mode runtime | Per-buffer interpretation preparation, feature requests, diagnostics and generation-tagged results | mode::runtime; Org queries stay mode-owned, source syntax stays SourceService-owned. |
+| Minor-mode definition and activation | Named behavior/map definitions; scoped activation and feature state | Window keymap activation/prefix and frame overlay maps; buffer survey/card facts differ from window-local search/preview interaction. |
+| Generic behavior subsystem | Search editing/matching, movement, narrowing, tree navigation, preview lifecycle, highlight/pulse/header/modeline rules | Small traits over owners; mode/view adapters provide facts and validated mutation primitives, not duplicate algorithms. |
+| External/result adapters | Terminal handoff, editor/opener, clipboard transport and standalone accepted output | external/presenter/pick; session commands request effects, cleanup precedes final result output. |
+
+Major and minor modes are not catch-all destinations. For example, Org supplies
+heading/item/link facts, but moving to the next heading is generic window
+behavior. A survey's answers concern its buffer, whereas the current search
+query concerns one window and its minibuffer rendering concerns the frame.
+Tree and preview panes retain interaction state without acquiring canonical
+folds or interpreting raw terminal events independently of keymaps.
+
+** Mutation and lifecycle contracts
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39b4df03581c
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+#+begin_example
+buffer: resource + preparation + mode/runtime + canonical folds/marks
+                          |
+                 window projection requests
+                          |
+window: point/zoom/search/top + view generation + demand
+                          |
+frame: allocate -> paint pending cells/hits -> present successfully -> commit
+                                                                   |
+                                                           route later input
+#+end_example
+
+A worker consumes immutable snapshots and returns tagged results. The existing
+UI owner checks resource/preparation, activation, request, window and geometry
+applicability before applying an effect. Buffer replacement invalidates source
+facts and relevant window projections; resize affects geometry rather than
+refetching resources; theme changes restyle using the current policy. Closing
+or superseding cancels the owning request, not a peer window's shared service.
+Dropping a worker rejects publication and cancels children, while pure CPU work
+stops only at cooperative checks. A facade cannot overwrite peer folds from
+an old whole-window snapshot.
+
+** Documentation reconciliation
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39b3bb2e3419
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+The historical architecture review explicitly defers current-code claims to
+C299. C299's current map predates live BufferId/leases, mode publication and
+live splits, so its absence claims are no longer facts about this checkout.
+Its target/glossary is still the vocabulary and contract reference, with type
+names explicitly proposed unless implemented. Its old execution queue is not
+the live work order.
+
+The window plan's old one-window kill description conflicts with its later
+live-window section and current =Navigation::kill_buffer= and
+=navigation/windows::adopt_orphaned_windows=. Current affected windows adopt
+the newly displayed replacement at their remembered positions. The stronger
+target of each window choosing its previous buffer or a launcher is separate;
+a live split does not prove that target. C383 owns equal window records and
+C382 owns per-window fallback policy.
+
+The ADR and [[file-rev:f064346c:crates/ov-render/README.md][compositor README]]
+contain old statements about unconnected splits/faces. Current frame state,
+window tree, named face table and runtime theme switching exist. PaintPlan,
+ThemePalette, per-window retained dirty segments and universal zero allocation
+remain distinct proposed or unfulfilled contracts; the live canvas decodes
+styled rows and patches cells. C59's current scope is typed document code-block
+runs, not retirement of every ANSI producer.
+
+C357 exact marks/history is complete. C106 chunked render cancellation was
+cancelled in the backlog survey. C219, C291 and C359 are parked; C359 requires
+user approval to resume for a measured need. This audit must not turn historic
+migration paragraphs into authorization for those algorithms.
+
+The area contexts accurately describe many earlier safe extractions, including
+App adapters deliberately left in root and the retained loop queues/order.
+They need updates as approved boundaries change. This audit records the stale
+architectural claims here rather than editing historical reports within its
+restricted write scope. Implementation must add supersession pointers or
+current-state corrections on the relevant owners before relying on them.
+
+* TUI responsibility and test map
+:PROPERTIES:
+:ID: org:01a12834-0316-7421-b59f-11680aa7b2b2
+:ADDED: [2026-10-10 Sat 16:44]
+:END:
+** Production responsibilities
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39b20e18a3af
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+All regions of the production root belong to the following groups. Symbol
+labels refer to the audited [[file-rev:f064346c:src/tui.rs][root source]], while
+proposed paths are unimplemented destinations. The App surface is expanded
+separately below.
+
+| Responsibility and current symbols | Actual owner | Proposed boundary |
+|------------------------------------+--------------+-------------------|
+| Module declarations, public run entrypoints and deliberate exports | TUI composition boundary | Keep thin entrypoints and declarations in root; replace incidental import hub dependencies deliberately. |
+| InitialTarget, JumpTarget, parse_jump, heading_target | Shared target interpretation | A neutral target contract used by CLI/loading/mode consumers; keep document selection answers behind capabilities. |
+| SearchMode, Search, SearchStage, ViewMode | Window-local search/interaction | Document search adapter around shared SearchSession; stop exporting feature state through root. |
+| Mark, source-point adapters and fold restoration hints | Window location adapter over buffer ring | Document position/mark adapters; retain existing exact mark and generic ring authority. |
+| ViewportPreview and PreviewWindow | Local document fold projection preview | document_view/viewport_preview; distinct from provider-preview lifecycle. |
+| App implementations of motion, input, paint, links and buffer traits | Window facade adapters | Focused adapters over explicit owner APIs; no copied generic engines. |
+| App outline/header, visibility, highlighting, point, marks, key/mouse/link methods | Mixed responsibilities | App API ownership audit below; move algorithms to proper subsystems rather than only relocating impl blocks. |
+| WithHeader, HeaderOutline, ModelineData, PositionData and title-row correspondence | Window chrome over prepared buffer facts | Existing chrome interfaces plus focused title/projection adapter. |
+| source_line_offsets, strip_ansi, format_modified_label, elisp_string | Index/text/metadata/external utilities | Existing lower utility or external owners, with all consumers checked before lowering. |
+| Echo fitting/paint and LinkPulse animation/needle preparation | Frame echo and generic window effects | Frame echo composition and one shared pulse primitive; preserve different explicit options. |
+| stage_ends and initial whole/section preparation | Startup preparation | session/startup coordinating existing mode preparation and stage owners. |
+| print_tree, print_zoomed_contents, print_source_outline | CLI/headless output | Output adapter first; then lower to prepared-data capabilities without constructing interactive App/SourceView. |
+| RawHeading, literal_block, anchor/coderef/id/property/heading/zoom section matching | Mode text questions and target resolution | Mode/structural facts adapter plus shared target operations; preserve unresolved producer gaps. |
+| FileLink, InternalLink, path/scheme/related-repository parsing and resolution | Shared link/resource resolution | One resolution boundary, separate pure parsing from permit-required filesystem/Git work. |
+| FoldReturn, pop_mark_unfolds_fold, interaction_position, restore_fold_point | Visibility command restoration | Existing visibility_dispatch plus window position primitives; canonical folds stay buffer-owned. |
+| frame_interval, frame_wait and pace-dependent intervals | Frame scheduling | frame_timing using existing InputPace; no duplicate timer owner. |
+| web-link confirmation and settle outcomes | Frame overlay with external effect | confirm/external adapters, dispatched by session. |
+| companion_view, selected_link_hover and run_companion_command | Capability selection and command coordination | Existing Navigation/window adapter, resolved once per operation. |
+| session_data, generated_path, logs_open, reports and diagnostic announcements | Session/generator/diagnostic services | Borrow existing SessionData and MessageLog; no duplicate state bundle. |
+| GitFailure, historical reads, resource envelope/text loaders, delta/git-show | Resource and special-mode preparation | loading and a dedicated revision/special-resource boundary; eliminate mode-to-loop dependency separately. |
+| Partial zoom widening and DocumentNarrowing | Window narrowing over mode extents | Existing Narrowing engine plus document adapter; opening publishes through Navigation. |
+| LinkActivation, org/source/document activation and classified destination finish | Shared activation with mode link facts | C179's shared route with explicit origin/landing/search options; resolver never installs windows. |
+| Xref follow/open/settle/picker-notice helpers | Xref service and frame selection | Existing xref provider/UI adapter plus session effect admission. |
+| FoldLanding, CycleAt and heading-display dispatch | Generic visibility and command preferences | Existing visibility subsystem and mode/window adapters. |
+| Startup, ScreenSize, inert seeds, terminal admission/cleanup and run_source | Session lifecycle/output adapter | Thin launches plus session/startup; preserve initial-resource/typeahead/cleanup rules. |
+| command_context, major-mode commands and zoxide acceptance | Named command admission | Frame context plus existing mode/overlay contracts, shared dispatch owner. |
+| run_core | Phase scheduling mixed with feature handlers | One small orchestration loop over existing owners and focused phase boundaries. |
+| cfg(test) wrappers outside inline tests | Test adapters | Owning test suite/support; check sibling test callers before moving. |
+
+** Session phase map
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39b17ceac997
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+The loop's current phase order is behavioral. A module plan cannot cut it into
+numbered files and claim improved layering.
+
+#+begin_example
+startup/admission
+  -> ready-owner polling, fitting and derived notices
+  -> pacing/readiness gate
+  -> layout + whole-frame paint + successful present + authority commit + replay
+  -> controller admission and mode/open/return result publication
+  -> wake/deferred/typeahead/terminal arbitration
+  -> startup holds, size/focus/pace updates and pending cursor replay
+  -> completed-frame pointer routing
+  -> focused keymap + named command admission
+  -> source/overlay/document adapters and post-command restoration
+  -> next iteration
+#+end_example
+
+Polling is distributed on both sides of presentation and deadline shortcuts.
+Preserve those call sites until a separate control-flow proof and terminal
+validation justify consolidation. The single FIFO, paired deferred event and
+command, visibility barrier, overlay precedence, after-present click replay
+and complete-frame transaction cannot move into competing owners.
+
+** App API ownership audit
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39b03952eca7
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+The facade is declared in
+[[file-rev:f064346c:src/tui/document_view.rs][document_view::App]], but its
+inherent methods and trait implementations are distributed across the root
+and child modules. This inventory covers every inherent method in the root;
+the following split-surface inventory includes existing children and other
+mutation adapters. Static caller searches provide review leads rather than
+receiver-resolved proof: common method names such as =key= and =rows= also
+occur on other types.
+
+The disposition rule is stricter than moving methods to =document_view/=:
+- A retained query must require window state or a window projection. Pure
+  canonical source, outline, link, ID and metadata questions belong to buffer
+  preparation or major-mode capabilities.
+- A retained mutation changes window state or invokes a narrow, validated
+  canonical-buffer operation. It cannot acquire ownership of peer folds,
+  source services, session history, external work or frame publication.
+- Shared command choreography belongs to a generic behavior subsystem.
+  Mark push, movement, reveal, pulse and history are not an App-specific
+  implementation simply because they currently use document fields.
+- Existing trait implementations remain small adapters to these owners.
+  A trait forwarding every App field would preserve the oversized surface.
+- Test-only methods stay test-only; caller convenience does not justify a
+  production API.
+
+Here Q denotes a query, M a local/cache mutation, E a command or domain effect,
+and T a test adapter. These classes guide review; receiver mutability alone
+does not prove effect scope. Placement-only destination names below preserve
+current behavior. The disposition identifies the owner-changing requirement
+before the facade can be called appropriately small.
+
+*** Render diagnostics
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39afa02ddffd
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window projection; reporting consumed by session diagnostics.
+Placement and interface route: document_view/projection or diagnostics adapter.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =take_render_fallback= | M | fallback_unreported |
+| =render_fallback= | Q | facts, source_byte_base, view |
+
+*** Search access
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39aeca7f90b8
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window-local native-search minor-mode state; generic search owns reusable behavior.
+Placement and interface route: document_view/search.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =search= | Q | mode |
+| =search_mut= | M | mode |
+| =set_search= | M | mode |
+| =take_search= | M | mode |
+
+*** Link facts and hover
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39ad44d2d0c2
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window pane hit maps and hover; buffer source facts supplied by major-mode preparation.
+Placement and interface route: document_view/links, existing LineLinks/LinkHover.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =preview_link_fact= | Q | source, source_byte_base |
+| =point_link_span= | Q | buffer, cursor, source_byte_base, view |
+| =update_hover_in= | E | echo_message, hover_pointer, hovered_link |
+| =link_at_in= | Q | Delegates to another operation |
+| =hovering_link= | Q | header, hovered_link |
+| =header_link_hit_at_in= | Q | buffer |
+| =link_hit_at_in= | Q | Delegates to another operation |
+| =link_span_at_in= | Q | top, view |
+| =link_hit= | Q | source, source_byte_base |
+
+*** Outline queries
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39ac260550b8
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window projected outline; buffer owns immutable prepared outline.
+Placement and interface route: document_view/outline adapter; facts via OutlineMotion/HeaderOutline.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =visible_heading= | Q | top, view, viewport_preview |
+| =selected_outline_index= | Q | outline, tree_cache |
+| =window_start_outline_index= | Q | top, view |
+| =outline_index_at= | Q | outline |
+| =contents_outline_index= | Q | facts, outline, viewport_preview |
+| =heading_at_cursor= | Q | cursor, view |
+| =shown_heading= | Q | view |
+| =outline_index_at_cursor= | Q | outline |
+
+*** Header adapter
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39abe1e32b9a
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window header minor mode; pane-local input.
+Placement and interface route: document_view/chrome adapter; shared HeaderLine owns layout/paint/hold.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =breadcrumb= | T | Delegates to another operation |
+| =show_breadcrumb= | T | width |
+| =header_mouse_in= | E | buffer, echo_message, header, narrowed_to, outline, viewport_preview |
+
+*** Zoom and local preview
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39aadf6e6e46
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window narrowing; contents pane viewport preview, never shared provider ownership.
+Placement and interface route: document_view/narrowing and viewport_preview.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =preview_window= | M | recenter, viewport_preview |
+| =zoom_content= | E | folded, height, narrowed_to, width |
+| =widen_content= | E | narrow_range, narrowed_to |
+| =widen_to_cursor= | E | cursor |
+| =update_narrow_range= | M | narrow_range, narrowed_to, view |
+| =content_range= | Q | narrow_range, view |
+| =narrowed_source_range= | Q | narrowed_to, outline, source |
+
+*** Target landing
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39a96fb80c0c
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window point/viewport effects resolved against buffer facts.
+Placement and interface route: document_view/landing adapter; session calls generic LandOnMark/OutlineMotion.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =apply_initial_target= | E | buffer, point, source, source_byte_base, top, view |
+| =show_tail= | E | top |
+| =clamp_top= | Q | Delegates to another operation |
+| =jump_to_heading= | E | cursor_visibility, facts |
+| =reveal_link_target= | E | facts, show_drawers, view |
+| =org_id_heading_offset= | Q | source, source_byte_base |
+
+*** Drawer visibility
+:PROPERTIES:
+:ID: org:01a1283b-48c6-7750-969d-39a81b79d0c0
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Buffer-wide drawer policy and folds; window snapshot is projection input.
+Placement and interface route: document_view/visibility; canonical commit stays SharedDocumentState.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =toggled_drawers= | Q | folded, show_drawers |
+| =set_show_drawers= | E | buffer, height, outline, outline_generation, source, source_byte_base, source_line_base, width |
+| =stage_show_drawers= | M | full_plain_lines, show_drawers |
+
+*** Syntax demand
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-440500e73a32
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Buffer runtime/code preparation with window visible-range demand.
+Placement and interface route: document_view/highlighting adapter; shared PreviewDemand/Highlighting/readiness.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =highlighted_code_line= | M | highlighted_code, rendered_width, source, view |
+| =poll_code_highlighting= | M | Delegates to another operation |
+| =release_code_highlighting= | M | full_plain_lines, full_view, highlighted_code, viewport_preview |
+| =waiting_for_code_highlighting= | Q | highlighted_code |
+| =hold_for_code_highlighting= | M | code_hold_since |
+| =visible_code_waiting= | M | highlighted_code, source, top, view, viewport_preview |
+| =prefetch_code_row= | M | picker_rows, prefetch_cursor, prefetch_direction, prefetch_top, top, view, viewport_preview |
+
+*** Position correspondence
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-440499d83186
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window source point and projection hints; immutable buffer origin proof.
+Placement and interface route: document_view/position; generic CursorWindow/StorePoint adapters.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =mark_for_line= | Q | outline, source_byte_base, source_line_base |
+| =leading_rows= | Q | source_byte_base, view |
+| =mark_at= | Q | view |
+| =current_mark= | Q | cursor, source_line_base, top, viewport_preview |
+| =source_point= | Q | buffer, point |
+| =exact_point= | Q | buffer, cursor, source_byte_base, view |
+| =set_point_row= | M | buffer, cursor, point, source_byte_base, view, visual_point |
+| =prepared_line_column= | Q | buffer |
+| =editor_position= | Q | Delegates to another operation |
+| =set_editor_column_from_click= | T | point, view |
+| =set_prepared_point_from_row_byte= | T | buffer, point, source_byte_base, view |
+| =retain_exact_mark= | M | buffer, cursor, point, source_byte_base |
+| =local_line_for_mark= | Q | facts, source_byte_base, source_line_base |
+| =row_for_mark= | Q | buffer, facts, source_byte_base, view |
+| =source_origin= | Q | buffer, cursor, top, viewport_preview |
+| =editor_origin= | Q | buffer, viewport_preview |
+
+*** Mark commands
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-4403b1d643c2
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Buffer-shared mark storage plus window movement/restore effects.
+Placement and interface route: document_view/marks adapter; ring logic mark_ring; generic motion commands later.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =push_mark= | M | buffer |
+| =push_mark_if_point_changed= | M | Delegates to another operation |
+| =mark_is_current= | Q | Delegates to another operation |
+| =discard_current_mark= | M | buffer, link_landing |
+| =record_link_landing= | M | link_landing |
+| =record_link_jump= | M | Delegates to another operation |
+| =edge_with_mark= | E | cursor |
+| =jump_with_mark= | E | cursor_visibility |
+| =reveal_mark_ancestors= | E | height, width |
+| =reveal_line_ancestors= | E | facts, folded, outline |
+| =pop_mark= | E | buffer, cursor_visibility, link_landing, show_drawers, top, viewport_preview |
+
+*** Pulse adapter
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-4402e2dd3fd3
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window transient overlay over point/link facts; shared pulse engine.
+Placement and interface route: document_view/links adapter and one shared pulse primitive.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =pulse_mark= | Q | cursor, top, viewport_preview |
+| =pulse_link_target= | E | cursor, facts, link_flash, outline, view |
+| =link_flash_deadline= | Q | link_flash |
+| =pulse_current_line= | E | link_flash |
+| =expire_link_flash= | E | link_flash |
+
+*** Structural movement
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-4401f04af928
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window point effect, document heading/item questions from buffer major mode.
+Placement and interface route: document_view/outline now; later generic OutlineMotion + small mode item facts.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =select_heading= | E | Delegates to another operation |
+| =next_heading= | E | Delegates to another operation |
+| =previous_heading= | E | Delegates to another operation |
+| =step_heading= | E | cursor, view |
+| =list_item= | E | cursor, facts, source, view |
+
+*** Fold plans and application
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-4400844a184a
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Buffer-wide canonical folds; window projected point landing and stage intent.
+Placement and interface route: document_view/visibility now; generic visibility_dispatch and shared fold-depth/cycle operations.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =set_fold= | E | cursor_visibility, folded, height, outline, source, source_byte_base, width |
+| =child_folds= | Q | folded, outline |
+| =depth_folds= | Q | folded |
+| =narrowed_levels= | Q | Delegates to another operation |
+| =with_folds_of= | Q | folded |
+| =global_cycle_folds= | Q | folded |
+| =cycle_at_point= | Q | buffer, cursor, facts, folded, outline, source |
+| =cycle_entries= | Q | outline, show_drawers, source |
+| =set_child_folds= | E | echo_message |
+| =apply_folds= | E | cursor, folded, height, outline, view, width |
+| =landing_heading= | Q | outline |
+
+*** Chrome data
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-43ffb9c845f8
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window position/projection and buffer labels.
+Placement and interface route: document_view/chrome; generic ModelineData/PositionData.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =position_indicator= | Q | cursor, source_line_base, total_source_lines, tree_cache, view |
+| =modeline= | T | Delegates to another operation |
+
+*** Direct document input
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-43fe02e71848
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window/pane interpretation, native search minor mode and shared motion; no raw-input target ownership in buffer.
+Placement and interface route: document_view/input placement only; migrate named commands under C141/C365.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =key= | E | cursor, echo_message, folded, recenter, top, view |
+| =picker_wheel= | E | echo_message, hovered_link, recenter |
+| =mouse_in= | E | Delegates to another operation |
+| =mouse_in_with_position= | E | Delegates to another operation |
+| =mouse_in_with_point_input= | E | buffer, echo_message, hovered_link, outline, point, recenter, source_byte_base, top, view |
+
+*** External handoff
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-43fd1594daf3
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Window origin lookup; GLOBAL external process service; session command should own handoff effect.
+Placement and interface route: query origin via StorePoint; external.rs launches from session dispatcher.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =follow_link= | E | buffer, cursor |
+
+*** Test-only adapters
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-43fcf96e5cb5
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Current responsibility: Test observation/direct-adapter compatibility, not production APIs.
+Placement and interface route: document_view cfg(test) support; prefer local test module private access.
+
+| Method | Role | Direct state or dependency reach |
+|--------+------+----------------------------------|
+| =mouse= | T | Delegates to another operation |
+| =header_mouse= | T | Delegates to another operation |
+| =link_at= | T | Delegates to another operation |
+| =rows= | T | view |
+| =plain_rows= | T | view |
+| =link_hits= | T | view |
+
+*** Facade reduction decisions
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-43fb61807c75
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+=follow_link= launches external work despite its immutable receiver. Its
+physical-origin query belongs to the window/buffer boundary; launching the
+editor or opener belongs to the session command and external subsystem.
+=key= and =mouse_in_with_point_input= combine many commands and effects.
+Their final home is named command routing and owner capabilities, not a large
+=document_view/input.rs= dispatch table. C141, C362 and C365 retain those
+behavior changes until their scopes are reconciled with this plan.
+
+=next_heading=, =previous_heading=, =step_heading=, =list_item=,
+=edge_with_mark=, =jump_with_mark= and =pop_mark= mix structural questions
+with movement and mark choreography. Generic movement/navigation owns the
+algorithm; mode facts answer heading/item questions, the window installs a
+validated point, and the buffer ring stores marks. =org_id_heading_offset=,
+=cycle_entries= and =cycle_at_point= need the same separation of mode facts
+from generic cycle policy. =apply_folds= and drawer operations must pass
+through canonical shared state rather than promote a projection snapshot.
+
+=preview_link_fact= reads section text and its source base to answer a small
+link fact. That is an adapter-sized operation; canonical parsing should still
+be supplied by prepared mode facts when the target boundary lands. Link facts,
+projected point, hover and preview selection remain distinct inputs. Preserve
+existing selected versus displayed identity while reducing the adapter.
+
+Examples of actual caller coupling include preparation cloning
+=app.buffer.runtime= while copying projected =show_drawers= and =folded=;
+Navigation reading =app.marks= and assigning replacement marks; and session
+handlers accessing point/top/mode/entries directly. These are different
+owners despite their common receiver. The approved API work should replace
+those accesses with operation-level capabilities and explicit buffer access.
+
+*** Existing split surfaces
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-43facebfeb62
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+- [[file-rev:f064346c:src/tui/document_view.rs][src/tui/document_view.rs]]: plan_stage, resolve_stage_plan, apply_stage_plan, from_document, from_document_with_runtime, from_prepared, new, placeholder, set_revision, new_with_view, with_literals, start_below_leading_rows.
+- [[file-rev:f064346c:src/tui/document_outline.rs][src/tui/document_outline.rs]]: tree_only, set_tree_only, tree_search, tree_search_mut, set_tree_search, take_tree_search, tree_window, build_tree, prepare_tree_rows, enter_tree, cancel_tree, refresh_tree_cache, exit_tree, exit_tree_with_selection, refresh_tree_search, refresh_tree_search_matches, tree_search_step, tree_search_endpoint, select_tree_match, tree_search_key, tree_key, tree_mouse, tree_mouse_in.
+- [[file-rev:f064346c:src/tui/document_view/adoption.rs][src/tui/document_view/adoption.rs]]: install_prepared_stage, adopt_stage.
+- [[file-rev:f064346c:src/tui/document_view/paint.rs][src/tui/document_view/paint.rs]]: draw, draw_in, draw_leaf.
+- [[file-rev:f064346c:src/tui/document_view/projection.rs][src/tui/document_view/projection.rs]]: capture_link_hover, restore_link_hover, prepare_viewport_preview, whole_block_end, staged_fold_change, viewport_change, preview_key, preview_mouse_in, preview_mouse, carry_current_line, frame_layout, layout_for_size, viewport_height, search_rows, search_rows_for_height, search_capacity, styled_as_session, restyle, reflow, reflow_pending, record_resize.
+- [[file-rev:f064346c:src/tui/document_view/search.rs][src/tui/document_view/search.rs]]: reveal_line_matches, reveal_folded_elements, select_line_for_stage, matches, outline_item_in_narrowing, checked_search_candidates, search_candidates, start_search, start_outline_search, edit_search, refresh_search, landing_match_line, select_search_match, land_search_stage, land_search_stage_with_preview, preview_search_candidate, install_search_point, preview_outline_candidate, center_search_match, move_search_match, move_search_endpoint, complete_selected_search_word, search_direction, record_search_folds, undo_search_folds, cancel_search, active_query.
+- [[file-rev:f064346c:src/tui/document_view/shared.rs][src/tui/document_view/shared.rs]]: position_witness, synchronize_buffer_state, refresh_buffer_state, attached_view, reload_fold_snapshot.
+- [[file-rev:f064346c:src/tui/link_preview.rs][src/tui/link_preview.rs]]: toggle_link_preview, poll_link_preview, link_preview_waiting, suspend_link_preview.
+
+Construction and stage admission create window facades over existing prepared
+buffer/runtime authority. Adoption installs eligible window state; leaf paint
+consumes frame allocations. Projection consumes responsive policy and owns
+width-dependent caches, while search is an adapter over shared SearchSession.
+Shared-state synchronization is the canonical-buffer/projection boundary.
+Document outline and link preview are pane/minor-mode adapters to existing
+controllers, not separate navigation engines.
+
+Also inspect [[file-rev:f064346c:src/tui/document_view/reload.rs][reload::State]]
+and [[file-rev:f064346c:src/tui/document_view/search_transfer.rs][search Capture]]:
+neither requires an =impl App= declaration to mutate its buffer/window state.
+An API audit limited to textual impl blocks would miss those publication paths.
+
+Root trait adapters are =LineLinks=, =PointMotion=, =OutlineMotion=,
+=CurrentLine=, =CursorWindow=, =WindowInput=, =WindowPaint=, =StyledRows=,
+=PickerPanel=, =Fit=, =LandOnMark=, =BufferMarks=, =PreviewDemand=,
+=Highlighting=, =WithHeader=, =HeaderOutline=, =ModelineData= and
+=PositionData=. Other implementations include CompanionView/LinkHover,
+[[file-rev:f064346c:src/tui/store_link.rs][StorePoint]] and
+[[file-rev:f064346c:src/tui/preview_point.rs][PreviewPoint]]. Each adapter's
+text questions and proved mutation primitive may remain; shared behavior does
+not belong in a mode-specific implementation.
+
+*** Explicit buffer boundary
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-43f9e20822a1
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+App's =Deref= and =DerefMut= expose DocumentInterpretation fields as if they
+were window state: runtime, document, resource, mode, path/labels, title,
+survey facts, shared state and marks. Meanwhile App's own source/facts/outline/
+folded/show_drawers are projection snapshots. The resulting syntax obscures
+ownership and lets callers bypass the owner APIs.
+
+Removing DerefMut is an API change, not a mechanical move. Plan that change
+with explicit buffer access and validated fold/mark/runtime operations,
+update every receiver-resolved caller, and preserve synchronization through
+[[file-rev:f064346c:src/tui/document_view/shared.rs][shared state arbitration]].
+Do not introduce a new mutable context exposing every field. The entry-window
+payload hosted by App is also not Org-specific state: C405 retains full entry
+buffer integration; this card can expose its coupling without absorbing it.
+
+** Inline test ownership
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-43f8c0609e98
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Initially place cross-layer suites beneath =src/tui/tests/=, registered as
+test-only direct children of =tui= using explicit path attributes. This keeps
+=tui= as the privacy ancestor and avoids production visibility expansion.
+The directory is organizational; it does not imply a new integration crate.
+Feature-local tests move beside their true owner when that owner's boundary
+lands. Existing allocation/cursor/source-scroll/worker/entry harness modules
+remain the established owners for their suites.
+
+The following mapping covers the entire inline test block, including its nested
+focus and quit modules and shared helpers. Source intervals identify the frozen
+audit revision only; they are not target sizes or ongoing module budgets.
+Proposed file names may be consolidated where dependencies and ownership match.
+
+| Proposed test module | Audited source interval | Coverage responsibility |
+|----------------------+-------------------------+-------------------------|
+| =frame_focus.rs= | 11322–11433 | Focus, prefix cancellation and minor-mode precedence |
+| =support.rs= | 11434–11470 plus shared helpers | Construction, inspection and worker settlement |
+| =layout.rs= | 11471–11903 | Presented bounds, shifted painting, inactive faces and preview allocation |
+| =pacing.rs= | 11904–12155; 24541–24550 | Frame intervals, notices, input/page/wheel ramps and bursts |
+| =external.rs= | 12156–12424 | Relative/stdin links and Git/delta subprocess behavior |
+| =position_notice.rs= | 12425–12468 | Fade and pending-open input |
+| =jump_landing.rs= | 12469–12765 | Narrowing, jump placement and wrapped headings |
+| =editor.rs= | 12766–12806 | Click-to-source editor coordinates |
+| =echo.rs= | 12807–13229 | Footer ownership, message fitting, notice faces and clearing |
+| =title.rs= | 13230–13828 | Card facts, title rows, correspondence and preview rendering |
+| =highlight.rs= | 13829–14352 | Current-line policy, demand, prefetch and held frames |
+| =initial_targets.rs= | 14353–14438 | Jump parsing and outline-ID interpretation |
+| =tree_search.rs= | 14439–14667 | Tree search, viewport entry and pulse |
+| =stage_adoption.rs= | 14668–14717; 15186–15489 | Search rebasing, folds, stages and anchor preservation |
+| =chrome.rs= | 14718–14769 | Breadcrumb hover, tree chrome and filenames |
+| =overlay.rs= | 14770–14823 | Mode exclusion and panel ownership during rendering |
+| =document_scan.rs= | 14824–15185 | Scanner/renderer agreement, metadata, IDs and section targets |
+| =heading_search.rs= | 15490–15538; 16453–16493; 19172–19199 | Heading match/picker sizing and landing |
+| =outline_motion.rs= | 15539–15867 | Parent/sibling/list navigation, tree movement and preview wheel |
+| =marks.rs= | 15868–16408 | Exact wrapped marks, fold return and peer fold authority |
+| =drawers.rs= | 16409–16452 | Drawer visibility and point preservation |
+| =companion.rs= | 16494–17657 | Tree lifecycle, stages, geometry, input and allocation guarantees |
+| =fold_depth.rs= | 17658–18132 | Startup visibility, depth, children and narrowed levels |
+| =element_cycle.rs= | 18133–18685 | Heading/block/drawer/list and global cycling |
+| =staged_search.rs= | 18686–19171 | Pending jobs, supersession, accept/cancel and visibility barriers |
+| =link_activation.rs= | 19200–19559 | Member origin authority, Enter/click parity and landing |
+| =link_pulse.rs= | 19560–19724 | Destination pulse selection/composition |
+| =search.rs= | 19725–20655 | Narrowed/heading/tree search, origin faces, endpoints and editing |
+| =link_hits.rs= | 20656–21300 | Paint correspondence, literal/math exclusions and wrapped links |
+| =pointer.rs= | 21301–21437; 23852–23870 | Wheels, candidates and tree double-click |
+| =point_origins.rs= | 21438–21802; 24982–25044 | Exact Unicode bytes, includes and physical-origin gaps |
+| =modeline.rs= | 21803–21960 | Path fitting/faces, filename hits and warm cache |
+| =header.rs= | 21961–22355 | Linked breadcrumbs, member origins and scroll holds |
+| =link_resolution.rs= | 22356–23281; 23871–23887 | ID/anchor/heading/revision/directory and related paths |
+| =mark_picker.rs= | 23282–23851 | Ring order, labels, asynchronous preparation and parity |
+| =quit.rs= | 23888–24026 | Existing meta_minus_quits and private helpers |
+| =input.rs= | 24027–24191 | Releases/modifiers, bindings, repaint and search/narrowing |
+| =styling.rs= | 24192–24467 | Theme/heading-display invalidation across retained views |
+| =navigation_fit.rs= | 24468–24511 | Hidden-view geometry on return |
+| =startup.rs= | 24512–24540; 24551–24679 | Logging, held folds, typeahead and diagnostics |
+| =generated.rs= | 24680–24927 | Generated/help links and registered context authority |
+| =provider.rs= | 24928–24981 | Borrowed defaults and ignored provider harness |
+| =bench_harness.rs= | 25045–25124 | Ignored isearch and relayout harnesses |
+| =native_panel.rs= | 25125–25448 | Presented native-picker rows, zero-panel guards and fallback wheel |
+
+Shared support candidates are =app=, =narrowing_command=, =plain_rows=,
+=outline_offset=, =land_stage=, =type_query=, =rgb=,
+=drawn_link_targets=, =alt=, =test_modeline= and
+=finish_classified_link_job=. =wait_for_open_result= is private to the latter.
+ModelineFixture and linked-heading fixtures have multiple suite consumers.
+Retain one narrow test-only definition rather than copying fixture code.
+Domain-local jump, fold-depth, cycle, staged-search, pulse, link-hit and mark
+picker helpers/constants stay private to their suites. Shared support is not a
+new global application object and must not accumulate unused production imports.
+
+The cfg(test) root wrappers =echo_with_right=, =draw_echo_area=,
+=resolve_link_path= and =open_org_file_link= need explicit destinations and
+sibling-test caller checks. Existing test aliases such as =buffer_label=,
+=DocumentTreeLabels= and =run_org_cycle= also require caller verification.
+
+The important extraction hazard is
+[[file-rev:f064346c:src/mode.rs][only_the_loader_names_file_types_or_modes]].
+Its production scanner skips exact test-only paths and strips code only at a
+literal inline-test marker. New bare suite files would be scanned as production.
+Use a narrowly enumerated test-only module classification, with a regression
+that a production sibling remains checked and that test-only classification
+cannot mask production registration. Do not exclude the whole TUI subtree.
+
+[[file-rev:f064346c:build.rs][Embedded source fixtures]] and
+[[file-rev:f064346c:src/context_routes.rs][route validation]] include newly
+created source files. Add area routes for every suite and production module.
+Snapshot test discovery before extraction and compare through an explicit
+old/new qualified-name map, preserving ignored status and unique harness names.
+The =relayout_harness --ignored --exact= live recipe currently omits the qualified
+name; fix the live destination recipe or remove exact filtering and assert a
+single selected test. Historical test-path references remain evidence rather
+than current instructions.
+
+The frame checker uses the root source as its default Rust corpus. Test removal
+changes that workload, so a control/candidate comparison must use fixed content
+or a corpus frozen from the baseline revision. Away-from-checkout retained-test
+execution remains required to prove fixture independence.
+
+* Ideal project architecture
+:PROPERTIES:
+:ID: org:01a1283f-8342-77de-99e1-e87ffd25edaf
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+The target below is a proposed physical module map for current capabilities,
+not a request to create every directory at once. The ownership ledger above is
+the governing contract: module nesting alone cannot prove authority or lifetime.
+The existing executable crate and =ov-render= remain the crate boundaries.
+
+Legend: names under =core/=, =services/=, =modes/=, =preparation/=, =presentation/=,
+=application/= and =terminal/= are proposed relocations or splits of existing responsibilities,
+not already implemented paths. The =render/= and =ov-render= boundaries already exist and would
+be refined. Any new capability or authority API is a separately reviewed change. Retirement is
+conditional on C463; equal window records on C383; native entry-buffer ownership on C405. Parked
+mouse routing and algorithms retain their card gates. Optional product features do not become
+prerequisites merely because this map leaves room for them.
+
+** Target module tree
+:PROPERTIES:
+:ID: org:01a1283f-8342-77de-99e1-e87e89cc4c51
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+#+begin_example
+src/
+  main.rs                         composition root only
+  core/                           shared domain vocabulary, contracts and pure state
+    identity.rs                   generational BufferId, FrameId, WindowRef, runtime epochs
+    resource.rs                   snapshots, authority/origin/navigation metadata
+    document/                     preparation revision, literals, immutable structure/origins
+    position.rs                   prepared/source position and affinity
+    outline.rs                    shared outline records and ancestry contracts
+    entries.rs                    immutable entry snapshot/query/row contracts
+    selection.rs                  candidate/target/collection domain records
+    mode.rs                       descriptor/lineage/capability slots, no concrete registrations
+    command.rs                    qualified Name, Command identity/typed existing arguments/docs
+    keymap.rs                     immutable bindings/resolution data, scoped activation state
+    faces.rs                      FaceId and immutable resolved face/style data
+    text/                         sanitation, ANSI parsing/stripping, widths and shared text facts
+    search/                       lexical grammar and matching engine
+    folds.rs                      fold value/cycles; no window reflow or TTY dispatch
+    diagnostics.rs                immutable diagnostic fact/disposition
+  services/                       bounded external/background operations and fact preparation
+    worker.rs                     cancellation/deadline/jobs/process ownership
+    wake.rs                       application-neutral wake notification, injected output adapter
+    panic_report.rs               typed panic capture/inbox, no renderer-owned classification
+    resources/                    coherent loading, discovery/ID lookup, producer context
+    frontend/                     bounded protocol and connection/resource authority
+    syntax/                       source syntax/checkpoints/excerpt and document code highlighting
+    xref/                         definitions, LSP/local/rg backends
+    file_monitor.rs               resource freshness notices
+    metadata/                     filesystem/Git info fetch, selection metadata
+    history_io.rs                 revision/Git content reads
+    clipboard.rs                  external clipboard service
+    themes.rs                     face file/stack configuration and resolved table activation
+    log.rs                        durable logging/storage service
+    retirement.rs                 shared disposal admission only when C463 completes
+  modes/                          text-specific answers and feature preparations
+    registry.rs                   built-in registration and sole file-type loader
+    org/                          Org document/syntax/facts/query provider/survey facts
+    markdown/                     Markdown interpretation and literal/projection adapters
+    source/                       grammar-backed symbols, data/Elisp adapters, source row facts
+    commit/                       diff symbols and loader preparation adapter
+    directory/                    discovery/query/content facts and EntrySource implementation
+    generated/                    help/log generators and special-mode adapters
+    fundamental.rs                fundamental descriptor and default answers
+    minor/                        named descriptor/maps + feature adapters, not duplicated behavior
+      survey.rs                   answer capability/command adaptation (sole authorized file write)
+      card.rs                     metadata-derived activation, no duplicate activation field
+      link_preview.rs             activation/bindings/options for shared auxiliary preview
+      header.rs                   activation/options for shared header behavior
+      picker.rs                   picker/minibuffer scopes and registration
+  preparation/                    mode runtime + generic preparation/publication boundary
+    runtime.rs                    per-buffer runtime/provider tickets/epochs
+    content.rs                    immutable prepared content/effects/diagnostics envelope
+    load.rs                       generic mode preparation from immutable resource
+    transfer.rs                   typed point/viewport/scope/search transfer captures
+    publication.rs                shared applicability/installation protocol
+    geometry.rs                   window-owned staged layout request/slot
+    rebase.rs                     worker-owned old/new maps reused by windows
+  render/                         source/prepared text -> rows/runs/correspondence; no session/TTY
+    document/                     Renderer, reference/fused, inline/table/block conversion
+    source/                       width-dependent source rows/typed syntax adapters
+    entry/                        geometry-dependent entry projection and row formatting
+    conversion/                   canonical leases/provenance/recipe queries
+    latex.rs                      math text adapter
+    org_writer.rs                 typed generated Org serializer
+    styles.rs                     current shared style bridge (typed migration only existing scope)
+  presentation/                   generic window/pane behavior and pure cell painting
+    window/                       App/SourceView/EntryWindow adapters, kept while useful
+      document/                   existing facade/paint/search/layout methods
+      source/                     existing facade/projection/visibility and syntax demand leases
+      entry/                      existing query/selection/geometry facade
+    behavior/                     small capabilities + one implementation per behavior
+      motion.rs cursor.rs cursor_visibility.rs search.rs folds.rs narrowing.rs
+      marks.rs header.rs current_line.rs modeline.rs labels.rs pulse.rs
+    companion/                    shared outline-tree controller and retained relationship
+    preview/                      shared Preview lifecycle + provider adapters/point witness
+    panels/                       completion/search/picker/confirm/info painting against allocations
+    frame/                        responsive policy, layout tree, accepted layout/cell authority
+    canvas.rs                     cells/style decoding and drawing, no terminal writes
+  application/                    session/frame/window owners, named dispatch and orchestration
+    session.rs                    buffer registry/navigation/log/monitor and shared services
+    buffer_store/                 live identity/runtime registry, leases/attachments
+    navigation/                   visit/bury/kill/replace/mode switch/reload/live windows
+    frame/                        input/display/echo state, routing and complete-frame coordination
+    input/                        decoded event admission, FIFO/replay/bursts/resize order
+    commands/                     generic typed command handlers; effects applied to validated owner
+    minibuffer/                   one frame host, concrete picker sessions and captured origin
+    preview/                      request/selection/accept adapter, delegates shared lifecycle
+    generated.rs                  session-data snapshots used by generated mode providers
+    cli/                          argv/style/print/peek/run/pick result adapter
+    config.rs                     resolved startup inputs and existing settings
+    bootstrap.rs                  registry/service construction and dependency injection
+  terminal/                       concrete display/input/external handoff adapters
+    input.rs                      crossterm decode, controlling tty, signals
+    presenter.rs                  single checked TTY writer and completed-image baseline
+    guard.rs                      terminal enter/leave/suspend cleanup
+    external.rs                   editor/URL launch and terminal handoff
+    wake.rs                       native self-pipe/event implementation
+  test_support/                   allocation counters, embedded fixtures, protocol barriers
+
+crates/ov-render/                  existing pure cell/surface/composer package, unchanged role
+tests/                            existing CLI/integration acceptance boundaries
+scripts/ shell/ vendor/crossterm/  existing runtime/build/measurement/wrapper support
+#+end_example
+
+Concrete mode implementations supply facts and preparation policy. Generic behaviors operate on
+small capability interfaces. Panes receive a window's content and allocation; they do not
+acquire canonical buffer folds or a second mode runtime. Definitions such as names, face values
+and entry records belong below their consumers; mutable activation and asynchronous work remain
+with their actual session, frame, buffer or service owner.
+
+** Target dependency rules
+:PROPERTIES:
+:ID: org:01a1283f-8341-7276-8217-29927084536d
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+- core depends on standard/external value/parser-free utilities and ov-render value types where justified; no services, concrete modes, application, presentation or terminal. Capability traits use core immutable types and small borrowed questions, not App/Navigation/Canvas/presenter receivers.
+- ov-render remains independent of org-view, parser, mode registry, worker and terminal globals.
+- services depends on core and low-level system adapters; returns immutable facts/typed failures. Source syntax services are owned by interpretations but receive no window facade or mutable App. Resource loading accepts a selected descriptor/preparation request, rather than importing concrete modes through a back edge.
+- modes depends on core, permitted services and mode-preparation contracts. Org query runtime remains its own provider inside Org preparation; no query fields or query-specific command branches in application/session. Built-in registry depends on concrete mode modules and is invoked only at composition/loader boundary.
+- preparation depends on core and services plus supplied capability/provider implementations, not concrete mode dispatch or terminal. Generic publication validates identity/epochs and transfer, while live mutation admission stays application-owned.
+- render depends on core, immutable preparation contracts and permitted syntax/text adapters. It must not depend on application, frame owners, terminal, concrete picker controllers or live mode registry. Immutable resolved face input is explicit; no import of terminal/UI-global faces implementation.
+- presentation depends on core, render output and ov-render. It owns reusable visual/window behavior, explicit leases/options and preparation requests. No physical extension/filename branching, resource reads, terminal writes or per-mode custom movement/search algorithms.
+- application owns the mutable object-model composition and delegates to the above contracts. It may depend on their public interfaces; concrete built-in mode registrations are confined to bootstrap/registry wiring. Named command dispatch remains a single route across key/mouse/wheel/hover/M-x/controller invocation.
+- terminal depends on core events/presentation frame snapshots plus low-level services; application injects/owns it. Terminal must not select modes, resolve document links, mutate buffer folds or choose independent frame geometry.
+
+Exceptions must be named and bounded per transition; no blanket pub(crate), no indefinite parent
+reexports, no replacement dynamic dispatch in the cell loop. Breaking a namespace dependency is
+not proof of runtime decoupling: inspect supplied contexts and receivers too.
+
+** Current module destinations
+:PROPERTIES:
+:ID: org:01a1283f-8341-7276-8217-2991dd4fd3e4
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+- [[file-rev:f064346c:src/main.rs][src/main.rs]] -> main/bootstrap; cli.rs + pick.rs -> application/cli (typed selection/target records first to core/selection).
+- resource.rs -> core/resource; document.rs + document/{origins,structure} -> core/document plus modes/markdown interpretation portion; immutable Org grammar provider -> modes/org using shared structure contract.
+- input_safety.rs -> core/text sanitation and bounded byte interpretation; worker-backed read portions -> services/resources. Raw loaded source and mapped display sanitation retain their existing distinct contracts.
+- paths.rs -> core/text label values + services/resources discovery/stdin/input-resolution adapters; InitialTarget/JumpTarget -> core position/navigation invocation contracts. Exact split follows semantic audit: do not place filesystem probes under core.
+- loading.rs + producer.rs -> services/resources; frontend/* -> services/frontend; tui/frontend.rs -> application controller adapter.
+- mode.rs -> core/mode + modes/registry + each modes/* concrete implementation; mode/runtime.rs -> preparation/runtime/content (Org providers remain modes/org/query).
+- org_scan.rs -> modes/org scanner/survey/structural providers with shared heading/token answers only where genuinely cross-mode; folds.rs -> core/folds; org_node.rs -> render/org_writer; latex.rs -> render/latex.
+- render.rs + render/{fused,code,table,conversion,provenance,recipe_queries} -> render/document/conversion plus services/syntax for external syntax/checkpoints; retain current ANSI bridge and reference fallback.
+- source_outline.rs + source_outline/{data,elisp} -> modes/source; shared Symbol records -> core/outline; commit_outline.rs -> modes/commit.
+- query.rs + query/* -> modes/org/query, including bounded includes/dependencies/provider. Keep shared generated serializer/origin contracts outside Org-specific evaluator.
+- directory.rs + directory/{scan,query,summary,content} -> modes/directory facts and adapter, services/resources shared scanning/read policy, render/entry geometry/face formatting (summary split only when proven input contract exists).
+- search_pattern.rs + syntax -> core/search; tui/orderless remains a thin application/presentation adapter only where it supplies controller semantics.
+- position.rs -> preparation/rebase; xref.rs/backends -> services/xref with core qualified command names; tui/xref.rs -> application/minibuffer session plus presentation/panels painter.
+- worker/wake/panic_report -> services + terminal wake adapter; expected renderer panic classification moved to typed producer context rather than services importing render.
+- tui/frame_state/navigation/buffer_store -> application/session/frame/navigation/buffer_store (already implemented owners, no semantic recreation).
+- tui/preparation/state_transfer/document search_transfer -> preparation geometry/transfer/publication; window-specific capture adapters remain presentation/window.
+- tui/document_view/*, source_view/*, entry_view/* -> presentation/window adapters, except buffer interpretation state -> application registry/core value holder and unique source service -> services/syntax. Move existing owners first; only split receivers when independent lifetime is evidenced.
+- tui/window/*/canvas/cell_map -> presentation/frame/canvas; presenter -> terminal/presenter; key_input/fatal_signal -> terminal/input; input_orchestration/resize/input_pace -> application/input.
+- tui/buffer/motion/cursor*/outline_tree/narrowing/header/current_line/modeline/label/position_notice/fold_state/mark_ring -> core contracts/value reducers + presentation/behavior/companion; global mark ring remains session-owned.
+- tui/preview/link_preview/preview_point -> presentation/preview and mode minor activation, application request routing; do not clone Preview origin/readiness/cancel protocol.
+- tui/overlay/*picker/command_palette/search_ui/text_prompt/confirm/zoxide -> application/minibuffer session + presentation/panels + modes/minor maps, preserving one shared search editor, selection and Preview.
+- tui/faces -> core face identity/resolved values + services/themes activation/configuration + presentation consumption. Semantic syntax faces remain C197 design, not inferred here.
+- tui/help/message_log -> modes/generated content + session/service log owner; tui/file_info fetch/model/view -> services/metadata + core immutable facts + presentation/panels.
+- tui/external -> terminal handoff + services external launch; tui/kill -> clipboard command adapter + services/clipboard; tui/store_link/survey/fill_column -> application named command + existing minor/capability and core value ownership.
+- tui/config -> application/config and services/themes current configuration; C49 image/introspection/WASM are separate design gates, no new runtime here.
+- alloc_count/test_fixtures/context_routes, existing cursor_tests/alloc_regression/worker_tests/scroll/profile harnesses -> test_support or owner-specific tests/harness; integration paths stay tests/.
+
+** App endpoint and authority
+:PROPERTIES:
+:ID: org:01a1283f-8341-7276-8217-29902688a34f
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+App is an intermediate document WINDOW ADAPTER, not an ideal permanent mixed controller. Existing buffer interpretation owns canonical prepared document/runtime/folds/marks; existing window state owns point/viewport/zoom/search/preferred column and demand; frame owns allocations/accepted cell authority/echo; session owns registry/history/services. After S10-S13 have established those seams, App's orchestration methods become named application command handlers and its remaining render/paint adapter receives borrowed explicit WindowState + BufferSnapshot + Layout input. Its facade may be retained as a thin DocumentWindowView if it still adds value, or eliminated. Acceptance is actual mutation/lease/cache ownership and bounded context, not renaming App or its fields. Do not require eliminating every concrete view representation: mode-specific text layout adapters are legitimate; copied movement/search/preview/lifecycle behavior is not.
+
+The core layer owns definitions and pure value reducers, not live singleton authority. Application owns
+mutable session/frame/window stores and runtime attachment lifetimes; preparation owns per-
+interpretation runtime handles, services own asynchronous execution/caches by explicit lease.
+core/faces is FaceId/Face/ResolvedTheme value data; services/themes owns mutable process/session
+activation/interning and configuration, application controls publication. core/keymap is
+immutable map/binding syntax plus plain scoped activation data; frame/window input owners mutate
+the right instance. core/diagnostics is immutable facts and once-reporting disposition carried
+with a prepared owner, application chooses display delivery. core/entries and selection contain
+immutable identity/fact contracts; EntrySource implementations reside in modes/directory,
+generic EntryWindow owns selection/render demand under window ownership. core/mode descriptor is
+shared immutable definition; concrete registry/bootstrap selects implementations and per-buffer
+preparation/runtime owns mutable mode epoch/provider state. Moving a process-global
+Atomic/OnceLock to core because its type is pure would violate this split.
+
+** Interface design risks
+:PROPERTIES:
+:ID: org:01a1283f-8341-7276-8217-298fd6138c67
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+The tree is not sufficient specification for a semantic move. These unresolved
+signature choices must be settled for the affected family before implementation.
+
+1. Existing capability methods may accept WorkerPermit, syntax Grammar or concrete view/session
+   types. If placed under core unchanged, this recreates a core -> services/modes/presentation
+   back edge. Classify the contract: immutable fact/capability question belongs core; worker
+   execution/preparation contract belongs preparation (which may use services), and its
+   stateless descriptor registration stays at bootstrap. A minimal cancellation interface/value
+   can be shared below worker only if justified; do not invent a second worker permit/control
+   authority. Final signatures must be specified per family before semantic relocation.
+2. PreparedDocument currently obtains structural facts from concrete providers lazily.
+   core/document retains immutable records and leases, while modes/preparation selects/builds
+   the provider; lazy ownership must not force core to import all concrete built-ins. Keep
+   deferred ordinary-print behavior and exactly-once immutable fact preparation through any
+   proposed factory/context change.
+3. Renderer may consume completed syntax/style facts; it must not launch blocking
+   subprocess/file work during a hot row loop merely because syntax services are an allowed
+   dependency. Preparation schedules costly work, immutable inputs are passed to row
+   generation/paint, and exact current highlighted print behavior needs an explicit headless
+   adapter.
+4. Registry may require concrete command-handler mapping. Keep immutable qualified command
+   definitions below modes and actual dispatch in application; a mode's text question cannot
+   invoke a mutable session handler. A registration function wiring built-ins at bootstrap is
+   legitimate; per-cell callback dispatch and per-mode central match expansion are not.
+5. Terminal wake uses current crossterm events. Splitting generic wake intent from native
+   signal/event injection is a behavior-sensitive adapter change, so retain actual event
+   ordering, SIGWINCH overlap and typeahead tests. Avoid classifying this as mechanically moving
+   wake.rs until signatures/call order are unchanged or explicitly reviewed.
+6. Same filename under three new layers is unnecessary if the existing coherent owner already
+   has a good contract. Target tree is about responsibilities and forbidden dependencies;
+   collapse adjacent leaf modules when they share one owner and bounded purpose, while
+   preserving enforced cross-layer edges.
+
+* Intermediate architecture states
+:PROPERTIES:
+:ID: org:01a1283f-8341-7276-8217-298e38d908c5
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+These states describe structural invariants, not a second ranked work queue.
+Only the card and existing owner cards admit and schedule implementation. The
+long route below is intentionally divisible: a delivered state remains usable
+and correct if the next state is postponed. Independent type families can move
+in parallel in the dependency graph without changing their live card ownership.
+
+Every small step starts from a passing state, names its receiver-resolved callers and explicit
+allowed paths, and ends with truthful routes/docs and required checks. A mechanical relocation
+preserves bodies, ordering and effects. An API step changes one authority or type family. A
+consolidation step changes one behavior family only after its fact/install contracts have been
+reviewed. No step leaves correctness dependent on an uncommitted follow-up. Keep the existing
+performance, allocation and real-terminal gates for affected paths; retain controls and freeze
+the workload before the first source change.
+
+** State 0: Audit baseline
+:PROPERTIES:
+:ID: org:01a1283f-8341-7276-8217-298d55209e20
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: Card and audit report only; user acceptance is the implementation admission gate.
+
+1. Review and approve ideal owners, reconcile C141/C362/C179/C383/C405 obligations rather than steal
+   them. Freeze committed revision, test-discovery map and fixed benchmark corpus before root
+   source changes.
+2. Resolve audit corrections and per-method classifications. Record current vs ideal dependency
+   edges and state fields. These are documentation-only steps; no runtime claims. Visible
+   architecture: current root intact; approved endpoint and named migration obligations.
+
+Gate: Reviewed evidence and user acceptance admit bounded source work; this state makes no
+runtime claim.
+
+** State 1: Extracted test families
+:PROPERTIES:
+:ID: org:01a1283f-8341-7276-8217-298c70bf73fc
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: Root test declarations, focused cfg(test) suites, mode architecture guard, fixture/harness support and owning context routes.
+
+Small steps:
+1. Record the original discovery/ignore identities and freeze benchmark fixture    bytes. Add
+   narrow test-only classification and routes with the first suite.
+2. Extract =frame_focus= unchanged as a direct TUI child. Check qualified path    mapping and
+   architecture guard behavior before extracting another family.
+3. Extract =meta_minus_quits= with its local helpers and state-specific cases.
+4. Extract benchmark and provider harnesses, preserving ignored status. Update    current live
+   filters; prove exactly one intended harness is selected.
+5. Add shared support only when a suite needs it, starting with a low-dependency    family such
+   as modeline or pulse. Keep explicit imports and fixture identity.
+6. Extract one remaining cohesive family or small related cluster per commit    using the test
+   map above; move worker/stage-dependent suites after support is    proven. Do not use a single
+   large external tests file as the endpoint.
+7. Remove the final inline container after discovery is bijective, test wrappers    have
+   verified owners, and retained tests work away from the checkout.
+
+Visible architecture: focused test-only children, unchanged production APIs. Each test file
+carries =#![cfg(test)]= and a cfg(test) parent registration; architecture scanning verifies an
+exact admitted set and still rejects an ordinary production sibling violation. No directory-wide
+scanner exemption. Fixture support owns no production state and exposes no production API.
+
+Gate: Discovery/ignore mapping is bijective, private access unchanged, guards and routes
+truthful, and retained harnesses execute the intended tests away from the checkout.
+
+** State 2: Cohesive App implementation placement
+:PROPERTIES:
+:ID: org:01a1283f-8341-7276-8217-298b7a1504bb
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: Root App impl blocks and their existing document_view/search/chrome/preview adapters, plus their verified production callers.
+
+1. Move root Search/ViewMode accessors to document search; move local viewport preview
+   types/motion adapter together. Keep native local preview distinct from AuxiliaryPreview.
+2. Move root point/origin/mark adapter impls to bounded document_view modules; preserve exact
+   byte/affinity and existing marks storage/snapshot logic.
+3. Move root chrome/title/correspondence helpers and trait impls to document chrome. Move
+   syntax-demand adapter as separate step, leaving mode runtime/source service ownership
+   untouched.
+4. Move fold facts/planning and document input wrappers to provisional adapters only; label
+   retained generic-behavior debt in report/card. No raw-key, palette, event, stage or algorithm
+   consolidation.
+5. Replace each moved module's super::* with explicit imports in the same cohesive move,
+   narrowing visibility to crate::tui where sibling access is actually required. Visible
+   architecture: App is still the same document-window facade; root no longer hosts its impls.
+   This state is explicitly incomplete for API ownership. No new giant interaction.rs.
+
+Gate: Root impl blocks have cohesive destinations, effective visibility is preserved per method,
+and App authority/API debt remains explicitly visible.
+
+** State 3: Neutral names and selection contracts
+:PROPERTIES:
+:ID: org:01a1283f-8340-73f4-a841-a3ec4f20f983
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: the named current modules, verified consumers and proposed
+neutral owner modules for that type family; a moved type and its callers are
+one bounded change, not authority to sweep unrelated files.
+
+Small steps:
+1. Move qualified Name and NameDisplay definitions into the neutral command contract; migrate
+   mode and xref consumers together.
+2. Move immutable candidate and target records into selection contracts; migrate pick, directory
+   and entry consumers.
+3. Move invocation target values into neutral position/navigation contracts; migrate paths and
+   CLI consumers.
+4. Remove transitional aliases after the caller migration for each family; verify qualified
+   command rendering and captured owner identity.
+
+Gate: Mode/xref/pick/directory/paths no longer import these value families from TUI; no type
+move grants new mutation authority.
+
+** State 4: Neutral text and fold values
+:PROPERTIES:
+:ID: org:01a1283f-8340-73f4-a841-a3eb0f2eb868
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: the named current modules, verified consumers and proposed
+neutral owner modules for that type family; a moved type and its callers are
+one bounded change, not authority to sweep unrelated files.
+
+Small steps:
+1. Move ANSI stripping and shared sanitation/byte utilities to their neutral text owner with all
+   callers.
+2. Separate pure label formatting from filesystem probes; leave I/O with resource services.
+3. Move fold value types and reducers, preserving their existing coordinates and cycle
+   semantics.
+4. Move shared lexical search grammar and immutable outline records by family; retire obsolete
+   root reexports.
+
+Gate: Pure reducers and text contracts have no UI or I/O dependency; existing coordinate,
+sanitation and search behavior is unchanged.
+
+** State 5: Face values and theme service
+:PROPERTIES:
+:ID: org:01a1283f-8340-73f4-a841-a3ea0a606f52
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: the named current modules, verified consumers and proposed
+neutral owner modules for that type family; a moved type and its callers are
+one bounded change, not authority to sweep unrelated files.
+
+Small steps:
+1. Separate FaceId and immutable resolved face/style data from mutable theme activation.
+2. Move current theme file/stack configuration and activation into the service owner.
+3. Pass resolved inputs explicitly to renderer and excerpts; preserve current face generations,
+   indices and ANSI output.
+4. Remove render-to-TUI face imports. Typed row conversion and semantic syntax palette remain
+   separate owner-card decisions.
+
+Gate: Renderer/excerpts consume resolved face values without TUI imports; activation has one
+owner and current output is identical.
+
+** State 6: Independent resource services
+:PROPERTIES:
+:ID: org:01a1283f-8340-73f4-a841-a3e95e9b7096
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: the named current modules, verified consumers and proposed
+neutral owner modules for that type family; a moved type and its callers are
+one bounded change, not authority to sweep unrelated files.
+
+Small steps:
+1. Move current history/Git reads behind a prepared-text service API; migrate callers together.
+2. Separate paths input-resolution I/O from command target values.
+3. Move metadata fetch and shared discovery/provider operations behind immutable resource
+   requests.
+4. Separate typed expected-panic disposition from renderer-specific classification; preserve
+   reporting behavior.
+5. Relocate worker and wake interfaces with their existing cancellation/deadline semantics;
+   isolate the native wake adapter as a distinct step.
+
+Gate: Services accept immutable requests and worker permits without view receivers;
+cancellation, deadlines and wake ordering retain their proofs.
+
+** State 7: Mode contracts and registry
+:PROPERTIES:
+:ID: org:01a1283f-833f-76b5-8dbe-09c1b8507ac0
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: the named current modules, verified consumers and proposed
+neutral owner modules for that type family; a moved type and its callers are
+one bounded change, not authority to sweep unrelated files.
+
+Small steps:
+1. Separate stateless mode descriptor and lineage contracts after neutral command/face
+   definitions exist.
+2. Classify Symbols, Elements, Document and EntrySource signatures; lower only immutable fact
+   contracts, retaining worker/preparation contracts above services.
+3. Move built-in registry and the sole file-type loader into an explicit composition boundary.
+4. Move Org, Markdown, source, commit and generated implementations one family at a time.
+5. Verify inheritance, loading, qualified command identity and generated help; remove old
+   namespace forwarding.
+
+Gate: Only the registry/loader inspects file types; concrete modes supply small facts and no
+generic behavior or session mutation is copied into them.
+
+** State 8: Preparation and publication contracts
+:PROPERTIES:
+:ID: org:01a1283f-833f-76b5-8dbe-09c0f30c573a
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: the named current modules, verified consumers and proposed
+neutral owner modules for that type family; a moved type and its callers are
+one bounded change, not authority to sweep unrelated files.
+
+Small steps:
+1. Relocate existing runtime, content, ticket, effect and diagnostic records by coherent type
+   family.
+2. Move generic load preparation while concrete mode providers retain their own implementations.
+3. Move rebase facts and typed point/viewport/scope/search transfer contracts.
+4. Move publication applicability interfaces; live owner admission remains in the application
+   layer.
+5. Migrate one preparation entry route at a time and verify late-result rejection, peer folds
+   and search transfer.
+
+Gate: Prepared results are immutable; installation still validates identity and epochs at the
+live owner, and no worker/publication authority is duplicated.
+
+** State 9: Independent rendering
+:PROPERTIES:
+:ID: org:01a1283f-833f-76b5-8dbe-09bf1e049462
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: the named current modules, verified consumers and proposed
+neutral owner modules for that type family; a moved type and its callers are
+one bounded change, not authority to sweep unrelated files.
+
+Small steps:
+1. Separate immutable renderer request/output contracts from live application adapters.
+2. Move document producers and conversion maps under their render owner without changing
+   reference/fused fallback.
+3. Move generated Org writer and math adaptation by family.
+4. Isolate source and entry geometry projections, passing already prepared syntax/style inputs.
+5. Migrate headless print consumers and remove prohibited imports; preserve ANSI bridge and
+   existing provenance maps.
+
+Gate: Rendering consumes prepared facts without session/terminal dependencies or hot-path
+blocking work; producer output and provenance retain parity.
+
+** State 10: Explicit buffer interpretation APIs
+:PROPERTIES:
+:ID: org:01a1283f-833f-76b5-8dbe-09beb8bae7a8
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: Document interpretation and buffer owner APIs, App facade, and one receiver-resolved field family at a time.
+
+1. Replace interpretation-field reads through Deref at production callers with explicit borrowed
+   interpretation queries: prepared_document/resource/runtime/mode and labels. Update one field
+   family at a time; queries avoid extra clones/allocation.
+2. Replace mark storage reach-through with ring operations on the existing shared ring handle:
+   compare/push/pop/snapshot/restore/take only in owner-approved lifecycle paths. Peer shared-
+   storage identity stays unchanged.
+3. Replace runtime lifecycle reach-through with explicit buffer interpretation
+   suspend/resume/retire operations. A window demand release cannot cancel another attached
+   window's shared service. Verify modes/temporary toggles and stale epochs.
+4. Update constructors, reload and state-transfer to consume the same interpretation/authority
+   handles; remove DerefMut only when no mutation depends on it. Remove Deref separately after
+   all queries are explicit. Visible architecture: interpretation mutation crosses a named
+   buffer API; window projection fields remain local. Removing Deref alone does not hide public
+   buffer fields; narrow field visibility as each caller migrates. Avoid one giant buffer_mut
+   getter.
+
+Gate: Each migrated buffer field family is accessed through its named authority; peer-window
+storage/leases and late-result invalidation remain intact.
+
+** State 11: Canonical fold operations
+:PROPERTIES:
+:ID: org:01a1283f-833f-76b5-8dbe-09bd3cb9e417
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: SharedDocumentState fold authority, fold/search/staging adapters and peer-window regression suites.
+
+1. Introduce an operation-level fold/drawer edit request at SharedDocumentState boundary,
+   preserving current snapshot-relative merge logic and canonical byte coordinates.
+2. Migrate direct fold command edits first; each command computes facts then applies named edit
+   through authority; existing App refresh synchronizes projection.
+3. Migrate search fold-undo/reveal separately, retaining attributed undo and peer edits. Do not
+   replace snapshots with whole-state assignment.
+4. Migrate staged plans and reload fold capture; preserve before/after baseline, layout
+   generation and late-result checks. Narrow projection Folds access to preparation adapters.
+   Visible architecture: buffer authority owns mutation; window adapters retain snapshots for
+   rendering and validated landing. This is owner/API work with measured peer-window acceptance,
+   not a mechanical extract.
+
+Gate: Snapshot-relative fold merging and search-attributed undo preserve peer edits; projection
+snapshots cannot overwrite canonical state.
+
+** State 12: Shared command families
+:PROPERTIES:
+:ID: org:01a1283f-833f-76b5-8dbe-09bc1ae8bf57
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: One generic behavior module, relevant mode fact implementations and window adapters; reconcile C141/C362/C179 first.
+
+1. Choose one structural family (next/previous heading) already supported by OutlineMotion.
+   Separate target fact selection from mark/movement/pulse choreography. One generic command
+   takes fact/mutation capabilities, both adapters call it.
+2. Move list-item behavior only after major-mode item fact capability is defined and checked on
+   Org, source and generated modes; do not force source to invent Org items.
+3. Consolidate edge/jump-with-mark/pop-mark choreography through existing ring/motion/visibility
+   APIs. No generic callback receives arbitrary App/Navigation.
+4. Consolidate fold depth/cycle policy using generic outline facts; retain mode-specific cycle-
+   entry facts and window landing adapter.
+5. Route major-mode ID/heading/anchor/coderef facts through small mode capabilities; selectors
+   return immutable targets, not window edits. Visible architecture: command algorithms exist
+   once, mode supplies text facts, window supplies proved installation, buffer owns ring/folds.
+   Existing C141/C362/C179 scope must be reconciled before admission.
+
+Gate: Each admitted behavior has one algorithm across supported modes, bounded fact/install
+capabilities and explicit unsupported behavior.
+
+** State 13: Unified command invocation
+:PROPERTIES:
+:ID: org:01a1283f-833f-76b5-8dbe-09bb33372f7b
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: Keymap/command dispatch and callers admitted by C141/C362; mouse work remains C365-owned and conditional.
+
+1. Under C362 contract, factor each shared key/M-x action into one targeted dispatcher; preserve
+   palette close/restore ordering and synthetic deferred event until all relevant action callers
+   migrate.
+2. Replace synthetic-key replay with typed pending command record only when owner identity and
+   event-order tests cover the changed path. Do not change FIFO policy at the same time.
+3. Move App::key branches through named command routing family by family under C141. Raw text
+   editing remains minor-mode adapter to named editing command.
+4. Mouse migration is separately approved C365 work: completed-frame pointer facts -> named
+   invocation -> same dispatcher. Preserve presentation authority, panel eligibility and delayed
+   cross-window click replay. Visible architecture: key, palette and controller share command
+   semantics. Removing raw mouse handling is not precondition for safe C501 extracts, and parked
+   C365 cannot be implicitly resumed.
+
+Gate: Admitted invocation sources share named command semantics and captured owners; parked
+mouse work remains visible pending its own gate.
+
+** State 14: Resolution and installation boundary
+:PROPERTIES:
+:ID: org:01a1283f-833e-7608-9f4a-18f7e58e6773
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: Pure target records, paths/loading/history/external/navigation callers; shared activation remains C179-owned.
+
+1. Pure target records/parsing separated from source selectors. Move without semantic changes;
+   preserve relative-path/revision/search grammar.
+2. Move filesystem/Git/related-map resolution together with permit context; resolver returns
+   immutable destination/error, never Navigation mutation.
+3. Move git/delta special loading below mode->TUI edge, update mode callers to prepared-text
+   API. Dependency graph becomes acyclic for this slice.
+4. External link handoff consumes resolved physical-origin fact via external service;
+   App::follow_link removed. Session owns activation effect and history, window provides
+   origin/link fact.
+5. CLI print consumes prepared facts and independent presentation adapters when that contract is
+   reviewed; do not quietly create an App during CLI output at the ideal endpoint. Visible
+   architecture: major-mode/resource preparation does not import session loop/facades;
+   navigation remains sole successful current-window installation owner. Shared hover/activation
+   belongs C179, not a parallel links dispatcher.
+
+Gate: Resolution returns immutable facts/errors; navigation alone installs eligible results and
+external effects consume validated physical origins.
+
+** State 15: Phased session runner
+:PROPERTIES:
+:ID: org:01a1283f-833e-7608-9f4a-18f65c984da1
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: Runtime startup, frame presentation, input arbitration and the affected feature adapters; no wholesale mutable runtime context.
+
+1. Separate startup/cleanup around current runtime construction. Preserve terminal selection,
+   guard finish before accepted output, fatal signals, children teardown, source-launch seed and
+   extra-file after-first-present timing.
+2. Extract frame echo composition with read-only descriptors and FrameEcho mutation owned by
+   frame; existing overlay precedence/query reservation stay identical.
+3. Extract coherent frame assembly and presentation as one operation including stage proofs,
+   successful output, proof commits, layout commit, post-present replay. Return bounded outcome
+   (presented/held/input preempted/error) to runner; do not publish callback access to session.
+4. Extract controller request adapter into frontend service with targeted command/open requests;
+   session arbitrates busy/stale owner admission and single pending completion.
+5. Extract readiness collection by domain owner in current phase order: entry/menu, view
+   geometry, syntax, notices, file monitoring, open/return, mode updates. Return change/next
+   deadline/request facts; keep authoritative pending records in their current owner until
+   explicit migration.
+6. Extract input arbitration over existing FrameInput and key_input; preserve deferred-event-
+   command coupling, startup/selection holds, resize replay and override precedence.
+7. Assemble runner from named phase calls only after callsite ordering coverage exists. Move no
+   whole run_core clone to session.rs as purported endpoint. Visible architecture: frame owns
+   composition/output proof, session owns admission/order, feature owners own behavior. No two
+   queues, stale-result authorities or universal mutable SessionRuntime borrowing interface.
+
+Gate: Runner expresses ordered phases, owners retain feature policy, and successful
+present/commit/replay remains indivisible with one terminal writer.
+
+** State 16: Equal windows and native entries
+:PROPERTIES:
+:ID: org:01a1283f-833e-7608-9f4a-18f53f8bdaa2
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: Existing C383 and C405 owner-card paths only after those gates; C501 can stop before this state.
+
+1. C383 replaces selected-slot swapping with equal records addressed by WindowRef. Generic
+   commands retain explicit owners while waiting; selecting a window changes only ID.
+2. C405 separates generated EntryWindow from App hosting with retained
+   buffer/resource/position/lifetime policy. Do not invent synthetic source authority for
+   directory rows.
+3. Re-evaluate adapters and delete transitional selected-slot/entry forwarding APIs after real
+   caller migration and corresponding owner-card gates. Visible architecture: ideal
+   session/frame/window/buffer containment; this state is not claimable solely by C501 file
+   organization.
+
+Gate: C383/C405 evidence establishes real equal-record and entry ownership before transitional
+adapters are deleted.
+
+** State 17: Final dependency and API proof
+:PROPERTIES:
+:ID: org:01a1283f-833e-7608-9f4a-18f41781cb4f
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: Admitted source boundaries, their owning context maps and card evidence; no optional product expansion.
+
+1. Check root has only declarations/thin entry adapters; no facade impls/parsers/loaders/feature
+   algorithms. Check no single replacement module recreates monolith.
+2. Compare retained App API against method ledger: each Q truly needs projection/window, each M
+   affects local state or a named buffer authority operation, generic algorithm methods removed.
+   No broad mutable getters or super::* masking dependencies.
+3. Check lower layers import no TUI facades/session loop/terminal writer; list remaining
+   contract edges explicitly, including faces/key names/selection still needing domain-lowering
+   work.
+4. Verify one algorithm per admitted generic family and focused cross-mode tests; one terminal
+   writer and stage-present-commit proof; same cancellation/generation/fifo/point semantics and
+   accepted performance gates.
+5. Update context/docs and canonical owner cards at each delivered state, never maintain a
+   second live queue in this report. Actual executable steps/tasks and dependencies belong c
+   cards after user review.
+
+Gate: Actual dependency and mutation reach matches the target; remaining excluded seams are
+named and no replacement monolith or forwarding facade is concealed.
+
+** Transition prerequisites and stopping points
+:PROPERTIES:
+:ID: org:01a1283f-833e-7608-9f4a-18f3543268d0
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+#+begin_example
+review -> tests -> cohesive impl placement
+                    |-> neutral names/selection + text/value contracts
+                    |     |-> faces + services -> mode/preparation contracts
+                    |     |                         -> pure producer boundaries
+                    |-> explicit buffer authority -> fold authority
+                    |                                -> generic command families
+                    |-> target grammar/resolution -> activation/install
+                    +-> lifecycle/frame extracts -> phased runner
+
+command contracts + owner APIs + preparation + accepted-frame authority     -> coherent session
+composition -> final dependency/API proof
+
+C383 equal windows + C405 native entries: separate conditional owner gates
+#+end_example
+A module already satisfying a later invariant need not move twice. Rendering
+purity requires neutral face/input contracts, not completion of every mode
+registry relocation. Safe startup or echo extraction can precede the final
+runner, but successful present, witness commit and eligible replay stay one
+transaction. Command convergence needs only the buffer capabilities touched by
+that family. Full equal-window and native-entry ownership are conditional
+long-term dependencies; the accepted C501 scope must name its stopping state.
+
+Temporary imports or parent reexports have symbol-specific removal gates within the same
+transition. There are no permanent compatibility APIs. Preserve the current selected-slot and
+App-hosted entry debts until their owning changes land; do not describe them as already
+eliminated by a new directory tree.
+
+The ideal structure covers present capabilities. Richer completion, typed interactive arguments,
+configuration/introspection/extension design, semantic syntax faces, new split directions,
+multiple live frames and indirect-buffer UI retain their own product decisions. C219/C291 remain
+parked, C359 requires user approval before resumption, and C106 remains cancelled. None is
+necessary to extract tests or enforce existing ownership boundaries.
+
+* Boundary acceptance contracts
+:PROPERTIES:
+:ID: org:01a1283b-48c5-770d-9b39-43f71a97465f
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+The following domain contracts supplement the intermediate states above. They
+are acceptance detail, not a separate implementation sequence. The card retains
+the approval gate and receives bounded implementation tasks after acceptance.
+Tests move first; subsequent work must reduce responsibility as well as improve
+placement.
+
+** Test extraction
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-ccd9eb79d191
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Allowed implementation paths would be the root test block, focused test-only
+modules, narrowly scoped architecture-guard classification and context routes.
+Consolidate the draft suite names when their dependency sets and owners are
+identical. Use a small test support module with explicit imports and no new
+production exports. Keep existing regression assertions, fixture bytes,
+allocation ceilings, ignored behavior and settlement barriers unchanged.
+
+Gate: the root has no inline test monolith; discovery is accounted for by an
+old/new path map with no missing or duplicate tests; the loader guard still
+rejects a production sibling violation; routes cover new files; workspace
+checks and retained tests away from the checkout pass. Keep test-only wrapper
+moves separate from algorithm changes. Test extraction alone changes no
+ownership contract and is not evidence that App or layering is repaired.
+
+** Document facade boundary
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-ccd88e17fbab
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Group existing window-projection and correspondence adapters beneath
+=document_view/= using explicit sibling imports. Split position/mark
+adaptation, chrome/title facts, syntax demand and local viewport preview by
+responsibility instead of creating a giant interaction file. Preserve the
+existing canonical/shared-state and stage-publication guards.
+
+The API-changing part uses explicit buffer access to replace DerefMut and
+unqualified interpretation fields. Canonical facts, mark storage, runtime and
+fold mutation move behind their existing buffer owner; window projection
+facts and proved point installation remain small facade capabilities.
+Constructors and reload/transfer callers consume the same shared interpretation
+rather than create a second authority. Do not introduce an aggregate trait
+that mirrors every App field.
+
+Gate: each retained inherent method has a window-dependent justification;
+each interpretation mutation has one explicit buffer owner and all callers
+are updated. Peer folds/marks, independent point/zoom/search, mode round trips,
+reload, revoked leases and stale stages retain existing acceptance. Document
+App is a window implementation; generated-entry hosting remains identified
+C405 debt rather than becoming document-specific behavior.
+
+** Generic command behavior
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-ccd7b6c4ae66
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Remove shared movement, mark/reveal/landing and fold/cycle choreography from
+App where existing motion, mark_ring, narrowing, outline_tree and
+visibility_dispatch own it. Extend their small interfaces only with the text
+questions or validated mutations needed. The document and source adapters
+must exercise the same algorithm; major modes answer structural questions,
+minor modes provide binding and scoped interaction policy.
+
+Audit each method's existing callers and state effects before changing it.
+Keep same-byte affinity, preferred columns, no-op intent, attributed fold undo,
+hidden-point restoration and visibility-stage barriers intact. Commands act
+on captured FrameId/WindowId/BufferId and cannot acquire a newly focused owner
+while waiting.
+
+Gate: the plan-selected command families each have one generic implementation
+and small mode/view adapters. No per-view duplicate or new mode enum dispatch
+is introduced. Existing parked map/cancellation algorithms remain untouched.
+Measure affected hot paths, enforce allocation ceilings and exercise the
+real loop at desktop and phone widths, including shared-buffer panes.
+
+** Links, targets and preparation boundaries
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-ccd6edfb81ce
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Separate pure target parsing and text selectors from filesystem/Git/controller
+resolution, then separate resolution from navigation installation. Use the
+existing loading/resource envelope, WorkerPermit and mode capabilities.
+Extract special-resource Git/delta preparation away from mode's dependency
+on a root event-loop helper. CLI output consumes prepared facts without an
+interactive document/source facade when that reviewed contract is admitted.
+
+Link facts belong to prepared buffer/mode data, projected hit proof belongs
+to the window/pane and successful presentation, resolution belongs to the
+resource subsystem, and activation/publication belongs to the session/window
+command. C179 already owns shared hover/activation; reconcile scope before
+changing those algorithms. Keep origin authority, current-file-first revision
+fallback, generated links, duplicate IDs, includes and preview acceptance.
+
+Gate: no resolver mutates Navigation or focus; no UI turn performs newly
+introduced blocking resolution; external handoff is requested through the
+external subsystem; shared activation has one owner. Lowering domain target,
+command, face or selection contracts is separately reviewable from safe file
+placement, with all lower-to-TUI consumers listed and updated.
+
+** Session and frame orchestration
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-ccd572f2a396
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Extract startup/cleanup, frame echo/composition and feature command adapters
+from run_core into narrow existing-owner boundaries. The root becomes module
+composition and thin public launch/output entrypoints; a small session runner
+lists phases and termination rather than rehosting the entire current loop.
+Keep one FrameInput FIFO/replay policy and one authoritative runtime. Frame
+composition receives windows, overlay, echo and accepted layout contracts;
+feature modules do not receive a giant mutable session context.
+
+The phase map above is the preservation reference. Preserve polling on
+animation/deadline paths, input priority, ghost-drag rules, initial-resource
+withholding, pending-open ownership and stage barriers. The successful
+presentation transaction remains indivisible from authority commit and
+post-present click replay. Do not consolidate distributed polling merely
+because adjacent helper names look redundant.
+
+Gate: no App implementations, feature parsers, resource loaders or command
+algorithms remain in the root. No destination becomes a new session monolith.
+The runner's phases are explicit and call narrow operations on existing
+owners; every state field has one mutation authority. Tests plus complete-frame
+PTY checks and opened private-tmux screenshots cover affected commands at both
+widths. The fixed-corpus retained comparison includes source draw, command and
+preview paths as applicable, with output parity and no raised allocation ceiling.
+
+** Integration and documentation
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-ccd4e8e30360
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Refresh every changed module map and route, the App/field ownership ledger,
+public help/README behavior if needed, and live harness recipes. Add current
+implementation evidence and supersession pointers to design docs rather than
+rewrite historical review claims. Review each coherent slice independently
+before admitting the next owner change. C501's audit does not change the live
+sequence or existing-card gates by itself.
+
+The audit-only gate runs formatting, workspace tests, warnings-denied Clippy,
+card validation and link/coverage review. Runtime comparisons and terminal
+screenshots are implementation gates, not appropriate performance claims for
+this documentation-only change. Retain a clean control with tests before
+implementation and reuse fixed corpora across the admitted slices.
+
+* Review and red-team findings
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-ccd32078734e
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+** Existing card boundaries
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-ccd239e3fa87
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Read full live contracts again before assigning an implementation slice; status
+here describes the audit baseline and never overrides c.
+
+| Canonical card | Relationship and disposition |
+|----------------+------------------------------|
+| [[file:notes/C299/index.org][Architectural review]] | Reuse ownership, vocabulary and migration contracts; refresh historical/current distinctions. |
+| [[file:notes/C296/index.org][Mode publication]] and [[file:notes/C306/index.org][Buffer/window ownership]] | Completed foundation; preserve shared interpretations and guarded installs. |
+| [[file:notes/C302/index.org][Chrome extraction]], [[file:notes/C303/index.org][Document extraction]], [[file:notes/C304/index.org][Input/preparation extraction]], [[file:notes/C305/index.org][Responsive policy]] | Existing modules are the foundation, not duplicate new extraction tasks. |
+| [[file:notes/C141/index.org][Named key dispatch]] and [[file:notes/C362/index.org][One command routing]] | Own pass-through and synthetic-key removal; reconcile before command semantic changes. |
+| [[file:notes/C365/index.org][Mouse commands]] | Parked; a file move cannot implicitly resume raw-input migration. |
+| [[file:notes/C179/index.org][Shared hover and activation]] | Owns those generic behavior consolidations; record proposed overlap rather than duplicate it. |
+| [[file:notes/C424/index.org][Mode command registration]] | Owns major/minor registration; availability and command ownership remain distinct. |
+| [[file:notes/C383/index.org][Equal window records]], [[file:notes/C382/index.org][Window fallback]], [[file:notes/C405/index.org][Entry buffer integration]] | Separate object-model changes; do not absorb them merely to simplify App callers. |
+| [[file:notes/C255/index.org][Completion design]] and [[file:notes/C256/index.org][Adaptive placement]] | Own remaining candidate identity and completion policy, beyond committed geometry. |
+| [[file:notes/C357/index.org][Exact marks/history]] | Complete; retain exact source byte/affinity and conservative transfer. |
+| [[file:notes/C359/index.org][Bounded position maps]], [[file:notes/C219/index.org][Revision fact caches]], [[file:notes/C291/index.org][Parser cancellation]] | Parked; extraction does not authorize their algorithms. |
+| [[file:notes/C106/index.org][Chunked render cancellation]] | Cancelled; preserve its disposition rather than revive an old migration requirement. |
+| [[file:notes/C59/index.org][Typed document code-block runs]] | Current narrow scope remains; broad ANSI retirement is not part of C501. |
+| [[file:notes/C463/index.org][Shared retirement]] | Existing owner of duplicate disposal admission; not part of test extraction. |
+| [[file:notes/C11/index.org][Event-loop coverage]], [[file:notes/C49/index.org][Full review]], [[file:notes/C364/index.org][Later code review]] | Preserve existing loop checks and broader review gates; this structural audit does not replace correctness review. |
+
+** Counterexamples and plan amendments
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-ccd14289feee
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+- A root emptied by moving its entire loop into session.rs still violates the
+  request. The phase interfaces and feature owners must be reviewable, and a
+  destination cannot become the replacement monolith.
+- Every App method moved into document_view but still combining marks,
+  movement, pulses and session effects leaves the API problem intact. The
+  retained-operation justification and explicit buffer boundary are separate
+  gates from placement.
+- Treating panes as independent buffers would give a companion its own fold
+  authority and lose contents synchronization. Treating every pane as only a
+  rectangle would instead lose its window-local selection and preview state.
+  The ledger separates those facts and lifetimes.
+- Putting movement in Org mode would duplicate behavior across source and
+  generated buffers. Mode capabilities supply facts; generic behavior owns the
+  command, and minor-mode activation determines local binding policy.
+- A universal mutable RuntimeContext would hide the same field reach as App's
+  DerefMut. Interfaces must describe an operation and validate the target,
+  rather than offer arbitrary access to all services and owner fields.
+- New test files can fail or weaken the architecture scanner. Classification
+  must follow actual cfg(test) registration and prove production remains
+  checked. Context routes and discovery are part of extraction acceptance.
+- Retained recipe discovery can report success with zero matching harnesses.
+  Verify qualified mapping and one selected harness, not just exit status.
+- A comparison using the smaller candidate tui.rs as source changes both
+  implementation and corpus. Freeze source content before removing tests.
+- Publishing a resolved link or ready worker into a reused window/runtime can
+  steal focus or restore revoked state. Preserve existing identities, tickets,
+  leases and successful-present proof at the actual owner boundary.
+- Removing legacy raw-key or palette paths during safe extraction changes
+  user behavior and overlaps live cards. Reconcile those scopes explicitly;
+  preserved debt must remain visible rather than become a compatibility shim.
+
+** Review decisions
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-ccd0641aa939
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+The user review must decide the accepted semantic extent after test extraction:
+which App reductions and lower-layer contracts belong in C501, and which stay
+with existing owner cards. The report proposes destinations and admission gates
+but has not changed those cards or resumed parked work. Independent red-team review accepted the amended audit, ideal tree and transition
+route for user review. User acceptance of the plan is still required.
+
+** Validation and limits
+:PROPERTIES:
+:ID: org:01a1283b-48c4-75d3-afdd-cccf61ae6c3e
+:ADDED: [2026-10-10 Sat 16:52]
+:END:
+Formatting, workspace tests and warnings-denied Clippy pass on the inspected
+runtime source. Card/link validation and static method/module/test-family
+coverage review apply to this report. The audit adds documentation only;
+there is no runtime performance or terminal-behavior claim. Lexical caller
+searches are evidence leads, not a complete receiver-resolved call graph.
+Semantic slices require that precise caller check before mutation.

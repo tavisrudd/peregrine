@@ -1,0 +1,220 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C501
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   User request: tui.rs is too large; move inline tests into proper separate modules first, then audit remaining responsibilities, ownership and layering.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1282c-40d7-7312-93f6-df8d5ef893b4
+:ID: org:01a12831-f0ac-74ba-ae8a-dc5bdc20eac8
+:ADDED: [2026-10-10 Sat 16:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 16:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1282c-40d7-7312-93f6-df8d5ef893b4
+- Card state STARTED → WAITING [2026-10-10 Sat 16:58]
+  Note: Audit and amended architecture plan ready for user review; acceptance and C501 stopping state required before implementation.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1282c-40d7-7312-93f6-df8d5ef893b4
+:END:
+#+title: C501 — Refactor tui module boundaries and tests
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12832-ac90-7586-b253-13969391bec3
+:ADDED: [2026-10-10 Sat 16:42]
+:END:
+The user requested a sanity refactor of
+[[file-rev:f064346c:src/tui.rs][the TUI root module]], whose inline tests and
+production responsibilities have grown beyond a manageable module boundary.
+The user then clarified that this card must begin with an audit and a plan,
+followed by review and red-teaming before implementation. A complete audit
+first requires reviewing the module structure and architectural documentation
+of the entire project. The proposed implementation sequence begins with moving the inline tests into focused,
+separate test modules, then addressing production ownership and layering.
+
+Use the current checkout and its live context documents when auditing:
+- [[file-rev:f064346c:docs/context/drawing-and-input.org][Drawing and input]].
+- [[file-rev:f064346c:docs/context/navigation-and-pickers.org][Navigation and pickers]].
+- [[file-rev:f064346c:docs/context/background-work.org][Background work]].
+- [[file-rev:f064346c:docs/window-and-position-plan-2026-09-28.org][Window and position contracts]].
+- [[file-rev:f064346c:docs/adr-0001-render-system.org][Render architecture]].
+- [[file-rev:f064346c:docs/architecture-review-2026-09-26.org][Architecture review]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12832-ac90-7586-b253-13952d36e44c
+:ADDED: [2026-10-10 Sat 16:42]
+:END:
+Initial allowed paths are this card and its required
+[[id:org:01a12834-0316-7421-b59f-116ca46c2833][project architecture and TUI audit report]].
+The report holds the project module and dependency map, architecture assessment,
+TUI responsibility and test map, proposed boundaries and red-team findings.
+It must link and reconcile existing partial maps and ownership documents.
+Tasks and approval gates remain on this card. Inspect production code, tests and routed
+context without changing implementation. Do not extract tests or refactor
+production code before the user has reviewed the plan and its red-team findings.
+
+The audit begins with the entire project's module structure and architectural
+documentation, then covers all remaining responsibilities in the TUI root
+module and all its inline tests. Project-wide review establishes the context
+for this refactor; it does not authorize unrelated implementation changes.
+The plan must name concrete destinations, ownership,
+layering, ordered implementation slices and acceptance evidence. Moving the
+monolith into another large file does not satisfy the request. Respect the
+session, frame, window and buffer model, mode capabilities, generic behavior
+interfaces and existing module owners. Record overlapping cards rather than
+silently taking their implementation scope.
+
+The initial gate is a reviewable project architecture assessment, TUI audit
+and plan, with explicit risks and open questions. After review and red-teaming,
+record the user's disposition and
+refine the implementation scope and gates before changing code. Keep semantic
+changes distinct from safe extractions; follow standing performance and real
+terminal validation rules for the affected implementation paths.
+
+* DONE Project architecture review
+:PROPERTIES:
+:ID: org:01a12833-46e3-777a-a874-b1bdc33f4a55
+:ADDED: [2026-10-10 Sat 16:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 16:58] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1282c-40d7-7312-93f6-df8d5ef893b4
+:END:
+Review result: the [[id:org:01a12834-0316-7421-b59f-116a9e8f1f62][current project map]]
+and [[id:org:01a12834-0316-7421-b59f-11690de584e8][ownership and documentation assessment]]
+cover the implementation layers, existing partial maps and recorded discrepancies.
+
+Review the entire project's module structure before auditing the TUI root.
+Cover crate boundaries, production modules, test organization and supporting
+entry points. Map responsibilities, state owners, public interfaces and actual
+dependency directions, including the relationships between the CLI, modes,
+loading and resource providers, document and render layers, query services,
+workers and the TUI. Include generated buffers and source views in that map.
+
+Read the project's architectural documents and all area context documents,
+including their linked ownership contracts, alongside the README and standing
+performance requirements. Discover relevant documents across the project;
+the initial context links above are entry points, not an exhaustive reading
+list. Distinguish current implementation, intended architecture, historical
+reviews and parked proposals using live cards to establish their status.
+
+Record a project-wide module and dependency map, an architectural contract
+summary and discrepancies between documentation and code. Explain which
+existing owners and interfaces constrain the TUI refactor. Link evidence and
+identify unresolved contradictions or missing ownership contracts before
+proposing destinations. Record unrelated defects on their owning cards.
+
+The TUI responsibility audit depends on completing this review. Its plan
+must be grounded in the whole project's layering rather than inferred from
+the TUI directory alone.
+
+* DONE Responsibility audit
+:PROPERTIES:
+:ID: org:01a12832-ac90-7586-b253-13948bde1e30
+:ADDED: [2026-10-10 Sat 16:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 16:58] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1282c-40d7-7312-93f6-df8d5ef893b4
+:END:
+Audit result: the [[id:org:01a1283b-48c6-7750-969d-39b03952eca7][App ownership ledger]]
+covers root methods, existing split surfaces and implicit buffer access. The
+[[id:org:01a1283b-48c5-770d-9b39-43f8c0609e98][test-family map]] covers suites, fixtures,
+private access, discovery and retained harness hazards. Caller searches remain
+static evidence; receiver-resolved checks are required at each API change.
+
+Use the completed project architecture review to inventory production
+responsibilities, inline test groups and shared fixtures.
+For each production group, explain why it is in the root module today, which
+state or effect it owns, its callers and dependencies, and where it belongs.
+Distinguish necessary session orchestration from feature behavior and misplaced
+ownership. Read each routed context document needed to establish that judgment.
+
+Audit the full =impl App= surface explicitly, including implementations already
+split across child modules. Inventory every method and trait implementation,
+its callers and visibility, its state reads and mutations, and its appropriate
+owner. The user identifies the vast majority of the root's =impl App= behavior
+as misplaced. Each retained responsibility needs a concrete architectural
+justification; moving the same oversized API into child files is insufficient.
+Distinguish window queries and small mode adapters from generic behavior,
+buffer mutation, preparation, link resolution and session orchestration.
+Map field access and Deref reach-through that bypass the intended owner, and
+propose the interfaces callers should use instead.
+
+Assess test ownership separately: tests local to a feature belong with that
+owner; cross-module runtime regressions need focused TUI test modules. Identify
+shared fixture dependencies, ignored harnesses, allocation checks and any
+external references to test paths that a move could disrupt. Preserve private
+access without widening production visibility solely for tests.
+
+* DONE Refactor plan
+:PROPERTIES:
+:ID: org:01a12832-ac90-7586-b253-13938827853e
+:ADDED: [2026-10-10 Sat 16:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 16:58] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1282c-40d7-7312-93f6-df8d5ef893b4
+:END:
+Plan result: the [[id:org:01a1283f-8342-77de-99e1-e87ffd25edaf][ideal project structure]]
+and [[id:org:01a1283f-8341-7276-8217-298e38d908c5][intermediate architecture states]]
+provide the long-term destination, allowed dependencies, smaller refactor steps
+and acceptance gates. These are architectural milestones; execution scope and
+ranking remain with this card and existing owner cards after acceptance.
+
+Map the long-term ideal module structure for the entire project, grounded in
+the audited ownership and dependency contracts. Show where current modules and
+App operations end up, including global subsystems, session/frame/window/buffer
+owners, panes, major modes and minor modes. Mark future product features and
+parked algorithms separately from required architectural boundaries.
+
+Define a long sequence of intermediate architecture states leading from the
+current structure to that ideal. Each state needs a concrete module/API shape,
+allowed dependency directions, ownership/lifecycle invariants and an acceptance
+gate. Break every transition into smaller, independently reviewable refactor
+steps, distinguishing safe moves, API changes and semantic consolidation.
+Record prerequisite cards, stopping points, risks and validation at each level.
+The report is the architecture map; accepted execution tasks stay on this card
+and the relevant owner cards rather than becoming another live queue.
+
+The first implementation slice extracts the inline tests into focused separate modules,
+with a small shared fixture layer where justified. Name destinations and the
+coverage and harness-discovery checks required to prove the move is mechanical.
+
+For later slices, name the responsibility, destination, interface and dependency
+direction. Explain ownership, mutation authority, identity and revision,
+invalidation, cancellation and close or replacement behavior where relevant.
+Avoid new parallel implementations and root-module dependency cycles. State
+what remains in the root module and why, and record necessary documentation,
+performance comparisons and UI validation for each material boundary change.
+
+* TODO Plan review and red-team
+:PROPERTIES:
+:ID: org:01a12832-ac90-7586-b253-139215c54fe1
+:ADDED: [2026-10-10 Sat 16:42]
+:END:
+Review result: independent red-teaming accepted the amended audit and plan for
+user review. Corrections and risks are recorded in the
+[[id:org:01a1283b-48c4-75d3-afdd-ccd14289feee][red-team findings]] and
+[[id:org:01a1283f-8341-7276-8217-298fd6138c67][interface design risks]]. Runtime source is
+unchanged. Formatting, workspace tests, warnings-denied Clippy and card/link
+checks pass. Waiting for user acceptance and the agreed C501 stopping state
+before adding implementation tasks.
+
+Present the audit and plan for review before implementation. Red-team the
+proposed boundaries for hidden coupling, fixture duplication, visibility
+expansion, generic behavior regressions, incorrect ownership, worker lifecycle
+changes, hot-path costs and gaps in validation. Record findings, amendments and
+unresolved decisions on this card or its audit report.
+
+Stop at the review gate until the user has accepted the amended plan. The card
+remains open; approval must precede adding and executing implementation tasks.
