@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C484
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: ov pick seed sr/tu/bu/ should remain the full query from cwd when sr/ is not a valid directory; after or parallel with C434
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a12349-7f0a-75dc-9ec3-86abe1362e55
+:ADDED: [2026-10-09 Fri 17:49]
+:END:
+#+title: C484 — Use unresolved picker path seeds as cwd-relative queries
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12349-7f0a-75dc-9ec3-86aa06dc0346
+:ADDED: [2026-10-09 Fri 17:49]
+:END:
+
+The user starts the shell picker with abbreviated path components such as
+=sr/tu/bu/=. This can match a directory under =src/tui/=, but =sr/= is not an
+existing directory. When the seed has no usable directory prefix, the picker
+must start from the invocation cwd with the entire seed as its initial query.
+The user requested this after, or in parallel with,
+[[file:../C434/index.org][the help navigation repair]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12349-7f0a-75dc-9ec3-86a9802e8037
+:ADDED: [2026-10-09 Fri 17:49]
+:END:
+
+Allowed areas are shell completion seed splitting, picker launch/root/query
+admission, focused shell and CLI tests, README and routed picker/external context.
+First establish which entry path interprets the seed and fix that shared boundary.
+Keep the existing picker matching engine and first-frame query preparation.
+
+Gate: an unresolved seed =sr/tu/bu/= produces an explicit invocation-cwd root
+and initial query =sr/tu/bu/=, without dropping components or attempting to
+enter a nonexistent directory. Valid directory prefixes, home and absolute
+paths, brace completion and output path rewriting retain their behavior.
+
+* TODO Use unresolved picker path seeds as cwd-relative queries
+:PROPERTIES:
+:ID: org:01a12349-7f07-72cb-a6a9-704f70db3201
+:ADDED: [2026-10-09 Fri 17:49]
+:END:
+
+Trace the shell seed splitter and the launch arguments it supplies to =ov pick=.
+Use a directory prefix only when it identifies an existing directory. Otherwise
+retain the full seed as the query and pass the invocation cwd explicitly, so
+project-root discovery cannot silently change the query base.
+
+Cover multiple abbreviated path components, trailing slash, a valid prefix with
+a fuzzy remainder, invocation from a project subdirectory, home/absolute roots
+and brace-separated completion. Verify the actual picker root and query through
+the shell entry path, then check selection/output and initial populated frames
+at desktop and phone widths. Complete the repository checks and any required
+affected-path comparison. This may run alongside the help card once paths and
+shared build ownership are confirmed independent.

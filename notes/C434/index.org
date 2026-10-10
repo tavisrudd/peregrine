@@ -74,3 +74,22 @@ widths in private terminals with opened screenshots. Keep external-link logging
 stubs installed before clicking; verify README links without launching a real
 browser or editor. Complete repository checks and affected-path measurement if
 input, resource loading or drawing behavior changes.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1234a-6931-7281-a9b8-d6f02ee2b361
+:ADDED: [2026-10-09 Fri 17:50]
+:END:
+2026-10-09. The generated section targets are correctly spelled and help
+inherits Org mode. The shared link activation path rejects links without
+physical origins before attempting current-buffer heading resolution. Resolve
+proved local targets against the selected immutable document before requiring
+a physical base for relative external targets. Preserve registered provider
+authority and never invent a source origin for generated help.
+
+The existing navigation context already supplies a generic default directory.
+Help should receive the session launch cwd in that context, without a project
+endpoint. Capture cwd at session admission and pass it to generated resource
+preparation; do not read process settings during input or drawing. Verification
+must activate the generated links and inspect picker roots, including help
+opened from an Org or source file outside the launch directory.
