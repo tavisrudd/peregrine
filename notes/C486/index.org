@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C486
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: make zoxide available during ov pick selection; selected as next work.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a123ae-d762-72b6-af10-4a0f25613be0
+:ADDED: [2026-10-09 Fri 19:40]
+:END:
+#+title: C486 — Enable zoxide navigation during standalone picking
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a123ae-d762-72b6-af10-4a0e75be3cd5
+:ADDED: [2026-10-09 Fri 19:40]
+:END:
+
+The user wants the existing zoxide menu available during =ov pick= selection.
+Use =M-z= and =core/zoxide-jump=, with ov owning the menu, filtering and
+directory previews and zoxide supplying only noninteractive directory choices.
+
+The current [[id:org:01a11f06-d6e4-76c2-99fd-f179267e98a6][zoxide menu contract]]
+explicitly excludes standalone picking. Extend the shared menu and rerooting
+contract rather than introducing another picker or invoking zoxide interactive UI.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a123ae-d762-72b6-af10-4a0d8033a4f4
+:ADDED: [2026-10-09 Fri 19:40]
+:END:
+
+Allowed areas: shared zoxide command availability and overlay, directory entry
+rerooting, standalone picker invocation and collection ownership, focused
+regressions, README and routed navigation/input context documents.
+
+Gate: =M-z= and the named command open the existing zoxide menu during
+=ov pick=. Accepting a directory changes the active picker root and clears its
+search without exiting or emitting records. Preserve accumulated file, directory
+and location picks, their order, and the invocation's =--types= and output policy.
+Cancelling the menu restores the picker's root, query, selection and collection.
+Final acceptance and cancellation retain the ordinary picker output and terminal
+cleanup contracts.
+
+* TODO Enable zoxide navigation during standalone picking
+:PROPERTIES:
+:ID: org:01a123ae-d762-72b6-af10-4a0ced2b0dda
+:ADDED: [2026-10-09 Fri 19:40]
+:END:
+
+Inspect command admission and the existing zoxide accept/cancel path. Keep the
+standalone invocation, selection collection and owner identity attached to the
+same picker window while the menu is active. Reuse shared validated rerooting;
+stale destination work must not replace a newer root or lose collected picks.
+A zoxide choice is navigation, not an automatically collected directory target.
+
+Check repeated and same-root jumps, cancellation, missing or failed zoxide,
+unavailable destinations and pending picker filtering. Exercise mixed picks
+across two roots and restricted target types, including JSONL and NUL output.
+Verify shell completion can accept a target from the new root with correct path
+spelling. Confirm ordinary =x d= and =x f= zoxide behavior remains intact.
+
+Use focused regression tests and real private terminals at desktop and phone
+widths, with opened screenshots and terminal restoration checks. Follow the
+shared menu's existing preview policy and worker cancellation rules. Complete
+repository checks and a measured comparison for changed input or preview paths.
