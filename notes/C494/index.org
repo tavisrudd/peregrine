@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C494
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User screenshot: wide but very short phone x p previews should reclaim box, modeline and padding rows.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-10 Sat 11:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+- Card state STARTED → DONE [2026-10-10 Sat 12:12]
+  Note: Implemented in f4069080; terminal, code and release comparison gates passed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
 :END:
@@ -45,10 +49,15 @@ with its document. Fitting, painting and pointer authority agree through resize,
 prompt hiding and split-window focus. Verify terminal frames and screenshots at
 phone, desktop and wide-short sizes; pass code/card checks, commit and deploy.
 
-* TODO Compact previews in phone layouts
+* DONE Compact previews in phone layouts
 :PROPERTIES:
 :ID: org:01a12726-f23c-759a-b87a-38794f1859ac
 :ADDED: [2026-10-10 Sat 11:50]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 12:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
 :END:
 
 Use shared auxiliary allocation options. Preserve right placement in wide-short
@@ -65,3 +74,15 @@ and resize to 54x30. Link interaction checks cover Org, Markdown and source,
 same-document targets, wrapped cells, prompt restoration and split focus.
 Private terminal screenshots confirmed spacious desktop, portrait and short
 wide layouts. The divider performs no allocations after warm-up.
+
+Workspace tests, formatting and clippy passed. The installed build passed both
+short-screen host checks and portrait resizing. Deployment first published
+=f4069080= so the user could test before closeout.
+
+A six-round interleaved release comparison against =dd8cfced= used README,
+a forty-block source corpus and source scrolling at 54x30 and 100x30. Output
+and scroll parity passed. Median instruction changes ranged from -0.09% to
++0.50%, within the observed layout variation; scroll p95 remained 28–39 µs.
+Cold frames occasionally exceeded 8 ms in all arms. This comparison checks
+ordinary draw-path regressions; dedicated terminal observations establish
+the intentionally changed auxiliary layouts.
