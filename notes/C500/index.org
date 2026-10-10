@@ -147,12 +147,22 @@ unloading are outside the initial contract.
 
 Author metadata as versioned TOML. The offline builder validates it and emits a
 packed registration index plus native libraries and query files. The viewer maps
-that index before first-frame selection; it does not parse TOML, enumerate a pack
+that index before first-frame selection and resolves only the requested mode; it does not parse TOML, enumerate a pack
 directory or compile a query on the startup path. The index has a magic value,
 format version, target tuple, bounded counts and lengths, checked offsets and a
 content identity derived from the complete manifest and asset hashes. Never cast
 unvalidated mapped bytes to Rust structures. A missing root leaves built-ins usable;
-a malformed index rejects the whole optional registry and reports one diagnostic.
+an invalid header or required recognition table rejects the optional registry before
+any pack handle is issued and reports one diagnostic. A malformed record found later
+rejects that record and its dependent lookup/capability request with a diagnostic.
+Previously validated handles and current literal buffers retain their identities;
+never replace the registry retroactively. Validate every accessed name, parent ID,
+range and capability binding before use. A failed record cannot issue a mode handle.
+The builder precomputes recognition and command lookup tables and validates conflicts
+against a versioned built-in registry identity. The viewer checks that identity and
+bounds for accessed tables; it does not reconstruct every descriptor, enumerate all
+mode names or hash every asset at launch. An incompatible built-in identity requires
+rebuilding the registration index, preserving native artifacts where compatible.
 Build and measure this index before claiming compliance with the startup budget.
 
 An authoring example follows. This schema supersedes the spike's grammar-only
@@ -201,6 +211,61 @@ Only load an explicitly named export matching =tree_sitter_GRAMMAR=. Check targe
 digest, export presence, non-null language pointer and supported ABI before query
 compilation. Native packs are trusted executable code: ABI checks cannot make an
 arbitrary library safe. They receive no broader plugin API in this contract.
+
+** Startup budget
+:PROPERTIES:
+:ID: org:01a12815-ea3b-7636-b37c-7b0a81fa6392
+:ADDED: [2026-10-10 Sat 16:11]
+:END:
+
+Extremely fast application startup is a production acceptance requirement. Preserve
+[[file-rev:1184e1bb:performance.org][the standing startup targets]]: ready for input
+within 7 ms and first frame within 16 ms of launch with packs installed. These are
+targets to verify, not a claim that current main or the spike achieves them. Grammar
+coverage must not introduce a startup regression hidden by moving work to a worker
+that the first frame then waits for.
+
+On an ordinary launch without a structural selector, optional pack work before the
+first frame is limited to resolving one selected root, mapping its precompiled registration index and checking the bounded metadata needed
+for mode selection. No pack directory scan, TOML parsing, subprocess, native library
+load, query read or compilation, full-pack checksum pass, whole-registry descriptor
+construction or background prewarming belongs on this path. Resolve metadata through
+checked mapped records; validate further records when accessed. Full manifest and
+cross-record checks run at install time. M-x/help may enumerate registered modes when
+invoked, using their normal preparation contract if substantial work is required.
+
+Normal interactive opening prepares the first viewport through existing source
+readiness. Outline asset readiness is separate: an outline worker cannot become a
+prerequisite for that first contents frame. Start the ordinary outline job after
+publishing the first source viewport and give visible-viewport work priority.
+Do not spawn optional outline preparation before that frame, even without a readiness
+wait: it could contend with source loading or first-viewport syntax preparation.
+The first usable contents frame contains body, required syntax, point, header and
+modeline from one accepted snapshot; an explicit pending/no-outline header state is
+allowed while structural facts are unavailable. A requested structural operation requires outline
+facts, including an explicit startup heading jump or zoom; that request is an explicit
+exception to deferring the requested grammar until after the first frame. Preserve
+its consistent target/readiness behavior and measure that extra wait separately.
+No unrelated installed grammar is loaded, hashed or instantiated. Once loaded, reuse
+its process cache; do not unload and reload it during ordinary buffer switches.
+
+Measure launch-to-input-ready and launch-to-first-complete-frame on the actual TUI,
+with no pack, the two-language pack and a broad metadata registry up to the version 1
+mode cap. Include missing and rejected packs, opening Org/Markdown, an existing source
+mode and a pack mode, plus explicit structural startup requests. Compare warm and
+cold filesystem cases; record page faults, startup syscalls and worker contention.
+A tiny warm CLI process measurement is insufficient evidence for this gate. Use the
+standing retained-control, interleaved candidate and A/A null recipe, with startup
+kept in the timing interval rather than removed by two-point differencing.
+
+Broad installation must not add launch work proportional to the native bytes or
+number of installed grammars. Test that ordinary startup maps no native pack library
+and reads no query, including work started on workers. Record index mapping and
+validation cost separately from source loading and first-viewport syntax work. If registration misses the targets or causes a
+repeatable startup regression outside the null variability, change the index/layout
+or defer nonessential registration work before admission; do not silently relax the
+budget. Grammar loading, query compilation and extraction get independent first-use
+measurements and remain cancellable wherever the runtime permits.
 
 ** Registry and selection
 :PROPERTIES:
@@ -414,7 +479,8 @@ do not reorder the forward lane or mark the retained spikes integrated.
 3. Owned registry handles: replace static mode/name assumptions and descriptor
    references with registry-owned IDs/handles. Retain built-in-only recognition,
    commands and capability parity at this gate before adding external registration.
-4. Pack registration and tooling: generate the packed index and generic commands,
+4. Pack registration and tooling: prove the startup budget above, generate the packed
+   index and generic commands,
    validate conflicts and provenance, and package local/Nix subsets with installation
    into the XDG state directory and atomic selection through =current=. Demonstrate
    Bash and Java registration from metadata without descriptor code. Do not
@@ -462,3 +528,13 @@ performance and terminal gates belong to the implementation batches above.
 The user requires a conventional per-user pack location. The specification uses
 XDG_STATE_HOME, following the sibling =asg= resolver, for installed assets, an optional explicit override and atomic
 selection of immutable target-specific packs. Viewer startup remains read-only.
+
+The user explicitly prioritizes extremely fast startup. Startup now has a dedicated
+admission gate, bounded registration work and a first-contents-frame contract that
+cannot wait for optional outline preparation. Broad pack coverage and cold filesystem
+behavior must be measured before production admission.
+
+Independent startup review clarifies rejection before handle publication versus
+later malformed records, preserving already issued identities. It also requires
+optional outline jobs to start after the first complete contents frame and scopes
+zero grammar/query startup work to ordinary launches without structural selectors.
