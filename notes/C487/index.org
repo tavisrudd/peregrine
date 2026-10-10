@@ -25,6 +25,26 @@
 :ADDED: [2026-10-09 Fri 19:53]
 :END:
 
+Current state (2026-10-09, merged and deployed at =97cc5c95=): the xref UI is
+split from its backends, and source modes ask =core/xref-locals= (tree-sitter
+scope resolution), =core/xref-lsp= (Rust: a warm rust-analyzer through
+ra-multiplex, never cold-started) and =core/xref-dumb-jump= (=rg= rules)
+concurrently, answers taken in that order. =M-.= shows nothing until the
+search ends: one result lands point on the definition's name and pulses only
+that name, several open the picker, none only echo. =M-k= (card
+[[file:notes/C491/index.org][C491]], done) lists references the same way. All
+lookup work runs on workers; large buffers parse only the items that can bind
+the name. The remaining tasks below (dumb-jump rules, tags queries,
+in-process search, further backends) are open; the first is the natural next
+step. Where each piece lives and why is in
+=docs/context/navigation-and-pickers.org= (xref bullets) and the task notes.
+
+Rules the user set while testing, which any change here must keep: no picker
+or other transient UI unless there is a real choice, whatever the timing; no
+work on the UI thread; land on the exact column. Test the deployed =ov= in a
+fresh process (a running viewer keeps its old binary) and trace behaviour from
+the code and the raw terminal output, not by eye.
+
 =M-.= is one dumb-jump-style backend fused with its picker in
 [[file-rev:7bbdc672:src/tui/xref.rs][XrefPicker]]: a per-mode definition regex
 (=Definitions= in [[file-rev:7bbdc672:src/mode.rs][mode.rs]]) run through an
