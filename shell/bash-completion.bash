@@ -71,7 +71,7 @@ _ov_completion_splice() {
                 return 1
             fi
             printf -v word '%q' "$suffix"
-        elif [[ -n "$home_root" && -d "$path" &&
+        elif [[ -n "$home_root" &&
               ( "$path" == "$home_root" || "$path" == "${home_root%/}/"* ) ]]; then
             suffix=${path#"$home_root"}
             suffix=${suffix#/}

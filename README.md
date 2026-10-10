@@ -277,10 +277,11 @@ Inside a brace list such as `src/directory/{summary.rs,q}`, completion uses
 the comma). It preserves earlier items and inserts multiple picks as comma-separated
 items within the same braces.
 
-The wrapper requests all three result types explicitly. Home-relative directory
-arguments are inserted as `~/…`, with a shell-quoted suffix and an expandable
-tilde; the home directory itself is inserted as `~/`. It passes directories as
-directory arguments and converts each typed location to its containing file.
+The wrapper requests all three result types explicitly. File, directory and
+location paths under HOME are inserted as `~/…`, with a shell-quoted suffix
+and an expandable tilde; the home directory itself is inserted as `~/`. It
+passes directories as directory arguments and converts each typed location to
+its containing file.
 Order and duplicates survive, and a filename ending in `:3:7` remains a filename.
 For paths without home abbreviation, supported `$VAR/` and `${VAR}/` prefixes
 remain variable expressions, with

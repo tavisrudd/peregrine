@@ -86,7 +86,7 @@ class BashCompletion(unittest.TestCase):
         env = dict(os.environ, OV_PICK_COMMAND=str(self.stub), OV_TEST_RESULTS=str(self.result_file),
                    OV_TEST_ARGS=str(self.args_file), OV_TEST_STATUS=str(status),
                    OV_TEST_LINE=line, OV_TEST_POINT=str(len(line.encode()) if point is None else point),
-                   OV_TEST_ROOT=str(self.base))
+                   OV_TEST_ROOT=str(self.base), HOME="/ov-test-home")
         script = '''source "$1"
 fzf_bash_completion() { fallback=1; }
 fallback=0
@@ -150,7 +150,8 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
 
     def test_home_and_absolute_seeds_keep_missing_components(self):
         state = self.run_completion("echo ~/missing-one/missing-two/",
-                                    paths=[record(os.fsencode(Path.home() / "selected"))])
+                                    paths=[record(os.fsencode(Path.home() / "selected"))],
+                                    extra=f'HOME="{Path.home()}"')
         self.assertEqual(json.loads(self.args_file.read_text())[-3:],
                          [str(Path.home().resolve()), "--query", "missing-one/missing-two/"])
         self.assertEqual(state[0], b"echo ~/selected")
@@ -191,28 +192,35 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         self.assertEqual(state[0], b'echo "${OV_TEST_ROOT}"/selected')
         self.assertEqual(state[3:], [b"/selected"])
 
-    def test_home_directories_use_expandable_tilde_and_keep_exact_arguments(self):
+    def test_all_home_paths_use_expandable_tilde_and_keep_exact_arguments(self):
         home = Path.home()
-        folders = [home, self.base / "space folder", self.base / "quote' $folder"]
-        for folder in folders[1:]:
-            folder.mkdir()
-        paths = [os.fsencode(folder) for folder in folders]
-        state = self.run_completion("printf old", paths=[record(path, "directory") for path in paths])
+        paths = [os.fsencode(home),
+                 os.fsencode(self.base / "space folder"),
+                 os.fsencode(self.base) + b"/quote' $folder\nraw-\xff",
+                 os.fsencode(Path(str(home) + "-sibling/file"))]
+        kinds = ["directory", "file", "location", "file"]
+        state = self.run_completion("printf old", paths=[record(path, kind)
+                                                           for path, kind in zip(paths, kinds)],
+                                    extra=f'HOME="{home}"')
         self.assertEqual(state[3:], paths)
         args = state[0][len(b"printf "):]
         self.assertTrue(args.startswith(b"~/ ~/"), args)
         self.assertNotIn(b"\\~/", args)
-        check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args], capture_output=True)
+        self.assertIn(b"\\'", args)
+        self.assertIn(b"\\n", args)
+        self.assertIn(b"\\377", args)
+        self.assertTrue(args.endswith(b" " + paths[3]), args)
+        check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args],
+                               env=dict(os.environ, HOME=str(home)), capture_output=True)
         self.assertEqual(check.returncode, 0, check.stderr)
-        self.assertEqual(check.stdout, b"\0".join([paths[0] + b"/"] + paths[1:]) + b"\0")
+        expected = [paths[0] + b"/", *paths[1:]]
+        self.assertEqual(check.stdout, b"\0".join(expected) + b"\0")
 
     def test_path_prefixes_search_their_directory_and_preserve_shell_spelling(self):
         folder = self.base / "nested"
         folder.mkdir()
         chosen = os.fsencode(folder / "chosen file")
-        home_path = "~/" + str(folder.relative_to(Path.home()))
-        prefixes = [str(folder) + "/", home_path + "/",
-                    os.path.relpath(folder, ROOT) + "/"]
+        prefixes = [str(folder) + "/", os.path.relpath(folder, ROOT) + "/"]
         for prefix in prefixes:
             for query in ["part", ""]:
                 with self.subTest(prefix=prefix, query=query):
@@ -221,7 +229,14 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
                                      ["pick", "--format", "jsonl", "--types", "file,directory,location",
                                       str(folder.resolve()), "--query", query])
                     self.assertEqual(state[0], ("echo " + prefix + "chosen\\ file").encode())
-        state = self.run_completion("echo ~/", paths=[record(os.fsencode(Path.home() / "chosen"))])
+        home_path = "~/" + str(folder.relative_to(Path.home())) + "/"
+        state = self.run_completion("echo " + home_path + "part", paths=[record(chosen)],
+                                    extra=f'HOME="{Path.home()}"')
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                         [str(folder.resolve()), "--query", "part"])
+        self.assertEqual(state[0], ("echo " + home_path + "chosen\\ file").encode())
+        state = self.run_completion("echo ~/", paths=[record(os.fsencode(Path.home() / "chosen"))],
+                                    extra=f'HOME="{Path.home()}"')
         self.assertEqual(json.loads(self.args_file.read_text())[-3:],
                          [str(Path.home().resolve()), "--query", ""])
         self.assertEqual(state[0], b"echo ~/chosen")
@@ -270,7 +285,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         before = f"echo ~/{relative}/{{first,q"
         chosen = os.fsencode(folder / "chosen file")
         state = self.run_completion(before + "}", point=len(before.encode()),
-                                    paths=[record(chosen)])
+                                    paths=[record(chosen)], extra=f'HOME="{Path.home()}"')
         self.assertEqual(json.loads(self.args_file.read_text())[-3:],
                          [str(folder.resolve()), "--query", "q"])
         self.assertEqual(state[0], (f"echo ~/{relative}/{{first,chosen\\ file}}").encode())

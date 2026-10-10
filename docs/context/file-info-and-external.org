@@ -202,8 +202,9 @@ parses numeric filename suffixes. The Bash array retains raw absolute paths,
 order and duplicates. Readline renders relative paths only when their raw cwd
 prefix is proved; paths without home abbreviation retain supported quoted
 variable expansions.
-Directory arguments within home instead use an expandable =~/= prefix with a
-shell-quoted suffix; selecting home inserts =~/=. Raw array paths stay absolute.
+File, directory and location arguments under home use an expandable =~/=
+prefix with a shell-quoted suffix; selecting home inserts =~/=. Raw array paths
+stay absolute.
 
 The wrapper is sourced explicitly and needs Bash 4.4 and Python 3.
 =OV_PICK_COMMAND= selects the viewer and =OV_PICK_PYTHON= selects Python.

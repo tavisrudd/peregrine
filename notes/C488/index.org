@@ -41,13 +41,27 @@ Gate: file, directory and location results under HOME use ~/; sibling home-name
 prefixes do not. Verify shell expansion, terminal completion at desktop and phone
 widths, repository checks, then commit and deploy.
 
-* TODO Shorten home paths consistently in shell picker completion
+* DONE Shorten home paths consistently in shell picker completion
 :PROPERTIES:
 :ID: org:01a123c4-cf7d-7311-97d4-23de23880d66
 :ADDED: [2026-10-09 Fri 20:04]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 20:09] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Remove the directory-only condition from the existing shared formatter. Add
 regressions for files and location picks, whitespace, home-prefix boundaries and
 existing brace behavior. Update the wrapper contract and record validation.
 No Rust input, drawing or worker path changes; no retained comparison is needed.
+
+The formatter now abbreviates every accepted path under HOME, while the
+slash boundary keeps similarly prefixed sibling paths absolute. The Bash
+regression expands file, directory and location results containing spaces,
+quotes, a newline and a non-UTF-8 byte, and checks the sibling-prefix case.
+The shell suite passed (23 tests); workspace tests passed (2,231 unit tests
+and all integration tests), formatting and clippy passed. A private Bash
+Readline session showed the expanded, quoted result at widths 100 and 54, with
+the selected command still waiting at the prompt.
