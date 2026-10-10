@@ -697,11 +697,11 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   dropping a job only sets its cancel flag, and the loop polls without
   blocking.
 - A new search waits in =FrameInput::xref_pending= with no overlay and no
-  picker rows, so a unique result is followed without the picker drawing a
-  frame. The loop polls it each 16 ms; several results, none, an error, a
-  search older than 400 ms (=XrefPicker::overdue=) or any key or mouse event
-  installs it as the ordinary =Overlay::Xref= picker, which then handles the
-  event and any later result.
+  picker rows, and nothing on screen changes while it runs, however long it
+  takes. When it ends, =XrefPicker::settled= decides: one result is followed,
+  several install the ordinary =Overlay::Xref= picker, and none or an error only
+  echo. A key press, click or wheel event (not pointer motion) before then drops
+  the search, cancelling its jobs, and is handled as usual.
 - =core/xref-locals= (=src/xref/locals.rs=) comes first on =prog-mode=. It
   applies to modes with a =LocalsGrammar= (static data in =src/mode.rs=: a
   locals query under =src/xref/locals/=, binding node kinds, the positions a

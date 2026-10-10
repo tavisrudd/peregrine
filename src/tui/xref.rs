@@ -22,15 +22,22 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
-    time::{Duration, Instant},
 };
-
-/// A search that has not answered after this long shows its picker.
-const SHOW_SLOW_SEARCH: Duration = Duration::from_millis(400);
 
 /// A finished search: the canonical origin, the project root and the
 /// locations found.
 type Searched = (PathBuf, PathBuf, Vec<Location>);
+
+/// What a finished search calls for when nothing has shown yet.
+#[derive(Debug, PartialEq)]
+pub(super) enum Settled {
+    /// One result: follow it.
+    Jump(Location),
+    /// Several: open the picker.
+    Choose,
+    /// None, or an error: say so, if there is anything to say.
+    Message(Option<String>),
+}
 
 pub(super) enum Action {
     Keep,
@@ -61,8 +68,6 @@ pub(super) struct XrefPicker {
     selected: usize,
     /// The echo-area message: an error or an empty result.
     echo: Option<String>,
-    /// When the current search started, for showing a slow one.
-    started: Instant,
     /// The running search; dropping it cancels the backends' work.
     job: Option<WorkerJob<Searched>>,
 }
@@ -155,7 +160,6 @@ impl XrefPicker {
             results: Vec::new(),
             selected: 0,
             echo: None,
-            started: Instant::now(),
             job: None,
         };
         picker.submit();
@@ -183,7 +187,6 @@ impl XrefPicker {
         let identifier = self.query.clone();
         let (origin_line, mode, source, point) =
             (self.origin_line, self.mode, self.source.clone(), self.point);
-        self.started = Instant::now();
         self.job = Some(WorkerJob::spawn_with_deadline(
             "Definition search",
             SEARCH_DEADLINE,
@@ -247,10 +250,13 @@ impl XrefPicker {
         self.job.is_some()
     }
 
-    /// Whether a search not yet shown has run long enough that the picker
-    /// should show its progress.
-    pub(super) fn overdue(&self) -> bool {
-        self.started.elapsed() >= SHOW_SLOW_SEARCH
+    /// What a finished search that has shown nothing calls for.
+    pub(super) fn settled(&self) -> Settled {
+        match self.results.as_slice() {
+            [result] if !self.dirty => Settled::Jump(result.clone()),
+            [] => Settled::Message(self.echo.clone()),
+            _ => Settled::Choose,
+        }
     }
 
     pub(super) fn unique_result(&self) -> Option<Location> {
@@ -360,6 +366,7 @@ mod tests {
     use super::*;
     use crate::mode::{EMACS_LISP_MODE, RUST_MODE};
     use crate::tui::{window::PanelRequest, ScreenSize};
+    use std::time::{Duration, Instant};
 
     #[test]
     fn infer_at_column_and_from_call() {
@@ -407,7 +414,6 @@ mod tests {
                 .collect(),
             selected: 1,
             echo: None,
-            started: Instant::now(),
             job: None,
         };
         let query = picker.query.clone();
@@ -448,7 +454,6 @@ mod tests {
             results: Vec::new(),
             selected: 0,
             echo: None,
-            started: Instant::now(),
             job: None,
         }
     }
@@ -488,11 +493,23 @@ mod tests {
     }
 
     #[test]
-    fn a_search_shows_its_picker_only_once_it_runs_long() {
+    fn a_finished_search_shows_the_picker_only_for_a_choice() {
+        let location = |line| Location {
+            path: PathBuf::from("/repo/a.rs"),
+            line,
+            snippet: String::new(),
+        };
         let mut picker = test_picker("item");
-        assert!(!picker.overdue());
-        picker.started = Instant::now() - SHOW_SLOW_SEARCH;
-        assert!(picker.overdue());
+        picker.results = vec![location(3)];
+        assert_eq!(picker.settled(), Settled::Jump(location(3)));
+        picker.results.push(location(9));
+        assert_eq!(picker.settled(), Settled::Choose);
+        picker.results.clear();
+        picker.echo = Some("No definition found for item".into());
+        assert_eq!(
+            picker.settled(),
+            Settled::Message(Some("No definition found for item".into()))
+        );
     }
 
     #[test]

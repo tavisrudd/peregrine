@@ -101,12 +101,12 @@ needed yet, since one location already jumps directly. The design matches the
 existing proposal in the architecture review's "Later read-only LSP support"
 section, which now links the implementation.
 
-User request, 2026-10-09: a unique definition jumps at once with no flash of
-the picker. A search now waits hidden in =FrameInput::xref_pending= and shows
-its picker only for several results or none, after 400 ms, or on input. In a
-release build lookups in =src/tui.rs= land in about a quarter of a second
-without the picker drawing; a debug build's slower tree-sitter parse can cross
-the 400 ms threshold on a 1 MB file.
+User request, 2026-10-09: the picker must never show when there is no choice
+to make, whatever the search's speed. A search waits hidden in
+=FrameInput::xref_pending=; when it ends, one result is followed, several open
+the picker, and none or an error only echo. Input before then cancels the
+search. A first version still revealed the picker after 400 ms, which flickered
+on slow searches; it was removed.
 
 User request, 2026-10-09: nothing may block the UI thread. An audit found the
 picker canonicalizing the origin and walking up for the project root on the UI

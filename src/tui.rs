@@ -6192,6 +6192,41 @@ fn open_xref_result(
     Some(job)
 }
 
+/// Acts on a finished `M-.` search that has not shown anything: follows a
+/// single result, opens the picker for several, and only echoes otherwise.
+fn settle_xref_search(
+    runtime: &mut frame_state::SessionRuntime,
+    pending_open: &mut Option<OpenJob>,
+    picker: XrefPicker,
+) {
+    match picker.settled() {
+        xref::Settled::Jump(result) => {
+            if let Some(job) = open_xref_result(runtime, &result) {
+                *pending_open = Some(job);
+            }
+        }
+        xref::Settled::Choose => show_xref_picker(runtime, picker),
+        xref::Settled::Message(message) => {
+            if let Some(message) = message {
+                runtime.navigation.echo(message);
+            }
+        }
+    }
+}
+
+/// Whether `input` means the user moved on from a pending `M-.` search: a
+/// key press, a click or the wheel, not pointer motion.
+fn cancels_pending_search(input: &Event) -> bool {
+    match input {
+        Event::Key(key) => key.kind != KeyEventKind::Release,
+        Event::Mouse(mouse) => !matches!(
+            mouse.kind,
+            MouseEventKind::Moved | MouseEventKind::Up(_) | MouseEventKind::Drag(_)
+        ),
+        _ => false,
+    }
+}
+
 /// Installs the `M-.` picker below the source window.
 fn show_xref_picker(runtime: &mut frame_state::SessionRuntime, picker: XrefPicker) {
     if let Some(view) = &mut runtime.navigation.source_view {
@@ -8458,25 +8493,17 @@ fn run_core(
                 continue;
             }
             if let Some(picker) = &mut runtime.frame.input.xref_pending {
-                // A search not yet shown: a unique result is followed without
-                // the picker ever drawing; anything else, or a slow search,
-                // shows the picker.
-                let ready = picker.poll();
-                if ready || picker.overdue() {
+                // A pending search changes nothing on screen until it ends:
+                // one result is followed, several open the picker, none or
+                // an error leave only a message.
+                if picker.poll() {
                     let picker = runtime
                         .frame
                         .input
                         .xref_pending
                         .take()
                         .expect("pending search was just polled");
-                    match picker.unique_result() {
-                        Some(candidate) => {
-                            if let Some(job) = open_xref_result(&mut runtime, &candidate) {
-                                pending_source_open = Some(job);
-                            }
-                        }
-                        None => show_xref_picker(&mut runtime, picker),
-                    }
+                    settle_xref_search(&mut runtime, &mut pending_source_open, picker);
                     runtime.frame.display.redraw = true;
                     continue;
                 }
@@ -8744,12 +8771,10 @@ fn run_core(
             .display
             .timer
             .input(Instant::now(), Trigger::of(&input));
-        if matches!(input, Event::Key(_) | Event::Mouse(_)) {
-            // Input during a pending search goes to its picker, so `C-g`
-            // cancels it and typing edits the query.
-            if let Some(picker) = runtime.frame.input.xref_pending.take() {
-                show_xref_picker(&mut runtime, picker);
-            }
+        if runtime.frame.input.xref_pending.is_some() && cancels_pending_search(&input) {
+            // The user moved on: drop the search (cancelling its jobs) and
+            // handle the input as usual.
+            runtime.frame.input.xref_pending = None;
         }
         if ignored_input(&input) {
             continue;
@@ -9811,12 +9836,12 @@ fn run_core(
                     KeyResolution::Command(ViewCommand::FindDefinition) => {
                         if let Some(view) = &runtime.navigation.source_view {
                             let picker = XrefPicker::new(view);
-                            // The picker shows only when the search needs a
-                            // choice, fails or takes a while.
+                            // Nothing shows until the search ends; the picker
+                            // only when there is a choice to make.
                             if picker.waiting() {
                                 runtime.frame.input.xref_pending = Some(picker);
                             } else {
-                                show_xref_picker(&mut runtime, picker);
+                                settle_xref_search(&mut runtime, &mut pending_source_open, picker);
                             }
                         } else {
                             runtime.navigation.app.echo_message =
