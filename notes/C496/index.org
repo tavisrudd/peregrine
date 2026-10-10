@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C496
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User screenshot: x d Search match count should sit ten characters to the right of the cursor and use a dim grey foreground face.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-10 Sat 12:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+- Card state STARTED → DONE [2026-10-10 Sat 13:02]
+  Note: 122a43dc; desktop and phone counts, clipping, editing and lifecycle verified
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
 :END:
@@ -75,3 +79,9 @@ Unicode cell width, query editing, clipping, M-x ownership, split-window focus,
 selection metadata and cancellation. Private-terminal screenshots at 100×30
 and 54×30 confirm the intended spacing and grey appearance. The warm count painter
 allocates nothing. Formatting, workspace tests and warning-free Clippy pass.
+
+The broader scroll observer reports only header-anchor mismatches on both the
+retained =886b274f= baseline and candidate at desktop and phone widths, with no
+unknown reference rows. This is the existing [[file:notes/C444/index.org][header-phase observer limitation]],
+not evidence about directory notices. Directory acceptance uses its dedicated
+completed-frame observer and screenshot review.
