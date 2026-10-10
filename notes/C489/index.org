@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C489
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User wants selected descendants of cwd inserted as relative paths, like fzf.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a123e8-855f-70b0-8646-a9a893ae4711
+:ADDED: [2026-10-09 Fri 20:43]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 20:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C489 — Prefer cwd-relative paths in readline completion
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a123e8-855f-70b0-8646-a9a70fb7af44
+:ADDED: [2026-10-09 Fri 20:43]
+:END:
+
+Readline completion should prefer relative paths for selected descendants of
+the invoking shell cwd, before home abbreviation. Other home paths still use ~/.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a123e8-855f-70b0-8646-a9a61e14bd81
+:ADDED: [2026-10-09 Fri 20:43]
+:END:
+
+Allowed paths: shell/bash-completion.bash, scripts/test_pick_shell.py, README.md,
+docs/context/file-info-and-external.org and this card. Use the actual shell cwd,
+not the picker root (which may change through a typed prefix or zoxide). Preserve
+brace containment, exact raw array paths, quoting and leading-dash protection.
+Gate: descendants are relative even under HOME and after root changes; paths
+outside cwd retain home or absolute spelling. Check sibling prefix boundaries,
+file/directory/location targets, real terminals at widths 100 and 54, repository
+checks, commit and deploy.
+
+* TODO Prefer cwd-relative paths in readline completion
+:PROPERTIES:
+:ID: org:01a123e8-855f-70b0-8646-a9a5868f7922
+:ADDED: [2026-10-09 Fri 20:43]
+:END:
+
+Extend the existing shared splice formatter with a cwd-prefix check before
+home abbreviation. Preserve the special brace prefix contract. Add regression
+coverage and update the documented precedence. No Rust or drawing path changes;
+a retained performance comparison is unnecessary.
