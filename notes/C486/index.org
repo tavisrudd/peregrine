@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C486
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: make zoxide available during ov pick selection; selected as next work.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a123ae-d762-72b6-af10-4a0f25613be0
 :ADDED: [2026-10-09 Fri 19:40]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 19:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C486 — Enable zoxide navigation during standalone picking
 #+date: 2026-10-09
