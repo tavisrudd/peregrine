@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C488
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User reports picked paths inconsistently retain /home/tavis/ instead of ~/.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:ID: org:01a123c4-cf7d-7311-97d4-23e1140cf5b5
+:ADDED: [2026-10-09 Fri 20:04]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 20:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+:END:
+#+title: C488 — Shorten home paths consistently in shell picker completion
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a123c4-cf7d-7311-97d4-23e0e1c17dbc
+:ADDED: [2026-10-09 Fri 20:04]
+:END:
+
+The shell completion wrapper abbreviates home paths only for directory targets.
+The user wants picked file and location paths under HOME abbreviated as well.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a123c4-cf7d-7311-97d4-23df5d5685fc
+:ADDED: [2026-10-09 Fri 20:04]
+:END:
+
+Allowed paths: shell/bash-completion.bash, scripts/test_pick_shell.py, README.md,
+docs/context/file-info-and-external.org and this card. Preserve expandable tilde,
+exact byte spelling, quoting, brace containment and non-home prefix behavior.
+Gate: file, directory and location results under HOME use ~/; sibling home-name
+prefixes do not. Verify shell expansion, terminal completion at desktop and phone
+widths, repository checks, then commit and deploy.
+
+* TODO Shorten home paths consistently in shell picker completion
+:PROPERTIES:
+:ID: org:01a123c4-cf7d-7311-97d4-23de23880d66
+:ADDED: [2026-10-09 Fri 20:04]
+:END:
+
+Remove the directory-only condition from the existing shared formatter. Add
+regressions for files and location picks, whitespace, home-prefix boundaries and
+existing brace behavior. Update the wrapper contract and record validation.
+No Rust input, drawing or worker path changes; no retained comparison is needed.
