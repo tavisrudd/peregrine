@@ -26,11 +26,12 @@ plan) was delivered by [[file:../C299/index.org][C299]]
 ([[file-rev:7da1fe09:notes/C299/report--target-architecture.org][target architecture]],
 [[file-rev:7da1fe09:notes/C299/report--migration-plan.org][migration plan]]).
 The second complete code review is now [[file:../C364/index.org][C364]]. What
-remains here is the parked design study: configuration registry,
+remains here is the design study: configuration registry,
 introspection, immutable-data tradeoffs, the WebAssembly extension language
 and ABI, the compiled startup image and a startup measurement (which overlaps
-[[file:../C102/index.org][C102]]). Resume when the user wants extensions. The
-predecessors named below (C46, C11, C13, C98) are done.
+[[file:../C102/index.org][C102]]). User direction, 2026-10-10:
+refine the compiled startup image independently of the extension-language study.
+Keep unrelated study scope open. The predecessors named below (C46, C11, C13, C98) are done.
 
 The user asked for this once the remediation plan is done: a fresh, complete
 code review of the whole repository (like the C1 review), and an
@@ -162,6 +163,17 @@ Moved to [[file:../C364/index.org][C364]] on 2026-10-05.
 
 The domain model and migration plan came from C299; this task is the
 remaining design study named in Context.
+
+User clarification, 2026-10-10: configuration and persistent startup state compile
+into one external file, rebuilt when their inputs change. The
+[[id:org:01a12823-f413-72fd-8d36-4ef514d28015][compiled startup-image contract]]
+in the window plan owns the design; [[file:../C500/index.org][grammar-pack registration]]
+contributes a section to this image rather than another startup file read. Deliver
+the compiled-image slice independently of extension language selection. The larger
+study and startup measurements remain open. Independent review accepts the compiled
+image contract, including cross-process publication authority and retained immutable
+snapshots. This change documents the design; compilation and startup measurements
+are implementation work.
 
 * WAITING Design injected command namespaces and WASM host later
 :PROPERTIES:

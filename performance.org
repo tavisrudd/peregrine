@@ -69,10 +69,11 @@ never read environment variables to resolve a setting.
    given and keeps SGR alone.
 7. Startup is ready for work within 7 ms of launch and paints its first
    frame within 16 ms of launch, with configuration and extensions installed; this is the user's
-   budget, not a measured floor. Before the first frame the process only maps
-   precompiled, packed images: no directory scans, no parsing of
-   configuration, no extension instantiation and no syntax asset loading
-   beyond what the first viewport needs. Evidence for a startup change counts
+   budget, not a measured floor. Before the first frame startup reads
+   one external compiled image for configuration, persistent startup state and
+   registration metadata. Changes rebuild it ahead of launch. No directory scans,
+   separate grammar-pack index reads, configuration parsing, extension instantiation
+   or syntax asset loading beyond what the first viewport needs. Evidence for a startup change counts
    system calls on that path as well as time. See the startup decision in
    [[file-rev:7602bc5:docs/window-and-position-plan-2026-09-28.org::decision-startup][the window plan]].
 

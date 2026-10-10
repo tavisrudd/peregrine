@@ -126,17 +126,19 @@ Each target has immutable pack directories and one selected =current= link:
     current -> <pack-content-id>
 #+end_example
 
-Resolve =$XDG_STATE_HOME/org-view/grammar-packs/<target>/current= once at startup,
-canonicalize it to the immutable selected root, and retain that root for the process.
-=OV_GRAMMAR_PACK= remains an optional absolute-root override, taking precedence over
-the conventional location; an invalid explicit override reports an error without
-falling back. An empty override means unset. A missing conventional pack is normal
+Resolve =$XDG_STATE_HOME/org-view/grammar-packs/<target>/current= when compiling
+the startup image, canonicalize it during compilation, and embed the immutable selected
+root in the image. Ordinary viewer launch retains that embedded root without reading
+the current link or canonicalizing the pack path.
+=OV_GRAMMAR_PACK= remains an optional compile-time absolute-root override, taking
+precedence over the conventional location; an invalid explicit override reports
+an error without falling back. An empty override means unset. A missing conventional pack is normal
 and leaves built-ins available. Do not create directories or links while viewing.
 
 The installer publishes a validated pack into a new content-addressed directory
 and atomically replaces =current=. Existing processes keep their original root;
-new processes select the new pack. Do not remove previous packs while processes
-may still lazily read their assets. A Nix installation can point =current= to its
+publication of a rebuilt startup image selects the new pack for subsequent launches.
+Do not remove previous packs while processes may still lazily read their assets. A Nix installation can point =current= to its
 immutable store pack; retain a package or GC root for as long as the selection or
 running processes require it. Nix must not set OV_GRAMMAR_PACK by default and mask
 the user's installed selection.
@@ -146,9 +148,11 @@ fall back to another grammar after failure. Multiple roots, hot activation and
 unloading are outside the initial contract.
 
 Author metadata as versioned TOML. The offline builder validates it and emits a
-packed registration index plus native libraries and query files. The viewer maps
-that index before first-frame selection and resolves only the requested mode; it does not parse TOML, enumerate a pack
-directory or compile a query on the startup path. The index has a magic value,
+packed registration index plus native libraries and query files. The startup-image
+compiler embeds that index in the shared compiled config/state image. Ordinary launch
+reads this one image and resolves only the requested mode; it does not read a separate
+pack index, parse TOML, enumerate a pack directory or compile a query on the startup
+path. The index has a magic value,
 format version, target tuple, bounded counts and lengths, checked offsets and a
 content identity derived from the complete manifest and asset hashes. Never cast
 unvalidated mapped bytes to Rust structures. A missing root leaves built-ins usable;
@@ -158,12 +162,15 @@ rejects that record and its dependent lookup/capability request with a diagnosti
 Previously validated handles and current literal buffers retain their identities;
 never replace the registry retroactively. Validate every accessed name, parent ID,
 range and capability binding before use. A failed record cannot issue a mode handle.
-The builder precomputes recognition and command lookup tables and validates conflicts
-against a versioned built-in registry identity. The viewer checks that identity and
+The pack builder precomputes recognition and command lookup tables; the shared
+startup-image compiler validates conflicts against a versioned built-in registry
+identity and combines pack records with configuration and saved startup state.
+The viewer checks that identity and
 bounds for accessed tables; it does not reconstruct every descriptor, enumerate all
 mode names or hash every asset at launch. An incompatible built-in identity requires
 rebuilding the registration index, preserving native artifacts where compatible.
-Build and measure this index before claiming compliance with the startup budget.
+Build and measure the combined startup image before claiming compliance with the
+startup budget.
 
 An authoring example follows. This schema supersedes the spike's grammar-only
 manifest; there is no compatibility requirement for experimental packs.
@@ -225,9 +232,14 @@ targets to verify, not a claim that current main or the spike achieves them. Gra
 coverage must not introduce a startup regression hidden by moving work to a worker
 that the first frame then waits for.
 
-On an ordinary launch without a structural selector, optional pack work before the
-first frame is limited to resolving one selected root, mapping its precompiled registration index and checking the bounded metadata needed
-for mode selection. No pack directory scan, TOML parsing, subprocess, native library
+The [[id:org:01a12823-f413-72fd-8d36-4ef514d28015][compiled startup-image design]]
+in the window plan is the shared contract, owned by [[file:../C49/index.org][C49]].
+On an ordinary launch without a structural selector, configuration, saved startup
+state and mode registrations come from one external image read. Pack work before the
+first frame is limited to checking bounded embedded metadata for mode selection.
+The image already contains the resolved pack root and selection; do not read the
+pack's current link, manifest or offline index on this path. No pack directory scan,
+TOML parsing, subprocess, native library
 load, query read or compilation, full-pack checksum pass, whole-registry descriptor
 construction or background prewarming belongs on this path. Resolve metadata through
 checked mapped records; validate further records when accessed. Full manifest and
@@ -260,7 +272,7 @@ kept in the timing interval rather than removed by two-point differencing.
 
 Broad installation must not add launch work proportional to the native bytes or
 number of installed grammars. Test that ordinary startup maps no native pack library
-and reads no query, including work started on workers. Record index mapping and
+and reads no query, including work started on workers. Record combined startup-image reading and
 validation cost separately from source loading and first-viewport syntax work. If registration misses the targets or causes a
 repeatable startup regression outside the null variability, change the index/layout
 or defer nonessential registration work before admission; do not silently relax the
@@ -273,15 +285,16 @@ measurements and remain cancellable wherever the runtime permits.
 :ADDED: [2026-10-10 Sat 16:02]
 :END:
 
-Create one immutable registry snapshot per process containing built-ins and
-accepted pack descriptors. A mode handle retains that snapshot and a dense ModeId;
+Create one immutable registry snapshot per process backed by the shared startup image,
+containing built-ins and accepted pack descriptors. A mode handle retains that
+snapshot and a dense ModeId;
 its qualified name is the durable external identity. Equality is registry identity
 plus ModeId. Descriptors contain immutable capability factories and owned metadata;
 parent links and descriptor-internal references use registry-local IDs, never mode
 handles retaining their own registry and creating a reference-count cycle;
 per-buffer mutable preparation belongs to the runtime. Replace static-reference
 assumptions in MajorMode, command names, inheritance and keymap registration with
-registry-owned handles and interned names. Do not leak names or descriptors to
+registry-owned handles and interned names backed by the shared startup image. Do not leak names or descriptors to
 manufacture static lifetimes. Built-in symbolic handles resolve through this same
 registry; hot dispatch does not allocate or perform string lookups.
 
@@ -451,8 +464,8 @@ A typical new language changes only a recipe, mode metadata, query and fixtures:
    shared facts and tree output; a grammar parsing successfully is insufficient.
 4. Run the pack validator/builder and outline fixture runner. Build sequentially under
    repository resource discipline; publish the validated pack into a new directory.
-5. Install the pack under the XDG state directory, select it through =current= and
-   restart the viewer. Verify type selection, generated M-x/help,
+5. Install the pack under the XDG state directory, select it through =current=,
+   rebuild the shared startup image and restart the viewer. Verify type selection, generated M-x/help,
    tree, imenu, breadcrumb, folds and zoom using the shared UI. No UI language branch.
 
 Builders work offline from pinned inputs, produce reproducible artifacts and package
@@ -482,7 +495,8 @@ do not reorder the forward lane or mark the retained spikes integrated.
 4. Pack registration and tooling: prove the startup budget above, generate the packed
    index and generic commands,
    validate conflicts and provenance, and package local/Nix subsets with installation
-   into the XDG state directory and atomic selection through =current=. Demonstrate
+   into the XDG state directory, atomic selection through =current= and shared startup
+   image recompilation under C49. Demonstrate
    Bash and Java registration from metadata without descriptor code. Do not
    cherry-pick spike merge commits containing unrelated main work.
 5. Contribution proof: add Nix and YAML as metadata/query/recipe changes with no Rust
@@ -538,3 +552,8 @@ Independent startup review clarifies rejection before handle publication versus
 later malformed records, preserving already issued identities. It also requires
 optional outline jobs to start after the first complete contents frame and scopes
 zero grammar/query startup work to ordinary launches without structural selectors.
+
+The grammar-pack specification delegates compiled startup configuration/state to
+[[id:org:01a12823-f413-72fd-8d36-4ef514d28015][the window plan's startup-image contract]]
+and [[file:../C49/index.org][its owning card]]. Pack metadata and canonical selection
+are embedded there, preserving a single external configuration/state read at launch.

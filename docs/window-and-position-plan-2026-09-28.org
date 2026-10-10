@@ -382,8 +382,11 @@ Zoom is per window, including when two windows display the same buffer.
   shown on screen.
 - <<decision-startup>> Startup is ready for work within 7 ms of launch and
   paints its first frame within 16 ms of launch, with configuration and extensions installed.
-  Configuration and extensions are compiled and packed into one image that
-  startup maps without searching the file system; extensions load lazily, in
+  Configuration, persistent startup state and registration metadata are compiled
+  into one external image. User clarification, 2026-10-10: ordinary startup reads
+  this one file; configuration or saved-state changes rebuild it ahead of launch,
+  with the same motivation as an Emacs portable dump. This includes grammar-pack
+  mode metadata, avoiding a separate startup pack-index read. Extensions load lazily, in
   the manner of a =straight.el= and =use-package= configuration. A
   =config-reload= command rebuilds and checks the image, and swaps it in only
   when every check passes.
@@ -932,6 +935,101 @@ Zoom is per window, including when two windows display the same buffer.
   converts typed locations to paths; the core result protocol keeps coordinates.
   [[file:../notes/C460/index.org][Tmux popup delivery]] is a separate future slice.
 
+
+** Compiled startup image
+:PROPERTIES:
+:ID: org:01a12823-f413-72fd-8d36-4ef514d28015
+:ADDED: [2026-10-10 Sat 16:26]
+:END:
+
+The compiled startup image is the single external input for prepared application
+configuration and persistent startup state. [[file:../notes/C49/index.org][The configuration design card]]
+owns this contract. [[file:../notes/C500/index.org][The grammar-pack specification]]
+contributes its registration section; it does not introduce a second startup loader.
+The existing 7 ms input and 16 ms first-frame targets still require measurement.
+This is a design contract; current startup still parses configuration and faces files.
+
+Place the image at =$XDG_STATE_HOME/org-view/startup/<target>/<build-id>/startup.ovc=,
+using =~/.local/state/org-view/= for the default state root. The path is computed
+from startup settings and the binary's embedded target/build identity, without a
+file search. A proposed =OV_STARTUP_IMAGE= absolute-path override selects another
+precompiled image. One open and one bounded bulk read load the image into retained
+immutable storage; read retries for interrupted or partial I/O do not imply another
+source file. If mmap is selected after measurement, count its page faults explicitly
+and preserve the one-file contract. Executable/shared-library loading, terminal I/O
+and the requested document are separate from this configuration/state read budget.
+
+The compiler includes resolved configuration values, face definitions and the saved
+theme stack, precomputed command/keymap and mode-recognition tables, selected grammar
+pack identity and canonical root, asset metadata, and source provenance. Include
+startup-relevant saved preferences; do not freeze open descriptors, threads, native
+pointers, live buffers or per-window state into the image. Large histories and future
+session restoration have separate deferred readiness contracts, so they cannot
+silently enlarge the mandatory startup read. Native grammars, queries and extension
+execution remain lazy assets outside the image. The pack's offline index is a compiler
+input; ordinary launch reads its embedded registration records from startup.ovc.
+
+Use relocatable offsets and stable IDs, with a fixed header describing magic, format,
+target, build identity, total length, section ranges and compilation generation.
+Resolve compiled implementation IDs through the binary's known capability table;
+never deserialize Rust pointers, vtables or arbitrary function addresses. Check the
+header and every accessed range, string and ID before use. Installation compilation
+performs complete semantic validation, including command conflicts and asset manifests.
+Startup neither reconstructs every descriptor nor hashes all external assets.
+Bound total image size and touched startup metadata with measured acceptance values
+before implementation admission. Keep strings/tables contiguous and uncompressed;
+measure retained bytes and allocations as well as wall time and startup syscalls.
+
+Configuration writers, persisted preference updates and grammar-pack installation
+request recompilation through one coordinator, running under WorkerJob off the UI
+thread. One cross-process writer lock and durable generation authority per canonical
+image destination coordinate every managed writer, including viewer workers, the
+compiler CLI and installers. Managed input changes reserve a new generation under
+that authority; capture immutable inputs and their generation, then compile outside
+the lock. Newer changes cancel or supersede older requests. Before atomic replacement,
+reacquire the lock and compare the candidate's generation with the current authority,
+rejecting superseded work. Writer-only lock/generation files do not enter the viewer's
+one-image startup read budget. Test an older viewer compile racing a newer CLI or
+installer publication. Validate the whole candidate, write a temporary file on the destination
+filesystem, flush and sync the candidate, then atomically replace startup.ovc and
+sync the parent directory using platform-appropriate persistence operations. Keep the
+previous validated generation until durable publication succeeds. Compilation and
+pre-replacement failures leave the selected image unchanged; a post-replacement sync
+failure reports uncertain persistence rather than claiming the save succeeded.
+Report source-located compilation errors. Existing processes retain their image
+snapshot and referenced pack root. Keep old pack assets while they may still be used.
+
+The compiler reads authoring files and resolves the pack's current selection; viewing
+does neither. Changing =current= alone does not change the viewer's selected pack:
+installation completes by publishing a new startup image containing the selection.
+A selected pack can be a retained Nix store path. Per-launch CLI settings override
+compiled values in memory. Changes to compile-time overrides such as OV_FACES or
+OV_GRAMMAR_PACK require recompilation of the selected image; do not make startup read
+raw configuration or another pack index to honor them. Record such override values
+in the header/metadata and report mismatches without a synchronous rebuild.
+
+A proposed =ov config-compile= command produces the image; =ov config-check= validates
+without publication. =core/config-reload= uses the same compiler asynchronously and
+publishes a complete image for future launches and admits live-safe configuration
+changes only through the existing typed effect and complete-frame contracts. The
+running process retains its original mode registry and pack root; it does not adopt
+the new image wholesale. Mode-registry replacement and pack activation remain a
+restart boundary until a separate lifecycle design proves live replacement. External
+config editors invoke config-compile on save, or a running viewer's worker watches
+for changes and requests it. Without either trigger, the last compiled snapshot is
+intentional: ordinary startup cannot detect arbitrary source-file edits without
+additional source checks. Do not stat/hash authoring inputs during every launch.
+
+A missing, corrupt or incompatible image uses embedded defaults and reports recovery
+instructions after the initial usable frame; it does not parse source configuration
+or compile synchronously. Binary installation/update should prepare its compatible
+image ahead of use. Missing default images are normal for an unconfigured first run;
+explicit override failures and rejected existing images report diagnostics. Measure
+this path as well as valid images, broad registration and cold filesystem conditions.
+For a valid configured launch, assert exactly one external configuration/state file
+is opened; missing-image fallback attempts only that image path. Assert
+no separate pack index is read, and no optional grammar work begins before the first
+contents frame. Structural startup selectors retain their separately measured exception.
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies
