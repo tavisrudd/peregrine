@@ -466,8 +466,8 @@ Zoom is per window, including when two windows display the same buffer.
   focus commands through =CompanionView= and =WindowPaint= in =window.rs=.
 - <<decision-org-link-preview-companion>> The user requests an Org-mode link
   preview companion (2026-10-02), tracked in [[file:../notes/C319/index.org][its implementation card]]. It previews the hovered link, then the link at point, then the first link on
-  the current visual row, sits on the right when space permits and below otherwise.
-  The bottom preview hides while the minibuffer or menus are active. This is
+  the current visual row, sits on the right when space permits and above otherwise.
+  The top preview hides while the minibuffer or menus are active. This is
   a requested link-preview display rule; the tree/contents no-stacking decision
   above remains scoped to that pair. Current implementation status and gates
   come from the card and =c=.
@@ -776,7 +776,7 @@ Zoom is per window, including when two windows display the same buffer.
   shared auxiliary preview controller and frame policy. The window supplies
   borrowed link facts and immutable origin snapshots; the controller owns
   provisional preparation, displayed identity and publication. Right placement
-  retains the selected visual-row link's width; bottom placement yields to
+  retains the selected visual-row link's width; top placement yields to
   active panels. Pending projections retain intent and changed origins cancel
   obsolete preparation. The [[file:../notes/C319/index.org][implementation card]] records validation and limits.
   [[file:../notes/C464/index.org][Responsive interaction]] advances preview readiness before idle deadlines,
@@ -794,7 +794,7 @@ Zoom is per window, including when two windows display the same buffer.
   always on in Org buffers (2026-10-09, [[file:../notes/C470/index.org][Org preview binding]]). It arrives
   in three slices: a wide right companion for the link at point or the selected
   displayed row's first link,
-  then hover, then bottom placement at phone width (user decision
+  then hover, then top placement at phone width (user decision
   2026-10-05, card C319). Mouse hover takes highest precedence, followed by
   the link at point, then the first link on the current visual row (user
   clarification, 2026-10-09). Wrapped rows of the same physical source line
@@ -814,9 +814,12 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-auxiliary-preview-space>> Directory navigation has no header line
   and no modeline inside its preview. Above-tree previews start at the top of
   the window and use the full width with one horizontal separator below them.
-  Narrow Org link previews stay below contents and use the same full-width
-  treatment with one separator above them, without preview modeline or outside
-  padding (2026-10-10, [[file:../notes/C493/index.org][auxiliary preview space]]).
+  Narrow Org link previews appear above contents and use the same full-width
+  treatment with one separator below them. Wide but short previews remain on
+  the right; both directory and link previews use every allocated row without
+  box, modeline or padding when fewer than twelve rows are available
+  (2026-10-10, [[file:../notes/C494/index.org][compact phone layouts]]; the earlier chrome work is
+  [[file:../notes/C493/index.org][auxiliary preview space]]).
 - <<decision-source-enter>> Enter opens links in every buffer, including source
   contents, through the shared link activation command. It follows the link
   under point, or the first link on the displayed line when point is outside

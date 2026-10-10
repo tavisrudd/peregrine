@@ -4197,12 +4197,9 @@ mod tests {
             entries.schedule();
             settle(&mut entries);
             assert_eq!(entries.selected_target().unwrap().1, query == "child/$");
-            for width in [100, 54, 100] {
-                let layout = FrameLayout::single(
-                    ScreenSize { width, height: 30 },
-                    PanelRequest::default(),
-                    1,
-                );
+            for (width, height) in [(100, 30), (54, 30), (100, 10), (180, 10), (100, 30)] {
+                let layout =
+                    FrameLayout::single(ScreenSize { width, height }, PanelRequest::default(), 1);
                 entries.fit(layout);
                 entries.select_preview();
                 settle(&mut entries);
@@ -4220,15 +4217,22 @@ mod tests {
                 );
                 assert_eq!(provider.rects.header.height, 0);
                 assert_eq!(provider.echo.height, 0);
-                assert_eq!(provider.rects.body.y, outer.y + usize::from(width >= 80));
+                let compact_right = width >= 80 && outer.height < 12;
+                assert_eq!(
+                    provider.rects.body.y,
+                    outer.y + usize::from(width >= 80 && !compact_right)
+                );
                 assert_eq!(provider.rects.modeline.height, 0);
                 assert_eq!(
                     provider.rects.body.y + provider.rects.body.height,
-                    outer.y + outer.height - 1
+                    outer.y + outer.height - usize::from(!compact_right)
                 );
-                let mut canvas = Canvas::new(width, 30);
+                let mut canvas = Canvas::new(width, height);
                 entries.draw(&mut canvas, layout).unwrap();
-                if width >= 80 {
+                if compact_right {
+                    assert_eq!(provider.rects.body, outer);
+                    assert!(!canvas.row_text(outer.y).contains("┌"));
+                } else if width >= 80 {
                     assert!(canvas.row_text(outer.y).contains("┌"), "{query}");
                     assert!(canvas.row_text(outer.y + outer.height - 1).contains("┘"));
                 } else {
@@ -4247,7 +4251,7 @@ mod tests {
                 }
                 let (_, allocations) = count_allocations(|| {
                     for _ in 0..20 {
-                        canvas.begin_frame(width, 30);
+                        canvas.begin_frame(width, height);
                         entries.draw(&mut canvas, layout).unwrap();
                     }
                 });

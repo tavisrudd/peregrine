@@ -754,6 +754,6 @@ additional row correspondence for search.
 :END:
 Document preview fitting uses the shared headerless chrome policy. The reclaimed
 row belongs to content. Auxiliary content-only allocations also reclaim the
-modeline: entry previews always use this policy, and narrow below-content link
+modeline: entry previews always use this policy, and narrow above-content link
 previews use it with a single separator. Picker panels stay in place. Acceptance restores the ordinary header. The policy and pointer geometry
 are documented in [[id:org:01a0f3ca-75e6-7fef-932d-3b1426d31acf][drawing and input]].

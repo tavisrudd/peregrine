@@ -1085,9 +1085,10 @@ The nested-tree measurement recipe is in the measurement context.
 =AuxiliaryPreview= is a placement adapter over the one =Preview= engine. Shared
 =AuxiliaryAllocation= supplies inset fitting and placed headerless geometry to
 entry previews and link companions. The adapter paints their faint closed border
-and keeps errors inside the body. Link companions beside their host retain their
-modeline and outside blank row. Entry previews omit their modeline and outside
-padding. Above-tree entry previews and below-content link previews use full-width
+and keeps errors inside the body. Spacious link companions beside their host retain their
+modeline and outside blank row; right panes with fewer than twelve rows use
+content-only chrome with one vertical divider in the existing gutter. Entry previews omit their modeline and outside
+padding. Above-tree entry previews and above-content link previews use full-width
 content with a single horizontal separator at the adjoining edge. Select, resize and pointer staging use that same
 allocation, and only its body admits pointer actions. It
 retains the directory buffer as the active view, while sharing target selection,
@@ -1381,13 +1382,15 @@ snapshot and are discarded. A mode toggle invalidates a pending replacement
 before its first poll changes placement. Hover is
 revalidated against the same source link under the retained pointer after
 projection changes; moving the label away from that pointer clears hover. Shared
-frame policy chooses a right pane or a bottom pane, with origin chrome and
-active panels retaining priority. Bottom placement hides during searches and
+frame policy chooses a right pane or a top pane, with origin chrome and
+active panels retaining priority. Top placement hides during searches and
 covered prompts, and restoration selects the current eligible target. Cached
 providers relayout without rereading their snapshots. Right companions use shared
 inset window geometry with a faint closed border around content and modeline,
-and a separate blank row beneath it. Bottom companions use full-width content
-below a single horizontal separator, without modeline or outside padding.
+and a separate blank row beneath it. Top companions use full-width content
+above a single horizontal separator,
+without modeline or outside padding. Right panes with fewer than twelve rows
+use the shared content-only allocation with a vertical gutter divider.
 Neither placement exposes a provider echo area.
 
 [[file-rev:ccfb60d8:src/tui/link_preview.rs][The link companion]] adapts these facts to the one shared preview engine.

@@ -119,7 +119,7 @@ mod tests {
         );
         let point = app.source_point().cloned();
         hover_first(&mut app);
-        app.link_preview_space = window::LinkPreviewSpace::RightOrBelow;
+        app.link_preview_space = window::LinkPreviewSpace::RightOrAbove;
         app.reflow(100, 30);
         assert!(app.frame_layout().link_preview.is_some());
         assert!(app.hovered_link.is_some());

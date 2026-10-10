@@ -21,7 +21,7 @@ pub(super) struct Companion {
     selected: Option<Target>,
     generation: u64,
     visible: bool,
-    below: bool,
+    above: bool,
     requests: VecDeque<CachedTarget>,
     anchor: Option<crate::document::PreparedPosition>,
     surface: (usize, usize),
@@ -85,7 +85,7 @@ impl Companion {
             selected: None,
             generation: 0,
             visible: false,
-            below: false,
+            above: false,
             requests: VecDeque::new(),
             anchor: None,
             surface: (0, 0),
@@ -175,11 +175,11 @@ impl Companion {
         }
         self.update_placement(rect, interval, changed)
     }
-    fn allocation(rect: Rect, below: bool) -> super::window::AuxiliaryAllocation {
-        if below {
-            super::window::AuxiliaryAllocation::below(rect)
+    fn allocation(rect: Rect, above: bool) -> super::window::AuxiliaryAllocation {
+        if above {
+            super::window::AuxiliaryAllocation::content_only(rect, true)
         } else {
-            super::window::AuxiliaryAllocation::inset(rect)
+            super::window::AuxiliaryAllocation::beside(rect, true)
         }
     }
     fn update_placement(&mut self, rect: Option<Rect>, interval: Duration, changed: bool) -> bool {
@@ -190,7 +190,7 @@ impl Companion {
         }
         self.visible = visible;
         if let (Some(rect), Some(target)) = (rect, self.selected.as_ref()) {
-            let allocation = Self::allocation(rect, self.below);
+            let allocation = Self::allocation(rect, self.above);
             self.preview.set_frame_interval(interval);
             if changed || visibility_changed {
                 self.preview.select_in(target.clone(), allocation);
@@ -219,11 +219,11 @@ impl Companion {
         self.preview.draw_allocated(
             canvas,
             owner,
-            Self::allocation(rect, rect.y > owner.rects.body.y),
+            Self::allocation(rect, rect.y < owner.rects.body.y),
         )
     }
     fn provider_layout(owner: FrameLayout, rect: Rect) -> FrameLayout {
-        Self::allocation(rect, rect.y > owner.rects.body.y).layout(owner)
+        Self::allocation(rect, rect.y < owner.rects.body.y).layout(owner)
     }
     pub(super) fn contains_body(owner: FrameLayout, row: usize, column: usize) -> bool {
         let Some(rect) = owner.link_preview else {
@@ -245,7 +245,7 @@ impl Companion {
             self.preview.stage_allocated(
                 owner,
                 layout,
-                Self::allocation(rect, rect.y > layout.rects.body.y),
+                Self::allocation(rect, rect.y < layout.rects.body.y),
             );
         }
     }
@@ -360,9 +360,9 @@ impl App {
                 return covered_changed | was_visible;
             }
             let layout = self.frame_layout();
-            companion.below = layout
+            companion.above = layout
                 .link_preview
-                .is_some_and(|rect| rect.y > layout.rects.body.y);
+                .is_some_and(|rect| rect.y < layout.rects.body.y);
             let changed = companion.update_placement(layout.link_preview, interval, false);
             self.link_preview = Some(companion);
             return covered_changed | changed;
@@ -435,7 +435,7 @@ impl App {
         let changed_intent = self.link_preview_covered != covered
             || previous_minimum != self.link_preview_min_columns
             || self.link_preview_space == LinkPreviewSpace::Disabled;
-        self.link_preview_space = LinkPreviewSpace::RightOrBelow;
+        self.link_preview_space = LinkPreviewSpace::RightOrAbove;
         self.link_preview_covered = covered;
         if changed_intent {
             self.keep_point_visible();
@@ -446,9 +446,9 @@ impl App {
             .flatten()
             .or_else(|| companion.retained_hover.and_then(|link| link.fact(self)))
             .or_else(|| self.preview_link(false));
-        companion.below = layout
+        companion.above = layout
             .link_preview
-            .is_some_and(|rect| rect.y > layout.rects.body.y);
+            .is_some_and(|rect| rect.y < layout.rects.body.y);
         let changed = companion.update(
             &self.buffer.document,
             fact,
@@ -520,15 +520,15 @@ mod tests {
                 assert_eq!(provider.rects.body.width, rect.width);
                 assert_eq!(
                     provider.rects.body.y + provider.rects.body.height,
-                    rect.y + rect.height
+                    rect.y + rect.height - 1
                 );
-                assert!(canvas.row_text(rect.y).contains('─'));
+                assert!(canvas.row_text(rect.y + rect.height - 1).contains('─'));
             }
         }
     }
 
     #[test]
-    fn error_starts_below_border_without_header() {
+    fn error_uses_body_without_header() {
         let path = std::path::Path::new("preview.org");
         let document = OutlineDocument::from_source(
             crate::mode::mode_for(path),
@@ -887,7 +887,7 @@ mod tests {
         assert!(app.preview_link(false).is_none());
         app.poll_link_preview(false, Duration::ZERO);
         assert_eq!(app.link_preview.as_ref().unwrap().offset, offset);
-        assert_eq!(app.link_preview_space, LinkPreviewSpace::RightOrBelow);
+        assert_eq!(app.link_preview_space, LinkPreviewSpace::RightOrAbove);
         app.poll_link_preview(true, Duration::ZERO);
         assert!(!app.link_preview.as_ref().unwrap().visible);
         assert_eq!(app.link_preview.as_ref().unwrap().offset, offset);
@@ -1057,7 +1057,7 @@ mod tests {
         app.reflow(100, 30);
         assert!(app.poll_link_preview(false, Duration::ZERO));
         assert_eq!(app.link_preview_min_columns, 40);
-        assert_eq!(app.link_preview_space, LinkPreviewSpace::RightOrBelow);
+        assert_eq!(app.link_preview_space, LinkPreviewSpace::RightOrAbove);
     }
 
     #[test]
@@ -1070,7 +1070,7 @@ mod tests {
         app.poll_link_preview(false, Duration::ZERO);
         let layout = app.frame_layout();
         let preview = layout.link_preview.unwrap();
-        assert!(preview.y >= layout.rects.body.y + layout.rects.body.height);
+        assert!(preview.y + preview.height <= layout.rects.header.y);
         assert_eq!(app.source_point(), point.as_ref());
         let target = app.link_preview.as_ref().unwrap().offset;
         app.poll_link_preview(true, Duration::ZERO);

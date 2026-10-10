@@ -49,10 +49,10 @@ pub(in crate::tui) struct BodyMinimum(pub usize);
 pub(in crate::tui) enum LinkPreviewSpace {
     #[default]
     Disabled,
-    // Policy regressions isolate right placement from bottom fallback.
+    // Policy regressions isolate right placement from top fallback.
     #[cfg(test)]
     RightOnly,
-    RightOrBelow,
+    RightOrAbove,
 }
 
 /// Geometry for the existing contents/outline pair, not an arbitrary window tree.
@@ -220,18 +220,20 @@ impl ResponsivePolicy {
                 width: body.width.saturating_sub(contents_width + 1),
                 ..body
             });
-        } else if layout.link_preview_space == LinkPreviewSpace::RightOrBelow
+        } else if layout.link_preview_space == LinkPreviewSpace::RightOrAbove
             && !panel_active
             && body.width >= 20
             && body.height >= 12
         {
-            let contents_height = body.height.div_ceil(2);
-            layout.rects.body.height = contents_height;
+            let preview_height = body.height.div_ceil(2);
             layout.link_preview = Some(Rect {
-                y: body.y.saturating_add(contents_height),
-                height: body.height - contents_height,
+                y: layout.rects.header.y,
+                height: preview_height,
                 ..body
             });
+            layout.rects.header.y = layout.rects.header.y.saturating_add(preview_height);
+            layout.rects.body.y = body.y.saturating_add(preview_height);
+            layout.rects.body.height = body.height.saturating_sub(preview_height);
         }
     }
 
@@ -362,7 +364,7 @@ mod tests {
     }
 
     #[test]
-    fn link_preview_preserves_chrome_and_yields_bottom_to_panels() {
+    fn link_preview_preserves_chrome_and_yields_top_to_panels() {
         let wide = link_layout(100, 30, LinkPreviewSpace::RightOnly, false, false);
         let preview = wide.link_preview.unwrap();
         assert_eq!(
@@ -375,15 +377,15 @@ mod tests {
             (100, 100)
         );
         assert_eq!(wide.echo.y, 29);
-        let phone = link_layout(54, 30, LinkPreviewSpace::RightOrBelow, false, false);
-        assert_eq!(phone.rects.body.height, 14);
+        let phone = link_layout(54, 30, LinkPreviewSpace::RightOrAbove, false, false);
+        assert_eq!(phone.rects.body.height, 13);
         assert_eq!(
             phone.link_preview.unwrap(),
             Rect {
                 x: 0,
-                y: 15,
+                y: 0,
                 width: 54,
-                height: 13
+                height: 14
             }
         );
         assert!(
@@ -392,22 +394,22 @@ mod tests {
                 .is_none()
         );
         assert!(
-            link_layout(54, 30, LinkPreviewSpace::RightOrBelow, true, false)
+            link_layout(54, 30, LinkPreviewSpace::RightOrAbove, true, false)
                 .link_preview
                 .is_none()
         );
         assert!(
-            link_layout(100, 30, LinkPreviewSpace::RightOrBelow, true, false)
+            link_layout(100, 30, LinkPreviewSpace::RightOrAbove, true, false)
                 .link_preview
                 .is_some()
         );
         assert!(
-            link_layout(54, 14, LinkPreviewSpace::RightOrBelow, false, false)
+            link_layout(54, 14, LinkPreviewSpace::RightOrAbove, false, false)
                 .link_preview
                 .is_none()
         );
         assert!(
-            link_layout(19, 30, LinkPreviewSpace::RightOrBelow, false, false)
+            link_layout(19, 30, LinkPreviewSpace::RightOrAbove, false, false)
                 .link_preview
                 .is_none()
         );
@@ -434,10 +436,10 @@ mod tests {
         let hidden = make(98, LinkPreviewSpace::RightOnly, 70);
         assert!(hidden.link_preview.is_none());
         assert_eq!(hidden.rects.body.width, 98);
-        let below = make(98, LinkPreviewSpace::RightOrBelow, 70);
-        assert_eq!(below.rects.body.width, 98);
-        assert_eq!(below.link_preview.unwrap().width, 98);
-        assert!(below.link_preview.unwrap().y > below.rects.body.y);
+        let above = make(98, LinkPreviewSpace::RightOrAbove, 70);
+        assert_eq!(above.rects.body.width, 98);
+        assert_eq!(above.link_preview.unwrap().width, 98);
+        assert!(above.link_preview.unwrap().y < above.rects.body.y);
         assert!(make(100, LinkPreviewSpace::RightOnly, usize::MAX)
             .link_preview
             .is_none());
@@ -447,7 +449,7 @@ mod tests {
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
                 std::hint::black_box(make(100, LinkPreviewSpace::RightOnly, 70));
-                std::hint::black_box(make(98, LinkPreviewSpace::RightOrBelow, 70));
+                std::hint::black_box(make(98, LinkPreviewSpace::RightOrAbove, 70));
                 std::hint::black_box(right.sharing_rows(hidden));
             }
         });
@@ -456,7 +458,7 @@ mod tests {
 
     #[test]
     fn link_preview_resolves_after_tree_and_never_replaces_whole_tree() {
-        let beside = link_layout(160, 30, LinkPreviewSpace::RightOrBelow, false, true);
+        let beside = link_layout(160, 30, LinkPreviewSpace::RightOrAbove, false, true);
         let tree = beside.companion.unwrap();
         let preview = beside.link_preview.unwrap();
         assert!(preview.x > tree.total.x + tree.total.width);
@@ -464,10 +466,10 @@ mod tests {
             beside.rects.body.width + 1 + preview.width,
             beside.rects.header.width
         );
-        let narrow_contents = link_layout(100, 30, LinkPreviewSpace::RightOrBelow, false, true);
+        let narrow_contents = link_layout(100, 30, LinkPreviewSpace::RightOrAbove, false, true);
         assert!(narrow_contents.companion.is_some());
-        assert!(narrow_contents.link_preview.unwrap().y > narrow_contents.rects.body.y);
-        let whole = link_layout(54, 30, LinkPreviewSpace::RightOrBelow, false, true);
+        assert!(narrow_contents.link_preview.unwrap().y < narrow_contents.rects.body.y);
+        let whole = link_layout(54, 30, LinkPreviewSpace::RightOrAbove, false, true);
         assert!(whole.tree);
         assert!(whole.link_preview.is_none());
     }
@@ -486,7 +488,7 @@ mod tests {
                         );
                         request.surface.x = 7;
                         request.surface.y = 11;
-                        request.link_preview = LinkPreviewSpace::RightOrBelow;
+                        request.link_preview = LinkPreviewSpace::RightOrAbove;
                         let layout = ResponsivePolicy::resolve(request);
                         if let Some(preview) = layout.link_preview {
                             assert!(preview.x >= 7 && preview.y >= 11);
@@ -495,7 +497,7 @@ mod tests {
                             assert!(preview.width >= 20 && preview.height >= 6);
                             assert!(
                                 layout.rects.body.x + layout.rects.body.width <= preview.x
-                                    || layout.rects.body.y + layout.rects.body.height <= preview.y
+                                    || preview.y + preview.height <= layout.rects.body.y
                             );
                         }
                         std::hint::black_box(layout);

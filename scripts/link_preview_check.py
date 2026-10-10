@@ -18,14 +18,14 @@ def preview_box(viewer, filename: str) -> tuple[int, int, int]:
     """Assert completed-frame border and spacing; return inset header bounds."""
     width, height = viewer.width, viewer.height
     left = (width - 1) // 2 + 1 if width >= 80 else 0
-    top = 1 if width >= 80 else 1 + (height - 3 + 1) // 2
+    top = 1 if width >= 80 else 0
     bottom = height - 4
     if viewer.width < 80:
         rows = viewer.rows()
         rule = next(i for i, row in enumerate(rows) if row == "─" * viewer.width)
         assert "┌" not in viewer.text(), viewer.text()
-        assert filename not in "\n".join(rows[rule + 1:viewer.height - 2]), viewer.text()
-        return 0, rule + 1, viewer.width
+        assert filename not in "\n".join(rows[:rule]), viewer.text()
+        return 0, 0, viewer.width
     rows = viewer.rows()
     corners = {"┌": ("┐", "└", "┘"), "╭": ("╮", "╰", "╯")}
     first = rows[top][left:left + 1]
@@ -121,20 +121,20 @@ def check_hover(viewer: Viewer) -> None:
     assert not viewer.open_log.exists(), "hover performed external handoff"
 
 
-def check_bottom_prompt_restore(viewer: Viewer) -> None:
+def check_top_prompt_restore(viewer: Viewer) -> None:
     for keys, description in ((b"\x1bxorg-link", "M-x"), (b"\x13", "contents search")):
         viewer.send(keys)
         viewer.wait_for(lambda screen: "BETA BODY" not in screen,
-                        f"bottom preview hidden during {description}")
+                        f"top preview hidden during {description}")
         if description == "M-x":
             viewer.wait_text("M-x")
         viewer.send(b"\x07")
         viewer.wait_for(lambda screen: "BETA BODY" in screen and "M-x" not in screen,
-                        f"bottom preview restored after cancelling {description}")
+                        f"top preview restored after cancelling {description}")
 
 
 def check(binary: Path, root: Path, width: int, *, with_hover: bool = False,
-          with_bottom: bool = False) -> None:
+          with_top: bool = False) -> None:
     origin = root / "origin.org"
     origin.write_text(
         "#+STARTUP: showall\n* Origin\n"
@@ -150,20 +150,20 @@ def check(binary: Path, root: Path, width: int, *, with_hover: bool = False,
         assert "ALPHA BODY" not in viewer.text(), "mode must default off"
         viewer.execute("org-link-preview-mode")
         viewer.send(b"\x1b[B")
-        if width < 80 and not with_bottom:
+        if width < 80 and not with_top:
             viewer.wait_for(lambda screen: "M-x" not in screen, "closed toggle prompt")
             assert "ALPHA BODY" not in viewer.text()
             return
         viewer.wait_text("ALPHA BODY")
-        if width < 80 and with_bottom:
+        if width < 80 and with_top:
             rows = viewer.rows()
             origin_row = next(row for row, text in enumerate(rows) if "plain row" in text)
             preview_row = next(row for row, text in enumerate(rows) if "ALPHA BODY" in text)
-            assert preview_row > origin_row, "phone preview must appear below contents"
+            assert preview_row < origin_row, "phone preview must appear above contents"
         viewer.send(b"\x1b[C" * 12)
         viewer.wait_text("BETA BODY")
-        if width < 80 and with_bottom:
-            check_bottom_prompt_restore(viewer)
+        if width < 80 and with_top:
+            check_top_prompt_restore(viewer)
         if with_hover:
             check_hover(viewer)
         # The wheel browses the companion without opening its provider.
@@ -184,11 +184,11 @@ def check(binary: Path, root: Path, width: int, *, with_hover: bool = False,
         assert "BETA BODY" not in viewer.text(), "failure retained old provider rows"
         viewer.send(b"\x1b[A" * 4)
         viewer.wait_text("BETA BODY")
-        if with_bottom:
+        if with_top:
             # The short selected link stays eligible in either pane placement.
             viewer.resize(100, lambda screen: "BETA BODY" in screen)
             viewer.resize(54, lambda screen: "BETA BODY" in screen and "alpha then beta" in screen)
-            check_bottom_prompt_restore(viewer)
+            check_top_prompt_restore(viewer)
         else:
             viewer.resize(54, lambda screen: "BETA BODY" not in screen and "alpha then beta" in screen)
         viewer.resize(100, lambda screen: "BETA BODY" in screen)
@@ -197,7 +197,7 @@ def check(binary: Path, root: Path, width: int, *, with_hover: bool = False,
         viewer.close()
 
 
-def check_wrapped(binary: Path, root: Path, *, with_bottom: bool = False) -> None:
+def check_wrapped(binary: Path, root: Path, *, with_top: bool = False) -> None:
     origin = root / "wrapped.org"
     origin.write_text("#+STARTUP: showall\n* Wrapped\n" + "prefix " * 7
                       + "[[file:alpha.org][alpha]]\n")
@@ -260,19 +260,21 @@ def check_click(binary: Path, root: Path, width: int, suffix: str,
                         and "M-x" not in screen,
                         "link companion displayed its target")
         rows = viewer.rows()
-        preview_row = max(i for i, line in enumerate(rows) if marker in line)
+        preview_row = (max if width >= 80 else min)(i for i, line in enumerate(rows) if marker in line)
         left = (width - 1) // 2 + 1 if width >= 80 else 0
-        border_row = 1 if width >= 80 else 1 + (viewer.height - 3 + 1) // 2
+        border_row = 1 if width >= 80 else (viewer.height - 3 + 1) // 2 - 1
         origin_point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
-        for column, row in ((left, border_row), (width - 5, viewer.height - 5),
-                            (width - 5, viewer.height - 7)):
+        points = [(left, border_row)]
+        points += ([(width - 5, viewer.height - 5), (width - 5, viewer.height - 7)]
+                   if width >= 80 else [(width - 5, border_row - 1), (width - 5, border_row - 3)])
+        for column, row in points:
             click_cell(viewer, column, row)
             viewer._read_frame(time.monotonic() + 0.2)
             assert "go " in viewer.text() and marker in viewer.text(), viewer.text()
             assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == origin_point, (
                 f"chrome or padding moved point at {(column, row)}\n{viewer.text()}")
         click_label = "CLICKED LINK" if same_file or suffix == "org" else marker
-        click_row = max(i for i, line in enumerate(viewer.rows()) if click_label in line)
+        click_row = (max if width >= 80 else min)(i for i, line in enumerate(viewer.rows()) if click_label in line)
         click_column = viewer.rows()[click_row].rfind(click_label)
         click_cell(viewer, click_column + 8, click_row)
         if same_file:
@@ -539,13 +541,12 @@ def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: b
 
     # The first row inside the pane belongs to content, not a header.
     pane_x = (width - 1) // 2 + 1 if width >= 80 else 0
-    pane_y = 1 if width >= 80 else 1 + (30 - 3 + 1) // 2
+    pane_y = 1 if width >= 80 else 0
     pane_right = width
-    if boxed:
+    if boxed and width >= 80:
         pane_y += 1
-        if width >= 80:
-            pane_x += 1
-            pane_right -= 1
+        pane_x += 1
+        pane_right -= 1
 
     def wheel(viewer: Viewer, marker: str) -> None:
         point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
@@ -557,7 +558,7 @@ def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: b
                 event = f"\x1b[<65;{column + 1};{row + 1}M".encode()
                 viewer.send(event * 32)
                 viewer.wait_for(lambda _screen: marker not in "\n".join(
-                    line[pane_x:pane_right] for line in viewer.rows()[pane_y + 1:]),
+                    line[pane_x:pane_right] for line in viewer.rows()[pane_y + 1:(viewer.height - 3 + 1) // 2 - 1 if width < 80 else viewer.height - 3]),
                     f"independent wheel on {marker}")
                 assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == point, (
                     "preview wheel moved origin point")
@@ -572,9 +573,9 @@ def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: b
         viewer.wait_for(lambda screen: viewer.frames > before and "M-x" not in screen
                         and screen.count("same-header.org") == (2 if width >= 80 else 1)
                         and "LOCAL PREVIEW ROW 000" in "\n".join(
-                            line[pane_x:pane_right] for line in viewer.rows()[pane_y + 1:]),
+                            line[pane_x:pane_right] for line in viewer.rows()[pane_y + 1:(viewer.height - 3 + 1) // 2 - 1 if width < 80 else viewer.height - 3]),
                         "same-document preview provider and filename modeline")
-        assert "HEADER ORIGIN" in viewer.rows()[0], viewer.text()
+        assert "HEADER ORIGIN" in viewer.rows()[0 if width >= 80 else 14], viewer.text()
         assert viewer.rows()[pane_y][pane_x:pane_right].strip(), (
             f"preview did not reclaim its header row\n{viewer.text()}")
         assert viewer.text().count("same-header.org") == (2 if width >= 80 else 1), (
@@ -587,7 +588,7 @@ def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: b
             preview_box(viewer, "same-header.org")
         search(viewer, "REMOTE LINK")
         viewer.wait_text("REMOTE PREVIEW ROW 000")
-        assert "HEADER ORIGIN" in viewer.rows()[0], viewer.text()
+        assert "HEADER ORIGIN" in viewer.rows()[0 if width >= 80 else 14], viewer.text()
         assert viewer.rows()[pane_y][pane_x:pane_right].strip() and "REMOTE HEADER" not in viewer.rows()[pane_y][pane_x:pane_right], (
             f"other-file preview did not reclaim its header row\n{viewer.text()}")
         assert ("other-header" in viewer.text()) == (width >= 80), "unexpected preview modeline"
@@ -600,13 +601,58 @@ def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: b
         assert not viewer.open_log.exists(), "passive header check performed external handoff"
 
 
+def check_short(binary: Path, root: Path, width: int, mode: str) -> None:
+    """Both right preview hosts reclaim every row in short, wide terminals."""
+    import core_event_check
+    origin = root / "origin.org"
+    origin.write_text("#+STARTUP: showall\n* Origin\n[[file:target.org][TARGET LINK]]\n")
+    (root / "target.org").write_text("#+STARTUP: showall\n* Target\n" +
+                                    "".join(f"- SHORT ROW {i:03d}\n" for i in range(80)))
+    saved_height = core_event_check.HEIGHT
+    core_event_check.HEIGHT = 10
+    try:
+        with Viewer(binary, [origin], width, root) as viewer:
+            viewer.wait_text("TARGET LINK")
+            viewer.execute(mode)
+            if mode == "directory-mode":
+                viewer.wait_text("Search:")
+                viewer.send(b"\x15target.org")
+            else:
+                viewer.send(b"\x1b[B")
+            viewer.wait_text("SHORT ROW 000")
+            rows = viewer.rows()
+            top = 0 if mode == "directory-mode" else 1
+            left = width // 5 * 2 + 1 if mode == "directory-mode" else (width - 1) // 2 + 1
+            assert "Target" in rows[top][left:], viewer.text()
+            assert "SHORT ROW" in rows[-3][left:], viewer.text()
+            assert all(row[left - 1] == "│" for row in rows[top:-2]), viewer.text()
+            assert all("┌" not in row[left:] and "└" not in row[left:] for row in rows), viewer.text()
+            assert "target.org" not in "\n".join(row[left:] for row in rows[top:-2]), viewer.text()
+            marker = rows[-3][left:].strip().split("SHORT ROW ")[-1]
+            viewer.click(f"SHORT ROW {marker}", button=65)
+            viewer.wait_for(lambda screen: "SHORT ROW 000" not in screen and "SHORT ROW" in screen,
+                            "last recovered row scrolls right preview")
+            viewer.height = 30
+            viewer.resize(54, lambda screen: "SHORT ROW" in screen and "─" * 54 in screen)
+            assert "SHORT ROW" in viewer.rows()[0], viewer.text()
+            rule = next(i for i, row in enumerate(viewer.rows()) if row == "─" * 54)
+            assert rule > 0 and "┌" not in viewer.text(), viewer.text()
+            viewer.height = 10
+            viewer.resize(width, lambda screen: "SHORT ROW" in screen and "─" * 54 not in screen)
+            assert "SHORT ROW" in viewer.rows()[-3][left:], viewer.text()
+        print(f"PASS short right {mode} preview at {width}x10 and top resize")
+    finally:
+        core_event_check.HEIGHT = saved_height
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--short", action="store_true", help="check short right directory/link panes and top resize")
     parser.add_argument("--hover", action="store_true",
                         help="also check passive mouse-hover precedence")
-    parser.add_argument("--bottom", action="store_true",
-                        help="expect bottom previews at phone width and check prompt restoration")
+    parser.add_argument("--top", action="store_true",
+                        help="expect top previews at phone width and check prompt restoration")
     parser.add_argument("--responsive", action="store_true",
                         help="check small local link responses within 250 ms, including cold hover")
     parser.add_argument("--measure-only", action="store_true",
@@ -627,18 +673,24 @@ def main() -> None:
     scratch = Path.home() / ".cache/org-view/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="link-preview-", dir=scratch) as directory:
+        if args.short:
+            for width in (100, 180):
+                for mode in ("directory-mode", "org-link-preview-mode"):
+                    root = Path(directory) / f"short-{width}-{mode}"
+                    root.mkdir()
+                    check_short(args.binary.resolve(), root, width, mode)
         for width in (100, 54):
             root = Path(directory) / str(width)
             root.mkdir()
             check(args.binary.resolve(), root, width, with_hover=args.hover,
-                  with_bottom=args.bottom or args.same_document_header or args.boxed)
+                  with_top=args.top or args.same_document_header or args.boxed)
             print(f"PASS link preview at {width} columns")
         root = Path(directory) / "wrapped"
         root.mkdir()
         check_wrapped(args.binary.resolve(), root,
-                      with_bottom=args.bottom or args.same_document_header or args.boxed)
+                      with_top=args.top or args.same_document_header or args.boxed)
         print("PASS wrapped-row link preview")
-        for width in ((100, 54) if args.bottom or args.same_document_header or args.boxed or args.refresh else (100,)):
+        for width in ((100, 54) if args.top or args.same_document_header or args.boxed or args.refresh else (100,)):
             if args.responsive:
                 root = Path(directory) / f"response-{width}"
                 root.mkdir()

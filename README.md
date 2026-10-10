@@ -978,7 +978,9 @@ The starting directory is selected initially, with a blank preview and the tree
 using the full window body. Moving to a child enables the normal preview pane.
 Directory navigation has no header line. Its preview has no header, modeline or
 echo area. On wide screens a faint closed border encloses the preview beside
-the tree. When the preview is above the tree, content starts at the top of the
+the tree. If that pane has fewer than twelve rows, it instead uses every row
+for content and only a vertical divider in the gap beside the tree. When the
+preview is above the tree, content starts at the top of the
 window, uses the full width, and ends with one horizontal separator. Clicks and
 wheel input act throughout the preview content; the border and separator are
 passive. Shared entry previews in the native directory-choice menu use the same
@@ -1819,10 +1821,11 @@ and the first link on its visual row again. Hovering another link always takes
 precedence. Preview wheel scrolling and rewrapping do not release the retained
 hover selection. Reloading the buffer or disabling the mode clears it.
 
-The preview appears on the right when enough width is available, or below
-contents on narrow screens. Right placement keeps enough contents width to
+The preview appears on the right when enough width is available, or above
+contents on narrow screens. Wide but short windows keep it on the right. Right
+placement keeps enough contents width to
 retain the selected link. Very small windows show contents alone. Prompts,
-search and menus hide the bottom preview; closing them restores the current
+search and menus hide the top preview; closing them restores the current
 target.
 
 While the mode is enabled, the pane stays open even on rows without links.
@@ -1830,9 +1833,11 @@ It is blank until the first target is available, then retains the last preview
 between links and while the next target loads. No loading header is shown.
 All preview windows omit their header line and use the reclaimed row for
 content. On wide screens a faint inset border encloses the link preview content
-and filename modeline, with one blank row outside the bottom edge. On narrow
-screens the preview uses the full width below a single horizontal separator,
-without a modeline or padding. The preview has no echo area.
+and filename modeline, with one blank row outside the bottom edge. Right panes
+with fewer than twelve rows omit that box, modeline and padding, using every row
+for content and a vertical divider in the existing gap. On narrow screens the
+preview starts at the top and uses the full width, with one separator below it
+and no modeline or padding. The preview has no echo area.
 
 Previewing keeps the current buffer, point, folds, zoom and navigation history.
 Use `RET` or click the link to follow it. Local and file links use the same

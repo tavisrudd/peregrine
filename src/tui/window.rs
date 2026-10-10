@@ -559,7 +559,7 @@ impl FrameLayout {
         rows(&mut self.rects.total, selected.rects.total);
         // Chrome belongs to each window; a selected preview must not remove
         // an ordinary peer's header, or restore a preview peer's header.
-        self.rects.header.y = selected.rects.header.y;
+        self.rects.header.y = selected.surface.y;
         // Share the full body band, then resolve this window's own preview.
         // The selected window may already have shortened/narrowed its body.
         self.rects.body.y = self.rects.header.y.saturating_add(self.rects.header.height);
@@ -939,55 +939,74 @@ impl InsetWindow {
     }
 }
 
+/// Chrome fitted and painted by the shared auxiliary provider allocation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AuxiliaryBorder {
+    Box,
+    BottomRule,
+    Divider,
+}
+
 /// One auxiliary provider allocation, shared by fitting, paint and pointer staging.
 #[derive(Clone, Copy)]
 pub(super) struct AuxiliaryAllocation {
     inset: InsetWindow,
     modeline: bool,
-    separator: Option<bool>,
+    border: AuxiliaryBorder,
 }
 impl AuxiliaryAllocation {
     pub(super) fn inset(surface: Rect) -> Self {
         Self {
             inset: InsetWindow::new(surface),
             modeline: true,
-            separator: None,
+            border: AuxiliaryBorder::Box,
         }
     }
-    /// A content-only provider uses a box beside entries, or a single bottom
-    /// separator when above them. The reserved echo row carries the bottom edge.
+    /// Above content uses one bottom rule; right content uses height-aware chrome.
     pub(super) fn content_only(surface: Rect, above: bool) -> Self {
-        let fit = if above {
-            surface
-        } else {
-            Rect {
-                x: surface.x.saturating_add(1),
-                y: surface.y.saturating_add(1),
-                width: surface.width.saturating_sub(2),
-                height: surface.height.saturating_sub(1),
-            }
-        };
+        if !above {
+            return Self::beside(surface, false);
+        }
         Self {
             inset: InsetWindow {
                 border: surface,
-                fit,
+                fit: surface,
             },
             modeline: false,
-            separator: above.then_some(false),
+            border: AuxiliaryBorder::BottomRule,
         }
     }
-    /// Full-width content below its owner, separated by a single top rule.
-    pub(super) fn below(surface: Rect) -> Self {
+    /// Short right panes spend every row on content, using the existing gutter
+    /// for a vertical divider. Spacious panes retain their enclosing box.
+    pub(super) fn beside(surface: Rect, modeline: bool) -> Self {
+        if surface.height >= 12 {
+            if modeline {
+                return Self::inset(surface);
+            }
+            return Self {
+                inset: InsetWindow {
+                    border: surface,
+                    fit: Rect {
+                        x: surface.x.saturating_add(1),
+                        y: surface.y.saturating_add(1),
+                        width: surface.width.saturating_sub(2),
+                        height: surface.height.saturating_sub(1),
+                    },
+                },
+                modeline: false,
+                border: AuxiliaryBorder::Box,
+            };
+        }
         Self {
             inset: InsetWindow {
                 border: surface,
                 fit: Rect {
-                    y: surface.y.saturating_add(1),
+                    height: surface.height.saturating_add(1),
                     ..surface
                 },
             },
             modeline: false,
-            separator: Some(true),
+            border: AuxiliaryBorder::Divider,
         }
     }
     pub(super) fn fit(self) -> Rect {
@@ -1009,7 +1028,7 @@ impl AuxiliaryAllocation {
                 .border
                 .y
                 .saturating_add(self.inset.border.height)
-                .saturating_sub(usize::from(self.separator != Some(true)));
+                .saturating_sub(usize::from(self.border != AuxiliaryBorder::Divider));
             layout.rects.body.height = bottom.saturating_sub(layout.rects.body.y);
             layout.surface = self.inset.border;
             layout
@@ -1021,23 +1040,29 @@ impl AuxiliaryAllocation {
             && row.checked_sub(body.y).is_some_and(|y| y < body.height)
     }
     pub(super) fn draw_border(self, canvas: &mut Canvas) {
-        if let Some(top) = self.separator {
-            let rect = self.inset.border;
-            if rect.height > 0 {
-                let row = if top { 0 } else { rect.height - 1 };
+        let rect = self.inset.border;
+        let style = super::canvas::Patch::face(&faces::PREVIEW_BORDER);
+        match self.border {
+            AuxiliaryBorder::Box => draw_box_border(canvas, rect, &faces::PREVIEW_BORDER),
+            AuxiliaryBorder::BottomRule if rect.height > 0 => {
                 let mut region = canvas.region(rect);
                 for column in 0..rect.width {
-                    region.text(row, column, "─", 1);
+                    region.text(rect.height - 1, column, "─", 1);
                 }
-                region.patch(
-                    row,
-                    0,
-                    rect.width,
-                    super::canvas::Patch::face(&faces::PREVIEW_BORDER),
-                );
+                region.patch(rect.height - 1, 0, rect.width, style);
             }
-        } else {
-            draw_box_border(canvas, self.inset.border, &faces::PREVIEW_BORDER);
+            AuxiliaryBorder::Divider if rect.x > 0 => {
+                let mut region = canvas.region(Rect {
+                    x: rect.x - 1,
+                    width: 1,
+                    ..rect
+                });
+                for row in 0..rect.height {
+                    region.text(row, 0, "│", 1);
+                    region.patch(row, 0, 1, style);
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -1563,35 +1588,101 @@ mod tests {
                 width: 54,
                 height,
             };
-            for (allocation, top) in [
-                (
-                    super::AuxiliaryAllocation::content_only(surface, true),
-                    false,
-                ),
-                (super::AuxiliaryAllocation::below(surface), true),
-            ] {
+            let allocation = super::AuxiliaryAllocation::content_only(surface, true);
+            let layout = allocation.layout(owner);
+            assert_eq!(layout.rects.header.height, 0);
+            assert_eq!(layout.rects.modeline.height, 0);
+            assert_eq!(layout.rects.body.x, surface.x);
+            assert_eq!(layout.rects.body.width, surface.width);
+            assert_eq!(layout.rects.body.y, surface.y);
+            assert_eq!(layout.rects.body.height, height - 1);
+            assert_eq!(layout.without_modeline().rects, layout.rects);
+            assert!(!allocation.contains_body(owner, surface.y + height - 1, surface.x));
+            if height > 1 {
+                assert!(allocation.contains_body(owner, layout.rects.body.y, surface.x));
+                assert!(allocation.contains_body(
+                    owner,
+                    layout.rects.body.y + height - 2,
+                    surface.x + surface.width - 1
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn top_preview_row_sharing_keeps_each_host_header_with_its_document() {
+        let ordinary = FrameLayout::single(
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+            PanelRequest::default(),
+            1,
+        );
+        let mut request = LayoutRequest::for_screen(
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+            PanelSpace::exact(false, 0),
+            BodyMinimum(1),
+            false,
+        );
+        request.link_preview = LinkPreviewSpace::RightOrAbove;
+        let top = ResponsivePolicy::resolve(request);
+        assert_eq!(top.link_preview.unwrap().y, 0);
+        assert_eq!(top.rects.header.y, 14);
+        assert_eq!(top.rects.body.y, 15);
+        let peer = ordinary.sharing_rows(top);
+        assert_eq!(peer.rects.header.y, 0);
+        assert_eq!(peer.rects.body.y, 1);
+        assert_eq!(peer.rects.body.height, 27);
+        let refitted = top.sharing_rows(ordinary);
+        assert_eq!(refitted.rects, top.rects);
+        assert_eq!(refitted.link_preview, top.link_preview);
+        assert_eq!(top.sharing_rows(top).rects, top.rects);
+    }
+
+    #[test]
+    fn short_right_previews_reclaim_every_row_and_keep_their_gutter_passive() {
+        let owner = FrameLayout::single(
+            ScreenSize {
+                width: 100,
+                height: 15,
+            },
+            PanelRequest::default(),
+            0,
+        );
+        let mut canvas = Canvas::new(100, 15);
+        for height in 0..12 {
+            let surface = Rect {
+                x: 51,
+                y: 2,
+                width: 49,
+                height,
+            };
+            for modeline in [false, true] {
+                let allocation = AuxiliaryAllocation::beside(surface, modeline);
                 let layout = allocation.layout(owner);
+                assert_eq!(layout.rects.body, surface);
                 assert_eq!(layout.rects.header.height, 0);
                 assert_eq!(layout.rects.modeline.height, 0);
-                assert_eq!(layout.rects.body.x, surface.x);
-                assert_eq!(layout.rects.body.width, surface.width);
-                assert_eq!(layout.rects.body.y, surface.y + usize::from(top));
-                assert_eq!(layout.rects.body.height, height - 1);
-                assert_eq!(layout.without_modeline().rects, layout.rects);
-                let separator = if top {
-                    surface.y
-                } else {
-                    surface.y + height - 1
-                };
-                assert!(!allocation.contains_body(owner, separator, surface.x));
-                if height > 1 {
-                    assert!(allocation.contains_body(owner, layout.rects.body.y, surface.x));
+                assert!(!allocation.contains_body(owner, surface.y, surface.x - 1));
+                if height > 0 {
+                    assert!(allocation.contains_body(owner, surface.y, surface.x));
                     assert!(allocation.contains_body(
                         owner,
-                        layout.rects.body.y + height - 2,
+                        surface.y + height - 1,
                         surface.x + surface.width - 1
                     ));
                 }
+                allocation.draw_border(&mut canvas);
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..20 {
+                        allocation.draw_border(&mut canvas);
+                    }
+                });
+                assert_eq!(allocations, 0);
             }
         }
     }
@@ -1662,7 +1753,7 @@ mod tests {
                 BodyMinimum(1),
                 false,
             );
-            request.link_preview = LinkPreviewSpace::RightOrBelow;
+            request.link_preview = LinkPreviewSpace::RightOrAbove;
             ResponsivePolicy::resolve(request)
         };
         let wide = make(100, false).placed(Placement {
@@ -1690,7 +1781,7 @@ mod tests {
         assert_eq!(hidden.rects.body.height, panel.rects.body.height);
         let restored = hidden.sharing_rows(make(54, false));
         assert!(restored.link_preview.is_some());
-        assert_eq!(restored.rects.body.height, 14);
+        assert_eq!(restored.rects.body.height, 13);
         let unsplit = FrameLayout::single(
             ScreenSize {
                 width: 54,

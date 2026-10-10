@@ -558,9 +558,10 @@ write-to-completed-frame milliseconds and rejects responses exceeding 250 ms.
 This generous regression ceiling catches the position-notice delay rather than
 claiming the frame budget. =--wheel= checks independent scrolling of a long
 companion and unchanged contents point. Wide companions retain one filename
-modeline; narrow companions reclaim it and use a single top separator. =--click= opens proved source cells in same-file and other-file
+modeline; narrow companions reclaim it and use a single separator below their
+top pane. =--click= opens proved source cells in same-file and other-file
 Org, Markdown and source previews, returns with =b= or =q=, and ignores retained
-chrome and unproved padding at both widths. =--bottom= includes phone placement
+chrome and unproved padding at both widths. =--top= includes phone placement
 in the optional checks.
 
 For a retained control that cannot open from cold hover, invoke
@@ -569,5 +570,8 @@ For a retained control that cannot open from cold hover, invoke
 
 #+begin_src sh
 # Python must supply pyte; the viewer process group is stopped on every exit.
-choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org-view --hover --bottom --responsive --wheel --click
+choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org-view --hover --top --responsive --wheel --click
 #+end_src
+
+The link preview observer also accepts =--short= to check right-hand content
+at 100 and 180 columns with ten rows, scrolling and resizing to top placement.

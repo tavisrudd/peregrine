@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C494
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User screenshot: wide but very short phone x p previews should reclaim box, modeline and padding rows.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a126e9-874f-7262-932d-d1b597db9291
+:ID: org:01a12726-f23c-759a-b87a-387c0edccfa4
+:ADDED: [2026-10-10 Sat 11:50]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 11:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+:END:
+#+title: C494 — Compact previews in phone layouts
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12726-f23c-759a-b87a-387b6361475f
+:ADDED: [2026-10-10 Sat 11:50]
+:END:
+
+Wide but short =x p= and =x d= previews stay on the right, using every
+allocated row for content. Narrow =x p= previews move above the document,
+matching directory navigation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12726-f23c-759a-b87a-387ae822ffd3
+:ADDED: [2026-10-10 Sat 11:50]
+:END:
+
+Allowed paths: shared window allocations and responsive policy, link and entry
+preview consumers, preview checks, README and affected context/design documents.
+
+Gate: right previews with fewer than twelve allocated rows omit the box,
+modeline and padding, using only the existing separator column. Narrow link
+previews start at the top, with one rule below; ordinary host chrome remains
+with its document. Fitting, painting and pointer authority agree through resize,
+prompt hiding and split-window focus. Verify terminal frames and screenshots at
+phone, desktop and wide-short sizes; pass code/card checks, commit and deploy.
+
+* TODO Compact previews in phone layouts
+:PROPERTIES:
+:ID: org:01a12726-f23c-759a-b87a-38794f1859ac
+:ADDED: [2026-10-10 Sat 11:50]
+:END:
+
+Use shared auxiliary allocation options. Preserve right placement in wide-short
+windows and retain spacious desktop preview chrome. Shared frame rows must
+resolve each window independently when a top preview moves its host header.
+
+Right previews below twelve allocated rows now use every row and column for
+content, with only a divider in the existing gutter. Narrow link previews
+start above the document, matching directory previews; their host header stays
+with the document. All placements share one fit, paint and pointer allocation.
+
+Completed-frame checks passed for both hosts at 100x10 and 180x10, scrolling
+and resize to 54x30. Link interaction checks cover Org, Markdown and source,
+same-document targets, wrapped cells, prompt restoration and split focus.
+Private terminal screenshots confirmed spacious desktop, portrait and short
+wide layouts. The divider performs no allocations after warm-up.

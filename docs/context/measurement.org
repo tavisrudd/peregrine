@@ -95,11 +95,13 @@ canonical title preparation through the usual output-parity comparison.
   proved source-position handoff in Org, Markdown and source providers after
   scrolling and wrapping at both widths. =--wheel= separately
   checks long-provider scrolling, unchanged contents point and single filename
-  chrome. =--bottom= runs these optional checks at both desktop and phone widths.
+  chrome. =--top= runs these optional checks at both desktop and phone widths.
   =--same-document-header= checks reclaimed local and remote preview header rows,
   both modelines and independent wheel scrolling at desktop and phone widths.
-  =--boxed= also checks inset edges, the modeline immediately above the lower
-  border and the blank row outside the box. =--refresh= exercises the Org =x p=
+  =--boxed= also checks spacious inset edges, the modeline immediately above
+  the lower border and the blank row outside the box, or the narrow top pane
+  with one separator below it. =--short= checks both directory and link previews
+  at wide, ten-row sizes, filling the right pane through its last row. =--refresh= exercises the Org =x p=
   binding, changed-file reload with the mode enabled and subsequent disable.
   These timings include process scheduling, resource preparation and PTY observation.
 - =scripts/terminal_wake_check.py=: terminal-input/SIGWINCH overlap checks that
