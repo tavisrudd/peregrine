@@ -5859,11 +5859,15 @@ fn historical_object_is_tree(
 
 /// Continue the established document or source route after classification.
 /// This keeps buffer reuse, point landing and history ownership in Navigation.
+/// Opens a classified file link. `note` is said in the echo area once
+/// point has landed: at once when the link moves point in the window's own
+/// view, or when its open job does; a failure drops it.
 fn open_classified_file_link(
     nav: &mut Navigation,
     messages: &mut MessageLog,
     file: FileLink,
     screen: ScreenSize,
+    note: Option<String>,
 ) -> Option<OpenJob> {
     let followed = if mode_for(&file.path).document().is_some() {
         Ok(nav.follow_document_link(&file, screen.width, screen.height))
@@ -5871,13 +5875,18 @@ fn open_classified_file_link(
         nav.follow_source_link(file, screen.width, screen.height)
     };
     match followed {
-        Ok(Follow::Shown) => None,
+        Ok(Follow::Shown) => {
+            if let Some(note) = note {
+                nav.echo(note);
+            }
+            None
+        }
         Ok(Follow::Open(job)) => {
             if let Some(view) = &mut nav.source_view {
                 view.clear_echo_message();
             }
             nav.app.echo_message = None;
-            Some(job)
+            Some(job.with_note(note))
         }
         Err(error) => {
             report_link_failure(nav, messages, &error);
@@ -5886,12 +5895,15 @@ fn open_classified_file_link(
     }
 }
 
+/// Acts on a classified link destination; a file link says `note` once
+/// point has landed, as [`open_classified_file_link`].
 fn finish_link_destination(
     nav: &mut Navigation,
     messages: &mut MessageLog,
     overlay: &mut Overlay,
     destination: navigation::LinkDestination,
     screen: ScreenSize,
+    note: Option<String>,
 ) -> Option<OpenJob> {
     let (origin, window) = match &destination {
         navigation::LinkDestination::File { origin, window, .. }
@@ -5907,7 +5919,7 @@ fn finish_link_destination(
     }
     match destination {
         navigation::LinkDestination::File { link, .. } => {
-            open_classified_file_link(nav, messages, link, screen)
+            open_classified_file_link(nav, messages, link, screen, note)
         }
         navigation::LinkDestination::Directory { path, .. } => {
             let mut picker = FilePicker::from_directory(&path, nav.key());
@@ -6024,6 +6036,7 @@ fn activate_source_link(
                 column: None,
             },
             screen,
+            None,
         )
     }
 }
@@ -6215,19 +6228,13 @@ fn open_xref_result(
     name: &str,
     note: Option<String>,
 ) -> Option<OpenJob> {
-    let Some(job) = follow_xref(
+    let job = follow_xref(
         &mut runtime.navigation,
         &mut runtime.messages,
         result,
         name,
         runtime.frame.display.requested,
-    ) else {
-        // Point moved in the window's own buffer: it has landed already.
-        if let Some(note) = note {
-            show_xref_jump_note(runtime, note);
-        }
-        return None;
-    };
+    )?;
     runtime.messages.push(job.opening_status());
     runtime.frame.echo.notice = None;
     Some(job.with_note(note))
@@ -8252,8 +8259,8 @@ fn run_core(
                                 &mut runtime.frame.input.overlay,
                                 *destination,
                                 runtime.frame.display.requested,
-                            )
-                            .map(|job| job.with_note(note));
+                                note,
+                            );
                             if let Some(job) = &pending_source_open {
                                 runtime.messages.push(job.opening_status());
                             }
@@ -8277,6 +8284,7 @@ fn run_core(
                                 }
                             }
                             // The switch to it is logged like any other open.
+                            let mut failed = false;
                             pending_source_open = match finish_open(
                                 &mut runtime.navigation,
                                 &mut runtime.messages,
@@ -8293,6 +8301,7 @@ fn run_core(
                                         &mut runtime.messages,
                                         &error,
                                     );
+                                    failed = true;
                                     None
                                 }
                             };
@@ -8300,8 +8309,16 @@ fn run_core(
                                 runtime.messages.push(job.opening_status());
                             }
                             runtime.frame.echo.notice = None;
-                            if let Some(note) = note {
-                                show_xref_jump_note(&mut runtime, note);
+                            // The note waits for a chained open to land and
+                            // is dropped with a failure.
+                            match (note, pending_source_open.take()) {
+                                (note, Some(job)) => {
+                                    pending_source_open = Some(job.with_note(note))
+                                }
+                                (Some(note), None) if !failed => {
+                                    show_xref_jump_note(&mut runtime, note);
+                                }
+                                _ => {}
                             }
                         }
                         Err(error) => {
@@ -11441,6 +11458,7 @@ mod tests {
                         overlay,
                         *destination,
                         screen,
+                        None,
                     )
                     .expect("a classified destination continues to its open result");
                 }
@@ -22980,7 +22998,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             origin: nav.key(),
             window: nav.selected_window_ref(),
         };
-        super::finish_link_destination(&mut nav, &mut messages, &mut overlay, result, screen);
+        super::finish_link_destination(&mut nav, &mut messages, &mut overlay, result, screen, None);
         let Overlay::FilePicker(picker) = &overlay else {
             panic!("a newer picker remains installed");
         };
@@ -22995,7 +23013,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 window: WindowId::at(8),
             },
         };
-        super::finish_link_destination(&mut nav, &mut messages, &mut overlay, result, screen);
+        super::finish_link_destination(&mut nav, &mut messages, &mut overlay, result, screen, None);
         assert!(
             overlay.is_none(),
             "a result for another window is discarded"
@@ -23005,7 +23023,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             origin: (root.join("another.org"), None),
             window: nav.selected_window_ref(),
         };
-        super::finish_link_destination(&mut nav, &mut messages, &mut overlay, result, screen);
+        super::finish_link_destination(&mut nav, &mut messages, &mut overlay, result, screen, None);
         assert!(
             overlay.is_none(),
             "a result for another buffer is discarded"

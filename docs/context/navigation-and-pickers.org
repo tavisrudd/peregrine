@@ -786,19 +786,24 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
 - One dumb-jump search builds =NamedRules= for the name: =rg= gets only each
   rule's head up to the name, in one alternation with Unicode classes off
   (=(?-u)=), and every reported line is checked in process against the whole
-  rules (byte regexes, also without Unicode classes). Unicode classes, and a
+  rules (byte regexes, also without Unicode classes) as it streams in, so
+  lines that match only a rule's head (a call at the start of a line) never
+  count against the limit. Unicode classes, and a
   rule's tail after the name, each made the =rg= search several times slower.
   The regex engine has no lookahead, so the end of the symbol is checked
   around each rule's captured name with =MajorMode::symbol_char=; =rg= gets a
   =\b= only after an ASCII word character. A hit whose name is in a comment or
-  string on its line (=in_code=) is dropped; comments and strings that span
-  lines are not seen. When the use's context names kinds and some hit has one,
-  only those hits remain. Up to 400 lines are read and the result is cut to 80
-  after narrowing. With no definition, the other lines naming the symbol answer
+  string on its line (=in_code=, which skips character literals such as
+  ='"'= and =?"=) is dropped; comments and strings that span lines are not
+  seen. When the use's context names kinds and some hit has one,
+  only those hits remain. Up to 400 confirmed definitions are kept, with no
+  per-file cap, and the result is cut to 80 after narrowing. With no definition, the other lines naming the symbol answer
   as =Answer::Mentions=, which =xref::find= returns only when no later backend
   finds a definition (=Found::mentions=); the picker then says =Mentions:=, and
   a single mention opens with a note carried on its =OpenJob= and shown in the
-  frame's echo area once it lands. Results read from the origin outward: the
+  echo area once it lands (=open_classified_file_link= echoes it at once
+  when point moves within the window's own view; a chained open carries it;
+  a failure drops it). Results read from the origin outward: the
   origin's file first, nearest above point first, then other files by path and
   line.
 - Measured on this repository with the =dumb_jump_cost= harness (release, one

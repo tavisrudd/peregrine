@@ -13,7 +13,7 @@
 
 pub(crate) mod rules;
 
-use self::rules::{DefinitionRules, LineSyntax};
+use self::rules::{CharLiteral, DefinitionRules, LineSyntax};
 use super::{Answer, Location, XrefBackend, XrefQuery, SEARCH_DEADLINE};
 use crate::mode::MajorMode;
 use crate::tui::keymap::{Name, NameDisplay};
@@ -99,11 +99,8 @@ impl NamedRules {
                 return None;
             }
             let name = rule.regex.captures(line.as_bytes())?.name(NAME_GROUP)?;
-            let before = line[..name.start()].chars().next_back();
-            let after = line[name.end()..].chars().next();
-            (!before.is_some_and(|ch| mode.symbol_char(ch))
-                && !after.is_some_and(|ch| mode.symbol_char(ch)))
-            .then_some((rule.kind, name.start()))
+            super::whole_symbol(line, name.start(), name.end(), mode)
+                .then_some((rule.kind, name.start()))
         })
     }
 }
@@ -224,6 +221,10 @@ fn in_code(syntax: &LineSyntax, line: &str, at: usize) -> bool {
                     for _ in 1..open.chars().count() {
                         chars.next();
                     }
+                } else if let Some(skip) = char_literal(syntax, line, index) {
+                    for _ in 1..skip {
+                        chars.next();
+                    }
                 } else if syntax.quotes.contains(&ch) {
                     state = State::Quoted(ch);
                 }
@@ -246,6 +247,35 @@ fn in_code(syntax: &LineSyntax, line: &str, at: usize) -> bool {
         }
     }
     matches!(state, State::Code)
+}
+
+/// The length in characters of the character literal at byte `at` of
+/// `line`, if one starts there: `'x'` or `'\''` for a quoted form, `?x` or
+/// `?\"` after a prefix that no symbol character precedes.
+fn char_literal(syntax: &LineSyntax, line: &str, at: usize) -> Option<usize> {
+    let mut chars = line[at..].chars();
+    let first = chars.next()?;
+    match syntax.char_literal? {
+        CharLiteral::Quoted(quote) if first == quote => {
+            let escaped = chars.next()? == '\\';
+            if escaped {
+                chars.next()?;
+            }
+            (chars.next()? == quote).then_some(if escaped { 4 } else { 3 })
+        }
+        CharLiteral::Prefixed(prefix) if first == prefix => {
+            let before = line[..at].chars().next_back();
+            if before.is_some_and(|ch| !ch.is_whitespace() && !"('".contains(ch)) {
+                return None;
+            }
+            let escaped = chars.next()? == '\\';
+            if escaped {
+                chars.next()?;
+            }
+            Some(if escaped { 3 } else { 2 })
+        }
+        _ => None,
+    }
 }
 
 /// Standard base64, as rg's JSON output uses for non-UTF-8 data.
@@ -341,21 +371,20 @@ fn search(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>, Str
         )
     })?;
     let named = named_rules(rules, &query.identifier)?;
-    let hits = run_search(
-        permit,
-        query,
-        &["--max-count=8"],
-        &named.pattern,
-        RESULT_LIMIT,
-    )?;
     let wanted = use_context(query)
         .and_then(|(left, right)| rules.context_kinds(&left, &right))
         .filter(|kinds| !kinds.is_empty());
-    // Each definition with the kinds its line gives the name, landing on
-    // the name a rule matched in code.
-    let definitions: Vec<_> = hits
-        .into_iter()
-        .filter_map(|mut hit| {
+    // Each line `rg` reports matches only a rule's head; the whole rules
+    // confirm it as it streams in, so lines that are not definitions never
+    // count against the limit. Each definition lands on the name a rule
+    // matched in code, with whether its kind is one the use wants.
+    let definitions = run_search(
+        permit,
+        query,
+        &[],
+        &named.pattern,
+        REFERENCE_LIMIT,
+        |mut hit| {
             let matches: Vec<_> = named
                 .matches(&hit.text, query.mode)
                 .filter(|(_, at)| in_code(&rules.syntax, &hit.text, *at))
@@ -365,8 +394,8 @@ fn search(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>, Str
             let wanted =
                 wanted.is_some_and(|wanted| matches.iter().any(|(kind, _)| wanted.contains(kind)));
             Some((hit.location, wanted))
-        })
-        .collect();
+        },
+    )?;
     let narrowed = definitions.iter().any(|(_, wanted)| *wanted);
     let mut found = sorted_from_origin(
         query,
@@ -388,17 +417,15 @@ fn search_references(
     limit: usize,
 ) -> Result<Vec<Location>, String> {
     // The generic search puts every backend's references in reading order.
-    let hits = run_search(
+    let found = run_search(
         permit,
         query,
         &["--fixed-strings", "--word-regexp"],
         &query.identifier,
         limit,
+        |hit| hit.location.column.is_some().then_some(hit.location),
     )?;
-    Ok(sorted_from_origin(
-        query,
-        hits.into_iter().map(|hit| hit.location),
-    ))
+    Ok(sorted_from_origin(query, found.into_iter()))
 }
 
 /// `locations` from the origin outward, as dumb-jump ranks them: the
@@ -431,15 +458,16 @@ fn sorted_from_origin(
 }
 
 /// Runs `rg` with `pattern` and `extra` arguments over the files of the
-/// query's mode under its root, keeping lines where the identifier stands
-/// as a whole symbol in code, up to `limit`.
-fn run_search(
+/// query's mode under its root, keeping what `confirm` makes of each line it
+/// reports, up to `limit` of them.
+fn run_search<T>(
     permit: &WorkerPermit,
     query: &XrefQuery,
     extra: &[&str],
     pattern: &str,
     limit: usize,
-) -> Result<Vec<Hit>, String> {
+    mut confirm: impl FnMut(Hit) -> Option<T>,
+) -> Result<Vec<T>, String> {
     let (root, mode) = (&query.root, query.mode);
     let mut command = Command::new("rg");
     command
@@ -477,11 +505,9 @@ fn run_search(
             let mut start = 0;
             while let Some(end) = pending[start..].iter().position(|byte| *byte == b'\n') {
                 let line = String::from_utf8_lossy(&pending[start..start + end]);
-                if let Some(hit) = hit_from_json(&line, root, &query.identifier, mode)
-                    .filter(|hit| hit.location.column.is_some())
-                {
+                if let Some(hit) = hit_from_json(&line, root, &query.identifier, mode) {
                     if seen.insert((hit.location.path.clone(), hit.location.line)) {
-                        hits.push(hit);
+                        hits.extend(confirm(hit));
                     }
                 }
                 start += end + 1;
@@ -731,8 +757,14 @@ mod tests {
         for line in ["// x", "f(); // x", "\"a x\"", "/* x */", "\"\\\" x\""] {
             assert!(!in_code(rust, line, at(line)), "{line:?}");
         }
+        // A quote in a character literal opens no string.
+        for line in ["f('\"', x)", "f('\\'', x)", "fn f<'a>(x: &'a str)"] {
+            assert!(in_code(rust, line, at(line)), "{line:?}");
+        }
         let lisp = &rules::EMACS_LISP.syntax;
         assert!(!in_code(lisp, "(f) ; x", 6));
+        assert!(in_code(lisp, "(f ?\" x)", 6));
+        assert!(in_code(lisp, "(f ?\\\" x)", 7));
         let python = &rules::PYTHON.syntax;
         assert!(!in_code(python, "'x'", 1));
         assert!(!in_code(python, "# x", 2));
@@ -831,6 +863,30 @@ mod tests {
         assert_eq!(ask("Found(1)", "Found"), lib(16));
         // A type position keeps only the type.
         assert_eq!(ask("-> Answer", "Answer"), lib(15));
+    }
+
+    #[test]
+    fn lines_matching_only_a_rule_head_do_not_crowd_out_definitions() {
+        if !rg_available() {
+            return;
+        }
+        // Each call line matches the field and variable rules' heads (the
+        // name at the start of a line), so `rg` reports it; only the whole
+        // rules can tell it is no definition.
+        let calls = "    search(1);\n".repeat(120);
+        let defs = format!("fn caller() {{\n{calls}}}\n\npub fn search() {{}}\n");
+        let project = Project::new(
+            "crowded",
+            &[
+                ("defs.rs", &defs),
+                ("use.rs", "fn u() {\n    search();\n}\n"),
+            ],
+        );
+        let query = project.query(&RUST_MODE, "use.rs", "search()", "search");
+        assert_eq!(
+            project.answer(&query),
+            ("found", vec![("defs.rs".to_owned(), 124)])
+        );
     }
 
     #[test]

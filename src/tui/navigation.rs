@@ -5893,6 +5893,7 @@ mod tests {
             &mut overlay,
             *destination,
             screen,
+            None,
         )
         .is_none());
         let view = nav.source_view.as_ref().unwrap();
@@ -5918,6 +5919,7 @@ mod tests {
             &mut overlay,
             *destination,
             screen,
+            None,
         )
         .expect("the document target continues through its open job");
         let opened = wait_for_opened(&continuation);

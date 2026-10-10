@@ -59,13 +59,17 @@ pub(crate) fn name_offsets<'a>(
     name: &'a str,
     mode: &'static MajorMode,
 ) -> impl Iterator<Item = usize> + 'a {
-    line.match_indices(name).filter_map(move |(at, _)| {
-        let before = line[..at].chars().next_back();
-        let after = line[at + name.len()..].chars().next();
-        (!before.is_some_and(|ch| mode.symbol_char(ch))
-            && !after.is_some_and(|ch| mode.symbol_char(ch)))
-        .then_some(at)
-    })
+    line.match_indices(name)
+        .map(|(at, _)| at)
+        .filter(move |at| whole_symbol(line, *at, at + name.len(), mode))
+}
+
+/// Whether `line[start..end]` is a whole symbol of `mode`'s text: no symbol
+/// character touches it on either side.
+pub(crate) fn whole_symbol(line: &str, start: usize, end: usize, mode: &'static MajorMode) -> bool {
+    let before = line[..start].chars().next_back();
+    let after = line[end..].chars().next();
+    !before.is_some_and(|ch| mode.symbol_char(ch)) && !after.is_some_and(|ch| mode.symbol_char(ch))
 }
 
 /// What one backend says about a query.

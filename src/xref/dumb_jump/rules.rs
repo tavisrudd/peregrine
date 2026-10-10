@@ -65,6 +65,18 @@ pub(crate) struct LineSyntax {
     pub(crate) block_comments: &'static [(&'static str, &'static str)],
     /// Characters that open and close a string; a backslash escapes.
     pub(crate) quotes: &'static [char],
+    /// How a character literal starts, so a quote inside one opens no
+    /// string: `'"'` in Rust and Go, `?"` in Emacs Lisp.
+    pub(crate) char_literal: Option<CharLiteral>,
+}
+
+/// The form of a character literal.
+#[derive(Clone, Copy)]
+pub(crate) enum CharLiteral {
+    /// Between two of this quote: `'x'`, `'\''`.
+    Quoted(char),
+    /// After this prefix: `?x`, `?\"`.
+    Prefixed(char),
 }
 
 /// A language's rules, contexts and line syntax.
@@ -150,6 +162,7 @@ const C_LIKE: LineSyntax = LineSyntax {
     line_comments: &["//"],
     block_comments: &[("/*", "*/")],
     quotes: &['"'],
+    char_literal: Some(CharLiteral::Quoted('\'')),
 };
 
 pub(crate) static RUST: DefinitionRules = DefinitionRules::new(
@@ -193,12 +206,15 @@ pub(crate) static RUST: DefinitionRules = DefinitionRules::new(
             capitalized: true,
             ..rule(
                 Variant,
-                r"^\s*JJJ\s*(?:\(.*\)|\{.*\}|=\s*-?\d+)?\s*,\s*$",
+                // A struct variant continued on the next line is not
+                // matched: `Name {` also starts every struct literal.
+                r"^\s*JJJ\s*(?:(?:\(.*\)|\{.*\}|=\s*-?\d+)?\s*,|\()\s*$",
                 &[
                     "    Test,",
                     "    Test(u8, String),",
                     "    Test { a: u8 },",
                     "    Test = 3,",
+                    "    Test(",
                 ],
                 &["    Test(x)", "    Tester,", "    Test => 1,", "Test();"],
             )
@@ -225,13 +241,14 @@ pub(crate) static RUST: DefinitionRules = DefinitionRules::new(
                 // A field declaration's type, not a literal field's value:
                 // only module path segments before a type's name.
                 Field,
-                r"^\s*(?:pub(?:\([^)]*\))?\s+)?JJJ\s*:\s*(?:[a-z_][a-z0-9_]*::)*(?:[A-Z][A-Za-z0-9_]*(?:<[^;=]*)?|(?:[ui](?:8|16|32|64|128|size)|f32|f64|bool|char|str|dyn|impl|fn)\b[^;=(]*|[&\[*(][^;=]*),\s*$",
+                r"^\s*(?:pub(?:\([^)]*\))?\s+)?JJJ\s*:\s*(?:[a-z_][a-z0-9_]*::)*(?:[A-Z][A-Za-z0-9_]*(?:<[^;=]*)?|(?:[ui](?:8|16|32|64|128|size)|f32|f64|bool|char|str|dyn|impl|fn)\b[^;=(]*|[&\[*(][^;=]*),\s*(?://.*)?$",
                 &[
                     "    test: usize,",
                     "    pub(crate) test: Option<PathBuf>,",
                     "    test: &'static [&'static str],",
                     "    test: std::path::PathBuf,",
                     "    test: Box<dyn Fn(u8)>,",
+                    "    test: u8, // a note",
                 ],
                 &[
                     "    test: 0,",
@@ -304,6 +321,7 @@ pub(crate) static PYTHON: DefinitionRules = DefinitionRules::new(
         line_comments: &["#"],
         block_comments: &[],
         quotes: &['"', '\''],
+        char_literal: None,
     },
 );
 
@@ -371,6 +389,7 @@ pub(crate) static GO: DefinitionRules = DefinitionRules::new(
         line_comments: &["//"],
         block_comments: &[("/*", "*/")],
         quotes: &['"', '`'],
+        char_literal: Some(CharLiteral::Quoted('\'')),
     },
 );
 
@@ -464,6 +483,7 @@ pub(crate) static SCRIPT: DefinitionRules = DefinitionRules::new(
         line_comments: &["//"],
         block_comments: &[("/*", "*/")],
         quotes: &['"', '\'', '`'],
+        char_literal: None,
     },
 );
 
@@ -542,5 +562,6 @@ pub(crate) static EMACS_LISP: DefinitionRules = DefinitionRules::new(
         line_comments: &[";"],
         block_comments: &[],
         quotes: &['"'],
+        char_literal: Some(CharLiteral::Prefixed('?')),
     },
 );

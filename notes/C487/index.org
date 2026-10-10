@@ -354,18 +354,33 @@ Design points that shaped it:
   regex it replaced (about 20 against 18 ms on this repository, one pinned
   core), nearly all of it =rg= running the larger alternation. That cost is
   accepted for the added kinds.
-- The field rules over-match: struct literal fields with a type-like value and
-  parameter lists split over lines look like declarations. Up to 400 lines are
-  read before narrowing so they cannot crowd out real definitions in the
-  80-result list. The tags-query task below would remove them.
+- =rg= reports every line that matches a rule's head, which for field,
+  variant and assignment rules is any line starting with the name. Each line
+  is confirmed against the whole rules as it streams in, and only confirmed
+  definitions count toward the limit (400 kept, 80 shown after narrowing, no
+  per-file cap); before the review fixed this, calls at line starts crowded
+  real definitions out.
+- The field rules over-match: struct literal fields with a type-like value
+  (=limit: RESULT_LIMIT,=) and parameter lists split over lines look like
+  declarations. The tags-query task below would remove them.
 - Results in other files now read by path and line; the old order used the
   distance from point's line number in another file, which meant nothing.
 - The jump note travels on the =OpenJob= (=src/tui/async_open.rs=, outside the
   listed paths), because an open clears the frame's echo notice when it lands.
+  The link-finishing functions in =src/tui.rs= take the note too: a jump within
+  the window's own file echoes it at once, a chained open carries it on, and a
+  failure drops it.
 
-Limits: comments and strings spanning lines (block comment interiors, Python
-docstrings, Rust raw strings) are not seen, and a path qualifier
-(=xref::Location=) does not yet prefer the file of that module.
+Limits:
+- Comments and strings spanning lines (block comment interiors, Python
+  docstrings, Rust raw strings) are not seen.
+- A path qualifier (=xref::Location=) does not yet prefer the file of that
+  module.
+- A Rust struct variant whose fields start on the next line (=File {=) is not
+  matched, since =Name {= also starts every struct literal.
+- Assignment rules list reassignments as definitions: Go's =name = value= in a
+  =var= or =const= block looks like =err = f()= in a function, as do Python
+  variables and JavaScript class fields; dumb-jump does the same.
 
 * TODO Tags-query confirmation for project search
 :PROPERTIES:

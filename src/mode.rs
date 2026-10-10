@@ -279,15 +279,12 @@ impl MajorMode {
 
     /// Whether `ch` can be part of a symbol in this mode's text.
     pub(crate) fn symbol_char(&'static self, ch: char) -> bool {
-        ch == '_' || ch.is_alphanumeric() || self.symbol_chars().contains(ch)
-    }
-
-    /// The characters besides letters, digits and `_` that a symbol of this
-    /// mode's text may contain.
-    pub(crate) fn symbol_chars(&'static self) -> &'static str {
-        self.lineage()
-            .find_map(|mode| mode.symbol_chars)
-            .unwrap_or("")
+        ch == '_'
+            || ch.is_alphanumeric()
+            || self
+                .lineage()
+                .find_map(|mode| mode.symbol_chars)
+                .is_some_and(|chars| chars.contains(ch))
     }
 
     /// What makes the buffer special, for a buffer the session makes
