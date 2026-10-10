@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C434
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report: headline links in ? / *help* do not work; inspect target formatting and org-mode derivation. The *help* buffer must use ov cwd so x f starts there.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 18:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 19:28]
+  Note: Implemented and verified in 6d648d48.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -145,8 +149,7 @@ those remaining behavior and warm-input boundaries.
 
 The control is the production source at =8c687b69=, source-identical to the
 retained header-link arm; the intervening shell seed and embedded README changes
-are disclosed rather than claimed identical. Candidate revision is the C434
-implementation commit containing this note. Both arms use the shared retention
+are disclosed rather than claimed identical. Candidate revision is [[file-rev:6d648d48:src/tui.rs][6d648d48]]. Both arms use the shared retention
 script's Rust 1.99.0 release recipe and paired tests. Reproduction uses the
 candidate revision's default corpus plus the named fixture, the default face
 policy, =source_scroll_harness= at 100x30 and 54x30 with six rounds, and picker
