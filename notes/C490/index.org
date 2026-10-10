@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C490
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requests subtle colors for zoxide directory choices, starting with x f listing colors.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 21:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 21:37]
+  Note: Verified fix 1dc702e6; UI, allocation and retained comparison gates pass
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -70,10 +74,11 @@ directory, file-picker and standalone callers. Private-tmux screenshots of
 zoxide and the unchanged =x f= styling were reviewed at both widths; selected
 commands were not executed. Workspace tests and Clippy passed.
 
-The retained comparison used [[file-rev:8f90dd3b:notes/C1/report--code-review-2026-09-28.org][the C1 corpus document]] (SHA-256
+The retained comparison used [[file-rev:b5cea3e2:notes/C1/report--code-review-2026-09-28.org][the C1 corpus document]] (SHA-256
 =8f90dd3b1b470130d98e87f9f84942d32bac602d1e08dc99883af7c0dd4ccab3=), zero
-synthetic blocks, six rotating A/A/A-B rounds, six path layouts and widths 100
-and 54. Output parity held and all counters were fully enabled. Median
+synthetic blocks, six rotating control, candidate and control-null rounds, six
+path layouts and widths 100 and 54. Output parity held and all counters were
+fully enabled. Median
 candidate/control instruction ratios were 1.00015 at 100 columns and 1.00026
 at 54; A/A ratios were 1.00008 and 0.99995, within layout variation. The
 source-scroll and find-file picker supplements had parity and no failures;
