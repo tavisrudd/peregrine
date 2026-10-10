@@ -170,7 +170,10 @@ A session that starts with a bare `go` runs this loop without asking:
 3. After each fix: run the code checks and the docs check, commit the fix with
    its doc and note updates, and mark the finding and card task `DONE`.
 4. At a verified card gate: run `c set <ID> done --note ...` naming the commits,
-   then commit the card and lane files. When the user requests continuous
+   then commit the card and lane files. If the task's work has been merged,
+   deploy committed main with `make deploy` as part of closing the task. This
+   is standing user authorization to deploy without asking again.
+   When the user requests continuous
    execution, take the first eligible next card from `c next` and continue;
    do not require another `go`. Stop at the first of:
    - the assigned bounded task ends without continuous execution requested;
