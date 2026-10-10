@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C498
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-10: spike in a worktree on making new outline providers mostly grammar, outline query and mode registration, with shared extraction and reusable fixtures
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12781-b17c-7920-8dd3-70e7a279862a
+:ID: org:01a12795-9112-71b3-b1ca-5321fd5a91d7
+:ADDED: [2026-10-10 Sat 13:51]
+:END:
+#+title: C498 — Spike shared query-driven outline extraction
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12795-9112-71b3-b1ca-532020ae7fe1
+:ADDED: [2026-10-10 Sat 13:51]
+:END:
+
+The user requests an isolated implementation spike of the reusable outline route
+from [[file:../C497/index.org][the coverage research]]. New providers should mostly
+supply a grammar, a mode-owned query and loader registration. Shared code should
+build source-ordered symbols with hierarchy, names and extents for the existing
+UI. This is an experiment retained on its branch, not authorization to merge or
+deploy the prototype.
+
+Use Bash and Java as contrasting new providers: shell function declarations and
+nested Java types, constructors and methods. Existing providers stay in place.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12795-9112-71b3-b1ca-531f6639fc13
+:ADDED: [2026-10-10 Sat 13:51]
+:END:
+
+- Allowed paths: Cargo.toml, Cargo.lock, src/source_outline.rs and its modules,
+  src/mode.rs, tests/source_zoom.rs, README.md, affected source-view and navigation
+  context docs, and this card/report. No custom tree UI or worker lifecycle.
+- Gate: both new modes exercise one shared extractor; reusable fixtures verify
+  names, hierarchy, full source extents and structural paths. Include malformed,
+  duplicate, Unicode and boundary cases. Demonstrate a small mode fact hook or
+  shared builder usable by non-query providers without migrating them.
+- Verify the real UI at desktop and phone widths. Run required code/doc checks,
+  independent review and a retained release comparison for existing outline paths.
+  Record cold extraction cost and limits rather than claim a performance win.
+- Finish with committed spike evidence, an implementation recommendation and
+  remaining limitations. Preserve the worktree for review; do not merge it.
+
+* TODO Shared extractor and providers
+:PROPERTIES:
+:ID: org:01a12795-9112-71b3-b1ca-531e3d81f1aa
+:ADDED: [2026-10-10 Sat 13:51]
+:END:
+
+Define the capture convention and provider fact boundary, compile mode queries
+once outside input/drawing, and normalize entries through one shared builder.
+Add Bash and Java descriptors and loader rules with doc strings. The mode only
+answers syntax questions; shared code owns traversal, labels and hierarchy.
+
+* TODO Spike validation and recommendation
+:PROPERTIES:
+:ID: org:01a12796-8c28-723f-8142-91883d10dbde
+:ADDED: [2026-10-10 Sat 13:52]
+:END:
+
+Test source extents and shared structural consumers, exercise the terminal at
+100 and 54 columns, independently review the implementation, and compare retained
+control/candidate existing-language outlines. Record what an additional provider
+requires, where hooks remain necessary, and whether the abstraction earns adoption.
+
