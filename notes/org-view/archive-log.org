@@ -378,6 +378,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-10 Sat 12:12] [[file:../C494/index.org][C494]] — Implemented in f4069080; terminal, code and release comparison gates passed.
 - [2026-10-10 Sat 12:38] [[file:../C495/index.org][C495]] — Verified appearance fix d5c0e0da, terminal checks, allocation regression and release comparison.
 - [2026-10-10 Sat 13:02] [[file:../C496/index.org][C496]] — 122a43dc; desktop and phone counts, clipping, editing and lifecycle verified
+- [2026-10-10 Sat 13:41] [[file:../C497/index.org][C497]] — Research and sourced recommendations in 10093b30; implementation remains follow-up work
 * meta
 :PROPERTIES:
 :LANE:     org-view

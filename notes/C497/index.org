@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C497
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-10: research extending outline trees to more source languages and textual formats; determine whether compiled tree-sitter grammars are sufficient
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-10 Sat 13:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12781-b17c-7920-8dd3-70e7a279862a
+- Card state STARTED → DONE [2026-10-10 Sat 13:41]
+  Note: Research and sourced recommendations in 10093b30; implementation remains follow-up work
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12781-b17c-7920-8dd3-70e7a279862a
 :END:
