@@ -3,6 +3,29 @@
 use crate::render::visible_width;
 use unicode_width::UnicodeWidthChar;
 
+/// Colour path directory segments by their distance from the basename.
+pub(super) fn color_directory_segments(label: &str) -> String {
+    let Some((directory, basename)) = label.rsplit_once('/') else {
+        return label.to_owned();
+    };
+    let directory = &label[..directory.len() + 1];
+    let segment_count = directory.bytes().filter(|byte| *byte == b'/').count();
+    let mut styled = String::with_capacity(label.len() + segment_count * 24);
+    for (index, segment) in directory.split_inclusive('/').enumerate() {
+        let face = match segment_count - index - 1 {
+            0 => &super::faces::FILE_PICKER_DIRECTORY_NEAR,
+            1 => &super::faces::FILE_PICKER_DIRECTORY_MIDDLE,
+            2 => &super::faces::FILE_PICKER_DIRECTORY_FAR,
+            _ => &super::faces::FILE_PICKER_DIRECTORY_DISTANT,
+        };
+        styled.push_str(face.ansi);
+        styled.push_str(segment);
+    }
+    styled.push_str("\x1b[0m");
+    styled.push_str(basename);
+    styled
+}
+
 pub(super) fn compact_path_label(label: &str, width: usize) -> String {
     if visible_width(label) <= width {
         return label.to_owned();

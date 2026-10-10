@@ -588,7 +588,8 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/label.rs=: Unicode label widths, allocation-free =LabelFit= planning,
   shortened label output and path-aware echo-message elision. Header, modeline,
   document title and echo composition share these policies. File and directory
-  choice preparation also shares its tail-preserving path fitter.
+  choice preparation also shares its tail-preserving path fitter and
+  depth-based directory coloring.
 - =src/tui/modeline.rs=: shared buffer/path label formatting, =ModelineData=,
   =ModelineCache= and modeline filename hit testing. App and SourceView retain
   their cache fields and expose resource freshness through the data trait.
@@ -1128,8 +1129,9 @@ deferred Enter and explicit picker acceptance are revoked before replacement.
 
 Long directory choices use the existing tail-preserving path label fitter,
 now shared with the project file picker. Matching retains full immutable path
-labels; projection prepares the fitted labels and visible match offsets on a
-worker. Drawing and idle polling add no path fitting or candidate scan.
+labels; projection prepares the fitted labels, visible match offsets and the
+same depth-based directory faces used by the project file picker on a worker.
+Drawing and idle polling add no path fitting, candidate scan or path styling.
 
 
 * Link companion allocation

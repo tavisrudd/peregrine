@@ -3,14 +3,14 @@
 mod release;
 
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
-use super::label::compact_path_label;
+use super::label::{color_directory_segments, compact_path_label};
 use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::visit_ring::{RingEntry, VisitRing};
 use super::window::{FrameLayout, IconLabelRequest, LocationScope, ResponsivePolicy};
 use super::{
     canvas::Canvas,
-    faces, related_map,
+    related_map,
     search_ui::{begin_result, draw_query_prompt, end_result, match_patch, SearchSelection},
     selection_counter, visible_width, Orderless, SEARCH_PROMPT_STYLE,
 };
@@ -1162,28 +1162,6 @@ fn candidate_label_for_relative(path: &Path, relative: &Path) -> String {
         return name;
     }
     display_home_path(relative)
-}
-
-fn color_directory_segments(label: &str) -> String {
-    let Some((directory, basename)) = label.rsplit_once('/') else {
-        return label.to_owned();
-    };
-    let directory = &label[..directory.len() + 1];
-    let segment_count = directory.bytes().filter(|byte| *byte == b'/').count();
-    let mut styled = String::with_capacity(label.len() + segment_count * 24);
-    for (index, segment) in directory.split_inclusive('/').enumerate() {
-        let face = match segment_count - index - 1 {
-            0 => &faces::FILE_PICKER_DIRECTORY_NEAR,
-            1 => &faces::FILE_PICKER_DIRECTORY_MIDDLE,
-            2 => &faces::FILE_PICKER_DIRECTORY_FAR,
-            _ => &faces::FILE_PICKER_DIRECTORY_DISTANT,
-        };
-        styled.push_str(face.ansi);
-        styled.push_str(segment);
-    }
-    styled.push_str("\x1b[0m");
-    styled.push_str(basename);
-    styled
 }
 
 /// Worker-prepared file labels and rank order for a project scan. `notice`

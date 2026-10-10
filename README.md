@@ -1510,8 +1510,9 @@ to show the full label and query.
 `M-z` or `M-x zoxide-jump` opens ov's searchable directory menu. Choices come
 only from `zoxide query --list`, in zoxide's order. The focused directory is
 previewed on the right through the shared directory preview; narrow terminals
-use the existing responsive layout. Type to filter, use Up/Down or `C-p`/`C-n`
-to move, and press `RET` to choose. `ESC` or `C-g` cancels.
+use the existing responsive layout. Directory segments use the same depth
+colors as `x f`. Type to filter, use Up/Down or `C-p`/`C-n` to move, and press
+`RET` to choose. `ESC` or `C-g` cancels.
 
 In `x d`, `x f` or `ov pick`, choosing a directory starts a fresh empty search in that
 same interface at the chosen directory. From another buffer, it opens `x d`

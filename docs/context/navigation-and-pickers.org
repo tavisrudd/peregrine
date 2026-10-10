@@ -1228,6 +1228,11 @@ projection, selection, directory previews and drawing use the same controller
 as directory mode. Preview loading delegates to the directory source and never
 adds preview entries to the menu's choices. A generic preview option permits
 a listed cwd to show its preview instead of treating it as a protected root.
+Projected path labels reuse the project file picker's depth-based directory
+faces, while matching continues to use the unstyled fitted label.
+The worker projection keeps its existing =16n + 128= total-allocation ceiling;
+the coloring helper adds exactly one warmed allocation per choice. Shared theme
+initialization is outside that helper measurement.
 
 Acceptance validates the directory and resolves fresh project/invocation
 endpoints on a cancellable worker. A matching live owner applies the result

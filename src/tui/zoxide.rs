@@ -6,6 +6,7 @@ use super::entry_view::{
 };
 use super::file_picker::FilePicker;
 use super::keymap::Command;
+use super::label::{color_directory_segments, compact_path_label};
 use super::navigation::{BufferKey, Navigation};
 use super::root_policy::RootPolicy;
 use super::window::{
@@ -141,8 +142,7 @@ impl Snapshot {
         for choice in &self.choices {
             permit.check()?;
             if matcher.matches(choice.label.as_str()) {
-                let label =
-                    super::label::compact_path_label(&choice.label, columns.saturating_sub(2));
+                let label = compact_path_label(&choice.label, columns.saturating_sub(2));
                 let highlights = matcher
                     .ranges(&label)
                     .into_iter()
@@ -150,7 +150,7 @@ impl Snapshot {
                     .collect();
                 rows.push(EntryRow {
                     candidate: None,
-                    text: format!("  {label}"),
+                    text: format!("  {}", color_directory_segments(&label)),
                     highlights,
                     level: 0,
                     matched: true,
@@ -468,19 +468,73 @@ mod tests {
                 .unwrap();
             let projection = facts.project(30, 24, None, &permit).unwrap();
             let row = &projection.rows[0];
-            assert!(row.text.starts_with("  …"));
-            assert!(row.text.ends_with("target-directory"));
-            assert!(crate::render::visible_width(&row.text) <= 24);
+            let text = super::super::strip_ansi(&row.text);
+            assert!(text.starts_with("  …"));
+            assert!(text.ends_with("target-directory"));
+            assert!(crate::render::visible_width(&text) <= 24);
             assert_eq!(
                 row.target.as_ref().unwrap().0.as_os_str(),
                 Path::new(path).as_os_str()
             );
             for &(start, end) in &row.highlights {
-                assert!(start >= 2 && end <= row.text.chars().count());
-                let highlighted: String = row.text.chars().skip(start).take(end - start).collect();
+                assert!(start >= 2 && end <= text.chars().count());
+                let highlighted: String = text.chars().skip(start).take(end - start).collect();
                 assert!(highlighted.contains("target"));
             }
         }
+    }
+
+    #[test]
+    fn compact_unicode_paths_keep_directory_faces_and_match_cells() {
+        let permit = WorkerPermit::for_test();
+        let path = "/long-parent/界/target-directory";
+        let snapshot = Snapshot::from_output(
+            Path::new("/origin"),
+            format!("{path}\n").as_bytes(),
+            &permit,
+        )
+        .unwrap();
+        let projection = snapshot.project("target", 8, 26, None, &permit).unwrap();
+        let row = &projection.rows[0];
+        let text = super::super::strip_ansi(&row.text);
+        assert_eq!(text, "  …ent/界/target-directory");
+        let match_byte = text.find("target").unwrap();
+        let match_char = text[..match_byte].chars().count();
+        assert_eq!(row.highlights, vec![(match_char, match_char + 6)]);
+
+        let mut tree = super::super::outline_tree::OutlineTree::new(1);
+        tree.cursor = 1;
+        let mut canvas = Canvas::new(26, 1);
+        let expected_match_background = canvas.style_of(&super::super::faces::SEARCH_MATCH).bg;
+        let expected_near_foreground = canvas
+            .style_of(&super::super::faces::FILE_PICKER_DIRECTORY_NEAR)
+            .fg;
+        let expected_middle_foreground = canvas
+            .style_of(&super::super::faces::FILE_PICKER_DIRECTORY_MIDDLE)
+            .fg;
+        let near_byte = text.find("界").unwrap();
+        let near_column = crate::render::visible_width(&text[..near_byte]);
+        let match_column = crate::render::visible_width(&text[..match_byte]);
+        tree.draw_with_selection(
+            &projection,
+            &mut canvas,
+            super::super::outline_tree::TreeViewport {
+                body_start: 0,
+                height: 1,
+                width: 26,
+            },
+            None,
+            super::super::outline_tree::TreeDrawing {
+                focused: true,
+                active: true,
+                selection: super::super::outline_tree::TreeSelection::None,
+            },
+        );
+        let painted = canvas.row(0);
+        assert_eq!(painted[2].fg, expected_middle_foreground);
+        assert_eq!(painted[near_column].fg, expected_near_foreground);
+        assert_eq!(painted[match_column].bg, expected_match_background);
+        assert_ne!(painted[match_column - 1].bg, expected_match_background);
     }
 
     fn menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
@@ -529,12 +583,31 @@ mod tests {
                 snapshot.prepare("choice", count, None, &permit).unwrap()
             });
             assert_eq!(projection.rows.len(), count);
-            // Each worker row owns its label, path and match ranges. Fixed query
-            // parsing and geometrically growing row storage have a separate cap.
+            // Each worker row owns its label, styled path, path and match ranges.
+            // Fixed query parsing and geometrically growing row storage have a
+            // separate cap.
             assert!(
                 allocations <= (count as u64) * 16 + 128,
                 "{count}: {allocations}"
             );
+        }
+    }
+    #[test]
+    fn path_coloring_adds_one_bounded_allocation_per_choice() {
+        let labels: Vec<String> = (0..256)
+            .map(|index| format!("/parent-{index}/nested/choice"))
+            .collect();
+        // Resolve the shared theme faces before counting per-choice strings.
+        std::hint::black_box(color_directory_segments(&labels[0]));
+        for count in [16, 256] {
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                let mut bytes = 0;
+                for label in &labels[..count] {
+                    bytes += color_directory_segments(label).len();
+                }
+                std::hint::black_box(bytes);
+            });
+            assert_eq!(allocations, count as u64);
         }
     }
     #[test]

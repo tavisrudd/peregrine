@@ -40,13 +40,53 @@ contrast and directory previews intact. Cover both ordinary callers and ov pick.
 Gate: readable colored directory choices at desktop and phone widths, with
 matching x f styling and no new per-frame filesystem work.
 
-* TODO Color zoxide directory choices like find-file listings
+* DONE Color zoxide directory choices like find-file listings
 :PROPERTIES:
 :ID: org:01a123ec-6225-74b8-b030-a01d5c21c59f
 :ADDED: [2026-10-09 Fri 20:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 21:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Reuse the existing listing colors for native zoxide paths. Read routed picker,
 drawing and performance context before defining allowed implementation paths.
 Add focused regression coverage, update user and context docs, and inspect real
 desktop and phone terminal screenshots before closing the card.
+
+The shared path-coloring helper now serves both file results and zoxide
+projections. Zoxide matching remains based on plain fitted labels; the shared
+tree painter applies match cells over the directory faces. Coloring adds one
+owned styled string allocation per projected path and no draw-loop work. The
+projection allocation test bounds total allocation linearly and confirms the
+single warmed allocation per choice. The expected work is one additional
+path-label traversal per candidate on the existing preparation worker; no new
+filesystem work occurs.
+
+The completed-frame zoxide checker passed at 100 and 54 columns for source,
+directory, file-picker and standalone callers. Private-tmux screenshots of
+zoxide and the unchanged =x f= styling were reviewed at both widths; selected
+commands were not executed. Workspace tests and Clippy passed.
+
+The retained comparison used [[file-rev:8f90dd3b:notes/C1/report--code-review-2026-09-28.org][the C1 corpus document]] (SHA-256
+=8f90dd3b1b470130d98e87f9f84942d32bac602d1e08dc99883af7c0dd4ccab3=), zero
+synthetic blocks, six rotating A/A/A-B rounds, six path layouts and widths 100
+and 54. Output parity held and all counters were fully enabled. Median
+candidate/control instruction ratios were 1.00015 at 100 columns and 1.00026
+at 54; A/A ratios were 1.00008 and 0.99995, within layout variation. The
+source-scroll and find-file picker supplements had parity and no failures;
+their observed differences were within the control-null spread. These common
+render and picker workloads do not execute zoxide path projection, so they
+confirm no visible regression in shared drawing paths rather than measuring
+the styling work itself. Both builds used rustc 1.99.0 (b940084d7,
+2026-09-28). The clean control was b5cea3e22ded with application SHA-256
+=4be233815a45c207b192b8ddc05ffc67e75bc583c1c7e791ce44f1bed72c2227=; the
+candidate source/test digest was
+=0a0818ce79a5953535447967fddce4cd417159696990bdcd4ce50be34f119f97= and its
+README digest was
+=78cdae4df014a1cec8cbb1cd522b209cf8501912b36499eebf2f4194b3bae948=. The
+measurement pinned runs to CPU 18 with address randomization disabled via
+=setarch -R= and used the six-event =perf stat= set. The build and comparison
+recipes are =scripts/retain-bin.sh --tests= and =scripts/bench_ab.py=.
