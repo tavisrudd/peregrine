@@ -677,7 +677,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   uses eleven allocations per frame in the title fixture for shared prompt and
   row painting; the title cache adds none.
 - =M-.= is split as in Emacs xref. The picker in =src/tui/xref.rs= is the
-  one xref UI; it builds an =XrefQuery= and runs =xref::find_definitions= on a
+  one xref UI; it builds an =XrefQuery= and runs =xref::find= on a
   worker. =src/xref.rs= asks the buffer's major mode for its ordered
   =XrefBackend= list (=MajorMode::xref_backends=, inherited through the
   lineage, filtered by each backend's =applies=). Every backend starts at once
@@ -696,6 +696,17 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   the column (=aim_at_link=, or the new-view path) and its landing pulse
   covers the name at that offset (=LinkPulse::at=, =Canvas::pulse_columns_at=,
   =LiteralLine::pulse_columns=) rather than its first occurrence or the line.
+- =M-k= (=core/xref-find-references=) is the same picker with
+  =Search::References=: =XrefBackend::references= defaults to a pass. Locals
+  lists the uses of a local binding below file level, its binding included
+  (=locals::references=: the item around point is parsed, =Bindings= collects
+  scopes and bindings once, and every name node in the binding's scope that
+  resolves to it is kept). The language server asks =textDocument/references=
+  with the declaration included, reading each target file once for snippets.
+  Dumb-jump runs =rg --fixed-strings --word-regexp= and keeps lines where
+  =name_column= finds the name as a whole symbol. =xref::find= sorts
+  references into reading order, the origin's file first; the picker's
+  "single result opens, several choose" rule is shared with =M-.=.
 - Nothing in =M-.= blocks the UI thread. =XrefPicker::new= does in-memory
   work only: point's line and byte from the loaded buffer, the symbol at point
   (its two inference regexes compile once per process) and an =Arc= of the

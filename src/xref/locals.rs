@@ -153,6 +153,32 @@ impl XrefBackend for Locals {
             },
         )
     }
+
+    fn references(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
+        let (Some((grammar, language)), Some(source), Some(point)) =
+            (query.mode.locals(), query.source.as_deref(), query.point)
+        else {
+            return Ok(Answer::Pass);
+        };
+        Ok(
+            match references(
+                grammar,
+                &language,
+                query.mode.parses_in_pieces(),
+                source,
+                point,
+                &query.identifier,
+                permit,
+            )? {
+                Some(uses) if !uses.is_empty() => Answer::Found(
+                    uses.into_iter()
+                        .map(|byte| location(query, source, byte))
+                        .collect(),
+                ),
+                _ => Answer::Pass,
+            },
+        )
+    }
 }
 
 /// The location of the definition starting at `byte` of the origin buffer.
@@ -395,6 +421,163 @@ fn point_at(source: &[u8], at: usize) -> tree_sitter::Point {
     }
 }
 
+/// The reference at `point` in `tree`: the start of the name node there, or
+/// `point` itself when point is not on one; `None` when the name there is
+/// a field, path segment or other name that scope does not resolve.
+fn reference_at(
+    grammar: &LocalsGrammar,
+    tree: &Tree,
+    source: &[u8],
+    point: usize,
+    name: &str,
+) -> Option<usize> {
+    let root = tree.root_node();
+    let at_point = [point, point.saturating_sub(1)].into_iter().find_map(|at| {
+        root.named_descendant_for_byte_range(at, at)
+            .filter(|node| node.utf8_text(source).ok() == Some(name))
+    });
+    match at_point {
+        Some(node) if !grammar.scoped_name(node) => None,
+        Some(node) => Some(node.start_byte()),
+        None => Some(point),
+    }
+}
+
+/// Every scope in a parse and every binding of one name, ready to resolve
+/// references to it.
+struct Bindings {
+    /// Innermost first: a smaller scope nests inside a larger one.
+    scopes: Vec<Scope>,
+    definitions: Vec<Definition>,
+    /// The parse's root extent: a binding of that scope is file-level.
+    root: (usize, usize),
+}
+
+impl Bindings {
+    fn collect(
+        grammar: &LocalsGrammar,
+        query: &Query,
+        tree: &Tree,
+        source: &[u8],
+        name: &str,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
+        let root = tree.root_node();
+        let mut scopes = Vec::new();
+        let mut bindings = Vec::new();
+        let names = query.capture_names();
+        let mut cursor = QueryCursor::new();
+        let mut matches = cursor.matches(query, root, source);
+        let mut seen = 0;
+        while let Some(found) = matches.next() {
+            seen += 1;
+            if seen % MATCHES_PER_CHECK == 0 {
+                permit.check()?;
+            }
+            let declared = found
+                .captures
+                .iter()
+                .find(|capture| names[capture.index as usize] == "local.declaration")
+                .map(|capture| capture.node.end_byte());
+            for capture in found.captures {
+                let node = capture.node;
+                let reach = match names[capture.index as usize] {
+                    kind @ ("local.scope" | "local.scope.shallow") => {
+                        scopes.push(Scope {
+                            start: node.start_byte(),
+                            end: node.end_byte(),
+                            shallow: kind == "local.scope.shallow",
+                        });
+                        continue;
+                    }
+                    "local.definition" => Reach::Ordered,
+                    "local.definition.hoisted" => Reach::Hoisted,
+                    "local.definition.outer" => Reach::Outer,
+                    _ => continue,
+                };
+                collect(grammar, node, source, name, &mut |start| {
+                    bindings.push((start, declared.unwrap_or(start), reach))
+                });
+            }
+        }
+        permit.check()?;
+        scopes.sort_by_key(|scope| (scope.size(), scope.start));
+        scopes.dedup_by_key(|scope| (scope.start, scope.end));
+        let mut collected = Self {
+            scopes,
+            definitions: Vec::new(),
+            root: (root.start_byte(), root.end_byte()),
+        };
+        collected.definitions = bindings
+            .into_iter()
+            .filter_map(|(start, visible_from, reach)| {
+                let scope = collected.innermost(start, None)?;
+                let scope = match reach {
+                    Reach::Outer => collected.innermost(start, Some(scope))?,
+                    Reach::Ordered | Reach::Hoisted => scope,
+                };
+                Some(Definition {
+                    start,
+                    visible_from,
+                    hoisted: reach != Reach::Ordered,
+                    scope,
+                })
+            })
+            .collect();
+        Ok(collected)
+    }
+
+    /// The innermost scope holding `byte`, strictly around `outside` when
+    /// given.
+    fn innermost(&self, byte: usize, outside: Option<Scope>) -> Option<Scope> {
+        self.scopes.iter().copied().find(|scope| {
+            scope.contains(byte)
+                && outside.is_none_or(|inner| {
+                    scope.start <= inner.start && inner.end <= scope.end && *scope != inner
+                })
+        })
+    }
+
+    /// Whether `reference` is a hoisted binding itself, whose other
+    /// definitions the project search lists.
+    fn hoisted_at(&self, reference: usize) -> bool {
+        self.definitions
+            .iter()
+            .any(|definition| definition.hoisted && definition.start == reference)
+    }
+
+    /// The binding the reference at `reference` sees.
+    fn resolve(&self, reference: usize) -> Option<&Definition> {
+        let reference_scope = self.innermost(reference, None);
+        let visible = |definition: &&Definition| {
+            definition.scope.contains(reference)
+                && (!definition.scope.shallow || reference_scope == Some(definition.scope))
+        };
+        let depth = |definition: &Definition| definition.scope.size();
+        // An ordered binding made before the reference in the innermost
+        // scope wins; failing that, a hoisted binding anywhere in the scope.
+        let before = self
+            .definitions
+            .iter()
+            .filter(visible)
+            .filter(|definition| {
+                definition.start == reference || definition.visible_from <= reference
+            })
+            .min_by_key(|definition| (depth(definition), usize::MAX - definition.start));
+        before.or_else(|| {
+            self.definitions
+                .iter()
+                .filter(visible)
+                .filter(|definition| definition.hoisted)
+                .min_by_key(|definition| (depth(definition), definition.start))
+        })
+    }
+
+    fn file_level(&self, definition: &Definition) -> bool {
+        (definition.scope.start, definition.scope.end) == self.root
+    }
+}
+
 /// Resolves the reference at `point` in `tree`.
 fn analyse(
     grammar: &LocalsGrammar,
@@ -405,119 +588,98 @@ fn analyse(
     name: &str,
     permit: &WorkerPermit,
 ) -> Result<Outcome, String> {
-    let root = tree.root_node();
-
-    // The reference: the name node at point, if point is on one. A name in
-    // a field or path position is not a scoped reference at all.
-    let at_point = [point, point.saturating_sub(1)].into_iter().find_map(|at| {
-        root.named_descendant_for_byte_range(at, at)
-            .filter(|node| node.utf8_text(source).ok() == Some(name))
-    });
-    let reference = match at_point {
-        Some(node) if !grammar.scoped_name(node) => return Ok(Outcome::Pass),
-        Some(node) => node.start_byte(),
-        None => point,
+    let Some(reference) = reference_at(grammar, tree, source, point, name) else {
+        return Ok(Outcome::Pass);
     };
-
-    let mut scopes = Vec::new();
-    let mut bindings = Vec::new();
-    let names = query.capture_names();
-    let mut cursor = QueryCursor::new();
-    let mut matches = cursor.matches(query, root, source);
-    let mut seen = 0;
-    while let Some(found) = matches.next() {
-        seen += 1;
-        if seen % MATCHES_PER_CHECK == 0 {
-            permit.check()?;
-        }
-        let declared = found
-            .captures
-            .iter()
-            .find(|capture| names[capture.index as usize] == "local.declaration")
-            .map(|capture| capture.node.end_byte());
-        for capture in found.captures {
-            let node = capture.node;
-            let reach = match names[capture.index as usize] {
-                kind @ ("local.scope" | "local.scope.shallow") => {
-                    scopes.push(Scope {
-                        start: node.start_byte(),
-                        end: node.end_byte(),
-                        shallow: kind == "local.scope.shallow",
-                    });
-                    continue;
-                }
-                "local.definition" => Reach::Ordered,
-                "local.definition.hoisted" => Reach::Hoisted,
-                "local.definition.outer" => Reach::Outer,
-                _ => continue,
-            };
-            collect(grammar, node, source, name, &mut |start| {
-                bindings.push((start, declared.unwrap_or(start), reach))
-            });
-        }
-    }
-    permit.check()?;
-    // Innermost first: a smaller scope nests inside a larger one.
-    scopes.sort_by_key(|scope| (scope.size(), scope.start));
-    scopes.dedup_by_key(|scope| (scope.start, scope.end));
-    let innermost = |byte: usize, outside: Option<Scope>| {
-        scopes.iter().copied().find(|scope| {
-            scope.contains(byte)
-                && outside.is_none_or(|inner| {
-                    scope.start <= inner.start && inner.end <= scope.end && *scope != inner
-                })
-        })
-    };
-    let definitions: Vec<Definition> = bindings
-        .into_iter()
-        .filter_map(|(start, visible_from, reach)| {
-            let scope = innermost(start, None)?;
-            let scope = match reach {
-                Reach::Outer => innermost(start, Some(scope))?,
-                Reach::Ordered | Reach::Hoisted => scope,
-            };
-            Some(Definition {
-                start,
-                visible_from,
-                hoisted: reach != Reach::Ordered,
-                scope,
-            })
-        })
-        .collect();
-    if definitions
-        .iter()
-        .any(|definition| definition.hoisted && definition.start == reference)
-    {
+    let bindings = Bindings::collect(grammar, query, tree, source, name, permit)?;
+    if bindings.hoisted_at(reference) {
         return Ok(Outcome::Pass);
     }
-    let reference_scope = innermost(reference, None);
-    let visible = |definition: &&Definition| {
-        definition.scope.contains(reference)
-            && (!definition.scope.shallow || reference_scope == Some(definition.scope))
-    };
-    let depth = |definition: &Definition| definition.scope.size();
-    // An ordered binding made before the reference in the innermost scope
-    // wins; failing that, a hoisted binding anywhere in the scope.
-    let before = definitions
-        .iter()
-        .filter(visible)
-        .filter(|definition| definition.start == reference || definition.visible_from <= reference)
-        .min_by_key(|definition| (depth(definition), usize::MAX - definition.start));
-    let hoisted = || {
-        definitions
-            .iter()
-            .filter(visible)
-            .filter(|definition| definition.hoisted)
-            .min_by_key(|definition| (depth(definition), definition.start))
-    };
-    let root_scope = (root.start_byte(), root.end_byte());
-    Ok(match before.or_else(hoisted) {
+    Ok(match bindings.resolve(reference) {
         Some(definition) => Outcome::Found {
             start: definition.start,
-            file_level: (definition.scope.start, definition.scope.end) == root_scope,
+            file_level: bindings.file_level(definition),
         },
         None => Outcome::NotFound,
     })
+}
+
+/// The start bytes of every use of the local binding the name at `point`
+/// refers to, its binding included, in order; `None` when the name there is
+/// not a local binding below file level, whose uses another backend lists.
+fn references(
+    grammar: &LocalsGrammar,
+    language: &Language,
+    pieces: bool,
+    source: &[u8],
+    point: usize,
+    name: &str,
+    permit: &WorkerPermit,
+) -> Result<Option<Vec<usize>>, String> {
+    if source.len() > SOURCE_LIMIT || name.is_empty() || point > source.len() {
+        return Ok(None);
+    }
+    let Some(query) = grammar.compiled(language) else {
+        return Ok(None);
+    };
+    let mut parser = Parser::new();
+    if parser.set_language(language).is_err() {
+        return Ok(None);
+    }
+    // A local binding and all its uses lie inside the top-level item that
+    // holds point, so a large buffer parses only that item.
+    let mut tree = None;
+    if pieces && source.len() >= PARTIAL_PARSE_MIN {
+        let around = crate::source_outline::item_around(source, point);
+        if around.len() <= source.len() / 4 {
+            tree = parse(&mut parser, source, &[around], permit)?
+                .filter(|tree| !tree.root_node().has_error());
+        }
+    }
+    let tree = match tree {
+        Some(tree) => tree,
+        None => match parse(&mut parser, source, &[], permit)? {
+            Some(tree) => tree,
+            None => return Ok(None),
+        },
+    };
+    let Some(reference) = reference_at(grammar, &tree, source, point, name) else {
+        return Ok(None);
+    };
+    let bindings = Bindings::collect(grammar, query, &tree, source, name, permit)?;
+    if bindings.hoisted_at(reference) {
+        return Ok(None);
+    }
+    let Some(target) = bindings.resolve(reference) else {
+        return Ok(None);
+    };
+    if bindings.file_level(target) {
+        return Ok(None);
+    }
+    let (target_start, scope) = (target.start, target.scope);
+    // Every name node in the binding's scope that resolves to it.
+    let mut uses = Vec::new();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        if node.end_byte() <= scope.start || node.start_byte() >= scope.end {
+            continue;
+        }
+        if grammar.binds(node) {
+            if node.utf8_text(source).ok() == Some(name)
+                && grammar.scoped_name(node)
+                && bindings.resolve(node.start_byte()).map(|found| found.start)
+                    == Some(target_start)
+            {
+                uses.push(node.start_byte());
+            }
+            continue;
+        }
+        let mut cursor = node.walk();
+        stack.extend(node.named_children(&mut cursor));
+    }
+    uses.sort_unstable();
+    uses.dedup();
+    Ok(Some(uses))
 }
 
 /// Report the start of each binding of `name` in the definition capture
@@ -1027,6 +1189,65 @@ func helper(err error) int { return 0 }
             &WorkerPermit::for_test(),
         );
         assert_eq!(byte.unwrap(), Some(plain.find("(a 1)").unwrap() + 1));
+    }
+
+    /// The 1-based lines of the uses of the binding `name` refers to at the
+    /// first occurrence of `at`.
+    fn uses(mode: &'static MajorMode, source: &str, at: &str, name: &str) -> Option<Vec<usize>> {
+        let point = source.find(at).unwrap() + at.find(name).unwrap_or(0);
+        let (grammar, language) = mode.locals().unwrap();
+        references(
+            grammar,
+            &language,
+            mode.parses_in_pieces(),
+            source.as_bytes(),
+            point,
+            name,
+            &WorkerPermit::for_test(),
+        )
+        .unwrap()
+        .map(|starts| {
+            starts
+                .into_iter()
+                .map(|byte| 1 + source[..byte].matches('\n').count())
+                .collect()
+        })
+    }
+
+    #[test]
+    fn references_list_the_uses_of_one_binding() {
+        let source = "\
+fn run(count: u32) -> u32 {
+    let total = count + 1;
+    let doubled = total * 2;
+    {
+        let total = 0;
+        total
+    }
+    total + doubled + other.total
+}
+fn elsewhere() -> u32 { total }
+";
+        // The outer `total`: its binding and its uses, not the shadowing
+        // block's, not a field, not another function's name.
+        assert_eq!(
+            uses(&RUST_MODE, source, "total * 2", "total"),
+            Some(vec![2, 3, 8])
+        );
+        // The inner one, from its own use.
+        assert_eq!(
+            uses(&RUST_MODE, source, "        total\n", "total"),
+            Some(vec![5, 6])
+        );
+        assert_eq!(
+            uses(&RUST_MODE, source, "count + 1", "count"),
+            Some(vec![1, 2])
+        );
+        // A field, or a name with no local binding, passes on.
+        assert_eq!(uses(&RUST_MODE, source, "other.total", "total"), None);
+        assert_eq!(uses(&RUST_MODE, source, "{ total }", "total"), None);
+        // A file-level function's uses are another backend's.
+        assert_eq!(uses(&RUST_MODE, source, "fn elsewhere", "elsewhere"), None);
     }
 
     #[test]

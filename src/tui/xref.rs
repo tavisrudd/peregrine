@@ -15,7 +15,7 @@ use crate::document::project_root_with_permit;
 use crate::mode::MajorMode;
 use crate::paths::display_home_path;
 use crate::resource::ResourceBytes;
-use crate::xref::{Location, XrefQuery, SEARCH_DEADLINE};
+use crate::xref::{Location, Search, XrefQuery, SEARCH_DEADLINE};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use regex::Regex;
 use std::{
@@ -56,6 +56,8 @@ pub(super) struct XrefPicker {
     resolved: bool,
     /// The origin buffer's major mode, whose xref backends answer.
     mode: &'static MajorMode,
+    /// Definitions (`M-.`) or references (`M-k`).
+    search: Search,
     origin_line: usize,
     /// The origin buffer's text and point's byte in it, for backends that
     /// read the buffer.
@@ -137,7 +139,7 @@ fn inferred_identifier(mode: &'static MajorMode, line: &str, column: Option<usiz
 }
 
 impl XrefPicker {
-    pub(super) fn new(view: &SourceView) -> Self {
+    pub(super) fn new(view: &SourceView, search: Search) -> Self {
         // Only in-memory work here: this runs on the UI thread.
         let context = view.xref_context();
         let origin = context.path;
@@ -151,6 +153,7 @@ impl XrefPicker {
             origin,
             resolved: false,
             mode,
+            search,
             origin_line: context.line,
             source: Some(context.source),
             point: context.point_byte,
@@ -185,8 +188,13 @@ impl XrefPicker {
             .then(|| (self.origin.clone(), self.root.clone()));
         let origin = self.origin.clone();
         let identifier = self.query.clone();
-        let (origin_line, mode, source, point) =
-            (self.origin_line, self.mode, self.source.clone(), self.point);
+        let (origin_line, mode, source, point, search) = (
+            self.origin_line,
+            self.mode,
+            self.source.clone(),
+            self.point,
+            self.search,
+        );
         self.job = Some(WorkerJob::spawn_with_deadline(
             "Definition search",
             SEARCH_DEADLINE,
@@ -210,7 +218,7 @@ impl XrefPicker {
                     source,
                     point,
                 };
-                let found = crate::xref::find_definitions(&query, permit)?;
+                let found = crate::xref::find(search, &query, permit)?;
                 Ok((query.origin, query.root, found))
             },
         ));
@@ -232,9 +240,10 @@ impl XrefPicker {
         match result {
             Ok((origin, root, found)) => {
                 (self.origin, self.root, self.resolved) = (origin, root, true);
-                self.echo = found
-                    .is_empty()
-                    .then(|| format!("No definition found for {}", self.query));
+                self.echo = found.is_empty().then(|| match self.search {
+                    Search::Definitions => format!("No definition found for {}", self.query),
+                    Search::References => format!("No references found for {}", self.query),
+                });
                 self.results = found;
             }
             Err(error) => self.echo = Some(error),
@@ -324,10 +333,13 @@ impl XrefPicker {
 
     pub(super) fn draw(&self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
         let panel = layout.frame_panel();
-        let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}  Definition: \x1b[0m",
-            selection_counter(self.selected, self.results.len(), 99_999),
-        );
+        // The label stays in the literal, so the warm draw allocates no more
+        // than one prompt string.
+        let counter = selection_counter(self.selected, self.results.len(), 99_999);
+        let prompt = match self.search {
+            Search::Definitions => format!("{SEARCH_PROMPT_STYLE}{counter}  Definition: \x1b[0m"),
+            Search::References => format!("{SEARCH_PROMPT_STYLE}{counter}  References: \x1b[0m"),
+        };
         draw_query_prompt(
             canvas,
             panel.prompt.y,
@@ -404,6 +416,7 @@ mod tests {
             origin: PathBuf::from("/repo/caller.rs"),
             resolved: true,
             mode: &RUST_MODE,
+            search: Search::Definitions,
             origin_line: 1,
             source: None,
             point: None,
@@ -451,6 +464,7 @@ mod tests {
             origin: PathBuf::from("/repo/a.rs"),
             resolved: true,
             mode: &RUST_MODE,
+            search: Search::Definitions,
             origin_line: 1,
             source: None,
             point: None,

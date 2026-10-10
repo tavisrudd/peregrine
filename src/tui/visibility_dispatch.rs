@@ -297,6 +297,7 @@ pub(super) fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::PreviousBuffer => (KeyCode::Char('['), KeyModifiers::NONE),
         ViewCommand::NextBuffer => (KeyCode::Char(']'), KeyModifiers::NONE),
         ViewCommand::FindDefinition => (KeyCode::Char('.'), KeyModifiers::ALT),
+        ViewCommand::FindReferences => (KeyCode::Char('k'), KeyModifiers::ALT),
         ViewCommand::Suspend => (KeyCode::Char('z'), KeyModifiers::CONTROL),
         ViewCommand::MenuNext => (KeyCode::Down, KeyModifiers::NONE),
         ViewCommand::MenuPrevious => (KeyCode::Up, KeyModifiers::NONE),
