@@ -358,6 +358,7 @@ fn source_cells_use_the_same_row_and_column_commands() {
         revision: None,
         line: None,
         search: None,
+        column: None,
     };
     let mut view = SourceView::from_resource(
         &link,
@@ -713,6 +714,7 @@ fn source_hide_reveal_and_motion_keep_window_local_restoration() {
         revision: None,
         line: None,
         search: None,
+        column: None,
     };
     let mut view = SourceView::from_resource(
         &link,
@@ -1164,6 +1166,7 @@ fn focused_document_and_source_trees_move_down_and_back_up_at_both_widths() {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view =
             SourceView::from_resource(&link, &crate::mode::RUST_MODE, width, 30, None, resource)
@@ -1327,6 +1330,7 @@ fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let resource =
             crate::resource::ResourceData::new(b"first row\nsecond row\n".to_vec(), None);
@@ -1506,6 +1510,7 @@ fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() 
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::from_resource(
             &link,

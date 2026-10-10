@@ -1872,6 +1872,7 @@ impl Navigation {
             revision: saved.revision.clone(),
             line: None,
             search: None,
+            column: None,
         };
         if mode.document().is_none() {
             let resource = self.resource_snapshot();
@@ -2287,6 +2288,7 @@ impl Navigation {
                 revision: saved.revision.clone(),
                 line: None,
                 search: None,
+                column: None,
             };
             let mode = mode_for(&link.path);
             let job = prepared_source(link, mode, saved.source_mark(), width, height, None, None);
@@ -2582,6 +2584,7 @@ impl Navigation {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         self.document_job(
             link,
@@ -2609,6 +2612,7 @@ impl Navigation {
             revision: snapshot.resource.revision.clone(),
             line: None,
             search: Some(pulse),
+            column: None,
         };
         OpenJob::spawn(
             display_home_path(&link.path),
@@ -2841,7 +2845,7 @@ impl Navigation {
                 if let Some(line) = view.link_line(&link) {
                     let line = line?;
                     self.global_marks.leave_source_with(view, true, preserve);
-                    view.land_on_link(line, link.search.as_deref());
+                    view.land_on_link(line, link.search.as_deref(), link.column);
                     self.global_marks.source_landing(view);
                     return Ok(Follow::Shown);
                 }
@@ -2864,7 +2868,7 @@ impl Navigation {
                     // would paint plain text until its worker catches up.
                     // Restart the worker off the UI thread instead, and let
                     // `finish_source_open` land and show it like a new open.
-                    view.aim_at_link(line, link.search.as_deref());
+                    view.aim_at_link(line, link.search.as_deref(), link.column);
                     return Ok(Follow::Open(OpenJob::resume(Provider::join(
                         identity, view,
                     ))));
@@ -3096,6 +3100,7 @@ fn load_buffer(
         revision: target.key.1.clone(),
         line: None,
         search: None,
+        column: None,
     };
     let envelope = if target.text.is_none() {
         Some(super::load_resource_envelope(&link, None, width).map_err(|error| error.to_string())?)
@@ -3580,6 +3585,7 @@ pub(super) fn resolve_resource_link(
                 .and_then(|line| usize::try_from(line).ok())
         }),
         search,
+        column: None,
     })
 }
 
@@ -3685,6 +3691,7 @@ mod tests {
                 revision: None,
                 line: None,
                 search: search.map(str::to_owned),
+                column: None,
             }
         }
     }
@@ -3907,6 +3914,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         nav.follow_now(&link).unwrap();
         let key = (files.a.clone(), None);
@@ -3927,6 +3935,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         })
         .unwrap();
         assert_eq!(nav.selected_id, Some(id));
@@ -4681,6 +4690,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, WIDTH, HEIGHT).unwrap();
         view.wait_for_outline();
@@ -5275,6 +5285,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let error = match nav.follow_source_link(link, WIDTH, HEIGHT) {
             Ok(_) => panic!("a directory opened"),
@@ -5288,6 +5299,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         })
         .unwrap_err();
         assert_eq!(read.to_string(), error);
@@ -5862,8 +5874,13 @@ mod tests {
             height: HEIGHT,
         };
         let mut log = crate::tui::message_log::MessageLog::default();
-        let same_file = format!("file:{}::83", files.rust.display());
-        let job = crate::tui::follow_xref(&mut nav, &mut log, &same_file, screen)
+        let same_file = crate::xref::Location {
+            path: files.rust.clone(),
+            line: 83,
+            column: Some(4),
+            snippet: String::new(),
+        };
+        let job = crate::tui::follow_xref(&mut nav, &mut log, &same_file, "second", screen)
             .expect("the shared classifier runs before same-file reuse");
         let crate::tui::navigation::Opened::LinkDestination(destination) = wait_for_opened(&job)
         else {
@@ -5878,11 +5895,19 @@ mod tests {
             screen,
         )
         .is_none());
-        assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 83);
+        let view = nav.source_view.as_ref().unwrap();
+        assert_eq!(view.mark().line, 83);
+        // Point lands on the result's column.
+        assert_eq!(view.xref_context().column, Some(4));
         // A result in an Org file opens it as a document.
-        let org = format!("file:{}::*Gamma", files.a.display());
+        let org = crate::xref::Location {
+            path: files.a.clone(),
+            line: 129,
+            column: None,
+            snippet: String::new(),
+        };
         let mut overlay = crate::tui::overlay::Overlay::None;
-        let job = crate::tui::follow_xref(&mut nav, &mut log, &org, screen).unwrap();
+        let job = crate::tui::follow_xref(&mut nav, &mut log, &org, "Gamma", screen).unwrap();
         let crate::tui::navigation::Opened::LinkDestination(destination) = wait_for_opened(&job)
         else {
             panic!("the xref first returns its classified file destination");

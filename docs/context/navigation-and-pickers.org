@@ -687,6 +687,15 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   search with the backend's qualified name before its message. So a name the
   locals pass cannot resolve does not wait for its parse before =rg= runs. The command is
   available exactly when some backend applies to the mode.
+- Each =Location= carries the 1-based character column of the definition's
+  name: locals from the binding's byte, the language server from its
+  selection range (converted from its UTF-8 or UTF-16 units), dumb-jump from
+  the first whole occurrence of the name on the matched line
+  (=xref::name_column=). =follow_xref= opens a =FileLink= with that line, the
+  name as =search= and the new =column= field; the source view lands point on
+  the column (=aim_at_link=, or the new-view path) and its landing pulse
+  covers the name at that offset (=LinkPulse::at=, =Canvas::pulse_columns_at=,
+  =LiteralLine::pulse_columns=) rather than its first occurrence or the line.
 - Nothing in =M-.= blocks the UI thread. =XrefPicker::new= does in-memory
   work only: point's line and byte from the loaded buffer, the symbol at point
   (its two inference regexes compile once per process) and an =Arc= of the

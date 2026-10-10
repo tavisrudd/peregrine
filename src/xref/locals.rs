@@ -173,6 +173,12 @@ fn location(query: &XrefQuery, source: &[u8], byte: usize) -> Location {
     Location {
         path: query.origin.clone(),
         line,
+        column: Some(
+            String::from_utf8_lossy(&source[line_start..byte])
+                .chars()
+                .count()
+                + 1,
+        ),
         snippet: crate::input_safety::sanitize_label(text.trim())
             .chars()
             .take(180)

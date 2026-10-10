@@ -478,6 +478,7 @@ fn warm_source_scroll_does_not_allocate() {
         revision: None,
         line: None,
         search: None,
+        column: None,
     };
     for (width, height) in [(100, 30), (54, 30)] {
         let mut view = SourceView::open(&link, width, height).unwrap();
@@ -524,6 +525,7 @@ fn movement_primitives_do_not_allocate() {
         revision: None,
         line: None,
         search: None,
+        column: None,
     };
     let mut view = SourceView::open(&link, 100, 30).unwrap();
     view.wait_until("full source cache", |view| view.is_fully_cached());

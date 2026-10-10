@@ -265,6 +265,7 @@ pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<crate::document::P
         revision: mark.revision.clone(),
         line: None,
         search: None,
+        column: None,
     };
     prepare_file_mark_envelope(load_resource_envelope(&link, None, 120)?)
 }
@@ -400,6 +401,7 @@ fn load_mark_sources(
                     revision: revision.clone(),
                     line: None,
                     search: None,
+                    column: None,
                 };
                 let mode = mode_for(path);
                 let (text, colored_rows) = load_buffer_text(&link, mode, width).ok().map_or(
@@ -1492,6 +1494,7 @@ mod tests {
                 revision: mark.revision.clone(),
                 line: None,
                 search: None,
+                column: None,
             };
             let envelope = super::super::load_resource_envelope(&link, None, 120)
                 .map_err(|error| error.to_string())?;
@@ -1522,6 +1525,7 @@ mod tests {
                 revision: mark.revision.clone(),
                 line: None,
                 search: None,
+                column: None,
             };
             super::super::load_resource_envelope_after(&link, None, 120, || {
                 std::thread::sleep(std::time::Duration::from_millis(20));
@@ -2021,6 +2025,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view =
             SourceView::open_in_mode(&link, &crate::mode::FUNDAMENTAL_MODE, 80, 24).unwrap();

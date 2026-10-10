@@ -73,7 +73,12 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-fn candidate_from_json(line: &str, root: &Path) -> Option<Location> {
+fn candidate_from_json(
+    line: &str,
+    root: &Path,
+    name: &str,
+    mode: &'static MajorMode,
+) -> Option<Location> {
     let event: Value = serde_json::from_str(line).ok()?;
     if event.get("type")?.as_str()? != "match" {
         return None;
@@ -111,6 +116,7 @@ fn candidate_from_json(line: &str, root: &Path) -> Option<Location> {
     Some(Location {
         path,
         line,
+        column: super::name_column(text, name, mode),
         snippet,
     })
 }
@@ -167,7 +173,7 @@ fn search(
             let mut start = 0;
             while let Some(end) = pending[start..].iter().position(|byte| *byte == b'\n') {
                 let line = String::from_utf8_lossy(&pending[start..start + end]);
-                if let Some(candidate) = candidate_from_json(&line, root) {
+                if let Some(candidate) = candidate_from_json(&line, root, identifier, mode) {
                     if seen.insert((candidate.path.clone(), candidate.line)) {
                         candidates.push(candidate);
                     }
@@ -214,7 +220,7 @@ mod tests {
     #[test]
     fn rg_snippets_lose_terminal_controls() {
         let line = r#"{"type":"match","data":{"path":{"text":"evil.rs"},"lines":{"text":"fn x() {} // \u001b]2;PWNED\u0007\ttail\r\n"},"line_number":3}}"#;
-        let candidate = candidate_from_json(line, Path::new("/repo")).unwrap();
+        let candidate = candidate_from_json(line, Path::new("/repo"), "x", &RUST_MODE).unwrap();
         assert_eq!(candidate.snippet, "fn x() {} // ?]2;PWNED? tail");
     }
 
@@ -233,7 +239,9 @@ mod tests {
                     "line_number": 7,
                 }
             });
-            let candidate = candidate_from_json(&event.to_string(), Path::new("/repo")).unwrap();
+            let candidate =
+                candidate_from_json(&event.to_string(), Path::new("/repo"), "needle", &RUST_MODE)
+                    .unwrap();
             let expected = if path.get("text").is_some() {
                 b"/repo/ordinary.rs".as_slice()
             } else {
@@ -418,7 +426,7 @@ mod tests {
     fn a_non_utf8_file_name_is_kept_as_bytes() {
         // "caf\xe9.rs" in base64.
         let line = r#"{"type":"match","data":{"path":{"bytes":"Y2Fm6S5ycw=="},"lines":{"text":"fn x() {}\n"},"line_number":1}}"#;
-        let candidate = candidate_from_json(line, Path::new("/repo")).unwrap();
+        let candidate = candidate_from_json(line, Path::new("/repo"), "x", &RUST_MODE).unwrap();
         use std::os::unix::ffi::OsStrExt;
         assert_eq!(candidate.path.as_os_str().as_bytes(), b"/repo/caf\xe9.rs");
         assert_eq!(base64_decode("aGVsbG8=").unwrap(), b"hello");

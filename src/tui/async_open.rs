@@ -251,6 +251,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let job = OpenJob::start(link, 80, 24);
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -273,6 +274,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let job = OpenJob::start(link, 80, 24);
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -306,6 +308,7 @@ mod tests {
                 revision: None,
                 line: None,
                 search: None,
+                column: None,
             },
             crate::mode::mode_for(&path),
             SourceMark {
@@ -348,6 +351,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         assert!(captured_resource_is_usable(&link, &resource, modified));
         let job = prepared_source(
@@ -386,6 +390,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         assert!(!captured_resource_is_usable(&link, &resource, modified));
         std::fs::remove_dir_all(root).unwrap();

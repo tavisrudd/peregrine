@@ -127,16 +127,17 @@ impl XrefBackend for Lsp {
         permit.check()?;
         let locations: Vec<Location> = locations
             .into_iter()
-            .filter_map(|(path, line)| {
-                let snippet = if path == query.origin {
-                    line_text(text.as_bytes(), line)
+            .filter_map(|(path, line, units)| {
+                let raw = if path == query.origin {
+                    raw_line(text.as_bytes(), line)
                 } else {
                     file_line(&path, line)?
                 };
                 Some(Location {
+                    column: Some(unit_column(&raw, units, session.encoding)),
+                    snippet: display_line(&raw),
                     path,
                     line,
-                    snippet,
                 })
             })
             .collect();
@@ -372,8 +373,9 @@ impl Session {
         uri
     }
 
-    /// The (path, 1-based line) of each definition of the name at byte
-    /// `point` of `text`, the buffer of `path`.
+    /// The (path, 1-based line, start column in the server's unit) of each
+    /// definition of the name at byte `point` of `text`, the buffer of
+    /// `path`.
     fn definitions(
         &self,
         server: &LanguageServer,
@@ -381,7 +383,7 @@ impl Session {
         text: &str,
         point: usize,
         permit: &WorkerPermit,
-    ) -> Option<Vec<(PathBuf, usize)>> {
+    ) -> Option<Vec<(PathBuf, usize, usize)>> {
         let uri = self.sync(server, path, text);
         let (line, character) = position(text, point, self.encoding)?;
         let reply = self.request(
@@ -487,9 +489,10 @@ fn position(text: &str, point: usize, encoding: Encoding) -> Option<(usize, usiz
     Some((line, character))
 }
 
-/// The (path, 1-based line) of each target in a definition result: a
-/// `Location`, an array of them, or an array of `LocationLink`s.
-fn definition_targets(result: &Value) -> Vec<(PathBuf, usize)> {
+/// The (path, 1-based line, start column in the server's unit) of each
+/// target in a definition result: a `Location`, an array of them, or an
+/// array of `LocationLink`s, whose selection range is the name.
+fn definition_targets(result: &Value) -> Vec<(PathBuf, usize, usize)> {
     let one = |item: &Value| {
         let (uri, range) = match item.get("targetUri") {
             Some(uri) => (uri, item.get("targetSelectionRange")?),
@@ -497,13 +500,29 @@ fn definition_targets(result: &Value) -> Vec<(PathBuf, usize)> {
         };
         let path = uri_path(uri.as_str()?)?;
         let line = range.pointer("/start/line")?.as_u64()? as usize;
-        Some((path, line + 1))
+        let character = range.pointer("/start/character")?.as_u64()? as usize;
+        Some((path, line + 1, character))
     };
     match result {
         Value::Array(items) => items.iter().filter_map(one).collect(),
         Value::Object(_) => one(result).into_iter().collect(),
         _ => Vec::new(),
     }
+}
+
+/// The 1-based character column of `units` server units into `line`.
+fn unit_column(line: &str, units: usize, encoding: Encoding) -> usize {
+    let mut counted = 0;
+    for (index, ch) in line.chars().enumerate() {
+        if counted >= units {
+            return index + 1;
+        }
+        counted += match encoding {
+            Encoding::Utf8 => ch.len_utf8(),
+            Encoding::Utf16 => ch.len_utf16(),
+        };
+    }
+    line.chars().count() + 1
 }
 
 /// `path` as a `file:` URI, percent-encoding bytes outside the unreserved
@@ -540,13 +559,19 @@ fn uri_path(uri: &str) -> Option<PathBuf> {
     Some(PathBuf::from(std::ffi::OsString::from_vec(bytes)))
 }
 
-/// Line `line` (1-based) of `text`, trimmed and safe to display.
-fn line_text(text: &[u8], line: usize) -> String {
+/// Line `line` (1-based) of `text`, without its line ending.
+fn raw_line(text: &[u8], line: usize) -> String {
     let content = text
         .split(|byte| *byte == b'\n')
         .nth(line.saturating_sub(1))
         .unwrap_or_default();
-    crate::input_safety::sanitize_label(String::from_utf8_lossy(content).trim())
+    let content = content.strip_suffix(b"\r").unwrap_or(content);
+    String::from_utf8_lossy(content).into_owned()
+}
+
+/// `line` trimmed and safe to display.
+fn display_line(line: &str) -> String {
+    crate::input_safety::sanitize_label(line.trim())
         .chars()
         .take(180)
         .collect()
@@ -557,7 +582,7 @@ fn file_line(path: &Path, line: usize) -> Option<String> {
     if std::fs::metadata(path).ok()?.len() > SNIPPET_FILE_LIMIT {
         return Some(String::new());
     }
-    Some(line_text(&std::fs::read(path).ok()?, line))
+    Some(raw_line(&std::fs::read(path).ok()?, line))
 }
 
 #[cfg(test)]
@@ -591,6 +616,16 @@ mod tests {
     }
 
     #[test]
+    fn server_columns_become_character_columns() {
+        let line = "  λ𝄞 name";
+        // UTF-16: two spaces, λ one unit, 𝄞 two, a space: name at unit 6.
+        assert_eq!(unit_column(line, 6, Encoding::Utf16), 6);
+        // UTF-8: two spaces, λ two bytes, 𝄞 four, a space: name at byte 9.
+        assert_eq!(unit_column(line, 9, Encoding::Utf8), 6);
+        assert_eq!(unit_column(line, 99, Encoding::Utf8), 10);
+    }
+
+    #[test]
     fn uris_round_trip_unusual_paths() {
         let path = Path::new("/tmp/a b/c%d/é.rs");
         let uri = file_uri(path);
@@ -609,11 +644,14 @@ mod tests {
         });
         assert_eq!(
             definition_targets(&location),
-            [(PathBuf::from("/r/a.rs"), 5)]
+            [(PathBuf::from("/r/a.rs"), 5, 0)]
         );
         assert_eq!(
             definition_targets(&json!([location, link])),
-            [(PathBuf::from("/r/a.rs"), 5), (PathBuf::from("/r/b.rs"), 3)]
+            [
+                (PathBuf::from("/r/a.rs"), 5, 0),
+                (PathBuf::from("/r/b.rs"), 3, 3)
+            ]
         );
         assert!(definition_targets(&Value::Null).is_empty());
     }
@@ -684,7 +722,7 @@ mod tests {
             let found = session
                 .definitions(&RUST, path, text, point, &permit)
                 .unwrap();
-            assert_eq!(found, [(PathBuf::from("/r/src/lib.rs"), 10)]);
+            assert_eq!(found, [(PathBuf::from("/r/src/lib.rs"), 10, 4)]);
         }
         let changed = "fn main() {\n    helper(); \n}\n";
         session.definitions(&RUST, path, changed, point, &permit);

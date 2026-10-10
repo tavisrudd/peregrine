@@ -1728,7 +1728,9 @@ the filename.
 
 `M-.` searches the project for the definition of the symbol at point. Nothing on screen
 changes while the search runs. A unique result then opens directly, several open
-a picker, and none or an error only leave a message in the echo area. A key or
+a picker, and none or an error only leave a message in the echo area. Point
+lands on the first character of the definition's name and only that name
+pulses. A key or
 click before the search ends cancels it and acts as usual.
 Each major mode names the xref backends `M-.` asks, in order; the first that
 finds the symbol answers. Source modes ask these backends:

@@ -45,15 +45,23 @@ pub(crate) struct Location {
     pub(crate) path: PathBuf,
     /// 1-based line.
     pub(crate) line: usize,
+    /// The 1-based character column where the definition's name starts,
+    /// when the backend knows it.
+    pub(crate) column: Option<usize>,
     /// The location's source line, trimmed and safe to display.
     pub(crate) snippet: String,
 }
 
-impl Location {
-    /// The `file:` link that follows this location.
-    pub(crate) fn link(&self) -> String {
-        format!("file:{}::{}", self.path.display(), self.line)
-    }
+/// The 1-based character column of the first whole occurrence of `name` in
+/// `line`: not part of a longer symbol of `mode`'s text.
+pub(crate) fn name_column(line: &str, name: &str, mode: &'static MajorMode) -> Option<usize> {
+    line.match_indices(name).find_map(|(at, _)| {
+        let before = line[..at].chars().next_back();
+        let after = line[at + name.len()..].chars().next();
+        (!before.is_some_and(|ch| mode.symbol_char(ch))
+            && !after.is_some_and(|ch| mode.symbol_char(ch)))
+        .then(|| line[..at].chars().count() + 1)
+    })
 }
 
 /// What one backend says about a query.
@@ -193,6 +201,7 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 2);
         assert_eq!(found[0].snippet, "let width = 3;");
+        assert_eq!(found[0].column, Some(9));
     }
 
     fn query(mode: &'static MajorMode) -> XrefQuery {
@@ -205,6 +214,21 @@ mod tests {
             source: None,
             point: None,
         }
+    }
+
+    #[test]
+    fn name_columns_skip_longer_symbols() {
+        use crate::mode::EMACS_LISP_MODE;
+        assert_eq!(
+            name_column("let width = widths[w];", "w", &RUST_MODE),
+            Some(20)
+        );
+        assert_eq!(name_column("λ fn run() {}", "run", &RUST_MODE), Some(6));
+        assert_eq!(
+            name_column("(defun ov-run-x ov-run)", "ov-run", &EMACS_LISP_MODE),
+            Some(17)
+        );
+        assert_eq!(name_column("nothing here", "run", &RUST_MODE), None);
     }
 
     #[test]
@@ -227,6 +251,7 @@ mod tests {
                 Some(line) => Ok(Answer::Found(vec![Location {
                     path: PathBuf::from("/repo/source"),
                     line,
+                    column: None,
                     snippet: String::new(),
                 }])),
                 None => Ok(Answer::Pass),

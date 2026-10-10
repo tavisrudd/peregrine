@@ -88,6 +88,7 @@ fn run_scroll(
         revision: None,
         line: None,
         search: None,
+        column: None,
     };
     let sweep = sweep_mode != Sweep::Off;
     let mut view = SourceView::open(&link, width, height).expect("open source file");

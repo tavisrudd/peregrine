@@ -1068,12 +1068,20 @@ impl LiteralLine {
 
     /// The visible part of a landing needle in one row, including a needle
     /// that crosses a wrap boundary. Empty needles pulse the complete row.
-    pub(super) fn pulse_columns(&self, row: usize, needle: &str) -> Option<(usize, usize)> {
+    /// The occurrence of `needle` starting at character `at` of the line
+    /// is used when it is there; otherwise the first.
+    pub(super) fn pulse_columns(
+        &self,
+        row: usize,
+        needle: &str,
+        at: Option<usize>,
+    ) -> Option<(usize, usize)> {
         let row = self.rows.get(row)?;
         if needle.is_empty() {
             return Some((0, row.columns.end - row.columns.start));
         }
-        let at = self.plain.find(needle)?;
+        let at = super::canvas::needle_at(&self.plain, needle, at)
+            .or_else(|| self.plain.find(needle))?;
         let start = crate::render::visible_width(&self.plain[..at]);
         let end = start + crate::render::visible_width(needle);
         let start = start.max(row.columns.start);
