@@ -1,8 +1,8 @@
-//! A deliberately small, lazy xref backend: project-scoped definition rules
-//! over ripgrep, with a candidate panel shared by source buffers.
+//! The xref UI: the definition picker that `M-.` opens over a source
+//! buffer. It asks the buffer's xref backends ([`crate::xref`]) on a
+//! worker and knows none of them.
 
-use super::async_open::{Ended, WorkerJob, WorkerPermit};
-use super::keymap::NameDisplay;
+use super::async_open::WorkerJob;
 use super::{
     canvas::Canvas,
     first_visible_match, fixed_panel_rows,
@@ -14,55 +14,41 @@ use super::{
 use crate::document::project_root;
 use crate::mode::MajorMode;
 use crate::paths::display_home_path;
+use crate::resource::ResourceBytes;
+use crate::xref::{Location, XrefQuery, SEARCH_DEADLINE};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use regex::Regex;
-use serde_json::Value;
 use std::{
-    collections::HashSet,
     io,
     path::{Path, PathBuf},
-    process::Command,
-    time::Duration,
+    sync::Arc,
 };
-
-const RESULT_LIMIT: usize = 80;
-/// A definition search stops at this deadline and shows what it found.
-const SEARCH_DEADLINE: Duration = Duration::from_secs(10);
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct Candidate {
-    pub(super) path: PathBuf,
-    pub(super) line: usize,
-    pub(super) snippet: String,
-}
-
-impl Candidate {
-    pub(super) fn link(&self) -> String {
-        format!("file:{}::{}", self.path.display(), self.line)
-    }
-}
 
 pub(super) enum Action {
     Keep,
     Cancel,
-    Open(Candidate),
+    Open(Location),
 }
 
 pub(super) struct XrefPicker {
     root: PathBuf,
     origin: PathBuf,
-    /// The origin buffer's major mode, whose files and definition rule the
-    /// search uses.
+    /// The origin buffer's major mode, whose xref backends answer.
     mode: &'static MajorMode,
     origin_line: usize,
+    /// The origin buffer's text and point's byte in it, for backends that
+    /// read the buffer.
+    source: Option<Arc<ResourceBytes>>,
+    point: Option<usize>,
     query: String,
     cursor: usize,
     dirty: bool,
-    results: Vec<Candidate>,
+    results: Vec<Location>,
     selected: usize,
-    error: Option<String>,
-    /// The running search; dropping it kills its `rg`.
-    job: Option<WorkerJob<Vec<Candidate>>>,
+    /// The echo-area message: an error or an empty result.
+    echo: Option<String>,
+    /// The running search; dropping it cancels the backends' work.
+    job: Option<WorkerJob<Vec<Location>>>,
 }
 
 impl SearchSelection for XrefPicker {
@@ -77,11 +63,10 @@ impl SearchSelection for XrefPicker {
     }
 }
 
-fn identifier_char(ch: char) -> bool {
-    ch == '_' || ch.is_alphanumeric()
-}
-
-fn identifier_at(line: &str, column: usize) -> Option<&str> {
+/// The symbol of `mode`'s text at the 1-based character `column` of
+/// `line`, or just before it.
+fn identifier_at<'a>(mode: &'static MajorMode, line: &'a str, column: usize) -> Option<&'a str> {
+    let identifier_char = |ch: char| mode.symbol_char(ch);
     let chars: Vec<_> = line.char_indices().collect();
     let index = column.saturating_sub(1).min(chars.len().saturating_sub(1));
     let mut index = index;
@@ -102,8 +87,8 @@ fn identifier_at(line: &str, column: usize) -> Option<&str> {
     Some(&line[chars[start].0..chars.get(end).map_or(line.len(), |(byte, _)| *byte)])
 }
 
-fn inferred_identifier(line: &str, column: Option<usize>) -> String {
-    if let Some(symbol) = column.and_then(|column| identifier_at(line, column)) {
+fn inferred_identifier(mode: &'static MajorMode, line: &str, column: Option<usize>) -> String {
+    if let Some(symbol) = column.and_then(|column| identifier_at(mode, line, column)) {
         return symbol.to_owned();
     }
     let call = Regex::new(r"([\p{L}_][\p{L}\p{N}_]*)\s*\(").unwrap();
@@ -126,186 +111,28 @@ fn inferred_identifier(line: &str, column: Option<usize>) -> String {
         .unwrap_or_default()
 }
 
-/// The pattern of a line that defines `identifier` in files of `mode`.
-fn definition_pattern(mode: &'static MajorMode, identifier: &str) -> Option<String> {
-    Some(mode.definitions()?.pattern(&regex::escape(identifier)))
-}
-
-/// Standard base64, as rg's JSON output uses for non-UTF-8 data.
-fn base64_decode(text: &str) -> Option<Vec<u8>> {
-    let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
-    let mut buffer = 0u32;
-    let mut bits = 0;
-    for byte in text.bytes().filter(|byte| *byte != b'=') {
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        buffer = (buffer << 6) | u32::from(value);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            bytes.push((buffer >> bits) as u8);
-            buffer &= (1 << bits) - 1;
-        }
-    }
-    Some(bytes)
-}
-
-fn candidate_from_json(line: &str, root: &Path) -> Option<Candidate> {
-    let event: Value = serde_json::from_str(line).ok()?;
-    if event.get("type")?.as_str()? != "match" {
-        return None;
-    }
-    let data = event.get("data")?;
-    // rg reports a name that is not UTF-8 as base64 `bytes`.
-    let reported = data.get("path")?;
-    let filename: std::ffi::OsString = match reported.get("text").and_then(Value::as_str) {
-        Some(text) => text.into(),
-        None => std::os::unix::ffi::OsStringExt::from_vec(base64_decode(
-            reported.get("bytes")?.as_str()?,
-        )?),
-    };
-    let path = Path::new(&filename);
-    let path = if path.is_absolute() {
-        path.to_owned()
-    } else {
-        root.join(path)
-    };
-    let line = data.get("line_number")?.as_u64()? as usize;
-    let lines = data.get("lines")?;
-    let mut decoded;
-    let text = match lines.get("text").and_then(Value::as_str) {
-        Some(text) => text,
-        None => {
-            decoded = base64_decode(lines.get("bytes")?.as_str()?)?;
-            crate::input_safety::replace_invalid_utf8(&mut decoded);
-            std::str::from_utf8(&decoded).ok()?
-        }
-    };
-    let snippet: String = crate::input_safety::sanitize_label(text.trim())
-        .chars()
-        .take(180)
-        .collect();
-    Some(Candidate {
-        path,
-        line,
-        snippet,
-    })
-}
-
-/// Search the project at `root` for definitions of `identifier` in files of
-/// the origin's mode, `mode`.
-fn search(
-    permit: &WorkerPermit,
-    root: &Path,
-    origin: &Path,
-    mode: &'static MajorMode,
-    origin_line: usize,
-    identifier: &str,
-) -> Result<Vec<Candidate>, String> {
-    let pattern = definition_pattern(mode, identifier).ok_or_else(|| {
-        format!(
-            "No definition rule for {}",
-            mode.name.render(NameDisplay::Qualified)
-        )
-    })?;
-    let mut command = Command::new("rg");
-    command
-        .args([
-            "--json",
-            "--case-sensitive",
-            "--line-number",
-            "--max-count=8",
-            "--max-columns=400",
-            "--max-columns-preview",
-            "--max-filesize=2M",
-        ])
-        .args(
-            crate::mode::file_globs(mode)
-                .iter()
-                .map(|glob| format!("--glob={glob}")),
-        )
-        // Ripgrep's last matching glob wins, including over ignore files.
-        // Generated directories stay excluded after mode-specific inclusions.
-        .args([
-            "--glob=!**/target/**",
-            "--glob=!**/node_modules/**",
-            "--glob=!**/result/**",
-        ])
-        .arg("--")
-        .arg(pattern)
-        .arg(root);
-    let mut candidates = Vec::new();
-    let mut seen = HashSet::new();
-    let mut pending = Vec::new();
-    // Parse whole lines as they stream in; stop `rg` once the list is full.
-    let output = permit
-        .run_streaming(&mut command, SEARCH_DEADLINE, |chunk| {
-            pending.extend_from_slice(chunk);
-            let mut start = 0;
-            while let Some(end) = pending[start..].iter().position(|byte| *byte == b'\n') {
-                let line = String::from_utf8_lossy(&pending[start..start + end]);
-                if let Some(candidate) = candidate_from_json(&line, root) {
-                    if seen.insert((candidate.path.clone(), candidate.line)) {
-                        candidates.push(candidate);
-                    }
-                }
-                start += end + 1;
-                if candidates.len() >= RESULT_LIMIT {
-                    return false;
-                }
-            }
-            pending.drain(..start);
-            true
-        })
-        .map_err(|error| format!("Could not start rg: {error}"))?;
-    match output.ended {
-        Ended::Cancelled => return Err("Definition search cancelled".to_owned()),
-        Ended::TimedOut if candidates.is_empty() => {
-            return Err("Definition search timed out".to_owned())
-        }
-        Ended::Exited(status)
-            if !status.success() && status.code() != Some(1) && candidates.is_empty() =>
-        {
-            return Err(format!("rg exited with {status}"));
-        }
-        _ => {}
-    }
-    candidates.sort_by_key(|candidate| {
-        (
-            candidate.path != origin,
-            candidate.path != origin || candidate.line > origin_line,
-            candidate.line.abs_diff(origin_line),
-            candidate.path.clone(),
-        )
-    });
-    Ok(candidates)
-}
-
 impl XrefPicker {
     pub(super) fn new(view: &SourceView) -> Self {
-        let (origin, origin_line, column, text) = view.xref_context();
-        let origin = origin.canonicalize().unwrap_or(origin);
+        let context = view.xref_context();
+        let origin = context.path.canonicalize().unwrap_or(context.path);
         let root = project_root(&origin)
             .or_else(|| origin.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
-        let query = inferred_identifier(&text, column);
+        let mode = view.major_mode;
+        let query = inferred_identifier(mode, &context.text, context.column);
         let mut picker = Self {
             root,
             origin,
-            mode: view.major_mode,
-            origin_line,
+            mode,
+            origin_line: context.line,
+            source: Some(context.source),
+            point: context.point_byte,
             cursor: query.len(),
             query,
             dirty: false,
             results: Vec::new(),
             selected: 0,
-            error: None,
+            echo: None,
             job: None,
         };
         picker.submit();
@@ -318,27 +145,27 @@ impl XrefPicker {
         self.selected = 0;
         self.dirty = false;
         if self.query.is_empty() {
-            self.error = None;
+            self.echo = None;
             return;
         }
-        if !self
-            .query
-            .chars()
-            .all(|ch| identifier_char(ch) || ch == '-')
-        {
-            self.error = Some("Enter one identifier to search".to_owned());
+        if !self.query.chars().all(|ch| self.mode.symbol_char(ch)) {
+            self.echo = Some("Enter one identifier to search".to_owned());
             return;
         }
-        self.error = None;
-        let root = self.root.clone();
-        let origin = self.origin.clone();
-        let mode = self.mode;
-        let origin_line = self.origin_line;
-        let query = self.query.clone();
+        self.echo = None;
+        let query = XrefQuery {
+            identifier: self.query.clone(),
+            origin: self.origin.clone(),
+            origin_line: self.origin_line,
+            mode: self.mode,
+            root: self.root.clone(),
+            source: self.source.clone(),
+            point: self.point,
+        };
         self.job = Some(WorkerJob::spawn_with_deadline(
             "Definition search",
             SEARCH_DEADLINE,
-            move |permit| search(permit, &root, &origin, mode, origin_line, &query),
+            move |permit| crate::xref::find_definitions(&query, permit),
         ));
     }
 
@@ -346,7 +173,7 @@ impl XrefPicker {
         self.job = None;
         self.results.clear();
         self.selected = 0;
-        self.error = None;
+        self.echo = None;
         self.dirty = true;
     }
 
@@ -356,26 +183,26 @@ impl XrefPicker {
         };
         self.job = None;
         match result {
-            Ok(candidates) => {
-                self.error = candidates
+            Ok(found) => {
+                self.echo = found
                     .is_empty()
                     .then(|| format!("No definition found for {}", self.query));
-                self.results = candidates;
+                self.results = found;
             }
-            Err(error) => self.error = Some(error),
+            Err(error) => self.echo = Some(error),
         }
         true
     }
 
-    pub(super) fn error_message(&self) -> Option<&str> {
-        self.error.as_deref()
+    pub(super) fn echo(&self) -> Option<&str> {
+        self.echo.as_deref()
     }
 
     pub(super) fn waiting(&self) -> bool {
         self.job.is_some()
     }
 
-    pub(super) fn unique_result(&self) -> Option<Candidate> {
+    pub(super) fn unique_result(&self) -> Option<Location> {
         (!self.dirty && self.results.len() == 1).then(|| self.results[0].clone())
     }
 
@@ -484,100 +311,25 @@ mod tests {
     use crate::tui::{window::PanelRequest, ScreenSize};
 
     #[test]
-    fn rg_snippets_lose_terminal_controls() {
-        let line = r#"{"type":"match","data":{"path":{"text":"evil.rs"},"lines":{"text":"fn x() {} // \u001b]2;PWNED\u0007\ttail\r\n"},"line_number":3}}"#;
-        let candidate = candidate_from_json(line, Path::new("/repo")).unwrap();
-        assert_eq!(candidate.snippet, "fn x() {} // ?]2;PWNED? tail");
-    }
-
-    #[test]
-    fn byte_snippets_keep_candidates_and_use_shared_safe_display() {
-        use std::os::unix::ffi::OsStrExt;
-        for path in [
-            serde_json::json!({"text": "ordinary.rs"}),
-            serde_json::json!({"bytes": "Y2Fm6S5ycw=="}),
-        ] {
-            let event = serde_json::json!({
-                "type": "match",
-                "data": {
-                    "path": path,
-                    "lines": {"bytes": "Zm4gbmVlZGxlKCkge30gLy8g/wkbXTI7QkFEByDChSDigK4NCg=="},
-                    "line_number": 7,
-                }
-            });
-            let candidate = candidate_from_json(&event.to_string(), Path::new("/repo")).unwrap();
-            let expected = if path.get("text").is_some() {
-                b"/repo/ordinary.rs".as_slice()
-            } else {
-                b"/repo/caf\xe9.rs".as_slice()
-            };
-            assert_eq!(candidate.path.as_os_str().as_bytes(), expected);
-            assert_eq!(candidate.line, 7);
-            assert_eq!(candidate.snippet, "fn needle() {} // ? ?]2;BAD? ? ?");
-        }
-    }
-
-    #[test]
-    fn definition_search_retains_real_byte_snippets() {
-        if Command::new("rg").arg("--version").output().is_err() {
-            return;
-        }
-        let root = std::env::temp_dir().join(format!("ov-xref-bytes-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let byte_path = root.join("byte_comment.rs");
-        std::fs::write(
-            &byte_path,
-            b"// header\nfn needle() { /* \xff \xce\xbb */ }\n",
-        )
-        .unwrap();
-        let ordinary = root.join("ordinary.rs");
-        std::fs::write(&ordinary, "fn needle() {} // Unicode λ\n").unwrap();
-        let search_root = root.clone();
-        let origin = ordinary.clone();
-        let found = WorkerJob::spawn_with_deadline(
-            "Byte definition regression",
-            SEARCH_DEADLINE,
-            move |permit| search(permit, &search_root, &origin, &RUST_MODE, 1, "needle"),
-        )
-        .wait_result()
-        .unwrap();
-        assert_eq!(found.len(), 2, "{found:?}");
-        let bytes = found
-            .iter()
-            .find(|candidate| candidate.path == byte_path)
-            .unwrap();
-        assert_eq!(bytes.line, 2);
-        assert_eq!(bytes.snippet, "fn needle() { /* ? λ */ }");
-        let text = found
-            .iter()
-            .find(|candidate| candidate.path == ordinary)
-            .unwrap();
-        assert_eq!(text.line, 1);
-        assert_eq!(text.snippet, "fn needle() {} // Unicode λ");
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
     fn infer_at_column_and_from_call() {
         assert_eq!(
-            identifier_at("let value = make_item();", 19),
+            identifier_at(&RUST_MODE, "let value = make_item();", 19),
             Some("make_item")
         );
         assert_eq!(
-            inferred_identifier("let value = make_item();", None),
+            inferred_identifier(&RUST_MODE, "let value = make_item();", None),
             "make_item"
         );
-        assert_eq!(inferred_identifier("pub struct Widget {", None), "Widget");
-    }
-
-    #[test]
-    fn rules_are_definition_shaped() {
-        let rust = definition_pattern(&RUST_MODE, "run").unwrap();
-        let re = Regex::new(&rust).unwrap();
-        assert!(re.is_match("pub(crate) async fn run() {}"));
-        assert!(!re.is_match("let run = 1;"));
-        let elisp = Regex::new(&definition_pattern(&EMACS_LISP_MODE, "ov-open").unwrap()).unwrap();
-        assert!(elisp.is_match("(defun ov-open (file) file)"));
+        assert_eq!(
+            inferred_identifier(&RUST_MODE, "pub struct Widget {", None),
+            "Widget"
+        );
+        // A Lisp symbol keeps its hyphens; a Rust identifier stops at them.
+        assert_eq!(
+            identifier_at(&EMACS_LISP_MODE, "(ov-open-file name)", 5),
+            Some("ov-open-file")
+        );
+        assert_eq!(identifier_at(&RUST_MODE, "a-b", 1), Some("a"));
     }
 
     #[test]
@@ -589,18 +341,20 @@ mod tests {
             origin: PathBuf::from("/repo/caller.rs"),
             mode: &RUST_MODE,
             origin_line: 1,
+            source: None,
+            point: None,
             query: "make_item".into(),
             cursor: 4,
             dirty: false,
             results: (0..3)
-                .map(|line| Candidate {
+                .map(|line| Location {
                     path: PathBuf::from(format!("/repo/file{line}.rs")),
                     line: line + 1,
                     snippet: format!("fn make_item_{line}() {{}}"),
                 })
                 .collect(),
             selected: 1,
-            error: None,
+            echo: None,
             job: None,
         };
         let query = picker.query.clone();
@@ -626,131 +380,20 @@ mod tests {
         assert_eq!(picker.cursor, cursor);
     }
 
-    #[test]
-    fn rg_finds_project_definition_without_matching_uses() {
-        if Command::new("rg").arg("--version").output().is_err() {
-            return;
-        }
-        let root = std::env::temp_dir().join(format!("ov-xref-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let origin = root.join("caller.rs");
-        let definition = root.join("definition.rs");
-        std::fs::write(&origin, "fn caller() { make_item(); }\n").unwrap();
-        std::fs::write(&definition, "pub(crate) fn make_item() {}\n").unwrap();
-        std::fs::write(root.join("other.rs"), "struct Make_item;\n").unwrap();
-        let found = search(
-            &WorkerPermit::for_test(),
-            &root,
-            &origin,
-            &RUST_MODE,
-            1,
-            "make_item",
-        )
-        .unwrap();
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].path, definition);
-        assert_eq!(found[0].line, 1);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn definition_search_excludes_generated_directories_after_mode_globs() {
-        if Command::new("rg").arg("--version").output().is_err() {
-            return;
-        }
-        let root = std::env::temp_dir().join(format!("ov-xref-exclusions-{}", std::process::id()));
-        std::fs::create_dir_all(root.join(".git")).unwrap();
-        std::fs::write(
-            root.join(".gitignore"),
-            "target/\nnode_modules/\nresult/\nignored.rs\n",
-        )
-        .unwrap();
-        let paths = [
-            "ordinary.rs",
-            "ignored.rs",
-            "nested/ordinary_nested.rs",
-            "target/generated.rs",
-            "node_modules/dependency.rs",
-            "result/result.rs",
-            "nested/target/generated.rs",
-            "nested/node_modules/dependency.rs",
-            "nested/result/result.rs",
-            "nested/deeper/target/generated.rs",
-        ];
-        for path in paths {
-            let path = root.join(path);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, "fn needle() {}\n").unwrap();
-        }
-        std::fs::write(root.join("not_rust.txt"), "fn needle() {}\n").unwrap();
-        let cwd = std::env::current_dir().unwrap();
-        let mut relative = PathBuf::new();
-        for component in cwd.components() {
-            if matches!(component, std::path::Component::Normal(_)) {
-                relative.push("..");
-            }
-        }
-        relative.push(root.strip_prefix("/").unwrap());
-        // Repeat without ignores: explicit exclusions must stand on their own.
-        for ignored in [true, false] {
-            if !ignored {
-                std::fs::remove_file(root.join(".gitignore")).unwrap();
-            }
-            for search_root in [&root, &relative] {
-                let search_root = search_root.clone();
-                let absolute_root = search_root.is_absolute();
-                let origin = root.join("ordinary.rs");
-                let found = WorkerJob::spawn_with_deadline(
-                    "Definition exclusion regression",
-                    SEARCH_DEADLINE,
-                    move |permit| search(permit, &search_root, &origin, &RUST_MODE, 1, "needle"),
-                )
-                .wait_result()
-                .unwrap();
-                if absolute_root {
-                    let mut paths: Vec<_> = found
-                        .iter()
-                        .map(|candidate| candidate.path.clone())
-                        .collect();
-                    paths.sort();
-                    let mut expected = vec![
-                        root.join("ordinary.rs"),
-                        root.join("ignored.rs"),
-                        root.join("nested/ordinary_nested.rs"),
-                    ];
-                    expected.sort();
-                    assert_eq!(paths, expected);
-                }
-                let mut names: Vec<_> = found
-                    .iter()
-                    .map(|candidate| {
-                        candidate
-                            .path
-                            .file_name()
-                            .unwrap()
-                            .to_string_lossy()
-                            .into_owned()
-                    })
-                    .collect();
-                names.sort();
-                assert_eq!(names, ["ignored.rs", "ordinary.rs", "ordinary_nested.rs"]);
-            }
-        }
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
     fn test_picker(query: &str) -> XrefPicker {
         XrefPicker {
             root: PathBuf::from("/repo"),
             origin: PathBuf::from("/repo/a.rs"),
             mode: &RUST_MODE,
             origin_line: 1,
+            source: None,
+            point: None,
             query: query.to_owned(),
             cursor: query.len(),
             dirty: false,
             results: Vec::new(),
             selected: 0,
-            error: None,
+            echo: None,
             job: None,
         }
     }
@@ -771,7 +414,7 @@ mod tests {
         for (height, expected_rows) in [(4, 0), (6, 1), (30, 10)] {
             let mut picker = test_picker("symbol");
             picker.results = (0..12)
-                .map(|index| Candidate {
+                .map(|index| Location {
                     path: PathBuf::from("/repo/definitions.rs"),
                     line: index + 1,
                     snippet: format!("fn symbol_{index}() {{}}"),
@@ -832,12 +475,12 @@ mod tests {
         );
         assert_eq!(picker.query, "x");
         picker.results = vec![
-            Candidate {
+            Location {
                 path: PathBuf::from("/repo/a.rs"),
                 line: 1,
                 snippet: String::new(),
             },
-            Candidate {
+            Location {
                 path: PathBuf::from("/repo/b.rs"),
                 line: 2,
                 snippet: String::new(),
@@ -868,7 +511,7 @@ mod tests {
         };
         let mut picker = test_picker("item");
         picker.results = (1..=30)
-            .map(|line| Candidate {
+            .map(|line| Location {
                 path: PathBuf::from("/repo/a.rs"),
                 line,
                 snippet: String::new(),
@@ -923,7 +566,7 @@ mod tests {
         for (height, candidate_rows) in [(4, 0), (6, 1)] {
             let mut picker = test_picker("item");
             picker.results = (0..3)
-                .map(|line| Candidate {
+                .map(|line| Location {
                     path: PathBuf::from("/repo/a.rs"),
                     line: line + 1,
                     snippet: format!("item_{line}"),
@@ -981,7 +624,7 @@ mod tests {
     fn warmed_xref_draw_retains_its_measured_allocation_count() {
         const FRAMES: usize = 32;
         let mut picker = test_picker("make_item");
-        picker.results.push(Candidate {
+        picker.results.push(Location {
             path: PathBuf::from("/repo/definition.rs"),
             line: 12,
             snippet: "pub fn make_item() {}".to_owned(),
@@ -997,15 +640,5 @@ mod tests {
             }
         });
         assert_eq!(allocations, FRAMES as u64 * 11);
-    }
-
-    #[test]
-    fn a_non_utf8_file_name_is_kept_as_bytes() {
-        // "caf\xe9.rs" in base64.
-        let line = r#"{"type":"match","data":{"path":{"bytes":"Y2Fm6S5ycw=="},"lines":{"text":"fn x() {}\n"},"line_number":1}}"#;
-        let candidate = candidate_from_json(line, Path::new("/repo")).unwrap();
-        use std::os::unix::ffi::OsStrExt;
-        assert_eq!(candidate.path.as_os_str().as_bytes(), b"/repo/caf\xe9.rs");
-        assert_eq!(base64_decode("aGVsbG8=").unwrap(), b"hello");
     }
 }

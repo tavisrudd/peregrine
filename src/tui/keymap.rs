@@ -2201,7 +2201,7 @@ impl Command {
             Self::IsearchForward | Self::IsearchReverse => context.window_input,
             Self::SearchHeadings => context.window_input && (entries || outline),
             Self::FindDefinition => {
-                ordinary && mode.document().is_none() && mode.definitions().is_some()
+                ordinary && mode.document().is_none() && crate::xref::available(mode)
             }
             Self::ToggleTree
             | Self::NextSibling

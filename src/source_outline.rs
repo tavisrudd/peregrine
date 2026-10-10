@@ -161,6 +161,10 @@ impl Grammar {
 }
 
 impl Symbols for Grammar {
+    fn language(&self) -> Option<Language> {
+        Some((self.language)())
+    }
+
     fn symbols(&self, source: &[u8]) -> Vec<Symbol> {
         let Some(mut parser) = self.parser() else {
             return Vec::new();

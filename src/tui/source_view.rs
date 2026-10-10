@@ -3282,16 +3282,32 @@ impl SourceView {
         &self.buffer.path
     }
 
-    pub(super) fn xref_context(&self) -> (PathBuf, usize, Option<usize>, String) {
-        (
-            self.buffer.path.clone(),
-            self.point,
-            self.point_column
-                .filter(|(line, _)| *line == self.point)
-                .map(|(_, column)| column)
-                .or_else(|| self.source_point().map(|_| self.editor_column())),
-            self.source_line(self.point),
-        )
+    pub(super) fn xref_context(&self) -> XrefContext {
+        let column = self
+            .point_column
+            .filter(|(line, _)| *line == self.point)
+            .map(|(_, column)| column)
+            .or_else(|| self.source_point().map(|_| self.editor_column()));
+        // Point's byte: the line start plus the column's characters, each
+        // invalid UTF-8 run counting as the one character the displayed
+        // line shows for it.
+        let point_byte = column.and_then(|column| {
+            let start = *self.buffer.line_starts.get(self.point.checked_sub(1)?)?;
+            let line = &self.buffer.source[start..];
+            let line = &line[..line
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .unwrap_or(line.len())];
+            Some(start + char_offset(line, column.saturating_sub(1)))
+        });
+        XrefContext {
+            path: self.buffer.path.clone(),
+            line: self.point,
+            column,
+            text: self.source_line(self.point),
+            source: self.buffer.source.clone(),
+            point_byte,
+        }
     }
 
     pub(super) fn set_echo_message(&mut self, status: String) {
@@ -6274,6 +6290,43 @@ impl TreeEntries for SourceTreeEntries<'_> {
         write_source_tree_row(&mut row, &self.symbols[node], folded, false);
         row.into()
     }
+}
+
+/// The byte offset in `line` of its `chars`th character, counting each
+/// invalid UTF-8 run as one character as lossy decoding shows it; the
+/// line's length when it is shorter.
+fn char_offset(line: &[u8], mut chars: usize) -> usize {
+    let mut offset = 0;
+    for chunk in line.utf8_chunks() {
+        for (byte, _) in chunk.valid().char_indices() {
+            if chars == 0 {
+                return offset + byte;
+            }
+            chars -= 1;
+        }
+        offset += chunk.valid().len();
+        if !chunk.invalid().is_empty() {
+            if chars == 0 {
+                return offset;
+            }
+            chars -= 1;
+            offset += chunk.invalid().len();
+        }
+    }
+    offset
+}
+
+/// What `M-.` needs from the source view: where point is and the text
+/// around it.
+pub(super) struct XrefContext {
+    pub(super) path: PathBuf,
+    pub(super) line: usize,
+    /// Point's 1-based character column, when known.
+    pub(super) column: Option<usize>,
+    /// Point's line, made safe for display.
+    pub(super) text: String,
+    pub(super) source: std::sync::Arc<crate::resource::ResourceBytes>,
+    pub(super) point_byte: Option<usize>,
 }
 
 #[cfg(test)]
@@ -9821,6 +9874,20 @@ mod tests {
     }
 
     #[test]
+    fn xref_point_bytes_count_invalid_runs_as_one_character() {
+        // "a", a truncated three-byte sequence that lossy decoding shows as
+        // one replacement character, "λ", "b": columns 1 to 4.
+        let line = b"a\xe2\x82\xce\xbbb";
+        assert_eq!(String::from_utf8_lossy(line).chars().count(), 4);
+        assert_eq!(super::char_offset(line, 0), 0);
+        assert_eq!(super::char_offset(line, 1), 1);
+        assert_eq!(super::char_offset(line, 2), 3);
+        assert_eq!(super::char_offset(line, 3), 5);
+        assert_eq!(super::char_offset(line, 9), line.len());
+        assert_eq!(super::char_offset(b"\tx", 1), 1);
+    }
+
+    #[test]
     fn click_columns_count_characters_through_tabs() {
         assert_eq!(char_column_at("\tlet x", &[], 3), 1);
         assert_eq!(char_column_at("\tlet x", &[], 8), 2);
@@ -9837,7 +9904,7 @@ mod tests {
         assert_eq!(view.point, 2);
         // Display column 12 is the `v` of `value`, the sixth character.
         assert_eq!(view.editor_column(), 6);
-        assert_eq!(view.xref_context().2, Some(6));
+        assert_eq!(view.xref_context().column, Some(6));
         std::fs::remove_file(path).unwrap();
     }
 

@@ -1,0 +1,225 @@
+//! Xref backends: where an identifier at point is defined.
+//!
+//! As in Emacs's `xref-backend-functions`, a buffer's major mode names an
+//! ordered list of backends, and generic code asks them in turn. Each
+//! backend answers with locations it is sure of, candidates for the user to
+//! choose from, or a pass to the next backend. The xref UI (the definition
+//! picker in `tui::xref`) is written once over this interface and knows no
+//! backend.
+
+pub(crate) mod dumb_jump;
+pub(crate) mod locals;
+
+use crate::mode::MajorMode;
+use crate::resource::ResourceBytes;
+use crate::tui::keymap::{Name, NameDisplay};
+use crate::worker::WorkerPermit;
+use std::{path::PathBuf, sync::Arc, time::Duration};
+
+/// A definition search stops at this deadline and shows what it found.
+pub(crate) const SEARCH_DEADLINE: Duration = Duration::from_secs(10);
+
+/// A definition search: an identifier, the place it was asked from, and
+/// the project around it.
+#[derive(Clone)]
+pub(crate) struct XrefQuery {
+    pub(crate) identifier: String,
+    /// The canonical path of the buffer the search started from.
+    pub(crate) origin: PathBuf,
+    /// The 1-based line of point in the origin buffer.
+    pub(crate) origin_line: usize,
+    /// The origin buffer's major mode.
+    pub(crate) mode: &'static MajorMode,
+    /// The project the search covers.
+    pub(crate) root: PathBuf,
+    /// The origin buffer's text, for backends that read it.
+    pub(crate) source: Option<Arc<ResourceBytes>>,
+    /// Point's byte offset in `source`.
+    pub(crate) point: Option<usize>,
+}
+
+/// One place a backend reports for the identifier.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Location {
+    pub(crate) path: PathBuf,
+    /// 1-based line.
+    pub(crate) line: usize,
+    /// The location's source line, trimmed and safe to display.
+    pub(crate) snippet: String,
+}
+
+impl Location {
+    /// The `file:` link that follows this location.
+    pub(crate) fn link(&self) -> String {
+        format!("file:{}::{}", self.path.display(), self.line)
+    }
+}
+
+/// What one backend says about a query.
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum Answer {
+    /// The identifier is defined at these locations; later backends are
+    /// not asked.
+    Found(Vec<Location>),
+    /// This backend found nothing or cannot say; ask the next one.
+    Pass,
+}
+
+/// One way of finding definitions. Implementations are stateless; a
+/// backend's per-mode data (rules, queries, a server command) comes from
+/// the query's major mode.
+pub(crate) trait XrefBackend: Sync {
+    /// The backend's qualified name, such as `core/xref-dumb-jump`.
+    fn name(&self) -> Name;
+
+    /// Whether this backend can answer for buffers of `mode` at all. A mode
+    /// whose backends all decline has no definition search.
+    fn applies(&self, _mode: &'static MajorMode) -> bool {
+        true
+    }
+
+    /// Where `query.identifier` is defined. Runs on a worker; long work
+    /// polls `permit`. An error stops the search and is shown to the user,
+    /// after the backend's name.
+    fn definitions(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String>;
+}
+
+/// The backends that answer for `mode`, in the order they are asked.
+pub(crate) fn backends(mode: &'static MajorMode) -> impl Iterator<Item = &'static dyn XrefBackend> {
+    mode.xref_backends()
+        .iter()
+        .copied()
+        .filter(move |backend| backend.applies(mode))
+}
+
+/// Whether any backend can search for definitions in buffers of `mode`.
+pub(crate) fn available(mode: &'static MajorMode) -> bool {
+    backends(mode).next().is_some()
+}
+
+/// Ask `mode`'s backends in order for definitions of the query's
+/// identifier. The first backend that finds something answers; a backend
+/// error ends the search. No locations means no backend found any.
+pub(crate) fn find_definitions(
+    query: &XrefQuery,
+    permit: &WorkerPermit,
+) -> Result<Vec<Location>, String> {
+    if !available(query.mode) {
+        return Err(format!(
+            "No definition search for {}",
+            query.mode.name.render(NameDisplay::Qualified)
+        ));
+    }
+    ask(backends(query.mode), query, permit)
+}
+
+fn ask(
+    backends: impl Iterator<Item = &'static dyn XrefBackend>,
+    query: &XrefQuery,
+    permit: &WorkerPermit,
+) -> Result<Vec<Location>, String> {
+    for (index, backend) in backends.enumerate() {
+        if index > 0 {
+            permit.check()?;
+        }
+        let answer = backend.definitions(query, permit).map_err(|error| {
+            format!("{}: {error}", backend.name().render(NameDisplay::Qualified))
+        })?;
+        if let Answer::Found(locations) = answer {
+            if !locations.is_empty() {
+                return Ok(locations);
+            }
+        }
+    }
+    Ok(Vec::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mode::{JSON_MODE, RUST_MODE, TSX_MODE};
+
+    #[test]
+    fn source_modes_ask_locals_then_dumb_jump() {
+        let names: Vec<_> = backends(&RUST_MODE).map(|backend| backend.name()).collect();
+        assert_eq!(names, [locals::Locals.name(), dumb_jump::DumbJump.name()]);
+        assert!(available(&TSX_MODE));
+        assert!(!available(&JSON_MODE));
+    }
+
+    #[test]
+    fn a_local_answers_before_the_project_search() {
+        let text = "fn main() {\n    let width = 3;\n    width + 1\n}\n";
+        let query = XrefQuery {
+            identifier: "width".into(),
+            origin_line: 3,
+            source: Some(Arc::new(ResourceBytes::new(text.as_bytes().to_vec()))),
+            point: text.find("width +"),
+            ..query(&RUST_MODE)
+        };
+        let found = find_definitions(&query, &WorkerPermit::for_test()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].line, 2);
+        assert_eq!(found[0].snippet, "let width = 3;");
+    }
+
+    fn query(mode: &'static MajorMode) -> XrefQuery {
+        XrefQuery {
+            identifier: "key".into(),
+            origin: PathBuf::from("/repo/source"),
+            origin_line: 1,
+            mode,
+            root: PathBuf::from("/repo"),
+            source: None,
+            point: None,
+        }
+    }
+
+    #[test]
+    fn a_mode_without_backends_reports_no_definition_search() {
+        let error = find_definitions(&query(&JSON_MODE), &WorkerPermit::for_test()).unwrap_err();
+        assert_eq!(error, "No definition search for core/json-mode");
+    }
+
+    /// A backend that gives a fixed answer, or an error for line 0.
+    struct Fixed(&'static str, Option<usize>);
+
+    impl XrefBackend for Fixed {
+        fn name(&self) -> Name {
+            Name::core(self.0)
+        }
+
+        fn definitions(&self, _: &XrefQuery, _: &WorkerPermit) -> Result<Answer, String> {
+            match self.1 {
+                Some(0) => Err("broken".into()),
+                Some(line) => Ok(Answer::Found(vec![Location {
+                    path: PathBuf::from("/repo/source"),
+                    line,
+                    snippet: String::new(),
+                }])),
+                None => Ok(Answer::Pass),
+            }
+        }
+    }
+
+    static PASSES: Fixed = Fixed("xref-passes", None);
+    static FINDS: Fixed = Fixed("xref-finds", Some(3));
+    static LATER: Fixed = Fixed("xref-later", Some(9));
+    static BROKEN: Fixed = Fixed("xref-broken", Some(0));
+
+    #[test]
+    fn the_first_backend_that_finds_answers() {
+        let permit = WorkerPermit::for_test();
+        let ask_chain = |chain: &[&'static dyn XrefBackend]| {
+            ask(chain.iter().copied(), &query(&RUST_MODE), &permit)
+        };
+        let lines = |found: Vec<Location>| found.iter().map(|at| at.line).collect::<Vec<_>>();
+        assert_eq!(lines(ask_chain(&[&PASSES, &FINDS, &LATER]).unwrap()), [3]);
+        assert_eq!(lines(ask_chain(&[&LATER, &FINDS]).unwrap()), [9]);
+        assert!(ask_chain(&[&PASSES]).unwrap().is_empty());
+        assert_eq!(
+            ask_chain(&[&PASSES, &BROKEN, &FINDS]).unwrap_err(),
+            "core/xref-broken: broken"
+        );
+    }
+}

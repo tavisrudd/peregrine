@@ -70,10 +70,15 @@ touched, a tmux check at desktop and phone width, and a control/candidate
 comparison per =performance.org= for any change to the search or parse path.
 Vendored query files carry their upstream licence and revision.
 
-* TODO Split xref UI from the dumb-jump backend
+* DONE Split xref UI from the dumb-jump backend
 :PROPERTIES:
 :ID: org:01a123bb-33e3-727a-b7fc-bf37da638c37
 :ADDED: [2026-10-09 Fri 19:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 20:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0db02475-445e-4a72-b0e9-46c163d66067
 :END:
 
 Introduce the =XrefBackend= trait and =MajorMode::xref_backends()= from the
@@ -85,10 +90,26 @@ naming a fallback backend. Done when the existing xref tests pass against the
 new boundary and a second trivial backend can be added without touching the
 UI.
 
-* TODO Tree-sitter locals backend
+Delivered: =src/xref.rs= holds =XrefQuery=, =Location=, the =XrefBackend=
+trait and the chain (=find_definitions=); =src/xref/dumb_jump.rs= is
+=core/xref-dumb-jump=, set on =prog-mode= and applying to modes with
+=DefinitionRules= (the renamed =Definitions= trait). The picker in
+=src/tui/xref.rs= only builds the query and shows locations; a backend error
+reaches the echo area after the backend's name. Backends answer =Found= or
+=Pass=; the report's separate "resolved versus candidates" outcome was not
+needed yet, since one location already jumps directly. The design matches the
+existing proposal in the architecture review's "Later read-only LSP support"
+section, which now links the implementation.
+
+* DONE Tree-sitter locals backend
 :PROPERTIES:
 :ADDED: [2026-10-09 Fri 19:53]
 :ID: org:01a123bc-aa8e-710a-a51e-c59b7a79abb0
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 20:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0db02475-445e-4a72-b0e9-46c163d66067
 :END:
 
 Fixes the reported defect. Vendor locals queries for Rust, Go, Python and
@@ -104,6 +125,52 @@ Acceptance cases: shadowed =let=, closure and match-arm bindings, function
 parameters, Python comprehension and =with= targets, JavaScript destructuring,
 an Elisp =let= binding, and a name defined only in another file (passes).
 Measure the parse and query cost on a large source file.
+
+Delivered: =src/xref/locals.rs= is =core/xref-locals=, asked before
+dumb-jump on =prog-mode=. The locals queries under =src/xref/locals/= are
+written for this repository against our grammar versions rather than vendored,
+so no licence or revision tracking is needed; bloop's and Helix's queries served
+as references only. Each mode's =LocalsGrammar= (in =src/mode.rs=, beside its
+outline grammar, which supplies the tree-sitter language) adds its binding node
+kinds, the positions a pattern walk skips (struct pattern types, default
+values, match guards, attribute objects) and the positions where a name is not
+resolved by scope (fields, path segments, keyword argument names).
+
+Beyond the standard captures the queries use =@local.definition.hoisted=
+(items, module-level and =var= names, comprehension variables),
+=@local.definition.outer= (a function's name, hoisted into the scope around
+its own), =@local.declaration= (a binding becomes visible after its
+declaration: =let x = x + 1=, =if let=, Lisp =let=) and
+=@local.scope.shallow= (a Python class body is invisible to its methods).
+Resolution takes the nearest ordered binding visible before point, innermost
+scope first, then a hoisted one; a later =let= never answers for an earlier
+use. Point on a hoisted binding itself passes, so the project search lists
+every definition of a function. =MajorMode::symbol_char= makes the symbol at
+point follow the mode, so Emacs Lisp names keep their hyphens and JavaScript
+names their =$=; the Emacs Lisp dumb-jump rule now matches names that end in
+punctuation and no longer matches longer names that share a prefix.
+
+A review before merge found the match-guard, =if let=, later-=let=,
+attribute-object, default-value and class-body cases; each now has a
+regression test. The point byte now counts invalid UTF-8 runs as the display
+does, and a query that fails to compile passes instead of ending the search.
+
+Cost: a warm resolve takes a few milliseconds on ordinary files (about 6 ms for
+28 KB and 74 KB Rust files) and about 120 ms on a 1 MB file, mostly parsing;
+queries compile once per process in a few milliseconds. Buffers over 2 MiB
+pass to dumb-jump. No drawing, scrolling or startup path changed.
+
+Limits and follow-ups:
+- The chain asks backends one after another, so a name defined in another
+  file waits for the locals pass (about 100 ms in a 500 KB file) before =rg=
+  starts. Running the backends concurrently and taking answers in order would
+  remove that.
+- An =if let= binding is also visible in the =else= branch, because the scope
+  is the whole =if= expression.
+- Locals time counts against the one search deadline that =rg= also uses.
+- No import resolution: an imported name passes to dumb-jump. A pattern
+  identifier that is really a constant (=None= in a =match=) is treated as a
+  binding, as tree-sitter cannot tell them apart.
 
 * TODO Rust language server backend via ra-multiplex
 :PROPERTIES:
@@ -131,6 +198,11 @@ around point (call, field access, type position) to narrow rule kinds;
 dropping matches inside comments and strings; a fallback word search when no
 rule matches; broader definition kinds per mode; rule examples tested the way
 dumb-jump's =:tests= and =:not= are.
+
+Found while checking the split: the Rust rule misses =const fn= (so =M-.= on
+=Name::core= finds nothing), and =identifier_at= stops at =-=, so an Elisp
+name such as =ov-open= at point becomes =ov=. Identifier characters should
+come from the mode.
 
 * TODO Tags-query confirmation for project search
 :PROPERTIES:
