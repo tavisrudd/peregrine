@@ -104,6 +104,20 @@ fn starts_item(source: &[u8], at: usize) -> bool {
             .is_some_and(|byte| !byte.is_ascii_whitespace() && !matches!(byte, b'}' | b')' | b']'))
 }
 
+/// The top-level item holding byte `at`, by the same line rule that cuts
+/// pieces: from the line that starts it to the line that starts the next.
+pub(crate) fn item_around(source: &[u8], at: usize) -> std::ops::Range<usize> {
+    let at = at.min(source.len());
+    let start = (1..=at)
+        .rev()
+        .find(|start| starts_item(source, *start))
+        .unwrap_or(0);
+    let end = (at + 1..source.len())
+        .find(|end| starts_item(source, *end))
+        .unwrap_or(source.len());
+    start..end
+}
+
 impl Grammar {
     fn parser(&self) -> Option<Parser> {
         let mut parser = Parser::new();
@@ -163,6 +177,10 @@ impl Grammar {
 impl Symbols for Grammar {
     fn language(&self) -> Option<Language> {
         Some((self.language)())
+    }
+
+    fn pieces(&self) -> bool {
+        self.by_piece
     }
 
     fn symbols(&self, source: &[u8]) -> Vec<Symbol> {
