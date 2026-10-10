@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C493
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: x d previews should omit the content-pane modeline and use its row for preview content.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-10 Sat 11:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+- Card state STARTED → DONE [2026-10-10 Sat 11:31]
+  Note: Implemented and verified in 027d610e; deploy committed main at closeout.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
 :END:
