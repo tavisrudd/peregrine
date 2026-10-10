@@ -84,7 +84,6 @@ One implementer per group; each card is its own commit.
 
 ** 3. User requests and decided designs
 - [[file:../C434/index.org][C434]] — Repair help headline links and working directory (user-selected after this batch).
-- [[file:../C484/index.org][C484]] — Use unresolved picker seeds as cwd-relative queries (after or parallel with C434).
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f97fcce337f3
 :ADDED: [2026-10-05 Mon 19:36]
