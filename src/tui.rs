@@ -3759,6 +3759,9 @@ struct LinkPulse {
     /// Caps the pulse at this many columns from where it starts; `None`
     /// pulses the whole needle, or the whole trimmed row for an empty one.
     max_columns: Option<usize>,
+    /// The character offset in the line where the needle to pulse starts,
+    /// when known; otherwise its first occurrence.
+    at: Option<usize>,
     started: Instant,
     frame: u8,
 }
@@ -3769,9 +3772,16 @@ impl LinkPulse {
             line,
             needle,
             max_columns: None,
+            at: None,
             started: Instant::now(),
             frame: 0,
         }
+    }
+
+    /// The pulse with its needle at character offset `at` of the line.
+    fn at(mut self, at: Option<usize>) -> Self {
+        self.at = at;
+        self
     }
 
     /// The pulse of an echo-area `message`: it covers the message only, not
@@ -4126,6 +4136,9 @@ struct FileLink {
     revision: Option<String>,
     line: Option<usize>,
     search: Option<String>,
+    /// The 1-based character column on `line` to land on, such as a
+    /// definition's name; `search` then names the text there to pulse.
+    column: Option<usize>,
 }
 
 fn normalize_path(path: &Path) -> PathBuf {
@@ -4211,6 +4224,7 @@ fn file_link_target_in(
         revision,
         line,
         search: (!search.is_empty()).then(|| search.to_owned()),
+        column: None,
     })
 }
 
@@ -5373,6 +5387,7 @@ fn load_resource_envelope_with_permit(
                     revision: pin.map(str::to_owned),
                     line: None,
                     search: None,
+                    column: None,
                 },
                 mode,
                 width,
@@ -5994,6 +6009,7 @@ fn activate_source_link(
                 revision: nav.current_revision.clone(),
                 line: None,
                 search: Some(link.to_owned()),
+                column: None,
             },
             screen,
         )
@@ -6158,33 +6174,38 @@ fn activate_document_link(
     job
 }
 
-/// Follow an `M-.` result, a `file:` link, from the source view on screen.
+/// Follow an `M-.` result for `name`: open its file at its line, with point
+/// on the name's column when the backend knows it, which the landing pulse
+/// then covers.
 fn follow_xref(
     nav: &mut Navigation,
     messages: &mut MessageLog,
-    link: &str,
+    result: &crate::xref::Location,
+    name: &str,
     screen: ScreenSize,
 ) -> Option<OpenJob> {
-    let origin = nav.location().path;
-    match file_link_target(&origin, link) {
-        Some(file) => open_file_link(nav, messages, file, screen),
-        None => {
-            nav.echo(format!("Cannot follow {link}"));
-            None
-        }
-    }
+    let file = FileLink {
+        path: result.path.clone(),
+        revision: None,
+        line: Some(result.line),
+        search: Some(name.to_owned()),
+        column: result.column,
+    };
+    open_file_link(nav, messages, file, screen)
 }
 
-/// Follows an `M-.` result and records the open's status, returning the
-/// open job to wait on.
+/// Follows an `M-.` result for `name` and records the open's status,
+/// returning the open job to wait on.
 fn open_xref_result(
     runtime: &mut frame_state::SessionRuntime,
     result: &crate::xref::Location,
+    name: &str,
 ) -> Option<OpenJob> {
     let job = follow_xref(
         &mut runtime.navigation,
         &mut runtime.messages,
-        &result.link(),
+        result,
+        name,
         runtime.frame.display.requested,
     )?;
     runtime.messages.push(job.opening_status());
@@ -6201,7 +6222,7 @@ fn settle_xref_search(
 ) {
     match picker.settled() {
         xref::Settled::Jump(result) => {
-            if let Some(job) = open_xref_result(runtime, &result) {
+            if let Some(job) = open_xref_result(runtime, &result, picker.query()) {
                 *pending_open = Some(job);
             }
         }
@@ -8523,8 +8544,9 @@ fn run_core(
                     }
                     if let Some(candidate) = unique {
                         // A unique result is followed at once, like a link.
+                        let name = picker.query().to_owned();
                         runtime.frame.input.overlay = Overlay::None;
-                        if let Some(job) = open_xref_result(&mut runtime, &candidate) {
+                        if let Some(job) = open_xref_result(&mut runtime, &candidate, &name) {
                             pending_source_open = Some(job);
                         }
                     }
@@ -10284,14 +10306,7 @@ fn run_core(
                     if let Some(view) = &mut runtime.navigation.source_view {
                         view.set_external_picker_rows(None);
                     }
-                    if let Some(job) = follow_xref(
-                        &mut runtime.navigation,
-                        &mut runtime.messages,
-                        &candidate.link(),
-                        runtime.frame.display.requested,
-                    ) {
-                        runtime.messages.push(job.opening_status());
-                        runtime.frame.echo.notice = None;
+                    if let Some(job) = open_xref_result(&mut runtime, &candidate, picker.query()) {
                         pending_source_open = Some(job);
                     }
                     runtime.frame.display.redraw = true;
@@ -11188,6 +11203,7 @@ pub(super) fn run_source(
         revision: None,
         line: None,
         search: None,
+        column: None,
     };
     let mut zoom_target = None;
     match target {
@@ -12961,6 +12977,7 @@ mod tests {
                                 revision: None,
                                 line: None,
                                 search: None,
+                                column: None,
                             },
                             width,
                             30,
@@ -13119,6 +13136,7 @@ mod tests {
             revision: None,
             line: None,
             search: Some("symbol:no/such".to_owned()),
+            column: None,
         };
         let mut view = super::SourceView::open(&link, 80, 24).unwrap();
         assert_eq!(
@@ -14069,6 +14087,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut nav = super::navigation::Navigation::new(
             App::new("* Origin\n", Path::new("origin.org"), 80, 24),
@@ -22680,6 +22699,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 revision: Some(revision.clone()),
                 line: None,
                 search: None,
+                column: None,
             },
             80,
             24,
@@ -23451,6 +23471,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             revision: None,
             line: Some(2),
             search: None,
+            column: None,
         };
         let mut source = super::SourceView::open(&link, 80, 24).unwrap();
         let mut ring = super::GlobalMarkRing::default();
@@ -23574,6 +23595,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = super::source_view::SourceView::open(&link, 80, 24).unwrap();
         view.draw(&mut Canvas::new(80, 24)).unwrap();
@@ -24394,6 +24416,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 100, 30).unwrap();
         let mut behind = App::new("* One\n", Path::new("behind.org"), 100, 30);

@@ -242,6 +242,11 @@ impl XrefPicker {
         true
     }
 
+    /// The identifier searched for.
+    pub(super) fn query(&self) -> &str {
+        &self.query
+    }
+
     pub(super) fn echo(&self) -> Option<&str> {
         self.echo.as_deref()
     }
@@ -409,6 +414,7 @@ mod tests {
                 .map(|line| Location {
                     path: PathBuf::from(format!("/repo/file{line}.rs")),
                     line: line + 1,
+                    column: None,
                     snippet: format!("fn make_item_{line}() {{}}"),
                 })
                 .collect(),
@@ -497,6 +503,7 @@ mod tests {
         let location = |line| Location {
             path: PathBuf::from("/repo/a.rs"),
             line,
+            column: None,
             snippet: String::new(),
         };
         let mut picker = test_picker("item");
@@ -520,6 +527,7 @@ mod tests {
                 .map(|index| Location {
                     path: PathBuf::from("/repo/definitions.rs"),
                     line: index + 1,
+                    column: None,
                     snippet: format!("fn symbol_{index}() {{}}"),
                 })
                 .collect();
@@ -581,11 +589,13 @@ mod tests {
             Location {
                 path: PathBuf::from("/repo/a.rs"),
                 line: 1,
+                column: None,
                 snippet: String::new(),
             },
             Location {
                 path: PathBuf::from("/repo/b.rs"),
                 line: 2,
+                column: None,
                 snippet: String::new(),
             },
         ];
@@ -617,6 +627,7 @@ mod tests {
             .map(|line| Location {
                 path: PathBuf::from("/repo/a.rs"),
                 line,
+                column: None,
                 snippet: String::new(),
             })
             .collect();
@@ -672,6 +683,7 @@ mod tests {
                 .map(|line| Location {
                     path: PathBuf::from("/repo/a.rs"),
                     line: line + 1,
+                    column: None,
                     snippet: format!("item_{line}"),
                 })
                 .collect();
@@ -730,6 +742,7 @@ mod tests {
         picker.results.push(Location {
             path: PathBuf::from("/repo/definition.rs"),
             line: 12,
+            column: None,
             snippet: "pub fn make_item() {}".to_owned(),
         });
         let layout = picker_layout(&picker, 30);

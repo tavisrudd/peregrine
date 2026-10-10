@@ -248,6 +248,7 @@ impl Navigation {
                 revision: pin,
                 line: None,
                 search: None,
+                column: None,
             };
             let resource = if let Some(update) = &update {
                 update
@@ -549,6 +550,7 @@ mod tests {
                 revision: None,
                 line: None,
                 search: None,
+                column: None,
             };
             let (document, _) = load_document_goal(&link, None).unwrap();
             Navigation::new(
@@ -773,6 +775,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let view =
             SourceView::open_in_mode(&link, &crate::mode::FUNDAMENTAL_MODE, 100, 30).unwrap();
@@ -1125,6 +1128,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let view =
             SourceView::open_in_mode(&link, &crate::mode::FUNDAMENTAL_MODE, 100, 30).unwrap();
@@ -1290,6 +1294,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let view = SourceView::from_resource(
             &link,

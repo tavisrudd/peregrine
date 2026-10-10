@@ -108,6 +108,12 @@ the picker, and none or an error only echo. Input before then cancels the
 search. A first version still revealed the picker after 400 ms, which flickered
 on slow searches; it was removed.
 
+User request, 2026-10-09: land exactly on the definition and pulse only its
+characters. Results carry the name's column; the followed link carries it in
+a new =FileLink::column=; the source view puts point there and pulses the
+name at that offset. Verified from the terminal output: the pulse frame
+repaints only the name's cells and the cursor sits on its first character.
+
 User request, 2026-10-09: nothing may block the UI thread. An audit found the
 picker canonicalizing the origin and walking up for the project root on the UI
 thread (from before this card) and compiling two regexes per =M-.=. The search

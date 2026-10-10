@@ -1229,6 +1229,8 @@ pub(super) struct SourceView {
     /// Reused text of the linked row being drawn, so a warm frame allocates nothing for it.
     link_text: String,
     landing_target: Option<String>,
+    /// The 1-based character column of the link's target on its line.
+    landing_column: Option<usize>,
     /// Point's line and the top row after a jump placed before the outline
     /// arrived: the jump is placed again, by its symbol's rows, once it
     /// does, unless point or the top has moved since.
@@ -1877,6 +1879,10 @@ impl SourceView {
         if link.line.is_some() || link.search.is_some() {
             view.place_source_jump();
         }
+        if let (Some(_), Some(column)) = (link.line, link.column) {
+            view.landing_column = Some(column);
+            view.set_source_column(view.point, column);
+        }
         if picker.is_none() {
             view.start_outline();
         }
@@ -1926,6 +1932,7 @@ impl SourceView {
             link_flash: None,
             link_text: String::new(),
             landing_target,
+            landing_column: None,
             jump_awaiting_outline: None,
             external_picker_rows: picker.map(|picker| picker.rows),
             picker_contents_only: picker.is_none_or(|picker| picker.contents_only),
@@ -3063,10 +3070,12 @@ impl SourceView {
                 .or_else(|| super::link_target_needle(target))
                 .filter(|needle| line.contains(needle))
         });
-        self.link_flash = Some(super::LinkPulse::new(
-            self.point,
-            needle.unwrap_or_default(),
-        ));
+        // With a known column the pulse covers the needle there, not its
+        // first occurrence on the line.
+        self.link_flash = Some(
+            super::LinkPulse::new(self.point, needle.unwrap_or_default())
+                .at(self.landing_column.map(|column| column.saturating_sub(1))),
+        );
     }
 
     pub(super) fn pulse_current_line(&mut self) {
@@ -4751,17 +4760,27 @@ impl SourceView {
         Some(search_line_in_bytes(&self.buffer.source, search))
     }
 
-    /// Land on `line` as a followed link does in a freshly opened view.
-    pub(super) fn land_on_link(&mut self, line: usize, search: Option<&str>) {
-        self.aim_at_link(line, search);
+    /// Land on `line` as a followed link does in a freshly opened view,
+    /// with point on the 1-based character `column` when given.
+    pub(super) fn land_on_link(
+        &mut self,
+        line: usize,
+        search: Option<&str>,
+        column: Option<usize>,
+    ) {
+        self.aim_at_link(line, search, column);
         self.record_link_landing();
     }
 
     /// Move to a link's target without recording the landing, which waits
     /// until the view is shown.
-    pub(super) fn aim_at_link(&mut self, line: usize, search: Option<&str>) {
+    pub(super) fn aim_at_link(&mut self, line: usize, search: Option<&str>, column: Option<usize>) {
         self.landing_target = search.map(str::to_owned);
+        self.landing_column = column;
         self.go_to(line);
+        if let Some(column) = column {
+            self.set_source_column(self.point, column);
+        }
     }
 
     /// Point to `line`, shown, with the window placed as a jump places it.
@@ -5129,9 +5148,9 @@ impl SourceView {
                 }
                 let pulse = pulse.and_then(|pulse| {
                     let columns = if literal.is_some() {
-                        self.literal_lines[index].pulse_columns(part, &pulse.needle)
+                        self.literal_lines[index].pulse_columns(part, &pulse.needle, pulse.at)
                     } else {
-                        canvas.pulse_columns(&pulse.needle)
+                        canvas.pulse_columns_at(&pulse.needle, pulse.at)
                     }?;
                     Some((pulse, columns))
                 });
@@ -6349,6 +6368,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
         let mut view = SourceView::from_resource(
@@ -6400,6 +6420,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
         let mut view = SourceView::from_resource(
@@ -6434,6 +6455,7 @@ mod tests {
             revision: Some("immutable-fixture".to_owned()),
             line: None,
             search: None,
+            column: None,
         };
         let resource =
             crate::resource::ResourceData::new(source.as_bytes().to_vec(), link.revision.clone());
@@ -7606,6 +7628,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open_in_window(
             &link,
@@ -7861,6 +7884,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         assert!(matches!(view.mode, SourceMode::Source));
@@ -7887,6 +7911,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let picker = Some(buffer::PickerRows {
             current_line: true,
@@ -7939,6 +7964,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         // Equal resource/mode does not identify the buffer's service, folds or marks.
         let independent = SourceView::from_resource(
@@ -8199,7 +8225,7 @@ mod tests {
         second.wait_until("attached complete-cache replay", |view| view.fully_cached);
         assert!(second.error.is_none());
         assert_eq!(second.cache.len(), first.cache.len());
-        second.land_on_link(500, None);
+        second.land_on_link(500, None, None);
         // Either view can ingest; delivery/readiness belongs to the service.
         first.poll();
         second.wait_until("second independent demand", |view| {
@@ -8213,7 +8239,7 @@ mod tests {
         });
         let first_point = first.point;
         first.suspend_highlighting();
-        second.land_on_link(300, None);
+        second.land_on_link(300, None, None);
         second.wait_until("surviving active demand", |view| {
             view.first_viewport_ready()
         });
@@ -8223,7 +8249,7 @@ mod tests {
         first.wait_until("resumed own epoch", |view| view.first_viewport_ready());
         assert_eq!(first.point, first_point);
         drop(first);
-        second.land_on_link(550, None);
+        second.land_on_link(550, None, None);
         second.wait_until("surviving window", |view| view.first_viewport_ready());
         assert_eq!(second.point, 550);
         drop(second);
@@ -8313,6 +8339,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let (tx, rx) = mpsc::channel();
@@ -8429,6 +8456,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let themes = syntax_themes();
         faces::activate(&[]);
@@ -8486,6 +8514,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let themes = syntax_themes();
         faces::activate(&[]);
@@ -8528,6 +8557,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let (tx, rx) = mpsc::channel();
@@ -8560,6 +8590,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let (tx, rx) = mpsc::channel();
@@ -8591,6 +8622,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let mut frame = Canvas::new(200, 60);
@@ -8626,6 +8658,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 40, 12).unwrap();
         view.cache.clear();
@@ -8659,6 +8692,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 40, 12).unwrap();
         view.wait_until("typed syntax chunk", |view| {
@@ -8690,6 +8724,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 40, 12).unwrap();
         view.cache.clear();
@@ -8724,6 +8759,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 20).unwrap();
         view.cache.clear();
@@ -8753,6 +8789,7 @@ mod tests {
             revision: None,
             line: Some(290),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 20).unwrap();
         let mut frame = Canvas::new(200, 60);
@@ -8778,6 +8815,7 @@ mod tests {
             revision: None,
             line: Some(150),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 20).unwrap();
         view.wait_until("full syntax cache and outline", |view| {
@@ -8834,6 +8872,7 @@ mod tests {
             revision: None,
             line: Some(50),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
@@ -8894,6 +8933,7 @@ mod tests {
             revision: None,
             line: Some(120),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
@@ -8928,6 +8968,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_until("first chunk", |view| view.cache.contains_key(&0));
@@ -9005,6 +9046,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
@@ -9042,6 +9084,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
@@ -9075,6 +9118,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         view.wait_for_outline();
@@ -9098,6 +9142,7 @@ mod tests {
             revision: None,
             line: Some(5),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 16).unwrap();
         assert!(view.own_marks().is_empty());
@@ -9263,6 +9308,7 @@ mod tests {
                 revision: None,
                 line: Some(1),
                 search: None,
+                column: None,
             };
             let mut view = SourceView::open(&link, 80, 10).unwrap();
             view.wait_for_outline();
@@ -9308,6 +9354,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 10).unwrap();
         view.wait_for_outline();
@@ -9415,6 +9462,7 @@ mod tests {
             revision: None,
             line: Some(200),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         assert_eq!(view.point, 200);
@@ -9488,6 +9536,7 @@ mod tests {
             revision: None,
             line: None,
             search: Some("symbol:api/run".to_owned()),
+            column: None,
         };
         assert_eq!(SourceView::open(&link, 80, 24).unwrap().point, 2);
         std::fs::remove_file(path).unwrap();
@@ -9510,6 +9559,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let opened = super::super::async_open::prepare_initial_source(link, Some(target), 80, 24)
             .wait_result();
@@ -9571,6 +9621,7 @@ mod tests {
             revision: None,
             line,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         view.wait_for_outline();
@@ -9637,11 +9688,11 @@ mod tests {
         let (mut view, path) = open_ready("jump-link", "rs", &source, None);
         for (prefix, fits) in [("fn short", true), ("fn long", false)] {
             let line = line_starting(&source, prefix);
-            view.land_on_link(line, None);
+            view.land_on_link(line, None, None);
             assert_placed(&view, line, fits);
         }
         // A line inside a symbol is centred.
-        view.land_on_link(line_starting(&source, "fn long") + 30, None);
+        view.land_on_link(line_starting(&source, "fn long") + 30, None, None);
         assert_placed(&view, line_starting(&source, "fn long") + 30, true);
         std::fs::remove_file(path).unwrap();
         // A file opened at the symbol is placed by the same rule.
@@ -9657,7 +9708,7 @@ mod tests {
         let (mut view, path) = open_ready("jump-sibling", "rs", &source, None);
         let short = line_starting(&source, "fn short");
         let long = line_starting(&source, "fn long");
-        view.land_on_link(short, None);
+        view.land_on_link(short, None, None);
         key(&mut view, KeyCode::Char('l'), KeyModifiers::NONE);
         assert_placed(&view, long, false);
         key(&mut view, KeyCode::Char('h'), KeyModifiers::NONE);
@@ -9678,7 +9729,7 @@ mod tests {
             at_line: std::mem::take(&mut view.outline_at_line),
         };
         view.outline_ready = false;
-        view.land_on_link(line, None);
+        view.land_on_link(line, None, None);
         // With no symbols yet the line is one row: centred.
         assert_placed(&view, line, true);
         view.install_outline(outline);
@@ -10001,6 +10052,7 @@ mod tests {
                 revision: None,
                 line: None,
                 search: Some(search.to_owned()),
+                column: None,
             };
             let view = SourceView::open(&link, 80, 24).unwrap();
             assert_eq!(view.point, line, "{search}");
@@ -10024,6 +10076,7 @@ mod tests {
             revision: None,
             line: Some(4),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         view.wait_for_outline();
@@ -10065,6 +10118,7 @@ mod tests {
             revision: None,
             line: Some(10),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
@@ -10095,6 +10149,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: Some("fn b()".into()),
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let key = || {
@@ -10135,6 +10190,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
@@ -10171,6 +10227,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
@@ -10212,6 +10269,7 @@ mod tests {
             revision: None,
             line: Some(2),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
@@ -10283,6 +10341,7 @@ mod tests {
             revision: None,
             line: Some(10),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let key = |code, modifiers| Event::Key(crossterm::event::KeyEvent::new(code, modifiers));
@@ -10335,6 +10394,7 @@ mod tests {
                     revision: None,
                     line: Some(4),
                     search: None,
+                    column: None,
                 };
                 let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
                 let mut view = SourceView::from_resource(
@@ -10407,7 +10467,7 @@ mod tests {
                 )));
                 assert!(view.search().is_none());
                 assert_eq!(view.point, 4);
-                view.land_on_link(6, None);
+                view.land_on_link(6, None, None);
                 view.start_search(false);
                 view.search_mut().unwrap().query = "needle".into();
                 view.refresh_search();
@@ -10440,6 +10500,7 @@ mod tests {
             revision: None,
             line: Some(3),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         view.start_search(false);
@@ -10474,6 +10535,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         view.start_search(false);
@@ -10508,6 +10570,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         view.start_search(false);
@@ -10556,6 +10619,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 30, 24).unwrap();
         view.start_search(false);
@@ -10707,6 +10771,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
         let mut view = SourceView::from_resource(
@@ -10762,6 +10827,7 @@ mod tests {
                         revision: None,
                         line: None,
                         search: None,
+                        column: None,
                     };
                     let resource =
                         crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
@@ -10874,6 +10940,7 @@ mod tests {
                     revision: None,
                     line: None,
                     search: None,
+                    column: None,
                 };
                 let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
                 let mut view =
@@ -10965,6 +11032,7 @@ mod tests {
                     revision: None,
                     line: None,
                     search: None,
+                    column: None,
                 };
                 let raw = "λ\r\n\r\n\t界\nlast";
                 let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
@@ -11038,6 +11106,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let resource = crate::resource::ResourceData::new("λ\n\n界\n".as_bytes().to_vec(), None);
         let mut view = SourceView::from_resource(
@@ -11091,6 +11160,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
@@ -11126,6 +11196,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let view = SourceView::open(&link, 80, 24).unwrap();
         (path, view)
@@ -11243,6 +11314,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 16).unwrap();
         view.wait_for_outline();
@@ -11283,6 +11355,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.point = view.top + view.viewport();
@@ -11511,6 +11584,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let hits = view.comment_link_line(1).unwrap().links.clone();
@@ -11541,6 +11615,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let hits: Vec<LinkHit> = view.comment_link_line(1).unwrap().hits(1, 0).collect();
@@ -12022,6 +12097,7 @@ mod tests {
             revision: None,
             line: Some(2),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
@@ -12169,6 +12245,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         view.wait_for_outline();
@@ -12193,6 +12270,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let click = |row| {
@@ -12910,6 +12988,7 @@ mod preparation_diagnostic_tests {
             revision: Some("snapshot".into()),
             line: None,
             search: None,
+            column: None,
         };
         let resource = crate::resource::ResourceData::new(
             b"fn example() {}\n".to_vec(),

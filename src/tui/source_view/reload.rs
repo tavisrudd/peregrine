@@ -603,6 +603,7 @@ mod tests {
             revision: None,
             line: Some(4),
             search: None,
+            column: None,
         };
         let old = format!("// Heading\n// needle BEFORE\n// gap\n// needle ORIGIN {} needle\n// gap\n// needle AFTER\n", "padding ".repeat(7));
         let inserted = format!("// intro\n// more\n{old}");
@@ -670,6 +671,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let old = "λ first\nunique 界 target\n";
         let new = "added\nλ first\nunique 界 target\n";
@@ -787,6 +789,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
         let mut view =
@@ -818,6 +821,7 @@ mod tests {
                 revision: None,
                 line: None,
                 search: None,
+                column: None,
             };
             let build = |text: &str| {
                 SourceView::from_resource(
@@ -931,6 +935,7 @@ mod tests {
                     revision: None,
                     line: None,
                     search: None,
+                    column: None,
                 };
                 let resource =
                     crate::resource::ResourceData::new(original.as_bytes().to_vec(), None);

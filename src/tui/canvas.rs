@@ -513,6 +513,14 @@ impl CanvasRegion<'_> {
         self.local_columns(self.canvas.pulse_columns(needle))
     }
 
+    pub(super) fn pulse_columns_at(
+        &self,
+        needle: &str,
+        at: Option<usize>,
+    ) -> Option<(usize, usize)> {
+        self.local_columns(self.canvas.pulse_columns_at(needle, at))
+    }
+
     fn range(&self, y: usize, from: usize, to: usize) -> Option<(usize, usize, usize)> {
         let to = to.min(self.width());
         if y >= self.height() || from >= to {
@@ -1579,6 +1587,19 @@ impl Canvas {
     /// first occurrence of `needle`, or the text without surrounding blanks
     /// when `needle` is empty.
     pub(super) fn pulse_columns(&self, needle: &str) -> Option<(usize, usize)> {
+        self.pulse_columns_at(needle, None)
+    }
+
+    /// [`Canvas::pulse_columns`] for the occurrence of `needle` starting at
+    /// character `at` of the text, when it is there; otherwise the first.
+    pub(super) fn pulse_columns_at(
+        &self,
+        needle: &str,
+        at: Option<usize>,
+    ) -> Option<(usize, usize)> {
+        if let Some(start) = needle_at(&self.plain, needle, at) {
+            return self.byte_columns(start, start + needle.len());
+        }
         if needle.is_empty() {
             let trimmed = self.plain.trim_end();
             let content = trimmed.trim_start();
@@ -1867,6 +1888,15 @@ impl SgrState {
     }
 }
 
+/// The byte offset in `text` of `needle` when it starts at character `at`.
+pub(super) fn needle_at(text: &str, needle: &str, at: Option<usize>) -> Option<usize> {
+    if needle.is_empty() {
+        return None;
+    }
+    let (start, _) = text.char_indices().nth(at?)?;
+    text[start..].starts_with(needle).then_some(start)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -2117,6 +2147,13 @@ mod tests {
         assert_eq!(row[8].fg, DEFAULT_COLOR);
         assert_eq!(canvas.palette.rgb_of(row[8].bg), Some([44, 93, 164]));
         assert_eq!(canvas.pulse_columns(""), Some((0, 12)));
+        // A known start covers that occurrence rather than the first.
+        let mut repeated = Canvas::new(20, 2);
+        repeated.text_mapped(0, 0, "let x = x + 1;", 20);
+        assert_eq!(repeated.pulse_columns("x"), Some((4, 5)));
+        assert_eq!(repeated.pulse_columns_at("x", Some(8)), Some((8, 9)));
+        // A start that does not hold the needle falls back to the first.
+        assert_eq!(repeated.pulse_columns_at("x", Some(2)), Some((4, 5)));
     }
 
     #[test]

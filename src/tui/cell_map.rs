@@ -939,6 +939,7 @@ mod tests {
             revision: None,
             line: None,
             search: None,
+            column: None,
         };
         let mut view = SourceView::from_resource(
             &link,

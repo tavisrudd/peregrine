@@ -1886,6 +1886,7 @@ mod tests {
             revision: None,
             line: Some(1),
             search: None,
+            column: None,
         };
         let mut view = SourceView::open(&link, width, 30).unwrap();
         view.wait_until("first source viewport", SourceView::first_viewport_ready);
@@ -3026,6 +3027,7 @@ mod tests {
                 revision: None,
                 line: None,
                 search: None,
+                column: None,
             };
             navigation::Buffer::Source(Box::new(SourceView::open(&link, width, 50).unwrap()))
         } else {
