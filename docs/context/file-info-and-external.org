@@ -199,12 +199,13 @@ base64 path bytes before emitting NUL-delimited arguments. The wrapper explicitl
 requests every type it consumes. Its containing-file conversion accepts typed
 file and location records, passes directories through, and never
 parses numeric filename suffixes. The Bash array retains raw absolute paths,
-order and duplicates. Readline renders relative paths only when their raw cwd
-prefix is proved; paths without home abbreviation retain supported quoted
-variable expansions.
-File, directory and location arguments under home use an expandable =~/=
-prefix with a shell-quoted suffix; selecting home inserts =~/=. Raw array paths
-stay absolute.
+order and duplicates. In Readline, paths under the physical shell invocation
+directory use relative spelling first, even when a typed path seed changed the
+picker root. An exact cwd result is =.=, and a leading-dash relative path starts
+with =./=. Brace items retain their typed common prefix. Other paths under home
+use an expandable =~/= prefix with a shell-quoted suffix; selecting home
+inserts =~/=. Paths outside both cwd and home remain absolute or retain a
+supported quoted variable prefix. Raw array paths stay absolute.
 
 The wrapper is sourced explicitly and needs Bash 4.4 and Python 3.
 =OV_PICK_COMMAND= selects the viewer and =OV_PICK_PYTHON= selects Python.

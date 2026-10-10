@@ -49,7 +49,7 @@ _ov_completion_context() {
 }
 
 _ov_completion_splice() {
-    local LC_ALL=C before=$1 after=$2 cur=$3 prefix=$4 path_root=$5 brace_prefix=${6-}
+    local LC_ALL=C before=$1 after=$2 cur=$3 prefix=$4 path_root=$5 brace_prefix=${6-} cwd_root=${7-}
     local words='' path word suffix lookup_prefix=$path_root home_root=${HOME-}
     while [[ "$home_root" != / && "$home_root" == */ ]]; do
         home_root=${home_root%/}
@@ -60,6 +60,9 @@ _ov_completion_splice() {
         lookup_prefix=${lookup_prefix%/}
     done
     [[ -z "$lookup_prefix" || "$lookup_prefix" == / ]] || lookup_prefix+='/'
+    while [[ "$cwd_root" != / && "$cwd_root" == */ ]]; do
+        cwd_root=${cwd_root%/}
+    done
     for path in "${OV_PICK_FILES[@]}"; do
         if [[ -n "$brace_prefix" ]]; then
             if [[ "$path" == "${lookup_prefix%/}" ]]; then
@@ -71,6 +74,15 @@ _ov_completion_splice() {
                 return 1
             fi
             printf -v word '%q' "$suffix"
+        elif [[ -n "$cwd_root" &&
+              ( "$path" == "$cwd_root" || "$path" == "${cwd_root%/}/"* ) ]]; then
+            if [[ "$path" == "$cwd_root" ]]; then
+                word='.'
+            else
+                suffix=${path#"${cwd_root%/}/"}
+                [[ "$suffix" != -* ]] || suffix="./$suffix"
+                printf -v word '%q' "$suffix"
+            fi
         elif [[ -n "$home_root" &&
               ( "$path" == "$home_root" || "$path" == "${home_root%/}/"* ) ]]; then
             suffix=${path#"$home_root"}
@@ -152,9 +164,10 @@ _ov_smart_completion() {
         _ov_completion_fallback
         return
     fi
-    local query=$_ov_cur directory='' prefix='' path_root env_name env_rest env_value
+    local query=$_ov_cur directory='' prefix='' path_root env_name env_rest env_value invocation_cwd
     local seed_path anchor consumed component candidate quoted_dir
-    path_root=$(builtin pwd -P) || return
+    invocation_cwd=$(builtin pwd -P) || return
+    path_root=$invocation_cwd
     if [[ "$_ov_cur" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(/.*)?$ ]]; then
         env_name=${BASH_REMATCH[1]}
         env_rest=${BASH_REMATCH[2]}
@@ -260,9 +273,9 @@ _ov_smart_completion() {
     local args=("$directory" --query "$query")
     if ov_pick_files "${args[@]}"; then
         if [[ -n "$brace_prefix" ]]; then
-            _ov_completion_splice "$brace_before" "$_ov_after" "$brace_cur" '' "$path_root" "$brace_prefix"
+            _ov_completion_splice "$brace_before" "$_ov_after" "$brace_cur" '' "$path_root" "$brace_prefix" "$invocation_cwd"
         else
-            _ov_completion_splice "$_ov_before" "$_ov_after" "$_ov_cur" "$prefix" "$path_root"
+            _ov_completion_splice "$_ov_before" "$_ov_after" "$_ov_cur" "$prefix" "$path_root" '' "$invocation_cwd"
         fi
     fi
 }

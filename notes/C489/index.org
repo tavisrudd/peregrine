@@ -43,13 +43,27 @@ outside cwd retain home or absolute spelling. Check sibling prefix boundaries,
 file/directory/location targets, real terminals at widths 100 and 54, repository
 checks, commit and deploy.
 
-* TODO Prefer cwd-relative paths in readline completion
+* DONE Prefer cwd-relative paths in readline completion
 :PROPERTIES:
 :ID: org:01a123e8-855f-70b0-8646-a9a5868f7922
 :ADDED: [2026-10-09 Fri 20:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 20:48] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Extend the existing shared splice formatter with a cwd-prefix check before
 home abbreviation. Preserve the special brace prefix contract. Add regression
 coverage and update the documented precedence. No Rust or drawing path changes;
 a retained performance comparison is unnecessary.
+
+The wrapper captures the physical invocation cwd before resolving a typed
+path seed, so changing the picker root does not change how accepted descendants
+are spelled. Cwd itself becomes =.=, descendants become relative, and a
+leading-dash result gains =./=. Brace items keep their common prefix; paths
+outside cwd retain home abbreviation or absolute/variable spelling. Shell
+contracts, workspace checks, formatting, shell syntax and shellcheck passed.
+The private Readline check at desktop and phone widths confirmed cwd-relative,
+home-relative and absolute results remain in the prompt without execution.

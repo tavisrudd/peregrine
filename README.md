@@ -278,14 +278,16 @@ the comma). It preserves earlier items and inserts multiple picks as comma-separ
 items within the same braces.
 
 The wrapper requests all three result types explicitly. File, directory and
-location paths under HOME are inserted as `~/…`, with a shell-quoted suffix
-and an expandable tilde; the home directory itself is inserted as `~/`. It
-passes directories as directory arguments and converts each typed location to
-its containing file.
+location paths under the shell's current directory are inserted relative to
+that directory, including when it is under HOME. The exact current directory is
+inserted as `.` and leading-dash names begin with `./`. Other paths under HOME
+are inserted as `~/…`, with a shell-quoted suffix and an expandable tilde; the
+home directory itself is inserted as `~/`. It passes directories as directory
+arguments and converts each typed location to its containing file.
 Order and duplicates survive, and a filename ending in `:3:7` remains a filename.
-For paths without home abbreviation, supported `$VAR/` and `${VAR}/` prefixes
-remain variable expressions, with
-quoted expansion. Command names, flags, variable completion, directory commands
+For paths outside both the shell's current directory and HOME, supported `$VAR/`
+and `${VAR}/` prefixes remain variable expressions, with quoted expansion.
+Command names, flags, variable completion, directory commands
 such as `cd`, and quoted or complex shell contexts delegate to
 `fzf_bash_completion` when it is available; otherwise they leave the line alone.
 

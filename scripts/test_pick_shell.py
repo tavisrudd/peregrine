@@ -216,6 +216,34 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         expected = [paths[0] + b"/", *paths[1:]]
         self.assertEqual(check.stdout, b"\0".join(expected) + b"\0")
 
+    def test_invocation_directory_paths_are_relative_before_home_abbreviation(self):
+        home = Path.home()
+        cwd = self.base / "work"
+        cwd.mkdir()
+        paths = [os.fsencode(cwd),
+                 os.fsencode(cwd) + b"/space folder/file",
+                 os.fsencode(cwd) + b"/space folder/quote'\nraw-\xff",
+                 os.fsencode(cwd) + b"/-leading",
+                 os.fsencode(Path(str(cwd) + "-sibling/file")),
+                 b"/tmp/outside file"]
+        kinds = ["directory", "file", "location", "directory", "file", "file"]
+        state = self.run_completion("echo /tmp/", paths=[record(path, kind)
+                                                          for path, kind in zip(paths, kinds)],
+                                    cwd=cwd, extra=f'HOME="{home}"')
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                         ["/tmp", "--query", ""])
+        self.assertEqual(state[3:], paths)
+        args = state[0][len(b"echo "):]
+        self.assertEqual(args, b". space\\ folder/file $'space folder/quote\\'\\nraw-\\377' "
+                               b"./-leading ~/" + os.fsencode(cwd.parent.relative_to(home))
+                               + b"/work-sibling/file /tmp/outside\\ file")
+        check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args],
+                               cwd=cwd, env=dict(os.environ, HOME=str(home)), capture_output=True)
+        self.assertEqual(check.returncode, 0, check.stderr)
+        expected = [b".", b"space folder/file", b"space folder/quote'\nraw-\xff",
+                    b"./-leading", paths[4], b"/tmp/outside file"]
+        self.assertEqual(check.stdout, b"\0".join(expected) + b"\0")
+
     def test_path_prefixes_search_their_directory_and_preserve_shell_spelling(self):
         folder = self.base / "nested"
         folder.mkdir()
