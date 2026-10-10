@@ -258,6 +258,7 @@ impl SessionRuntime {
     /// and the frame command that could commit that old selection.
     pub(super) fn cancel_entry_acceptance(&mut self) {
         self.frame.input.cancel_deferred(ViewCommand::MenuAccept);
+        self.frame.input.cancel_deferred(ViewCommand::PickerAccept);
         if let Some(entries) = self.navigation.app.entries.as_mut() {
             entries.cancel_accept();
         }
@@ -1612,6 +1613,193 @@ mod tests {
 
     fn session(fixture: &Fixture, width: usize) -> SessionRuntime {
         session_on(fixture, "a.org", width, TEST_MINIMUM)
+    }
+
+    #[test]
+    fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
+        let fixture = Fixture::new("zoxide-standalone");
+        let destination = fixture.path("chosen");
+        fs::create_dir(&destination).unwrap();
+        fs::write(destination.join("chosen.org"), "* Chosen\n").unwrap();
+        let mut runtime = session(&fixture, 100);
+        let size = runtime.frame.display.requested;
+        let policy = |root: PathBuf| root_policy::RootPolicy {
+            invocation_directory: root,
+            project_root: None,
+        };
+        let settle = |runtime: &mut SessionRuntime, opening: entry_view::Opening| {
+            let due = Instant::now() + Duration::from_secs(10);
+            while opening.poll(&mut runtime.navigation).is_none() {
+                assert!(Instant::now() < due);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            pick_invocation::configure(&mut runtime.navigation);
+            loop {
+                let entries = runtime.navigation.app.entries.as_mut().unwrap();
+                entries.poll();
+                entries.poll_selection(runtime.navigation.primary.selection_session.as_mut());
+                if entries.pick_ready() {
+                    break;
+                }
+                assert!(Instant::now() < due);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let opening = entry_view::Opening::jump(
+            &runtime.navigation,
+            fixture.root.clone(),
+            policy(fixture.root.clone()),
+            size,
+        )
+        .unwrap();
+        runtime.navigation.primary.pick_invocation =
+            Some(pick_invocation::Invocation::new(crate::pick::Options {
+                single: false,
+                format: crate::pick::Format::Paths0,
+                types: crate::pick::Types::FILE,
+                invocation_cwd: fixture.root.clone(),
+                initial_query: "a.org".to_owned(),
+            }));
+        settle(&mut runtime, opening);
+        let owner = runtime.navigation.selected_window_ref();
+        let candidate = runtime
+            .navigation
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .focused_candidate()
+            .unwrap();
+        let collection = runtime
+            .navigation
+            .primary
+            .selection_session
+            .as_mut()
+            .unwrap();
+        collection.collect(candidate.clone()).unwrap();
+        let collection_id = collection.id();
+        let checkpoint = runtime
+            .navigation
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .pick_query_focus();
+        let menu = |runtime: &SessionRuntime| {
+            Box::new(zoxide::Menu::new(
+                runtime
+                    .navigation
+                    .app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .root()
+                    .to_owned(),
+                runtime.navigation.key(),
+                owner,
+                None,
+                size,
+            ))
+        };
+        let mut pending = None;
+        let cancel_menu = menu(&runtime);
+        finish_zoxide_menu(
+            cancel_menu,
+            zoxide::Action::Cancel,
+            &mut runtime,
+            &mut pending,
+        );
+        assert!(pending.is_none());
+        assert_eq!(
+            runtime
+                .navigation
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .pick_query_focus(),
+            checkpoint
+        );
+        for root in [
+            destination.clone(),
+            destination.clone(),
+            fixture.root.clone(),
+        ] {
+            pick_invocation::note_directory_enter(&mut runtime.navigation, &root);
+            let jump_menu = menu(&runtime);
+            finish_zoxide_menu(
+                jump_menu,
+                zoxide::Action::Accept {
+                    policy: policy(root.clone()),
+                    root: root.clone(),
+                },
+                &mut runtime,
+                &mut pending,
+            );
+            settle(&mut runtime, pending.take().unwrap());
+            assert_eq!(runtime.navigation.selected_window_ref(), owner);
+            let entries = runtime.navigation.app.entries.as_ref().unwrap();
+            assert_eq!(entries.root(), root);
+            assert_eq!(entries.minibuffer_prompt().unwrap().query, "");
+            assert!(
+                !runtime
+                    .navigation
+                    .primary
+                    .pick_invocation
+                    .as_ref()
+                    .unwrap()
+                    .handles_enter(entries),
+                "an external root choice must not inherit second-Enter directory acceptance"
+            );
+            let collection = runtime
+                .navigation
+                .primary
+                .selection_session
+                .as_ref()
+                .unwrap();
+            assert_eq!(collection.id(), collection_id);
+            assert_eq!(collection.owner(), owner);
+            assert_eq!(collection.members().len(), 1);
+            assert_eq!(collection.members()[0].target, candidate.target);
+            assert!(!runtime
+                .navigation
+                .primary
+                .pick_invocation
+                .as_ref()
+                .unwrap()
+                .pending());
+        }
+        assert!(pick_invocation::request(&mut runtime.navigation, true).is_none());
+        let due = Instant::now() + Duration::from_secs(10);
+        let accepted = loop {
+            if let Some(crate::pick::Outcome::Accepted(accepted)) =
+                pick_invocation::poll(&mut runtime.navigation, true)
+            {
+                break accepted;
+            }
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let mut expected = candidate
+            .target
+            .path()
+            .as_os_str()
+            .as_encoded_bytes()
+            .to_vec();
+        expected.push(0);
+        assert_eq!(accepted.bytes, expected);
+    }
+
+    #[test]
+    fn entry_replacement_revokes_explicit_standalone_deferred_acceptance() {
+        let fixture = Fixture::new("zoxide-deferred");
+        let mut runtime = session(&fixture, 100);
+        runtime.frame.input.deferred_command = Some(ViewCommand::PickerAccept);
+        runtime.frame.input.deferred_event =
+            Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+        runtime.cancel_entry_acceptance();
+        assert!(runtime.frame.input.deferred_command.is_none());
+        assert!(runtime.frame.input.deferred_event.is_none());
     }
 
     fn session_with_minimum(fixture: &Fixture, width: usize, minimum: usize) -> SessionRuntime {

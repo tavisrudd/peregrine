@@ -1201,7 +1201,16 @@ is cleared by this external root choice. Cancellation restores the suspended
 picker or leaves the original window alone. Replacement drops the old menu
 and its jobs; changing or closing the initiating owner rejects its result.
 The distinct minor map exposes the shared minibuffer commands. Standalone
-picker invocation does not admit the zoxide command.
+picker invocation admits =M-z= and =core/zoxide-jump= through the same command
+policy. Its entry window remains installed beneath the overlay; the window-owned
+invocation and ordered collection remain authoritative. Cancellation reveals
+that retained query, cursor and selection. Acceptance uses the shared directory
+opening, clears directory-descent acceptance intent and starts an empty query.
+The original target types, output format and result-path base remain on the same
+invocation. A menu choice is navigation and never adds a collection member.
+Opening the overlay cancels an older pending entry opening before publication;
+intentional input revokes pending output validation. Replacement also cancels
+either deferred Enter or explicit picker acceptance.
 
 
 * Link companion

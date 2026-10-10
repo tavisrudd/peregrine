@@ -899,6 +899,9 @@ Zoom is per window, including when two windows display the same buffer.
   previews on the right. Acceptance changes cwd within =x d= or =x f=;
   from another buffer, select first and then open =x d= at that directory.
   [[file:../notes/C462/index.org][The zoxide menu card]] owns implementation.
+  User direction, 2026-10-09: the same menu is available during =ov pick=;
+  directory changes preserve its collection and result policy.
+  [[file:../notes/C486/index.org][Standalone zoxide navigation]] owns this extension.
 
 - <<decision-directory-zoom-root-return>> User direction, 2026-10-08: after
   Enter zooms into a directory, =M-.= returns to the project root and restores

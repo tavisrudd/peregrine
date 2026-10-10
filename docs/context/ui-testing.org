@@ -528,6 +528,10 @@ interface. Source, directory and file-picker cancellation retain their query,
 cursor or buffer; repeated and same-root choices start fresh searches.
 The checker also exercises missing and failed commands, empty choices,
 unavailable destinations, and desktop pointer selection and wheel previews.
+Standalone cases verify menu cancellation with retained query/cursor and picks,
+named invocation, repeated and same-root jumps, ordered mixed JSONL targets,
+file-only text and NUL results, and revocation of pending final acceptance.
+Every standalone outcome checks redirected output and terminal restoration.
 Open screenshots at both widths using the private-tmux recipe to verify path
 fitting, selection, preview placement and the native minibuffer prompt.
 

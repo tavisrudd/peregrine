@@ -6508,6 +6508,7 @@ fn finish_zoxide_menu(
                 );
                 runtime.frame.input.overlay = Overlay::FilePicker(picker);
             } else {
+                pick_invocation::clear_descent(&mut runtime.navigation);
                 *pending_entries = entry_view::Opening::jump(
                     &runtime.navigation,
                     root,

@@ -1121,6 +1121,10 @@ Full-frame menu drawing holds only for that menu's shared preview preparation,
 not for hidden caller or companion styling. Layout is fitted before polling
 and retained at presentation for pointer dispatch. The final frame draws its
 borrowed prompt through the shared minibuffer prompt renderer.
+Standalone picking admits the same menu command without replacing its window
+invocation or collection. The menu's cancellation restores the retained picker;
+directory acceptance reroots it through the ordinary guarded opening. Both
+deferred Enter and explicit picker acceptance are revoked before replacement.
 
 Long directory choices use the existing tail-preserving path label fitter,
 now shared with the project file picker. Matching retains full immutable path

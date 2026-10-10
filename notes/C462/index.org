@@ -151,6 +151,8 @@ new root policy; publication requires the original frame/window and buffer.
 Keyboard, paste, pointer movement of selection, cancellation and replacement
 invalidate pending acceptance. Other overlays retain their own cancellation
 and acceptance lifecycle; this command is unavailable during standalone picking.
+That standalone restriction is superseded by
+[[file:../C486/index.org][standalone zoxide navigation]].
 
 ** Validation
 :PROPERTIES:

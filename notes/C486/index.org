@@ -29,8 +29,8 @@ The user wants the existing zoxide menu available during =ov pick= selection.
 Use =M-z= and =core/zoxide-jump=, with ov owning the menu, filtering and
 directory previews and zoxide supplying only noninteractive directory choices.
 
-The current [[id:org:01a11f06-d6e4-76c2-99fd-f179267e98a6][zoxide menu contract]]
-explicitly excludes standalone picking. Extend the shared menu and rerooting
+At card creation, the [[id:org:01a11f06-d6e4-76c2-99fd-f179267e98a6][zoxide menu contract]]
+excluded standalone picking. Extend the shared menu and rerooting
 contract rather than introducing another picker or invoking zoxide interactive UI.
 
 * Scope and gate
@@ -51,10 +51,15 @@ Cancelling the menu restores the picker's root, query, selection and collection.
 Final acceptance and cancellation retain the ordinary picker output and terminal
 cleanup contracts.
 
-* TODO Enable zoxide navigation during standalone picking
+* DONE Enable zoxide navigation during standalone picking
 :PROPERTIES:
 :ID: org:01a123ae-d762-72b6-af10-4a0ced2b0dda
 :ADDED: [2026-10-09 Fri 19:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 19:57] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Inspect command admission and the existing zoxide accept/cancel path. Keep the
@@ -73,3 +78,105 @@ Use focused regression tests and real private terminals at desktop and phone
 widths, with opened screenshots and terminal restoration checks. Follow the
 shared menu's existing preview policy and worker cancellation rules. Complete
 repository checks and a measured comparison for changed input or preview paths.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a123bb-4ab5-7789-8835-297c78c38d24
+:ADDED: [2026-10-09 Fri 19:53]
+:END:
+
+=M-z= and =core/zoxide-jump= use the existing native zoxide menu during
+=ov pick=. An accepted directory starts an empty search through the shared
+validated rerooting path. The same window retains its standalone invocation,
+ordered collection, allowed target types, output format and original result-path
+base. Choosing a directory does not collect it. Cancelling the menu reveals the
+retained picker query, editing cursor and selection.
+
+External root choices clear second-Enter directory acceptance intent, including
+same-root jumps. Replacement revokes either deferred Enter or explicit picker
+acceptance. Existing input cancellation revokes frozen output validation;
+the existing overlay guard drops older pending root openings before publication.
+The menu still fetches only noninteractive zoxide directory choices and uses the
+shared filtering, selection and directory-preview controller.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a123bb-4ab5-7789-8835-297b6d6175f3
+:ADDED: [2026-10-09 Fri 19:53]
+:END:
+
+The shared finish path has regression coverage for cancellation, repeated and
+same-root jumps, retained window and collection identity, ordered picks, query
+reset, directory-descent intent and file-only NUL output. Command admission and
+explicit deferred acceptance have focused regressions. Formatting, workspace
+tests and all-target Clippy pass without warnings; card and documentation checks
+pass.
+
+Completed terminal frames at 100 and 54 columns verify the existing source,
+directory and project-file callers together with standalone picking. Standalone
+checks cover ordered file, location, directory and file JSONL results across
+two roots; file-only text and NUL results; query and cursor restoration; missing,
+failed and empty zoxide output; unavailable destinations; and withheld content
+preparation during Enter followed by =M-z=. No records escape before final
+acceptance, and every standalone outcome restores terminal attributes.
+An isolated database with the installed zoxide executable also passes the
+standalone cases at both widths.
+
+A real Bash terminal at both widths sources the completion wrapper, invokes
+=Alt-/=, jumps to another root through =M-z= and accepts a file from a directory
+containing a space. Readline receives the correctly quoted absolute path without
+executing the selected command. Opened native-menu, reroot and returned-shell
+screenshots verify responsive layout, path fitting, populated previews and the
+empty replacement search. The private terminal server is stopped.
+
+** Performance boundary
+:PROPERTIES:
+:ID: org:01a123bb-4ab5-7789-8835-297a7ebaeebf
+:ADDED: [2026-10-09 Fri 19:53]
+:END:
+
+The estimate is zero additional work per row or frame. The shared command policy
+adds one allowed command, destination acceptance clears one cold navigation
+intent, and replacement checks one additional deferred command. Existing menu,
+preview and filesystem workers retain their costs. Ordinary picker and print
+cost should remain within the control's layout spread and the A/A null.
+
+
+The 2026-10-09 comparison uses baseline production inputs at =7bbdc6729485=
+and the frozen implementation in this card. The reused release control was
+retained during the preceding ownership work; its production-source digest
+=392c7d4967ae065dbe202906bddf87cff73c17a8a181a2c6a0f142698061fe17=
+and README match the baseline exactly. Both arms use Rust 1.99.0 release through
+[[file-rev:7bbdc672:scripts/retain-bin.sh][the retained-build script]] with =--tests= and the shared target. The candidate
+was retained with =--tree= before the code commit; later changes affect card
+prose and state only.
+
+One [[file-rev:7bbdc672:scripts/bench_ab.py][comparison harness]] run uses six rotating arm orders and six input
+path layouts on core 18, with address randomization disabled and all counters
+100 percent enabled. The named corpus is
+[[file-rev:7bbdc672:notes/C1/index.org][the review card]], SHA-256
+=4018c1988a22e426a9a0858db726751f44b397e44ca0545c8b76f5488c74bf33=;
+synthetic generation is disabled. The same comparison includes the ordinary
+project-file picker workload: 200 files, 100 body lines per file, and 30 Down keys
+at 12 ms intervals, at 100 by 30 and 54 by 30. Its corpus SHA-256 is
+=5e02b478692b056d16be9b8334dd0ff35db8a741e599391c4b62db0600c519d4=.
+Load averages during the arms range from 1.18 to 1.40.
+
+Print output parity passes. Median candidate/control instructions per copy are
+1.00000 at both widths. Ranges are 0.99985 to 1.00000 at width 100 and 0.99999
+to 1.00001 at width 54, within the null and control layout spread. Cycle ranges
+are too broad to identify a change in this small workload. Picker observations
+are complete with no failures; every arm coalesces 18 of 30 selections per round.
+
+| Width | Control key p95 | Candidate key p95 | Paired ratio | A/A ratio range |
+|-------+-----------------+-------------------+--------------+-----------------|
+| 100   | 24.57 ms        | 23.83 ms          | 0.944        | 0.747–1.048     |
+| 54    | 22.09 ms        | 23.63 ms          | 1.071        | 0.721–1.131     |
+
+The paired final-preview median ratios are 0.965 and 1.031, also within their
+null ranges. These local completed-frame arrival times include scheduling and
+terminal emulation, exclude coalesced selections and do not measure physical
+display or SSH latency. The result is a wash, with no measured ordinary-path
+regression or performance improvement. The newly admitted cold zoxide route is
+covered by the focused terminal checks; drawing and source scrolling did not
+change, so the source-scroll harness is outside this measured boundary.

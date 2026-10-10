@@ -21,9 +21,11 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import time
 
 from core_event_check import Viewer
 from directory_root_toggle_check import prompt_query, prompt_state, TOGGLE_ROOT
+from pick_cli_check import Picker
 
 
 JUMP = b"\x1bz"
@@ -261,6 +263,21 @@ def errors(binary: Path, start: Path, width: int, scratch: Path,
             view.send(CANCEL)
             view.wait_for(lambda text: not menu_open(text) and "ZOXIDE_ORIGIN_BODY" in text,
                           f"{name} query cancellation restores source")
+        with Picker(binary, [str(start.parent), "--query", "start.org"], width,
+                    scratch / f"pick-{name}", start.parent,
+                    extra_env={**environment, **override}) as view:
+            view.wait_text("ZOXIDE_ORIGIN_BODY")
+            view.send(b"\t")
+            view.wait_text("1 selected")
+            view.send(JUMP)
+            wait_menu(view)
+            view.wait_text(expected)
+            view.quiet()
+            view.send(CANCEL)
+            view.wait_for(lambda text: not menu_open(text) and "1 selected" in text,
+                          f"{name} query cancellation restores standalone collection")
+            view.send(b"\r")
+            assert view.finish() == b"start.org\n"
     stale = scratch / "stale-choices"
     stale.write_text(str(scratch / "gone target") + "\n")
     case = scratch / "stale"
@@ -277,6 +294,123 @@ def errors(binary: Path, start: Path, width: int, scratch: Path,
         view.send(CANCEL)
         view.wait_for(lambda text: not menu_open(text) and "ZOXIDE_ORIGIN_BODY" in text,
                       "invalid destination cancellation restores source")
+    with Picker(binary, [str(start.parent), "--query", "start.org"], width,
+                scratch / "pick-stale", start.parent,
+                extra_env={**environment, "OV_ZOXIDE_CHOICES": str(stale)}) as view:
+        view.wait_text("ZOXIDE_ORIGIN_BODY")
+        view.send(JUMP)
+        wait_menu(view)
+        menu_query(view, "gone target")
+        view.send(b"\r")
+        view.wait_text("Directory unavailable")
+        view.quiet()
+        view.send(CANCEL)
+        view.wait_for(lambda text: not menu_open(text) and prompt_query(view) == "start.org",
+                      "invalid destination restores standalone root and query")
+        view.send(b"\r")
+        assert view.finish() == b"start.org\n"
+
+
+def standalone_menu(binary: Path, start: Path, target: Path, width: int,
+                    scratch: Path, environment: dict[str, str]) -> None:
+    with Picker(binary, [str(start.parent), "--query", "start.org", "--format", "jsonl"],
+                width, scratch / "mixed", start.parent, extra_env=environment) as view:
+        view.wait_text("ZOXIDE_ORIGIN_BODY")
+        view.send(b"\t")
+        view.wait_text("1 selected")
+        view.send(b"\x15# ZOXIDE_ORIGIN_BODY")
+        view.wait_text("ZOXIDE_ORIGIN_BODY")
+        view.send(b"\t")
+        view.wait_text("2 selected")
+        view.send(b"\x02")
+        view.wait_for(lambda _text: prompt_state(view)[1] == len("# ZOXIDE_ORIGIN_BODY") - 1,
+                      "standalone query cursor checkpoint")
+        before = prompt_state(view)
+        view.send(JUMP)
+        wait_menu(view)
+        menu_query(view, "space target")
+        view.quiet()
+        view.send(CANCEL)
+        view.wait_for(lambda text: not menu_open(text) and prompt_state(view) == before
+                      and "2 selected" in text, "standalone menu cancellation restores collection and query")
+        view.execute("zoxide-jump")
+        wait_menu(view)
+        choose_target(view)
+        wait_listing(view)
+        assert prompt_query(view) == "", view.text()
+        view.wait_text("2 selected")
+        view.quiet()
+        view.send(b"deep")
+        view.wait_for(lambda _text: prompt_query(view) == "deep", "query before same-root jump")
+        view.send(JUMP)
+        wait_menu(view)
+        choose_target(view)
+        wait_listing(view)
+        assert prompt_query(view) == "", view.text()
+        view.send(b"deep")
+        view.wait_text("DEEP_TARGET.org")
+        view.send(b"\t")
+        view.wait_text("3 selected")
+        view.send(b"\x15TARGET_ONE")
+        view.wait_text("TARGET_ONE_BODY")
+        view.send(b"\t")
+        view.wait_text("4 selected")
+        view.quiet()
+        view.execute("picker-accept")
+        records = [json.loads(line) for line in view.finish().splitlines()]
+        assert [record["kind"] for record in records] == ["file", "location", "directory", "file"], records
+        assert [record["path"] for record in records] == [str(start), str(start), str(target / "deep"),
+                                                         str(target / "TARGET_ONE.org")], records
+        assert records[1]["line"] == 2 and records[1]["column"] == 1, records
+    for output_format in ("text", "paths0"):
+        with Picker(binary, [str(start.parent), "--single", "--types", "file", "--format", output_format],
+                    width, scratch / output_format, start.parent, extra_env=environment) as view:
+            view.wait_text("start.org")
+            view.send(JUMP)
+            wait_menu(view)
+            choose_target(view)
+            wait_listing(view)
+            view.quiet()
+            view.send(b"TARGET_ONE")
+            view.wait_text("TARGET_ONE_BODY")
+            view.send(b"\r")
+            separator = b"\0" if output_format == "paths0" else b"\n"
+            assert view.finish() == os.fsencode(target / "TARGET_ONE.org") + separator
+    # Hold content preparation so Enter is definitely deferred when M-z arrives.
+    # Releasing that old query must not finish picking after menu cancellation.
+    held = scratch / "held-rg"
+    held.mkdir()
+    hold, started = held / "hold", held / "started"
+    hold.touch()
+    wrapper = held / "rg"
+    wrapper.write_text("#!/bin/sh\ncase \"$*\" in\n *--files-with-matches*)\n"
+                       " : > \"$OV_RG_STARTED\"\n"
+                       " while [ -e \"$OV_RG_HOLD\" ]; do sleep 0.02; done;;\nesac\n"
+                       "exec \"$OV_RG_REAL\" \"$@\"\n")
+    wrapper.chmod(0o700)
+    gated_environment = {**environment, "PATH": f"{held}{os.pathsep}{environment['PATH']}",
+                         "OV_RG_REAL": shutil.which("rg"), "OV_RG_HOLD": str(hold),
+                         "OV_RG_STARTED": str(started)}
+    with Picker(binary, [str(start.parent), "--query", "start.org"], width,
+                scratch / "pending", start.parent, extra_env=gated_environment) as view:
+        view.wait_text("ZOXIDE_ORIGIN_BODY")
+        query = "start.org # ZOXIDE_ORIGIN_BODY"
+        view.send(b"\x15" + query.encode())
+        deadline = time.monotonic() + 8
+        while not started.exists() and time.monotonic() < deadline:
+            view._read_frame(min(deadline, time.monotonic() + 0.1))
+        assert started.exists(), f"content query was not held\n{view.text()}"
+        view.send(b"\r" + JUMP)
+        wait_menu(view)
+        view.quiet()
+        hold.unlink()
+        view.send(CANCEL)
+        view.wait_for(lambda text: not menu_open(text) and prompt_query(view) == query
+                      and "ZOXIDE_ORIGIN_BODY" in text,
+                      "pending acceptance stays cancelled after menu closes")
+        view.quiet()
+        view.execute("picker-cancel")
+        assert view.finish(status=1) == b""
 
 
 def main() -> None:
@@ -287,12 +421,13 @@ def main() -> None:
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="zoxide-check-", dir=cache) as temporary:
         root = Path(temporary)
-        start, _project, _target, environment, log = fixture(root)
+        start, _project, target, environment, log = fixture(root)
         for width in (100, 54):
             global_menu(args.binary.resolve(), start, width, root / f"global-{width}", environment)
             directory_menu(args.binary.resolve(), start, width, root / f"directory-{width}", environment)
             file_menu(args.binary.resolve(), start, width, root / f"file-{width}", environment)
             errors(args.binary.resolve(), start, width, root / f"errors-{width}", environment)
+            standalone_menu(args.binary.resolve(), start, target, width, root / f"standalone-{width}", environment)
             print(f"zoxide {width}x30: native preview, source/directory/file menus, fresh roots and cancellation passed")
         requests = [json.loads(line) for line in log.read_text().splitlines()]
         assert requests and all(request == ["query", "--list"] for request in requests), requests

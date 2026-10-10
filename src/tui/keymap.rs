@@ -2091,6 +2091,7 @@ impl Command {
             Self::Quit
                 | Self::Suspend
                 | Self::Execute
+                | Self::ZoxideJump
                 | Self::KillBuffer
                 | Self::BuryBuffer
                 | Self::LoadTheme
@@ -4532,6 +4533,7 @@ mod tests {
             Command::PickerReviewSelection,
             Command::MenuAccept,
             Command::Execute,
+            Command::ZoxideJump,
             Command::EntryParent,
             Command::Suspend,
             Command::Quit,
@@ -4653,7 +4655,7 @@ mod tests {
             assert!(!Command::ZoxideJump.available(&context));
             context.window_input = true;
             context.pick_invocation = true;
-            assert!(!Command::ZoxideJump.available(&context));
+            assert!(Command::ZoxideJump.available(&context));
         }
     }
 

@@ -31,7 +31,8 @@ from core_event_check import Viewer, HEIGHT, pyte
 
 class Picker(Viewer):
     def __init__(self, binary: Path, arguments: list[str], width: int,
-                 root: Path, cwd: Path, *, shell: str | None = None):
+                 root: Path, cwd: Path, *, shell: str | None = None,
+                 extra_env: dict[str, str] | None = None):
         self.width, self.height, self.root = width, HEIGHT, root
         root.mkdir(parents=True)
         self.master, slave = pty.openpty()
@@ -47,6 +48,7 @@ class Picker(Viewer):
         env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(home),
                "TERM": "xterm-256color", "RIPGREP_CONFIG_PATH": "/dev/null",
                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+        env.update(extra_env or {})
         command = [str(binary), "pick", *arguments]
         if shell is not None:
             command = ["bash", "--noprofile", "--norc", "-c", shell, "pick-check", *command]

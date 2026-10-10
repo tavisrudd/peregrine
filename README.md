@@ -189,6 +189,13 @@ On a file or location, `RET` returns the collection in toggle order, or the
 focused result when empty. `M-x picker-accept` explicitly accepts the collection
 from any row, or the focused allowed target when empty. `Esc`, `C-g` and
 `M-x picker-cancel` cancel.
+
+`M-z` or `M-x zoxide-jump` opens the zoxide directory menu. Choosing a directory
+changes the picker root and clears its search while keeping collected targets
+in order and preserving `--types` and the output format. The chosen directory
+is navigation; it is not added to the collection. Cancelling this menu restores
+the picker query, cursor and selection. Results are emitted only when picking finishes.
+
 Click a result row to focus it. Click a proved position in the preview to add
 that exact line and column to the collection and keep picking; repeated clicks
 at the same position keep one pick. Preview collection needs multi-select and
@@ -1503,12 +1510,13 @@ previewed on the right through the shared directory preview; narrow terminals
 use the existing responsive layout. Type to filter, use Up/Down or `C-p`/`C-n`
 to move, and press `RET` to choose. `ESC` or `C-g` cancels.
 
-In `x d` or `x f`, choosing a directory starts a fresh empty search in that
+In `x d`, `x f` or `ov pick`, choosing a directory starts a fresh empty search in that
 same interface at the chosen directory. From another buffer, it opens `x d`
 there. The selected directory becomes the invocation endpoint, and its project
 root is discovered afresh for `M-.`. Cancelling leaves the previous buffer or
 picker unchanged. Zoxide is an optional program on `PATH`; ov owns all menu
-input and drawing. This command is unavailable in standalone `ov pick`.
+input and drawing. Standalone picking keeps its original collection and result policy
+through the menu and directory change.
 
 #### Project files
 
