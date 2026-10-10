@@ -1728,7 +1728,7 @@ the filename.
 `M-.` searches the project for the definition of the symbol at point. A unique
 result opens directly; multiple results open a picker with a live preview.
 Each major mode names the xref backends `M-.` asks, in order; the first that
-finds the symbol answers. Source modes ask two backends:
+finds the symbol answers. Source modes ask these backends:
 
 - `core/xref-locals` parses the buffer with tree-sitter and finds the binding
   the name at point refers to by scope: a `let` or parameter, a loop, match or
@@ -1738,6 +1738,13 @@ finds the symbol answers. Source modes ask two backends:
   Python, JavaScript, TypeScript, Go and Emacs Lisp; a field, method, path
   segment or imported name passes to the next backend, as does `M-.` on a
   function's own name, so the project search can list its other definitions.
+- `core/xref-lsp` asks a language server that already serves the project,
+  for Rust buffers: the rust-analyzer that `ra-multiplex` runs for your editor
+  when its workspace is the project root. It attaches through
+  `ra-multiplex client` and keeps the connection for the session, but never
+  starts a server of its own, so it costs no indexing; with no warm server, or
+  no answer within a few seconds, it passes to the next backend. It finds
+  methods, fields and names from other files and crates exactly.
 - `core/xref-dumb-jump` matches per-language definition lines (functions, types
   and similar top-level names) across the project's files of the same language
   with `rg`.

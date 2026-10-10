@@ -9,6 +9,7 @@
 
 pub(crate) mod dumb_jump;
 pub(crate) mod locals;
+pub(crate) mod lsp;
 
 use crate::mode::MajorMode;
 use crate::resource::ResourceBytes;
@@ -137,12 +138,23 @@ fn ask(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mode::{JSON_MODE, RUST_MODE, TSX_MODE};
+    use crate::mode::{JSON_MODE, PYTHON_MODE, RUST_MODE, TSX_MODE};
 
     #[test]
     fn source_modes_ask_locals_then_dumb_jump() {
         let names: Vec<_> = backends(&RUST_MODE).map(|backend| backend.name()).collect();
-        assert_eq!(names, [locals::Locals.name(), dumb_jump::DumbJump.name()]);
+        assert_eq!(
+            names,
+            [
+                locals::Locals.name(),
+                lsp::Lsp.name(),
+                dumb_jump::DumbJump.name()
+            ]
+        );
+        let python: Vec<_> = backends(&PYTHON_MODE)
+            .map(|backend| backend.name())
+            .collect();
+        assert_eq!(python, [locals::Locals.name(), dumb_jump::DumbJump.name()]);
         assert!(available(&TSX_MODE));
         assert!(!available(&JSON_MODE));
     }

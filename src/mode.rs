@@ -26,6 +26,7 @@ use crate::tui::{
 use crate::xref::{
     dumb_jump::DumbJump,
     locals::{Locals, LocalsGrammar},
+    lsp::{LanguageServer, Lsp, RaMultiplex},
     XrefBackend,
 };
 use std::{
@@ -63,6 +64,7 @@ pub(crate) struct MajorMode {
     definition_rules: Option<&'static dyn DefinitionRules>,
     xref_backends: Option<&'static [&'static dyn XrefBackend]>,
     locals: Option<&'static LocalsGrammar>,
+    language_server: Option<&'static LanguageServer>,
     /// Characters besides letters, digits and `_` that a symbol of this
     /// mode's text may contain, as in Emacs's syntax table: `-` in Lisp.
     symbol_chars: Option<&'static str>,
@@ -101,6 +103,7 @@ impl MajorMode {
         definition_rules: None,
         xref_backends: None,
         locals: None,
+        language_server: None,
         symbol_chars: None,
         keyword_faces: None,
         special: None,
@@ -261,6 +264,12 @@ impl MajorMode {
     pub(crate) fn locals(&'static self) -> Option<(&'static LocalsGrammar, tree_sitter::Language)> {
         let grammar = self.lineage().find_map(|mode| mode.locals)?;
         Some((grammar, self.symbols()?.language()?))
+    }
+
+    /// The language server the `xref-lsp` backend asks for this mode's
+    /// buffers.
+    pub(crate) fn language_server(&'static self) -> Option<&'static LanguageServer> {
+        self.lineage().find_map(|mode| mode.language_server)
     }
 
     /// Whether `ch` can be part of a symbol in this mode's text.
@@ -717,6 +726,12 @@ impl DefinitionRules for ScriptDefinitions {
     }
 }
 
+/// rust-analyzer through `ra-multiplex`, shared with the user's editor.
+static RUST_LANGUAGE_SERVER: LanguageServer = LanguageServer {
+    language_id: "rust",
+    launcher: &RaMultiplex,
+};
+
 pub(crate) static RUST_LOCALS: LocalsGrammar = LocalsGrammar::new(
     include_str!("xref/locals/rust.scm"),
     &["identifier", "shorthand_field_identifier"],
@@ -1033,7 +1048,7 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
     label: "Prog",
     doc: Some("Raw text as a program in no particular language"),
     row_projection: Some(&ClippedRows),
-    xref_backends: Some(&[&Locals, &DumbJump]),
+    xref_backends: Some(&[&Locals, &Lsp, &DumbJump]),
     parent: Some(&FUNDAMENTAL_MODE),
     ..MajorMode::BASE
 };
@@ -1054,6 +1069,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
         face: faces::MODELINE_ICON_RUST,
     }),
     locals: Some(&RUST_LOCALS),
+    language_server: Some(&RUST_LANGUAGE_SERVER),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };

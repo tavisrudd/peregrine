@@ -172,10 +172,15 @@ Limits and follow-ups:
   identifier that is really a constant (=None= in a =match=) is treated as a
   binding, as tree-sitter cannot tell them apart.
 
-* TODO Rust language server backend via ra-multiplex
+* DONE Rust language server backend via ra-multiplex
 :PROPERTIES:
 :ADDED: [2026-10-09 Fri 19:53]
 :ID: org:01a123bc-aa8e-710a-a51e-c59a43536a62
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 21:24] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0db02475-445e-4a72-b0e9-46c163d66067
 :END:
 
 Per [[id:org:01a123bc-354f-7024-9181-503403f188c4][the ra-multiplex plan]]:
@@ -186,6 +191,32 @@ short budget. A cold or absent server passes to the next backend. First
 verify how ra-multiplex keys instances, how fast a second client's
 =initialize= returns from a warm instance, and what rust-analyzer answers
 before indexing finishes. Dropping the job must kill and reap the child.
+
+Delivered: =core/xref-lsp= in =src/xref/lsp.rs=, asked between locals and
+dumb-jump; Rust's =LanguageServer= names =RaMultiplex=. Findings that shaped
+it:
+- ra-multiplex keys instances by workspace root. A client whose root has no
+  instance starts a fresh rust-analyzer that answers =[]= or =null= while it
+  indexes, and costs gigabytes of memory on this host. The backend therefore
+  attaches only when =ra-multiplex status= already lists the project root, and
+  never cold-starts one; a root without an instance is not probed again for ten
+  seconds.
+- A warm instance answers =initialize= in milliseconds (ra-multiplex replays
+  the first client's reply) and a definition in about 2 ms once the file is
+  open; the first request after opening a file took about a second.
+- The replayed reply fixes the position encoding the first client negotiated
+  (UTF-16 for the editor's instance, UTF-8 for a fresh one), so columns follow
+  the =positionEncoding= the reply carries.
+
+The connection is a =ServiceChild= (new in =src/worker.rs=) killed with the
+session. The framing is a small hand-written =Content-Length= codec over
+=serde_json= rather than =lsp-server= and =ls-types=: it needs only
+=initialize=, document sync and =definition=, and avoids two dependencies. A
+fake server over a socket pair tests the session (initialize, open, change,
+definition, a configuration request from the server, a closed peer). In a
+release build on this repository, =M-.= on =picker.poll()= in =src/tui.rs=
+jumps to =XrefPicker::poll= in about a quarter of a second, including the
+locals pass over the 1 MB buffer, where dumb-jump would list every =fn poll=.
 
 * TODO Dumb-jump rule upgrades
 :PROPERTIES:

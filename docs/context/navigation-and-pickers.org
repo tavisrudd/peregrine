@@ -705,6 +705,23 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   (mostly parsing); queries compile once per process (a few milliseconds).
   The chain asks backends in turn, so a name defined in another file waits for
   the locals pass before =rg= starts.
+- =core/xref-lsp= (=src/xref/lsp.rs=) is asked after locals, for modes with a
+  =LanguageServer= (=src/mode.rs=: the LSP language ID and a =Launcher=). Rust
+  uses =RaMultiplex=: it attaches only when =ra-multiplex status= lists an
+  instance whose workspace path is the project root, so =M-.= never starts a
+  cold rust-analyzer (heavy on this host's memory); a root without one is not
+  probed again for ten seconds. One session per root and language lives for
+  the viewer session (a =ServiceChild= running =ra-multiplex client=): a
+  reader thread routes responses by ID and answers server requests
+  (=workspace/configuration= with one null per item). Each lookup sends the
+  buffer's text (=didOpen=, then =didChange= when its hash changes) and a
+  =textDocument/definition= at point, in the column unit the server's
+  =initialize= reply chose (UTF-8 or UTF-16). =initialize= has two seconds and
+  a definition three; a timeout, an empty answer or a dead connection passes.
+  Snippets for other files are read from disk. The framing is a small
+  =Content-Length= codec rather than an LSP crate. On a warm instance a lookup
+  answers in a few milliseconds; the first one after opening a large file can
+  take about a second while the server analyses it.
 - The picker takes the symbol at point using =MajorMode::symbol_char= (the
   mode's extra symbol characters: =-= and friends for Emacs Lisp, =$= for
   JavaScript and TypeScript), and passes the buffer's text and point's byte in
