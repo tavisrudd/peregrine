@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C487
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-09: study dumb-jump, language-aware local definitions, per-mode xref backends
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0db02475-445e-4a72-b0e9-46c163d66067
 :ID: org:01a123bb-33e3-727a-b7fc-bf3af34e0fce
 :ADDED: [2026-10-09 Fri 19:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 20:01]
+  Agent: opus-5.5-medium
+  Session-ID: 0db02475-445e-4a72-b0e9-46c163d66067
 :END:
 #+title: C487 — Language-aware xref backends
 #+date: 2026-10-09
@@ -65,10 +70,15 @@ touched, a tmux check at desktop and phone width, and a control/candidate
 comparison per =performance.org= for any change to the search or parse path.
 Vendored query files carry their upstream licence and revision.
 
-* TODO Split xref UI from the dumb-jump backend
+* DONE Split xref UI from the dumb-jump backend
 :PROPERTIES:
 :ID: org:01a123bb-33e3-727a-b7fc-bf37da638c37
 :ADDED: [2026-10-09 Fri 19:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 20:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0db02475-445e-4a72-b0e9-46c163d66067
 :END:
 
 Introduce the =XrefBackend= trait and =MajorMode::xref_backends()= from the
@@ -79,6 +89,17 @@ kind and answering backend. No user-visible behaviour change except an echo
 naming a fallback backend. Done when the existing xref tests pass against the
 new boundary and a second trivial backend can be added without touching the
 UI.
+
+Delivered: =src/xref.rs= holds =XrefQuery=, =Location=, the =XrefBackend=
+trait and the chain (=find_definitions=); =src/xref/dumb_jump.rs= is
+=core/xref-dumb-jump=, set on =prog-mode= and applying to modes with
+=DefinitionRules= (the renamed =Definitions= trait). The picker in
+=src/tui/xref.rs= only builds the query and shows locations; its echo names
+the answering backend when an earlier one passed. Backends answer =Found= or
+=Pass=; the report's separate "resolved versus candidates" outcome was not
+needed yet, since one location already jumps directly. The design matches the
+existing proposal in the architecture review's "Later read-only LSP support"
+section, which now links the implementation.
 
 * TODO Tree-sitter locals backend
 :PROPERTIES:
@@ -126,6 +147,11 @@ around point (call, field access, type position) to narrow rule kinds;
 dropping matches inside comments and strings; a fallback word search when no
 rule matches; broader definition kinds per mode; rule examples tested the way
 dumb-jump's =:tests= and =:not= are.
+
+Found while checking the split: the Rust rule misses =const fn= (so =M-.= on
+=Name::core= finds nothing), and =identifier_at= stops at =-=, so an Elisp
+name such as =ov-open= at point becomes =ov=. Identifier characters should
+come from the mode.
 
 * TODO Tags-query confirmation for project search
 :PROPERTIES:

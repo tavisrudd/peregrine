@@ -355,6 +355,11 @@ mark behavior. Backend registration is a host-API operation; activating a
 mode records compact handles without starting a server or building an
 index. Probe and instantiate a backend only for an explicit xref command.
 
+Implementation so far: the =XrefBackend= interface, the per-mode backend list
+and the =core/xref-dumb-jump= rule backend are in =src/xref.rs= and
+=src/xref/dumb_jump.rs=, with the shared picker in =src/tui/xref.rs=; the
+remaining backends are planned on [[file:../notes/C487/index.org][C487]].
+
 Built-in backends are current-buffer tree-sitter outline,
 project-scoped =rg= heuristics, and optional LSP. The local index is already
 useful for definitions in the open buffer; project =rg= adds cross-file

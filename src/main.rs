@@ -31,6 +31,7 @@ mod test_fixtures;
 mod tui;
 mod wake;
 mod worker;
+mod xref;
 
 fn main() {
     let _ = tui::LAUNCHED.set(std::time::Instant::now());

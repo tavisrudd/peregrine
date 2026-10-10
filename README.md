@@ -1724,6 +1724,11 @@ the filename.
 
 `M-.` searches the project for the definition of the symbol at point. A unique
 result opens directly; multiple results open a picker with a live preview.
+Each major mode names the xref backends `M-.` asks, in order; the first that
+finds the symbol answers, and the echo area names it when an earlier backend
+found nothing. Source modes use `core/xref-dumb-jump`, which matches per-language
+definition lines (functions, types and similar top-level names) across the
+project's files of the same language with `rg`.
 
 In Org documents, link descriptions may span source lines. The viewer renders
 the label before wrapping the surrounding paragraph, and each wrapped part

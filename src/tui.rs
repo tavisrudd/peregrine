@@ -7677,7 +7677,7 @@ fn run_core(
                 let left_echo = match &runtime.frame.input.overlay {
                     Overlay::FilePicker(picker) => picker.echo(),
                     Overlay::Zoxide(menu) => menu.error(),
-                    Overlay::Xref(picker) => picker.error_message(),
+                    Overlay::Xref(picker) => picker.echo(),
                     Overlay::MarkPicker(picker) => picker.preview.error.as_deref(),
                     Overlay::CommandPalette(_)
                     | Overlay::ThemePicker(_)

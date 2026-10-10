@@ -23,6 +23,7 @@ use crate::tui::{
     faces::FaceId,
     keymap::{Command, Name, NameDisplay},
 };
+use crate::xref::{dumb_jump::DumbJump, XrefBackend};
 use std::{
     borrow::Cow,
     fmt, io,
@@ -55,7 +56,8 @@ pub(crate) struct MajorMode {
     outline_presentation: Option<&'static dyn OutlinePresentation>,
     row_projection: Option<&'static dyn RowProjection>,
     highlight: Option<&'static dyn Highlight>,
-    definitions: Option<&'static dyn Definitions>,
+    definition_rules: Option<&'static dyn DefinitionRules>,
+    xref_backends: Option<&'static [&'static dyn XrefBackend]>,
     keyword_faces: Option<&'static dyn KeywordFaces>,
     special: Option<&'static dyn Special>,
     preparation: Option<&'static dyn runtime::Preparation>,
@@ -88,7 +90,8 @@ impl MajorMode {
         outline_presentation: None,
         row_projection: None,
         highlight: None,
-        definitions: None,
+        definition_rules: None,
+        xref_backends: None,
         keyword_faces: None,
         special: None,
         preparation: None,
@@ -229,9 +232,18 @@ impl MajorMode {
         self.lineage().find_map(|mode| mode.keyword_faces)
     }
 
-    /// How `M-.` finds a definition in files of this mode.
-    pub(crate) fn definitions(&'static self) -> Option<&'static dyn Definitions> {
-        self.lineage().find_map(|mode| mode.definitions)
+    /// The `xref-dumb-jump` rule for lines that define a name in files of
+    /// this mode.
+    pub(crate) fn definition_rules(&'static self) -> Option<&'static dyn DefinitionRules> {
+        self.lineage().find_map(|mode| mode.definition_rules)
+    }
+
+    /// The xref backends `M-.` asks, in order, as Emacs's
+    /// `xref-backend-functions`; see [`crate::xref`].
+    pub(crate) fn xref_backends(&'static self) -> &'static [&'static dyn XrefBackend] {
+        self.lineage()
+            .find_map(|mode| mode.xref_backends)
+            .unwrap_or(&[])
     }
 
     /// What makes the buffer special, for a buffer the session makes
@@ -622,8 +634,9 @@ impl Highlight for ModuleHighlight {
     }
 }
 
-/// Where a mode's text defines a name, for `M-.`.
-pub(crate) trait Definitions: Sync {
+/// Where a mode's text defines a name: the per-mode data of the
+/// `xref-dumb-jump` backend.
+pub(crate) trait DefinitionRules: Sync {
     /// A regular expression matching a line that defines `name`, which the
     /// caller has escaped.
     fn pattern(&self, name: &str) -> String;
@@ -636,7 +649,7 @@ struct GoDefinitions;
 /// JavaScript and TypeScript.
 struct ScriptDefinitions;
 
-impl Definitions for RustDefinitions {
+impl DefinitionRules for RustDefinitions {
     fn pattern(&self, name: &str) -> String {
         format!(
             r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:fn|struct|enum|trait|type|const|static|mod)\s+{name}\b"
@@ -644,13 +657,13 @@ impl Definitions for RustDefinitions {
     }
 }
 
-impl Definitions for PythonDefinitions {
+impl DefinitionRules for PythonDefinitions {
     fn pattern(&self, name: &str) -> String {
         format!(r"^\s*(?:async\s+)?(?:def|class)\s+{name}\b")
     }
 }
 
-impl Definitions for ElispDefinitions {
+impl DefinitionRules for ElispDefinitions {
     fn pattern(&self, name: &str) -> String {
         format!(
             r"^\s*\((?:cl-)?(?:defun|defmacro|defsubst|defvar|defconst|defcustom|defgroup|defface|define-minor-mode|use-package)\s+{name}\b"
@@ -658,13 +671,13 @@ impl Definitions for ElispDefinitions {
     }
 }
 
-impl Definitions for GoDefinitions {
+impl DefinitionRules for GoDefinitions {
     fn pattern(&self, name: &str) -> String {
         format!(r"^\s*(?:func\s+(?:\([^)]*\)\s*)?|type\s+|var\s+|const\s+){name}\b")
     }
 }
 
-impl Definitions for ScriptDefinitions {
+impl DefinitionRules for ScriptDefinitions {
     fn pattern(&self, name: &str) -> String {
         format!(
             r"^\s*(?:(?:export|default|declare|async)\s+)*(?:function|class|interface|type|const|let|var)\s+{name}\b"
@@ -882,6 +895,7 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
     label: "Prog",
     doc: Some("Raw text as a program in no particular language"),
     row_projection: Some(&ClippedRows),
+    xref_backends: Some(&[&DumbJump]),
     parent: Some(&FUNDAMENTAL_MODE),
     ..MajorMode::BASE
 };
@@ -890,7 +904,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
     name: Name::core("rust-mode"),
     label: "Rust",
     doc: Some("Rust source with its symbol outline"),
-    definitions: Some(&RustDefinitions),
+    definition_rules: Some(&RustDefinitions),
     highlight: Some(&RustHighlight),
     symbols: Some(&Grammar {
         language: || tree_sitter_rust::LANGUAGE.into(),
@@ -909,7 +923,7 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     name: Name::core("python-mode"),
     label: "Python",
     doc: Some("Python source with its symbol outline"),
-    definitions: Some(&PythonDefinitions),
+    definition_rules: Some(&PythonDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_python::LANGUAGE.into(),
         outline: source_outline::declarations,
@@ -927,7 +941,7 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
     name: Name::core("js-mode"),
     label: "JavaScript",
     doc: Some("JavaScript source with its symbol outline"),
-    definitions: Some(&ScriptDefinitions),
+    definition_rules: Some(&ScriptDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_javascript::LANGUAGE.into(),
         outline: source_outline::declarations,
@@ -955,7 +969,7 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     name: Name::core("typescript-mode"),
     label: "TypeScript",
     doc: Some("TypeScript source with its symbol outline"),
-    definitions: Some(&ScriptDefinitions),
+    definition_rules: Some(&ScriptDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         outline: source_outline::declarations,
@@ -986,7 +1000,7 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
     name: Name::core("go-mode"),
     label: "Go",
     doc: Some("Go source with its symbol outline"),
-    definitions: Some(&GoDefinitions),
+    definition_rules: Some(&GoDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_go::LANGUAGE.into(),
         outline: source_outline::declarations,
@@ -1034,7 +1048,7 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     name: Name::core("emacs-lisp-mode"),
     label: "ELisp",
     doc: Some("Emacs Lisp source with its definition outline"),
-    definitions: Some(&ElispDefinitions),
+    definition_rules: Some(&ElispDefinitions),
     highlight: Some(&ElispHighlight),
     symbols: Some(&Grammar {
         language: || tree_sitter_elisp::LANGUAGE.into(),
@@ -1724,8 +1738,8 @@ mod tests {
         assert!(!PYTHON_MODE.highlight().full_pass());
         assert_eq!(JS_MODULE_MODE.highlight().syntax(), Some("TypeScript"));
         assert_eq!(JS_MODE.highlight().syntax(), None);
-        assert!(TSX_MODE.definitions().is_some());
-        assert!(JSON_MODE.definitions().is_none());
+        assert!(TSX_MODE.definition_rules().is_some());
+        assert!(JSON_MODE.definition_rules().is_none());
         assert_eq!(file_globs(&RUST_MODE), ["*.rs"]);
         assert_eq!(file_globs(&TYPESCRIPT_MODE), ["*.ts", "*.mts", "*.cts"]);
         assert_eq!(file_globs(&ORG_MODE), ["*.org", "*.org_archive"]);
