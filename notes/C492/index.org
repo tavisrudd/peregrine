@@ -1,0 +1,144 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C492
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User bug report: x d directory-mode modeline file permissions and modification time flicker while moving between results; avoid blanking before replacement metadata arrives.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a126e9-874f-7262-932d-d1b597db9291
+:ID: org:01a126ea-d54c-749b-b593-e7c6a005f3b0
+:ADDED: [2026-10-10 Sat 10:44]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 10:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+:END:
+#+title: C492 — Stop directory selection metadata flicker
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a126ea-d54c-749b-b593-e7c5d398c4bb
+:ADDED: [2026-10-10 Sat 10:44]
+:END:
+
+The user reports that the permissions and modification time in the modeline
+flicker when moving between results in =x d= (=core/directory-mode=).
+The requested behavior is to keep the displayed metadata until its replacement
+is ready, avoiding an intermediate blank modeline details area.
+
+[[file-rev:475d950a:src/tui/entry_view.rs][EntryWindow::select_metadata]] clears
+=metadata_details= before starting the replacement worker. Its polling path
+later installs the result after checking the selected raw path and snapshot
+revision. This confirms the suspected blank-before-replacement mechanism.
+The current selection-metadata tests explicitly expect clearing and must change
+with the behavior contract.
+
+Required context:
+- [[file-rev:475d950a:docs/context/navigation-and-pickers.org][Navigation and pickers]].
+- [[file-rev:475d950a:docs/context/drawing-and-input.org][Drawing and input]].
+- [[file-rev:475d950a:docs/context/file-info-and-external.org][File information]].
+- [[file-rev:475d950a:docs/context/measurement.org][Measurement]],
+  [[file-rev:475d950a:performance.org][performance rules]] and
+  [[file-rev:475d950a:docs/context/ui-testing.org][terminal validation]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a126ea-d54c-749b-b593-e7c4f51d1e56
+:ADDED: [2026-10-10 Sat 10:44]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs= and its submodules, the shared modeline
+implementation if needed, affected area context documents, =README.md= if the
+user-facing description needs updating, and this card.
+
+Use the shared entry-window metadata lifecycle. Retain the previous displayed
+details while a replacement request is pending, then replace them once with
+eligible metadata or the existing unavailable message. Preserve worker
+cancellation and stale path/revision rejection. Define clearing for no selection,
+metadata-ineligible providers and teardown so retained details cannot linger
+without a replacement. Keep initial loading empty when nothing has been shown.
+
+The gate is a regression proving no intermediate blank during selection changes
+and same-selection refresh, with stale-result rejection and missing metadata
+coverage. Verify rapid movement and refresh at desktop and phone widths in a
+private terminal, including opened screenshots. Run the required code and docs
+checks and the applicable performance comparison; retain warm polling and
+modeline allocation coverage. Update the context contract that currently says
+selection changes clear details.
+
+* DONE Retained selection metadata
+:PROPERTIES:
+:ID: org:01a126ea-d54c-749b-b593-e7c36c481765
+:ADDED: [2026-10-10 Sat 10:44]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 10:59] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+:END:
+
+Selection changes and refresh retain displayed metadata until the current
+replacement succeeds or reports that metadata is unavailable. Empty selections,
+metadata-free providers and failed refreshes clear retained details. Request
+cancellation and raw-path/revision publication checks remain in the shared
+entry-window controller.
+
+The terminal movement/refresh probe observed 24 blank metadata frames out of
+52 completed frames on the retained control at each of 100 and 54 columns. The
+candidate had zero blank frames out of 52 at both widths. Private tmux checks
+and opened screenshots verified movement, refresh, desktop-to-phone resize,
+empty results and cancellation. Regression coverage includes replacement errors,
+stale publication, refresh failure and initially empty metadata.
+
+The existing directory chrome checker has a stale empty-root predicate: it
+expects a match count for an empty query, while the current contract hides that
+count. Both control and candidate fail at that predicate. A disposable adjustment
+of that predicate passed the remaining desktop, phone and split-window chrome,
+metadata and minibuffer checks. Updating that checker is outside this fix's
+allowed paths.
+
+
+The cost estimate is one fewer intermediate details-cache invalidation per
+selection change or refresh. The request count, metadata I/O and worker
+publication checks remain unchanged. Retaining the existing string adds no
+allocation or per-row work; any terminal timing difference should primarily
+come from eliminating the intermediate blank details paint.
+
+
+Validation on 2026-10-10 passed workspace tests, formatting, Clippy with warnings
+denied, and the retained release entry-window tests. The warm modeline and idle
+metadata polling allocation regression remains zero at desktop and phone widths.
+
+The retained comparison used control revision =475d950a5dec= and the candidate
+with this fix, both release builds from [[file-rev:475d950a:scripts/retain-bin.sh][retain-bin.sh]] with =--tests= (candidate
+with =--tree=), rustc 1.99.0, CPU 18 and address randomization disabled. Six
+interleaved rounds included a control null and all arm orders. The 1,000-file
+=x d= workload at 100×30 and 54×30 had median instruction ratios 0.9985 and
+1.0010, versus null ratios 1.0020 and 1.0011. All counters were fully enabled.
+The differences are within the null spread; no speedup is claimed. The counters
+include process startup, workers and shutdown, rather than isolating metadata.
+
+The [[file-rev:475d950a:scripts/bench_ab.py][bench_ab.py]] comparison with
+=--picker --doc README.md --synthetic-blocks 0= also
+passed output parity. Print instruction ratios were 0.9993 and 0.9984 at 100 and
+54 columns. Picker selection coalescing was unchanged, and final-preview ratios
+were 0.9935 and 0.9988, within the wall-time null spread. These observations
+support the absence of a measured regression; they do not measure SSH latency.
+
+
+Measured corpus SHA-256 values:
+- Directory fixture: =8b0247fd4c22720fca90849e2aad8071f0303a2f19165d7aa084ec2fa7a569f8=.
+- README: =42530702e124e9e061a0ddd220f2600b6aabf20f64e1392dbb151bd644afd22d=.
+- Picker: =5e02b478692b056d16be9b8334dd0ff35db8a741e599391c4b62db0600c519d4=.
+
+
+The broader Org frame replay covered scrolling, folds and narrowing at both
+widths. Row, color, current-line and reference coverage checks had no findings.
+Desktop scrolling reported two header-anchor equivalence findings matching the
+[[file:../C444/index.org][existing header-checker limitation]]; the other cases
+had no findings. This limits the broader checker result and does not affect the
+completed-frame metadata probe.

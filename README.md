@@ -997,6 +997,8 @@ Directory-mode is a window whose persistent search uses the frame minibuffer.
 Its modeline shows the selected path, octal permissions and local modification
 time when space permits, without a major-mode name caption. Selection metadata
 loads separately from the contents preview; symlinks show their target metadata.
+Selection changes and refresh keep the displayed metadata until its replacement
+is ready.
 `M-x` uses the standard minibuffer and hides
 the directory query until it closes, then restores its text and cursor position.
 Selecting another window hides the prompt until the directory window is selected

@@ -72,6 +72,8 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+1. [[file:../C492/index.org][C492 — Stop directory selection metadata flicker]].
+
 
 ** 2. Small fixes for Sonnet implementers
 :PROPERTIES:

@@ -1236,7 +1236,9 @@ major-mode name while retaining its mode identity and metadata; query/echo
 composition belongs to the frame. Metadata is fetched only for the selected
 filesystem entry through the shared file-info reader, independently of auxiliary
 preview loading. A new selection or refresh drops the preceding metadata job and
-clears its details. Publication checks the selected raw path and snapshot revision.
+retains its displayed details until eligible replacement metadata or an unavailable
+message arrives. Empty selections and metadata-free providers clear the details.
+Publication checks the selected raw path and snapshot revision.
 Preview-only directory trees expose no input prompt. Their filename modeline uses
 the same cached painter as ordinary entry windows, inside the shared inset.
 

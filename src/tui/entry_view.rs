@@ -1247,17 +1247,26 @@ impl EntryWindow {
             return;
         }
         let selected = self.selected_target().map(|(path, _)| path);
-        if self.metadata_revision == self.revision && self.metadata_path.as_ref() == selected {
+        if self.metadata_revision == self.revision
+            && self.metadata_path.as_ref() == selected
+            && (selected.is_some()
+                || (self.metadata_details.is_empty() && self.selection_label.is_empty()))
+        {
             return;
         }
         let path = selected.cloned();
+        let has_metadata = self.buffer.source.selection_metadata();
+        // Empty or metadata-free selections have no replacement to wait for.
+        if path.is_none() || !has_metadata {
+            self.metadata_details.clear();
+        }
+        // Keep the last displayed details until eligible replacement metadata arrives.
         self.metadata_job = None;
-        self.metadata_details.clear();
         self.selection_label.clear();
         if let Some(path) = &path {
             self.selection_label =
                 crate::input_safety::sanitize_label_owned(crate::paths::display_path(path));
-            if self.buffer.source.selection_metadata() && self.refresh.is_none() {
+            if has_metadata && self.refresh.is_none() {
                 let target = path.clone();
                 self.metadata_job =
                     Some(WorkerJob::spawn_waking("entry-metadata", move |permit| {
@@ -1737,7 +1746,6 @@ impl EntryWindow {
         self.refresh_generation = generation;
         self.metadata_job = None;
         self.metadata_path = None;
-        self.metadata_details.clear();
         let root = self.root().to_owned();
         let source = self.buffer.source;
         self.refresh = Some(WorkerJob::spawn_waking("entry-refresh", move |permit| {
@@ -3447,6 +3455,7 @@ mod tests {
         for width in [54, 100] {
             let mut entries = fixture.entries();
             entries.previewing = false;
+            assert!(entries.metadata_details.is_empty());
             let mut layout =
                 FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
             entries.fit(layout);
@@ -3543,6 +3552,7 @@ mod tests {
         ));
         settle(&mut entries);
         assert!(entries.metadata_details.starts_with("0640 "));
+        let displayed = entries.metadata_details.clone();
         let (job, sender) = WorkerJob::expired_for_test();
         sender
             .send(Ok(super::super::file_info::SelectionInfo {
@@ -3553,7 +3563,7 @@ mod tests {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
         entries.refresh(EntryPolicy::default());
         assert!(entries.metadata_job.is_none());
-        assert!(entries.metadata_details.is_empty());
+        assert_eq!(entries.metadata_details, displayed);
         settle(&mut entries);
         assert_eq!(entries.selected_target().unwrap().0, path);
         assert!(entries.metadata_details.starts_with("0600 "));
@@ -3561,7 +3571,99 @@ mod tests {
     }
 
     #[test]
-    fn selected_metadata_clears_on_change_and_rejects_stale_revision() {
+    fn selection_metadata_stays_visible_until_replaced() {
+        let fixture = FileFixture::new("metadata-replacement");
+        std::fs::write(fixture.0.join("second.org"), "* Second\n").unwrap();
+        for width in [100, 54] {
+            let mut entries = fixture.entries();
+            entries.previewing = false;
+            entries.fit(FrameLayout::single(
+                ScreenSize { width, height: 30 },
+                PanelRequest::default(),
+                1,
+            ));
+            settle(&mut entries);
+            let displayed = entries.metadata_details.clone();
+            assert!(!displayed.is_empty());
+            let (stale, sender) = WorkerJob::expired_for_test();
+            sender
+                .send(Ok(super::super::file_info::SelectionInfo {
+                    details: "STALE".to_owned(),
+                }))
+                .unwrap();
+            entries.metadata_job = Some(stale);
+            let second = entries
+                .selectable
+                .iter()
+                .position(|row| {
+                    entries.projection.rows[*row].target.as_ref().unwrap().0
+                        == fixture.0.join("second.org")
+                })
+                .unwrap();
+            entries.select_index(second);
+            assert_eq!(entries.metadata_details, displayed);
+            assert_eq!(entries.metadata_path, Some(fixture.0.join("second.org")));
+            assert!(entries.metadata_job.is_some());
+
+            // A failed replacement publishes the ordinary unavailable message
+            // instead of leaving the preceding file's details indefinitely.
+            let (replacement, sender) = WorkerJob::expired_for_test();
+            sender.send(Err("missing file".to_owned())).unwrap();
+            entries.metadata_job = Some(replacement);
+            entries.poll();
+            assert_eq!(entries.metadata_details, "metadata unavailable");
+
+            entries.select_index(0);
+            assert_eq!(entries.metadata_details, "metadata unavailable");
+            let (replacement, sender) = WorkerJob::expired_for_test();
+            sender
+                .send(Ok(super::super::file_info::SelectionInfo {
+                    details: "0600 2026-10-10 10:43".to_owned(),
+                }))
+                .unwrap();
+            entries.metadata_job = Some(replacement);
+            entries.poll();
+            assert_eq!(entries.metadata_details, "0600 2026-10-10 10:43");
+
+            // Metadata-free providers must not retain another provider's facts.
+            Arc::get_mut(&mut entries.buffer).unwrap().source = &SOURCE;
+            entries.metadata_revision = entries.revision.wrapping_add(1);
+            entries.select_metadata();
+            assert!(entries.metadata_details.is_empty());
+            assert!(entries.metadata_job.is_none());
+        }
+    }
+
+    #[test]
+    fn failed_refresh_clears_retained_selection_metadata() {
+        let fixture = FileFixture::new("metadata-refresh-error");
+        let mut entries = fixture.entries();
+        entries.previewing = false;
+        entries.fit(FrameLayout::single(
+            ScreenSize {
+                width: 54,
+                height: 30,
+            },
+            PanelRequest::default(),
+            1,
+        ));
+        settle(&mut entries);
+        let displayed = entries.metadata_details.clone();
+        assert!(!displayed.is_empty());
+        entries.refresh(EntryPolicy::default());
+        assert_eq!(entries.metadata_details, displayed);
+        let (refresh, sender) = WorkerJob::expired_for_test();
+        sender.send(Err("missing directory".to_owned())).unwrap();
+        entries.refresh = Some(refresh);
+        entries.poll();
+        assert!(entries.metadata_details.is_empty());
+        assert!(entries.metadata_job.is_none());
+        assert!(entries.selected_target().is_none());
+        assert!(entries.selection_label.is_empty());
+    }
+
+    #[test]
+    fn selected_metadata_clears_without_selection_and_rejects_stale_revision() {
         let fixture = FileFixture::new("metadata-owner");
         let mut entries = fixture.entries();
         entries.previewing = false;
