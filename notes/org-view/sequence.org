@@ -85,6 +85,7 @@ One implementer per group; each card is its own commit.
 ** 3. User requests and decided designs
 - [[file:../C483/index.org][C483]] — Card minor mode with TODO state in the title (user-selected next).
 - [[file:../C480/index.org][C480]] — Preserve individual links in Org header lines (user-selected next).
+- [[file:../C434/index.org][C434]] — Repair help headline links and working directory (user-selected after this batch).
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f97fcce337f3
 :ADDED: [2026-10-05 Mon 19:36]
