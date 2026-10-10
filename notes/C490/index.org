@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C490
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User requests subtle colors for zoxide directory choices, starting with x f listing colors.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a123ec-6225-74b8-b030-a0204e3d1c8a
 :ADDED: [2026-10-09 Fri 20:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 21:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C490 — Color zoxide directory choices like find-file listings
 #+date: 2026-10-09
