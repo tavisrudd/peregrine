@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C496
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User screenshot: x d Search match count should sit ten characters to the right of the cursor and use a dim grey foreground face.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a126e9-874f-7262-932d-d1b597db9291
+:ID: org:01a12746-4332-7400-af03-c66b60c90b79
+:ADDED: [2026-10-10 Sat 12:24]
+:END:
+#+title: C496 — Dim and separate directory search match count
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12746-4332-7400-af03-c66a2404e868
+:ADDED: [2026-10-10 Sat 12:24]
+:END:
+
+The =x d= Search input currently places its match count close to the cursor.
+The user requests ten displayed columns between the cursor and the count,
+with a dim grey foreground face.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12746-4332-7400-af03-c669e0223281
+:ADDED: [2026-10-10 Sat 12:24]
+:END:
+
+Allowed paths: shared minibuffer notice placement and directory match-count
+options, faces, UI checks and user/context documentation.
+
+Gate: ten columns after the cursor before the count, a dim grey foreground,
+and safe clipping on narrow terminals. Preserve input editing, cursor placement
+and count updates. Verify desktop and phone terminal frames and screenshots.
+
+* TODO Dim and separate directory search match count
+:PROPERTIES:
+:ID: org:01a12746-4332-7400-af03-c668d79029ba
+:ADDED: [2026-10-10 Sat 12:24]
+:END:
+
+Add the spacing and face through the shared minibuffer notice contract, using
+an explicit option for directory search counts.
