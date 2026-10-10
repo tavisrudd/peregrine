@@ -1,0 +1,93 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C495
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User reports C480 incomplete: generated headline links after :: appear and hover as one header target.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a126e9-874f-7262-932d-d1b597db9291
+:ID: org:01a1273e-1669-7452-b8ee-49290ee91bd8
+:ADDED: [2026-10-10 Sat 12:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 12:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+:END:
+#+title: C495 — Individual links in sticky headline headers
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1273e-1669-7452-b8ee-4928e991757a
+:ADDED: [2026-10-10 Sat 12:15]
+:END:
+
+The generated =c list= headline contains separate count links after =::=.
+When the headline becomes a sticky header, its labels lose their individual
+link faces and hovering underlines the whole segment. The user confirmed that
+the separate click targets work and requested the appearance fix. [[file:../C480/index.org][The original header-link card]] added
+click mapping; verify the actual generated summary and complete its individual
+link presentation and pointer behavior.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1273e-1669-7452-b8ee-492732e9f506
+:ADDED: [2026-10-10 Sat 12:15]
+:END:
+
+Allowed paths: shared header layout and pointer adapters, generated header
+regressions, README and drawing/navigation/measurement context documents.
+
+Gate: generated count links after =::= retain independent targets and hover
+feedback when sticky; the prefix retains heading navigation. Verify ordinary,
+clipped, Unicode and held headers at desktop and phone widths. Pass code,
+terminal, screenshot and performance checks, commit and deploy.
+
+* DONE Individual links in sticky headline headers
+:PROPERTIES:
+:ID: org:01a1273e-1669-7452-b8ee-49267e60342f
+:ADDED: [2026-10-10 Sat 12:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 12:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+:END:
+
+Reproduce the generated summary header, preserve individual link presentation
+through the shared header interface and verify hover/click precedence without
+adding a generated-buffer painter.
+
+The shared header paints the canonical embedded hit spans with the normal link
+face and gives only the hovered span the link-hover background. Surrounding
+text retains heading navigation. Echo feedback names the individual target.
+Movement within one link does not repaint or copy its target again.
+
+The expected new draw cost is one patch per visible link and one additional
+patch on hover, touching at most the header's displayed columns. This adds
+no preparation, parsing or allocation and should take microseconds rather than
+approach the eight-millisecond frame budget. The warmed regression repeatedly
+alternates linked hover and draw with zero allocations.
+
+Native and live generated header checks pass at 100 and 54 columns, including
+Unicode labels, heading-prefix landing, separate targets and hover backgrounds.
+Private terminal screenshots confirm desktop and phone presentation. The
+observer now waits for the scroll hold to settle before sampling hover cells
+and recenters the sequence heading before checking its physical file link.
+
+Formatting, workspace tests and warning-free clippy pass. The adjacent-frame
+observer reports no findings or unmatched rows at either width.
+
+The six-round interleaved release comparison against =3218cb9f= uses Rust
+1.99.0, three corpus path layouts, README and forty source blocks, with all
+counters enabled. Output and source-scroll parity pass. README instruction
+medians change by -0.16% and -0.41%; source-heavy instruction differences are
+not interpreted because the null and path spread remain noisy. Source scrolling
+on the shared header module has warm p95 medians of 31.5–42 microseconds,
+within the control/null range, with no warm budget misses. Cold misses occur in
+all arms. These checks establish ordinary draw-path behavior; the new embedded
+span paint cost is bounded by the visible header cells and its zero-allocation
+regression, rather than claimed as a measured speed improvement.

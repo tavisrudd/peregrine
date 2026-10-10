@@ -5,6 +5,7 @@ import argparse
 from pathlib import Path
 import tempfile
 import shutil
+import time
 from core_event_check import Viewer
 
 
@@ -22,6 +23,27 @@ def click_header(viewer: Viewer, text: str, button: int = 0) -> None:
     viewer.send(f"\x1b[<{button};{column};1M\x1b[<{button};{column};1m".encode())
 
 
+def check_link_faces(viewer, labels: list[str], prefix: str) -> None:
+    columns = [header_column(viewer, label) for label in labels]
+    prefix_column = header_column(viewer, prefix)
+    assert not viewer.screen.buffer[0][prefix_column].underscore, viewer.text()
+    assert all(viewer.screen.buffer[0][column].underscore for column in columns), viewer.text()
+    for column in columns:
+        before = viewer.frames
+        viewer.send(f"\x1b[<35;{column + 1};1M".encode())
+        viewer.wait_for(lambda _: viewer.frames > before and
+                        viewer.screen.buffer[0][column].bg != viewer.screen.buffer[0][prefix_column].bg,
+                        "individual header link hover")
+        assert not viewer.screen.buffer[0][prefix_column].underscore, viewer.text()
+        for other in columns:
+            if other != column:
+                assert viewer.screen.buffer[0][other].bg == viewer.screen.buffer[0][prefix_column].bg, viewer.text()
+    viewer.send(b"\x1b[<35;1;2M")
+    viewer.wait_for(lambda _: all(viewer.screen.buffer[0][column].bg ==
+                                 viewer.screen.buffer[0][prefix_column].bg for column in columns),
+                    "header link hover clears")
+
+
 def check(binary: Path, root: Path, width: int) -> None:
     host = root / "host.org"
     host.write_text("* TODO Prefix :: [[file:a.org][子-é]] [[file:b.org][second]]\n" +
@@ -30,6 +52,7 @@ def check(binary: Path, root: Path, width: int) -> None:
     (root / "b.org").write_text("* B_DESTINATION\nB_BODY\n")
     with Viewer(binary, [], width, root, arguments=[str(host), "--jump", "line:20"]) as viewer:
         viewer.wait_for(lambda _: "TODO Prefix :: 子-é second" in viewer.rows()[0], "prepared linked header")
+        check_link_faces(viewer, ["子-é", "second"], "Prefix")
         for label, destination in [("子-é", "A_DESTINATION"), ("second", "B_DESTINATION")]:
             before = viewer.frames
             click_header(viewer, label)
@@ -51,10 +74,13 @@ def check_provider(binary: Path, root: Path, scratch: Path, width: int) -> None:
     with Terminal(command, cwd=root / "src", width=width, scratch=scratch,
                   ov_binary=binary) as viewer:
         viewer.wait_screen()
-        viewer.send(b"\x13The main agent\r")
-        viewer.wait_for(lambda screen: "The main agent" in screen and "Isearch" not in screen,
-                        "generated sequence body")
-        viewer.send(b"\x1b[<65;20;8M\x1b[<65;20;8M")
+        viewer.send(b"\x13The main agent")
+        viewer.wait_for(lambda screen: any("Isearch" in row and "The main agent" in row
+                                         for row in viewer.rows()), "sequence search query")
+        viewer.send(b"\r")
+        viewer.wait_for(lambda screen: "Isearch" not in screen and "The main agent" in
+                        viewer.rows()[viewer.screen.cursor.y], "generated sequence body")
+        viewer.send(b"\x0c\x0c")
         viewer.wait_for(lambda _: "sequence.o" in viewer.rows()[0], "generated linked header")
         before = viewer.frames
         click_header(viewer, "sequence.o")
@@ -63,6 +89,35 @@ def check_provider(binary: Path, root: Path, scratch: Path, width: int) -> None:
                         "generated header follows its physical file target")
         assert not (scratch / "open.log").exists()
     print(f"width {width}: generated provider header target passed", flush=True)
+
+
+def check_summary(binary: Path, root: Path, scratch: Path, width: int) -> None:
+    from provider_navigation_check import Terminal
+    command = [shutil.which("c"), "--root", str(root), "--lane", "org-view", "list"]
+    with Terminal(command, cwd=root / "src", width=width, scratch=scratch,
+                  ov_binary=binary) as viewer:
+        viewer.wait_screen()
+        viewer.send(b"\x13The main agent")
+        viewer.wait_for(lambda screen: "Isearch" in screen and "The main agent" in screen,
+                        "summary body search")
+        viewer.send(b"\r")
+        viewer.wait_for(lambda screen: "Isearch" not in screen and
+                        "The main agent" in viewer.rows()[viewer.screen.cursor.y],
+                        "summary search lands on body")
+        viewer.send(b"\x1b[<65;20;8M" * 4)
+        viewer.wait_for(lambda _: "org-view :: cards:" in viewer.rows()[0], "sticky summary")
+        deadline = time.monotonic() + 0.6
+        while viewer.read_frame(deadline):
+            pass
+        labels = [label for label in ["started:", "todo:"] if label in viewer.rows()[0]]
+        assert labels, viewer.text()
+        check_link_faces(viewer, labels, "org-view")
+        before = viewer.frames
+        click_header(viewer, "started:")
+        viewer.wait_for(lambda screen: viewer.frames > before and "C487" in screen,
+                        "summary count retains its section target")
+        assert not (scratch / "open.log").exists()
+    print(f"width {width}: generated summary link faces and targets passed", flush=True)
 
 
 def main() -> None:
@@ -81,6 +136,9 @@ def main() -> None:
                 provider_scratch = Path(temp) / f"provider-{width}"
                 provider_scratch.mkdir()
                 check_provider(args.binary.resolve(), args.provider_root.resolve(), provider_scratch, width)
+                summary_scratch = Path(temp) / f"summary-{width}"
+                summary_scratch.mkdir()
+                check_summary(args.binary.resolve(), args.provider_root.resolve(), summary_scratch, width)
 
 
 if __name__ == "__main__":

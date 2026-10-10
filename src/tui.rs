@@ -1314,9 +1314,10 @@ impl App {
         if self.tree_only() {
             return (false, false);
         }
-        let hit = if let Some((column, _)) = region
+        let column = region
             .and_then(|region| region.content_offset(mouse.column as usize, mouse.row as usize))
-        {
+            .map(|(column, _)| column);
+        let hit = if let Some(column) = column {
             if mouse.kind == MouseEventKind::Down(MouseButton::Left)
                 && self.header.embedded_at(column)
             {
@@ -1328,13 +1329,19 @@ impl App {
         };
         match mouse.kind {
             MouseEventKind::Moved => {
-                let left = self.header.hover().is_some() && hit.is_none();
-                let changed = self.header.set_hover(hit);
+                let had_hover = self.header.has_hover();
+                let changed = self.header.set_pointer_hover(column);
+                let left = had_hover && !self.header.has_hover();
                 if left {
                     // The breadcrumb path shown on hover leaves with the pointer.
                     self.echo_message = None;
                 }
-                if let Some(offset) = hit {
+                if let Some(link) = self.header.hovered_link(&self.buffer.document.revision()) {
+                    if changed {
+                        self.echo_message = Some(Echo::transient(link.target.clone()));
+                    }
+                    (true, changed)
+                } else if let Some(offset) = hit {
                     self.echo_message = self
                         .outline
                         .iter()
@@ -3234,7 +3241,7 @@ impl App {
     }
 
     fn hovering_link(&self) -> bool {
-        self.hovered_link.is_some() || self.header.hover().is_some()
+        self.hovered_link.is_some() || self.header.has_hover()
     }
 
     fn header_link_hit_at_in(

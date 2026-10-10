@@ -1728,7 +1728,9 @@ whose own lines are off screen. The header follows point. While you scroll fast
 instead, as Emacs's `org-sticky-header` does, and returns to point as soon as the
 scrolling stops. During a fast scroll, a header that would shrink keeps its names
 for up to 250 ms, so it does not flicker empty. The modeline shows
-the filename.
+the filename. Embedded headline links keep their individual link faces in the
+header. Hover highlights only the link under the pointer; surrounding text keeps
+heading navigation.
 
 ### Links and definitions
 

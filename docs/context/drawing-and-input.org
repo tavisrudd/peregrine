@@ -576,6 +576,10 @@ wake. Tree-only views and viewport previews always answer with point.
   runs the header with its own view as that outline. The contents breadcrumb
   stays anchored to contents point and viewport while its companion has focus;
   the companion selection does not replace that header.
+  Visible embedded spans use the shared link face, with the hover background
+  applied only to the individual span. Header pointer hover gives embedded links
+  precedence over heading navigation and echoes their own target. The painter
+  reuses its clipped hit spans without preparing another mapping.
   Optional =HeaderOutline::entry_links= facts share immutable prepared target spans
   with each retained label. The held breadcrumb keeps its prepared revision and
   global link offsets; replacement rejects its embedded hits. Layout maps surviving

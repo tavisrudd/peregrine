@@ -205,6 +205,7 @@ pub(super) struct HeaderLine {
     /// fast scrolling is a deadline: the next refresh follows point.
     at_window_start: bool,
     hover: Option<usize>,
+    link_hover: Option<usize>,
     /// The laid-out row and its segments' columns, for `laid_out`'s width,
     /// hover and theme generation.
     text: String,
@@ -335,6 +336,22 @@ impl HeaderLine {
         }
         self.lay_out(width);
         canvas.text(0, 0, &self.text, width);
+        let link_style = super::canvas::Patch::face(&faces::LINK);
+        for hit in &self.embedded_hits {
+            canvas.patch(0, hit.start, hit.end, link_style);
+        }
+        if let Some(hit) = self.link_hover.and_then(|column| {
+            self.embedded_hits
+                .iter()
+                .find(|hit| (hit.start..hit.end).contains(&column))
+        }) {
+            canvas.patch(
+                0,
+                hit.start,
+                hit.end,
+                super::canvas::Patch::face(&faces::LINK_HOVER),
+            );
+        }
     }
 
     fn lay_out(&mut self, width: usize) {
@@ -428,11 +445,43 @@ impl HeaderLine {
         self.hover
     }
 
+    pub(super) fn has_hover(&self) -> bool {
+        self.hover.is_some() || self.link_hover.is_some()
+    }
+
+    /// Hover the individual embedded link before the surrounding heading.
+    pub(super) fn set_pointer_hover(&mut self, column: Option<usize>) -> bool {
+        let identity = |column: Option<usize>| {
+            column.and_then(|column| {
+                self.embedded_hits
+                    .iter()
+                    .find(|hit| (hit.start..hit.end).contains(&column))
+                    .map(|hit| (hit.segment, hit.link))
+            })
+        };
+        let link = column.filter(|&column| self.embedded_at(column));
+        let heading = column
+            .filter(|_| link.is_none())
+            .and_then(|column| self.hit(column));
+        let changed = self.hover != heading || identity(self.link_hover) != identity(link);
+        self.hover = heading;
+        self.link_hover = link;
+        changed
+    }
+
+    pub(super) fn hovered_link(
+        &self,
+        revision: &crate::document::PreparedRevision,
+    ) -> Option<&crate::render::TitleLink> {
+        self.link_hit(self.link_hover?, revision)
+    }
+
     /// Underlines the segment with target `hover`. Returns whether that
     /// changed.
     pub(super) fn set_hover(&mut self, hover: Option<usize>) -> bool {
-        let changed = self.hover != hover;
+        let changed = self.hover != hover || self.link_hover.is_some();
         self.hover = hover;
+        self.link_hover = None;
         changed
     }
 
@@ -655,6 +704,80 @@ mod tests {
             facts: [make("file:a.org"), make("file:b.org")],
         }
     }
+    #[test]
+    fn embedded_header_links_keep_individual_faces_and_hover_without_allocations() {
+        let mut outline = linked_outline();
+        let mut links = outline.facts[0].links.to_vec();
+        links.push(crate::render::TitleLink {
+            plain: 17..21,
+            target: "file:second.org".into(),
+            offset: 30,
+        });
+        outline.facts[0].links = links.into();
+        let now = Instant::now();
+        let mut header = HeaderLine::default();
+        let mut canvas = Canvas::new(100, 1);
+        let rect = Rect {
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 1,
+        };
+        header.draw(&outline, &mut canvas, rect, now);
+        let first = header.embedded_hits[0].start;
+        let second = header.embedded_hits[1].start;
+        assert_eq!(canvas.row_text(0).trim(), "TODO Prefix :: 子-é same tail");
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(0)[first].fg),
+            faces::LINK.fg
+        );
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(0)[second].fg),
+            faces::LINK.fg
+        );
+        assert_eq!(canvas.row(0)[0].attrs & ov_render::Face::UNDERLINE, 0);
+        assert_ne!(canvas.row(0)[first].attrs & ov_render::Face::UNDERLINE, 0);
+        assert_ne!(canvas.row(0)[second].attrs & ov_render::Face::UNDERLINE, 0);
+        for column in [first, second] {
+            assert!(header.set_pointer_hover(Some(column)));
+            assert_eq!(
+                header.hover(),
+                None,
+                "embedded hover must not underline the headline"
+            );
+            header.draw(&outline, &mut canvas, rect, now);
+            assert_eq!(
+                canvas.palette.rgb_of(canvas.row(0)[column].bg),
+                faces::LINK_HOVER.bg
+            );
+            let other = if column == first { second } else { first };
+            assert_ne!(canvas.row(0)[other].bg, canvas.row(0)[column].bg);
+            assert_ne!(canvas.row(0)[0].bg, canvas.row(0)[column].bg);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                for column in [first, second] {
+                    header.set_pointer_hover(Some(column));
+                    header.draw(&outline, &mut canvas, rect, now);
+                }
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert!(header.set_pointer_hover(Some(0)));
+        assert_eq!(header.hover(), Some(17));
+        assert!(header.set_pointer_hover(None));
+        assert!(!header.has_hover());
+        // Clipped labels paint only surviving link cells, never the ellipsis.
+        let narrow = Rect {
+            width: first + 2,
+            ..rect
+        };
+        header.draw(&outline, &mut canvas, narrow, now);
+        let last = narrow.width - 1;
+        assert!(!header.embedded_at(last));
+        assert_eq!(canvas.row(0)[last].attrs & ov_render::Face::UNDERLINE, 0);
+    }
+
     #[test]
     fn embedded_links_keep_held_identity_and_reject_new_snapshots() {
         let mut outline = linked_outline();

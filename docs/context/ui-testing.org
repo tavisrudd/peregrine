@@ -102,6 +102,8 @@ state replacement, unknown-state fallback, removal of card qualification,
 ordinary search and resizing after reload.
 
 =scripts/header_link_check.py= observes completed desktop and phone frames. It
+checks individual link underlines and hover backgrounds, excluding the heading
+prefix and neighboring links, in native titles and the live generated summary. It
 clicks distinct Unicode and ordinary embedded breadcrumb labels, returns to the
 origin after each file destination, and verifies that the heading prefix lands on
 the original heading. The observer installs logging opener stubs before clicks.
