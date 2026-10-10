@@ -289,7 +289,7 @@ mod tests {
     use crate::mode::{EMACS_LISP_MODE, RUST_MODE};
     use crate::worker::WorkerJob;
     use regex::Regex;
-    use std::path::PathBuf;
+    use std::{path::PathBuf, sync::Arc};
 
     #[test]
     fn rg_snippets_lose_terminal_controls() {
@@ -543,6 +543,66 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Times definition searches over this repository from `src/tui.rs`,
+    /// with point on each name's first whole occurrence there:
+    /// `cargo test --release dumb_jump_cost -- --ignored --nocapture`.
+    /// `OV_DUMB_JUMP_NAMES` (comma-separated) and `OV_DUMB_JUMP_ROUNDS`
+    /// override the defaults.
+    #[test]
+    #[ignore]
+    fn dumb_jump_cost() {
+        let var = |name: &str| std::env::var(name).ok();
+        let names = var("OV_DUMB_JUMP_NAMES")
+            .unwrap_or_else(|| "poll,Location,search,run_core,MajorMode,core,len".into());
+        let rounds: usize = var("OV_DUMB_JUMP_ROUNDS").map_or(9, |rounds| rounds.parse().unwrap());
+        let origin = std::fs::canonicalize("src/tui.rs").unwrap();
+        let root = std::fs::canonicalize(".").unwrap();
+        let text = std::fs::read_to_string(&origin).unwrap();
+        let source = Arc::new(crate::resource::ResourceBytes::new(
+            text.as_bytes().to_vec(),
+        ));
+        for name in names.split(',') {
+            let point = text
+                .match_indices(name)
+                .map(|(at, _)| at)
+                .find(|at| {
+                    let line_start = text[..*at].rfind('\n').map_or(0, |end| end + 1);
+                    let line_end = text[*at..].find('\n').map_or(text.len(), |end| at + end);
+                    super::super::name_column(&text[line_start..line_end], name, &RUST_MODE)
+                        == Some(text[line_start..*at].chars().count() + 1)
+                })
+                .unwrap_or(0);
+            let query = XrefQuery {
+                identifier: name.to_owned(),
+                origin: origin.clone(),
+                origin_line: text[..point].matches('\n').count() + 1,
+                mode: &RUST_MODE,
+                root: root.clone(),
+                source: Some(Arc::clone(&source)),
+                point: Some(point),
+            };
+            let mut times = Vec::new();
+            let mut found = 0;
+            for _ in 0..rounds {
+                let started = std::time::Instant::now();
+                let answer = DumbJump
+                    .definitions(&query, &WorkerPermit::for_test())
+                    .unwrap();
+                times.push(started.elapsed());
+                found = match answer {
+                    Answer::Found(locations) => locations.len(),
+                    _ => 0,
+                };
+            }
+            times.sort();
+            println!(
+                "{name}: median {:?}, max {:?}, {found} found",
+                times[times.len() / 2],
+                times[times.len() - 1]
+            );
+        }
     }
 
     #[test]
