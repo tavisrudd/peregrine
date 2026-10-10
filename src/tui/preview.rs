@@ -76,6 +76,11 @@ impl PreviewOptions {
         current_line: true,
         publish_superseded: true,
     };
+    /// `M-.` and `M-k` preview a definition or reference.
+    pub(super) const XREF: Self = Self {
+        current_line: true,
+        publish_superseded: true,
+    };
 }
 
 /// Where a preview puts point in a buffer it loads.
@@ -139,23 +144,43 @@ impl Landing {
     }
 }
 
-/// What a picker previews: a buffer, where to land in it and, for a
-/// generated buffer that is no file on disk (`*log*`), its text, already
-/// its mode's projection.
+/// A content query whose matches a preview highlights.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PreviewSearchQuery {
     pub(super) query: crate::search_pattern::syntax::Query,
     pub(super) scope: crate::search_pattern::syntax::MatchScope,
 }
 
-/// Optional immutable content predicates; ordinary previews do not prepare them.
+/// Exact occurrences of one name in one file, such as xref results.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PreviewLocations {
+    pub(super) name: String,
+    /// Each occurrence's 1-based line and 1-based character column.
+    pub(super) at: Vec<(usize, usize)>,
+}
+
+/// What a preview highlights with the isearch faces: `isearch` for the
+/// current match, `lazy-highlight` for the others. Ordinary previews
+/// highlight nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PreviewSearch {
+    /// Every match of a content query; those on the landing's line are current.
+    Query(Arc<PreviewSearchQuery>),
+    /// The listed occurrences; the one at the landing is current.
+    Locations(Arc<PreviewLocations>),
+}
+
+/// What a picker previews: a buffer, where to land in it and, for a
+/// generated buffer that is no file on disk (`*log*`), its text, already
+/// its mode's projection. Content predicates are optional and immutable;
+/// ordinary previews do not prepare them.
 #[derive(Clone)]
 pub(super) struct Target {
     pub(super) key: BufferKey,
     pub(super) landing: Landing,
     pub(super) text: Option<Arc<crate::mode::GeneratedContent>>,
     pub(super) preparation: Option<Arc<dyn TargetPreparation>>,
-    pub(super) search: Option<Arc<PreviewSearchQuery>>,
+    pub(super) search: Option<PreviewSearch>,
 }
 
 impl Target {
@@ -173,6 +198,19 @@ impl Target {
             && self.preparation.as_ref().map(|value| value.identity())
                 == other.preparation.as_ref().map(|value| value.identity())
     }
+}
+
+/// The text of the buffer the window shows.
+fn displayed_resource(nav: &Navigation) -> Option<Arc<crate::resource::ResourceData>> {
+    let runtime = nav.displayed_identity.as_ref()?.runtime()?;
+    nav.store.resource_data(runtime.buffer)
+}
+
+#[cfg(test)]
+pub(super) fn displayed_resource_for_test(
+    nav: &Navigation,
+) -> Option<Arc<crate::resource::ResourceData>> {
+    displayed_resource(nav)
 }
 
 /// Resolve each retained landing against the provider's own immutable snapshot.
@@ -263,28 +301,63 @@ fn preview_worker() -> LatestWorker<Request, Loaded> {
     })
 }
 
-fn prepare_search(
+type SearchJob = crate::worker::WorkerJob<Arc<super::search_ui::SourceHighlights>>;
+
+fn prepare_search(target: &Target, buffer: &OwnedBuffer) -> Option<SearchJob> {
+    prepare_search_in(target, buffer.payload().resource_data())
+}
+
+/// Highlight `target`'s search in `resource`, the text the preview shows.
+fn prepare_search_in(
     target: &Target,
-    buffer: &OwnedBuffer,
-) -> Option<crate::worker::WorkerJob<Arc<super::search_ui::SourceHighlights>>> {
-    target.search.as_ref().map(|query| {
-        let query = Arc::clone(query);
-        let resource = buffer.payload().resource_data();
-        let selected = match &target.landing {
-            Landing::Source(hint) => Some(hint.byte),
-            _ => None,
-        };
-        crate::worker::WorkerJob::spawn("Preview search", move |permit| {
-            super::search_ui::SourceHighlights::prepare(
-                resource,
-                &query.query,
-                query.scope,
-                selected,
-                permit,
-            )
-            .map(Arc::new)
-        })
-    })
+    resource: Arc<crate::resource::ResourceData>,
+) -> Option<SearchJob> {
+    match target.search.as_ref()? {
+        PreviewSearch::Query(query) => {
+            let query = Arc::clone(query);
+            let selected = match &target.landing {
+                Landing::Source(hint) => Some(hint.byte),
+                _ => None,
+            };
+            Some(crate::worker::WorkerJob::spawn(
+                "Preview search",
+                move |permit| {
+                    super::search_ui::SourceHighlights::prepare(
+                        resource,
+                        &query.query,
+                        query.scope,
+                        selected,
+                        permit,
+                    )
+                    .map(Arc::new)
+                },
+            ))
+        }
+        PreviewSearch::Locations(locations) => {
+            let locations = Arc::clone(locations);
+            let selected = match &target.landing {
+                Landing::Source(hint) => resource.line_column(hint.byte),
+                Landing::Mark(mark) => {
+                    let mark = mark.source_mark();
+                    Some((mark.line, mark.column))
+                }
+                Landing::Start | Landing::End => None,
+            };
+            Some(crate::worker::WorkerJob::spawn(
+                "Preview search",
+                move |permit| {
+                    super::search_ui::SourceHighlights::locations(
+                        resource,
+                        &locations.name,
+                        &locations.at,
+                        selected,
+                        permit,
+                    )
+                    .map(Arc::new)
+                },
+            ))
+        }
+    }
 }
 
 fn prepare_candidate(
@@ -771,6 +844,11 @@ pub(super) struct Preview {
     pub(super) pending_accept: bool,
     /// Why the latest preview failed.
     pub(super) error: Option<String>,
+    /// The search highlights of what the window shows, in the window
+    /// placement; the auxiliary placement keeps them on its shown candidate.
+    window_highlights: Option<Arc<super::search_ui::SourceHighlights>>,
+    /// Highlights being prepared for a target the window already shows.
+    window_search: Option<SearchJob>,
 }
 
 impl Preview {
@@ -796,6 +874,8 @@ impl Preview {
             published: None,
             pending_accept: false,
             error: None,
+            window_highlights: None,
+            window_search: None,
         }
     }
 
@@ -1056,7 +1136,30 @@ impl Preview {
 
     /// Something is being loaded or readied for the selection.
     pub(super) fn waiting(&self) -> bool {
-        self.pending.is_some() || self.worker.as_ref().is_some_and(LatestWorker::pending)
+        self.pending.is_some()
+            || self.worker.as_ref().is_some_and(LatestWorker::pending)
+            || self.window_search.is_some()
+    }
+
+    /// The search highlights of what the window shows, for the frame's
+    /// window draw.
+    pub(super) fn window_highlights(&self) -> Option<Arc<super::search_ui::SourceHighlights>> {
+        self.window_highlights.clone()
+    }
+
+    /// Highlight `target`'s search in the buffer the window shows, which is
+    /// now `target`'s. The previous highlights stay until these are ready.
+    fn search_window(&mut self, target: &Target, nav: &Navigation) {
+        self.window_search =
+            displayed_resource(nav).and_then(|resource| prepare_search_in(target, resource));
+        if self.window_search.is_none() {
+            self.window_highlights = None;
+        }
+    }
+
+    fn clear_window_search(&mut self) {
+        self.window_search = None;
+        self.window_highlights = None;
     }
 
     /// The window shows `key`'s preview, or `key` is the window's own
@@ -1113,6 +1216,7 @@ impl Preview {
                         ..self.picker()
                     }));
                     if nav.window_mut().preview_mark(mark) {
+                        self.search_window(&target, nav);
                         self.local_target = Some(target);
                         return;
                     }
@@ -1128,12 +1232,7 @@ impl Preview {
                     self.reset_interaction(Some(nav));
                     let shown = self.shown.as_ref().expect("shown preview");
                     let landed = if is_mark(&target) {
-                        let resource = nav
-                            .displayed_identity
-                            .as_ref()
-                            .and_then(|identity| identity.runtime())
-                            .and_then(|runtime| nav.store.resource_data(runtime.buffer));
-                        match resource {
+                        match displayed_resource(nav) {
                             Some(resource) => land_retained(&target, &resource, nav.window_mut()),
                             None => Err("Preview snapshot is no longer available".to_owned()),
                         }
@@ -1142,6 +1241,7 @@ impl Preview {
                     };
                     match landed {
                         Ok(true) => {
+                            self.search_window(&target, nav);
                             self.shown.as_mut().unwrap().target = target;
                             self.stop_loading(Some(nav));
                             return;
@@ -1302,6 +1402,21 @@ impl Preview {
 
     fn poll_inner(&mut self, mut nav: Option<&mut Navigation>) -> Option<bool> {
         let mut changed = false;
+        if let Some(result) = self
+            .window_search
+            .as_ref()
+            .and_then(crate::worker::WorkerJob::poll)
+        {
+            self.window_search = None;
+            match result {
+                Ok(highlights) => self.window_highlights = Some(highlights),
+                Err(error) => {
+                    self.window_highlights = None;
+                    self.error = Some(format!("Preview search failed: {error}"));
+                }
+            }
+            changed = true;
+        }
         let picker = self.picker();
         if let Placement::Auxiliary {
             shown: Some(shown),
@@ -1488,6 +1603,8 @@ impl Preview {
             return;
         }
         let nav = nav.expect("window preview host");
+        self.window_search = None;
+        self.window_highlights = pending.highlights;
         let provider = nav.admit_provider(pending.buffer);
         let (rest, parts) = PreviewedBuffer::split(pending.target.key.clone(), provider);
         let outgoing = nav.replace_display(parts);
@@ -1517,7 +1634,9 @@ impl Preview {
                 nav.window_mut().restore_on_mark(origin);
             }
         }
-        self.local_target = None;
+        if self.local_target.take().is_some() {
+            self.clear_window_search();
+        }
     }
 
     /// Put the window's own buffer back on screen; a preview there is put away.
@@ -1527,6 +1646,7 @@ impl Preview {
         let Some(origin) = self.origin.take() else {
             return;
         };
+        self.clear_window_search();
         let size = nav.window_mut().fitted();
         let outgoing = nav.replace_display(origin);
         if nav.window_mut().fitted() != size {
@@ -1586,6 +1706,7 @@ impl Preview {
     /// holds only part of a document; its whole text renders in the
     /// background. `None` when the window's own buffer was on screen.
     pub(super) fn accept(&mut self, nav: &mut Navigation) -> Option<(BufferKey, OwnedBuffer)> {
+        self.clear_window_search();
         self.reset_interaction(Some(nav));
         self.painted = None;
         self.stop_loading(Some(nav));
@@ -2906,6 +3027,35 @@ mod auxiliary_tests {
     }
 
     #[test]
+    fn location_preview_spans_cover_only_the_listed_names() {
+        let permit = crate::worker::WorkerPermit::for_test();
+        // Columns count characters, so the wide prefix moves the bytes.
+        let resource = crate::resource::ResourceData::new(
+            "é item(item_x);\nitem\nother\n".as_bytes().to_vec(),
+            None,
+        );
+        let spans = |at: &[(usize, usize)], selected| {
+            super::super::search_ui::SourceHighlights::locations(
+                resource.clone(),
+                "item",
+                at,
+                selected,
+                &permit,
+            )
+            .unwrap()
+            .spans
+        };
+        // `item_x` holds the name but is not listed; a location whose text
+        // is no longer the name, or past the text, is left out.
+        assert_eq!(
+            spans(&[(2, 1), (1, 3), (3, 1), (9, 1), (1, 40)], Some((2, 1))),
+            vec![(3, 7, false), (17, 21, true)]
+        );
+        // A location listed twice stays one span, current if either is.
+        assert_eq!(spans(&[(1, 3), (1, 3)], Some((1, 3))), vec![(3, 7, true)]);
+    }
+
+    #[test]
     fn content_preview_spans_obey_scope_smartcase_negation_and_current_row() {
         use crate::search_pattern::syntax::{MatchScope, Query};
         let permit = crate::worker::WorkerPermit::for_test();
@@ -2966,10 +3116,10 @@ mod auxiliary_tests {
         use crate::search_pattern::syntax::{MatchScope, Query};
         let first = target("content-cache");
         let mut other = first.clone();
-        other.search = Some(Arc::new(PreviewSearchQuery {
+        other.search = Some(PreviewSearch::Query(Arc::new(PreviewSearchQuery {
             query: Query::parse("Preview"),
             scope: MatchScope::Line,
-        }));
+        })));
         assert!(!first.same(&other));
         assert!(first.same_buffer(&other));
     }
@@ -3003,10 +3153,10 @@ mod auxiliary_tests {
                 }),
                 text: None,
                 preparation: None,
-                search: Some(Arc::new(PreviewSearchQuery {
+                search: Some(PreviewSearch::Query(Arc::new(PreviewSearchQuery {
                     query: Query::parse("needle"),
                     scope: MatchScope::Line,
-                })),
+                }))),
             };
             let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
             preview.select(selected.clone(), 80, 20);
@@ -3043,10 +3193,10 @@ mod auxiliary_tests {
                     "search effect is scoped to this preview draw"
                 );
             }
-            selected.search = Some(Arc::new(PreviewSearchQuery {
+            selected.search = Some(PreviewSearch::Query(Arc::new(PreviewSearchQuery {
                 query: Query::parse("omega"),
                 scope: MatchScope::Line,
-            }));
+            })));
             preview.select(selected.clone(), 36, 14);
             assert!(!preview.ready_for(&selected));
             settle(&mut preview);
@@ -3100,10 +3250,10 @@ mod auxiliary_tests {
                 stamp: resource.file_stamp.clone().unwrap(),
                 byte: new_byte,
             });
-            selected.search = Some(Arc::new(PreviewSearchQuery {
+            selected.search = Some(PreviewSearch::Query(Arc::new(PreviewSearchQuery {
                 query: Query::parse("beta"),
                 scope: MatchScope::Line,
-            }));
+            })));
             preview.select(selected.clone(), 36, 14);
             assert!(!preview.ready_for(&previous));
             assert!(!preview.ready_for(&selected));

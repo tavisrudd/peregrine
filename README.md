@@ -1762,6 +1762,13 @@ files of the same language (lexical, so it can include unrelated uses of the
 same name). The list reads in order, the current file first; a single use opens
 directly.
 
+The `M-.` and `M-k` picker previews the selected result in the window, as the
+mark picker does: the window shows the result's file with point on the name,
+and every result in that file is highlighted with the search faces, the
+selected one in `isearch` and the others in `lazy-highlight`. A result in the
+file you started from moves its own view. `RET` opens the selected result;
+`C-g` or `Esc` puts the window back as it was.
+
 The symbol at point follows the mode's characters, so an Emacs Lisp name such as
 `ov-open-file` or a JavaScript name such as `$el` is one symbol.
 

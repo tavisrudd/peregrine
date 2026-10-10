@@ -6559,6 +6559,103 @@ mod tests {
     }
 
     #[test]
+    fn xref_previews_highlight_the_listed_locations_with_the_isearch_faces() {
+        use crate::tui::{
+            canvas::Canvas,
+            faces,
+            preview::{Landing, Preview, PreviewLocations, PreviewSearch, Target},
+            source_view::SourceMark,
+            FileMark,
+        };
+        let files = Files::new("xref-preview-highlights");
+        let other = files.root.join("other.rs");
+        fs::write(&other, "fn other() {\n    let a = 1;\n    let b = 2;\n}\n").unwrap();
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(open_source(&files.rust))),
+            Leave::FORWARD,
+        );
+        nav.window_mut().fit(100, 30);
+        let origin = nav.key();
+        let target = |key: &BufferKey, line, at: Vec<(usize, usize)>| Target {
+            key: key.clone(),
+            landing: Landing::Mark(FileMark::source(
+                &key.0,
+                None,
+                SourceMark {
+                    exact: None,
+                    line,
+                    column: 5,
+                    screen_offset: 0,
+                },
+            )),
+            text: None,
+            preparation: None,
+            search: Some(PreviewSearch::Locations(Arc::new(PreviewLocations {
+                name: "let".to_owned(),
+                at,
+            }))),
+        };
+        // Spans in (line, current) form, from the displayed text.
+        let spans = |preview: &Preview, nav: &Navigation| {
+            let highlights = preview.window_highlights().expect("preview highlights");
+            let resource = crate::tui::preview::displayed_resource_for_test(nav).unwrap();
+            assert!(Arc::ptr_eq(&highlights.resource, &resource));
+            highlights
+                .spans
+                .iter()
+                .map(|&(start, end, current)| {
+                    assert_eq!(&resource.text().unwrap()[start..end], "let");
+                    (resource.line_column(start).unwrap().0, current)
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut preview = Preview::new(PreviewOptions::XREF, origin.clone());
+        preview.set_picker_rows(&mut nav, 8);
+
+        // A result in the window's own buffer moves its view in place.
+        let listed = vec![(2, 5), (3, 5), (4, 5)];
+        preview.select(target(&origin, 3, listed.clone()), &mut nav);
+        preview.settle(&mut nav);
+        assert_eq!(spans(&preview, &nav), [(2, false), (3, true), (4, false)]);
+        let mut canvas = Canvas::new(100, 30);
+        canvas.source_search = preview.window_highlights();
+        nav.source_view.as_mut().unwrap().draw(&mut canvas).unwrap();
+        let face_of_let = |canvas: &Canvas, text: &str| {
+            let row = (0..30)
+                .find(|row| canvas.row_text(*row).contains(text))
+                .unwrap_or_else(|| panic!("{text} is not drawn"));
+            let column = canvas.row_text(row).find(text).unwrap();
+            canvas.palette.rgb_of(canvas.row(row)[column].bg)
+        };
+        assert_eq!(
+            face_of_let(&canvas, "let item_1 "),
+            faces::SEARCH_CURRENT_MATCH.bg
+        );
+        assert_eq!(face_of_let(&canvas, "let item_0 "), faces::SEARCH_MATCH.bg);
+        assert_eq!(face_of_let(&canvas, "let item_5 "), None);
+
+        // Moving within the file moves the current highlight.
+        preview.select(target(&origin, 4, listed), &mut nav);
+        preview.settle(&mut nav);
+        assert_eq!(spans(&preview, &nav), [(2, false), (3, false), (4, true)]);
+
+        // A result in another file loads it, with that file's results.
+        let other_key = (other.clone(), None);
+        preview.select(target(&other_key, 2, vec![(2, 5), (3, 5)]), &mut nav);
+        preview.settle(&mut nav);
+        let shown = crate::tui::preview::displayed_resource_for_test(&nav).unwrap();
+        assert!(shown.text().unwrap().starts_with("fn other()"));
+        assert_eq!(spans(&preview, &nav), [(2, true), (3, false)]);
+
+        // Closing the picker puts the buffer back with nothing highlighted.
+        preview.restore(&mut nav);
+        assert_eq!(nav.key(), origin);
+        assert!(preview.window_highlights().is_none());
+    }
+
+    #[test]
     fn g_m_in_a_source_view_previews_restores_and_accepts_its_marks() {
         use crate::tui::{buffer::BufferMarks, mark_picker::Ring};
         let files = Files::new("buffer-ring-source");
