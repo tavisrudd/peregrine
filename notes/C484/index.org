@@ -61,3 +61,28 @@ the shell entry path, then check selection/output and initial populated frames
 at desktop and phone widths. Complete the repository checks and any required
 affected-path comparison. This may run alongside the help card once paths and
 shared build ownership are confirmed independent.
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a12351-9a46-7548-b40f-d8241c22e691
+:ADDED: [2026-10-09 Fri 17:58]
+:END:
+2026-10-09. The defect is in the shell completion seed splitter, not the picker
+matching engine. The plain path branch in
+[[file-rev:25c25c83:shell/bash-completion.bash][the shell wrapper]] delegates when
+the immediate parent is missing. Its environment-variable branch can discard
+unresolved components before proving that parent exists.
+
+Use one splitting policy from a trusted starting directory: invocation cwd,
+absolute root, home, or an already validated absolute environment value.
+Consume the longest existing directory prefix and preserve the remaining query
+verbatim, including a trailing slash. With no existing relative prefix,
+=sr/tu/bu/= remains the full query against explicit cwd. With an existing =src/=,
+=src/tu/bu/= uses that directory and retains =tu/bu/= as the query. Output spelling
+must use the admitted directory, without retaining fuzzy components as a literal
+shell prefix.
+
+Brace completion retains its exact common directory. An unresolved common base
+must not be rewritten through a different root, because that would change the
+meaning of earlier siblings. Keep its existing refusal behavior unless a proved
+common base can preserve all sibling paths. Unknown or unsafe variable expansions
+retain their current fallback.
