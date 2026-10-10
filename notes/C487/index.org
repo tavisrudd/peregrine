@@ -108,6 +108,12 @@ release build lookups in =src/tui.rs= land in about a quarter of a second
 without the picker drawing; a debug build's slower tree-sitter parse can cross
 the 400 ms threshold on a 1 MB file.
 
+User request, 2026-10-09: nothing may block the UI thread. An audit found the
+picker canonicalizing the origin and walking up for the project root on the UI
+thread (from before this card) and compiling two regexes per =M-.=. The search
+job now resolves origin and root, and the regexes compile once; everything
+else was already on workers or in memory.
+
 * DONE Tree-sitter locals backend
 :PROPERTIES:
 :ADDED: [2026-10-09 Fri 19:53]

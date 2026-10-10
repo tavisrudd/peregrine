@@ -687,6 +687,15 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   search with the backend's qualified name before its message. So a name the
   locals pass cannot resolve does not wait for its parse before =rg= runs. The command is
   available exactly when some backend applies to the mode.
+- Nothing in =M-.= blocks the UI thread. =XrefPicker::new= does in-memory
+  work only: point's line and byte from the loaded buffer, the symbol at point
+  (its two inference regexes compile once per process) and an =Arc= of the
+  buffer's text. Canonicalizing the origin and finding its project root touch
+  the filesystem, so the search job does both and hands them back with its
+  results; until then the picker shows paths relative to the origin's
+  directory. Parsing, language server traffic and =rg= run in worker jobs,
+  dropping a job only sets its cancel flag, and the loop polls without
+  blocking.
 - A new search waits in =FrameInput::xref_pending= with no overlay and no
   picker rows, so a unique result is followed without the picker drawing a
   frame. The loop polls it each 16 ms; several results, none, an error, a
