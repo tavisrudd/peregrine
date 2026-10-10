@@ -97,11 +97,53 @@ increase. Resolve or explicitly justify that increase before production admissio
 :ADDED: [2026-10-10 Sat 16:02]
 :END:
 
-Use one explicitly installed absolute root, =OV_GRAMMAR_PACK=, resolved once by
-startup settings. Nix supplies its immutable store root by default; an explicit
-user override selects a different root. Do not search project directories, download
-assets, compile grammars at runtime or fall back to another grammar after failure.
-Multiple roots, hot installation and unloading are outside the initial contract.
+The default installed pack lives under =$XDG_STATE_HOME/org-view/grammar-packs/=,
+with =~/.local/state/org-view/grammar-packs/= when XDG_STATE_HOME is unset or empty.
+Ignore a relative XDG_STATE_HOME and use that same fallback. This is the user's
+selected convention, matching =asg='s =private_state_dir()= in the sibling sessions
+repository: resolve XDG_STATE_HOME, otherwise HOME plus =.local/state=, then append
+the application directory. Keep =org-view= as the stable application basename.
+Treat unset, empty or relative bases consistently with the
+[[https://specifications.freedesktop.org/basedir/latest/][XDG directory specification]];
+=asg= currently accepts a present base without those checks. If neither a valid
+state base nor an absolute HOME is available, report that the default pack location
+cannot be resolved, retain built-in viewing and allow an explicit pack override.
+Resolve the directory once in shared startup settings, not independently in loaders.
+
+The installer creates user-owned state and pack directories with mode 0700 and
+validates ownership before publication, following =asg='s private-directory pattern.
+The viewer only reads installed packs and never creates or changes directory modes.
+Tests set XDG_STATE_HOME to a unique temporary root and pin or clear OV_GRAMMAR_PACK,
+so pack tests cannot read or modify the user's real installation. Do not share =asg='s
+home-anchored model-cache exception: isolated outline tests must use fixture packs.
+
+Each target has immutable pack directories and one selected =current= link:
+
+#+begin_example
+~/.local/state/org-view/grammar-packs/
+  x86_64-unknown-linux-gnu/
+    <pack-content-id>/       # index, native libraries, queries and notices
+    current -> <pack-content-id>
+#+end_example
+
+Resolve =$XDG_STATE_HOME/org-view/grammar-packs/<target>/current= once at startup,
+canonicalize it to the immutable selected root, and retain that root for the process.
+=OV_GRAMMAR_PACK= remains an optional absolute-root override, taking precedence over
+the conventional location; an invalid explicit override reports an error without
+falling back. An empty override means unset. A missing conventional pack is normal
+and leaves built-ins available. Do not create directories or links while viewing.
+
+The installer publishes a validated pack into a new content-addressed directory
+and atomically replaces =current=. Existing processes keep their original root;
+new processes select the new pack. Do not remove previous packs while processes
+may still lazily read their assets. A Nix installation can point =current= to its
+immutable store pack; retain a package or GC root for as long as the selection or
+running processes require it. Nix must not set OV_GRAMMAR_PACK by default and mask
+the user's installed selection.
+
+Do not search project directories, download assets, compile grammars at runtime or
+fall back to another grammar after failure. Multiple roots, hot activation and
+unloading are outside the initial contract.
 
 Author metadata as versioned TOML. The offline builder validates it and emits a
 packed registration index plus native libraries and query files. The viewer maps
@@ -344,13 +386,14 @@ A typical new language changes only a recipe, mode metadata, query and fixtures:
    shared facts and tree output; a grammar parsing successfully is insufficient.
 4. Run the pack validator/builder and outline fixture runner. Build sequentially under
    repository resource discipline; publish the validated pack into a new directory.
-5. Install the pack and restart the viewer. Verify type selection, generated M-x/help,
+5. Install the pack under the XDG state directory, select it through =current= and
+   restart the viewer. Verify type selection, generated M-x/help,
    tree, imenu, breadcrumb, folds and zoom using the shared UI. No UI language branch.
 
 Builders work offline from pinned inputs, produce reproducible artifacts and package
 all notices, including the Java notice missing from the spike's crate archive. Nix
-retains the pack as a wrapper dependency and exposes the same artifacts as the local
-builder. Test a second build in a different directory. Optional packages may select
+exposes the same artifacts as the local builder and supplies an explicit installation
+step that publishes the conventional selection while retaining the store dependency. Test a second build in a different directory. Optional packages may select
 language subsets; no mandatory all-language bundle.
 
 ** Implementation batches and gates
@@ -372,7 +415,8 @@ do not reorder the forward lane or mark the retained spikes integrated.
    references with registry-owned IDs/handles. Retain built-in-only recognition,
    commands and capability parity at this gate before adding external registration.
 4. Pack registration and tooling: generate the packed index and generic commands,
-   validate conflicts and provenance, and package local/Nix subsets. Demonstrate
+   validate conflicts and provenance, and package local/Nix subsets with installation
+   into the XDG state directory and atomic selection through =current=. Demonstrate
    Bash and Java registration from metadata without descriptor code. Do not
    cherry-pick spike merge commits containing unrelated main work.
 5. Contribution proof: add Nix and YAML as metadata/query/recipe changes with no Rust
@@ -385,6 +429,9 @@ mode switching, reload, folds, zoom, link targets and cancellation. Test missing
 corrupt, wrong-target, incompatible-ABI and bad-export libraries, malformed manifests
 and queries, path escape, digest mismatch, conflicting rules and stale result races.
 A rejected pack must preserve built-in behavior and ordinary literal viewing.
+Test unset, empty, relative and absolute XDG_STATE_HOME; explicit override precedence;
+missing default packs; atomic =current= replacement; target isolation; and an old
+process continuing to use its selected assets after installation of a newer pack.
 
 Retain a current-main control before source edits. Measure startup syscalls/latency,
 first frame, first structural use, warm outlines/scrolling, binary/pack sizes and peak
@@ -411,3 +458,7 @@ with contiguous preorder. Owned handle migration and external registration have 
 Independent review accepts this production specification with no blocking corrections.
 Formatting, workspace tests, warning-free clippy and card validation pass. Production
 performance and terminal gates belong to the implementation batches above.
+
+The user requires a conventional per-user pack location. The specification uses
+XDG_STATE_HOME, following the sibling =asg= resolver, for installed assets, an optional explicit override and atomic
+selection of immutable target-specific packs. Viewer startup remains read-only.
