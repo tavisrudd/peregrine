@@ -156,6 +156,10 @@ projection receiver -> provenance check -> compact window capture
   and cancellation token. The primitives do not depend on App or Navigation.
   Tests can block on =WorkerJob::wait_ready= without consuming the owner's
   result: it waits on the channel and leaves publication for the normal poll.
+  =ServiceChild= is a child process that outlives one job, such as the
+  language server client =xref-lsp= keeps for the session: it leads its own
+  process group, registered with the job children, so =kill_child_groups=
+  ends it with the session, and dropping it kills and reaps it.
 - =src/panic_report.rs= and =src/wake.rs=: shared panic notices and input wake
   requests. Providers and workers can report completion without depending on
   the terminal viewer's state.

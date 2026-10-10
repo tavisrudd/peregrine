@@ -282,6 +282,35 @@ impl Drop for OwnedChild {
     }
 }
 
+/// A long-lived child process, such as a language server, that a session
+/// keeps across jobs. It leads its own process group, registered like a
+/// job's children, so [`kill_child_groups`] ends it with the session;
+/// dropping it kills the group and reaps the leader.
+pub(crate) struct ServiceChild {
+    /// Held for its drop, which kills the group.
+    _child: OwnedChild,
+}
+
+impl ServiceChild {
+    /// Starts `command` with piped standard input and output and discarded
+    /// standard error, returning the child and its two pipes.
+    pub(crate) fn spawn(
+        command: &mut Command,
+    ) -> io::Result<(Self, std::process::ChildStdin, std::process::ChildStdout)> {
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .process_group(0);
+        let mut child = OwnedChild::new(command.spawn()?);
+        let spawned = child.0.as_mut().expect("child was just spawned");
+        let (Some(stdin), Some(stdout)) = (spawned.stdin.take(), spawned.stdout.take()) else {
+            return Err(io::Error::other("child pipes were not created"));
+        };
+        Ok((Self { _child: child }, stdin, stdout))
+    }
+}
+
 /// Thread names are `ov-` and the label in kebab case, so a panic report or
 /// `top -H` names the job.
 pub(crate) fn thread_name(label: &str) -> String {

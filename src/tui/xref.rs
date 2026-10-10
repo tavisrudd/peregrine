@@ -22,7 +22,11 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::Arc,
+    time::{Duration, Instant},
 };
+
+/// A search that has not answered after this long shows its picker.
+const SHOW_SLOW_SEARCH: Duration = Duration::from_millis(400);
 
 pub(super) enum Action {
     Keep,
@@ -47,6 +51,8 @@ pub(super) struct XrefPicker {
     selected: usize,
     /// The echo-area message: an error or an empty result.
     echo: Option<String>,
+    /// When the current search started, for showing a slow one.
+    started: Instant,
     /// The running search; dropping it cancels the backends' work.
     job: Option<WorkerJob<Vec<Location>>>,
 }
@@ -133,6 +139,7 @@ impl XrefPicker {
             results: Vec::new(),
             selected: 0,
             echo: None,
+            started: Instant::now(),
             job: None,
         };
         picker.submit();
@@ -162,6 +169,7 @@ impl XrefPicker {
             source: self.source.clone(),
             point: self.point,
         };
+        self.started = Instant::now();
         self.job = Some(WorkerJob::spawn_with_deadline(
             "Definition search",
             SEARCH_DEADLINE,
@@ -200,6 +208,12 @@ impl XrefPicker {
 
     pub(super) fn waiting(&self) -> bool {
         self.job.is_some()
+    }
+
+    /// Whether a search not yet shown has run long enough that the picker
+    /// should show its progress.
+    pub(super) fn overdue(&self) -> bool {
+        self.started.elapsed() >= SHOW_SLOW_SEARCH
     }
 
     pub(super) fn unique_result(&self) -> Option<Location> {
@@ -355,6 +369,7 @@ mod tests {
                 .collect(),
             selected: 1,
             echo: None,
+            started: Instant::now(),
             job: None,
         };
         let query = picker.query.clone();
@@ -394,6 +409,7 @@ mod tests {
             results: Vec::new(),
             selected: 0,
             echo: None,
+            started: Instant::now(),
             job: None,
         }
     }
@@ -407,6 +423,14 @@ mod tests {
             },
             1,
         )
+    }
+
+    #[test]
+    fn a_search_shows_its_picker_only_once_it_runs_long() {
+        let mut picker = test_picker("item");
+        assert!(!picker.overdue());
+        picker.started = Instant::now() - SHOW_SLOW_SEARCH;
+        assert!(picker.overdue());
     }
 
     #[test]
