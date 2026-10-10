@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C488
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User reports picked paths inconsistently retain /home/tavis/ instead of ~/.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 20:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 20:09]
+  Note: Verified fix b0f1bda3; shell contracts and desktop/phone completion pass
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -25,7 +29,8 @@
 :ADDED: [2026-10-09 Fri 20:04]
 :END:
 
-The shell completion wrapper abbreviates home paths only for directory targets.
+At card creation, the shell completion wrapper abbreviated home paths only for
+directory targets.
 The user wants picked file and location paths under HOME abbreviated as well.
 
 * Scope and gate
@@ -61,7 +66,7 @@ The formatter now abbreviates every accepted path under HOME, while the
 slash boundary keeps similarly prefixed sibling paths absolute. The Bash
 regression expands file, directory and location results containing spaces,
 quotes, a newline and a non-UTF-8 byte, and checks the sibling-prefix case.
-The shell suite passed (23 tests); workspace tests passed (2,231 unit tests
-and all integration tests), formatting and clippy passed. A private Bash
-Readline session showed the expanded, quoted result at widths 100 and 54, with
+The shell suite, workspace unit and integration tests, formatting and Clippy
+passed. A private Bash
+Readline session showed the abbreviated, quoted result at widths 100 and 54, with
 the selected command still waiting at the prompt.
