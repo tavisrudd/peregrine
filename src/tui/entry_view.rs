@@ -896,6 +896,7 @@ pub(super) struct EntryWindow {
     fitted_layout: Option<FrameLayout>,
     preview: AuxiliaryPreview,
     preview_rect: Rect,
+    preview_above: bool,
     accepting: bool,
     pending_accept: bool,
     notice: String,
@@ -1007,6 +1008,7 @@ impl EntryWindow {
             size: (0, 0),
             fitted_layout: None,
             preview: AuxiliaryPreview::new(PreviewOptions::FIND_FILE),
+            preview_above: false,
             preview_rect: Rect {
                 x: 0,
                 y: 0,
@@ -1237,7 +1239,7 @@ impl EntryWindow {
         }
         if let Some(target) = self.preview_target() {
             self.preview
-                .select_in(target, AuxiliaryAllocation::inset(self.preview_rect));
+                .select_in(target, self.preview_allocation(self.preview_rect));
         } else {
             self.preview.clear();
         }
@@ -1304,6 +1306,20 @@ impl EntryWindow {
                 suppressed_attrs: ov_render::Face::UNDERLINE,
             },
         )
+    }
+    pub(super) fn minibuffer_notice(&self) -> Option<&str> {
+        self.headerless()
+            .then(|| self.collection_error.as_deref().unwrap_or(&self.notice))
+            .filter(|notice| !notice.is_empty())
+    }
+    pub(super) fn headerless(&self) -> bool {
+        self.presentation == EntryPresentation::Navigation
+    }
+    fn preview_allocation_for(preview: Rect, entries: Rect) -> AuxiliaryAllocation {
+        AuxiliaryAllocation::content_only(preview, preview.y < entries.y)
+    }
+    fn preview_allocation(&self, preview: Rect) -> AuxiliaryAllocation {
+        AuxiliaryAllocation::content_only(preview, self.preview_above)
     }
     pub(super) fn allocations(&self, layout: FrameLayout) -> super::window::EntryPreviewLayout {
         let root_selected = !self.show_root_preview
@@ -1432,8 +1448,9 @@ impl EntryWindow {
         let pair = self.allocations(layout);
         let size = (pair.entries.width, pair.entries.height);
         self.preview_rect = pair.preview;
+        self.preview_above = pair.preview.y < pair.entries.y;
         self.preview
-            .resize_in(AuxiliaryAllocation::inset(pair.preview));
+            .resize_in(Self::preview_allocation_for(pair.preview, pair.entries));
         if self.size != size {
             self.size = size;
             self.schedule();
@@ -1981,18 +1998,19 @@ impl EntryWindow {
         self.preview.displayed_top_for_test()
     }
     pub(super) fn preview_contains(&self, layout: FrameLayout, row: usize, column: usize) -> bool {
-        AuxiliaryAllocation::inset(self.allocations(layout).preview)
-            .contains_body(layout, row, column)
+        let pair = self.allocations(layout);
+        Self::preview_allocation_for(pair.preview, pair.entries).contains_body(layout, row, column)
     }
     pub(super) fn stage_preview_paint(
         &mut self,
         owner: super::buffer_store::BufferId,
         layout: FrameLayout,
     ) {
+        let pair = self.allocations(layout);
         self.preview.stage_allocated(
             owner,
             layout,
-            AuxiliaryAllocation::inset(self.allocations(layout).preview),
+            Self::preview_allocation_for(pair.preview, pair.entries),
         );
     }
     pub(super) fn commit_preview_paint(&mut self, serial: Option<u64>) {
@@ -2152,7 +2170,7 @@ impl EntryWindow {
             self.preview.draw_allocated(
                 canvas,
                 layout,
-                AuxiliaryAllocation::inset(pair.preview),
+                Self::preview_allocation_for(pair.preview, pair.entries),
             )?;
         }
         let rect = layout.rects.modeline;
@@ -2417,9 +2435,13 @@ fn assemble_entry_provider(
     entries.fitted_layout = Some(app.frame_layout());
     entries.size = (pair.entries.width, pair.entries.height);
     entries.preview_rect = pair.preview;
+    entries.preview_above = pair.preview.y < pair.entries.y;
     entries
         .preview
-        .resize_in(AuxiliaryAllocation::inset(pair.preview));
+        .resize_in(EntryWindow::preview_allocation_for(
+            pair.preview,
+            pair.entries,
+        ));
     app.entries = Some(entries);
     Ok((
         (path, None),
@@ -4185,7 +4207,7 @@ mod tests {
                 entries.select_preview();
                 settle(&mut entries);
                 let outer = entries.allocations(layout).preview;
-                let allocation = AuxiliaryAllocation::inset(outer);
+                let allocation = entries.preview_allocation(outer);
                 let provider = allocation.layout(layout);
                 let fitted = entries.preview.frame_layout().expect("prepared provider");
                 assert_eq!(
@@ -4198,17 +4220,21 @@ mod tests {
                 );
                 assert_eq!(provider.rects.header.height, 0);
                 assert_eq!(provider.echo.height, 0);
-                assert_eq!(provider.rects.body.y, outer.y + 1);
-                assert_eq!(provider.rects.modeline.y, outer.y + outer.height - 3);
+                assert_eq!(provider.rects.body.y, outer.y + usize::from(width >= 80));
+                assert_eq!(provider.rects.modeline.height, 0);
+                assert_eq!(
+                    provider.rects.body.y + provider.rects.body.height,
+                    outer.y + outer.height - 1
+                );
                 let mut canvas = Canvas::new(width, 30);
                 entries.draw(&mut canvas, layout).unwrap();
-                assert!(canvas.row_text(outer.y).contains("┌"), "{query}");
-                let label = if query == "child/$" { "child" } else { query };
-                assert!(
-                    canvas.row_text(provider.rects.modeline.y).contains(label),
-                    "{query}"
-                );
-                assert!(canvas.row_text(outer.y + outer.height - 2).contains("┘"));
+                if width >= 80 {
+                    assert!(canvas.row_text(outer.y).contains("┌"), "{query}");
+                    assert!(canvas.row_text(outer.y + outer.height - 1).contains("┘"));
+                } else {
+                    assert!(!canvas.row_text(outer.y).contains("┌"));
+                    assert!(canvas.row_text(outer.y + outer.height - 1).contains("─"));
+                }
                 for row in outer.y..outer.y + outer.height {
                     for column in outer.x..outer.x + outer.width {
                         let body = provider.rects.body;
@@ -4219,12 +4245,6 @@ mod tests {
                         assert_eq!(entries.preview_contains(layout, row, column), expected);
                     }
                 }
-                assert!(canvas
-                    .row_text(outer.y + outer.height - 1)
-                    .chars()
-                    .skip(outer.x)
-                    .take(outer.width)
-                    .all(char::is_whitespace));
                 let (_, allocations) = count_allocations(|| {
                     for _ in 0..20 {
                         canvas.begin_frame(width, 30);

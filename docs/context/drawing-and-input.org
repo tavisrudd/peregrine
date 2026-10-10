@@ -1172,7 +1172,7 @@ rewrap loses the selected visual-row link. Cached preview relayout and
 styling use the existing whole-frame hold;
 window polling advances readiness before a held frame is tested.
 
-Link and directory entry previews use the shared =InsetWindow= geometry and =draw_box_border=
+Wide link previews use the shared =InsetWindow= geometry and =draw_box_border=
 painter, also used by confirmation windows. The =preview-border= face is fainter
 than =vertical-border=. The box wraps above the provider content and directly
 below its modeline, with one blank row outside the bottom. The ordinary provider
@@ -1185,15 +1185,23 @@ padding are passive; wheel authority belongs only to the painted provider body.
 it for selection fitting, resize, painting and staged pointer authority, and owns
 the border and error-body painter for both link companions and entry previews.
 Entry pane splits retain their outer allocations; the provider fits the interior.
-Root selection has no preview allocation. Pointer admission excludes the border,
-modeline and external blank row. Warm inset composition has a zero-allocation
+Root selection has no preview allocation. Pointer admission excludes only the
+chrome retained by that allocation. Content-only entry allocations reclaim the
+modeline and outside padding; vertical allocations use one adjoining horizontal
+separator and full-width content. Below-content link companions use this same
+policy on narrow windows. Warm inset composition has a zero-allocation
 regression for Org, Markdown, source and directory providers at both widths.
+
+Directory navigation omits its host header, lending counts and errors to the
+frame minibuffer after higher-priority echo messages.
 
 All preview windows use =FrameLayout::with_preview_chrome= to remove the header
 rectangle and give its height to the body without moving modelines or panels.
 Document and source fitting read the existing preview presentation option;
 auxiliary drawing and pointer staging apply the same idempotent geometry.
 Auxiliary fitting includes the parked provider's hidden prompt row because its
-host owns that prompt; fitted and painted body heights agree. Shared frame rows
+host owns that prompt; fitted and painted body heights agree. Content-only
+allocations also compensate the parked modeline in the fit budget and reclaim it
+with =FrameLayout::without_modeline= for paint and pointer staging. Shared frame rows
 preserve each window's own header height, so a preview does
 not hide ordinary peers' headers. Accepting or cancelling restores normal chrome.

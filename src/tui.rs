@@ -1006,6 +1006,11 @@ impl motion::CursorWindow for App {
 }
 
 impl window::WindowInput for App {
+    fn minibuffer_notice(&self) -> Option<&str> {
+        self.entries
+            .as_ref()
+            .and_then(entry_view::EntryWindow::minibuffer_notice)
+    }
     fn minibuffer_prompt(&self) -> Option<window::MinibufferPrompt<'_>> {
         self.entries
             .as_ref()
@@ -7829,7 +7834,8 @@ fn run_core(
                         prompt,
                         which_key
                             .as_deref()
-                            .or(echo_visible.then_some(runtime.frame.echo.line.as_str())),
+                            .or(echo_visible.then_some(runtime.frame.echo.line.as_str()))
+                            .or_else(|| runtime.navigation.window().minibuffer_notice()),
                     );
                 } else {
                     draw_echo_area_in(

@@ -21,6 +21,7 @@ pub(super) struct Companion {
     selected: Option<Target>,
     generation: u64,
     visible: bool,
+    below: bool,
     requests: VecDeque<CachedTarget>,
     anchor: Option<crate::document::PreparedPosition>,
     surface: (usize, usize),
@@ -84,6 +85,7 @@ impl Companion {
             selected: None,
             generation: 0,
             visible: false,
+            below: false,
             requests: VecDeque::new(),
             anchor: None,
             surface: (0, 0),
@@ -173,6 +175,13 @@ impl Companion {
         }
         self.update_placement(rect, interval, changed)
     }
+    fn allocation(rect: Rect, below: bool) -> super::window::AuxiliaryAllocation {
+        if below {
+            super::window::AuxiliaryAllocation::below(rect)
+        } else {
+            super::window::AuxiliaryAllocation::inset(rect)
+        }
+    }
     fn update_placement(&mut self, rect: Option<Rect>, interval: Duration, changed: bool) -> bool {
         let visible = rect.is_some();
         let visibility_changed = self.visible != visible;
@@ -181,7 +190,7 @@ impl Companion {
         }
         self.visible = visible;
         if let (Some(rect), Some(target)) = (rect, self.selected.as_ref()) {
-            let allocation = super::window::AuxiliaryAllocation::inset(rect);
+            let allocation = Self::allocation(rect, self.below);
             self.preview.set_frame_interval(interval);
             if changed || visibility_changed {
                 self.preview.select_in(target.clone(), allocation);
@@ -210,11 +219,11 @@ impl Companion {
         self.preview.draw_allocated(
             canvas,
             owner,
-            super::window::AuxiliaryAllocation::inset(rect),
+            Self::allocation(rect, rect.y > owner.rects.body.y),
         )
     }
     fn provider_layout(owner: FrameLayout, rect: Rect) -> FrameLayout {
-        super::window::AuxiliaryAllocation::inset(rect).layout(owner)
+        Self::allocation(rect, rect.y > owner.rects.body.y).layout(owner)
     }
     pub(super) fn contains_body(owner: FrameLayout, row: usize, column: usize) -> bool {
         let Some(rect) = owner.link_preview else {
@@ -236,7 +245,7 @@ impl Companion {
             self.preview.stage_allocated(
                 owner,
                 layout,
-                super::window::AuxiliaryAllocation::inset(rect),
+                Self::allocation(rect, rect.y > layout.rects.body.y),
             );
         }
     }
@@ -350,8 +359,11 @@ impl App {
                 self.link_preview = Some(companion);
                 return covered_changed | was_visible;
             }
-            let changed =
-                companion.update_placement(self.frame_layout().link_preview, interval, false);
+            let layout = self.frame_layout();
+            companion.below = layout
+                .link_preview
+                .is_some_and(|rect| rect.y > layout.rects.body.y);
+            let changed = companion.update_placement(layout.link_preview, interval, false);
             self.link_preview = Some(companion);
             return covered_changed | changed;
         }
@@ -434,6 +446,9 @@ impl App {
             .flatten()
             .or_else(|| companion.retained_hover.and_then(|link| link.fact(self)))
             .or_else(|| self.preview_link(false));
+        companion.below = layout
+            .link_preview
+            .is_some_and(|rect| rect.y > layout.rects.body.y);
         let changed = companion.update(
             &self.buffer.document,
             fact,
@@ -488,19 +503,27 @@ mod tests {
             assert!(companion.selected.is_none());
             let mut canvas = Canvas::new(width, 30);
             companion.draw(&mut canvas, layout, rect).unwrap();
-            let inset = super::super::window::InsetWindow::new(rect);
-            let provider = inset.layout(layout);
-            for row in provider.rects.total.y..provider.rects.total.y + provider.rects.total.height
-            {
+            let provider = Companion::provider_layout(layout, rect);
+            for row in provider.rects.body.y..provider.rects.body.y + provider.rects.body.height {
                 let text = canvas.row_text(row);
                 assert!(text
                     .chars()
-                    .skip(provider.rects.total.x)
-                    .take(provider.rects.total.width)
+                    .skip(provider.rects.body.x)
+                    .take(provider.rects.body.width)
                     .all(char::is_whitespace));
             }
-            assert!(canvas.row_text(rect.y).contains('┌'));
-            assert!(canvas.row_text(rect.y + rect.height - 1).trim().is_empty());
+            if width >= 80 {
+                assert!(canvas.row_text(rect.y).contains('┌'));
+                assert!(canvas.row_text(rect.y + rect.height - 1).trim().is_empty());
+            } else {
+                assert_eq!(provider.rects.modeline.height, 0);
+                assert_eq!(provider.rects.body.width, rect.width);
+                assert_eq!(
+                    provider.rects.body.y + provider.rects.body.height,
+                    rect.y + rect.height
+                );
+                assert!(canvas.row_text(rect.y).contains('─'));
+            }
         }
     }
 

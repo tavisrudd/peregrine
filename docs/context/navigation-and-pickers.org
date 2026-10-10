@@ -1085,8 +1085,10 @@ The nested-tree measurement recipe is in the measurement context.
 =AuxiliaryPreview= is a placement adapter over the one =Preview= engine. Shared
 =AuxiliaryAllocation= supplies inset fitting and placed headerless geometry to
 entry previews and link companions. The adapter paints their faint closed border
-and keeps errors inside the body; provider modelines sit directly above the lower
-edge with a blank row outside. Select, resize and pointer staging use that same
+and keeps errors inside the body. Link companions beside their host retain their
+modeline and outside blank row. Entry previews omit their modeline and outside
+padding. Above-tree entry previews and below-content link previews use full-width
+content with a single horizontal separator at the adjoining edge. Select, resize and pointer staging use that same
 allocation, and only its body admits pointer actions. It
 retains the directory buffer as the active view, while sharing target selection,
 the four-load cache, worker, candidate readiness, superseded selection and paced
@@ -1239,8 +1241,11 @@ preview loading. A new selection or refresh drops the preceding metadata job and
 retains its displayed details until eligible replacement metadata or an unavailable
 message arrives. Empty selections and metadata-free providers clear the details.
 Publication checks the selected raw path and snapshot revision.
-Preview-only directory trees expose no input prompt. Their filename modeline uses
-the same cached painter as ordinary entry windows, inside the shared inset.
+Preview-only directory trees expose no input prompt. The auxiliary allocation
+owns their chrome: directory navigation hides the provider modeline, while wide
+link companions retain it through the shared cached painter. Directory navigation
+also omits its host header; counts and errors use spare minibuffer space after
+higher-priority echo messages.
 
 * Content preview highlighting
 :PROPERTIES:
@@ -1379,9 +1384,11 @@ projection changes; moving the label away from that pointer clears hover. Shared
 frame policy chooses a right pane or a bottom pane, with origin chrome and
 active panels retaining priority. Bottom placement hides during searches and
 covered prompts, and restoration selects the current eligible target. Cached
-providers relayout without rereading their snapshots. Shared inset window geometry
-places a faint closed border above the content and below the filename modeline,
-with a separate blank row beneath it and no provider echo area.
+providers relayout without rereading their snapshots. Right companions use shared
+inset window geometry with a faint closed border around content and modeline,
+and a separate blank row beneath it. Bottom companions use full-width content
+below a single horizontal separator, without modeline or outside padding.
+Neither placement exposes a provider echo area.
 
 [[file-rev:ccfb60d8:src/tui/link_preview.rs][The link companion]] adapts these facts to the one shared preview engine.
 [[file-rev:ec2b5ef4:src/tui/link_preview/target.rs][Its target adapter]] resolves immutable origin snapshots on its existing
@@ -1402,7 +1409,7 @@ Link previews prepare an independent interpretation, preserving the source
 snapshot and explicit mode. They do not change canonical origin or peer folds.
 Prepared producers report their resolved physical provider key separately from
 request identity. Passive publication keeps the last displayed target while the
-new selection loads. The provider modeline names the displayed file, and
+new selection loads. Where retained, the provider modeline names the displayed file, and
 loading adds no target header or status text. All previews reclaim the header
 row for content through shared =FrameLayout::with_preview_chrome=. Existing
 =PickerRows.contents_only= intent applies it during document and source fitting;

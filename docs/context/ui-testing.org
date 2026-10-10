@@ -314,8 +314,9 @@ and phone widths for Org, Markdown and Rust previews in find-file and directory
 mode. It verifies preview wheel movement, cancellation, ordinary Enter landing,
 click-to-open after scrolling and resize. Directory tree previews exercise
 wheel movement, rejection of synthetic source positions and return reset. Directory
-cases also check closed inset spacing and reject click and wheel input on border,
-modeline and outside padding. A
+cases also check wide closed borders and narrow single separators, with content
+starting at row zero on narrow screens. Click and wheel input on the retained
+border or separator is rejected. A
 split-window case verifies inactive Rust preview scrolling, focus retention,
 expansion and click opening. Code-level tests separately prove raw byte correspondence across wrapping, Unicode, tabs and CRLF, stale-frame
 rejection and displayed-versus-selected acceptance. Private tmux screenshots
@@ -556,10 +557,10 @@ hovered selection and cold hover from an unlinked heading. It reports elapsed
 write-to-completed-frame milliseconds and rejects responses exceeding 250 ms.
 This generous regression ceiling catches the position-notice delay rather than
 claiming the frame budget. =--wheel= checks independent scrolling of a long
-companion, unchanged contents point and one filename modeline without a repeated
-target header. =--click= opens proved source cells in same-file and other-file
-Org, Markdown and source previews, returns with =b= or =q=, and ignores border,
-modeline and padding presses at both widths. =--bottom= includes phone placement
+companion and unchanged contents point. Wide companions retain one filename
+modeline; narrow companions reclaim it and use a single top separator. =--click= opens proved source cells in same-file and other-file
+Org, Markdown and source previews, returns with =b= or =q=, and ignores retained
+chrome and unproved padding at both widths. =--bottom= includes phone placement
 in the optional checks.
 
 For a retained control that cannot open from cold hover, invoke

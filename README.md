@@ -976,11 +976,13 @@ as well as paths below it, including in `ov pick`. Nested paths such as
 Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
 The starting directory is selected initially, with a blank preview and the tree
 using the full window body. Moving to a child enables the normal preview pane.
-The preview uses the same faint closed border as link previews: content starts
-inside the top edge, the filename modeline sits above the bottom edge, and one
-blank row remains outside it. It has no header or echo area. Border, modeline
-and padding are passive; clicks and wheel input act only in the preview body.
-Shared entry previews in the native directory-choice menu use the same inset.
+Directory navigation has no header line. Its preview has no header, modeline or
+echo area. On wide screens a faint closed border encloses the preview beside
+the tree. When the preview is above the tree, content starts at the top of the
+window, uses the full width, and ends with one horizontal separator. Clicks and
+wheel input act throughout the preview content; the border and separator are
+passive. Shared entry previews in the native directory-choice menu use the same
+allocation.
 Keyboard movement skips the root thereafter; mouse clicks can select it again.
 Returning to the first child reveals the root above it when both rows fit.
 Clearing the query with `C-u`, Backspace or `C-a C-k` restores the initial root
@@ -989,7 +991,7 @@ The wheel moves one row per tick, including connecting directories.
 Over an inactive directory pane, it moves that pane without changing focus.
 An empty directory keeps its root selected with no contents preview.
 A bounded first tree appears while recursive discovery continues in the background.
-Match counts appear only for a nonempty search query after discovery finishes. You can type and
+Match counts use spare space beside the search prompt, only for a nonempty query after discovery finishes. You can type and
 move through available rows meanwhile; completion preserves your query and selection.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
 children; unexplored contents and partial scans are marked separately.
@@ -1619,7 +1621,7 @@ window. Preview content interaction prepares its source-cell map only on click.
 
 Minibuffer menus and prompts retain the open buffer's companion visibility.
 `M-x`, `g m`, and previews of another position in that buffer keep its companion.
-Preview windows hide their header line and give the row to content, while
+These picker previews hide their header line and give the row to content, while
 retaining the filename modeline. Previews of other buffers show contents only,
 preserving their tree state for acceptance. Fresh source previews defer outline parsing until acceptance and
 prepare no companion tree rows.
@@ -1827,21 +1829,22 @@ While the mode is enabled, the pane stays open even on rows without links.
 It is blank until the first target is available, then retains the last preview
 between links and while the next target loads. No loading header is shown.
 All preview windows omit their header line and use the reclaimed row for
-content. The filename modeline remains visible. A faint inset border encloses
-the link preview content and modeline, with
-one blank row outside the bottom edge. The preview has no echo area.
+content. On wide screens a faint inset border encloses the link preview content
+and filename modeline, with one blank row outside the bottom edge. On narrow
+screens the preview uses the full width below a single horizontal separator,
+without a modeline or padding. The preview has no echo area.
 
 Previewing keeps the current buffer, point, folds, zoom and navigation history.
 Use `RET` or click the link to follow it. Local and file links use the same
 resolution as following them. Links in registered resources use their provider,
 including generated buffers without a source file. Ambiguous filesystem IDs,
-web links and directory targets show an explanation. The preview modeline shows
-the file name. Scroll the wheel over the preview to browse it without moving
+web links and directory targets show an explanation. Where present, the preview
+modeline shows the file name. Scroll the wheel over the preview to browse it without moving
 contents point or changing the selected link.
 
 Left click enters the displayed file at the clicked source line and column,
-including when the clicked text is a link. Border, modeline and
-unmapped padding clicks do nothing. `q` returns from another file; `b` returns
+including when the clicked text is a link. Border, separator, retained modeline
+and unmapped padding clicks do nothing. `q` returns from another file; `b` returns
 to the previous point after a same-file click.
 
 #### Storing links

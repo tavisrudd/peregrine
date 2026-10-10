@@ -445,8 +445,13 @@ impl App {
         } else {
             self.link_preview_space
         };
-        window::ResponsivePolicy::resolve(request)
-            .with_preview_chrome(external_menu && self.picker_contents_only)
+        window::ResponsivePolicy::resolve(request).with_preview_chrome(
+            (external_menu && self.picker_contents_only)
+                || self
+                    .entries
+                    .as_ref()
+                    .is_some_and(super::super::entry_view::EntryWindow::headerless),
+        )
     }
 
     pub(in crate::tui) fn viewport_height(&self) -> usize {

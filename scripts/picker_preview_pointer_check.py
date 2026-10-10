@@ -34,17 +34,16 @@ def inset_chrome(view: Viewer, target: str) -> None:
     while view._read_frame(deadline):
         pass
     rows = view.rows()
-    top = next(i for i, row in enumerate(rows) if "┌" in row and "┐" in row)
-    bottom = next(i for i, row in enumerate(rows) if "└" in row and "┘" in row)
-    left = rows[top].index("┌")
-    right = rows[top].index("┐")
-    assert target in rows[bottom - 1], f"modeline outside inset\n{view.text()}"
-    assert rows[bottom + 1][left:right + 1].strip() == "", view.text()
-    # Ignored input need not produce a frame. Consume any completed updates
-    # during a bounded observation interval, then compare the settled image.
-    for row, column in [(top, left + 1), (top + 1, left),
-                        (bottom - 1, left + 1), (bottom, left + 1),
-                        (bottom + 1, left + 1)]:
+    if view.width < 80:
+        rule = next(i for i, row in enumerate(rows) if row.strip() == "─" * view.width)
+        assert rule > 0 and "┌" not in view.text(), view.text()
+        points = [(rule, 0), (rule, view.width - 1)]
+    else:
+        top = next(i for i, row in enumerate(rows) if "┌" in row and "┐" in row)
+        bottom = next(i for i, row in enumerate(rows) if "└" in row and "┘" in row)
+        left = rows[top].index("┌")
+        points = [(top, left + 1), (top + 1, left), (bottom, left + 1)]
+    for row, column in points:
         view.send(f"\x1b[<65;{column + 1};{row + 1}M"
                   f"\x1b[<0;{column + 1};{row + 1}M"
                   f"\x1b[<0;{column + 1};{row + 1}m".encode())
@@ -73,11 +72,11 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
             before_query = view.frames
             view.send(target.encode())
             view.wait_for(lambda text: view.frames > before_query and "ROW_000" in text
-                          and any(target in line and f"({preview_mode})" in line for line in view.rows())
+                          and (mode == "directory-mode" or any(target in line and f"({preview_mode})" in line for line in view.rows()))
                           and (f"{prompt} {target}" in text and "1 matches" in text if mode == "directory-mode"
                                else target in text and "1/1" in text), "requested preview target")
         enter()
-        first_row = 0 if mode == "find-project-file" else 2
+        first_row = 0 if mode == "find-project-file" or width < 80 else 1
         assert "ROW_000" in view.rows()[first_row], (
             f"preview retained a header row\n{view.text()}")
         if mode == "directory-mode":
@@ -170,7 +169,7 @@ def inactive_preview(binary: Path, root: Path, scratch: Path) -> None:
         view.wait_text("Search:")
         view.send(b"preview-file.rs")
         view.wait_for(lambda text: "ROW_000" in text and "1 matches" in text
-                      and any("preview-file.rs" in line and "(Rust)" in line for line in view.rows()),
+                      and "Search: preview-file.rs" in text,
                       "right directory preview")
         before_focus = view.frames
         inactive_background = view.screen.buffer[28][1].bg

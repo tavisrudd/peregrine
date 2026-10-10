@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check passive link previews through completed real terminal frames.
 
-Use --boxed to check the inset frame, filename modeline, blank outside row and
+Use --boxed to check wide inset chrome or the narrow single separator, and
 same-document header policy at both desktop and phone widths.
 """
 from __future__ import annotations
@@ -20,6 +20,12 @@ def preview_box(viewer, filename: str) -> tuple[int, int, int]:
     left = (width - 1) // 2 + 1 if width >= 80 else 0
     top = 1 if width >= 80 else 1 + (height - 3 + 1) // 2
     bottom = height - 4
+    if viewer.width < 80:
+        rows = viewer.rows()
+        rule = next(i for i, row in enumerate(rows) if row == "─" * viewer.width)
+        assert "┌" not in viewer.text(), viewer.text()
+        assert filename not in "\n".join(rows[rule + 1:viewer.height - 2]), viewer.text()
+        return 0, rule + 1, viewer.width
     rows = viewer.rows()
     corners = {"┌": ("┐", "└", "┘"), "╭": ("╮", "╰", "╯")}
     first = rows[top][left:left + 1]
@@ -68,7 +74,7 @@ def check_hover(viewer: Viewer) -> None:
     viewer.wait_text("ALPHA BODY")
     hover(viewer, "plain row")
     viewer._read_frame(time.monotonic() + 0.25)
-    for text in ("ALPHA BODY", "alpha.org"):
+    for text in (("ALPHA BODY", "alpha.org") if viewer.width >= 80 else ("ALPHA BODY",)):
         hover(viewer, text, companion=True)
         viewer._read_frame(time.monotonic() + 0.25)
         assert "ALPHA BODY" in viewer.text(), f"hovering companion {text!r} changed target"
@@ -458,7 +464,7 @@ def check_wheel(binary: Path, root: Path, width: int, *, boxed: bool = False) ->
         if boxed:
             preview_box(viewer, "wheel-target.org")
         point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
-        assert viewer.text().count("wheel-target.org") == 1, "duplicate preview filename chrome"
+        assert viewer.text().count("wheel-target.org") == int(width >= 80), "duplicate preview filename chrome"
         assert "file:wheel-target.org" not in viewer.text(), "redundant selected-target header"
         # The event is addressed to a provider row, regardless of placement.
         viewer.click("WHEEL ROW 000", button=65)
@@ -466,7 +472,7 @@ def check_wheel(binary: Path, root: Path, width: int, *, boxed: bool = False) ->
                         "independent preview wheel scrolling")
         assert (viewer.screen.cursor.x, viewer.screen.cursor.y) == point, "preview wheel moved contents point"
         assert "WHEEL LINK" in viewer.text(), "preview wheel scrolled contents window"
-        assert viewer.text().count("wheel-target.org") == 1, "wheel duplicated filename modeline"
+        assert viewer.text().count("wheel-target.org") == int(width >= 80), "wheel duplicated filename modeline"
         if boxed:
             preview_box(viewer, "wheel-target.org")
         assert not viewer.open_log.exists(), "preview wheel performed external handoff"
@@ -536,9 +542,10 @@ def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: b
     pane_y = 1 if width >= 80 else 1 + (30 - 3 + 1) // 2
     pane_right = width
     if boxed:
-        pane_x += 1
         pane_y += 1
-        pane_right -= 1
+        if width >= 80:
+            pane_x += 1
+            pane_right -= 1
 
     def wheel(viewer: Viewer, marker: str) -> None:
         point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
@@ -563,14 +570,14 @@ def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: b
         before = viewer.frames
         viewer.execute("org-link-preview-mode")
         viewer.wait_for(lambda screen: viewer.frames > before and "M-x" not in screen
-                        and screen.count("same-header.org") == 2
+                        and screen.count("same-header.org") == (2 if width >= 80 else 1)
                         and "LOCAL PREVIEW ROW 000" in "\n".join(
                             line[pane_x:pane_right] for line in viewer.rows()[pane_y + 1:]),
                         "same-document preview provider and filename modeline")
         assert "HEADER ORIGIN" in viewer.rows()[0], viewer.text()
         assert viewer.rows()[pane_y][pane_x:pane_right].strip(), (
             f"preview did not reclaim its header row\n{viewer.text()}")
-        assert viewer.text().count("same-header.org") == 2, (
+        assert viewer.text().count("same-header.org") == (2 if width >= 80 else 1), (
             f"same-document preview lost its filename modeline\n{viewer.text()}")
         if boxed:
             preview_box(viewer, "same-header.org")
@@ -583,7 +590,7 @@ def check_same_document_header(binary: Path, root: Path, width: int, *, boxed: b
         assert "HEADER ORIGIN" in viewer.rows()[0], viewer.text()
         assert viewer.rows()[pane_y][pane_x:pane_right].strip() and "REMOTE HEADER" not in viewer.rows()[pane_y][pane_x:pane_right], (
             f"other-file preview did not reclaim its header row\n{viewer.text()}")
-        assert "other-header" in viewer.text(), "other-file preview lost its filename modeline"
+        assert ("other-header" in viewer.text()) == (width >= 80), "unexpected preview modeline"
         if boxed:
             preview_box(viewer, "other-header.org")
         wheel(viewer, "REMOTE PREVIEW ROW 000")
@@ -609,7 +616,7 @@ def main() -> None:
     parser.add_argument("--same-document-header", action="store_true",
                         help="check reclaimed local and remote header rows and wheel")
     parser.add_argument("--boxed", action="store_true",
-                        help="check inset border, modeline and blank outside row in header/wheel cases")
+                        help="check wide inset chrome and narrow single separators in header/wheel cases")
     parser.add_argument("--refresh", action="store_true",
                         help="check x p enable, changed-file reload and x p disable")
     parser.add_argument("--click", action="store_true",

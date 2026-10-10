@@ -784,7 +784,9 @@ Zoom is per window, including when two windows display the same buffer.
   shared preview engine and completed-frame witness.
   [[file:../notes/C465/index.org][Stable allocation]] retains the pane between links without loading chrome.
   [[file:../notes/C466/index.org][Provider resolution]] shares registered-resource destinations with following links.
-  [[file:../notes/C471/index.org][Preview headers]] reclaim the header row in every preview while retaining modelines.
+  [[file:../notes/C471/index.org][Preview headers]] reclaim the header row in every preview.
+  [[file:../notes/C493/index.org][Auxiliary preview space]] additionally removes entry-preview modelines and
+  narrow link-preview modelines.
   [[file:../notes/C468/index.org][Inset borders]] enclose provider chrome with faint window-border glyphs,
   no provider echo area and a blank row outside the lower edge.
 - <<decision-link-preview-mode>> The Org link-preview companion is a minor
@@ -802,13 +804,19 @@ Zoom is per window, including when two windows display the same buffer.
   link; do not show a loading header (user clarification, 2026-10-09,
   [[file:../notes/C465/index.org][stable link preview]]). The user requests
   prompt responses for all three selection sources, including hover opening from
-  an unlinked point. Ready previews show the filename in their modeline without
+  an unlinked point. Wide link previews show the filename in their modeline without
   another target header. All preview windows omit the header line and reclaim
   its row for content, including file, directory, buffer and mark previews
   (2026-10-09, [[file:../notes/C471/index.org][preview header policy]]).
   Wheel input over the preview scrolls its provider while
   preserving origin point and keyboard focus (2026-10-09,
   [[file:../notes/C464/index.org][responsive preview interaction]]).
+- <<decision-auxiliary-preview-space>> Directory navigation has no header line
+  and no modeline inside its preview. Above-tree previews start at the top of
+  the window and use the full width with one horizontal separator below them.
+  Narrow Org link previews stay below contents and use the same full-width
+  treatment with one separator above them, without preview modeline or outside
+  padding (2026-10-10, [[file:../notes/C493/index.org][auxiliary preview space]]).
 - <<decision-source-enter>> Enter opens links in every buffer, including source
   contents, through the shared link activation command. It follows the link
   under point, or the first link on the displayed line when point is outside

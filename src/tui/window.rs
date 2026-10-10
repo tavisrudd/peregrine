@@ -39,6 +39,9 @@ pub(super) struct MinibufferPrompt<'a> {
 }
 
 pub(super) trait WindowInput {
+    fn minibuffer_notice(&self) -> Option<&str> {
+        None
+    }
     fn minibuffer_prompt(&self) -> Option<MinibufferPrompt<'_>> {
         None
     }
@@ -495,6 +498,18 @@ impl FrameLayout {
         self
     }
 
+    /// Reclaim a passive provider's modeline without moving frame input rows.
+    pub(super) fn without_modeline(mut self) -> Self {
+        self.rects.body.height = self
+            .rects
+            .body
+            .height
+            .saturating_add(self.rects.modeline.height);
+        self.rects.modeline.height = 0;
+        self.panel.modeline.height = 0;
+        self
+    }
+
     pub(super) fn placed(mut self, placement: Placement) -> Self {
         let shift = |rect: &mut Rect| rect.x += placement.x;
         for rect in [
@@ -928,18 +943,77 @@ impl InsetWindow {
 #[derive(Clone, Copy)]
 pub(super) struct AuxiliaryAllocation {
     inset: InsetWindow,
+    modeline: bool,
+    separator: Option<bool>,
 }
 impl AuxiliaryAllocation {
     pub(super) fn inset(surface: Rect) -> Self {
         Self {
             inset: InsetWindow::new(surface),
+            modeline: true,
+            separator: None,
+        }
+    }
+    /// A content-only provider uses a box beside entries, or a single bottom
+    /// separator when above them. The reserved echo row carries the bottom edge.
+    pub(super) fn content_only(surface: Rect, above: bool) -> Self {
+        let fit = if above {
+            surface
+        } else {
+            Rect {
+                x: surface.x.saturating_add(1),
+                y: surface.y.saturating_add(1),
+                width: surface.width.saturating_sub(2),
+                height: surface.height.saturating_sub(1),
+            }
+        };
+        Self {
+            inset: InsetWindow {
+                border: surface,
+                fit,
+            },
+            modeline: false,
+            separator: above.then_some(false),
+        }
+    }
+    /// Full-width content below its owner, separated by a single top rule.
+    pub(super) fn below(surface: Rect) -> Self {
+        Self {
+            inset: InsetWindow {
+                border: surface,
+                fit: Rect {
+                    y: surface.y.saturating_add(1),
+                    ..surface
+                },
+            },
+            modeline: false,
+            separator: Some(true),
         }
     }
     pub(super) fn fit(self) -> Rect {
-        self.inset.fit
+        let mut fit = self.inset.fit;
+        // Parked providers retain their ordinary modeline in the fit budget.
+        if !self.modeline {
+            fit.height = fit.height.saturating_add(1);
+        }
+        fit
     }
     pub(super) fn layout(self, owner: FrameLayout) -> FrameLayout {
-        self.inset.layout(owner).with_preview_chrome(true)
+        let layout = self.inset.layout(owner).with_preview_chrome(true);
+        if self.modeline {
+            layout
+        } else {
+            let mut layout = layout.without_modeline();
+            let bottom = self
+                .inset
+                .border
+                .y
+                .saturating_add(self.inset.border.height)
+                .saturating_sub(usize::from(self.separator != Some(true)));
+            layout.rects.body.height = bottom.saturating_sub(layout.rects.body.y);
+            layout.surface = self.inset.border;
+            layout
+        }
     }
     pub(super) fn contains_body(self, owner: FrameLayout, row: usize, column: usize) -> bool {
         let body = self.layout(owner).rects.body;
@@ -947,7 +1021,24 @@ impl AuxiliaryAllocation {
             && row.checked_sub(body.y).is_some_and(|y| y < body.height)
     }
     pub(super) fn draw_border(self, canvas: &mut Canvas) {
-        draw_box_border(canvas, self.inset.border, &faces::PREVIEW_BORDER);
+        if let Some(top) = self.separator {
+            let rect = self.inset.border;
+            if rect.height > 0 {
+                let row = if top { 0 } else { rect.height - 1 };
+                let mut region = canvas.region(rect);
+                for column in 0..rect.width {
+                    region.text(row, column, "─", 1);
+                }
+                region.patch(
+                    row,
+                    0,
+                    rect.width,
+                    super::canvas::Patch::face(&faces::PREVIEW_BORDER),
+                );
+            }
+        } else {
+            draw_box_border(canvas, self.inset.border, &faces::PREVIEW_BORDER);
+        }
     }
 }
 
@@ -1452,6 +1543,56 @@ mod tests {
             assert_eq!(preview.echo, normal.echo);
             assert_eq!(preview.with_preview_chrome(true).rects, preview.rects);
             assert_eq!(normal.with_preview_chrome(false).rects, normal.rects);
+        }
+    }
+
+    #[test]
+    fn vertical_auxiliary_content_uses_every_row_except_its_separator() {
+        let owner = super::FrameLayout::single(
+            super::ScreenSize {
+                width: 100,
+                height: 30,
+            },
+            super::PanelRequest::default(),
+            0,
+        );
+        for height in 1..20 {
+            let surface = super::Rect {
+                x: 3,
+                y: 5,
+                width: 54,
+                height,
+            };
+            for (allocation, top) in [
+                (
+                    super::AuxiliaryAllocation::content_only(surface, true),
+                    false,
+                ),
+                (super::AuxiliaryAllocation::below(surface), true),
+            ] {
+                let layout = allocation.layout(owner);
+                assert_eq!(layout.rects.header.height, 0);
+                assert_eq!(layout.rects.modeline.height, 0);
+                assert_eq!(layout.rects.body.x, surface.x);
+                assert_eq!(layout.rects.body.width, surface.width);
+                assert_eq!(layout.rects.body.y, surface.y + usize::from(top));
+                assert_eq!(layout.rects.body.height, height - 1);
+                assert_eq!(layout.without_modeline().rects, layout.rects);
+                let separator = if top {
+                    surface.y
+                } else {
+                    surface.y + height - 1
+                };
+                assert!(!allocation.contains_body(owner, separator, surface.x));
+                if height > 1 {
+                    assert!(allocation.contains_body(owner, layout.rects.body.y, surface.x));
+                    assert!(allocation.contains_body(
+                        owner,
+                        layout.rects.body.y + height - 2,
+                        surface.x + surface.width - 1
+                    ));
+                }
+            }
         }
     }
 

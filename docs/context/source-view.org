@@ -417,6 +417,8 @@ highlighting without reading the file again. Readiness is invalidated until the
 shared preview hold admits the restored colored viewport.
 
 Source preview fitting uses the shared headerless chrome policy, reclaiming one
-row for content. Acceptance restores the ordinary header; shared frame rows
+row for content. Auxiliary content-only allocations additionally reclaim the
+modeline for entry previews and narrow below-content link companions.
+Acceptance restores the ordinary header; shared frame rows
 preserve each window's own chrome. The shared policy is documented in
 [[id:org:01a0f3ca-75e6-7fef-932d-3b1426d31acf][drawing and input]].

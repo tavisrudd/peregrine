@@ -1,0 +1,100 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C493
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: x d previews should omit the content-pane modeline and use its row for preview content.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a126e9-874f-7262-932d-d1b597db9291
+:ID: org:01a12703-2e26-729d-a2f7-5457b747a270
+:ADDED: [2026-10-10 Sat 11:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 11:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+:END:
+#+title: C493 — Reclaim auxiliary preview space
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12703-2e26-729d-a2f7-5456ef6ee351
+:ADDED: [2026-10-10 Sat 11:11]
+:END:
+
+The user wants directory and narrow link previews to spend their allocated
+space on content. Directory navigation also omits its redundant host header.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12703-2e26-729d-a2f7-54557be4147e
+:ADDED: [2026-10-10 Sat 11:11]
+:END:
+
+Allowed paths: shared window allocation, entry presentation, document layout,
+link companions, frame minibuffer composition, preview regression checks, README
+and affected context and design documents.
+
+Gate: directory navigation has no header; every directory auxiliary provider omits its modeline.
+Above-tree previews start at the top and use one horizontal separator below the content. Wide
+previews retain their enclosing border. Narrow =x p= link previews stay below the document, with
+full-width content and one separator above it; their modeline and outside padding are omitted.
+Verify provider fit and pointer geometry, allocation behavior, real terminal frames and
+screenshots at desktop and phone widths; pass code and card checks, commit and deploy main.
+
+* DONE Reclaim auxiliary preview space
+:PROPERTIES:
+:ID: org:01a12703-2e26-729d-a2f7-54548b19a05f
+:ADDED: [2026-10-10 Sat 11:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 11:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+:END:
+
+The user requests more content space in =x d=. Use shared allocation options for chrome and
+border geometry; keep the directory host modeline and search prompt.
+
+Directory navigation lends counts and errors to spare frame-minibuffer space and
+keeps the host filename/metadata modeline. Shared auxiliary allocations supply
+content-only chrome and either a wide enclosing box or a single adjoining rule.
+Provider fitting, paint and pointer staging consume the same geometry.
+
+At 54 by 30, the above-tree directory preview has thirteen content rows instead
+of nine; the below-document link preview has twelve instead of nine. The wide
+directory preview also gains three rows. Every provider's warm entry composition
+retains zero allocations, including the horizontal separator painter.
+
+Real terminal checks cover Org, Markdown, Rust and directory providers, scrolling,
+resize, cancellation, ordinary Enter, source-point clicks and inactive-pane focus.
+Link checks also cover same-file and other-file clicks, wrapped positions and
+resource refresh. Desktop and phone screenshots confirm row-zero directory
+content, single horizontal separators and retained wide border geometry.
+
+The optional hover observer is inconclusive: both the retained control and
+candidate display a tmux OSC pointer sequence as text, then time out looking
+for the obscured link label. The ordinary link selection, wheel, click, refresh
+and chrome checks pass. This task does not change terminal escape handling.
+
+Formatting, workspace tests, clippy with warnings denied, and card checks pass.
+Invalid-query explanations remain visible beside the search prompt at both widths.
+
+The release comparison against =2e92b846= uses six interleaved control, candidate
+and A/A rounds at 100 and 54 columns. README and source-heavy Org output agree
+exactly. README instruction medians differ by less than 0.05 percent; source-heavy
+medians differ by less than 0.5 percent, with background interpretation variance
+also visible in the A/A null. This does not establish a speed improvement.
+
+The source-scroll harness preserves visited lines and warm output in every arm.
+Warm candidate p95 medians are 39/45/39 microseconds at desktop width and
+32.5/38/33 microseconds at phone width for arrows/page/wheel. No warm candidate
+frame exceeds eight milliseconds. Cold background holds remain visible in both
+arms. No meaningful performance regression was identified.
+
+Reproduce the comparison with the parent revision and this fix retained through
+=scripts/retain-bin.sh --tests=, then =scripts/bench_ab.py= with six rounds,
+three layouts, README, forty synthetic source blocks and six source-scroll rounds.
