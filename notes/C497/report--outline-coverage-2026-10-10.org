@@ -1,0 +1,330 @@
+#+title: Outline coverage research
+#+date: 2026-10-10
+
+* Recommendation
+:PROPERTIES:
+:ID: org:01a12786-7217-71a6-903b-2b351131fc2b
+:ADDED: [2026-10-10 Sat 13:34]
+:END:
+
+Additional compiled grammars are necessary for additional tree-sitter parsers,
+but are insufficient for useful outlines. Each mode also needs file recognition
+and rules selecting entries, names, hierarchy and source extents. The existing
+=Symbols= capability already accepts providers without tree-sitter, so formats
+can use an existing parser or a small structural scanner when appropriate.
+
+Start with Bash, Nix and YAML in separate bounded batches. They cover scripts,
+repository configuration and data without requiring a new tree UI. This priority
+is an inference from this repository's shell scripts, Nix packaging and existing
+[[file:../C21/index.org][YAML request]], not a measured survey of the user's files.
+LaTeX belongs to [[file:../C115/index.org][the existing TeX card]]. Add C and C++ next;
+Java, C#, Ruby and Lua can follow as independent declaration providers. INI is a
+small scanner candidate. Markup and richer document formats need explicit entry
+policies before adding grammars. No implementation priority is changed here.
+
+Use statically linked, locked grammar crates initially. Adopt a small shared
+query-to-symbol extractor when the first declaration additions demonstrate reuse;
+do not make a universal parser framework a prerequisite for Bash, Nix or YAML.
+Keep grammar and outline queries versioned together. Runtime loading is possible,
+but does not remove extraction work and is not justified by the current single-user
+packaging needs.
+
+This research changes no runtime behavior. Candidate packages were inspected,
+not built or executed. ABI compatibility below means their generated parser
+version falls in the runtime's accepted range; it does not establish build,
+scanner, query or semantic correctness.
+
+* Existing integration
+:PROPERTIES:
+:ID: org:01a12786-7217-71a6-903b-2b349266dfcb
+:ADDED: [2026-10-10 Sat 13:34]
+:END:
+
+The current facts come from committed revision =95eea88f=:
+
+- [[file-rev:95eea88f:src/mode.rs][MajorMode, RULES and Symbols]]: the loader selects
+  a descriptor; its optional Symbols capability returns source-ordered entries.
+  The descriptor is also registered for named mode commands. Symbols defaults
+  to no tree-sitter language, which is sufficient for non-parser providers.
+- [[file-rev:95eea88f:src/source_outline.rs][Grammar and declaration extraction]]:
+  Grammar holds a language constructor, extraction function and piecewise policy.
+  It parses once and emits owned Symbol facts; syntax trees do not enter drawing.
+- [[file-rev:95eea88f:src/source_outline/data.rs][JSON and TOML extraction]] and
+  [[file-rev:95eea88f:src/source_outline/elisp.rs][Elisp extraction]] demonstrate
+  mode-specific structural facts with shared downstream behavior.
+- [[file-rev:95eea88f:src/commit_outline.rs][CommitOutline]] supplies Symbols with
+  a line scanner and no grammar dependency.
+- [[file-rev:95eea88f:src/tui/source_view/service.rs][SourceService::start_outline]]
+  parses and prepares parent and line indexes on a WorkerJob. Fresh picker
+  previews defer outline work until acceptance. Shared buffer interpretation
+  owns outline facts and folds; window point and viewport remain separate.
+- [[file-rev:95eea88f:README.md][Source usage]] records the current coverage:
+  Rust, Python, JavaScript, TypeScript and TSX, Go, Elisp, JSON and TOML.
+  Org and Markdown have document outlines. Bat and syntect supply highlighting
+  independently; adding a tree-sitter grammar does not add syntax coloring.
+
+The declaration walker recognizes a fixed set of node names such as
+=function_definition=, =class_declaration= and =method_declaration=, plus
+Rust and TypeScript variants. It reads name, type or declarator fields and
+contains special cases for Rust impls, Go receivers, JavaScript functions
+assigned to variables and TypeScript ambient signatures. Similar node names
+in another grammar do not guarantee the same field shapes or useful labels.
+For example, a C declarator can contain the function name several nodes below
+the declaration; Ruby uses method and class nodes outside the current list.
+
+Symbol facts contain one-based start and inclusive end lines, displayed and
+qualified labels, name, aliases, depth, optional logical scope and optional
+semantic label spans. Correct extent matters to folding, narrowing and the
+breadcrumb, not only tree display. The common parse boundary sanitizes labels.
+Providers must emit a preorder hierarchy with deterministic names and must not
+infer editor byte positions from a rendered label.
+
+#+begin_example
+loader rules -> major mode -> Symbols provider -> owned Symbol facts
+                                    |
+                         grammar + query/walker, or scanner
+                                    |
+                   worker prepares parent and line indexes
+                                    |
+                 shared tree, imenu, header, folds, narrowing
+#+end_example
+
+* Package evidence
+:PROPERTIES:
+:ID: org:01a12786-7217-71a6-903b-2b33f0a8f255
+:ADDED: [2026-10-10 Sat 13:34]
+:END:
+
+The table records published package sources inspected on 2026-10-10. Each link
+names the exact package version; its downloadable source contains Cargo.toml,
+generated parser.c, Rust binding and queries. Publication dates are maintenance
+signals, not guarantees of ongoing upstream support. All listed packages expose
+Rust bindings. MIT and Apache-2.0 are package license declarations; a release
+must still retain required notices and inspect any bundled scanner provenance.
+
+The locked [[file-rev:95eea88f:Cargo.toml][runtime]] is tree-sitter 0.26.3. Its
+[[https://github.com/tree-sitter/tree-sitter/blob/v0.26.3/lib/include/tree_sitter/api.h][ABI constants]]
+accept generated language versions 13 through 15. Every candidate below falls
+in that range. Most expose tree-sitter-language 0.1 LanguageFn, which converts
+into our runtime's Language without adding another production parser runtime.
+An older tree-sitter dev dependency is not itself a runtime incompatibility.
+AsciiDoc directly depends on tree-sitter and uses a different language() binding;
+its broad version range and foreign-function declaration require a build smoke
+check rather than assuming the modern LanguageFn integration recipe applies.
+
+| Format           | Published package                                                                               | Published  | License    | ABI | Tags query | External scanner |
+|------------------+-------------------------------------------------------------------------------------------------+------------+------------+-----+------------+------------------|
+| C                | [[https://crates.io/crates/tree-sitter-c/0.24.2][tree-sitter-c 0.24.2]]                         | 2026-04-22 | MIT        | 15  | Yes        | No               |
+| C++              | [[https://crates.io/crates/tree-sitter-cpp/0.23.4][tree-sitter-cpp 0.23.4]]                     | 2024-11-11 | MIT        | 14  | Yes        | C                |
+| Java             | [[https://crates.io/crates/tree-sitter-java/0.23.5][tree-sitter-java 0.23.5]]                   | 2024-12-21 | MIT        | 14  | Yes        | No               |
+| C#               | [[https://crates.io/crates/tree-sitter-c-sharp/0.23.5][tree-sitter-c-sharp 0.23.5]]             | 2026-04-14 | MIT        | 15  | Yes        | C                |
+| Bash             | [[https://crates.io/crates/tree-sitter-bash/0.25.1][tree-sitter-bash 0.25.1]]                   | 2025-12-02 | MIT        | 15  | No         | C                |
+| Ruby             | [[https://crates.io/crates/tree-sitter-ruby/0.23.1][tree-sitter-ruby 0.23.1]]                   | 2024-11-11 | MIT        | 14  | Yes        | C                |
+| Lua              | [[https://crates.io/crates/tree-sitter-lua/0.5.0][tree-sitter-lua 0.5.0]]                       | 2026-02-26 | MIT        | 15  | Yes        | C                |
+| Nix              | [[https://crates.io/crates/tree-sitter-nix/0.3.0][tree-sitter-nix 0.3.0]]                       | 2025-07-18 | MIT        | 13  | Yes        | C                |
+| YAML             | [[https://crates.io/crates/tree-sitter-yaml/0.7.2][tree-sitter-yaml 0.7.2]]                     | 2025-10-07 | MIT        | 14  | No         | C                |
+| XML              | [[https://crates.io/crates/tree-sitter-xml/0.7.0][tree-sitter-xml 0.7.0]]                       | 2024-11-13 | MIT        | 14  | No         | C, XML and DTD   |
+| HTML             | [[https://crates.io/crates/tree-sitter-html/0.23.2][tree-sitter-html 0.23.2]]                   | 2024-11-11 | MIT        | 14  | No         | C                |
+| CSS              | [[https://crates.io/crates/tree-sitter-css/0.25.0][tree-sitter-css 0.25.0]]                     | 2025-09-28 | MIT        | 15  | No         | C                |
+| INI              | [[https://crates.io/crates/tree-sitter-ini/1.4.0][tree-sitter-ini 1.4.0]]                       | 2025-12-08 | Apache-2.0 | 15  | No         | No               |
+| reStructuredText | [[https://crates.io/crates/tree-sitter-rst/0.2.0][tree-sitter-rst 0.2.0]]                       | 2025-02-24 | MIT        | 14  | No         | C                |
+| AsciiDoc         | [[https://crates.io/crates/tree-sitter-asciidoc/0.9.0][tree-sitter-asciidoc 0.9.0]]             | 2026-06-11 | Apache-2.0 | 15  | No         | C                |
+| LaTeX            | [[https://crates.io/crates/codebook-tree-sitter-latex/0.6.1][codebook-tree-sitter-latex 0.6.1]] | 2025-12-23 | MIT        | 15  | No         | C                |
+
+Published Nix package metadata points to
+[[https://github.com/nix-community/tree-sitter-nix][nix-community/tree-sitter-nix]],
+rather than relying on the older repository location. LaTeX package metadata
+points to [[https://github.com/latex-lsp/tree-sitter-latex][latex-lsp/tree-sitter-latex]].
+The inspected LaTeX archive also includes a scanner object file; a reproducible
+build should compile scanner source through its build script, not rely on that
+prebuilt object. This observation is not evidence that the build uses the object.
+
+* Outline policy matrix
+:PROPERTIES:
+:ID: org:01a12786-7217-71a6-903b-2b32474d6a7f
+:ADDED: [2026-10-10 Sat 13:34]
+:END:
+
+These are proposed initial semantics, not claims that upstream tags implement them.
+All formats remain literal source buffers for this expansion. A rendered document
+mode for a new prose format is a separate decision.
+
+| Format           | Useful entries and hierarchy                                                                 | Recognition and important edge cases                                                                                                                      |
+|------------------+----------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| C                | Functions, named structs, unions, enums and typedefs; selected members nest under types.     | .c and a documented policy for .h; resolve nested declarators, prototypes and macro branches.                                                             |
+| C++              | Namespaces, classes, templates, functions, methods and aliases.                              | .cc, .cpp, .cxx, .hpp, .hh, .hxx; .h cannot uniquely identify C versus C++; overloads and out-of-class definitions need naming policy.                    |
+| Java             | Classes, interfaces, enums, records, constructors and methods.                               | .java; annotations belong to declaration extent; overloads and anonymous classes require explicit treatment.                                              |
+| C#               | Namespaces, types, constructors, methods and properties.                                     | .cs; file-scoped namespaces, partial types and preprocessor alternatives.                                                                                 |
+| Bash             | Named functions; avoid every command or assignment becoming an entry.                        | .sh, .bash and known dotfile names; test here-docs, nested functions and multiline bodies; Bash grammar is not a promise for fish or every shell dialect. |
+| Ruby             | Modules, classes, instance methods and singleton methods.                                    | .rb and selected filenames; class reopening and metaprogrammed definitions remain syntactic, not evaluated.                                               |
+| Lua              | Named functions, methods and functions assigned to named variables or table fields.          | .lua; distinguish local names, dotted names and colon methods; omit anonymous callbacks without a useful owner.                                           |
+| Nix              | Attribute bindings and let bindings, including nested attribute sets and named functions.    | .nix; dotted paths, quoted keys and inherit need policy; dynamic names remain textual and imports are not evaluated.                                      |
+| YAML             | Mapping keys and sequence containers; scalar keys can be anchors, scalar bodies stay opaque. | .yaml, .yml; document separators, aliases, complex keys and block scalars; do not expand aliases or infer embedded code outlines.                         |
+| XML              | Element hierarchy labeled by tag and selected id/name attributes.                            | .xml and deliberate format-specific extensions; preserve duplicate siblings, mixed content and namespace prefixes; no external entity fetching.           |
+| HTML             | Headings and selected structural/id-bearing elements.                                        | .html, .htm; decide logical heading hierarchy versus DOM nesting; omitted end tags and script/style bodies require source-correct extents.                |
+| CSS              | Rules labeled by selectors; nested media/supports/layer rules and keyframes.                 | .css; multiline selectors and nested rules; SCSS and Sass require distinct grammar decisions.                                                             |
+| INI              | Sections and selected keys; repeated sections stay distinct.                                 | .ini, selected known config filenames; .conf and .cfg are too ambiguous for a blanket rule; dialect continuations differ.                                 |
+| reStructuredText | Sections by adornment hierarchy and selected directives.                                     | .rst; overline/underline headings, document-local adornment precedence, literal blocks and directives.                                                    |
+| AsciiDoc         | Sections by level, optionally selected block anchors.                                        | .adoc, .asciidoc; delimited blocks, attribute substitution and includes; do not evaluate includes for a local outline.                                    |
+| LaTeX            | Part through subparagraph and selected environments.                                         | .tex, .sty, .cls, .ltx per C115; section range extends to the next peer/ancestor section, not merely the command node.                                    |
+
+INI can start with a small scanner implementing Symbols if the supported dialect
+is explicitly documented. Reuse a source-position-preserving parser only when it
+retains original order, duplicates and spans: deserializing to a map often loses
+these facts. The existing roxmltree dependency is an XML alternative, but verify
+its parse-failure and nesting limits against desired malformed-file behavior.
+Tree-sitter is preferable where error recovery and comments or syntax distinctions
+would make a scanner fragile. A naive heading regex is insufficient for RST
+adornment precedence or headings inside AsciiDoc literal blocks. LaTeX remains a
+grammar implementation because that is the existing user request.
+
+The current loader matches names, paths and extensions, not shebang content.
+Known shell filenames are a small loader addition; shebang recognition needs
+bounded inspection of already loaded bytes in the loader. No filesystem reads
+or grammar inference should be added to drawing. Ambiguous filenames require a
+documented default and the existing named mode selection, not scattered guesses.
+
+* Queries and shared extraction
+:PROPERTIES:
+:ID: org:01a12786-7217-71a6-903b-2b3196bde677
+:ADDED: [2026-10-10 Sat 13:34]
+:END:
+
+Tree-sitter's [[https://tree-sitter.github.io/tree-sitter/4-code-navigation.html][tagging convention]]
+provides definition kind, name and optional documentation captures. Queries can
+seed declaration support, but also contain reference captures that an outline
+must discard. Their definition capture is not guaranteed to cover a complete
+foldable declaration. The published C query captures a function_declarator,
+which lacks the function body; the Java query lists classes, interfaces and
+methods but does not establish complete record or constructor coverage. The Nix
+query captures function-valued bindings, not the general configuration hierarchy.
+The Lua query already handles assigned functions and table fields, demonstrating
+why a node-kind list alone misses useful definitions.
+
+A shared extractor should accept mode-owned selection rules and small fact hooks:
+entry capture, name capture, kind, declaration extent, aliases and logical scope.
+It should sort by source position, deduplicate repeated captures, compute preorder
+nesting from declared ranges and assemble sanitized labels through one path.
+Reject or explicitly resolve crossing extents. Non-enclosing logical parents,
+such as a receiver type, must not invent fold ranges. Preserve distinct overloads
+and repeated names; tests must establish deterministic structural-target behavior.
+
+Grammar queries and tags predicates need deliberate support. The tagging helpers
+for doc strings are not automatically implemented by a generic QueryCursor.
+An initial outline can omit doc captures and use local, tested definition queries;
+do not silently ignore predicates that determine which declarations qualify.
+Compile queries once per grammar/configuration outside the input loop and fail
+visibly on invalid node/field names. Pin or vendor reviewed query text with its
+license. Grammar upgrades run query compilation and semantic fixtures together.
+
+Do not keep expanding a shared switch over grammar node kinds. Mode adapters
+answer syntax questions; the shared extractor owns traversal and normalization.
+Data hierarchy and section-level documents can supply different fact adapters to
+the same Symbols interface without duplicating tree navigation or presentation.
+
+* Packaging and resource cost
+:PROPERTIES:
+:ID: org:01a12786-7217-71a6-903b-2b305fa8f531
+:ADDED: [2026-10-10 Sat 13:34]
+:END:
+
+| Approach                 | Advantages                                                                                  | Added responsibilities                                                                                                                        | Recommendation                                            |
+|--------------------------+---------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------+-----------------------------------------------------------|
+| Locked static crates     | Reproducible Nix and Cargo builds; existing LanguageFn integration; no runtime search path. | Generated C and scanner compilation, linked parser tables, licenses, query/version coupling.                                                  | Initial route.                                            |
+| Optional Cargo features  | Smaller chosen grammar set for constrained builds.                                          | Conditional mode registry and loader rules; full and reduced feature checks; predictable unavailable-mode behavior.                           | Add only if measured binary/build cost warrants variants. |
+| Native dynamic libraries | Install grammar packs without rebuilding the viewer.                                        | Library discovery, ABI validation, stable library lifetime for Language users, scanner linkage, query bundle versions and platform packaging. | Defer; compilation alone still supplies no outline rules. |
+
+Static linkage does not mean parsing every supported language at startup: mode
+selection chooses one provider. More linked tables can still affect executable
+size and mapping/page faults; quantify rather than assume zero startup cost.
+External scanner source and symbols must travel with the generated parser in
+static or dynamic builds. Large grammar compile cost and binary size need actual
+release/Nix builds before deciding feature packaging. No size or latency claims
+are made from package version metadata.
+
+Piecewise parsing is valid only when concatenating independent top-level pieces
+reproduces the whole-file facts. Existing Grammar retries larger pieces on parse
+errors; one enormous item can still require a whole-file-sized tree. Namespace,
+section, YAML document and markup contexts can cross apparent cut points even
+when fragments parse without errors. Leave by_piece false until equivalence
+fixtures establish it for each provider, including boundary comments and strings.
+
+The current worker checks its permit before and after source_outline::parse and
+index preparation. Symbols::symbols has no permit and Grammar uses Parser::parse;
+there is no cooperative cancellation inside parsing, piece retries or extraction.
+A bounded generic extension should pass preparation control to providers, wire
+tree-sitter's progress callback, and poll during traversal and piece retries.
+The runtime's [[https://github.com/tree-sitter/tree-sitter/blob/v0.26.3/lib/include/tree_sitter/api.h][parse options]]
+provide such a callback. This is shared worker work, not a per-language workaround.
+Reuse WorkerJob ownership and publication guards; cancellation must discard partial
+results. Check deep nesting with explicit stacks and cap label/depth growth as
+needed. Parser error recovery does not prove safe worker memory or stack usage.
+
+* Proposed implementation batches
+:PROPERTIES:
+:ID: org:01a12786-7217-71a6-903b-2b2ff0051740
+:ADDED: [2026-10-10 Sat 13:34]
+:END:
+
+These are follow-up scope proposals, not a second execution queue. Each accepted
+batch gets its own card through c; this research does not allocate or rank them.
+
+1. Bash outline: one grammar, one mode, shell filename rules and functions only.
+   Gate on both function syntaxes, here-docs containing fake declarations,
+   nested functions and incomplete bodies. This establishes one minimal addition.
+2. Nix outline: one grammar and structural binding provider. Gate on nested and
+   dotted attributes, let bindings, inherit, dynamic names and duplicate keys.
+3. YAML outline: one grammar and mapping/sequence provider. Gate on multiple
+   documents, block scalars, aliases and complex keys. Coordinate the mode
+   descriptor with C21; outline extraction does not implement embedded coloring.
+4. C/C++ declarations: introduce the shared query extractor if reuse is clear,
+   then add the two providers as coherent separately verified changes. Gate on
+   declarator names, prototypes versus definitions, macros, namespaces, templates
+   and out-of-class methods. No migration of existing providers is required.
+5. Remaining declarations: Java, C#, Ruby and Lua as independent capability
+   additions with semantic fixtures for the entries in the policy matrix.
+6. Textual formats: INI scanner first; admit XML, HTML, CSS, RST or AsciiDoc only
+   with explicit entry/extent policy and parser smoke evidence. Keep TeX on C115.
+
+If large-file trials show cancellation latency or memory issues, propose a shared
+preparation-control slice before enabling the affected provider. Completed
+[[file:../C261/index.org][preview demand work]] records the existing outer cancellation
+checks; it does not implement interruption inside grammar parsing. Reuse that
+job lifecycle rather than introducing another. The research scope does not
+include the preparation-control implementation.
+
+* Acceptance and validation limits
+:PROPERTIES:
+:ID: org:01a12786-7217-71a6-903b-2b2e3c8a2006
+:ADDED: [2026-10-10 Sat 13:34]
+:END:
+
+Every later provider should have exact, ANSI-stripped CLI tree fixtures covering
+names, depth and start lines. Assert inclusive end lines directly on Symbol facts
+and verify extents through narrowed-body fixtures; CLI tree rows omit end lines.
+Exercise symbol paths and narrowing,
+Unicode and control-containing names, repeated names, empty files, malformed input,
+CRLF, missing final newline and deeply nested inputs. For section documents,
+assert that the body up to the next peer/ancestor belongs to the section.
+
+Check real terminal tree and imenu selection, breadcrumb, fold/unfold, narrowing,
+search, hide/reopen and preview acceptance at 100 and 54 columns. Inspect screen
+text and opened screenshots on a private tmux server. Retain shared buffer folds
+across two windows, while point and zoom remain window-local. No format adapter
+may add raw event handling.
+
+Before implementation retain the control with the repository recipe. Compare
+startup and existing-language output parity, first outline readiness and peak
+RSS on small/large/deep new-language fixtures; include A/A and instruction counts.
+Run the source scroll harness if drawing or label cache paths change. New warm
+row/frame work needs a count_allocations regression; cold query/extraction costs
+are measured separately. Benchmarks are deferred because this card changes no
+runtime code or dependency set.
+
+Package evidence can be reproduced from the exact crate versions linked above:
+inspect Cargo.toml for runtime versus dev dependencies, bindings/rust/lib.rs for
+the exported language API, parser.c for LANGUAGE_VERSION, packaged queries/tags.scm
+for captures, and scanner sources/build scripts for native compilation. Runtime
+ABI constants are pinned to v0.26.3. The current conclusion is metadata-compatible,
+not build-verified; each implementation card must compile and parse representative
+fixtures with the repository's pinned Rust and locked tree-sitter runtime.

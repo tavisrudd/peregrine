@@ -1,0 +1,173 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C497
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-10: research extending outline trees to more source languages and textual formats; determine whether compiled tree-sitter grammars are sufficient
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12781-b17c-7920-8dd3-70e7a279862a
+:ID: org:01a12783-1c74-77b2-b5f7-9ce5f8cd40bb
+:ADDED: [2026-10-10 Sat 13:31]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 13:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12781-b17c-7920-8dd3-70e7a279862a
+:END:
+#+title: C497 — Research broader outline language and format coverage
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12783-1c74-77b2-b5f7-9ce4d62ef8c7
+:ADDED: [2026-10-10 Sat 13:31]
+:END:
+
+The user wants research into extending the outline tree to more source languages
+and textual formats, including whether compiling additional tree-sitter grammars
+is sufficient. Deliver a practical expansion route before adding dependencies.
+
+Current source outlines cover Rust, Python, JavaScript, TypeScript and TSX, Go,
+Emacs Lisp, JSON and TOML. Org and Markdown provide document outlines separately.
+Syntax highlighting uses bat and syntect; highlighting coverage does not imply
+outline coverage. See [[file-rev:95eea88f:README.md][source usage]] and
+[[file-rev:95eea88f:docs/context/source-view.org][source-view context]].
+
+[[file:../C115/index.org][TeX mode]] already owns LaTeX implementation. This research
+should inform that card without duplicating its scope. Existing xref work remains
+separate: adding an outline does not automatically supply lexical binding queries
+or project cross references.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12783-1c74-77b2-b5f7-9ce38cb5af5f
+:ADDED: [2026-10-10 Sat 13:31]
+:END:
+
+- Allowed paths: this card and, only if a detailed comparison would bury it,
+  a research report under this card directory. No production code or dependency changes.
+- Gate: a sourced coverage matrix, an explanation of the actual integration work,
+  and recommended bounded implementation batches with acceptance cases. Distinguish
+  verified compatibility from candidates not yet built; implementation is follow-up work.
+- Preserve the shared tree, picker, header, fold and movement implementations.
+  File recognition belongs to the mode loader; outline facts belong to mode capabilities.
+  No new per-view behavior is authorized by this research request.
+
+* DONE Coverage and integration survey
+:PROPERTIES:
+:ID: org:01a12783-1c74-77b2-b5f7-9ce2f40ffaf2
+:ADDED: [2026-10-10 Sat 13:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 13:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12781-b17c-7920-8dd3-70e7a279862a
+:END:
+
+Trace the existing grammar, mode loading and symbol preparation pipeline. Explain
+which declarations the current shared extractor recognizes and where language
+semantics require different extraction rules. Compare mode-owned tree-sitter
+queries with the current walkers, including whether upstream tags queries can
+seed extraction and what they omit about hierarchy and fold extents.
+
+Initial evidence: [[file-rev:95eea88f:src/source_outline.rs][Grammar]] stores both
+an explicit language and an outline extraction function; compiling a grammar alone
+cannot select useful entries. The shared declaration walker has a fixed node-kind
+list and name rules. Data formats and Elisp already supply specialized walkers.
+[[file-rev:95eea88f:src/mode.rs][Symbols]] does not require a tree-sitter language;
+[[file-rev:95eea88f:src/commit_outline.rs][commit outlines]] use a line scanner.
+Thus a scanner or existing parser can expose the same outline capability for
+formats whose structure does not justify a new grammar.
+
+Tree-sitter's [[https://tree-sitter.github.io/tree-sitter/using-parsers/1-getting-started.html][parser documentation]]
+describes syntax nodes with source positions and parent relationships, while its
+[[https://tree-sitter.github.io/tree-sitter/using-parsers/queries/1-syntax.html][query documentation]]
+describes selecting grammar-specific node types and fields. Turning those facts
+into a useful outline remains application policy.
+
+Research result: compiling a grammar supplies syntax nodes, not an outline.
+Mode registration and extraction rules remain necessary; Symbols already supports
+non-tree-sitter providers. The shared declaration walker is not a universal
+adapter. [[id:org:01a12786-7217-71a6-903b-2b349266dfcb][Integration findings]] and
+[[id:org:01a12786-7217-71a6-903b-2b3196bde677][query extraction analysis]] describe the
+concrete boundary and reusable route.
+
+* DONE Language and format matrix
+:PROPERTIES:
+:ID: org:01a12783-987b-71c8-baae-013dd58b3e13
+:ADDED: [2026-10-10 Sat 13:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 13:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12781-b17c-7920-8dd3-70e7a279862a
+:END:
+
+Survey representative candidates rather than assuming every grammar produces a
+useful outline. Include C and C++, Java and C#, shell, Ruby, Lua, Nix, YAML,
+XML and HTML, CSS, INI, reStructuredText, AsciiDoc and LaTeX. These are research
+candidates, not a commitment to implement every format.
+
+For each candidate, record a primary grammar or parser source, maintenance and
+license evidence, Rust binding availability and compatibility with the locked
+tree-sitter runtime. Define useful entries and hierarchy: declarations for source,
+keys and containers for data, headings for documents, and selected elements or
+rules for markup and styles. Address filename rules and extensionless scripts,
+embedded languages, malformed input, duplicate names and empty outlines.
+
+Compare statically linked grammar crates with optional build features and runtime
+loading. Account for build and binary cost, packaging, parser ABI compatibility,
+external scanners and query maintenance. Assess whether an existing parser or a
+small scanner is a better fit for each textual format.
+
+The [[id:org:01a12786-7217-71a6-903b-2b33f0a8f255][package evidence]] and
+[[id:org:01a12786-7217-71a6-903b-2b32474d6a7f][outline policy matrix]] cover the requested
+source and textual-format candidates. Published archives declare supported ABIs;
+none was compiled or parsed here. The evidence records exact versions, dates,
+license declarations, tags and scanner presence without claiming build validation.
+
+* DONE Expansion recommendation
+:PROPERTIES:
+:ID: org:01a12783-987b-71c8-baae-013cab17b74a
+:ADDED: [2026-10-10 Sat 13:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 13:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12781-b17c-7920-8dd3-70e7a279862a
+:END:
+
+Recommend an initial batch and a reusable integration recipe: mode registration,
+file recognition, grammar or parser, extraction rules, labels, hierarchy, source
+extents, and shared capability publication. Explain what can be data driven and
+which mode facts need custom extraction. Keep highlighting and xref support separate.
+
+Define acceptance examples for CLI trees, symbol paths and narrowing, tree and
+imenu selection, breadcrumbs and folds at desktop and phone widths. Assess large
+file memory, deep nesting and worker cancellation; enable piecewise parsing only
+when independent pieces preserve the whole-file outline. Identify measurement
+requirements for later implementation without running speculative benchmarks.
+
+Map recommendations to existing cards, especially TeX, and propose follow-up scopes
+without silently expanding this research into implementation.
+
+The [[id:org:01a12786-7217-71a6-903b-2b351131fc2b][recommendation]] starts with static
+Bash, Nix and YAML providers; TeX remains on C115. Follow-up
+[[id:org:01a12786-7217-71a6-903b-2b2ff0051740][batch scopes]] and
+[[id:org:01a12786-7217-71a6-903b-2b2e3c8a2006][acceptance cases]] are concrete but unranked.
+Runtime loading and a universal parser framework are not prerequisites. Shared
+cancellation during parsing remains a documented limitation; completed
+[[file:../C261/index.org][preview demand work]] documents only the outer checks.
+No runtime changes were made.
+
+
+Independent review confirmed the integration model and found no blocking technical
+issues. The report separates tree-row checks from end-line extent assertions and
+identifies C261 as completed preview work. Package build and parser correctness
+remain explicit follow-up gates, not claims of this research.
+
+Validation: formatting, workspace tests, warning-free Clippy and c check pass.
+Research changed only this card and its report; no new UI behavior, grammar builds
+or performance comparison is claimed.
