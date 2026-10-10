@@ -83,7 +83,6 @@ One implementer per group; each card is its own commit.
 
 
 ** 3. User requests and decided designs
-- [[file:../C480/index.org][C480]] — Preserve individual links in Org header lines (user-selected next).
 - [[file:../C434/index.org][C434]] — Repair help headline links and working directory (user-selected after this batch).
 - [[file:../C484/index.org][C484]] — Use unresolved picker seeds as cwd-relative queries (after or parallel with C434).
 :PROPERTIES:

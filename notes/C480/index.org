@@ -18,6 +18,14 @@
   Note: Implemented and verified in d939bed9
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state DONE → STARTED [2026-10-09 Fri 18:57]
+  Note: Reconcile verified integration with primary lane
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 18:57]
+  Note: Integrated verified fix d1f00656
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C480 — Preserve individual links in Org header lines
 #+date: 2026-10-09
