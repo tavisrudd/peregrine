@@ -1,0 +1,345 @@
+#+title: Xref backends: dumb-jump study, prior art and target design
+#+date: 2026-10-09
+
+* Summary
+:PROPERTIES:
+:ID: org:01a123bc-3550-7573-822c-bb4d96c762ba
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+Today =M-.= is one backend fused with its picker in
+[[file-rev:7bbdc672:src/tui/xref.rs][xref.rs]]: a per-mode definition regex
+(=Definitions::pattern= in [[file-rev:7bbdc672:src/mode.rs][mode.rs]]) run through
+an =rg --json= child over the project, ranked current file first, nearest above
+point first. It is a reduced dumb-jump. It misses local variables because no
+mode's regex matches =let=, parameters, loop or pattern bindings, and it has no
+notion of scope, so even with such rules a same-named binding in a sibling
+function would compete with the real one.
+
+The target is Emacs's split: a generic xref UI that asks the buffer's major
+mode for an ordered list of backends, and backends that each answer
+"definitions of this identifier at this point". Three backends cover the need:
+
+| Backend           | Answers                                     | Cost                      | Languages             |
+|-------------------+---------------------------------------------+---------------------------+-----------------------|
+| =xref-locals=     | the binding a local name refers to, by scope | one parse of the buffer   | modes with locals.scm |
+| =xref-lsp=        | precise definitions from a language server  | a warm server, else falls | Rust via ra-multiplex |
+| =xref-dumb-jump=  | project-wide definition candidates          | one project search        | modes with rules      |
+
+Recommendation: rename the current backend to =xref-dumb-jump= and split the
+UI from it first, then add the tree-sitter locals backend (it fixes the
+reported defect for every grammar we ship), then the Rust language server
+backend through the already-running ra-multiplex, then upgrade dumb-jump
+itself (tags queries instead of regex, in-process search, context typing).
+
+* How dumb-jump works
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-504331091651
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+Studied from dumb-jump.el on its master branch (2026-10). Every jump is a fresh
+recursive grep; there is no index, cache or resident process.
+
+** Rules
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-50420caf1612
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+=dumb-jump-find-rules= is a list of plists with =:language=, =:type=
+(=function=, =variable=, =type=, and a few others), =:supports= (which searchers
+can run it), =:regex=, and =:tests= / =:not= example lines. =JJJ= in the regex
+becomes the quoted symbol; =\j= is a custom word boundary that treats =-= as a
+name character (for Lisp), translated per searcher (a negative lookahead for ag,
+=($|[^a-zA-Z0-9?*-])= for rg and grep). All rules of the language and type are
+joined into one alternation, so one process scans for all of them, and which
+rule matched is not recorded.
+
+Local variables are matched only by assignment-shaped rules. Rust is the most
+thorough (=let= with =mut=, tuple destructuring and type ascription, =if let= and
+=while let=, function parameters, multi-line struct fields with =rg -U=).
+Python has only =name = value=; JavaScript has =name = value= and
+=function(...)= parameters but not arrow parameters, destructuring or
+=for ... of=; Elisp matches =(name = as a let binding, which also matches every
+call of that name.
+
+The =:tests= and =:not= strings are run through each real searcher with the
+symbol fixed to =test=; the =:not= lists encode the word-boundary contract
+(=test-asdf=, =tester=, =test?= must not match).
+
+** Language and file scope
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-50416a92f59d
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+The language comes from the major mode (through an alias list), then the file
+extension, then the mode name. =dumb-jump-language-file-exts= maps a language to
+rg and ag type names or globs, so the search covers files of the same language
+family only. A =.dumbjump= file at the project root can force the language and
+add =+include= or =-exclude= paths.
+
+** Context typing
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-504099dc856c
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+=dumb-jump-language-contexts= holds =:left= / =:right= regexes matched against
+the text of the line immediately left and right of the symbol: in JavaScript
+=foo(= is a function, =foo.= or =(foo)= a variable; in Elisp =(foo= is a function
+and =foo)= a variable. If every matching context agrees on one type, only rules
+of that type run (falling back to all rules if none exist). Only about ten
+languages define contexts; Python and Rust define none.
+
+** Filtering and ranking
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-503fbebead9f
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+Results whose line starts with the language's comment token are dropped (not
+trailing comments, block comment interiors or strings), as is the line of point
+itself, and any line not literally containing the symbol. Ranking puts
+current-file results first, nearest above point first, then those below
+(farthest first), then other files by shorter path and lower line. The nearest
+current-file match above point is the "local variable" heuristic: line
+distance stands in for scope.
+
+It jumps without a menu when there is one candidate overall, or when
+=dumb-jump-aggressive= is on, provided there is one current-file match or the
+context says "variable". If nothing matches, a fallback search for every word
+occurrence of the symbol runs, turning "no definition" into a list of mentions.
+
+** Xref integration
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-503ec9c323d8
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+=dumb-jump-xref-activate= is added at the end of =xref-backend-functions= as a
+fallback after precise backends such as eglot or etags. It implements
+=identifier-at-point= (carrying the left/right context on the string as a text
+property), =definitions=, =references= (every word occurrence minus lines that
+look like definitions) and =apropos= (an exact definition search, not a real
+apropos); its completion table is empty.
+
+** Weaknesses
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-503d808dd36e
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+- No scope: shadowing, sibling functions and nested closures are
+  indistinguishable; the nearest line above wins.
+- Line-shaped rules: wrapped parameter lists and multi-line patterns are missed
+  except where a rule relies on =rg -U=.
+- Missing binding forms per language: closure and match-arm bindings in Rust,
+  parameters, =for=, =with= and comprehensions in Python, arrow parameters and
+  destructuring in JavaScript.
+- Over-matching: =obj.x = 1= matches the =x= variable rule; any method call
+  =a.foo()= matches every =fn foo= in the project; strings and trailing comments
+  match.
+- Per-jump full-project grep with only a slow warning, no cancellation.
+
+* What the current org-view backend already shares
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-503c1d3e39db
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+| dumb-jump feature                    | org-view today                                            |
+|--------------------------------------+-----------------------------------------------------------|
+| Per-language definition regex        | one =Definitions::pattern= per mode, functions and types  |
+| Searcher choice                      | =rg= only, with =--json=, deadline and cancellation        |
+| File-family restriction              | mode loader globs, then generated-directory exclusions    |
+| Current file first, nearest above    | yes, the same sort                                        |
+| Direct jump on one result            | yes                                                       |
+| Local variable rules                 | none                                                      |
+| Context typing                       | none                                                      |
+| Comment filtering                    | none                                                      |
+| Fallback word search                 | none                                                      |
+| =.dumbjump= scope file               | none; project root from =project_root=                    |
+
+* Prior art and crates
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-503b692c1b04
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+Surveyed 2026-10-09; versions from crates.io and GitHub that day.
+
+** Tree-sitter queries
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-503a57cefb05
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+Tree-sitter's standard locals captures are =@local.scope=, =@local.definition=
+and =@local.reference=, with a =local.scope-inherits= property. Our grammar
+crates ship =tags.scm= for Rust, Go, Python, JavaScript, TypeScript and Elisp,
+but =locals.scm= only for JavaScript (with a two-line TypeScript addition).
+Rust, Go, Python and Elisp locals must be vendored. Sources, with licences to
+confirm per file before copying:
+
+- bloop's =scopes.scm= files (Apache-2.0, repository archived 2025-01): the
+  richest Rust, Go and Python locals, with per-language symbol namespaces so a
+  type reference does not resolve to a variable, and hoisted items.
+- Helix =runtime/queries/*/locals.scm= (MPL-2.0, file-level copyleft).
+- nvim-treesitter =locals.scm= (Apache-2.0; the project now calls these legacy).
+
+Upstream =tags.scm= files are coarse (Rust lacks constants, statics, fields and
+variants in places) and would need extending.
+
+** Crates
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-5039326af21e
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+| Crate or project               | Status                                         | Verdict                                       |
+|--------------------------------+------------------------------------------------+-----------------------------------------------|
+| tree-sitter-tags 0.26.13       | active; fits our tree-sitter 0.26 pin          | adopt the =tags.scm= convention; crate optional |
+| tree-sitter-highlight          | active; resolves locals but does not expose it | skip; borrow the capture semantics            |
+| Sourcegraph syntax-analysis    | archived 2024-09; enterprise licence likely    | borrow the resolver design, not the code      |
+| bloop scope graphs             | archived 2025-01; Apache-2.0                   | borrow queries and namespaces                 |
+| stack-graphs, tree-sitter-graph | archived 2025-09; needs tree-sitter 0.24      | skip                                          |
+| ast-grep-core 0.50             | active; needs tree-sitter 0.27; no scopes      | skip for now                                  |
+| grep-searcher, grep-regex      | active; =ignore= already a dependency          | adopt for in-process search, after measuring  |
+| universal-ctags =tags= files    | ctags active; format trivial                   | optional reader for grammar-less languages    |
+| scip 0.10                      | active (scip-code organisation)                | optional =index.scip= reader, later            |
+| lsp-server 0.10, ls-types 0.0.6 | active; synchronous framing, no async runtime | adopt for the language server backend         |
+| lsp-types 0.97                 | stale since 2024-06                            | skip; use the ls-types fork                   |
+| async-lsp, tower-lsp           | pull in tokio; tower-lsp is server-only        | skip                                          |
+
+Helix and Zed do go-to-definition only through a language server; tree-sitter
+serves highlighting, outlines and text objects. nvim-treesitter-refactor
+(archived 2025-11) had the layering we want: locals first, then the language
+server, then grep.
+
+** The resolver design to borrow
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-50383003b8eb
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+Sourcegraph's locals resolver sorts scopes in pre-order and definitions and
+references by start byte, builds a scope arena in one sweep with interned
+names, and resolves each reference by walking up the scope chain: hoisted names
+first, then definitions that start before the reference. The first match wins,
+so shadowing is correct. Unresolved references are the hand-off to project
+search. bloop collects every same-named candidate up the chain instead, which
+loses shadowing.
+
+* Target architecture
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-503733554c95
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+#+begin_example
+ M-.  M-,  (later M-? references, apropos)
+   |
+   v
+ xref UI  (generic, one implementation)
+   identifier at point + context, picker, preview, direct jump,
+   echo, history, cancellation, ranking merge
+   |
+   |  asks the buffer's major mode, through its lineage:
+   |  xref_backends() -> ordered [&'static dyn XrefBackend]
+   v
+ +-----------------+   +-----------------+   +--------------------+
+ | xref-locals     |-->| xref-lsp        |-->| xref-dumb-jump     |
+ | tree-sitter     |   | language server |   | project search     |
+ | locals.scm      |   | (Rust: ra-mux)  |   | rules or tags.scm  |
+ +-----------------+   +-----------------+   +--------------------+
+    resolved: jump       answered: show       candidates: picker
+    unresolved: next     not ready: next      none: fallback words
+#+end_example
+
+** Object model
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-5036a7ab9284
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+- =XrefBackend= is one small trait, named as data (=core/xref-locals=,
+  =core/xref-lsp=, =core/xref-dumb-jump=) so =*help*= and messages can say which
+  backend answered. Its main method takes an =XrefQuery= (path, buffer text
+  snapshot, point byte, identifier, its context, project root, major mode) and a
+  =&WorkerPermit=, and returns =Resolved(Vec<Location>)= (authoritative: stop),
+  =Candidates(Vec<Location>)= (merge and stop), or =Pass= (this backend does not
+  know: try the next). Later methods: =references=, =apropos=,
+  =identifier_completion=, each with a default of =Pass=.
+- =MajorMode= gains =xref_backends()= through its lineage, the way
+  =definitions()= works now. Modes supply data, not behaviour: a locals query,
+  a tags query or rule set, a language server command. The generic backends
+  own resolution, search, ranking and cancellation.
+- =Location= grows from =Candidate= (path, line, snippet) to add a column, a
+  kind (function, type, variable, field, ...) and the answering backend. The
+  =file:PATH::LINE= link used to follow a result gains a column form, or the
+  result is followed as a resolved =SourcePos= without a link string.
+- The picker in =xref.rs= becomes the generic xref UI module; the search and
+  rule code moves to an =xref_dumb_jump= module; =Definitions= in =mode.rs=
+  becomes the dumb-jump backend's per-mode data.
+
+** Backend chain behaviour
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-5035698587ea
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+- Locals runs first, on a worker, over a fresh parse of the current buffer
+  (the outline parser does not retain its tree). A resolved local jumps
+  directly with no picker.
+- The language server backend asks with a short budget. If the server answers,
+  its locations are authoritative. If it is cold, indexing or absent, it passes
+  and the next backend answers; the session keeps the connection so the next
+  =M-.= is fast.
+- Dumb-jump answers anything left, with the existing picker and ranking.
+- Echo which backend answered when it was not the first, so a fallback is
+  visible.
+
+** Rust through ra-multiplex
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-503403f188c4
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+ra-multiplex is running on this host (=ra-multiplex server=, listening on
+127.0.0.1:27631) and shares one rust-analyzer per workspace between clients.
+=ra-multiplex client= is an ordinary stdio language server, so org-view spawns
+it as a child with =WorkerPermit::run=-style supervision and speaks LSP over
+stdio: =initialize= with the project root, =textDocument/didOpen= for the
+file, =textDocument/definition= at point. The Rust mode supplies the command,
+defaulting to =ra-multiplex client= when it is on =PATH= and to
+=rust-analyzer= otherwise (configurable). Framing via =lsp-server= with
+=ls-types=, synchronous, on a worker thread: no async runtime. Unknowns to
+verify first: how ra-multiplex keys instances (workspace root and server
+path), whether a second client's =initialize= is answered from the warm
+instance quickly, and what rust-analyzer returns before indexing completes.
+
+* Enhancement series
+:PROPERTIES:
+:ID: org:01a123bc-354f-7024-9181-5033be671b67
+:ADDED: [2026-10-09 Fri 19:54]
+:END:
+
+Ordered so each step lands on its own and is useful alone.
+
+1. Split UI from backend; rename the backend =xref-dumb-jump=. No behaviour
+   change.
+2. Tree-sitter locals backend: vendored locals queries, scope resolver, direct
+   jump for locals. Fixes the reported defect.
+3. Rust language server backend through ra-multiplex.
+4. Dumb-jump rule upgrades: context typing from the text around point
+   (call, field access, type position), comment and string filtering using the
+   mode's highlighter or parse, a fallback word search, more definition kinds.
+5. Replace per-mode definition regexes with =tags.scm= confirmation: a literal
+   prefilter for the name, then the tags query on files that hit, giving kinds
+   for ranking and removing call sites.
+6. In-process search with =ignore= and =grep-searcher=, measured against the
+   =rg= child.
+7. Optional: ctags =tags= and =index.scip= readers; references (=M-?=) and
+   apropos through the same trait.

@@ -1,0 +1,159 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C487
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-09: study dumb-jump, language-aware local definitions, per-mode xref backends
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0db02475-445e-4a72-b0e9-46c163d66067
+:ID: org:01a123bb-33e3-727a-b7fc-bf3af34e0fce
+:ADDED: [2026-10-09 Fri 19:53]
+:END:
+#+title: C487 — Language-aware xref backends
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a123bb-33e3-727a-b7fc-bf39e27940a4
+:ADDED: [2026-10-09 Fri 19:53]
+:END:
+
+=M-.= is one dumb-jump-style backend fused with its picker in
+[[file-rev:7bbdc672:src/tui/xref.rs][XrefPicker]]: a per-mode definition regex
+(=Definitions= in [[file-rev:7bbdc672:src/mode.rs][mode.rs]]) run through an
+=rg --json= child, ranked current file first and nearest above point first.
+No mode's regex matches local bindings (=let=, parameters, loop and pattern
+variables), and nothing models scope, so local variable lookups fail.
+
+The user wants local definitions found reliably, lookups that understand the
+language, and, long term, the Emacs split between a generic xref UI and
+per-major-mode xref backends, with the current backend named
+=xref-dumb-jump=. ra-multiplex usually runs on this host, so a Rust language
+server backend through it is wanted early.
+
+The [[id:org:01a123bc-3550-7573-822c-bb4d96c762ba][design report]] holds the
+[[id:org:01a123bc-354f-7024-9181-504331091651][dumb-jump study]], the
+[[id:org:01a123bc-354f-7024-9181-503b692c1b04][crate survey]] and the
+[[id:org:01a123bc-354f-7024-9181-503733554c95][target architecture]]. In short:
+a generic xref UI asks the mode for an ordered backend chain
+(=xref-locals=, =xref-lsp=, =xref-dumb-jump=); each backend resolves, offers
+candidates, or passes to the next. Modes supply data (queries, rules, a server
+command); resolution, search, ranking and UI are written once, per the
+AGENTS.md dispatch rules.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a123bb-33e3-727a-b7fc-bf3897693770
+:ADDED: [2026-10-09 Fri 19:53]
+:END:
+
+This card is a design and a series. Each task below is one landable step;
+take them in order and split a task into its own card when it grows past a
+session. The first two tasks are the core deliverable; later tasks may be
+split out or parked after the user reviews the result of the second.
+
+Allowed paths: =src/tui/xref*=, new xref backend modules under =src/tui/= or
+=src/=, =src/mode.rs= (backend capability and per-mode data), vendored query
+files, =src/source_outline*= only to share parsing, =Cargo.toml= for the
+named crates, and the routed docs (=README.md= Links and definitions,
+=docs/context/navigation-and-pickers.org=, =docs/context/source-view.org=).
+
+Gate per task: regression tests over fixture sources for each language
+touched, a tmux check at desktop and phone width, and a control/candidate
+comparison per =performance.org= for any change to the search or parse path.
+Vendored query files carry their upstream licence and revision.
+
+* TODO Split xref UI from the dumb-jump backend
+:PROPERTIES:
+:ID: org:01a123bb-33e3-727a-b7fc-bf37da638c37
+:ADDED: [2026-10-09 Fri 19:53]
+:END:
+
+Introduce the =XrefBackend= trait and =MajorMode::xref_backends()= from the
+[[id:org:01a123bc-354f-7024-9181-5036a7ab9284][object model]]. Move the rule
+search into an =xref-dumb-jump= backend module; the picker becomes the generic
+xref UI that runs the chain. =Candidate= becomes a =Location= with column,
+kind and answering backend. No user-visible behaviour change except an echo
+naming a fallback backend. Done when the existing xref tests pass against the
+new boundary and a second trivial backend can be added without touching the
+UI.
+
+* TODO Tree-sitter locals backend
+:PROPERTIES:
+:ADDED: [2026-10-09 Fri 19:53]
+:ID: org:01a123bc-aa8e-710a-a51e-c59b7a79abb0
+:END:
+
+Fixes the reported defect. Vendor locals queries for Rust, Go, Python and
+Elisp (bloop =scopes.scm=, Helix or nvim-treesitter =locals.scm=; check each
+licence) and use the shipped JavaScript and TypeScript ones. Write the scope
+resolver once, following the
+[[id:org:01a123bc-354f-7024-9181-50383003b8eb][borrowed design]]: pre-order
+scope arena, hoisting, first match walking up the scope chain so shadowing is
+correct. Parse the current buffer on a worker at =M-.= (the outline parser
+does not keep its tree; reuse its grammar setup and large-file handling). A
+resolved local jumps directly; an unresolved name passes to the next backend.
+Acceptance cases: shadowed =let=, closure and match-arm bindings, function
+parameters, Python comprehension and =with= targets, JavaScript destructuring,
+an Elisp =let= binding, and a name defined only in another file (passes).
+Measure the parse and query cost on a large source file.
+
+* TODO Rust language server backend via ra-multiplex
+:PROPERTIES:
+:ADDED: [2026-10-09 Fri 19:53]
+:ID: org:01a123bc-aa8e-710a-a51e-c59a43536a62
+:END:
+
+Per [[id:org:01a123bc-354f-7024-9181-503403f188c4][the ra-multiplex plan]]:
+spawn =ra-multiplex client= (falling back to =rust-analyzer=; configurable),
+speak LSP over stdio on a worker with =lsp-server= framing and =ls-types=,
+keep the connection for the session, and ask =textDocument/definition= with a
+short budget. A cold or absent server passes to the next backend. First
+verify how ra-multiplex keys instances, how fast a second client's
+=initialize= returns from a warm instance, and what rust-analyzer answers
+before indexing finishes. Dropping the job must kill and reap the child.
+
+* TODO Dumb-jump rule upgrades
+:PROPERTIES:
+:ADDED: [2026-10-09 Fri 19:53]
+:ID: org:01a123bc-aa8e-710a-a51e-c599269a13fa
+:END:
+
+Borrow what dumb-jump does that we do not: context typing from the text
+around point (call, field access, type position) to narrow rule kinds;
+dropping matches inside comments and strings; a fallback word search when no
+rule matches; broader definition kinds per mode; rule examples tested the way
+dumb-jump's =:tests= and =:not= are.
+
+* TODO Tags-query confirmation for project search
+:PROPERTIES:
+:ADDED: [2026-10-09 Fri 19:53]
+:ID: org:01a123bc-aa8e-710a-a51e-c5986941215f
+:END:
+
+Replace per-mode definition regexes with a literal prefilter for the name
+followed by the mode's (vendored, extended) =tags.scm= on the files that hit,
+via =tree-sitter-tags= 0.26 or a direct query loop. Gives definition kinds
+for ranking and removes call-site false positives.
+
+* TODO In-process project search
+:PROPERTIES:
+:ADDED: [2026-10-09 Fri 19:53]
+:ID: org:01a123bc-aa8e-710a-a51e-c597f96bb285
+:END:
+
+Try =ignore= with =grep-searcher= and =grep-regex= in place of the =rg=
+child, cancelling by polling =WorkerPermit::cancelled=. Adopt only if the
+control/candidate comparison shows lower latency without regressions.
+
+* TODO Optional backends and further xref commands
+:PROPERTIES:
+:ADDED: [2026-10-09 Fri 19:53]
+:ID: org:01a123bc-aa8e-710a-a51e-c596182b2357
+:END:
+
+Candidates for later cards: a ctags =tags= reader for grammar-less
+languages, an =index.scip= reader, and =references= (=M-?=), apropos and
+identifier completion through the same trait.
