@@ -11,6 +11,8 @@ use serde_json::Value;
 use std::{collections::HashSet, path::Path, process::Command};
 
 const RESULT_LIMIT: usize = 80;
+/// How many reference lines a lexical search lists.
+const REFERENCE_LIMIT: usize = 400;
 
 /// The `core/xref-dumb-jump` backend.
 pub(crate) struct DumbJump;
@@ -26,6 +28,24 @@ impl XrefBackend for DumbJump {
 
     fn definitions(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
         search(
+            permit,
+            &query.root,
+            &query.origin,
+            query.mode,
+            query.origin_line,
+            &query.identifier,
+        )
+        .map(|found| {
+            if found.is_empty() {
+                Answer::Pass
+            } else {
+                Answer::Found(found)
+            }
+        })
+    }
+
+    fn references(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
+        search_references(
             permit,
             &query.root,
             &query.origin,
@@ -137,13 +157,65 @@ fn search(
             mode.name.render(NameDisplay::Qualified)
         )
     })?;
+    run_search(
+        permit,
+        root,
+        origin,
+        mode,
+        origin_line,
+        identifier,
+        &["--max-count=8"],
+        &pattern,
+        RESULT_LIMIT,
+    )
+}
+
+/// Search the project at `root` for every line naming `identifier` as a
+/// whole symbol in files of `mode`: lexical references, from text alone.
+fn search_references(
+    permit: &WorkerPermit,
+    root: &Path,
+    origin: &Path,
+    mode: &'static MajorMode,
+    origin_line: usize,
+    identifier: &str,
+) -> Result<Vec<Location>, String> {
+    // The generic search puts every backend's references in reading order.
+    run_search(
+        permit,
+        root,
+        origin,
+        mode,
+        origin_line,
+        identifier,
+        &["--fixed-strings", "--word-regexp"],
+        identifier,
+        REFERENCE_LIMIT,
+    )
+}
+
+/// Runs `rg` with `pattern` and `extra` arguments over `mode`'s files under
+/// `root`, keeping lines where `identifier` stands as a whole symbol, up to
+/// `limit`, ordered from the origin outward.
+#[allow(clippy::too_many_arguments)] // The two searches' shared inputs; a struct would only rename them.
+fn run_search(
+    permit: &WorkerPermit,
+    root: &Path,
+    origin: &Path,
+    mode: &'static MajorMode,
+    origin_line: usize,
+    identifier: &str,
+    extra: &[&str],
+    pattern: &str,
+    limit: usize,
+) -> Result<Vec<Location>, String> {
     let mut command = Command::new("rg");
     command
+        .args(extra)
         .args([
             "--json",
             "--case-sensitive",
             "--line-number",
-            "--max-count=8",
             "--max-columns=400",
             "--max-columns-preview",
             "--max-filesize=2M",
@@ -173,13 +245,15 @@ fn search(
             let mut start = 0;
             while let Some(end) = pending[start..].iter().position(|byte| *byte == b'\n') {
                 let line = String::from_utf8_lossy(&pending[start..start + end]);
-                if let Some(candidate) = candidate_from_json(&line, root, identifier, mode) {
+                if let Some(candidate) = candidate_from_json(&line, root, identifier, mode)
+                    .filter(|candidate| candidate.column.is_some())
+                {
                     if seen.insert((candidate.path.clone(), candidate.line)) {
                         candidates.push(candidate);
                     }
                 }
                 start += end + 1;
-                if candidates.len() >= RESULT_LIMIT {
+                if candidates.len() >= limit {
                     return false;
                 }
             }
@@ -307,6 +381,55 @@ mod tests {
         assert!(starred.is_match("(defun ov-open* (file) file)"));
         assert!(starred.is_match("(defvar ov-open*)"));
         assert!(!elisp.is_match("(defun ov-open-file (file) file)"));
+    }
+
+    #[test]
+    fn lexical_references_list_whole_symbols() {
+        if Command::new("rg").arg("--version").output().is_err() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("ov-xref-refs-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let origin = root.join("b.rs");
+        std::fs::write(
+            root.join("a.rs"),
+            "fn x() { make_item(); }\nfn y() { make_item_too(); }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &origin,
+            "fn z() {}\npub fn make_item() {}\nfn w() { make_item() }\n",
+        )
+        .unwrap();
+        let found = search_references(
+            &WorkerPermit::for_test(),
+            &root,
+            &origin,
+            &RUST_MODE,
+            3,
+            "make_item",
+        )
+        .unwrap();
+        let mut places: Vec<_> = found
+            .iter()
+            .map(|at| {
+                (
+                    at.path.file_name().unwrap().to_string_lossy().into_owned(),
+                    at.line,
+                    at.column,
+                )
+            })
+            .collect();
+        places.sort();
+        assert_eq!(
+            places,
+            [
+                ("a.rs".to_owned(), 1, Some(10)),
+                ("b.rs".to_owned(), 2, Some(8)),
+                ("b.rs".to_owned(), 3, Some(10)),
+            ]
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -35,7 +35,7 @@ such as the `x f` scan after `C-l` or `ESC`.
 
 | Program                     | Used for                                                         | When it is missing                          |
 | --------------------------- | ---------------------------------------------------------------- | ------------------------------------------- |
-| `rg`                        | Directory ID lookup, the `x f` project file list, `M-.`          | Those features report an error              |
+| `rg`                        | Directory ID lookup, the `x f` project file list, `M-.`, `M-k`   | Those features report an error              |
 | `git`                       | `file-rev:` fallback, commit views, file info history            | Those features report an error              |
 | `delta`                     | Coloring commit views                                            | Commit views show plain `git show` output   |
 | `xdg-open` (`open` macOS)   | Opening `http` and `https` links after the confirmation window   | The echo area reports the error             |
@@ -1492,7 +1492,7 @@ none, it says "No marks in this buffer" in the echo area.
 
 ### Pickers and the minibuffer
 
-In every picker and minibuffer menu (`x f`, `x b`, `r`, `g m`, `M-.`, `M-x`,
+In every picker and minibuffer menu (`x f`, `x b`, `r`, `g m`, `M-.`, `M-k`, `M-x`,
 the theme commands, text search and `M-t`), `C-v` and PageDown move the
 selection down half a page of the list on screen; `M-v` and PageUp move it up.
 Both stop at the ends. Home and End select the first and last result; `C-a` and
@@ -1753,6 +1753,14 @@ finds the symbol answers. Source modes ask these backends:
 - `core/xref-dumb-jump` matches per-language definition lines (functions, types
   and similar top-level names) across the project's files of the same language
   with `rg`.
+
+`M-k` (`core/xref-find-references`) lists the places that use the symbol at
+point, its definition included, with the same backends and the same rules: the
+uses of a local binding by scope, everything the warm language server knows for
+Rust, otherwise every line naming the symbol as a whole word in the project's
+files of the same language (lexical, so it can include unrelated uses of the
+same name). The list reads in order, the current file first; a single use opens
+directly.
 
 The symbol at point follows the mode's characters, so an Emacs Lisp name such as
 `ov-open-file` or a JavaScript name such as `$el` is one symbol.

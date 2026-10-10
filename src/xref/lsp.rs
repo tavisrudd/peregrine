@@ -13,7 +13,7 @@
 //! and output) with a reader thread that routes responses to waiting
 //! requests.
 
-use super::{Answer, Location, XrefBackend, XrefQuery};
+use super::{Answer, Location, Search, XrefBackend, XrefQuery};
 use crate::mode::MajorMode;
 use crate::tui::keymap::Name;
 use crate::worker::{ServiceChild, WorkerPermit};
@@ -108,45 +108,61 @@ impl XrefBackend for Lsp {
     }
 
     fn definitions(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
-        let (Some(server), Some(source), Some(point)) = (
-            query.mode.language_server(),
-            query.source.as_deref(),
-            query.point,
-        ) else {
-            return Ok(Answer::Pass);
-        };
-        let Ok(text) = std::str::from_utf8(source) else {
-            return Ok(Answer::Pass);
-        };
-        let Some(session) = session(server, &query.root, permit) else {
-            return Ok(Answer::Pass);
-        };
-        let locations = session
-            .definitions(server, &query.origin, text, point, permit)
-            .unwrap_or_default();
-        permit.check()?;
-        let locations: Vec<Location> = locations
-            .into_iter()
-            .filter_map(|(path, line, units)| {
-                let raw = if path == query.origin {
-                    raw_line(text.as_bytes(), line)
-                } else {
-                    file_line(&path, line)?
-                };
-                Some(Location {
-                    column: Some(unit_column(&raw, units, session.encoding)),
-                    snippet: display_line(&raw),
-                    path,
-                    line,
-                })
-            })
-            .collect();
-        Ok(if locations.is_empty() {
-            Answer::Pass
-        } else {
-            Answer::Found(locations)
-        })
+        locate(Search::Definitions, query, permit)
     }
+
+    fn references(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
+        locate(Search::References, query, permit)
+    }
+}
+
+/// Asks the warm server for `search` at point, passing when it cannot.
+fn locate(search: Search, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
+    let (Some(server), Some(source), Some(point)) = (
+        query.mode.language_server(),
+        query.source.as_deref(),
+        query.point,
+    ) else {
+        return Ok(Answer::Pass);
+    };
+    let Ok(text) = std::str::from_utf8(source) else {
+        return Ok(Answer::Pass);
+    };
+    let Some(session) = session(server, &query.root, permit) else {
+        return Ok(Answer::Pass);
+    };
+    let targets = session
+        .locate(search, server, &query.origin, text, point, permit)
+        .unwrap_or_default();
+    permit.check()?;
+    // Each target file is read once, however many targets it holds.
+    let mut files: HashMap<PathBuf, Option<Vec<u8>>> = HashMap::new();
+    let locations: Vec<Location> = targets
+        .into_iter()
+        .map(|(path, line, units)| {
+            let raw = if path == query.origin {
+                Some(raw_line(text.as_bytes(), line))
+            } else {
+                let file = files
+                    .entry(path.clone())
+                    .or_insert_with(|| read_file(&path));
+                file.as_deref().map(|file| raw_line(file, line))
+            };
+            // A file too large to read still lands on its line.
+            let raw = raw.unwrap_or_default();
+            Location {
+                column: (!raw.is_empty()).then(|| unit_column(&raw, units, session.encoding)),
+                snippet: display_line(&raw),
+                path,
+                line,
+            }
+        })
+        .collect();
+    Ok(if locations.is_empty() {
+        Answer::Pass
+    } else {
+        Answer::Found(locations)
+    })
 }
 
 /// Live connections by project root and language.
@@ -374,10 +390,11 @@ impl Session {
     }
 
     /// The (path, 1-based line, start column in the server's unit) of each
-    /// definition of the name at byte `point` of `text`, the buffer of
-    /// `path`.
-    fn definitions(
+    /// definition or reference, as `search` asks, of the name at byte
+    /// `point` of `text`, the buffer of `path`.
+    fn locate(
         &self,
+        search: Search,
         server: &LanguageServer,
         path: &Path,
         text: &str,
@@ -386,15 +403,18 @@ impl Session {
     ) -> Option<Vec<(PathBuf, usize, usize)>> {
         let uri = self.sync(server, path, text);
         let (line, character) = position(text, point, self.encoding)?;
-        let reply = self.request(
-            "textDocument/definition",
-            json!({
-                "textDocument": {"uri": uri},
-                "position": {"line": line, "character": character},
-            }),
-            DEFINITION_BUDGET,
-            permit,
-        )?;
+        let mut params = json!({
+            "textDocument": {"uri": uri},
+            "position": {"line": line, "character": character},
+        });
+        let method = match search {
+            Search::Definitions => "textDocument/definition",
+            Search::References => {
+                params["context"] = json!({"includeDeclaration": true});
+                "textDocument/references"
+            }
+        };
+        let reply = self.request(method, params, DEFINITION_BUDGET, permit)?;
         Some(definition_targets(reply.get("result")?))
     }
 }
@@ -577,12 +597,13 @@ fn display_line(line: &str) -> String {
         .collect()
 }
 
-/// Line `line` of the file at `path`, or `None` if it cannot be read.
-fn file_line(path: &Path, line: usize) -> Option<String> {
+/// The bytes of the file at `path`, or `None` if it cannot be read or is
+/// too large to read for snippets.
+fn read_file(path: &Path) -> Option<Vec<u8>> {
     if std::fs::metadata(path).ok()?.len() > SNIPPET_FILE_LIMIT {
-        return Some(String::new());
+        return None;
     }
-    Some(raw_line(&std::fs::read(path).ok()?, line))
+    std::fs::read(path).ok()
 }
 
 #[cfg(test)]
@@ -673,7 +694,7 @@ mod tests {
                     Some("initialize") => {
                         Some(json!({"capabilities": {"positionEncoding": encoding}}))
                     }
-                    Some("textDocument/definition") => {
+                    Some("textDocument/definition" | "textDocument/references") => {
                         let ask = json!({"jsonrpc": "2.0", "id": 900, "method": "workspace/configuration", "params": {"items": [{}, {}]}});
                         write_message(&mut writer, &ask).unwrap();
                         Some(answer.clone())
@@ -720,12 +741,16 @@ mod tests {
         let path = Path::new("/r/src/main.rs");
         for _ in 0..2 {
             let found = session
-                .definitions(&RUST, path, text, point, &permit)
+                .locate(Search::Definitions, &RUST, path, text, point, &permit)
                 .unwrap();
             assert_eq!(found, [(PathBuf::from("/r/src/lib.rs"), 10, 4)]);
         }
+        let found = session
+            .locate(Search::References, &RUST, path, text, point, &permit)
+            .unwrap();
+        assert_eq!(found, [(PathBuf::from("/r/src/lib.rs"), 10, 4)]);
         let changed = "fn main() {\n    helper(); \n}\n";
-        session.definitions(&RUST, path, changed, point, &permit);
+        session.locate(Search::Definitions, &RUST, path, changed, point, &permit);
         session.notify("exit", json!({}));
         ours.shutdown(std::net::Shutdown::Write).unwrap();
         let seen = server.join().unwrap();
@@ -748,6 +773,8 @@ mod tests {
                 "reply",
                 "textDocument/definition",
                 "reply",
+                "textDocument/references",
+                "reply",
                 "textDocument/didChange",
                 "textDocument/definition",
                 "reply",
@@ -759,7 +786,11 @@ mod tests {
         // The configuration request got one entry per item.
         assert_eq!(seen[4].get("result"), Some(&json!([null, null])));
         assert_eq!(
-            seen[7].pointer("/params/textDocument/version"),
+            seen[7].pointer("/params/context/includeDeclaration"),
+            Some(&json!(true))
+        );
+        assert_eq!(
+            seen[9].pointer("/params/textDocument/version"),
             Some(&json!(2))
         );
     }

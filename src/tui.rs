@@ -9855,9 +9855,16 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
-                    KeyResolution::Command(ViewCommand::FindDefinition) => {
+                    KeyResolution::Command(
+                        command @ (ViewCommand::FindDefinition | ViewCommand::FindReferences),
+                    ) => {
                         if let Some(view) = &runtime.navigation.source_view {
-                            let picker = XrefPicker::new(view);
+                            let search = if command == ViewCommand::FindReferences {
+                                crate::xref::Search::References
+                            } else {
+                                crate::xref::Search::Definitions
+                            };
+                            let picker = XrefPicker::new(view, search);
                             // Nothing shows until the search ends; the picker
                             // only when there is a choice to make.
                             if picker.waiting() {

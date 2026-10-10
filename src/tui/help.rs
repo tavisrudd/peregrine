@@ -140,6 +140,7 @@ const AREAS: &[Area] = &[
             Command::OrgEnter,
             Command::MouseFollowLink,
             Command::FindDefinition,
+            Command::FindReferences,
             Command::EditInEditor,
             Command::StoreLink,
             Command::OrgLinkPreviewMode,

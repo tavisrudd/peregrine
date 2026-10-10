@@ -140,6 +140,7 @@ pub(crate) enum Command {
     FileInfo,
     Execute,
     FindDefinition,
+    FindReferences,
     SearchHeadings,
     IsearchForward,
     IsearchReverse,
@@ -675,6 +676,8 @@ impl Keymap {
         map.bind_kbd("M-r", Command::ToggleFundamentalMode).unwrap();
         map.bind_kbd("?", Command::Help).unwrap();
         map.bind_kbd_in(Scope::Global, "M-.", Command::FindDefinition)
+            .unwrap();
+        map.bind_kbd_in(Scope::Global, "M-k", Command::FindReferences)
             .unwrap();
         for mode in [
             Mode::Zoxide,
@@ -1296,6 +1299,7 @@ impl Command {
             Self::StoreLink => "store link",
             Self::Execute => "execute command",
             Self::FindDefinition => "find definition",
+            Self::FindReferences => "find references",
             Self::SearchHeadings => "headings",
             Self::IsearchForward => "search text",
             Self::IsearchReverse => "reverse search",
@@ -1445,7 +1449,8 @@ impl Command {
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",
             Self::Execute => "Search for a command by name and run it (M-x).",
-            Self::FindDefinition => "Find the definition of the symbol at point with a project search.",
+            Self::FindDefinition => "Find the definition of the symbol at point through the mode's xref backends.",
+            Self::FindReferences => "List the places that use the symbol at point, its definition included, through the mode's xref backends.",
             Self::SearchHeadings => "Search headings or symbols; in the search, clear it and return to where it started.",
             Self::IsearchForward => "Search the focused window's text incrementally; in a search, the next match.",
             Self::IsearchReverse => "Search the focused window's text backward; in a search, the previous match.",
@@ -1596,6 +1601,7 @@ impl Command {
         Self::ToggleFundamentalMode,
         Self::OrgLinkPreviewMode,
         Self::FindDefinition,
+        Self::FindReferences,
         Self::ZoxideJump,
         Self::OpenProjectFile,
         Self::OpenMarkedBuffer,
@@ -1762,6 +1768,7 @@ impl Command {
             Self::ShowFileMarks => Id::global("consult-mark"),
             Self::IsearchReverse => Id::global("isearch-backward"),
             Self::FindDefinition => Id::global("xref-find-definitions"),
+            Self::FindReferences => Id::global("xref-find-references"),
             Self::ZoxideJump => Id::global("zoxide-jump"),
             Self::OpenProjectFile => Id::global("find-project-file"),
             Self::OpenMarkedBuffer => Id::global("consult-buffers"),
@@ -2200,7 +2207,7 @@ impl Command {
             | Self::EntryContentView => context.window_input && entries,
             Self::IsearchForward | Self::IsearchReverse => context.window_input,
             Self::SearchHeadings => context.window_input && (entries || outline),
-            Self::FindDefinition => {
+            Self::FindDefinition | Self::FindReferences => {
                 ordinary && mode.document().is_none() && crate::xref::available(mode)
             }
             Self::ToggleTree
@@ -3272,6 +3279,11 @@ mod tests {
         let key = KeyEvent::new(KeyCode::Char('.'), KeyModifiers::ALT);
         map.set_modes(&ORG_MODE, &[], &[]);
         assert_eq!(map.feed(key), Resolution::Command(Command::FindDefinition));
+        let references = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::ALT);
+        assert_eq!(
+            map.feed(references),
+            Resolution::Command(Command::FindReferences)
+        );
         map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
         assert_eq!(
             map.feed(key),

@@ -74,7 +74,16 @@ pub(crate) enum Answer {
     Pass,
 }
 
-/// One way of finding definitions. Implementations are stateless; a
+/// What a search looks for, as Emacs's `xref-find-definitions` and
+/// `xref-find-references`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Search {
+    Definitions,
+    References,
+}
+
+/// One way of finding definitions and references. Implementations are
+/// stateless; a
 /// backend's per-mode data (rules, queries, a server command) comes from
 /// the query's major mode.
 pub(crate) trait XrefBackend: Sync {
@@ -91,6 +100,25 @@ pub(crate) trait XrefBackend: Sync {
     /// polls `permit`. An error stops the search and is shown to the user,
     /// after the backend's name.
     fn definitions(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String>;
+
+    /// The places that use `query.identifier`, its definition included. A
+    /// backend that cannot list them passes.
+    fn references(&self, _query: &XrefQuery, _permit: &WorkerPermit) -> Result<Answer, String> {
+        Ok(Answer::Pass)
+    }
+
+    /// Ask for `search`.
+    fn find(
+        &self,
+        search: Search,
+        query: &XrefQuery,
+        permit: &WorkerPermit,
+    ) -> Result<Answer, String> {
+        match search {
+            Search::Definitions => self.definitions(query, permit),
+            Search::References => self.references(query, permit),
+        }
+    }
 }
 
 /// The backends that answer for `mode`, in the order they are asked.
@@ -106,11 +134,12 @@ pub(crate) fn available(mode: &'static MajorMode) -> bool {
     backends(mode).next().is_some()
 }
 
-/// Ask `mode`'s backends for definitions of the query's identifier. They
-/// run at once, each in its own job, and answer in order: the first backend
-/// that finds something answers, and the jobs after it are cancelled; a
-/// backend error ends the search. No locations means no backend found any.
-pub(crate) fn find_definitions(
+/// Ask `mode`'s backends for `search` of the query's identifier. They run
+/// at once, each in its own job, and answer in order: the first backend that
+/// finds something answers, and the jobs after it are cancelled; a backend
+/// error ends the search. No locations means no backend found any.
+pub(crate) fn find(
+    search: Search,
     query: &XrefQuery,
     permit: &WorkerPermit,
 ) -> Result<Vec<Location>, String> {
@@ -120,13 +149,26 @@ pub(crate) fn find_definitions(
             query.mode.name.render(NameDisplay::Qualified)
         ));
     }
-    ask(backends(query.mode), query, permit)
+    let mut found = ask(search, backends(query.mode), query, permit)?;
+    if search == Search::References {
+        // References read in order: the origin's file first, then by path.
+        found.sort_by(|a, b| {
+            (a.path != query.origin, &a.path, a.line, a.column).cmp(&(
+                b.path != query.origin,
+                &b.path,
+                b.line,
+                b.column,
+            ))
+        });
+    }
+    Ok(found)
 }
 
 /// How often the search checks its backends' jobs.
 const BACKEND_POLL: Duration = Duration::from_millis(2);
 
 fn ask(
+    search: Search,
     backends: impl Iterator<Item = &'static dyn XrefBackend>,
     query: &XrefQuery,
     permit: &WorkerPermit,
@@ -139,7 +181,7 @@ fn ask(
             let query = Arc::clone(&query);
             let job =
                 WorkerJob::spawn_with_deadline("Xref backend", SEARCH_DEADLINE, move |permit| {
-                    backend.definitions(&query, permit)
+                    backend.find(search, &query, permit)
                 });
             (backend.name(), job)
         })
@@ -197,7 +239,7 @@ mod tests {
             point: text.find("width +"),
             ..query(&RUST_MODE)
         };
-        let found = find_definitions(&query, &WorkerPermit::for_test()).unwrap();
+        let found = find(Search::Definitions, &query, &WorkerPermit::for_test()).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 2);
         assert_eq!(found[0].snippet, "let width = 3;");
@@ -233,7 +275,12 @@ mod tests {
 
     #[test]
     fn a_mode_without_backends_reports_no_definition_search() {
-        let error = find_definitions(&query(&JSON_MODE), &WorkerPermit::for_test()).unwrap_err();
+        let error = find(
+            Search::Definitions,
+            &query(&JSON_MODE),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap_err();
         assert_eq!(error, "No definition search for core/json-mode");
     }
 
@@ -288,7 +335,12 @@ mod tests {
     fn the_first_backend_that_finds_answers() {
         let permit = WorkerPermit::for_test();
         let ask_chain = |chain: &[&'static dyn XrefBackend]| {
-            ask(chain.iter().copied(), &query(&RUST_MODE), &permit)
+            ask(
+                Search::Definitions,
+                chain.iter().copied(),
+                &query(&RUST_MODE),
+                &permit,
+            )
         };
         let lines = |found: Vec<Location>| found.iter().map(|at| at.line).collect::<Vec<_>>();
         assert_eq!(lines(ask_chain(&[&PASSES, &FINDS, &LATER]).unwrap()), [3]);
