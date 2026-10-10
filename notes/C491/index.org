@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C491
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-09: an xref-find-references equivalent bound to M-k, through the xref backends
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0db02475-445e-4a72-b0e9-46c163d66067
+:ID: org:01a12461-6104-75cb-80f4-275c36d54359
+:ADDED: [2026-10-09 Fri 22:55]
+:END:
+#+title: C491 — Find references on M-k
+#+date: 2026-10-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12461-6104-75cb-80f4-275bd6f1a29d
+:ADDED: [2026-10-09 Fri 22:55]
+:END:
+
+The user wants an Emacs =xref-find-references= equivalent on =M-k=: list the
+places that use the identifier at point. It belongs to the xref split made on
+[[file:notes/C487/index.org][C487]]: add a =references= method to the
+=XrefBackend= trait (default: pass) and a generic command that runs the
+mode's backends and shows the results in the shared picker, with the same
+rules as =M-.= (nothing on screen until the search ends; the picker only for
+a choice; never on the UI thread). The architecture review's "Later
+read-only LSP support" section already proposed =M-k= and a =*references*=
+listing.
+
+Likely backends: the language server's =textDocument/references= through the
+existing ra-multiplex session; locals for uses of a local binding within its
+scope; a word-boundary =rg= search for the rest, labelled as lexical.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12461-6104-75cb-80f4-275aa4466872
+:ADDED: [2026-10-09 Fri 22:55]
+:END:
+
+Gate: =M-k= is bound to a named command in the keymap with a doc string and
+a =*help*= area; results from each applicable backend; regression tests per
+backend; a tmux check at desktop and phone width; README and the navigation
+context doc updated.
+
+* TODO Find references on M-k
+:PROPERTIES:
+:ID: org:01a12461-6104-75cb-80f4-2759e1c8cd5f
+:ADDED: [2026-10-09 Fri 22:55]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
