@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C492
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User bug report: x d directory-mode modeline file permissions and modification time flicker while moving between results; avoid blanking before replacement metadata arrives.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-10 Sat 10:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+- Card state STARTED → DONE [2026-10-10 Sat 11:00]
+  Note: e5cd9cd7: retained metadata replacement; code, terminal and comparison gates verified, with existing C444 checker limitation recorded.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
 :END:
@@ -30,15 +34,15 @@ flicker when moving between results in =x d= (=core/directory-mode=).
 The requested behavior is to keep the displayed metadata until its replacement
 is ready, avoiding an intermediate blank modeline details area.
 
-[[file-rev:475d950a:src/tui/entry_view.rs][EntryWindow::select_metadata]] clears
-=metadata_details= before starting the replacement worker. Its polling path
-later installs the result after checking the selected raw path and snapshot
-revision. This confirms the suspected blank-before-replacement mechanism.
-The current selection-metadata tests explicitly expect clearing and must change
-with the behavior contract.
+At report time, [[file-rev:475d950a:src/tui/entry_view.rs][EntryWindow::select_metadata]]
+cleared =metadata_details= before starting the replacement worker. Its polling
+path later installed the result after checking the selected raw path and snapshot
+revision. This confirmed the suspected blank-before-replacement mechanism.
+The prior selection-metadata tests expected clearing; regressions now assert
+retention until eligible replacement.
 
 Required context:
-- [[file-rev:475d950a:docs/context/navigation-and-pickers.org][Navigation and pickers]].
+- [[file-rev:e5cd9cd7:docs/context/navigation-and-pickers.org][Navigation and pickers]].
 - [[file-rev:475d950a:docs/context/drawing-and-input.org][Drawing and input]].
 - [[file-rev:475d950a:docs/context/file-info-and-external.org][File information]].
 - [[file-rev:475d950a:docs/context/measurement.org][Measurement]],
