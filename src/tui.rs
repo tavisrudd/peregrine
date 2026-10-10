@@ -6248,12 +6248,13 @@ fn cancels_pending_search(input: &Event) -> bool {
     }
 }
 
-/// Installs the `M-.` picker below the source window.
-fn show_xref_picker(runtime: &mut frame_state::SessionRuntime, picker: XrefPicker) {
-    if let Some(view) = &mut runtime.navigation.source_view {
-        view.set_external_picker_rows(Some(picker.rows(runtime.frame.display.requested.height)));
-    }
-    runtime.frame.input.overlay = Overlay::Xref(picker);
+/// Installs the `M-.` picker below the window, previewing its selection.
+fn show_xref_picker(runtime: &mut frame_state::SessionRuntime, mut picker: XrefPicker) {
+    picker.show_selection(
+        &mut runtime.navigation,
+        runtime.frame.display.requested.height,
+    );
+    runtime.frame.input.overlay = Overlay::Xref(Box::new(picker));
 }
 
 /// Where point goes when a fold change shows.
@@ -7722,14 +7723,23 @@ fn run_core(
                         .pace
                         .fast_until(header_line::FAST_SCROLL_GAP);
                     runtime.navigation.header_mut().note_pace(fast_until);
-                    if let Some(view) = runtime.navigation.source_view.as_mut() {
-                        view.draw_in(&mut runtime.frame.display.canvas, layout, Instant::now())?;
+                    // A picker's preview highlights its search in the window.
+                    runtime.frame.display.canvas.source_search = runtime
+                        .frame
+                        .input
+                        .overlay
+                        .preview_mut()
+                        .and_then(|preview| preview.window_highlights());
+                    let drawn = if let Some(view) = runtime.navigation.source_view.as_mut() {
+                        view.draw_in(&mut runtime.frame.display.canvas, layout, Instant::now())
                     } else {
                         runtime
                             .navigation
                             .app
-                            .draw_in(&mut runtime.frame.display.canvas, layout)?;
-                    }
+                            .draw_in(&mut runtime.frame.display.canvas, layout)
+                    };
+                    runtime.frame.display.canvas.source_search = None;
+                    drawn?;
                     runtime.draw_other_windows(layout)?;
                     runtime.frame.input.overlay.draw(
                         &mut runtime.frame.display.canvas,
@@ -7759,7 +7769,7 @@ fn run_core(
                 let left_echo = match &runtime.frame.input.overlay {
                     Overlay::FilePicker(picker) => picker.echo(),
                     Overlay::Zoxide(menu) => menu.error(),
-                    Overlay::Xref(picker) => picker.echo(),
+                    Overlay::Xref(picker) => picker.echo().or(picker.preview.error.as_deref()),
                     Overlay::MarkPicker(picker) => picker.preview.error.as_deref(),
                     Overlay::CommandPalette(_)
                     | Overlay::ThemePicker(_)
@@ -8535,11 +8545,12 @@ fn run_core(
             if let Overlay::Xref(picker) = &mut runtime.frame.input.overlay {
                 if picker.poll() {
                     let unique = picker.unique_result();
-                    if let Some(view) = &mut runtime.navigation.source_view {
-                        view.set_external_picker_rows(
-                            unique
-                                .is_none()
-                                .then(|| picker.rows(runtime.frame.display.requested.height)),
+                    if unique.is_some() {
+                        picker.close(&mut runtime.navigation);
+                    } else {
+                        picker.show_selection(
+                            &mut runtime.navigation,
+                            runtime.frame.display.requested.height,
                         );
                     }
                     if let Some(candidate) = unique {
@@ -9864,7 +9875,7 @@ fn run_core(
                             } else {
                                 crate::xref::Search::Definitions
                             };
-                            let picker = XrefPicker::new(view, search);
+                            let picker = XrefPicker::new(view, runtime.navigation.key(), search);
                             // Nothing shows until the search ends; the picker
                             // only when there is a choice to make.
                             if picker.waiting() {
@@ -10285,34 +10296,30 @@ fn run_core(
         }
         if let Some(mut picker) = runtime.frame.input.overlay.take_xref() {
             if let Event::Resize(..) = &input {
-                if let Some(view) = &mut runtime.navigation.source_view {
-                    view.resize(
-                        runtime.frame.display.requested.width,
-                        runtime.frame.display.requested.height,
-                    );
-                    view.set_external_picker_rows(Some(
-                        picker.rows(runtime.frame.display.requested.height),
-                    ));
-                }
+                picker.resize(
+                    &mut runtime.navigation,
+                    runtime.frame.display.requested.width,
+                    runtime.frame.display.requested.height,
+                );
             }
             match picker.handle(input, runtime.frame.display.presented) {
                 XrefAction::Keep => {
+                    picker.show_selection(
+                        &mut runtime.navigation,
+                        runtime.frame.display.requested.height,
+                    );
                     runtime.frame.input.overlay = Overlay::Xref(picker);
                     runtime.frame.display.redraw = true;
                     continue;
                 }
                 XrefAction::Cancel => {
-                    if let Some(view) = &mut runtime.navigation.source_view {
-                        view.set_external_picker_rows(None);
-                    }
+                    picker.close(&mut runtime.navigation);
                     runtime.frame.display.redraw = true;
                     continue;
                 }
                 XrefAction::Open(candidate) => {
                     runtime.navigation.clear_echo();
-                    if let Some(view) = &mut runtime.navigation.source_view {
-                        view.set_external_picker_rows(None);
-                    }
+                    picker.close(&mut runtime.navigation);
                     if let Some(job) = open_xref_result(&mut runtime, &candidate, picker.query()) {
                         pending_source_open = Some(job);
                     }

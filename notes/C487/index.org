@@ -266,6 +266,41 @@ release build on this repository, =M-.= on =picker.poll()= in =src/tui.rs=
 jumps to =XrefPicker::poll= in about a quarter of a second, including the
 locals pass over the 1 MB buffer, where dumb-jump would list every =fn poll=.
 
+* DONE Xref picker previews and match highlights
+:PROPERTIES:
+:ID: org:01a124a4-3b4a-751f-9dd5-a18c3fc954ac
+:ADDED: [2026-10-10 Sat 00:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 00:27] \\
+  Agent: opus-5.5-medium
+  Session-ID: 222b43c4-bc81-47b9-b1f7-a0f6a20f99f9
+:END:
+
+User request (2026-10-10): the =M-k= and =M-.= picker previews its selected
+location in the window, as =r= does, and highlights every listed location in
+the previewed file with the isearch faces: =lazy-highlight= for the others,
+=isearch= for the selected one.
+
+Route: the picker owns a shared =Preview= (window placement) and selects a
+=Target= per result, landing on the name's line and column. The shared
+preview search gains a second form beside the Orderless query: explicit
+locations, so the highlights are exactly the results, not every substring
+match of the name. The window placement keeps the prepared highlights for the
+shown or same-buffer target and the frame draw passes them to the canvas, as
+the auxiliary placement already does. Extends the allowed paths to
+=src/tui/preview.rs=, =src/tui/overlay.rs= and the xref overlay wiring in
+=src/tui.rs=.
+
+Delivered as routed. Moving through results previews each one; a result in
+the origin file moves the origin view in place (no reload), another file
+loads through the shared preview worker, and =RET= restores the window before
+following the result exactly as before. Results without a known column
+(none of the current backends) land on their line and are not highlighted.
+The draw-path change is neutral against the parent: identical =--print=
+output, instruction ratios within the A/A null, and unchanged source scroll
+harness frame times at 100 and 54 columns.
+
 * TODO Dumb-jump rule upgrades
 :PROPERTIES:
 :ADDED: [2026-10-09 Fri 19:53]

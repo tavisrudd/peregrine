@@ -1219,7 +1219,8 @@ impl EntryWindow {
                 search: self
                     .query_facts
                     .as_ref()
-                    .and_then(OwnedQuery::preview_search),
+                    .and_then(OwnedQuery::preview_search)
+                    .map(super::preview::PreviewSearch::Query),
             })
         }
     }

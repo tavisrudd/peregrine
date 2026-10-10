@@ -717,6 +717,47 @@ impl SourceHighlights {
             spans: merged,
         })
     }
+
+    /// Spans for `name` at each of `at` (1-based line and character
+    /// column), the one at `selected` current. An occurrence whose text is
+    /// no longer `name` is left out.
+    pub(super) fn locations(
+        resource: std::sync::Arc<crate::resource::ResourceData>,
+        name: &str,
+        at: &[(usize, usize)],
+        selected: Option<(usize, usize)>,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Self, String> {
+        let text = resource.text().map_err(|error| error.to_string())?;
+        let mut spans = Vec::with_capacity(at.len());
+        for &(line, column) in at {
+            permit.check()?;
+            let Some(&line_start) = line
+                .checked_sub(1)
+                .and_then(|index| resource.line_starts.get(index))
+            else {
+                continue;
+            };
+            let Some(offset) = text[line_start..]
+                .char_indices()
+                .nth(column.saturating_sub(1))
+                .map(|(offset, _)| offset)
+            else {
+                continue;
+            };
+            let start = line_start + offset;
+            if !name.is_empty() && text[start..].starts_with(name) {
+                spans.push((start, start + name.len(), selected == Some((line, column))));
+            }
+        }
+        spans.sort_unstable();
+        spans.dedup_by(|later, kept| {
+            let same = (later.0, later.1) == (kept.0, kept.1);
+            kept.2 |= same && later.2;
+            same
+        });
+        Ok(Self { resource, spans })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

@@ -786,6 +786,25 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   Byte snippets reuse the source display's invalid-UTF-8 replacement, and both
   forms enter shared control sanitization once during candidate preparation.
   Display repair preserves the candidate's path and source line identity.
+- The xref picker previews its selection through the shared =Preview=
+  (=PreviewOptions::XREF=, window placement), as =r= does: each result is a
+  =Target= landing on a source mark at its line and column, and a result in
+  the canonical origin file uses the window's own buffer key, so it moves the
+  origin view in place. =Overlay::preview_mut= includes it, so the event
+  loop's one preview poll, paint stamps and preview pointer commands serve it.
+  =RET= and cancel restore the window first; =RET= then follows the result as
+  before (exact column, name pulse).
+- Preview search highlights have two forms (=PreviewSearch=): an Orderless
+  content query (entry views) and exact locations (=PreviewLocations=: one
+  name and its line and character columns in one file), which the xref picker
+  groups once per result set. =SourceHighlights::locations= keeps only the
+  listed occurrences whose text is still the name, the one at the landing
+  current. The auxiliary placement keeps highlights on its shown candidate;
+  the window placement keeps them for the shown or same-buffer target
+  (=Preview::window_highlights=), preparing them on a worker against the
+  displayed resource when the window already shows the target's buffer. The
+  frame draw passes them to the window draw as =Canvas::source_search=, so
+  =isearch= marks the selection and =lazy-highlight= the other results.
 - The xref picker paints and routes pointer/page input through the resolved
   frame panel. Its warmed draw uses eleven allocations per frame with one
   nonempty result, from shared prompt and row formatting; a repeated-frame

@@ -1,15 +1,18 @@
-//! The xref UI: the definition picker that `M-.` opens over a source
-//! buffer. It asks the buffer's xref backends ([`crate::xref`]) on a
-//! worker and knows none of them.
+//! The xref UI: the definition and reference picker that `M-.` and `M-k`
+//! open over a source buffer. It asks the buffer's xref backends
+//! ([`crate::xref`]) on a worker and knows none of them, and previews the
+//! selected location through the shared picker preview.
 
 use super::async_open::WorkerJob;
 use super::{
     canvas::Canvas,
     first_visible_match, fixed_panel_rows,
+    navigation::{BufferKey, Navigation},
+    preview::{Landing, Preview, PreviewLocations, PreviewOptions, PreviewSearch, Target},
     search_ui::{self, draw_query_prompt, draw_result, SearchSelection},
     selection_counter,
     window::FrameLayout,
-    SourceView, SEARCH_PROMPT_STYLE,
+    FileMark, SourceMark, SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::document::project_root_with_permit;
 use crate::mode::MajorMode;
@@ -19,6 +22,7 @@ use crate::xref::{Location, Search, XrefQuery, SEARCH_DEADLINE};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use regex::Regex;
 use std::{
+    collections::HashMap,
     io,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
@@ -72,6 +76,12 @@ pub(super) struct XrefPicker {
     echo: Option<String>,
     /// The running search; dropping it cancels the backends' work.
     job: Option<WorkerJob<Searched>>,
+    /// The origin buffer's key, which previews of its own results reuse.
+    origin_key: BufferKey,
+    /// The results in each file, highlighted in its preview.
+    locations: HashMap<PathBuf, Arc<PreviewLocations>>,
+    /// The selected result's preview in the window.
+    pub(super) preview: Preview,
 }
 
 impl SearchSelection for XrefPicker {
@@ -139,7 +149,9 @@ fn inferred_identifier(mode: &'static MajorMode, line: &str, column: Option<usiz
 }
 
 impl XrefPicker {
-    pub(super) fn new(view: &SourceView, search: Search) -> Self {
+    /// The picker for the symbol at point in `view`, the window's buffer
+    /// `origin_key`, with its search started.
+    pub(super) fn new(view: &SourceView, origin_key: BufferKey, search: Search) -> Self {
         // Only in-memory work here: this runs on the UI thread.
         let context = view.xref_context();
         let origin = context.path;
@@ -164,6 +176,9 @@ impl XrefPicker {
             selected: 0,
             echo: None,
             job: None,
+            preview: Preview::new(PreviewOptions::XREF, origin_key.clone()),
+            origin_key,
+            locations: HashMap::new(),
         };
         picker.submit();
         picker
@@ -172,6 +187,7 @@ impl XrefPicker {
     fn submit(&mut self) {
         self.job = None;
         self.results.clear();
+        self.locations.clear();
         self.selected = 0;
         self.dirty = false;
         if self.query.is_empty() {
@@ -227,6 +243,7 @@ impl XrefPicker {
     fn invalidate_query(&mut self) {
         self.job = None;
         self.results.clear();
+        self.locations.clear();
         self.selected = 0;
         self.echo = None;
         self.dirty = true;
@@ -245,10 +262,83 @@ impl XrefPicker {
                     Search::References => format!("No references found for {}", self.query),
                 });
                 self.results = found;
+                self.locations = self.group_locations();
             }
             Err(error) => self.echo = Some(error),
         }
         true
+    }
+
+    /// The results in each file, for its preview's highlights.
+    fn group_locations(&self) -> HashMap<PathBuf, Arc<PreviewLocations>> {
+        let mut files: HashMap<&Path, Vec<(usize, usize)>> = HashMap::new();
+        for result in &self.results {
+            if let Some(column) = result.column {
+                files
+                    .entry(&result.path)
+                    .or_default()
+                    .push((result.line, column));
+            }
+        }
+        files
+            .into_iter()
+            .map(|(path, at)| {
+                let locations = PreviewLocations {
+                    name: self.query.clone(),
+                    at,
+                };
+                (path.to_owned(), Arc::new(locations))
+            })
+            .collect()
+    }
+
+    /// The preview of result `index`: its file, landing on the name, with
+    /// every result in that file highlighted. A result in the origin's own
+    /// file previews the origin buffer.
+    fn target(&self, index: usize) -> Option<Target> {
+        let result = self.results.get(index)?;
+        let key = if result.path == self.origin {
+            self.origin_key.clone()
+        } else {
+            (result.path.clone(), None)
+        };
+        let mark = SourceMark {
+            exact: None,
+            line: result.line,
+            column: result.column.unwrap_or(1),
+            screen_offset: 0,
+        };
+        Some(Target {
+            landing: Landing::Mark(FileMark::source(&key.0, key.1.as_deref(), mark)),
+            key,
+            text: None,
+            preparation: None,
+            search: self
+                .locations
+                .get(&result.path)
+                .cloned()
+                .map(PreviewSearch::Locations),
+        })
+    }
+
+    /// Preview the selected result, leaving room for the picker below the
+    /// window; with no result, the window shows its own buffer.
+    pub(super) fn show_selection(&mut self, nav: &mut Navigation, height: usize) {
+        self.preview.set_picker_rows(nav, self.rows(height));
+        match self.target(self.selected) {
+            Some(target) => self.preview.select(target, nav),
+            None => self.preview.clear(nav),
+        }
+    }
+
+    /// Fit the window and the preview to a resized frame.
+    pub(super) fn resize(&mut self, nav: &mut Navigation, width: usize, height: usize) {
+        self.preview.resize(nav, width, height, self.rows(height));
+    }
+
+    /// Put the window's own buffer back as it was when the picker opened.
+    pub(super) fn close(&mut self, nav: &mut Navigation) {
+        self.preview.restore(nav);
     }
 
     /// The identifier searched for.
@@ -434,6 +524,9 @@ mod tests {
             selected: 1,
             echo: None,
             job: None,
+            origin_key: (PathBuf::from("/repo/a.rs"), None),
+            locations: HashMap::new(),
+            preview: Preview::new(PreviewOptions::XREF, (PathBuf::from("/repo/a.rs"), None)),
         };
         let query = picker.query.clone();
         let cursor = picker.cursor;
@@ -475,6 +568,9 @@ mod tests {
             selected: 0,
             echo: None,
             job: None,
+            origin_key: (PathBuf::from("/repo/a.rs"), None),
+            locations: HashMap::new(),
+            preview: Preview::new(PreviewOptions::XREF, (PathBuf::from("/repo/a.rs"), None)),
         }
     }
 

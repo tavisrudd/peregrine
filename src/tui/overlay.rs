@@ -46,8 +46,9 @@ pub(super) enum Overlay {
     MarkPicker(Box<MarkPicker>),
     /// `M-x`.
     CommandPalette(CommandPalette),
-    /// Definition candidates (`M-.`).
-    Xref(XrefPicker),
+    /// Definition or reference candidates (`M-.`, `M-k`), previewed in
+    /// the window. Boxed like the mark picker: it holds its preview.
+    Xref(Box<XrefPicker>),
     /// `M-x load-theme`, `enable-theme` and `disable-theme`.
     ThemePicker(ThemePicker),
     /// A yes-or-no question in the confirmation window
@@ -162,6 +163,7 @@ impl Overlay {
         match self {
             Self::FilePicker(picker) => Some(&mut picker.preview),
             Self::MarkPicker(picker) => Some(&mut picker.preview),
+            Self::Xref(picker) => Some(&mut picker.preview),
             _ => None,
         }
     }
@@ -216,7 +218,7 @@ impl Overlay {
         }
     }
 
-    pub(super) fn take_xref(&mut self) -> Option<XrefPicker> {
+    pub(super) fn take_xref(&mut self) -> Option<Box<XrefPicker>> {
         match std::mem::take(self) {
             Self::Xref(picker) => Some(picker),
             other => {
