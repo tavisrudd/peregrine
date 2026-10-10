@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C484
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: ov pick seed sr/tu/bu/ should remain the full query from cwd when sr/ is not a valid directory; after or parallel with C434
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a12349-7f0a-75dc-9ec3-86abe1362e55
 :ADDED: [2026-10-09 Fri 17:49]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 18:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C484 — Use unresolved picker path seeds as cwd-relative queries
 #+date: 2026-10-09
@@ -43,10 +48,15 @@ and initial query =sr/tu/bu/=, without dropping components or attempting to
 enter a nonexistent directory. Valid directory prefixes, home and absolute
 paths, brace completion and output path rewriting retain their behavior.
 
-* TODO Use unresolved picker path seeds as cwd-relative queries
+* DONE Use unresolved picker path seeds as cwd-relative queries
 :PROPERTIES:
 :ID: org:01a12349-7f07-72cb-a6a9-704f70db3201
 :ADDED: [2026-10-09 Fri 17:49]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-09 Fri 18:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Trace the shell seed splitter and the launch arguments it supplies to =ov pick=.
@@ -61,6 +71,30 @@ the shell entry path, then check selection/output and initial populated frames
 at desktop and phone widths. Complete the repository checks and any required
 affected-path comparison. This may run alongside the help card once paths and
 shared build ownership are confirmed independent.
+
+The shell wrapper now selects the longest existing directory prefix and passes
+an absolute invocation root with the remaining seed unchanged as the query.
+This keeps abbreviated multi-component seeds intact and keeps path output
+relative to the admitted root. Brace completion uses its exact existing base;
+slashless environment expressions still delegate to normal completion.
+
+The 23 shell contract tests cover unresolved relative, environment, home and
+absolute seeds, an existing prefix with a fuzzy remainder, trailing slashes,
+home-based and invalid brace bases, output rewriting, and invocation from a
+nested directory below a Git root. A private terminal using the retained C483
+viewer showed two matches from =src/tui/buffer/contents.txt=, with the nested
+invocation directory as picker root, at widths 100 and 54. The Search prompt
+retained =sr/tu/bu/=; collecting the file and accepting through =M-x
+picker-accept= returned =src/tui/buffer/contents.txt= to the shell command line.
+The shell syntax, ShellCheck, =cargo fmt --check=, workspace tests, and Clippy
+with warnings denied all pass. The final test executable embeds the current
+README byte for byte.
+
+One full workspace run failed the unchanged allocation assertion in
+=tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing=;
+it observed one allocation against an expected zero. Its focused rerun and the
+later full workspace run passed. The cause is undetermined; no code or
+threshold changes were made.
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a12351-9a46-7548-b40f-d8241c22e691

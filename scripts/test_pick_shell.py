@@ -81,7 +81,7 @@ class BashCompletion(unittest.TestCase):
         self.result_file = self.base / "records"
         self.args_file = self.base / "args"
 
-    def run_completion(self, line, point=None, paths=None, status=0, extra=""):
+    def run_completion(self, line, point=None, paths=None, status=0, extra="", cwd=ROOT):
         self.result_file.write_bytes(records(paths or [record(b"/tmp/chosen file")]))
         env = dict(os.environ, OV_PICK_COMMAND=str(self.stub), OV_TEST_RESULTS=str(self.result_file),
                    OV_TEST_ARGS=str(self.args_file), OV_TEST_STATUS=str(status),
@@ -97,7 +97,7 @@ _ov_smart_completion
 printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@]}"
 '''
         result = subprocess.run(["bash", "--noprofile", "--norc", "-c", script, "test",
-                                 str(ROOT / "shell/bash-completion.bash")], env=env, cwd=ROOT, capture_output=True)
+                                 str(ROOT / "shell/bash-completion.bash")], env=env, cwd=cwd, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout[:-1].split(b"\0")
 
@@ -140,6 +140,26 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
             self.assertEqual(state[0], ('echo "' + expr + '"/nested/a\\ name:3:7').encode())
             self.assertEqual(json.loads(self.args_file.read_text()),
                              ["pick", "--format", "jsonl", "--types", "file,directory,location", str(nested), "--query", "par"])
+
+    def test_environment_prefix_keeps_unresolved_suffix_as_query(self):
+        state = self.run_completion("echo $OV_TEST_ROOT/sr/tu/bu/",
+                                    paths=[record(os.fsencode(self.base / "selected"))])
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                         [str(self.base.resolve()), "--query", "sr/tu/bu/"])
+        self.assertEqual(state[0], b'echo "$OV_TEST_ROOT"/selected')
+
+    def test_home_and_absolute_seeds_keep_missing_components(self):
+        state = self.run_completion("echo ~/missing-one/missing-two/",
+                                    paths=[record(os.fsencode(Path.home() / "selected"))])
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                         [str(Path.home().resolve()), "--query", "missing-one/missing-two/"])
+        self.assertEqual(state[0], b"echo ~/selected")
+
+        state = self.run_completion("echo /ov-c484-missing/one/two/",
+                                    paths=[record(b"/selected")])
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                         ["/", "--query", "ov-c484-missing/one/two/"])
+        self.assertEqual(state[0], b"echo /selected")
 
     def test_unicode_prefix_obeys_readline_byte_offsets(self):
         state = self.run_completion("echo 界 old tail", point=len("echo 界 old".encode()))
@@ -238,10 +258,57 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         self.assertEqual(state[2], b"1")
         self.assertFalse(self.args_file.exists())
 
-    def test_missing_path_directory_delegates_without_opening_picker(self):
-        state = self.run_completion("echo " + str(self.base / "missing") + "/part")
+    def test_brace_completion_requires_exact_base_and_resolves_home_base(self):
+        before = "echo absent/{first,q"
+        state = self.run_completion(before + "}", point=len(before.encode()))
+        self.assertEqual(state[0], (before + "}").encode())
+        self.assertFalse(self.args_file.exists())
+
+        folder = self.base / "brace-home"
+        folder.mkdir()
+        relative = folder.relative_to(Path.home())
+        before = f"echo ~/{relative}/{{first,q"
+        chosen = os.fsencode(folder / "chosen file")
+        state = self.run_completion(before + "}", point=len(before.encode()),
+                                    paths=[record(chosen)])
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                         [str(folder.resolve()), "--query", "q"])
+        self.assertEqual(state[0], (f"echo ~/{relative}/{{first,chosen\\ file}}").encode())
+
+    def test_slashless_environment_expression_still_delegates(self):
+        state = self.run_completion("echo $OV_TEST_ROOT")
+        self.assertEqual(state[0], b"echo $OV_TEST_ROOT")
         self.assertEqual(state[2], b"1")
         self.assertFalse(self.args_file.exists())
+
+    def test_missing_path_uses_its_longest_existing_directory(self):
+        state = self.run_completion("echo " + str(self.base / "missing") + "/part")
+        self.assertEqual(state[2], b"0")
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                         [str(self.base.resolve()), "--query", "missing/part"])
+
+    def test_unresolved_abbreviated_seed_stays_a_cwd_query(self):
+        project = self.base / "project"
+        project.mkdir()
+        (project / ".git").mkdir()
+        nested = project / "nested"
+        nested.mkdir()
+        selected = os.fsencode(nested / "src" / "tui" / "buffer.rs")
+        state = self.run_completion("echo sr/tu/bu/", paths=[record(selected)], cwd=nested)
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                         [str(nested.resolve()), "--query", "sr/tu/bu/"])
+        self.assertEqual(state[0], b"echo src/tui/buffer.rs")
+        self.assertEqual(state[3:], [selected])
+
+    def test_existing_prefix_keeps_full_fuzzy_remainder(self):
+        project = self.base / "project"
+        source = project / "src"
+        source.mkdir(parents=True)
+        selected = os.fsencode(source / "tui" / "buffer.rs")
+        state = self.run_completion("echo src/tu/bu/", paths=[record(selected)], cwd=project)
+        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
+                         [str(source.resolve()), "--query", "tu/bu/"])
+        self.assertEqual(state[0], b"echo src/tui/buffer.rs")
 
 
 if __name__ == "__main__":

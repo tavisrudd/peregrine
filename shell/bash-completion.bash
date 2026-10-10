@@ -152,7 +152,9 @@ _ov_smart_completion() {
         _ov_completion_fallback
         return
     fi
-    local query=$_ov_cur directory='' prefix='' path_root=$PWD env_name env_rest env_value rest dir_part quoted_dir
+    local query=$_ov_cur directory='' prefix='' path_root env_name env_rest env_value
+    local seed_path anchor consumed component candidate quoted_dir
+    path_root=$(builtin pwd -P) || return
     if [[ "$_ov_cur" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(/.*)?$ ]]; then
         env_name=${BASH_REMATCH[1]}
         env_rest=${BASH_REMATCH[2]}
@@ -170,67 +172,92 @@ _ov_smart_completion() {
             _ov_completion_fallback
             return
         fi
-        env_value=${!env_name-}
-        if [[ -z "$env_rest" || "$env_value" != /* || ! -d "$env_value" ]]; then
+        if [[ -z "$env_rest" ]]; then
             _ov_completion_fallback
             return
         fi
-        directory=$env_value
-        path_root=$env_value
-        # Quote the expansion itself: a variable may contain spaces or globs.
+        env_value=${!env_name-}
+        if [[ "$env_value" != /* || ! -d "$env_value" ]]; then
+            _ov_completion_fallback
+            return
+        fi
+        anchor=$env_value
+        seed_path=${env_rest#/}
+        # Keep the variable expansion as shell source and quote any admitted
+        # path components that follow it.
         prefix="\"$prefix\"/"
-        rest=${env_rest#/}
-        query=$rest
-        dir_part=''
-        if [[ "$rest" == */ ]]; then
-            dir_part=${rest%/}
-            query=''
-        elif [[ "$rest" == */* ]]; then
-            dir_part=${rest%/*}
-            query=${rest##*/}
-        fi
-        if [[ -n "$dir_part" && -d "$env_value/$dir_part" ]]; then
-            directory="$env_value/$dir_part"
-            path_root=$directory
-            printf -v quoted_dir '%q' "$dir_part"
-            prefix+="$quoted_dir/"
-        fi
     elif [[ "$_ov_cur" == */* ]]; then
-        local typed_directory=${_ov_cur%/*} expanded_directory
-        query=${_ov_cur##*/}
         if [[ "$_ov_cur" == \~/* ]]; then
             [[ "${HOME-}" == /* ]] || { _ov_completion_fallback; return; }
-            expanded_directory=$HOME
-            if [[ "$typed_directory" != '~' ]]; then
-                expanded_directory+="/${typed_directory:2}"
-            fi
-        else
-            expanded_directory=${typed_directory:-/}
-        fi
-        if [[ ! -d "$expanded_directory" ]]; then
-            _ov_completion_fallback
-            return
-        fi
-        directory=$(CDPATH='' builtin cd -- "$expanded_directory" && builtin pwd -P) || return
-        path_root=$directory
-        if [[ "$_ov_cur" == \~/* ]]; then
-            # This prefix is shell source for the completed Readline word.
+            [[ -d "$HOME" ]] || { _ov_completion_fallback; return; }
+            anchor=$HOME
+            seed_path=${_ov_cur:2}
+            # Keep the tilde expandable in the resulting Readline word.
             # shellcheck disable=SC2088
             prefix='~/'
-            if [[ "$typed_directory" != '~' ]]; then
-                printf -v quoted_dir '%q' "${typed_directory:2}"
-                prefix+="$quoted_dir/"
-            fi
-        elif [[ -z "$typed_directory" ]]; then
-            prefix='/'
         else
-            printf -v quoted_dir '%q' "$typed_directory"
-            prefix="$quoted_dir/"
+            if [[ "$_ov_cur" == /* ]]; then
+                anchor=/
+                seed_path=${_ov_cur#/}
+                prefix=/
+            else
+                anchor=$path_root
+                seed_path=$_ov_cur
+            fi
         fi
+    elif [[ -n "$prefix" ]]; then
+        # An environment expression without a slash is not a path seed.
+        _ov_completion_fallback
+        return
+    else
+        anchor=$path_root
+        seed_path=$_ov_cur
+    fi
+    # A brace list has one shared base. It is usable only when that exact
+    # base exists; do not admit a shorter prefix and change its meaning.
+    if [[ -n "$brace_prefix" ]]; then
+        local brace_base
+        if [[ -z "$brace_path" ]]; then
+            brace_base=$path_root
+        elif [[ "$brace_path" == \~/* ]]; then
+            [[ "${HOME-}" == /* ]] || return
+            brace_base="$HOME/${brace_path:2}"
+        elif [[ "$brace_path" == /* ]]; then
+            brace_base=$brace_path
+        else
+            brace_base="$path_root/$brace_path"
+        fi
+        [[ -d "$brace_base" ]] || return
+        directory=$(CDPATH='' builtin cd -- "$brace_base" && builtin pwd -P) || return
+        path_root=$directory
+        query=${_ov_cur##*/}
+    else
+        # Consume the longest existing directory prefix. Any unresolved
+        # suffix remains byte-for-byte the query, including its final slash.
+        consumed=''
+        while [[ "$seed_path" == */* ]]; do
+            component=${seed_path%%/*}
+            if [[ "$anchor" == / ]]; then candidate=/; else candidate="$anchor/"; fi
+            candidate+="$consumed$component"
+            [[ -d "$candidate" ]] || break
+            consumed+="$component/"
+            seed_path=${seed_path#*/}
+        done
+        query=$seed_path
+        directory=$anchor
+        if [[ -n "$consumed" ]]; then
+            if [[ "$anchor" == / ]]; then directory=/; else directory="$anchor/"; fi
+            directory+="$consumed"
+            directory=${directory%/}
+            printf -v quoted_dir '%q' "$consumed"
+            prefix+="$quoted_dir"
+        fi
+        directory=$(CDPATH='' builtin cd -- "$directory" && builtin pwd -P) || return
+        path_root=$directory
     fi
     # Bare words search the invoking directory; path words search their directory.
     # The separate array action retains ov pick's ordinary project-root default.
-    local args=("${directory:-$PWD}" --query "$query")
+    local args=("$directory" --query "$query")
     if ov_pick_files "${args[@]}"; then
         if [[ -n "$brace_prefix" ]]; then
             _ov_completion_splice "$brace_before" "$_ov_after" "$brace_cur" '' "$path_root" "$brace_prefix"

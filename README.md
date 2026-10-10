@@ -258,10 +258,14 @@ the command line unchanged. Text after the cursor survives; when the cursor is
 inside a word, a separator keeps its remaining text from becoming part of a
 selected filename.
 
-Bare words search the shell’s current directory. A `~/`, absolute or relative
-directory prefix starts the picker in that directory; the last path component
-becomes the query, and a trailing slash starts with an empty query. Inside a
-brace list such as `src/directory/{summary.rs,q}`, completion uses
+Bare words search the shell’s current directory. For a `~/`, absolute or
+relative path seed, the picker starts in the longest existing directory prefix
+and keeps the full remaining text as its query, including any slashes or a
+trailing slash. If no typed directory component exists, a relative seed starts
+from the shell’s current directory and remains whole as the query. For example,
+`sr/tu/bu/` remains the query from the current directory when `sr/` does not
+exist; if `src/` exists for `src/tu/bu/`, the picker starts there with `tu/bu/`.
+Inside a brace list such as `src/directory/{summary.rs,q}`, completion uses
 `src/directory` and the active item text before the cursor (`q`, or empty after
 the comma). It preserves earlier items and inserts multiple picks as comma-separated
 items within the same braces.
