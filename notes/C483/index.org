@@ -145,3 +145,22 @@ about 1,800 and 1,500 instructions. This small preparation cost is above the
 tight null spread and accompanies the new prefix; it is not a warm input or
 draw allocation increase. No additional source retention or repeated sweep
 was needed.
+
+The measured release arms are source-identical to control =428498e0= and
+admitted candidate =dd3f2586=, built with Rust 1.99.0. The reused control was
+retained during the preceding fix; the candidate was retained before its
+commit, with only this card's owned changes. Reproduction uses those committed
+revisions through [[file-rev:dd3f2586:scripts/retain-bin.sh][the retention script]]
+with =--tests= and the candidate revision's corpus. The default corpus is
+supplemented by the review report, window plan, renderer design and review card;
+the synthetic source corpus uses the comparison script's default generation.
+The review card fixture has SHA-256
+=4018c1988a22e426a9a0858db726751f44b397e44ca0545c8b76f5488c74bf33=.
+Run [[file-rev:dd3f2586:scripts/bench_ab.py][the comparison script]] with the
+retained viewer and paired test arms, =--cpu 18 --scroll-cpus 18 --picker=,
+six rounds and widths 100 and 54. For the direct title supplement, run each
+paired test executable's ignored =relayout_harness= with =OV_RELAYOUT_FILE=
+set to that fixture, =OV_RELAYOUT_COLS= set to each width, and
+=OV_RELAYOUT_REPS= set to four and eight. Rotate control, candidate and null
+through all six orders and subtract the four-repetition instruction count
+from eight before dividing by four.
