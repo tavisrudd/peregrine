@@ -1761,16 +1761,23 @@ finds the symbol answers. Source modes ask these backends:
   starts a server of its own, so it costs no indexing; with no warm server, or
   no answer within a few seconds, it passes to the next backend. It finds
   methods, fields and names from other files and crates exactly.
-- `core/xref-dumb-jump` matches per-language definition lines (functions, types
-  and similar top-level names) across the project's files of the same language
-  with `rg`.
+- `core/xref-dumb-jump` matches per-language definition lines across the
+  project's files of the same language with `rg`: functions, macros, types, enum
+  variants, struct and class fields, constants and top-level variables, and
+  modules. The text around the name at point narrows the kind it looks for:
+  `x.len()` finds a method, `x.len` a field, `Name::core` a type or module,
+  `name!` a macro, `-> Name` a type, and `(name` an Emacs Lisp function. Lines
+  where the name sits in a comment or a string are skipped. When no rule
+  matches anywhere, it lists the other lines that mention the name, with the
+  prompt `Mentions:`; a single mention opens directly and says so in the echo
+  area.
 
 `M-k` (`core/xref-find-references`) lists the places that use the symbol at
 point, its definition included, with the same backends and the same rules: the
 uses of a local binding by scope, everything the warm language server knows for
-Rust, otherwise every line naming the symbol as a whole word in the project's
-files of the same language (lexical, so it can include unrelated uses of the
-same name). The list reads in order, the current file first; a single use opens
+Rust, otherwise every line naming the symbol as a whole word, outside comments
+and strings, in the project's files of the same language (lexical, so it can
+include unrelated uses of the same name). The list reads in order, the current file first; a single use opens
 directly.
 
 The `M-.` and `M-k` picker previews the selected result in the window, as the

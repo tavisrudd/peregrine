@@ -52,15 +52,19 @@ pub(crate) struct Location {
     pub(crate) snippet: String,
 }
 
-/// The 1-based character column of the first whole occurrence of `name` in
-/// `line`: not part of a longer symbol of `mode`'s text.
-pub(crate) fn name_column(line: &str, name: &str, mode: &'static MajorMode) -> Option<usize> {
-    line.match_indices(name).find_map(|(at, _)| {
+/// The byte offsets of every whole occurrence of `name` in `line`: not
+/// part of a longer symbol of `mode`'s text.
+pub(crate) fn name_offsets<'a>(
+    line: &'a str,
+    name: &'a str,
+    mode: &'static MajorMode,
+) -> impl Iterator<Item = usize> + 'a {
+    line.match_indices(name).filter_map(move |(at, _)| {
         let before = line[..at].chars().next_back();
         let after = line[at + name.len()..].chars().next();
         (!before.is_some_and(|ch| mode.symbol_char(ch))
             && !after.is_some_and(|ch| mode.symbol_char(ch)))
-        .then(|| line[..at].chars().count() + 1)
+        .then_some(at)
     })
 }
 
@@ -70,6 +74,10 @@ pub(crate) enum Answer {
     /// The identifier is defined at these locations; later backends are
     /// not asked.
     Found(Vec<Location>),
+    /// No definition, but these places name the identifier: dumb-jump's
+    /// fallback word search. A later backend that finds definitions answers
+    /// instead.
+    Mentions(Vec<Location>),
     /// This backend found nothing or cannot say; ask the next one.
     Pass,
 }
@@ -134,15 +142,24 @@ pub(crate) fn available(mode: &'static MajorMode) -> bool {
     backends(mode).next().is_some()
 }
 
+/// What a search found: locations, and whether they only mention the
+/// identifier rather than define it.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub(crate) struct Found {
+    pub(crate) locations: Vec<Location>,
+    pub(crate) mentions: bool,
+}
+
 /// Ask `mode`'s backends for `search` of the query's identifier. They run
 /// at once, each in its own job, and answer in order: the first backend that
 /// finds something answers, and the jobs after it are cancelled; a backend
-/// error ends the search. No locations means no backend found any.
+/// error ends the search. Mentions answer only when no later backend finds
+/// definitions. No locations means no backend found any.
 pub(crate) fn find(
     search: Search,
     query: &XrefQuery,
     permit: &WorkerPermit,
-) -> Result<Vec<Location>, String> {
+) -> Result<Found, String> {
     if !available(query.mode) {
         return Err(format!(
             "No definition search for {}",
@@ -152,7 +169,7 @@ pub(crate) fn find(
     let mut found = ask(search, backends(query.mode), query, permit)?;
     if search == Search::References {
         // References read in order: the origin's file first, then by path.
-        found.sort_by(|a, b| {
+        found.locations.sort_by(|a, b| {
             (a.path != query.origin, &a.path, a.line, a.column).cmp(&(
                 b.path != query.origin,
                 &b.path,
@@ -172,7 +189,7 @@ fn ask(
     backends: impl Iterator<Item = &'static dyn XrefBackend>,
     query: &XrefQuery,
     permit: &WorkerPermit,
-) -> Result<Vec<Location>, String> {
+) -> Result<Found, String> {
     let query = Arc::new(query.clone());
     // Starting every backend at once spares a later one the wait for an
     // earlier one's pass; dropping the remaining jobs cancels them.
@@ -186,6 +203,7 @@ fn ask(
             (backend.name(), job)
         })
         .collect();
+    let mut mentions = None;
     for (name, job) in jobs {
         let answer = loop {
             if let Some(answer) = job.poll() {
@@ -195,14 +213,25 @@ fn ask(
             std::thread::sleep(BACKEND_POLL);
         };
         match answer {
-            Ok(Answer::Found(locations)) if !locations.is_empty() => return Ok(locations),
+            Ok(Answer::Found(locations)) if !locations.is_empty() => {
+                return Ok(Found {
+                    locations,
+                    mentions: false,
+                })
+            }
+            Ok(Answer::Mentions(locations)) if !locations.is_empty() && mentions.is_none() => {
+                mentions = Some(locations);
+            }
             Ok(_) => {}
             Err(error) => {
                 return Err(format!("{}: {error}", name.render(NameDisplay::Qualified)));
             }
         }
     }
-    Ok(Vec::new())
+    Ok(mentions.map_or_else(Found::default, |locations| Found {
+        locations,
+        mentions: true,
+    }))
 }
 
 #[cfg(test)]
@@ -239,7 +268,9 @@ mod tests {
             point: text.find("width +"),
             ..query(&RUST_MODE)
         };
-        let found = find(Search::Definitions, &query, &WorkerPermit::for_test()).unwrap();
+        let found = find(Search::Definitions, &query, &WorkerPermit::for_test())
+            .unwrap()
+            .locations;
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 2);
         assert_eq!(found[0].snippet, "let width = 3;");
@@ -259,18 +290,16 @@ mod tests {
     }
 
     #[test]
-    fn name_columns_skip_longer_symbols() {
+    fn name_offsets_skip_longer_symbols() {
         use crate::mode::EMACS_LISP_MODE;
+        let first = |line, name, mode| name_offsets(line, name, mode).next();
+        assert_eq!(first("let width = widths[w];", "w", &RUST_MODE), Some(19));
+        assert_eq!(first("λ fn run() {}", "run", &RUST_MODE), Some(6));
         assert_eq!(
-            name_column("let width = widths[w];", "w", &RUST_MODE),
-            Some(20)
+            first("(defun ov-run-x ov-run)", "ov-run", &EMACS_LISP_MODE),
+            Some(16)
         );
-        assert_eq!(name_column("λ fn run() {}", "run", &RUST_MODE), Some(6));
-        assert_eq!(
-            name_column("(defun ov-run-x ov-run)", "ov-run", &EMACS_LISP_MODE),
-            Some(17)
-        );
-        assert_eq!(name_column("nothing here", "run", &RUST_MODE), None);
+        assert_eq!(first("nothing here", "run", &RUST_MODE), None);
     }
 
     #[test]
@@ -331,6 +360,44 @@ mod tests {
 
     static SLOW: Slow = Slow;
 
+    /// A backend that only mentions the name, on line 5.
+    struct Mentioning;
+
+    impl XrefBackend for Mentioning {
+        fn name(&self) -> Name {
+            Name::core("xref-mentions")
+        }
+
+        fn definitions(&self, _: &XrefQuery, _: &WorkerPermit) -> Result<Answer, String> {
+            Ok(Answer::Mentions(vec![Location {
+                path: PathBuf::from("/repo/source"),
+                line: 5,
+                column: None,
+                snippet: String::new(),
+            }]))
+        }
+    }
+
+    static MENTIONS: Mentioning = Mentioning;
+
+    #[test]
+    fn mentions_answer_only_without_a_later_definition() {
+        let permit = WorkerPermit::for_test();
+        let ask_chain = |chain: &[&'static dyn XrefBackend]| {
+            ask(
+                Search::Definitions,
+                chain.iter().copied(),
+                &query(&RUST_MODE),
+                &permit,
+            )
+            .unwrap()
+        };
+        let found = ask_chain(&[&MENTIONS, &FINDS]);
+        assert_eq!((found.locations[0].line, found.mentions), (3, false));
+        let found = ask_chain(&[&MENTIONS, &PASSES]);
+        assert_eq!((found.locations[0].line, found.mentions), (5, true));
+    }
+
     #[test]
     fn the_first_backend_that_finds_answers() {
         let permit = WorkerPermit::for_test();
@@ -342,10 +409,10 @@ mod tests {
                 &permit,
             )
         };
-        let lines = |found: Vec<Location>| found.iter().map(|at| at.line).collect::<Vec<_>>();
+        let lines = |found: Found| found.locations.iter().map(|at| at.line).collect::<Vec<_>>();
         assert_eq!(lines(ask_chain(&[&PASSES, &FINDS, &LATER]).unwrap()), [3]);
         assert_eq!(lines(ask_chain(&[&LATER, &FINDS]).unwrap()), [9]);
-        assert!(ask_chain(&[&PASSES]).unwrap().is_empty());
+        assert_eq!(ask_chain(&[&PASSES]).unwrap(), Found::default());
         assert_eq!(
             ask_chain(&[&PASSES, &BROKEN, &FINDS]).unwrap_err(),
             "core/xref-broken: broken"

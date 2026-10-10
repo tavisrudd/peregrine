@@ -18,7 +18,7 @@ use crate::document::project_root_with_permit;
 use crate::mode::MajorMode;
 use crate::paths::display_home_path;
 use crate::resource::ResourceBytes;
-use crate::xref::{Location, Search, XrefQuery, SEARCH_DEADLINE};
+use crate::xref::{Found, Location, Search, XrefQuery, SEARCH_DEADLINE};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use regex::Regex;
 use std::{
@@ -28,9 +28,9 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-/// A finished search: the canonical origin, the project root and the
-/// locations found.
-type Searched = (PathBuf, PathBuf, Vec<Location>);
+/// A finished search: the canonical origin, the project root and what it
+/// found.
+type Searched = (PathBuf, PathBuf, Found);
 
 /// What a finished search calls for when nothing has shown yet.
 #[derive(Debug, PartialEq)]
@@ -71,6 +71,9 @@ pub(super) struct XrefPicker {
     cursor: usize,
     dirty: bool,
     results: Vec<Location>,
+    /// Whether the results only name the identifier: no backend found a
+    /// definition, and dumb-jump listed its mentions instead.
+    mentions: bool,
     selected: usize,
     /// The echo-area message: an error or an empty result.
     echo: Option<String>,
@@ -173,6 +176,7 @@ impl XrefPicker {
             query,
             dirty: false,
             results: Vec::new(),
+            mentions: false,
             selected: 0,
             echo: None,
             job: None,
@@ -187,6 +191,7 @@ impl XrefPicker {
     fn submit(&mut self) {
         self.job = None;
         self.results.clear();
+        self.mentions = false;
         self.locations.clear();
         self.selected = 0;
         self.dirty = false;
@@ -243,6 +248,7 @@ impl XrefPicker {
     fn invalidate_query(&mut self) {
         self.job = None;
         self.results.clear();
+        self.mentions = false;
         self.locations.clear();
         self.selected = 0;
         self.echo = None;
@@ -257,11 +263,11 @@ impl XrefPicker {
         match result {
             Ok((origin, root, found)) => {
                 (self.origin, self.root, self.resolved) = (origin, root, true);
-                self.echo = found.is_empty().then(|| match self.search {
+                self.echo = found.locations.is_empty().then(|| match self.search {
                     Search::Definitions => format!("No definition found for {}", self.query),
                     Search::References => format!("No references found for {}", self.query),
                 });
-                self.results = found;
+                (self.results, self.mentions) = (found.locations, found.mentions);
                 self.locations = self.group_locations();
             }
             Err(error) => self.echo = Some(error),
@@ -363,6 +369,12 @@ impl XrefPicker {
         }
     }
 
+    /// What to say when the one result followed is only a mention.
+    pub(super) fn jump_note(&self) -> Option<String> {
+        self.mentions
+            .then(|| format!("No definition of {}; only mention", self.query))
+    }
+
     pub(super) fn unique_result(&self) -> Option<Location> {
         (!self.dirty && self.results.len() == 1).then(|| self.results[0].clone())
     }
@@ -427,6 +439,9 @@ impl XrefPicker {
         // than one prompt string.
         let counter = selection_counter(self.selected, self.results.len(), 99_999);
         let prompt = match self.search {
+            Search::Definitions if self.mentions => {
+                format!("{SEARCH_PROMPT_STYLE}{counter}  Mentions: \x1b[0m")
+            }
             Search::Definitions => format!("{SEARCH_PROMPT_STYLE}{counter}  Definition: \x1b[0m"),
             Search::References => format!("{SEARCH_PROMPT_STYLE}{counter}  References: \x1b[0m"),
         };
@@ -521,6 +536,7 @@ mod tests {
                     snippet: format!("fn make_item_{line}() {{}}"),
                 })
                 .collect(),
+            mentions: false,
             selected: 1,
             echo: None,
             job: None,
@@ -565,6 +581,7 @@ mod tests {
             cursor: query.len(),
             dirty: false,
             results: Vec::new(),
+            mentions: false,
             selected: 0,
             echo: None,
             job: None,

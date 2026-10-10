@@ -301,10 +301,15 @@ The draw-path change is neutral against the parent: identical =--print=
 output, instruction ratios within the A/A null, and unchanged source scroll
 harness frame times at 100 and 54 columns.
 
-* TODO Dumb-jump rule upgrades
+* DONE Dumb-jump rule upgrades
 :PROPERTIES:
 :ADDED: [2026-10-09 Fri 19:53]
 :ID: org:01a123bc-aa8e-710a-a51e-c599269a13fa
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 14:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: 7d503636-fd05-40b5-b369-c1f7f0055044
 :END:
 
 Borrow what dumb-jump does that we do not: context typing from the text
@@ -317,6 +322,50 @@ Found while checking the split: the Rust rule misses =const fn= (so =M-.= on
 =Name::core= finds nothing), and =identifier_at= stops at =-=, so an Elisp
 name such as =ov-open= at point becomes =ov=. Identifier characters should
 come from the mode.
+
+Delivered: each language's rules are a table in =src/xref/dumb_jump/rules.rs=
+(Rust, Python, Go, JavaScript and TypeScript, Emacs Lisp), tagged with the kind
+they define (function, macro, type, enum variant, field, variable, module) and
+carrying example lines that must and must not match, checked in process and
+through =rg=. Rust now finds =const fn=, =unsafe= and =extern= functions,
+=macro_rules!=, unions, enum variants and struct fields; the other languages
+gained methods, arrow functions, class fields, Go short declarations and struct
+fields, and Emacs Lisp =cl-defmethod=, =defalias=, mode definitions,
+=cl-defstruct= and =provide=. The text around the name at point narrows the
+kinds (a call, a method call, a field access, a path, a macro call, a type
+position, a Lisp call or variable) whenever some hit is of a wanted kind, so a
+wrong guess never loses the only answer. Hits whose name is in a comment or
+string on its line are dropped, for definitions and references alike. A name
+no rule defines lists its other mentions under the prompt =Mentions:=; a
+single mention opens with an echo-area note. The Emacs Lisp symbol defect was
+already fixed by the locals task's =MajorMode::symbol_char=; a test now covers
+hyphenated and =*=-suffixed names here too. The details are in
+=docs/context/navigation-and-pickers.org=.
+
+Design points that shaped it:
+- The regex engine has no lookahead, so a rule's name cannot end in a
+  boundary check without consuming the next character; the symbol boundary is
+  checked in code around each rule's captured name, which also gives the exact
+  column.
+- =rg= searches only each rule's head up to the name, with Unicode classes off,
+  and the full rules confirm each line in process. A field rule's tail made the
+  =rg= search about four times slower, and Unicode classes such as =\p{L}= did
+  the same. With this split a search costs about 2 ms more than the single
+  regex it replaced (about 20 against 18 ms on this repository, one pinned
+  core), nearly all of it =rg= running the larger alternation. That cost is
+  accepted for the added kinds.
+- The field rules over-match: struct literal fields with a type-like value and
+  parameter lists split over lines look like declarations. Up to 400 lines are
+  read before narrowing so they cannot crowd out real definitions in the
+  80-result list. The tags-query task below would remove them.
+- Results in other files now read by path and line; the old order used the
+  distance from point's line number in another file, which meant nothing.
+- The jump note travels on the =OpenJob= (=src/tui/async_open.rs=, outside the
+  listed paths), because an open clears the frame's echo notice when it lands.
+
+Limits: comments and strings spanning lines (block comment interiors, Python
+docstrings, Rust raw strings) are not seen, and a path qualifier
+(=xref::Location=) does not yet prefer the file of that module.
 
 * TODO Tags-query confirmation for project search
 :PROPERTIES:

@@ -24,7 +24,7 @@ use crate::tui::{
     keymap::{Command, Name, NameDisplay},
 };
 use crate::xref::{
-    dumb_jump::DumbJump,
+    dumb_jump::{rules as definition_rules, rules::DefinitionRules, DumbJump},
     locals::{Locals, LocalsGrammar},
     lsp::{LanguageServer, Lsp, RaMultiplex},
     XrefBackend,
@@ -61,7 +61,7 @@ pub(crate) struct MajorMode {
     outline_presentation: Option<&'static dyn OutlinePresentation>,
     row_projection: Option<&'static dyn RowProjection>,
     highlight: Option<&'static dyn Highlight>,
-    definition_rules: Option<&'static dyn DefinitionRules>,
+    definition_rules: Option<&'static DefinitionRules>,
     xref_backends: Option<&'static [&'static dyn XrefBackend]>,
     locals: Option<&'static LocalsGrammar>,
     language_server: Option<&'static LanguageServer>,
@@ -245,9 +245,9 @@ impl MajorMode {
         self.lineage().find_map(|mode| mode.keyword_faces)
     }
 
-    /// The `xref-dumb-jump` rule for lines that define a name in files of
-    /// this mode.
-    pub(crate) fn definition_rules(&'static self) -> Option<&'static dyn DefinitionRules> {
+    /// The `xref-dumb-jump` rules for lines that define a name in files of
+    /// this mode, and for the text around a use.
+    pub(crate) fn definition_rules(&'static self) -> Option<&'static DefinitionRules> {
         self.lineage().find_map(|mode| mode.definition_rules)
     }
 
@@ -279,12 +279,15 @@ impl MajorMode {
 
     /// Whether `ch` can be part of a symbol in this mode's text.
     pub(crate) fn symbol_char(&'static self, ch: char) -> bool {
-        ch == '_'
-            || ch.is_alphanumeric()
-            || self
-                .lineage()
-                .find_map(|mode| mode.symbol_chars)
-                .is_some_and(|chars| chars.contains(ch))
+        ch == '_' || ch.is_alphanumeric() || self.symbol_chars().contains(ch)
+    }
+
+    /// The characters besides letters, digits and `_` that a symbol of this
+    /// mode's text may contain.
+    pub(crate) fn symbol_chars(&'static self) -> &'static str {
+        self.lineage()
+            .find_map(|mode| mode.symbol_chars)
+            .unwrap_or("")
     }
 
     /// What makes the buffer special, for a buffer the session makes
@@ -686,57 +689,6 @@ impl Highlight for ModuleHighlight {
     }
 }
 
-/// Where a mode's text defines a name: the per-mode data of the
-/// `xref-dumb-jump` backend.
-pub(crate) trait DefinitionRules: Sync {
-    /// A regular expression matching a line that defines `name`, which the
-    /// caller has escaped.
-    fn pattern(&self, name: &str) -> String;
-}
-
-struct RustDefinitions;
-struct PythonDefinitions;
-struct ElispDefinitions;
-struct GoDefinitions;
-/// JavaScript and TypeScript.
-struct ScriptDefinitions;
-
-impl DefinitionRules for RustDefinitions {
-    fn pattern(&self, name: &str) -> String {
-        format!(
-            r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:fn|struct|enum|trait|type|const|static|mod)\s+{name}\b"
-        )
-    }
-}
-
-impl DefinitionRules for PythonDefinitions {
-    fn pattern(&self, name: &str) -> String {
-        format!(r"^\s*(?:async\s+)?(?:def|class)\s+{name}\b")
-    }
-}
-
-impl DefinitionRules for ElispDefinitions {
-    fn pattern(&self, name: &str) -> String {
-        format!(
-            r"^\s*\((?:cl-)?(?:defun|defmacro|defsubst|defvar|defconst|defcustom|defgroup|defface|define-minor-mode|use-package)\s+{name}(?:[\s)]|$)"
-        )
-    }
-}
-
-impl DefinitionRules for GoDefinitions {
-    fn pattern(&self, name: &str) -> String {
-        format!(r"^\s*(?:func\s+(?:\([^)]*\)\s*)?|type\s+|var\s+|const\s+){name}\b")
-    }
-}
-
-impl DefinitionRules for ScriptDefinitions {
-    fn pattern(&self, name: &str) -> String {
-        format!(
-            r"^\s*(?:(?:export|default|declare|async)\s+)*(?:function|class|interface|type|const|let|var)\s+{name}\b"
-        )
-    }
-}
-
 /// rust-analyzer through `ra-multiplex`, shared with the user's editor.
 static RUST_LANGUAGE_SERVER: LanguageServer = LanguageServer {
     language_id: "rust",
@@ -1068,7 +1020,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
     name: Name::core("rust-mode"),
     label: "Rust",
     doc: Some("Rust source with its symbol outline"),
-    definition_rules: Some(&RustDefinitions),
+    definition_rules: Some(&definition_rules::RUST),
     highlight: Some(&RustHighlight),
     symbols: Some(&Grammar {
         language: || tree_sitter_rust::LANGUAGE.into(),
@@ -1089,7 +1041,7 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     name: Name::core("python-mode"),
     label: "Python",
     doc: Some("Python source with its symbol outline"),
-    definition_rules: Some(&PythonDefinitions),
+    definition_rules: Some(&definition_rules::PYTHON),
     symbols: Some(&Grammar {
         language: || tree_sitter_python::LANGUAGE.into(),
         outline: source_outline::declarations,
@@ -1108,7 +1060,7 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
     name: Name::core("js-mode"),
     label: "JavaScript",
     doc: Some("JavaScript source with its symbol outline"),
-    definition_rules: Some(&ScriptDefinitions),
+    definition_rules: Some(&definition_rules::SCRIPT),
     symbols: Some(&Grammar {
         language: || tree_sitter_javascript::LANGUAGE.into(),
         outline: source_outline::declarations,
@@ -1138,7 +1090,7 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     name: Name::core("typescript-mode"),
     label: "TypeScript",
     doc: Some("TypeScript source with its symbol outline"),
-    definition_rules: Some(&ScriptDefinitions),
+    definition_rules: Some(&definition_rules::SCRIPT),
     symbols: Some(&Grammar {
         language: || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         outline: source_outline::declarations,
@@ -1172,7 +1124,7 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
     name: Name::core("go-mode"),
     label: "Go",
     doc: Some("Go source with its symbol outline"),
-    definition_rules: Some(&GoDefinitions),
+    definition_rules: Some(&definition_rules::GO),
     symbols: Some(&Grammar {
         language: || tree_sitter_go::LANGUAGE.into(),
         outline: source_outline::declarations,
@@ -1221,7 +1173,7 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     name: Name::core("emacs-lisp-mode"),
     label: "ELisp",
     doc: Some("Emacs Lisp source with its definition outline"),
-    definition_rules: Some(&ElispDefinitions),
+    definition_rules: Some(&definition_rules::EMACS_LISP),
     highlight: Some(&ElispHighlight),
     symbols: Some(&Grammar {
         language: || tree_sitter_elisp::LANGUAGE.into(),

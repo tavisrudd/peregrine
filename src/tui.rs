@@ -6207,22 +6207,30 @@ fn follow_xref(
 }
 
 /// Follows an `M-.` result for `name` and records the open's status,
-/// returning the open job to wait on.
+/// returning the open job to wait on. `note` shows in the echo area once
+/// point has landed.
 fn open_xref_result(
     runtime: &mut frame_state::SessionRuntime,
     result: &crate::xref::Location,
     name: &str,
+    note: Option<String>,
 ) -> Option<OpenJob> {
-    let job = follow_xref(
+    let Some(job) = follow_xref(
         &mut runtime.navigation,
         &mut runtime.messages,
         result,
         name,
         runtime.frame.display.requested,
-    )?;
+    ) else {
+        // Point moved in the window's own buffer: it has landed already.
+        if let Some(note) = note {
+            show_xref_jump_note(runtime, note);
+        }
+        return None;
+    };
     runtime.messages.push(job.opening_status());
     runtime.frame.echo.notice = None;
-    Some(job)
+    Some(job.with_note(note))
 }
 
 /// Acts on a finished `M-.` search that has not shown anything: follows a
@@ -6234,7 +6242,9 @@ fn settle_xref_search(
 ) {
     match picker.settled() {
         xref::Settled::Jump(result) => {
-            if let Some(job) = open_xref_result(runtime, &result, picker.query()) {
+            if let Some(job) =
+                open_xref_result(runtime, &result, picker.query(), picker.jump_note())
+            {
                 *pending_open = Some(job);
             }
         }
@@ -6245,6 +6255,13 @@ fn settle_xref_search(
             }
         }
     }
+}
+
+/// Says why an `M-.` jump landed where it did, such as on the only mention
+/// of a name with no definition. The opened file replaces the window's view,
+/// so the note goes to the frame's echo area for a few seconds.
+fn show_xref_jump_note(runtime: &mut frame_state::SessionRuntime, note: String) {
+    runtime.frame.echo.notice = Some((note, Some(Instant::now() + Duration::from_secs(5))));
 }
 
 /// Whether `input` means the user moved on from a pending `M-.` search: a
@@ -8224,6 +8241,7 @@ fn run_core(
             }
             if let Some(job) = &pending_source_open {
                 if let Some(opened) = job.poll() {
+                    let note = job.note().map(str::to_owned);
                     pending_source_open = None;
                     runtime.navigation.app.echo_message = None;
                     match opened {
@@ -8234,7 +8252,8 @@ fn run_core(
                                 &mut runtime.frame.input.overlay,
                                 *destination,
                                 runtime.frame.display.requested,
-                            );
+                            )
+                            .map(|job| job.with_note(note));
                             if let Some(job) = &pending_source_open {
                                 runtime.messages.push(job.opening_status());
                             }
@@ -8281,6 +8300,9 @@ fn run_core(
                                 runtime.messages.push(job.opening_status());
                             }
                             runtime.frame.echo.notice = None;
+                            if let Some(note) = note {
+                                show_xref_jump_note(&mut runtime, note);
+                            }
                         }
                         Err(error) => {
                             if runtime.frame.display.initial_resource.pending() {
@@ -8573,8 +8595,9 @@ fn run_core(
                     if let Some(candidate) = unique {
                         // A unique result is followed at once, like a link.
                         let name = picker.query().to_owned();
+                        let note = picker.jump_note();
                         runtime.frame.input.overlay = Overlay::None;
-                        if let Some(job) = open_xref_result(&mut runtime, &candidate, &name) {
+                        if let Some(job) = open_xref_result(&mut runtime, &candidate, &name, note) {
                             pending_source_open = Some(job);
                         }
                     }
@@ -10337,7 +10360,9 @@ fn run_core(
                 XrefAction::Open(candidate) => {
                     runtime.navigation.clear_echo();
                     picker.close(&mut runtime.navigation);
-                    if let Some(job) = open_xref_result(&mut runtime, &candidate, picker.query()) {
+                    if let Some(job) =
+                        open_xref_result(&mut runtime, &candidate, picker.query(), None)
+                    {
                         pending_source_open = Some(job);
                     }
                     runtime.frame.display.redraw = true;

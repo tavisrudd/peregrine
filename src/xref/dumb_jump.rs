@@ -1,12 +1,24 @@
 //! `xref-dumb-jump`: project-wide definition search with per-mode line
 //! rules over ripgrep, after the Emacs package of that name. It knows no
 //! scope, so it suits names defined at top level; the mode supplies the
-//! rule through [`DefinitionRules`](crate::mode::DefinitionRules).
+//! rules through [`DefinitionRules`].
+//!
+//! One `rg` run looks for every rule of the mode at once. Each hit is then
+//! classified by the rules it matches, and the text around the name at
+//! point (a call, a field access, a type position) keeps only the kinds of
+//! definition it can refer to, when any hit is of such a kind. Hits whose
+//! name lies in a comment or a string on its line are dropped. When no rule
+//! matches anywhere, every other line naming the symbol answers as a
+//! mention.
 
+pub(crate) mod rules;
+
+use self::rules::{DefinitionRules, LineSyntax};
 use super::{Answer, Location, XrefBackend, XrefQuery, SEARCH_DEADLINE};
 use crate::mode::MajorMode;
 use crate::tui::keymap::{Name, NameDisplay};
 use crate::worker::{Ended, WorkerPermit};
+use regex::bytes::Regex;
 use serde_json::Value;
 use std::{collections::HashSet, path::Path, process::Command};
 
@@ -27,33 +39,22 @@ impl XrefBackend for DumbJump {
     }
 
     fn definitions(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
-        search(
-            permit,
-            &query.root,
-            &query.origin,
-            query.mode,
-            query.origin_line,
-            &query.identifier,
-        )
-        .map(|found| {
-            if found.is_empty() {
-                Answer::Pass
-            } else {
-                Answer::Found(found)
-            }
+        let found = search(permit, query)?;
+        if !found.is_empty() {
+            return Ok(Answer::Found(found));
+        }
+        // As dumb-jump, a name no rule finds lists the other lines naming it.
+        let mut mentions = search_references(permit, query, RESULT_LIMIT)?;
+        mentions.retain(|at| at.path != query.origin || at.line != query.origin_line);
+        Ok(if mentions.is_empty() {
+            Answer::Pass
+        } else {
+            Answer::Mentions(mentions)
         })
     }
 
     fn references(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
-        search_references(
-            permit,
-            &query.root,
-            &query.origin,
-            query.mode,
-            query.origin_line,
-            &query.identifier,
-        )
-        .map(|found| {
+        search_references(permit, query, REFERENCE_LIMIT).map(|found| {
             if found.is_empty() {
                 Answer::Pass
             } else {
@@ -63,9 +64,188 @@ impl XrefBackend for DumbJump {
     }
 }
 
-/// The pattern of a line that defines `identifier` in files of `mode`.
-fn definition_pattern(mode: &'static MajorMode, identifier: &str) -> Option<String> {
-    Some(mode.definition_rules()?.pattern(&regex::escape(identifier)))
+/// The capture group of the name in a rule's regular expression.
+const NAME_GROUP: &str = "name";
+
+/// One rule for one name: its kind, its regular expression with the name
+/// captured, and the expression that overrules it.
+struct NamedRule {
+    kind: rules::DefinitionKind,
+    regex: Regex,
+    unless: Option<Regex>,
+}
+
+/// A mode's rules for one name: the search pattern and each rule.
+struct NamedRules {
+    pattern: String,
+    rules: Vec<NamedRule>,
+}
+
+impl NamedRules {
+    /// The kinds of definition `line` makes of the name, each with the
+    /// name's byte offset: rules whose name stands as a whole symbol of
+    /// `mode`'s text.
+    fn matches<'a>(
+        &'a self,
+        line: &'a str,
+        mode: &'static MajorMode,
+    ) -> impl Iterator<Item = (rules::DefinitionKind, usize)> + 'a {
+        self.rules.iter().filter_map(move |rule| {
+            if rule
+                .unless
+                .as_ref()
+                .is_some_and(|unless| unless.is_match(line.as_bytes()))
+            {
+                return None;
+            }
+            let name = rule.regex.captures(line.as_bytes())?.name(NAME_GROUP)?;
+            let before = line[..name.start()].chars().next_back();
+            let after = line[name.end()..].chars().next();
+            (!before.is_some_and(|ch| mode.symbol_char(ch))
+                && !after.is_some_and(|ch| mode.symbol_char(ch)))
+            .then_some((rule.kind, name.start()))
+        })
+    }
+}
+
+/// `rules` with `identifier` in place of `JJJ`. `rg` searches only each
+/// rule's head, up to the name, without Unicode classes: the rest of a rule
+/// (a field's type, an enum variant's ending) made its search several times
+/// slower, so each line it reports is checked against the whole rule here. The regular
+/// expressions have no lookahead, so the end of the symbol is checked on
+/// each match rather than in the pattern; `rg` gets a word boundary where
+/// one holds.
+fn named_rules(rules: &DefinitionRules, identifier: &str) -> Result<NamedRules, String> {
+    let capitalized = identifier.chars().next().is_some_and(char::is_uppercase);
+    let escaped = regex::escape(identifier);
+    // The search runs without Unicode classes, which made `rg` slower, so
+    // its word boundary holds only after an ASCII word character.
+    let ends_in_word = identifier
+        .chars()
+        .next_back()
+        .is_some_and(|ch| ch == '_' || ch.is_ascii_alphanumeric());
+    let searched = if ends_in_word {
+        format!(r"{escaped}\b")
+    } else {
+        escaped.clone()
+    };
+    let applying: Vec<_> = rules
+        .rules
+        .iter()
+        .filter(|rule| capitalized || !rule.capitalized)
+        .collect();
+    let mut heads: Vec<_> = applying
+        .iter()
+        .map(|rule| {
+            let head = rule
+                .regex
+                .split_once("JJJ")
+                .map_or(rule.regex, |(head, _)| head);
+            format!("(?:{head}{searched})")
+        })
+        .collect();
+    heads.sort();
+    heads.dedup();
+    let pattern = format!("(?-u){}", heads.join("|"));
+    let captured = format!("(?P<{NAME_GROUP}>{escaped})");
+    let compile = |pattern: &str, name: &str| {
+        // Without Unicode classes, as for `rg`: they made compiling a
+        // search's rules cost more than matching its lines.
+        Regex::new(&format!("(?-u){}", pattern.replace("JJJ", name)))
+            .map_err(|error| error.to_string())
+    };
+    let rules = applying
+        .iter()
+        .map(|rule| {
+            Ok(NamedRule {
+                kind: rule.kind,
+                regex: compile(rule.regex, &captured)?,
+                unless: rule
+                    .unless
+                    .map(|unless| compile(unless, &escaped))
+                    .transpose()?,
+            })
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(NamedRules { pattern, rules })
+}
+
+/// The text left and right of the query's identifier at point, when point
+/// is on it.
+fn use_context(query: &XrefQuery) -> Option<(String, String)> {
+    let source = query.source.as_deref()?;
+    let point = query.point?.min(source.len());
+    let start = source[..point]
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |at| at + 1);
+    let end = source[point..]
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .map_or(source.len(), |at| point + at);
+    let line = std::str::from_utf8(&source[start..end]).ok()?;
+    let point = point - start;
+    let at = super::name_offsets(line, &query.identifier, query.mode)
+        .find(|at| (*at..=at + query.identifier.len()).contains(&point))?;
+    Some((
+        line[..at].to_owned(),
+        line[at + query.identifier.len()..].to_owned(),
+    ))
+}
+
+/// Whether byte `at` of `line` is code: not inside a comment or a string
+/// that the line itself opens. Comments and strings that span lines are not
+/// seen.
+fn in_code(syntax: &LineSyntax, line: &str, at: usize) -> bool {
+    enum State {
+        Code,
+        Quoted(char),
+        Comment(&'static str),
+    }
+    let mut state = State::Code;
+    let mut chars = line[..at.min(line.len())].char_indices();
+    while let Some((index, ch)) = chars.next() {
+        let rest = &line[index..];
+        match state {
+            State::Code => {
+                if syntax
+                    .line_comments
+                    .iter()
+                    .any(|token| rest.starts_with(token))
+                {
+                    return false;
+                }
+                if let Some((open, close)) = syntax
+                    .block_comments
+                    .iter()
+                    .find(|(open, _)| rest.starts_with(open))
+                {
+                    state = State::Comment(close);
+                    for _ in 1..open.chars().count() {
+                        chars.next();
+                    }
+                } else if syntax.quotes.contains(&ch) {
+                    state = State::Quoted(ch);
+                }
+            }
+            State::Quoted(quote) => {
+                if ch == '\\' {
+                    chars.next();
+                } else if ch == quote {
+                    state = State::Code;
+                }
+            }
+            State::Comment(close) => {
+                if rest.starts_with(close) {
+                    for _ in 1..close.chars().count() {
+                        chars.next();
+                    }
+                    state = State::Code;
+                }
+            }
+        }
+    }
+    matches!(state, State::Code)
 }
 
 /// Standard base64, as rg's JSON output uses for non-UTF-8 data.
@@ -93,12 +273,16 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-fn candidate_from_json(
-    line: &str,
-    root: &Path,
-    name: &str,
-    mode: &'static MajorMode,
-) -> Option<Location> {
+/// One line `rg` reported: its location, and the line's text for the
+/// rules.
+struct Hit {
+    location: Location,
+    text: String,
+}
+
+/// The hit an `rg --json` line reports, its column on the first whole
+/// occurrence of `name` that `mode`'s line syntax counts as code.
+fn hit_from_json(line: &str, root: &Path, name: &str, mode: &'static MajorMode) -> Option<Hit> {
     let event: Value = serde_json::from_str(line).ok()?;
     if event.get("type")?.as_str()? != "match" {
         return None;
@@ -120,95 +304,143 @@ fn candidate_from_json(
     };
     let line = data.get("line_number")?.as_u64()? as usize;
     let lines = data.get("lines")?;
-    let mut decoded;
     let text = match lines.get("text").and_then(Value::as_str) {
-        Some(text) => text,
+        Some(text) => text.to_owned(),
         None => {
-            decoded = base64_decode(lines.get("bytes")?.as_str()?)?;
+            let mut decoded = base64_decode(lines.get("bytes")?.as_str()?)?;
             crate::input_safety::replace_invalid_utf8(&mut decoded);
-            std::str::from_utf8(&decoded).ok()?
+            String::from_utf8(decoded).ok()?
         }
     };
     let snippet: String = crate::input_safety::sanitize_label(text.trim())
         .chars()
         .take(180)
         .collect();
-    Some(Location {
-        path,
-        line,
-        column: super::name_column(text, name, mode),
-        snippet,
+    let syntax = mode.definition_rules().map(|rules| &rules.syntax);
+    let column = super::name_offsets(&text, name, mode)
+        .find(|at| syntax.is_none_or(|syntax| in_code(syntax, &text, *at)))
+        .map(|at| text[..at].chars().count() + 1);
+    Some(Hit {
+        location: Location {
+            path,
+            line,
+            column,
+            snippet,
+        },
+        text,
     })
 }
 
-/// Search the project at `root` for definitions of `identifier` in files of
-/// the origin's mode, `mode`.
-fn search(
-    permit: &WorkerPermit,
-    root: &Path,
-    origin: &Path,
-    mode: &'static MajorMode,
-    origin_line: usize,
-    identifier: &str,
-) -> Result<Vec<Location>, String> {
-    let pattern = definition_pattern(mode, identifier).ok_or_else(|| {
+/// Search the project for definitions of the query's identifier in files
+/// of its mode, keeping the kinds the use at point can refer to.
+fn search(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>, String> {
+    let rules = query.mode.definition_rules().ok_or_else(|| {
         format!(
             "No definition rule for {}",
-            mode.name.render(NameDisplay::Qualified)
+            query.mode.name.render(NameDisplay::Qualified)
         )
     })?;
-    run_search(
+    let named = named_rules(rules, &query.identifier)?;
+    let hits = run_search(
         permit,
-        root,
-        origin,
-        mode,
-        origin_line,
-        identifier,
+        query,
         &["--max-count=8"],
-        &pattern,
+        &named.pattern,
         RESULT_LIMIT,
-    )
+    )?;
+    let wanted = use_context(query)
+        .and_then(|(left, right)| rules.context_kinds(&left, &right))
+        .filter(|kinds| !kinds.is_empty());
+    // Each definition with the kinds its line gives the name, landing on
+    // the name a rule matched in code.
+    let definitions: Vec<_> = hits
+        .into_iter()
+        .filter_map(|mut hit| {
+            let matches: Vec<_> = named
+                .matches(&hit.text, query.mode)
+                .filter(|(_, at)| in_code(&rules.syntax, &hit.text, *at))
+                .collect();
+            let at = matches.first()?.1;
+            hit.location.column = Some(hit.text[..at].chars().count() + 1);
+            let wanted =
+                wanted.is_some_and(|wanted| matches.iter().any(|(kind, _)| wanted.contains(kind)));
+            Some((hit.location, wanted))
+        })
+        .collect();
+    let narrowed = definitions.iter().any(|(_, wanted)| *wanted);
+    let mut found = sorted_from_origin(
+        query,
+        definitions
+            .into_iter()
+            .filter(|(_, wanted)| !narrowed || *wanted)
+            .map(|(location, _)| location),
+    );
+    found.truncate(RESULT_LIMIT);
+    Ok(found)
 }
 
-/// Search the project at `root` for every line naming `identifier` as a
-/// whole symbol in files of `mode`: lexical references, from text alone.
+/// Search the project for every line naming the query's identifier as a
+/// whole symbol in code, in files of its mode: lexical references, from
+/// text alone.
 fn search_references(
     permit: &WorkerPermit,
-    root: &Path,
-    origin: &Path,
-    mode: &'static MajorMode,
-    origin_line: usize,
-    identifier: &str,
+    query: &XrefQuery,
+    limit: usize,
 ) -> Result<Vec<Location>, String> {
     // The generic search puts every backend's references in reading order.
-    run_search(
+    let hits = run_search(
         permit,
-        root,
-        origin,
-        mode,
-        origin_line,
-        identifier,
+        query,
         &["--fixed-strings", "--word-regexp"],
-        identifier,
-        REFERENCE_LIMIT,
-    )
+        &query.identifier,
+        limit,
+    )?;
+    Ok(sorted_from_origin(
+        query,
+        hits.into_iter().map(|hit| hit.location),
+    ))
 }
 
-/// Runs `rg` with `pattern` and `extra` arguments over `mode`'s files under
-/// `root`, keeping lines where `identifier` stands as a whole symbol, up to
-/// `limit`, ordered from the origin outward.
-#[allow(clippy::too_many_arguments)] // The two searches' shared inputs; a struct would only rename them.
+/// `locations` from the origin outward, as dumb-jump ranks them: the
+/// origin's file first, nearest above point first, then other files by
+/// path and line.
+fn sorted_from_origin(
+    query: &XrefQuery,
+    locations: impl Iterator<Item = Location>,
+) -> Vec<Location> {
+    let mut locations: Vec<_> = locations.collect();
+    locations.sort_by(|a, b| {
+        let key = |at: &Location| {
+            let here = at.path == query.origin;
+            (
+                !here,
+                !here || at.line > query.origin_line,
+                if here {
+                    at.line.abs_diff(query.origin_line)
+                } else {
+                    0
+                },
+            )
+        };
+        key(a)
+            .cmp(&key(b))
+            .then_with(|| a.path.cmp(&b.path))
+            .then(a.line.cmp(&b.line))
+    });
+    locations
+}
+
+/// Runs `rg` with `pattern` and `extra` arguments over the files of the
+/// query's mode under its root, keeping lines where the identifier stands
+/// as a whole symbol in code, up to `limit`.
 fn run_search(
     permit: &WorkerPermit,
-    root: &Path,
-    origin: &Path,
-    mode: &'static MajorMode,
-    origin_line: usize,
-    identifier: &str,
+    query: &XrefQuery,
     extra: &[&str],
     pattern: &str,
     limit: usize,
-) -> Result<Vec<Location>, String> {
+) -> Result<Vec<Hit>, String> {
+    let (root, mode) = (&query.root, query.mode);
     let mut command = Command::new("rg");
     command
         .args(extra)
@@ -235,7 +467,7 @@ fn run_search(
         .arg("--")
         .arg(pattern)
         .arg(root);
-    let mut candidates = Vec::new();
+    let mut hits = Vec::new();
     let mut seen = HashSet::new();
     let mut pending = Vec::new();
     // Parse whole lines as they stream in; stop `rg` once the list is full.
@@ -245,15 +477,15 @@ fn run_search(
             let mut start = 0;
             while let Some(end) = pending[start..].iter().position(|byte| *byte == b'\n') {
                 let line = String::from_utf8_lossy(&pending[start..start + end]);
-                if let Some(candidate) = candidate_from_json(&line, root, identifier, mode)
-                    .filter(|candidate| candidate.column.is_some())
+                if let Some(hit) = hit_from_json(&line, root, &query.identifier, mode)
+                    .filter(|hit| hit.location.column.is_some())
                 {
-                    if seen.insert((candidate.path.clone(), candidate.line)) {
-                        candidates.push(candidate);
+                    if seen.insert((hit.location.path.clone(), hit.location.line)) {
+                        hits.push(hit);
                     }
                 }
                 start += end + 1;
-                if candidates.len() >= limit {
+                if hits.len() >= limit {
                     return false;
                 }
             }
@@ -263,38 +495,43 @@ fn run_search(
         .map_err(|error| format!("Could not start rg: {error}"))?;
     match output.ended {
         Ended::Cancelled => return Err("Definition search cancelled".to_owned()),
-        Ended::TimedOut if candidates.is_empty() => {
-            return Err("Definition search timed out".to_owned())
-        }
+        Ended::TimedOut if hits.is_empty() => return Err("Definition search timed out".to_owned()),
         Ended::Exited(status)
-            if !status.success() && status.code() != Some(1) && candidates.is_empty() =>
+            if !status.success() && status.code() != Some(1) && hits.is_empty() =>
         {
             return Err(format!("rg exited with {status}"));
         }
         _ => {}
     }
-    candidates.sort_by_key(|candidate| {
-        (
-            candidate.path != origin,
-            candidate.path != origin || candidate.line > origin_line,
-            candidate.line.abs_diff(origin_line),
-            candidate.path.clone(),
-        )
-    });
-    Ok(candidates)
+    Ok(hits)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::mode::{EMACS_LISP_MODE, RUST_MODE};
     use crate::worker::WorkerJob;
-    use regex::Regex;
     use std::{path::PathBuf, sync::Arc};
+
+    /// A Rust query for `name` from line 1 of `origin`, with no text at point.
+    fn rust_query(root: &Path, origin: &Path, name: &str) -> XrefQuery {
+        XrefQuery {
+            identifier: name.to_owned(),
+            origin: origin.to_owned(),
+            origin_line: 1,
+            mode: &RUST_MODE,
+            root: root.to_owned(),
+            source: None,
+            point: None,
+        }
+    }
 
     #[test]
     fn rg_snippets_lose_terminal_controls() {
         let line = r#"{"type":"match","data":{"path":{"text":"evil.rs"},"lines":{"text":"fn x() {} // \u001b]2;PWNED\u0007\ttail\r\n"},"line_number":3}}"#;
-        let candidate = candidate_from_json(line, Path::new("/repo"), "x", &RUST_MODE).unwrap();
+        let candidate = hit_from_json(line, Path::new("/repo"), "x", &RUST_MODE)
+            .unwrap()
+            .location;
         assert_eq!(candidate.snippet, "fn x() {} // ?]2;PWNED? tail");
     }
 
@@ -314,8 +551,9 @@ mod tests {
                 }
             });
             let candidate =
-                candidate_from_json(&event.to_string(), Path::new("/repo"), "needle", &RUST_MODE)
-                    .unwrap();
+                hit_from_json(&event.to_string(), Path::new("/repo"), "needle", &RUST_MODE)
+                    .unwrap()
+                    .location;
             let expected = if path.get("text").is_some() {
                 b"/repo/ordinary.rs".as_slice()
             } else {
@@ -347,7 +585,7 @@ mod tests {
         let found = WorkerJob::spawn_with_deadline(
             "Byte definition regression",
             SEARCH_DEADLINE,
-            move |permit| search(permit, &search_root, &origin, &RUST_MODE, 1, "needle"),
+            move |permit| search(permit, &rust_query(&search_root, &origin, "needle")),
         )
         .wait_result()
         .unwrap();
@@ -367,20 +605,287 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    /// The modes with dumb-jump rules, one per rule table.
+    fn ruled_modes() -> [&'static MajorMode; 5] {
+        use crate::mode::{GO_MODE, PYTHON_MODE, TYPESCRIPT_MODE};
+        [
+            &RUST_MODE,
+            &PYTHON_MODE,
+            &GO_MODE,
+            &TYPESCRIPT_MODE,
+            &EMACS_LISP_MODE,
+        ]
+    }
+
+    /// The name a rule's examples use: `Test` for a rule of capitalized
+    /// names.
+    fn example_name(rule: &rules::DefinitionRule) -> &'static str {
+        if rule.capitalized {
+            "Test"
+        } else {
+            "test"
+        }
+    }
+
     #[test]
-    fn rules_are_definition_shaped() {
-        let rust = definition_pattern(&RUST_MODE, "run").unwrap();
-        let re = Regex::new(&rust).unwrap();
-        assert!(re.is_match("pub(crate) async fn run() {}"));
-        assert!(!re.is_match("let run = 1;"));
-        let elisp = Regex::new(&definition_pattern(&EMACS_LISP_MODE, "ov-open").unwrap()).unwrap();
-        assert!(elisp.is_match("(defun ov-open (file) file)"));
-        // A Lisp name may end in punctuation and must not match a longer one.
-        let starred =
-            Regex::new(&definition_pattern(&EMACS_LISP_MODE, "ov-open*").unwrap()).unwrap();
-        assert!(starred.is_match("(defun ov-open* (file) file)"));
-        assert!(starred.is_match("(defvar ov-open*)"));
-        assert!(!elisp.is_match("(defun ov-open-file (file) file)"));
+    fn every_rule_matches_its_examples_and_not_its_counterexamples() {
+        for mode in ruled_modes() {
+            let rules = mode.definition_rules().unwrap();
+            for rule in rules.rules {
+                let name = example_name(rule);
+                let named =
+                    named_rules(&DefinitionRules::for_test(std::slice::from_ref(rule)), name)
+                        .unwrap();
+                let search = Regex::new(&named.pattern).unwrap();
+                for line in rule.tests {
+                    assert!(search.is_match(line.as_bytes()), "{}: {line:?}", rule.regex);
+                    assert!(named.matches(line, mode).next().is_some(), "{line:?}");
+                }
+                for line in rule.not {
+                    assert!(
+                        named.matches(line, mode).next().is_none(),
+                        "{} matched {line:?}",
+                        rule.regex
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rg_runs_every_mode_s_rules() {
+        if Command::new("rg").arg("--version").output().is_err() {
+            return;
+        }
+        for mode in ruled_modes() {
+            let rules = mode.definition_rules().unwrap();
+            for name in ["test", "Test"] {
+                let named = named_rules(rules, name).unwrap();
+                let lines: Vec<_> = rules
+                    .rules
+                    .iter()
+                    .filter(|rule| example_name(rule) == name)
+                    .flat_map(|rule| rule.tests.iter())
+                    .map(|line| line.to_string())
+                    .collect();
+                if lines.is_empty() {
+                    continue;
+                }
+                let output = Command::new("rg")
+                    .args(["--count", "--no-config", "--", &named.pattern, "-"])
+                    .stdin(std::process::Stdio::piped())
+                    .stdout(std::process::Stdio::piped())
+                    .spawn()
+                    .and_then(|mut child| {
+                        use std::io::Write;
+                        child
+                            .stdin
+                            .take()
+                            .unwrap()
+                            .write_all(lines.join("\n").as_bytes())?;
+                        child.wait_with_output()
+                    })
+                    .unwrap();
+                let count = String::from_utf8_lossy(&output.stdout);
+                assert_eq!(
+                    count.trim(),
+                    lines.len().to_string(),
+                    "{}: {name}",
+                    mode.name.render(NameDisplay::Qualified)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn rg_accepts_a_non_ascii_name() {
+        if Command::new("rg").arg("--version").output().is_err() {
+            return;
+        }
+        let named = named_rules(&rules::RUST, "größe").unwrap();
+        let output = Command::new("rg")
+            .args(["--no-config", "--", &named.pattern, "-"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .and_then(|mut child| {
+                use std::io::Write;
+                child
+                    .stdin
+                    .take()
+                    .unwrap()
+                    .write_all(b"fn gr\xc3\xb6\xc3\x9fe() {}\n")?;
+                child.wait_with_output()
+            })
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+
+    #[test]
+    fn comments_and_strings_on_the_line_are_not_code() {
+        let rust = &rules::RUST.syntax;
+        let at = |line: &str| line.find("x").unwrap();
+        for line in ["x()", "f(\"a\\\"\", x)", "/* c */ x", "'a' x"] {
+            assert!(in_code(rust, line, at(line)), "{line:?}");
+        }
+        for line in ["// x", "f(); // x", "\"a x\"", "/* x */", "\"\\\" x\""] {
+            assert!(!in_code(rust, line, at(line)), "{line:?}");
+        }
+        let lisp = &rules::EMACS_LISP.syntax;
+        assert!(!in_code(lisp, "(f) ; x", 6));
+        let python = &rules::PYTHON.syntax;
+        assert!(!in_code(python, "'x'", 1));
+        assert!(!in_code(python, "# x", 2));
+    }
+
+    /// A temporary project of `files`, removed on drop.
+    struct Project(PathBuf);
+
+    impl Project {
+        fn new(tag: &str, files: &[(&str, &str)]) -> Self {
+            let root = std::env::temp_dir().join(format!("ov-xref-{tag}-{}", std::process::id()));
+            for (path, text) in files {
+                let path = root.join(path);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, text).unwrap();
+            }
+            Self(root.canonicalize().unwrap())
+        }
+
+        /// A query for the name at the first occurrence of `at` in `file`,
+        /// point on its first character.
+        fn query(&self, mode: &'static MajorMode, file: &str, at: &str, name: &str) -> XrefQuery {
+            let origin = self.0.join(file);
+            let text = std::fs::read_to_string(&origin).unwrap();
+            let point = text.find(at).unwrap() + at.find(name).unwrap();
+            XrefQuery {
+                identifier: name.to_owned(),
+                origin_line: text[..point].matches('\n').count() + 1,
+                origin,
+                mode,
+                root: self.0.clone(),
+                source: Some(Arc::new(crate::resource::ResourceBytes::new(
+                    text.into_bytes(),
+                ))),
+                point: Some(point),
+            }
+        }
+
+        /// What dumb-jump answers for `query`, as file names and lines.
+        fn answer(&self, query: &XrefQuery) -> (&'static str, Vec<(String, usize)>) {
+            let places = |found: Vec<Location>| {
+                found
+                    .iter()
+                    .map(|at| {
+                        let file = at.path.strip_prefix(&self.0).unwrap();
+                        (file.to_string_lossy().into_owned(), at.line)
+                    })
+                    .collect()
+            };
+            match DumbJump
+                .definitions(query, &WorkerPermit::for_test())
+                .unwrap()
+            {
+                Answer::Found(found) => ("found", places(found)),
+                Answer::Mentions(found) => ("mentions", places(found)),
+                Answer::Pass => ("pass", Vec::new()),
+            }
+        }
+    }
+
+    impl Drop for Project {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn rg_available() -> bool {
+        Command::new("rg").arg("--version").output().is_ok()
+    }
+
+    #[test]
+    fn the_use_context_narrows_rust_definitions() {
+        if !rg_available() {
+            return;
+        }
+        let project = Project::new(
+            "rust-context",
+            &[
+                (
+                    "lib.rs",
+                    "pub struct Items {\n    len: usize,\n}\n\nimpl Items {\n    pub const fn len(&self) -> usize {\n        3\n    }\n}\n\npub mod core {}\n\npub(crate) const fn core() {}\n\npub enum Answer {\n    Found(u8),\n    Pass,\n}\n",
+                ),
+                (
+                    "uses.rs",
+                    "fn f(items: Items) -> Answer {\n    items.len();\n    items.len;\n    core::x();\n    core();\n    Found(1)\n}\n",
+                ),
+            ],
+        );
+        let ask =
+            |at: &str, name: &str| project.answer(&project.query(&RUST_MODE, "uses.rs", at, name));
+        let lib = |line: usize| ("found", vec![("lib.rs".to_owned(), line)]);
+        assert_eq!(ask("items.len()", "len"), lib(6));
+        assert_eq!(ask("items.len;", "len"), lib(2));
+        assert_eq!(ask("core::x", "core"), lib(11));
+        assert_eq!(ask("core()", "core"), lib(13));
+        assert_eq!(ask("Found(1)", "Found"), lib(16));
+        // A type position keeps only the type.
+        assert_eq!(ask("-> Answer", "Answer"), lib(15));
+    }
+
+    #[test]
+    fn lisp_names_keep_their_hyphens_and_calls_find_functions() {
+        if !rg_available() {
+            return;
+        }
+        let project = Project::new(
+            "elisp",
+            &[
+                (
+                    "ov.el",
+                    "(defvar ov-open nil)\n(defun ov-open (file) file)\n(defun ov-open-file (file) file)\n(defun ov-open* (file) file)\n",
+                ),
+                ("use.el", "(ov-open \"a\")\n(setq x ov-open)\n(ov-open* 1)\n"),
+            ],
+        );
+        let ask = |at: &str, name: &str| {
+            project.answer(&project.query(&EMACS_LISP_MODE, "use.el", at, name))
+        };
+        let ov = |line: usize| ("found", vec![("ov.el".to_owned(), line)]);
+        assert_eq!(ask("(ov-open \"a\")", "ov-open"), ov(2));
+        assert_eq!(ask("ov-open)", "ov-open"), ov(1));
+        // A name ending in punctuation, which has no word boundary.
+        assert_eq!(ask("(ov-open* 1)", "ov-open*"), ov(4));
+    }
+
+    #[test]
+    fn a_name_no_rule_finds_answers_with_its_mentions_outside_comments() {
+        if !rg_available() {
+            return;
+        }
+        let project = Project::new(
+            "mentions",
+            &[
+                (
+                    "a.rs",
+                    "fn f() {\n    helper!(x);\n    // helper here\n    let s = \"helper\";\n}\n",
+                ),
+                ("b.rs", "fn g() {\n    helper!(y);\n    helper!(z);\n}\n"),
+            ],
+        );
+        let b = |line: usize| ("b.rs".to_owned(), line);
+        // Other files read by path and line, not by distance from point.
+        let query = project.query(&RUST_MODE, "a.rs", "helper!(x)", "helper");
+        assert_eq!(project.answer(&query), ("mentions", vec![b(2), b(3)]));
+        // The origin's own file comes first.
+        let from_b = project.query(&RUST_MODE, "b.rs", "helper!(z)", "helper");
+        assert_eq!(
+            project.answer(&from_b),
+            ("mentions", vec![b(2), ("a.rs".to_owned(), 2)])
+        );
+        let references =
+            search_references(&WorkerPermit::for_test(), &query, REFERENCE_LIMIT).unwrap();
+        assert_eq!(references.len(), 3, "{references:?}");
     }
 
     #[test]
@@ -401,15 +906,11 @@ mod tests {
             "fn z() {}\npub fn make_item() {}\nfn w() { make_item() }\n",
         )
         .unwrap();
-        let found = search_references(
-            &WorkerPermit::for_test(),
-            &root,
-            &origin,
-            &RUST_MODE,
-            3,
-            "make_item",
-        )
-        .unwrap();
+        let query = XrefQuery {
+            origin_line: 3,
+            ..rust_query(&root, &origin, "make_item")
+        };
+        let found = search_references(&WorkerPermit::for_test(), &query, REFERENCE_LIMIT).unwrap();
         let mut places: Vec<_> = found
             .iter()
             .map(|at| {
@@ -446,11 +947,7 @@ mod tests {
         std::fs::write(root.join("other.rs"), "struct Make_item;\n").unwrap();
         let found = search(
             &WorkerPermit::for_test(),
-            &root,
-            &origin,
-            &RUST_MODE,
-            1,
-            "make_item",
+            &rust_query(&root, &origin, "make_item"),
         )
         .unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
@@ -509,7 +1006,7 @@ mod tests {
                 let found = WorkerJob::spawn_with_deadline(
                     "Definition exclusion regression",
                     SEARCH_DEADLINE,
-                    move |permit| search(permit, &search_root, &origin, &RUST_MODE, 1, "needle"),
+                    move |permit| search(permit, &rust_query(&search_root, &origin, "needle")),
                 )
                 .wait_result()
                 .unwrap();
@@ -570,8 +1067,8 @@ mod tests {
                 .find(|at| {
                     let line_start = text[..*at].rfind('\n').map_or(0, |end| end + 1);
                     let line_end = text[*at..].find('\n').map_or(text.len(), |end| at + end);
-                    super::super::name_column(&text[line_start..line_end], name, &RUST_MODE)
-                        == Some(text[line_start..*at].chars().count() + 1)
+                    super::super::name_offsets(&text[line_start..line_end], name, &RUST_MODE)
+                        .any(|offset| line_start + offset == *at)
                 })
                 .unwrap_or(0);
             let query = XrefQuery {
@@ -609,7 +1106,9 @@ mod tests {
     fn a_non_utf8_file_name_is_kept_as_bytes() {
         // "caf\xe9.rs" in base64.
         let line = r#"{"type":"match","data":{"path":{"bytes":"Y2Fm6S5ycw=="},"lines":{"text":"fn x() {}\n"},"line_number":1}}"#;
-        let candidate = candidate_from_json(line, Path::new("/repo"), "x", &RUST_MODE).unwrap();
+        let candidate = hit_from_json(line, Path::new("/repo"), "x", &RUST_MODE)
+            .unwrap()
+            .location;
         use std::os::unix::ffi::OsStrExt;
         assert_eq!(candidate.path.as_os_str().as_bytes(), b"/repo/caf\xe9.rs");
         assert_eq!(base64_decode("aGVsbG8=").unwrap(), b"hello");

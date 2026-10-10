@@ -690,8 +690,8 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
 - Each =Location= carries the 1-based character column of the definition's
   name: locals from the binding's byte, the language server from its
   selection range (converted from its UTF-8 or UTF-16 units), dumb-jump from
-  the first whole occurrence of the name on the matched line
-  (=xref::name_column=). =follow_xref= opens a =FileLink= with that line, the
+  where the matching rule captured the name (references and mentions: the
+  first whole occurrence in code, =xref::name_offsets=). =follow_xref= opens a =FileLink= with that line, the
   name as =search= and the new =column= field; the source view lands point on
   the column (=aim_at_link=, or the new-view path) and its landing pulse
   covers the name at that offset (=LinkPulse::at=, =Canvas::pulse_columns_at=,
@@ -704,7 +704,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   resolves to it is kept). The language server asks =textDocument/references=
   with the declaration included, reading each target file once for snippets.
   Dumb-jump runs =rg --fixed-strings --word-regexp= and keeps lines where
-  =name_column= finds the name as a whole symbol. =xref::find= sorts
+  the name stands as a whole symbol outside comments and strings. =xref::find= sorts
   references into reading order, the origin's file first; the picker's
   "single result opens, several choose" rule is shared with =M-.=.
 - Nothing in =M-.= blocks the UI thread. =XrefPicker::new= does in-memory
@@ -774,9 +774,38 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   JavaScript and TypeScript), and passes the buffer's text and point's byte in
   the query. With no known column it passes no point, and locals passes.
 - =core/xref-dumb-jump= (=src/xref/dumb_jump.rs=) is the project-wide rule
-  search over ripgrep, set on =prog-mode=. It applies to modes with
-  =DefinitionRules= (per-mode definition-line regexes in =src/mode.rs=), and
-  knows no scope.
+  search over ripgrep, set on =prog-mode=, and knows no scope. It applies to
+  modes with =DefinitionRules=: the tables in =src/xref/dumb_jump/rules.rs=
+  (named from =src/mode.rs=), after dumb-jump's. Each =DefinitionRule= has a
+  =DefinitionKind=, a regular expression with =JJJ= for the name, an optional
+  =unless= expression that overrules it (a field rule rejects =name: None,=),
+  and =tests= and =not= example lines that a unit test runs in process and
+  through =rg=. =UseContext= entries match the text left and right of the name
+  at point and pick the kinds a use can refer to; =LineSyntax= gives a
+  language's line comments, same-line block comments and quotes.
+- One dumb-jump search builds =NamedRules= for the name: =rg= gets only each
+  rule's head up to the name, in one alternation with Unicode classes off
+  (=(?-u)=), and every reported line is checked in process against the whole
+  rules (byte regexes, also without Unicode classes). Unicode classes, and a
+  rule's tail after the name, each made the =rg= search several times slower.
+  The regex engine has no lookahead, so the end of the symbol is checked
+  around each rule's captured name with =MajorMode::symbol_char=; =rg= gets a
+  =\b= only after an ASCII word character. A hit whose name is in a comment or
+  string on its line (=in_code=) is dropped; comments and strings that span
+  lines are not seen. When the use's context names kinds and some hit has one,
+  only those hits remain. Up to 400 lines are read and the result is cut to 80
+  after narrowing. With no definition, the other lines naming the symbol answer
+  as =Answer::Mentions=, which =xref::find= returns only when no later backend
+  finds a definition (=Found::mentions=); the picker then says =Mentions:=, and
+  a single mention opens with a note carried on its =OpenJob= and shown in the
+  frame's echo area once it lands. Results read from the origin outward: the
+  origin's file first, nearest above point first, then other files by path and
+  line.
+- Measured on this repository with the =dumb_jump_cost= harness (release, one
+  pinned core): a definition search costs about 2 ms more than the single
+  regex it replaced (about 20 against 18 ms), nearly all in =rg= matching the
+  larger alternation; compiling a search's rules in process is under a
+  millisecond.
 - Dumb-jump search obtains inclusion globs from the mode loader, then applies
   root and nested =target=, =node_modules= and =result= exclusions last. Ripgrep's
   last matching glob wins. Explicit inclusions retain their existing ignore-file

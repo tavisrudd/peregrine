@@ -40,6 +40,9 @@ pub(super) fn captured_resource_is_usable(
 pub(super) struct OpenJob {
     inner: WorkerJob<Opened>,
     target: String,
+    /// What the echo area says once the open lands, such as why `M-.`
+    /// went there.
+    note: Option<String>,
 }
 
 impl OpenJob {
@@ -53,6 +56,7 @@ impl OpenJob {
         Self {
             inner: WorkerJob::spawn_waking(label, work),
             target,
+            note: None,
         }
     }
 
@@ -75,7 +79,18 @@ impl OpenJob {
         Self {
             target: display_home_path(&view.mark_key().0),
             inner: resume_buried_source(view),
+            note: None,
         }
+    }
+
+    /// This open, saying `note` in the echo area once it lands.
+    pub(super) fn with_note(self, note: Option<String>) -> Self {
+        Self { note, ..self }
+    }
+
+    /// The note to show once the open lands.
+    pub(super) fn note(&self) -> Option<&str> {
+        self.note.as_deref()
     }
 
     pub(super) fn opening_status(&self) -> String {
@@ -402,6 +417,7 @@ mod tests {
         let job = OpenJob {
             inner,
             target: "src/example.rs".to_owned(),
+            note: None,
         };
         assert_eq!(job.opening_status(), "Opening src/example.rs…");
         assert!(
