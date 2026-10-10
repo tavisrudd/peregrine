@@ -28,6 +28,19 @@ Use Bash and Java as contrasting providers. Remove their grammars from the viewe
 production linkage, load pinned libraries and versioned queries from an explicitly
 installed pack, and reuse the same Symbols capability and tree consumers.
 
+The spike is complete on the retained =c499-dynamic-grammars= branch at
+90b15a36. The [[file-rev:90b15a36:notes/C499/report--native-grammar-loading-2026-10-10.org][native loading report]] records
+implementation, independent review, full checks, terminal validation and release
+measurements. The executable is 20.67 MB compared with the static control's
+22.35 MB, with 1.80 MB of separate Bash and Java libraries. Outline and scroll
+parity hold; Java extraction adds about 0.75 percent instructions. First-use wall
+observations establish no precise difference against scheduling noise.
+
+Use optional pinned native packs; wholly new modes still need data-driven
+registration work. The completed branch remains unmerged and undeployed. This
+primary tracker retains its integration state so =c route 499= names the reviewed
+worktree and its exact completion commit.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a127e5-77dd-71fd-8693-a10cc1c0634e
