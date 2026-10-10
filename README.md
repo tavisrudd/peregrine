@@ -736,6 +736,14 @@ starts partway into the file. A newly opened view puts the cursor on the first r
 below the title, which has source text the cursor can move through; the title row
 itself has none.
 
+Org buffers with a top-level `meta` or `COMMENT meta` heading whose property drawer
+contains `CARD_ID` automatically enable the buffer-local `core/card-mode`.
+If that same drawer supplies `TODO_STATE`, the title shows the state before its
+text, using the standard TODO keyword color. Unknown states remain uncolored.
+The title keeps its existing width clipping and source-free row; reloads update
+the state and remove card mode when `CARD_ID` disappears. Filenames do not activate
+card mode, and ordinary Org titles remain unchanged.
+
 ### Help
 
 `?` opens `*help*` from any buffer (Org, Markdown, source, a commit view or

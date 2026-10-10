@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C483
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: activate a card minor mode for Org files with a meta heading and CARD_ID, displaying TODO_STATE before the title in standard TODO colors
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a12325-8cdb-7280-a1d3-acaca865cf56
 :ADDED: [2026-10-09 Fri 17:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 17:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C483 — Card minor mode with TODO state in title
 #+date: 2026-10-09
@@ -44,10 +49,18 @@ headings without =CARD_ID= keep their existing titles. Reloads update both
 activation and the displayed state without stale cached titles. Verify native
 files and generated card views, title wrapping and desktop/phone widths.
 
-* TODO Card minor mode with TODO state in title
+* DONE Card minor mode with TODO state in title
 :PROPERTIES:
 :ID: org:01a12325-8cdb-7280-a1d3-aca91b7d7fad
 :ADDED: [2026-10-09 Fri 17:10]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-09 Fri 17:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- State "DONE"       from "STARTED" [2026-10-09 Fri 18:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Expose card metadata as small Org mode facts and activate a buffer-local minor
@@ -62,3 +75,61 @@ behaviors can use it. Cover missing metadata, unrelated properties, unknown
 states, metadata changes on reload and mode removal when qualification ends.
 Record the behavior in README and affected context docs. Finish after the
 repository checks, real terminal checks and required rendering comparison.
+
+The mode capability lends one immutable card fact from canonical prepared Org
+property records. Its explicit =core/card-mode= identity and title state share
+that authority; there is no filename rule or retained activation flag. Closed
+drawers, exact top-level metadata headings and producer literal-key proofs bound
+eligibility. Guarded content replacement updates the fact, while sections and
+geometry changes retain it. The shared title row keeps its clipping, suppression
+and source-free correspondence.
+
+Title states use existing named keyword faces. Unsupported names remain
+uncolored, including custom =#+TODO= states without a named face; heading-kind
+fallback is not part of this title contract.
+
+The performance estimate is linear cold property traversal with cancellation
+checks and constant-time borrowed warm lookup. Buffer-only input layers borrow
+static slices and allocate nothing in their adapter. A styled card title adds
+at most three allocations per warmed relayout over the existing ordinary title
+path, without changing its allocation ceiling. No new per-frame source scan is
+expected; the small scalar lookup should stay below a tenth of a millisecond.
+The retained comparison covers shared print, source scrolling and picker paths;
+direct card title correctness and allocation tests cover the
+interactive-only prefix. CLI print has no interactive title row, so output
+parity is expected to remain exact.
+
+Full workspace tests, clippy and formatting pass. Real terminal checks at
+desktop and phone widths cover native and generated cards, published state
+changes and removal, search cancellation and resize. Opened screenshots show
+the named DONE face, title clipping and unchanged body layout. Warm metadata
+and buffer-mode adaptation allocate nothing; styled title relayout stays within
+the additional three-allocation budget.
+
+The bounded standard frame scenarios completed with inherited diagnostic
+boundaries rather than a fully green sweep. Source scenarios pass. Org and
+Markdown scroll header findings remain on [[file:../C444/index.org][header observation]];
+the exact retained control reproduces both Org paired-stage cell mismatches
+tracked by [[file:../C309/index.org][staged correspondence]]. Markdown's intermittent
+blank staged header remains the separate [[file:../C310/index.org][header boundary]],
+with its timing uncertainty. Markdown narrowing selected a fenced shell
+comment as a raw heading, making its outside-row assertion invalid; that
+selector defect is tracked by [[file:../C485/index.org][the narrowing observer]]. None of
+these scenarios exercises the changed card-title preparation; the focused
+completed-frame card checks pass.
+
+The final same-compiler release comparison uses six rotating rounds with an
+A/A null and fully enabled counters. Pretty CLI output is identical across
+the corpus and both widths. Instruction medians remain within observed
+layout/null variation; source scrolling has no failures and picker completion
+has no failures, with latency near the null spread. These measurements cover
+shared paths, not direct active card-title input latency.
+
+A direct retained-test comparison of the existing relayout harness uses the
+committed [[file:../C1/index.org][review card]] at widths 100 and 54, subtracting four
+from eight repetitions in each of six rotating control/candidate/null rounds.
+The styled title adds 0.34% and 0.24% instructions per reflow respectively,
+about 1,800 and 1,500 instructions. This small preparation cost is above the
+tight null spread and accompanies the new prefix; it is not a warm input or
+draw allocation increase. No additional source retention or repeated sweep
+was needed.

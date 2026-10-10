@@ -19,6 +19,14 @@ body and content-local label column. Header and blank companion clicks still
 focus the tree. Current data/position mappings retain their existing owners;
 geometry alone does not establish old painted candidate or buffer identity.
 
+The buffer-local =core/card-mode= identity is derived from the current mode's
+immutable card metadata capability, without a separate activation flag or
+filename rule. Its initially empty keymap sits beneath survey input during
+ordinary buffer interaction; overlays retain their own maps. Reload publication
+replaces metadata and activation together, while rejected publication keeps the
+installed facts authoritative. Generated Org modes inherit the capability and
+qualify only when their prepared text supplies actual metadata facts.
+
 * Modules
 - =src/tui/file_picker/release.rs=: project-listing lifetime tickets and worker
   retirement. Final picker drop moves listing storage and the current scan job

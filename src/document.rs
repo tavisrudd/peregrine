@@ -523,6 +523,10 @@ impl OutlineDocument {
             .get_or_init(|| Arc::new(crate::render::conversion::Facts::default()))
             .clone()
     }
+    pub(crate) fn card_metadata(&self) -> Option<structure::CardMetadata<'_>> {
+        self.mode.document()?.card_metadata(self)
+    }
+
     pub(crate) fn structure(&self) -> &structure::SourceFacts {
         self.prepared.structure.get_or_init(|| {
             Arc::new(
@@ -752,6 +756,13 @@ pub(crate) struct MarkdownDocument;
 impl Document for OrgDocument {
     fn org_source(&self) -> bool {
         true
+    }
+
+    fn card_metadata<'a>(
+        &self,
+        document: &'a OutlineDocument,
+    ) -> Option<structure::CardMetadata<'a>> {
+        document.structure().card_metadata()
     }
 
     fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {

@@ -289,6 +289,7 @@ impl SessionRuntime {
                 }),
                 survey::active(navigation),
                 navigation.primary.selection_session.is_some(),
+                navigation.card_metadata().is_some(),
             ),
             &[],
         );

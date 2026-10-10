@@ -96,6 +96,11 @@ result-number cell colors in completed frames at desktop and phone widths. It
 checks repeated forward and reverse moves, wrap, direction changes, query
 changes, resize and cancellation in Org and source views.
 
+The metadata-driven card check, =scripts/card_mode_check.py=, reads the title's
+actual state-cell foreground in completed desktop and phone frames. It checks
+state replacement, unknown-state fallback, removal of card qualification,
+ordinary search and resizing after reload.
+
 The event check asserts on completed terminal frames. It complements the
 manual screenshot review above; it does not replace visual review for a UI
 change.

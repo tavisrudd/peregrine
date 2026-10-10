@@ -274,14 +274,20 @@ pub(super) fn with_buffer_minor_modes(
     mut modes: Vec<KeyMode>,
     survey: bool,
     picker: bool,
-) -> Vec<KeyMode> {
+    card: bool,
+) -> std::borrow::Cow<'static, [KeyMode]> {
     if picker && modes.last() == Some(&KeyMode::EntrySearch) {
         modes.push(KeyMode::Picker);
     }
-    if modes.is_empty() && survey {
-        modes.push(KeyMode::Survey);
+    if modes.is_empty() {
+        return std::borrow::Cow::Borrowed(match (card, survey) {
+            (true, true) => &[KeyMode::Card, KeyMode::Survey],
+            (true, false) => &[KeyMode::Card],
+            (false, true) => &[KeyMode::Survey],
+            (false, false) => &[],
+        });
     }
-    modes
+    std::borrow::Cow::Owned(modes)
 }
 
 /// A focus transition cancels the old window's prefix even when both

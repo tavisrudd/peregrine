@@ -1294,6 +1294,12 @@ impl Navigation {
         self.major_mode().is_generated()
     }
 
+    pub(super) fn card_metadata(&self) -> Option<crate::document::structure::CardMetadata<'_>> {
+        self.major_mode()
+            .document()?
+            .card_metadata(&self.app.document)
+    }
+
     /// The major mode of the buffer on screen.
     pub(super) fn major_mode(&self) -> &'static MajorMode {
         self.source_view

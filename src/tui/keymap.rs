@@ -306,6 +306,8 @@ pub(crate) enum Mode {
     Confirm,
     /// Answering the survey questions of an Org buffer (`core/survey-mode`).
     Survey,
+    /// Prepared card metadata activates this buffer-local mode.
+    Card,
     Custom(u32),
 }
 
@@ -330,6 +332,7 @@ impl Mode {
             Self::Minibuffer => "minibuffer-mode",
             Self::Confirm => "confirm-mode",
             Self::Survey => "survey-mode",
+            Self::Card => "card-mode",
             Self::Custom(_) => "custom-mode",
         })
     }

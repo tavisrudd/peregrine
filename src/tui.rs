@@ -3474,12 +3474,24 @@ fn org_title_row(app: &App, starts_document: bool, max_width: usize) -> Option<S
         return None;
     }
     let title = distinct_org_title(app)?;
-    let title = shorten_label(&title, max_width.saturating_sub(label_width(LABEL)));
-    Some(format!(
-        "{}Title:\x1b[0m {}{title}\x1b[0m",
-        faces::ORG_DOCUMENT_INFO_KEYWORD,
-        faces::ORG_DOCUMENT_TITLE
-    ))
+    let state = app.document.card_metadata().and_then(|card| card.state);
+    let available = max_width.saturating_sub(label_width(LABEL));
+    let prefix_width = state.map_or(0, |state| label_width(state).saturating_add(1));
+    let title = shorten_label(&title, available.saturating_sub(prefix_width));
+    let label_face = faces::ORG_DOCUMENT_INFO_KEYWORD;
+    let title_face = faces::ORG_DOCUMENT_TITLE;
+    if let Some(state) = state.filter(|_| available > 0) {
+        let face = crate::render::ParagraphLayout::for_mode(app.major_mode).keyword_face(state);
+        let separator = if available > 1 { " " } else { "" };
+        let display = shorten_label(state, available.saturating_sub(separator.len()));
+        Some(format!(
+            "{label_face}Title:\x1b[0m {face}{display}\x1b[0m{separator}{title_face}{title}\x1b[0m"
+        ))
+    } else {
+        Some(format!(
+            "{label_face}Title:\x1b[0m {title_face}{title}\x1b[0m"
+        ))
+    }
 }
 
 /// Rows before the first row that maps to a source line. With a title row
@@ -9165,6 +9177,7 @@ fn run_core(
                         ),
                         survey::active(&runtime.navigation),
                         runtime.navigation.primary.selection_session.is_some(),
+                        runtime.navigation.card_metadata().is_some(),
                     ),
                     &[],
                 );
@@ -12955,6 +12968,173 @@ mod tests {
         }
         assert_eq!(view.echo_message(), None);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
+        let source = "#+TITLE: A long review title that retains its original text and Unicode λ detail\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: DONE\n:END:\n* Body\nParagraph.\n";
+        for width in [100, 54] {
+            let app = App::new(source, Path::new("ordinary-name.org"), width, 24);
+            let title = super::org_title_row(&app, true, width).unwrap();
+            assert!(super::strip_ansi(&title).starts_with("Title: DONE A long review title"));
+            let mut canvas = Canvas::new(width, 1);
+            canvas.text(0, 0, &title, width);
+            assert!(canvas
+                .row_text(0)
+                .starts_with("Title: DONE A long review title"));
+            assert_eq!(
+                canvas.palette.rgb_of(canvas.row(0)[7].fg),
+                super::faces::ORG_DONE.get().fg
+            );
+            assert!(super::label_width(&super::strip_ansi(&title)) <= width);
+            assert_eq!(app.view.source_lines[0], None);
+            assert!(super::org_title_row(&app, false, width).is_none());
+            let preview = app
+                .prepare_viewport_preview(false, &Default::default(), Some(1))
+                .unwrap();
+            assert_eq!(
+                super::strip_ansi(&preview.lines[0]),
+                super::strip_ansi(&app.rows()[0])
+            );
+            let clipped = super::org_title_row(&app, true, 9).unwrap();
+            let mut clipped_canvas = Canvas::new(9, 1);
+            clipped_canvas.text(0, 0, &clipped, 9);
+            assert_eq!(
+                clipped_canvas.palette.rgb_of(clipped_canvas.row(0)[7].fg),
+                super::faces::ORG_DONE.get().fg
+            );
+            assert!(super::label_width(&super::strip_ansi(&clipped)) <= 9);
+            let tiny = super::org_title_row(&app, true, 7).unwrap();
+            assert_eq!(super::strip_ansi(&tiny), "Title: ");
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    std::hint::black_box(app.document.card_metadata());
+                }
+            });
+            assert_eq!(allocations, 0, "warm fact lookup must borrow its owner");
+        }
+        for (property, prefix) in [
+            (":TODO_STATE: FUTURE", "FUTURE "),
+            (":TODO_STATE: WAITING", "WAITING "),
+            (":TODO_STATE: bad\x1bstate", "bad?state "),
+            ("", ""),
+        ] {
+            let changed = source.replace(":TODO_STATE: DONE", property);
+            let app = App::new(&changed, Path::new("x.org"), 100, 24);
+            assert!(
+                super::strip_ansi(&super::org_title_row(&app, true, 100).unwrap())
+                    .starts_with(&format!("Title: {prefix}A long"))
+            );
+        }
+        let ordinary = source.replace(":CARD_ID: C483\n", "");
+        let app = App::new(&ordinary, Path::new("notes/C483/index.org"), 100, 24);
+        assert!(app.document.card_metadata().is_none());
+        assert!(super::strip_ansi(&app.rows()[0]).starts_with("Title: A long"));
+    }
+
+    #[test]
+    fn warmed_card_title_relayout_has_a_bounded_prefix_cost() {
+        let plain =
+            "#+title: Review\n* meta\n:PROPERTIES:\n:CARD_ID: C483\n:END:\n* Body\nBody text.\n";
+        let card = plain.replace(":CARD_ID: C483", ":CARD_ID: C483\n:TODO_STATE: DONE");
+        let relayout_allocations = |source: &str| {
+            let mut app = App::new(source, Path::new("x.org"), 100, 24);
+            for width in [54, 100] {
+                app.reflow(width, 24);
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for width in [54, 100, 54, 100] {
+                    app.reflow(width, 24);
+                }
+            });
+            allocations
+        };
+        let ordinary = relayout_allocations(plain);
+        let card = relayout_allocations(&card);
+        assert!(
+            card <= ordinary + 12,
+            "bounded styled-title relayout cost: ordinary={ordinary}, card={card}"
+        );
+        for source in [plain, &plain.replace(":CARD_ID: C483\n", "")] {
+            let document = crate::document::OutlineDocument::from_source(
+                &crate::mode::ORG_MODE,
+                source,
+                Path::new("x.org"),
+            );
+            document.structure();
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    std::hint::black_box(document.card_metadata());
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
+    }
+
+    #[test]
+    fn card_metadata_capability_is_shared_by_native_and_generated_org() {
+        let source = "#+TITLE: Review\n* meta\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: STARTED\n:END:\n* Body\n";
+        for mode in [&crate::mode::ORG_MODE, &crate::mode::HELP_MODE] {
+            let document = crate::document::OutlineDocument::from_projection(
+                mode,
+                crate::document::Projection::plain(std::borrow::Cow::Borrowed(source)),
+            )
+            .unwrap();
+            let app = App::from_document(&document, Path::new("unrelated-name"), 100, 24);
+            assert_eq!(document.card_metadata().unwrap().state, Some("STARTED"));
+            assert!(super::strip_ansi(&app.rows()[0]).starts_with("Title: STARTED Review"));
+            let body = source.find("* Body").unwrap();
+            let section = document.section(body..source.len());
+            assert_eq!(section.card_metadata(), document.card_metadata());
+        }
+        let markdown = crate::document::OutlineDocument::from_projection(
+            &crate::mode::MARKDOWN_MODE,
+            crate::document::Projection::plain(std::borrow::Cow::Borrowed(source)),
+        )
+        .unwrap();
+        assert!(markdown.card_metadata().is_none());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(super::with_buffer_minor_modes(
+                    Vec::new(),
+                    false,
+                    false,
+                    true,
+                ));
+                std::hint::black_box(super::with_buffer_minor_modes(
+                    Vec::new(),
+                    true,
+                    false,
+                    true,
+                ));
+                std::hint::black_box(super::with_buffer_minor_modes(
+                    Vec::new(),
+                    false,
+                    false,
+                    false,
+                ));
+            }
+        });
+        assert_eq!(allocations, 0, "buffer-mode adapter allocated");
+        assert_eq!(
+            super::KeyMode::Card
+                .name()
+                .render(super::keymap::NameDisplay::Qualified),
+            "core/card-mode"
+        );
+        assert_eq!(
+            super::with_buffer_minor_modes(vec![], false, false, true).as_ref(),
+            [super::KeyMode::Card]
+        );
+        assert_eq!(
+            super::with_buffer_minor_modes(vec![], true, false, true).as_ref(),
+            [super::KeyMode::Card, super::KeyMode::Survey]
+        );
+        assert_eq!(
+            super::with_buffer_minor_modes(vec![super::KeyMode::Isearch], false, false, true)
+                .as_ref(),
+            [super::KeyMode::Isearch]
+        );
     }
 
     #[test]

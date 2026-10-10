@@ -352,6 +352,15 @@ pub(crate) trait Document: Sync {
         false
     }
 
+    /// Buffer-local card identity supplied by proven prepared metadata.
+    /// Modes without card semantics leave it absent.
+    fn card_metadata<'a>(
+        &self,
+        _document: &'a crate::document::OutlineDocument,
+    ) -> Option<crate::document::structure::CardMetadata<'a>> {
+        None
+    }
+
     /// Byte ranges of the text's blocks (Org blocks, Markdown fences), end
     /// line included: a line inside one renders with the whole block.
     fn block_ranges(&self, _text: &str) -> Vec<(usize, usize)> {

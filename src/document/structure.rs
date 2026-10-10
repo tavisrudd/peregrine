@@ -23,12 +23,29 @@ pub(crate) struct SourceFacts {
     pub(crate) todo: std::sync::Arc<crate::render::TodoKeywords>,
     properties: Vec<Property>,
     len: usize,
+    card: Option<(usize, Option<usize>)>,
 }
 struct Property {
     offset: usize,
     owner: Option<usize>,
-    custom: bool,
+    kind: PropertyKind,
+    drawer: usize,
     value: String,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum PropertyKind {
+    Id,
+    CustomId,
+    CardId,
+    TodoState,
+}
+
+/// Immutable buffer facts from one proven metadata drawer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct CardMetadata<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) state: Option<&'a str>,
 }
 
 /// Worker copies poll between bounded UTF-8 chunks, including long labels.
@@ -101,6 +118,7 @@ impl SourceFacts {
         let mut unproved = !literals.is_empty();
         let mut drawer_open = false;
         let mut drawer_proven = false;
+        let mut drawer_start = 0;
         let mut properties = Vec::new();
         let mut drawer_properties = Vec::new();
         let mut scanner = crate::org_scan::structure(source);
@@ -150,14 +168,22 @@ impl SourceFacts {
                 }
                 crate::org_scan::LineKind::DrawerBegin => {
                     drawer_open = true;
+                    drawer_start = line.offset;
                     drawer_proven = !literals.overlaps(line.offset, line.offset + line.text.len());
                 }
                 crate::org_scan::LineKind::Property { key, value } => {
-                    let custom = key.eq_ignore_ascii_case("CUSTOM_ID");
-                    if drawer_proven
-                        && !value.is_empty()
-                        && (custom || key.eq_ignore_ascii_case("ID"))
-                    {
+                    let kind = if key.eq_ignore_ascii_case("ID") {
+                        PropertyKind::Id
+                    } else if key.eq_ignore_ascii_case("CUSTOM_ID") {
+                        PropertyKind::CustomId
+                    } else if key.eq_ignore_ascii_case("CARD_ID") {
+                        PropertyKind::CardId
+                    } else if key.eq_ignore_ascii_case("TODO_STATE") {
+                        PropertyKind::TodoState
+                    } else {
+                        continue;
+                    };
+                    if drawer_proven && !value.is_empty() {
                         let key_start = key.as_ptr() as usize - source.as_ptr() as usize;
                         if literals.overlaps(key_start - 1, key_start + key.len() + 1) {
                             continue;
@@ -165,8 +191,15 @@ impl SourceFacts {
                         drawer_properties.push(Property {
                             offset: line.offset,
                             owner: headings.len().checked_sub(1),
-                            custom,
-                            value: copy_text(value, &mut check)?,
+                            kind,
+                            drawer: drawer_start,
+                            value: if kind == PropertyKind::TodoState {
+                                crate::input_safety::sanitize_label_owned(copy_text(
+                                    value, &mut check,
+                                )?)
+                            } else {
+                                copy_text(value, &mut check)?
+                            },
                         });
                     }
                 }
@@ -179,9 +212,9 @@ impl SourceFacts {
                         check()?;
                         if let Some(owner) = property.owner {
                             let heading = &mut headings[owner];
-                            if property.custom {
+                            if property.kind == PropertyKind::CustomId {
                                 heading.custom_id = Some(copy_text(&property.value, &mut check)?);
-                            } else {
+                            } else if property.kind == PropertyKind::Id {
                                 heading.id = Some(copy_text(&property.value, &mut check)?);
                             }
                         }
@@ -255,9 +288,9 @@ impl SourceFacts {
                     property.owner = Some(mapped);
                 }
                 if let Some(owner) = property.owner {
-                    if property.custom {
+                    if property.kind == PropertyKind::CustomId {
                         headings[owner].custom_id = Some(copy_text(&property.value, &mut check)?);
-                    } else {
+                    } else if property.kind == PropertyKind::Id {
                         headings[owner].id = Some(copy_text(&property.value, &mut check)?);
                     }
                 }
@@ -267,13 +300,50 @@ impl SourceFacts {
         }
         finish_records(&mut headings, &mut check)?;
         check()?;
+        let mut card = None;
+        for (index, property) in properties.iter().enumerate() {
+            check()?;
+            let Some(owner) = property.owner else {
+                continue;
+            };
+            let heading = &headings[owner];
+            if property.kind != PropertyKind::CardId || heading.level != 1 {
+                continue;
+            }
+            let title = &source[heading.title_range.clone()];
+            if title != "meta" && title != "COMMENT meta" {
+                continue;
+            }
+            let mut state_index = None;
+            for (index, state) in properties.iter().enumerate() {
+                check()?;
+                if state.kind == PropertyKind::TodoState
+                    && state.owner == property.owner
+                    && state.drawer == property.drawer
+                {
+                    state_index = Some(index);
+                    break;
+                }
+            }
+            card = Some((index, state_index));
+            break;
+        }
         Ok(Self {
             headings,
             todo: std::sync::Arc::new(todo.into_owned()),
             properties,
             len: source.len(),
+            card,
         })
     }
+    pub(crate) fn card_metadata(&self) -> Option<CardMetadata<'_>> {
+        let (id, state) = self.card?;
+        Some(CardMetadata {
+            id: &self.properties[id].value,
+            state: state.map(|state| self.properties[state].value.as_str()),
+        })
+    }
+
     pub(crate) fn property_section(
         &self,
         wanted: &str,
@@ -282,7 +352,14 @@ impl SourceFacts {
     ) -> Result<Option<(Range<usize>, bool)>, String> {
         let mut selected = None;
         for property in &self.properties {
-            if property.custom != custom || property.value != wanted {
+            if property.kind
+                != if custom {
+                    PropertyKind::CustomId
+                } else {
+                    PropertyKind::Id
+                }
+                || property.value != wanted
+            {
                 continue;
             }
             let (range, heading) = property.owner.map_or((0..self.len, false), |owner| {
@@ -304,6 +381,39 @@ impl SourceFacts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn card_metadata_requires_its_own_proven_meta_drawer() {
+        for heading in ["meta", "COMMENT meta"] {
+            let text = format!("#+title: Review\n* {heading}\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: WAITING\n:END:\n* Body\n");
+            let facts = SourceFacts::build(&text, None).unwrap();
+            assert_eq!(
+                facts.card_metadata(),
+                Some(CardMetadata {
+                    id: "C483",
+                    state: Some("WAITING")
+                })
+            );
+            let state = text.find(":TODO_STATE:").unwrap();
+            let literal = crate::document::Literals::new(vec![crate::document::LiteralSpan {
+                start: state,
+                end: state + ":TODO_STATE:".len(),
+                kind: crate::document::LiteralKind::Text,
+            }]);
+            let facts =
+                SourceFacts::build_with_literals(&text, literal.view(0..text.len()), None).unwrap();
+            assert_eq!(facts.card_metadata().unwrap().state, None);
+        }
+        for text in [
+            "* Other\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: DONE\n:END:\n",
+            "** meta\n:PROPERTIES:\n:CARD_ID: C483\n:END:\n",
+            "* COMMENT other\n:PROPERTIES:\n:CARD_ID: C483\n:END:\n",
+            "* meta\n:PROPERTIES:\n:TODO_STATE: DONE\n:END:\n* Other\n:PROPERTIES:\n:CARD_ID: C483\n:END:\n",
+            "* meta\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: DONE\n* Other\n",
+        ] {
+            assert!(SourceFacts::build(text, None).unwrap().card_metadata().is_none(), "{text}");
+        }
+    }
 
     #[test]
     fn full_source_records_keep_hidden_descendants_and_properties() {

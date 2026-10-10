@@ -859,6 +859,15 @@ or pointer dispatch.
   pulse. An already-paced deadline frame skips result-collection sleeps and
   returns to the next deadline when no input is ready; echo and which-key waits
   cannot stretch that frame. Ready input retains the ordinary dispatch path.
+- The shared =org_title_row= prepends a card's optional =TODO_STATE= from its
+  mode capability. =ParagraphLayout::keyword_face= resolves the full canonical
+  state before width clipping, using named TODO faces; unsupported names
+  have no added face. A custom =#+TODO= declaration alone does not supply a
+  title face through its TODO/DONE kind. The prefix shares the existing single title-row width
+  budget and full/preview preparation helper. Title suppression, narrowing and
+  source-free correspondence remain unchanged. Warm metadata lookup borrows
+  canonical facts, and a warmed relayout allocation gate bounds prefix creation
+  to the measured styled-title preparation cost.
 - A heading title shown as a label (breadcrumb, heading search and hover
   path, mark picker context, document title) is the display form from
   =plain_title_text= in =src/render.rs=, computed once per outline build

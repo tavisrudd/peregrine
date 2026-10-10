@@ -578,6 +578,43 @@ mod tests {
     }
 
     #[test]
+    fn card_mode_and_title_follow_guarded_metadata_replacement() {
+        let initial = "#+title: Reload review\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: STARTED\n:END:\n* Body\nText.\n";
+        let file = File::new("card-metadata.org", initial);
+        let mut nav = file.nav();
+        assert_eq!(nav.card_metadata().unwrap().state, Some("STARTED"));
+        assert!(
+            crate::tui::strip_ansi(&nav.app.rows()[0]).starts_with("Title: STARTED Reload review")
+        );
+        for replacement in [
+            initial.replace("STARTED", "DONE"),
+            initial.replace(":CARD_ID: C483\n", ""),
+            initial.replace(":TODO_STATE: STARTED\n", ""),
+            initial.replace("STARTED", "WAITING"),
+        ] {
+            fs::write(&file.path, &replacement).unwrap();
+            let request = pending(&mut nav);
+            assert!(finish(&mut nav, request));
+            let metadata = nav.card_metadata();
+            let expected = if !replacement.contains(":CARD_ID:") {
+                None
+            } else if replacement.contains(":TODO_STATE: DONE") {
+                Some("DONE")
+            } else if replacement.contains(":TODO_STATE: WAITING") {
+                Some("WAITING")
+            } else {
+                None
+            };
+            assert_eq!(metadata.and_then(|card| card.state), expected);
+            assert_eq!(metadata.is_some(), replacement.contains(":CARD_ID:"));
+            let prefix = expected.map_or(String::new(), |state| format!("{state} "));
+            assert!(crate::tui::strip_ansi(&nav.app.rows()[0])
+                .starts_with(&format!("Title: {prefix}Reload review")));
+            assert!(!nav.app.rows()[0].contains("STARTED"));
+        }
+    }
+
+    #[test]
     fn reload_preserves_late_and_replaced_attachment_incarnations() {
         use crate::tui::window::{FrameId, WindowId, WindowRef};
         let file = File::new(

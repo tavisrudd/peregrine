@@ -29,6 +29,14 @@ adds local-file metadata requirements separately.
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+Org's =Document::card_metadata= capability lends card identity and optional state
+from the canonical =SourceFacts= property records. Only an actual top-level
+=meta= or =COMMENT meta= heading with =CARD_ID= in a closed, proven property
+drawer qualifies; =TODO_STATE= comes from that same drawer. Producer-marked
+literal metadata keys cannot supply these facts. Sections retain the canonical fact, while replacing
+prepared content replaces its metadata. State display sanitation happens during
+cold fact preparation. Other document capabilities default to no card metadata.
+
 Canonical =PreparedDocument= owns one immutable =SourceFacts= cell. Whole and
 section documents share it independently of their local =DocumentFacts= line
 indices. The structural provider reuses the shared Org scanner and heading
