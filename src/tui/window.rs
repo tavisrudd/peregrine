@@ -38,8 +38,27 @@ pub(super) struct MinibufferPrompt<'a> {
     pub suppressed_attrs: u16,
 }
 
+/// A window-owned notice shown after the focused minibuffer query. The
+/// placement and face are explicit so ordinary echo messages keep defaults.
+#[derive(Clone, Copy)]
+pub(super) struct MinibufferNotice<'a> {
+    pub text: &'a str,
+    pub query_gap: usize,
+    pub face: faces::FaceId,
+}
+
+impl<'a> MinibufferNotice<'a> {
+    pub(super) fn echo(text: &'a str) -> Self {
+        Self {
+            text,
+            query_gap: 2,
+            face: faces::SEARCH_RESULT,
+        }
+    }
+}
+
 pub(super) trait WindowInput {
-    fn minibuffer_notice(&self) -> Option<&str> {
+    fn minibuffer_notice(&self) -> Option<MinibufferNotice<'_>> {
         None
     }
     fn minibuffer_prompt(&self) -> Option<MinibufferPrompt<'_>> {

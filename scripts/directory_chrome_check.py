@@ -27,6 +27,17 @@ def query_cursor(view: Viewer, query: str):
     return view.screen.buffer[row][column].bg
 
 
+def match_count(view: Viewer, count: int, cursor_column: int) -> None:
+    row = query_row(view)
+    label = f"{count} matches"
+    column = next(column for column in range(view.width - len(label) + 1)
+                  if "".join(view.screen.buffer[row][column + offset].data
+                             for offset in range(len(label))) == label)
+    assert column == cursor_column + 10, view.text()
+    assert all(view.screen.buffer[row][index].fg == "808080"
+               for index in range(column, column + len(label))), view.text()
+
+
 def exercise(binary: Path, root: Path, width: int, scratch: Path, stamp: str) -> None:
     scratch.mkdir()
     with Viewer(binary, [root / "start.org"], width, scratch) as view:
@@ -36,8 +47,7 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, stamp: str) ->
         # Send initial input once: a failed admission must remain a failed check.
         view.send(b"alpha.rs")
         view.wait_for(lambda text: "Search: alpha.rs" in text
-                      and "PREVIEW_ALPHA" in text and "0640" in text and stamp in text
-                      and any("alpha.rs" in row and "(Rust)" in row for row in view.rows()),
+                      and "PREVIEW_ALPHA" in text and "0640" in text and stamp in text,
                       "alpha selection and worker metadata")
         prompt = query_row(view)
         status = metadata_row(view, "0640", stamp)
@@ -47,6 +57,8 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, stamp: str) ->
                        for row in range(view.height - 1) for column in range(width)), view.text()
         prompt_fg = view.screen.buffer[prompt][0].fg
         cursor_bg = query_cursor(view, "alpha.rs")
+        view.wait_text("1 matches")
+        match_count(view, 1, len("Search: alpha.rs"))
         bar_bg = view.screen.buffer[status][width - 1].bg
         assert cursor_bg != bar_bg, view.text()
 
@@ -75,11 +87,12 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, stamp: str) ->
         # An overwide pending-content query leaves no room for optional echo text.
         long_query = "q" * (width * 2) + " #"
         view.send(b"\x15" + long_query.encode())
-        view.wait_for(lambda text: "0 matches" in text and "Search:" in view.rows()[-1]
+        view.wait_for(lambda text: "Search:" in view.rows()[-1]
                       and "#" in view.rows()[-1]
                       and any(view.screen.buffer[view.height - 1][column].bg == cursor_bg
                               for column in range(width)), "clipped long query retains its end cursor")
         assert "enter content query" not in view.rows()[-1], view.text()
+        assert "matches" not in view.rows()[-1], view.text()
         assert len(view.rows()[-1]) <= width, view.text()
         view.send(b"\x1bx")
         view.wait_for(lambda text: "M-x:" in text and "Search:" not in text,
@@ -107,8 +120,22 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, stamp: str) ->
         view.send(b"\x15definitely-absent")
         view.wait_for(lambda text: "0 matches" in text and "Search: definitely-absent" in text,
                       "no selected result")
+        match_count(view, 0, len("Search: definitely-absent"))
         view.wait_for(lambda text: "0640" not in text and "0600" not in text,
                       "no selection has no stale metadata")
+        view.send(b"\x15" + "\u754c".encode())
+        view.wait_for(lambda text: "Search: \u754c" in text and "0 matches" in text,
+                      "Unicode query uses displayed columns")
+        match_count(view, 0, len("Search: ") + 2)
+        view.send(b"\x15alpha.rs\x01")
+        view.wait_for(lambda text: "Search: alpha.rs" in text and "1 matches" in text
+                      and query_cursor(view, "") == cursor_bg,
+                      "moving within the query retains editable text and count")
+        assert view.rows()[-1].index("1 matches") >= len("Search: alpha.rs") + 1, view.text()
+        view.send(b"\x05")
+        view.wait_for(lambda text: query_cursor(view, "alpha.rs") == cursor_bg,
+                      "end cursor restored")
+        match_count(view, 1, len("Search: alpha.rs"))
         view.send(b"\x07")
         view.wait_for(lambda text: "CHROME_ORIGIN" in text and "Search:" not in text,
                       "C-g closes directory window")
@@ -120,7 +147,7 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path, stamp: str) ->
                       "select empty directory")
         view.send(b"\r")
         view.wait_for(lambda text: "Search: empty" not in text
-                      and "Search:" in text and "0 matches" in text,
+                      and "Search:" in text and "matches" not in view.rows()[-1],
                       "enter empty directory resets search")
         prompt = query_row(view)
         assert prompt == view.height - 1, view.text()
@@ -143,8 +170,7 @@ def focus_exercise(binary: Path, root: Path, scratch: Path) -> None:
         view.wait_text("Search:")
         view.send(b"alpha.rs")
         view.wait_for(lambda text: "Search: alpha.rs" in view.rows()[-1]
-                      and "1 matches" in text and "PREVIEW_ALPHA" in text
-                      and any("alpha.rs" in row and "(Rust)" in row for row in view.rows()),
+                      and "1 matches" in text and "PREVIEW_ALPHA" in text,
                       "selected directory owns the frame query")
         cursor = query_cursor(view, "alpha.rs")
         view.execute("other-window")

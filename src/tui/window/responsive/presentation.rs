@@ -82,8 +82,11 @@ impl ResponsivePolicy {
     pub(in crate::tui) fn minibuffer_echo(
         allocated_columns: usize,
         occupied_columns: usize,
+        query_gap: usize,
     ) -> std::ops::Range<usize> {
-        occupied_columns.saturating_add(2).min(allocated_columns)..allocated_columns
+        occupied_columns
+            .saturating_add(query_gap)
+            .min(allocated_columns)..allocated_columns
     }
 
     pub(in crate::tui) fn query_prompt(request: QueryPromptRequest) -> QueryPromptAllocation {

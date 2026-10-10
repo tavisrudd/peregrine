@@ -1063,7 +1063,7 @@ its eligible raw selection identity. Discovery does not occupy the window refres
 or block M-x, input or available-row navigation. Enter with no available target
 waits for discovery and the current query to settle. Refresh cancels it before changing
 policy. Failure is retained in shared buffer state with refresh guidance. The
-match-count header remains blank for an empty or whitespace-only query and until
+match-count notice remains blank for an empty or whitespace-only query and until
 completion. Navigation never displays a scroll notice. Omission rows distinguish
 known counts from unscanned contents. Preview loading retains its existing bounded
 complete scan and shared factory.
@@ -1247,6 +1247,10 @@ owns their chrome: directory navigation hides the provider modeline, while wide
 link companions retain it through the shared cached painter. Directory navigation
 also omits its host header; counts and errors use spare minibuffer space after
 higher-priority echo messages.
+Match counts request the dim grey =directory-search-count= face and a gap ten
+columns beyond the end cursor through the shared notice descriptor.
+The frame keeps them beyond the displayed query and
+clips them to spare minibuffer columns. Errors retain ordinary notice styling.
 
 * Content preview highlighting
 :PROPERTIES:

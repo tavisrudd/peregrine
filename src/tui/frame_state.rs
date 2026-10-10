@@ -9,7 +9,7 @@ pub(super) fn draw_minibuffer_prompt(
     canvas: &mut Canvas,
     rect: canvas::Rect,
     prompt: window::MinibufferPrompt<'_>,
-    echo: Option<&str>,
+    notice: Option<window::MinibufferNotice<'_>>,
 ) {
     if rect.height == 0 {
         return;
@@ -31,9 +31,10 @@ pub(super) fn draw_minibuffer_prompt(
         })
         .label_columns;
         row.patch(0, 0, label_columns, canvas::Patch::face(&prompt.label_face));
-        if let Some(echo) = echo {
-            let tail = window::ResponsivePolicy::minibuffer_echo(rect.width, occupied);
-            row.text_face(0, tail.start, echo, tail.len(), &faces::SEARCH_RESULT);
+        if let Some(notice) = notice {
+            let tail =
+                window::ResponsivePolicy::minibuffer_echo(rect.width, occupied, notice.query_gap);
+            row.text_face(0, tail.start, notice.text, tail.len(), notice.face.get());
         }
     });
 }
@@ -1357,7 +1358,12 @@ mod tests {
                         label_face: faces::DIRECTORY_SEARCH_PROMPT,
                         suppressed_attrs: ov_render::Face::UNDERLINE,
                     };
-                    draw_minibuffer_prompt(&mut canvas, rect, prompt, Some("echo"));
+                    draw_minibuffer_prompt(
+                        &mut canvas,
+                        rect,
+                        prompt,
+                        Some(window::MinibufferNotice::echo("echo")),
+                    );
                     assert!(canvas.row(5)[..3]
                         .iter()
                         .all(|cell| cell.glyph == u32::from(' ')));
@@ -1394,14 +1400,31 @@ mod tests {
             label_face: faces::DIRECTORY_SEARCH_PROMPT,
             suppressed_attrs: ov_render::Face::UNDERLINE,
         };
-        draw_minibuffer_prompt(&mut canvas, rect, prompt, Some("echo"));
+        draw_minibuffer_prompt(
+            &mut canvas,
+            rect,
+            prompt,
+            Some(window::MinibufferNotice::echo("echo")),
+        );
         assert!(canvas.row_text(2).contains("Search: λ界   echo"));
         prompt.query =
             "this query fills the minibuffer and must keep its cursor visible at the end";
         prompt.cursor_byte = prompt.query.len();
-        draw_minibuffer_prompt(&mut canvas, rect, prompt, Some("echo"));
+        draw_minibuffer_prompt(
+            &mut canvas,
+            rect,
+            prompt,
+            Some(window::MinibufferNotice::echo("echo")),
+        );
         assert!(!canvas.row_text(2).contains("echo"));
-        let mut draw = || draw_minibuffer_prompt(&mut canvas, rect, prompt, Some("echo"));
+        let mut draw = || {
+            draw_minibuffer_prompt(
+                &mut canvas,
+                rect,
+                prompt,
+                Some(window::MinibufferNotice::echo("echo")),
+            )
+        };
         draw();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..20 {
@@ -1409,6 +1432,50 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0, "warm frame minibuffer draw");
+    }
+
+    #[test]
+    fn directory_match_count_uses_query_gap_and_its_dim_face() {
+        let mut canvas = Canvas::new(54, 3);
+        let rect = canvas::Rect {
+            x: 0,
+            y: 2,
+            width: 54,
+            height: 1,
+        };
+        let notice = window::MinibufferNotice {
+            text: "5 matches",
+            query_gap: 9,
+            face: faces::DIRECTORY_SEARCH_COUNT,
+        };
+        let prompt = window::MinibufferPrompt {
+            label: "Search: ",
+            query: "λ界",
+            cursor_byte: "λ界".len(),
+            label_face: faces::DIRECTORY_SEARCH_PROMPT,
+            suppressed_attrs: 0,
+        };
+        draw_minibuffer_prompt(&mut canvas, rect, prompt, Some(notice));
+        // The query occupies eleven columns, so the count starts ten columns
+        // after the cursor cell at column eleven.
+        assert_eq!(canvas.row(2)[21].glyph, u32::from('5'));
+        assert!((12..21).all(|column| canvas.row(2)[column].glyph == u32::from(' ')));
+        let dim = canvas.style_of(faces::DIRECTORY_SEARCH_COUNT.get());
+        assert_eq!(canvas.row(2)[21].fg, dim.fg);
+
+        let mut middle = prompt;
+        middle.cursor_byte = 0;
+        draw_minibuffer_prompt(&mut canvas, rect, middle, Some(notice));
+        assert_eq!(canvas.row(2)[20].glyph, u32::from('5'));
+        let cursor = canvas.style_of(&faces::MINIBUFFER_CURSOR);
+        assert_eq!(canvas.row(2)[8].bg, cursor.bg);
+        let mut draw_count = || draw_minibuffer_prompt(&mut canvas, rect, middle, Some(notice));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                draw_count();
+            }
+        });
+        assert_eq!(allocations, 0, "warm directory count draw");
     }
 
     use super::*;

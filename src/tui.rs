@@ -1006,7 +1006,7 @@ impl motion::CursorWindow for App {
 }
 
 impl window::WindowInput for App {
-    fn minibuffer_notice(&self) -> Option<&str> {
+    fn minibuffer_notice(&self) -> Option<window::MinibufferNotice<'_>> {
         self.entries
             .as_ref()
             .and_then(entry_view::EntryWindow::minibuffer_notice)
@@ -7834,15 +7834,19 @@ fn run_core(
                     Overlay::None => runtime.navigation.window().minibuffer_prompt(),
                     _ => None,
                 };
+                let prompt_echo = which_key
+                    .as_deref()
+                    .or(echo_visible.then_some(runtime.frame.echo.line.as_str()));
+                let prompt_notice = prompt_echo.map_or_else(
+                    || runtime.navigation.window().minibuffer_notice(),
+                    |echo| Some(window::MinibufferNotice::echo(echo)),
+                );
                 if let Some(prompt) = prompt {
                     frame_state::draw_minibuffer_prompt(
                         &mut runtime.frame.display.canvas,
                         layout.echo,
                         prompt,
-                        which_key
-                            .as_deref()
-                            .or(echo_visible.then_some(runtime.frame.echo.line.as_str()))
-                            .or_else(|| runtime.navigation.window().minibuffer_notice()),
+                        prompt_notice,
                     );
                 } else {
                     draw_echo_area_in(

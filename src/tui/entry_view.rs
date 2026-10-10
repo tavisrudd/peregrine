@@ -901,6 +901,7 @@ pub(super) struct EntryWindow {
     pending_accept: bool,
     notice: String,
     notice_is_error: bool,
+    notice_is_match_count: bool,
     show_root_preview: bool,
     presentation: EntryPresentation,
     modeline: super::modeline::ModelineCache,
@@ -1019,6 +1020,7 @@ impl EntryWindow {
             pending_accept: false,
             notice: String::new(),
             notice_is_error: false,
+            notice_is_match_count: false,
             show_root_preview: false,
             presentation: EntryPresentation::Navigation,
             theme: super::faces::generation(),
@@ -1057,6 +1059,7 @@ impl EntryWindow {
         next.previewing = self.previewing;
         next.show_root_preview = self.show_root_preview;
         next.notice_is_error = self.notice_is_error;
+        next.notice_is_match_count = self.notice_is_match_count;
         next.notice = self.notice.clone();
         next.preview_placement = self.preview_placement;
         next.theme = self.theme;
@@ -1307,10 +1310,26 @@ impl EntryWindow {
             },
         )
     }
-    pub(super) fn minibuffer_notice(&self) -> Option<&str> {
-        self.headerless()
-            .then(|| self.collection_error.as_deref().unwrap_or(&self.notice))
-            .filter(|notice| !notice.is_empty())
+    pub(super) fn minibuffer_notice(&self) -> Option<super::window::MinibufferNotice<'_>> {
+        if !self.headerless() {
+            return None;
+        }
+        let text = self.collection_error.as_deref().unwrap_or(&self.notice);
+        if text.is_empty() {
+            return None;
+        }
+        let is_match_count =
+            self.collection_error.is_none() && !self.notice_is_error && self.notice_is_match_count;
+        Some(super::window::MinibufferNotice {
+            text,
+            // Occupied query columns include the cursor cell at the end.
+            query_gap: if is_match_count { 9 } else { 2 },
+            face: if is_match_count {
+                super::faces::DIRECTORY_SEARCH_COUNT
+            } else {
+                super::faces::SEARCH_RESULT
+            },
+        })
     }
     pub(super) fn headerless(&self) -> bool {
         self.presentation == EntryPresentation::Navigation
@@ -1382,6 +1401,7 @@ impl EntryWindow {
             }
         }
         self.notice_is_error = false;
+        self.notice_is_match_count = false;
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.preferred_target = None;
         self.collection_status = prepared.collection_status;
@@ -1414,6 +1434,8 @@ impl EntryWindow {
                 self.notice = "Limited scan".to_owned();
             }
         } else {
+            self.notice_is_match_count =
+                self.presentation == EntryPresentation::Navigation && !self.query.trim().is_empty();
             self.notice = format!(
                 "{} {}{}{}{}",
                 self.projection.matched,
@@ -1437,6 +1459,7 @@ impl EntryWindow {
         }
         if let Some(error) = self.startup_query_error.as_ref() {
             self.notice_is_error = true;
+            self.notice_is_match_count = false;
             self.notice = error.clone();
         }
     }
@@ -1528,6 +1551,7 @@ impl EntryWindow {
                 }
                 Err(error) => {
                     self.notice_is_error = true;
+                    self.notice_is_match_count = false;
                     self.notice = error;
                     self.cancel_accept();
                     self.clear_query_results();
@@ -1559,6 +1583,7 @@ impl EntryWindow {
                 Ok(_) => {}
                 Err(error) => {
                     self.notice_is_error = true;
+                    self.notice_is_match_count = false;
                     self.notice = error;
                     self.cancel_accept();
                     self.clear_query_results();
@@ -1578,6 +1603,7 @@ impl EntryWindow {
                 Ok(_) => {}
                 Err(error) => {
                     self.notice_is_error = true;
+                    self.notice_is_match_count = false;
                     self.notice = error;
                     self.cancel_accept();
                     self.clear_query_results();
@@ -1619,6 +1645,7 @@ impl EntryWindow {
     }
     fn fail_opening(&mut self, error: String) {
         self.notice_is_error = true;
+        self.notice_is_match_count = false;
         self.opening_pending = false;
         self.unprepared = true;
         self.notice = error;
@@ -1638,6 +1665,7 @@ impl EntryWindow {
     fn begin_launcher_retry(&mut self) {
         self.opening_pending = true;
         self.unprepared = true;
+        self.notice_is_match_count = false;
         self.notice = "Opening…".to_owned();
         self.clear_query_results();
         self.cancel_accept();
@@ -1743,6 +1771,7 @@ impl EntryWindow {
     }
     fn refresh(&mut self, policy: EntryPolicy) {
         self.notice_is_error = false;
+        self.notice_is_match_count = false;
         let Some((revision, generation)) = self.buffer.current.try_lock().ok().map(|mut shared| {
             shared.discovery = None;
             shared.discovery_error = None;
@@ -4286,6 +4315,16 @@ mod tests {
             entries.install_projection(prepared);
             assert_eq!(entries.notice.contains("matches"), !query.trim().is_empty());
             assert!(!entries.notice.contains("scroll"));
+            if !query.trim().is_empty() {
+                let notice = entries.minibuffer_notice().unwrap();
+                assert_eq!(notice.query_gap, 9);
+                assert_eq!(notice.face, super::super::faces::DIRECTORY_SEARCH_COUNT);
+                entries.collection_error = Some("Collection unavailable".to_owned());
+                let notice = entries.minibuffer_notice().unwrap();
+                assert_eq!(notice.query_gap, 2);
+                assert_eq!(notice.face, super::super::faces::SEARCH_RESULT);
+                entries.collection_error = None;
+            }
         }
         let projection = entries
             .query_facts
@@ -4302,6 +4341,10 @@ mod tests {
         prepared.projection.partial = true;
         entries.install_projection(prepared);
         assert_eq!(entries.notice, "Limited scan");
+        assert_eq!(
+            entries.minibuffer_notice().unwrap().face,
+            super::super::faces::SEARCH_RESULT
+        );
     }
 
     #[test]

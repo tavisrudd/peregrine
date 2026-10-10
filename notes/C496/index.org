@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C496
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User screenshot: x d Search match count should sit ten characters to the right of the cursor and use a dim grey foreground face.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a126e9-874f-7262-932d-d1b597db9291
 :ID: org:01a12746-4332-7400-af03-c66b60c90b79
 :ADDED: [2026-10-10 Sat 12:24]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 12:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
 :END:
 #+title: C496 — Dim and separate directory search match count
 #+date: 2026-10-10
@@ -21,7 +26,7 @@
 :END:
 
 The =x d= Search input currently places its match count close to the cursor.
-The user requests ten displayed columns between the cursor and the count,
+The user requests the count ten displayed columns to the right of the cursor,
 with a dim grey foreground face.
 
 * Scope and gate
@@ -33,15 +38,40 @@ with a dim grey foreground face.
 Allowed paths: shared minibuffer notice placement and directory match-count
 options, faces, UI checks and user/context documentation.
 
-Gate: ten columns after the cursor before the count, a dim grey foreground,
+Gate: a count starting ten columns to the right of the cursor, a dim grey foreground,
 and safe clipping on narrow terminals. Preserve input editing, cursor placement
 and count updates. Verify desktop and phone terminal frames and screenshots.
 
-* TODO Dim and separate directory search match count
+* DONE Dim and separate directory search match count
 :PROPERTIES:
 :ID: org:01a12746-4332-7400-af03-c668d79029ba
 :ADDED: [2026-10-10 Sat 12:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 13:02] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a126e9-874f-7262-932d-d1b597db9291
+:END:
 
 Add the spacing and face through the shared minibuffer notice contract, using
 an explicit option for directory search counts.
+
+The shared minibuffer notice descriptor carries text, face and a gap after the
+query. Directory counts start ten columns to the right of the end cursor and
+use the configurable =directory-search-count= face, whose default is =#808080=.
+Counts remain beyond the query during interior editing and clip to available
+columns. Empty queries, opening, refresh and error notices retain their existing
+presentation. Count classification is prepared with the projection rather than
+inferred from text while drawing.
+
+The performance estimate is constant work per minibuffer frame: selecting two
+cached scalar options and fitting one saturating gap. There is no added row or
+character traversal. This scalar style adjustment does not need another broad
+release comparison under the current measurement rule; warm allocation coverage
+checks the affected painter directly.
+
+Desktop and phone completed-frame checks pass for count placement and foreground,
+Unicode cell width, query editing, clipping, M-x ownership, split-window focus,
+selection metadata and cancellation. Private-terminal screenshots at 100×30
+and 54×30 confirm the intended spacing and grey appearance. The warm count painter
+allocates nothing. Formatting, workspace tests and warning-free Clippy pass.
