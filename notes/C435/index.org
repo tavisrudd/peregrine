@@ -18,6 +18,14 @@
   Note: Fixed and verified in 9180978a.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state DONE → STARTED [2026-10-09 Fri 17:37]
+  Note: Reconcile verified integration with primary lane
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 17:37]
+  Note: Integrated verified fix 94975025
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C435 — Keep isearch before-after colours anchored to search origin
 #+date: 2026-10-07
