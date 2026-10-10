@@ -29,7 +29,7 @@ use crate::tui::keymap::Name;
 use crate::worker::WorkerPermit;
 use std::{ops::ControlFlow, sync::OnceLock};
 use tree_sitter::{
-    Language, Node, ParseOptions, Parser, Query, QueryCursor, StreamingIterator, TreeCursor,
+    Language, Node, ParseOptions, Parser, Query, QueryCursor, StreamingIterator, Tree, TreeCursor,
 };
 
 /// A buffer larger than this is not parsed for locals: a syntax tree costs
@@ -139,7 +139,15 @@ impl XrefBackend for Locals {
             return Ok(Answer::Pass);
         };
         Ok(
-            match resolve(grammar, &language, source, point, &query.identifier, permit)? {
+            match resolve(
+                grammar,
+                &language,
+                query.mode.parses_in_pieces(),
+                source,
+                point,
+                &query.identifier,
+                permit,
+            )? {
                 Some(byte) => Answer::Found(vec![location(query, source, byte)]),
                 None => Answer::Pass,
             },
@@ -210,19 +218,46 @@ impl Scope {
     }
 }
 
+/// A buffer at least this large is parsed only where its text can matter;
+/// a smaller one is parsed whole.
+const PARTIAL_PARSE_MIN: usize = 64 << 10;
+
+/// What a pass over a parse found for the reference.
+enum Outcome {
+    /// The name at point is a field, path segment or other name that scope
+    /// does not resolve, or a hoisted binding itself: pass.
+    Pass,
+    /// A binding visible from point, and whether it is a file-level one.
+    Found {
+        start: usize,
+        file_level: bool,
+    },
+    NotFound,
+}
+
 /// The start byte of the binding of `name` that point at byte `point` of
 /// `source` sees, or `None` when the buffer does not bind it there, or when
 /// point is on a hoisted binding itself, whose other definitions the
 /// project search lists.
+///
+/// A large buffer whose mode parses in pieces is parsed only where its text
+/// can matter. First the top-level item holding point, which holds every
+/// scope around it below file level: a binding found there below file level
+/// is the answer. Otherwise the items whose text contains the name, which
+/// hold every file-level binding of it; bindings in other items' inner
+/// scopes are invisible from point. When those items cover most of the
+/// buffer, or a part does not parse cleanly alone, the whole buffer is
+/// parsed.
 fn resolve(
     grammar: &LocalsGrammar,
     language: &Language,
+    pieces: bool,
     source: &[u8],
     point: usize,
     name: &str,
     permit: &WorkerPermit,
 ) -> Result<Option<usize>, String> {
-    if source.len() > SOURCE_LIMIT || name.is_empty() {
+    if source.len() > SOURCE_LIMIT || name.is_empty() || point > source.len() {
         return Ok(None);
     }
     let Some(query) = grammar.compiled(language) else {
@@ -230,6 +265,99 @@ fn resolve(
     };
     let mut parser = Parser::new();
     if parser.set_language(language).is_err() {
+        return Ok(None);
+    }
+    let partial = pieces && source.len() >= PARTIAL_PARSE_MIN;
+    let mut parse_clean =
+        |ranges: &[std::ops::Range<usize>]| -> Result<Option<Tree>, String> {
+            Ok(parse(&mut parser, source, ranges, permit)?
+                .filter(|tree| !tree.root_node().has_error()))
+        };
+    if partial {
+        let around = crate::source_outline::item_around(source, point);
+        // An item covering much of the file saves little over the parse
+        // that follows when it holds no local binding.
+        if around.len() <= source.len() / 4 {
+            if let Some(tree) = parse_clean(&[around])? {
+                match analyse(grammar, query, &tree, source, point, name, permit)? {
+                    Outcome::Pass => return Ok(None),
+                    Outcome::Found {
+                        start,
+                        file_level: false,
+                    } => return Ok(Some(start)),
+                    Outcome::Found { .. } | Outcome::NotFound => {}
+                }
+            }
+        }
+    }
+    let mut tree = None;
+    if partial {
+        if let Some(items) = relevant_items(source, point, name) {
+            tree = parse_clean(&items)?;
+        }
+    }
+    let tree = match tree {
+        Some(tree) => tree,
+        None => match parse(&mut parser, source, &[], permit)? {
+            Some(tree) => tree,
+            None => return Ok(None),
+        },
+    };
+    Ok(
+        match analyse(grammar, query, &tree, source, point, name, permit)? {
+            Outcome::Found { start, .. } => Some(start),
+            Outcome::Pass | Outcome::NotFound => None,
+        },
+    )
+}
+
+/// The top-level items of `source` that can bind `name` for point: the one
+/// holding `point` and every one whose text contains `name`, in order and
+/// merged; `None` when they cover more than half the buffer.
+fn relevant_items(source: &[u8], point: usize, name: &str) -> Option<Vec<std::ops::Range<usize>>> {
+    let around = crate::source_outline::item_around(source, point);
+    let mut items = vec![around.clone()];
+    let mut covered = around.len();
+    for found in memchr::memmem::find_iter(source, name.as_bytes()) {
+        if around.contains(&found) || items.last().is_some_and(|item| item.contains(&found)) {
+            continue;
+        }
+        let item = crate::source_outline::item_around(source, found);
+        covered += item.len();
+        if covered > source.len() / 2 {
+            return None;
+        }
+        items.push(item);
+    }
+    items.sort_by_key(|item| item.start);
+    let mut merged: Vec<std::ops::Range<usize>> = Vec::with_capacity(items.len());
+    for item in items {
+        match merged.last_mut() {
+            Some(last) if item.start <= last.end => last.end = last.end.max(item.end),
+            _ => merged.push(item),
+        }
+    }
+    Some(merged)
+}
+
+/// Parses `source`, or only its bytes in `ranges` (keeping their offsets)
+/// when there are any, stopping early if the job is cancelled.
+fn parse(
+    parser: &mut Parser,
+    source: &[u8],
+    ranges: &[std::ops::Range<usize>],
+    permit: &WorkerPermit,
+) -> Result<Option<Tree>, String> {
+    let ranges: Vec<_> = ranges
+        .iter()
+        .map(|range| tree_sitter::Range {
+            start_byte: range.start,
+            end_byte: range.end,
+            start_point: point_at(source, range.start),
+            end_point: point_at(source, range.end),
+        })
+        .collect();
+    if parser.set_included_ranges(&ranges).is_err() {
         return Ok(None);
     }
     let mut cancelled = |_: &tree_sitter::ParseState| {
@@ -245,9 +373,32 @@ fn resolve(
         Some(ParseOptions::new().progress_callback(&mut cancelled)),
     );
     permit.check()?;
-    let Some(tree) = tree else {
-        return Ok(None);
-    };
+    Ok(tree)
+}
+
+/// The row and byte column of byte `at`.
+fn point_at(source: &[u8], at: usize) -> tree_sitter::Point {
+    let before = &source[..at];
+    let line_start = before
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |newline| newline + 1);
+    tree_sitter::Point {
+        row: before.iter().filter(|byte| **byte == b'\n').count(),
+        column: at - line_start,
+    }
+}
+
+/// Resolves the reference at `point` in `tree`.
+fn analyse(
+    grammar: &LocalsGrammar,
+    query: &Query,
+    tree: &Tree,
+    source: &[u8],
+    point: usize,
+    name: &str,
+    permit: &WorkerPermit,
+) -> Result<Outcome, String> {
     let root = tree.root_node();
 
     // The reference: the name node at point, if point is on one. A name in
@@ -257,7 +408,7 @@ fn resolve(
             .filter(|node| node.utf8_text(source).ok() == Some(name))
     });
     let reference = match at_point {
-        Some(node) if !grammar.scoped_name(node) => return Ok(None),
+        Some(node) if !grammar.scoped_name(node) => return Ok(Outcome::Pass),
         Some(node) => node.start_byte(),
         None => point,
     };
@@ -331,7 +482,7 @@ fn resolve(
         .iter()
         .any(|definition| definition.hoisted && definition.start == reference)
     {
-        return Ok(None);
+        return Ok(Outcome::Pass);
     }
     let reference_scope = innermost(reference, None);
     let visible = |definition: &&Definition| {
@@ -353,7 +504,14 @@ fn resolve(
             .filter(|definition| definition.hoisted)
             .min_by_key(|definition| (depth(definition), definition.start))
     };
-    Ok(before.or_else(hoisted).map(|definition| definition.start))
+    let root_scope = (root.start_byte(), root.end_byte());
+    Ok(match before.or_else(hoisted) {
+        Some(definition) => Outcome::Found {
+            start: definition.start,
+            file_level: (definition.scope.start, definition.scope.end) == root_scope,
+        },
+        None => Outcome::NotFound,
+    })
 }
 
 /// Report the start of each binding of `name` in the definition capture
@@ -428,50 +586,125 @@ mod tests {
             .0
             + at.find(name).unwrap_or(0);
         let (grammar, language) = mode.locals().unwrap();
-        resolve(
-            grammar,
-            &language,
-            source.as_bytes(),
-            point,
-            name,
-            &WorkerPermit::for_test(),
-        )
-        .unwrap()
-        .map(|byte| 1 + source[..byte].matches('\n').count())
+        let pieces = mode.parses_in_pieces();
+        let line = |text: &str| {
+            resolve(
+                grammar,
+                &language,
+                pieces,
+                text.as_bytes(),
+                point,
+                name,
+                &WorkerPermit::for_test(),
+            )
+            .unwrap()
+            .map(|byte| 1 + text[..byte].matches('\n').count())
+        };
+        let whole = line(source);
+        if pieces {
+            // The same lookup with the buffer padded past the partial
+            // parse's threshold must give the same answer.
+            let filler = match mode.label {
+                "Rust" => "\nfn filler() {}\n",
+                "Python" => "\ndef filler():\n    pass\n",
+                "Go" => "\nfunc filler() {}\n",
+                _ => "\nfunction filler() {}\n",
+            };
+            let mut padded = source.to_owned();
+            while padded.len() < PARTIAL_PARSE_MIN {
+                padded.push_str(filler);
+            }
+            assert_eq!(
+                line(&padded),
+                whole,
+                "partial parse differs for {name:?} at {at:?}"
+            );
+        }
+        whole
     }
 
-    /// Times a resolution at the end of a large source file. Run with
-    /// `OV_LOCALS_FILE=src/tui.rs cargo test --release locals_cost -- --ignored --nocapture`.
+    /// Times resolutions in a large Rust file, splitting out the parse.
+    /// `OV_LOCALS_FILE` names the file (default `src/tui.rs`),
+    /// `OV_LOCALS_AT` a unique text whose first word is the name looked up
+    /// (default: `runtime` near the file's end), `OV_LOCALS_ROUNDS` the
+    /// rounds. Run with
+    /// `cargo test --profile profiling locals_cost -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn locals_cost() {
-        let path = std::env::var("OV_LOCALS_FILE").unwrap_or_else(|_| "src/tui.rs".into());
+        let var = |name: &str| std::env::var(name).ok();
+        let path = var("OV_LOCALS_FILE").unwrap_or_else(|| "src/tui.rs".into());
+        let rounds: usize = var("OV_LOCALS_ROUNDS").map_or(3, |rounds| rounds.parse().unwrap());
         let source = std::fs::read(&path).unwrap();
-        let point = source.len().saturating_sub(10);
-        for _ in 0..3 {
+        let text = String::from_utf8_lossy(&source);
+        let (point, name) = match var("OV_LOCALS_AT") {
+            Some(at) => {
+                let point = text.find(&at).expect("OV_LOCALS_AT not found");
+                let name: String = at
+                    .chars()
+                    .take_while(|ch| RUST_MODE.symbol_char(*ch))
+                    .collect();
+                (point, name)
+            }
+            None => (source.len().saturating_sub(10), "runtime".to_owned()),
+        };
+        let (grammar, language) = RUST_MODE.locals().unwrap();
+        for _ in 0..rounds {
+            // Resolve first: freeing the timing parse's tree just before
+            // would charge glibc's heap consolidation to the next allocation.
             let started = std::time::Instant::now();
-            let mut parser = Parser::new();
-            parser.set_language(&RUST_MODE.locals().unwrap().1).unwrap();
-            let tree = parser.parse(&source, None).unwrap();
-            println!("parse alone: {:?}", started.elapsed());
-            drop(tree);
-            let started = std::time::Instant::now();
-            let (grammar, language) = RUST_MODE.locals().unwrap();
             let found = resolve(
                 grammar,
                 &language,
+                RUST_MODE.parses_in_pieces(),
                 &source,
                 point,
-                "runtime",
+                &name,
                 &WorkerPermit::for_test(),
             );
+            let resolved = started.elapsed();
+            let started = std::time::Instant::now();
+            let mut parser = Parser::new();
+            parser.set_language(&language).unwrap();
+            let tree = parser.parse(&source, None).unwrap();
+            let parse = started.elapsed();
+            drop(tree);
             println!(
-                "{path}: {} bytes, {:?}, {:?}",
+                "{path}: {} bytes, parse {parse:?}, resolve {resolved:?}, {name} -> {found:?}",
                 source.len(),
-                started.elapsed(),
-                found
             );
         }
+    }
+
+    #[test]
+    fn a_large_buffer_parses_only_the_items_that_can_bind_the_name() {
+        let mut source = String::from("fn first() {}\n\nconst LIMIT: u32 = 3;\n");
+        while source.len() < PARTIAL_PARSE_MIN {
+            source.push_str("\nfn filler() {}\n");
+        }
+        source.push_str("\nfn user(count: u32) -> u32 {\n    count + LIMIT\n}\n");
+        let bytes = source.as_bytes();
+        let point = source.find("count + LIMIT").unwrap();
+        let items = relevant_items(bytes, point, "LIMIT").unwrap();
+        let texts: Vec<_> = items
+            .iter()
+            .map(|item| source[item.clone()].trim())
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                "const LIMIT: u32 = 3;",
+                "fn user(count: u32) -> u32 {\n    count + LIMIT\n}"
+            ]
+        );
+        let language = RUST_MODE.locals().unwrap().1;
+        let mut parser = Parser::new();
+        parser.set_language(&language).unwrap();
+        let permit = WorkerPermit::for_test();
+        let tree = parse(&mut parser, bytes, &items, &permit).unwrap().unwrap();
+        assert!(!tree.root_node().has_error());
+        // A name that occurs everywhere covers too much to parse in part.
+        assert!(relevant_items(bytes, point, "fn").is_none());
     }
 
     #[test]
@@ -781,6 +1014,7 @@ func helper(err error) int { return 0 }
         let byte = resolve(
             grammar,
             &language,
+            false,
             plain.as_bytes(),
             point,
             "a",

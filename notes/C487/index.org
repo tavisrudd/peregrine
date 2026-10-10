@@ -108,6 +108,12 @@ release build lookups in =src/tui.rs= land in about a quarter of a second
 without the picker drawing; a debug build's slower tree-sitter parse can cross
 the 400 ms threshold on a 1 MB file.
 
+User request, 2026-10-09: nothing may block the UI thread. An audit found the
+picker canonicalizing the origin and walking up for the project root on the UI
+thread (from before this card) and compiling two regexes per =M-.=. The search
+job now resolves origin and root, and the regexes compile once; everything
+else was already on workers or in memory.
+
 * DONE Tree-sitter locals backend
 :PROPERTIES:
 :ADDED: [2026-10-09 Fri 19:53]
@@ -166,6 +172,17 @@ Cost: a warm resolve takes a few milliseconds on ordinary files (about 6 ms for
 28 KB and 74 KB Rust files) and about 120 ms on a 1 MB file, mostly parsing;
 queries compile once per process in a few milliseconds. Buffers over 2 MiB
 pass to dumb-jump. No drawing, scrolling or startup path changed.
+
+Profiling (perf on a release build with line tables, the =locals_cost=
+harness on the 1 MB =src/tui.rs=) found no hotspot in our code: a lookup was
+whole-file tree-sitter parsing, query matching and freeing the tree. The
+algorithmic fix parses only what can matter: the top-level item around point
+first, then the items containing the name, the whole file only when those are
+most of it. A local now resolves in about 10 ms in a small function and 35 ms
+in the 200 KB =run_core= (from about 180 ms); a common name without a local
+binding still costs a whole parse. A trap for future measurements: freeing a
+large tree just before a timed region charges glibc's =malloc_consolidate= to
+the next allocation.
 
 Limits and follow-ups:
 - Backends now run concurrently and answer in order (each in its own job,

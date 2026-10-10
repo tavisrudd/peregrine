@@ -687,6 +687,15 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   search with the backend's qualified name before its message. So a name the
   locals pass cannot resolve does not wait for its parse before =rg= runs. The command is
   available exactly when some backend applies to the mode.
+- Nothing in =M-.= blocks the UI thread. =XrefPicker::new= does in-memory
+  work only: point's line and byte from the loaded buffer, the symbol at point
+  (its two inference regexes compile once per process) and an =Arc= of the
+  buffer's text. Canonicalizing the origin and finding its project root touch
+  the filesystem, so the search job does both and hands them back with its
+  results; until then the picker shows paths relative to the origin's
+  directory. Parsing, language server traffic and =rg= run in worker jobs,
+  dropping a job only sets its cancel flag, and the loop polls without
+  blocking.
 - A new search waits in =FrameInput::xref_pending= with no overlay and no
   picker rows, so a unique result is followed without the picker drawing a
   frame. The loop polls it each 16 ms; several results, none, an error, a
@@ -709,9 +718,20 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   =@local.scope.shallow= hides a Python class body's names from its methods.
   A name at point in a field, path or type position passes, as do point on a
   hoisted binding itself (so the project search lists every definition), a
-  query that fails to compile, and a buffer over 2 MiB. A warm resolve takes a
-  few milliseconds on ordinary files and about 120 ms on a 1 MB Rust file
-  (mostly parsing); queries compile once per process (a few milliseconds).
+  query that fails to compile, and a buffer over 2 MiB. A buffer of 64 KiB or
+  more whose mode parses in pieces is parsed only where it can matter, with
+  tree-sitter included ranges that keep absolute offsets: first the top-level
+  item around point (=source_outline::item_around=, the outline's piece rule),
+  whose binding below file level is final; then only the items whose text
+  contains the name (=relevant_items=), which hold every file-level binding;
+  the whole buffer only when those cover over half of it or a part has parse
+  errors. Profiling a release build on the 1 MB =src/tui.rs= showed the cost
+  was all tree-sitter parsing (about 60 per cent of a lookup), query matching
+  (about 30) and freeing the tree; the resolver itself was negligible. A local
+  now resolves in about 10 ms in a small function and 35 ms inside the 200 KB
+  =run_core=, against about 180 ms before; a common name with no local binding
+  still parses the whole buffer (about 200 ms). Ordinary files take a few
+  milliseconds; queries compile once per process (a few milliseconds).
 - =core/xref-lsp= (=src/xref/lsp.rs=) is asked after locals, for modes with a
   =LanguageServer= (=src/mode.rs=: the LSP language ID and a =Launcher=). Rust
   uses =RaMultiplex=: it attaches only when =ra-multiplex status= lists an

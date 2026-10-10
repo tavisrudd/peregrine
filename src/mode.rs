@@ -266,6 +266,11 @@ impl MajorMode {
         Some((grammar, self.symbols()?.language()?))
     }
 
+    /// Whether this mode's text parses a run of top-level items at a time.
+    pub(crate) fn parses_in_pieces(&'static self) -> bool {
+        self.symbols().is_some_and(|symbols| symbols.pieces())
+    }
+
     /// The language server the `xref-lsp` backend asks for this mode's
     /// buffers.
     pub(crate) fn language_server(&'static self) -> Option<&'static LanguageServer> {
@@ -604,6 +609,12 @@ pub(crate) trait Symbols: Sync {
     /// The tree-sitter grammar the symbols come from, if any.
     fn language(&self) -> Option<tree_sitter::Language> {
         None
+    }
+
+    /// Whether a run of whole top-level items parses the same alone as in
+    /// its file (see `Grammar::by_piece`).
+    fn pieces(&self) -> bool {
+        false
     }
 }
 

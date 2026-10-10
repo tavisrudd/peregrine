@@ -11,7 +11,7 @@ use super::{
     window::FrameLayout,
     SourceView, SEARCH_PROMPT_STYLE,
 };
-use crate::document::project_root;
+use crate::document::project_root_with_permit;
 use crate::mode::MajorMode;
 use crate::paths::display_home_path;
 use crate::resource::ResourceBytes;
@@ -21,12 +21,16 @@ use regex::Regex;
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 
 /// A search that has not answered after this long shows its picker.
 const SHOW_SLOW_SEARCH: Duration = Duration::from_millis(400);
+
+/// A finished search: the canonical origin, the project root and the
+/// locations found.
+type Searched = (PathBuf, PathBuf, Vec<Location>);
 
 pub(super) enum Action {
     Keep,
@@ -35,8 +39,14 @@ pub(super) enum Action {
 }
 
 pub(super) struct XrefPicker {
+    /// The project the search covers; until the first search resolves it
+    /// on its worker, the origin's directory.
     root: PathBuf,
+    /// The origin buffer's path, canonical once `resolved`.
     origin: PathBuf,
+    /// Whether `origin` and `root` came from a search's worker. Resolving
+    /// them touches the filesystem, so the UI thread never does.
+    resolved: bool,
     /// The origin buffer's major mode, whose xref backends answer.
     mode: &'static MajorMode,
     origin_line: usize,
@@ -54,7 +64,7 @@ pub(super) struct XrefPicker {
     /// When the current search started, for showing a slow one.
     started: Instant,
     /// The running search; dropping it cancels the backends' work.
-    job: Option<WorkerJob<Vec<Location>>>,
+    job: Option<WorkerJob<Searched>>,
 }
 
 impl SearchSelection for XrefPicker {
@@ -97,7 +107,9 @@ fn inferred_identifier(mode: &'static MajorMode, line: &str, column: Option<usiz
     if let Some(symbol) = column.and_then(|column| identifier_at(mode, line, column)) {
         return symbol.to_owned();
     }
-    let call = Regex::new(r"([\p{L}_][\p{L}\p{N}_]*)\s*\(").unwrap();
+    static CALL: OnceLock<Regex> = OnceLock::new();
+    static DECLARATION: OnceLock<Regex> = OnceLock::new();
+    let call = CALL.get_or_init(|| Regex::new(r"([\p{L}_][\p{L}\p{N}_]*)\s*\(").unwrap());
     for capture in call.captures_iter(line) {
         let symbol = &capture[1];
         if !matches!(
@@ -107,10 +119,12 @@ fn inferred_identifier(mode: &'static MajorMode, line: &str, column: Option<usiz
             return symbol.to_owned();
         }
     }
-    let declaration = Regex::new(
-        r"\b(?:fn|def|class|struct|enum|trait|type|interface|function|defun|defvar|defmacro)\s+([\p{L}_][\p{L}\p{N}_]*)",
-    )
-    .unwrap();
+    let declaration = DECLARATION.get_or_init(|| {
+        Regex::new(
+            r"\b(?:fn|def|class|struct|enum|trait|type|interface|function|defun|defvar|defmacro)\s+([\p{L}_][\p{L}\p{N}_]*)",
+        )
+        .unwrap()
+    });
     declaration
         .captures(line)
         .map(|capture| capture[1].to_owned())
@@ -119,16 +133,18 @@ fn inferred_identifier(mode: &'static MajorMode, line: &str, column: Option<usiz
 
 impl XrefPicker {
     pub(super) fn new(view: &SourceView) -> Self {
+        // Only in-memory work here: this runs on the UI thread.
         let context = view.xref_context();
-        let origin = context.path.canonicalize().unwrap_or(context.path);
-        let root = project_root(&origin)
-            .or_else(|| origin.parent().map(Path::to_owned))
-            .unwrap_or_else(|| PathBuf::from("."));
+        let origin = context.path;
+        let root = origin
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_owned);
         let mode = view.major_mode;
         let query = inferred_identifier(mode, &context.text, context.column);
         let mut picker = Self {
             root,
             origin,
+            resolved: false,
             mode,
             origin_line: context.line,
             source: Some(context.source),
@@ -160,20 +176,40 @@ impl XrefPicker {
             return;
         }
         self.echo = None;
-        let query = XrefQuery {
-            identifier: self.query.clone(),
-            origin: self.origin.clone(),
-            origin_line: self.origin_line,
-            mode: self.mode,
-            root: self.root.clone(),
-            source: self.source.clone(),
-            point: self.point,
-        };
+        let resolved = self
+            .resolved
+            .then(|| (self.origin.clone(), self.root.clone()));
+        let origin = self.origin.clone();
+        let identifier = self.query.clone();
+        let (origin_line, mode, source, point) =
+            (self.origin_line, self.mode, self.source.clone(), self.point);
         self.started = Instant::now();
         self.job = Some(WorkerJob::spawn_with_deadline(
             "Definition search",
             SEARCH_DEADLINE,
-            move |permit| crate::xref::find_definitions(&query, permit),
+            move |permit| {
+                let (origin, root) = match resolved {
+                    Some(resolved) => resolved,
+                    None => {
+                        let origin = origin.canonicalize().unwrap_or(origin);
+                        let root = project_root_with_permit(&origin, permit)?
+                            .or_else(|| origin.parent().map(Path::to_owned))
+                            .unwrap_or_else(|| PathBuf::from("."));
+                        (origin, root)
+                    }
+                };
+                let query = XrefQuery {
+                    identifier,
+                    origin,
+                    origin_line,
+                    mode,
+                    root,
+                    source,
+                    point,
+                };
+                let found = crate::xref::find_definitions(&query, permit)?;
+                Ok((query.origin, query.root, found))
+            },
         ));
     }
 
@@ -191,7 +227,8 @@ impl XrefPicker {
         };
         self.job = None;
         match result {
-            Ok(found) => {
+            Ok((origin, root, found)) => {
+                (self.origin, self.root, self.resolved) = (origin, root, true);
                 self.echo = found
                     .is_empty()
                     .then(|| format!("No definition found for {}", self.query));
@@ -353,6 +390,7 @@ mod tests {
         let mut picker = XrefPicker {
             root: PathBuf::from("/repo"),
             origin: PathBuf::from("/repo/caller.rs"),
+            resolved: true,
             mode: &RUST_MODE,
             origin_line: 1,
             source: None,
@@ -399,6 +437,7 @@ mod tests {
         XrefPicker {
             root: PathBuf::from("/repo"),
             origin: PathBuf::from("/repo/a.rs"),
+            resolved: true,
             mode: &RUST_MODE,
             origin_line: 1,
             source: None,
@@ -423,6 +462,29 @@ mod tests {
             },
             1,
         )
+    }
+
+    #[test]
+    fn the_project_root_is_resolved_on_the_search_worker() {
+        let root = std::env::temp_dir().join(format!("ov-xref-root-{}", std::process::id()));
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let origin = root.join("src/lib.rs");
+        std::fs::write(&origin, "fn main() {}\n").unwrap();
+        let mut picker = test_picker("nothing_defines_this");
+        picker.origin = origin.clone();
+        picker.root = root.join("src");
+        picker.resolved = false;
+        picker.submit();
+        let started = Instant::now();
+        while !picker.poll() {
+            assert!(started.elapsed() < SEARCH_DEADLINE, "search did not finish");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(picker.resolved);
+        assert_eq!(picker.root, root.canonicalize().unwrap());
+        assert_eq!(picker.origin, origin.canonicalize().unwrap());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
