@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C499
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User requests a worktree spike of on-demand .so grammar loading after C498.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12781-b17c-7920-8dd3-70e7a279862a
+:ID: org:01a127e1-ee25-74ee-b9b4-8d655da671f6
+:ADDED: [2026-10-10 Sat 15:14]
+:END:
+#+title: C499 — Spike on-demand shared-library outline grammars
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a127e5-77dd-71fd-8693-a10d1979ffa7
+:ADDED: [2026-10-10 Sat 15:18]
+:END:
+The user requests an isolated spike of on-demand native grammar loading after
+[[file:../C498/index.org][the shared outline extractor]]. Extend that retained
+prototype and incorporate current main in the new worktree. Keep both spikes
+unmerged and undeployed.
+
+Use Bash and Java as contrasting providers. Remove their grammars from the viewer's
+production linkage, load pinned libraries and versioned queries from an explicitly
+installed pack, and reuse the same Symbols capability and tree consumers.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a127e5-77dd-71fd-8693-a10cc1c0634e
+:ADDED: [2026-10-10 Sat 15:18]
+:END:
+- Allowed paths: Cargo.toml, Cargo.lock, flake.nix, src/source_outline.rs and its
+  modules, src/mode.rs, src/mode/runtime.rs, scripts/build-grammar-pack.py,
+  grammar-pack/, relevant tests, README.md, affected context docs and this card.
+- Gate: first use prepares one requested grammar on a worker; capability checks
+  perform no loading. Retain library handles while any Language, parser, query or
+  tree can reference them. Validate exports, ABI, pack/query versions and failures.
+- A reproducible local builder and pinned Nix packaging produce Bash and Java
+  libraries, queries and a manifest. No runtime compilation, downloads, project
+  directory scans or automatic fallback to statically linked copies.
+- Preserve shared source behavior and report load failures through existing
+  preparation diagnostics while retaining ordinary literal viewing. Test failures,
+  cache reuse, concurrency, lifetime and existing-language parity. Exercise real UI
+  at desktop and phone widths; independently review and run required checks.
+- Retain a clean control before source edits. Compare existing-language outlines,
+  measure binary and pack sizes, and observe first-use loading. Record the limits
+  and recommendation. Finish committed on a retained branch without merging.
+- Existing mode descriptors stay registered in code. Installing wholly new modes
+  without rebuilding, automatic pack acquisition and hot unloading are outside this
+  spike; the manifest demonstrates grammar/query replacement for existing modes.
+
+* TODO Native grammar pack and preparation
+:PROPERTIES:
+:ID: org:01a127e5-77dd-71fd-8693-a10bccced49a
+:ADDED: [2026-10-10 Sat 15:18]
+:END:
+Implement worker-only, cached loading behind the shared query provider and retain
+native library ownership for the process. Add a checked preparation capability
+whose failures use shared buffer diagnostics. Supply the pinned pack builder and
+Nix integration, removing Bash and Java from production static dependencies.
+
+* TODO Validation and recommendation
+:PROPERTIES:
+:ID: org:01a127e5-77dd-71fd-8693-a10a073f083e
+:ADDED: [2026-10-10 Sat 15:18]
+:END:
+Verify real-library outlines and bad-pack cases, metadata-only capabilities,
+concurrent load reuse and escaped Language lifetime. Check source UI and failures
+at 100 and 54 columns. Run independent review, full checks, retained comparison and
+size/loading measurements. Record adoption requirements and retain the worktree.
