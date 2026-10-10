@@ -223,6 +223,12 @@ wake. Tree-only views and viewport previews always answer with point.
   =search_ui::SearchSession= owns shared query editing, matching, completion,
   per-match ordering, direction and selection; document and source adapters
   supply the major mode's prepared text and proved source endpoints.
+  Result line-number faces use the shared fixed-origin classifier. Document
+  painting resolves the captured mark's global source line once per result
+  panel, falling back to the original origin row's correspondence and applying
+  the section line base once. Missing correspondence retains the ordinary face.
+  The classifier allocates nothing; existing active-search result formatting
+  still allocates.
   Candidate-row caches remain separate from occurrence identity. Search point
   follows the selected endpoint while its query cursor stays in the minibuffer.
   Contents-search acceptance restores attributable folds and reveals only the

@@ -1195,6 +1195,57 @@ mod tests {
     }
 
     #[test]
+    fn restored_isearch_line_faces_follow_mapped_interior_origin() {
+        let permit = WorkerPermit::for_test();
+        let path = Path::new("origin-reload.org");
+        let old = format!(
+            "* Heading\n- needle BEFORE\n- gap\n- needle ORIGIN {} needle\n- gap\n- needle AFTER\n",
+            "padding ".repeat(7)
+        );
+        let inserted = format!("intro\n\n{old}");
+        for width in [100, 54] {
+            let mut previous = App::new(&old, path, width, 30);
+            let row = previous.view.row_for_line(4).unwrap();
+            previous.set_point_row(row);
+            previous.set_prepared_point_from_row_byte(
+                row,
+                previous.view.plain_row(row).find("ORIGIN").unwrap(),
+            );
+            previous.start_search(1);
+            previous.search_mut().unwrap().query = "needle".into();
+            previous.refresh_search();
+            previous.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+            for (text, origin, expected) in [
+                (
+                    &inserted,
+                    6,
+                    vec![(4, true), (6, false), (6, false), (8, false)],
+                ),
+                (&old, 4, vec![(2, true), (4, false), (4, false), (6, false)]),
+            ] {
+                let state = State::capture(&mut previous, false);
+                let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, path);
+                let mut restored = App::from_document(&target, path, width, 30);
+                let map = Map::new(&state, &target, &[], &permit).unwrap();
+                state
+                    .restore_with_map(&mut restored, &map, &permit, true)
+                    .unwrap();
+                let mark = restored.search().unwrap().origin_mark.as_ref().unwrap();
+                assert_eq!(mark.source_line, origin);
+                assert!(mark.source_column > 1);
+                let mut canvas = Canvas::new(width, 30);
+                restored.draw(&mut canvas).unwrap();
+                let rect = restored.frame_layout().panel.candidates;
+                assert_eq!(
+                    crate::tui::search_ui::result_line_faces(&canvas, rect.y..rect.y + rect.height),
+                    expected
+                );
+                previous = restored;
+            }
+        }
+    }
+
+    #[test]
     fn changed_content_retains_preview_intent_and_can_disable_it() {
         let permit = WorkerPermit::for_test();
         let path = Path::new("preview-reload.org");

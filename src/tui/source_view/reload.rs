@@ -596,6 +596,74 @@ mod tests {
     use crate::tui::async_open::WorkerJob;
 
     #[test]
+    fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
+        let permit = WorkerPermit::for_test();
+        let link = FileLink {
+            path: "origin-reload.txt".into(),
+            revision: None,
+            line: Some(4),
+            search: None,
+        };
+        let old = format!("// Heading\n// needle BEFORE\n// gap\n// needle ORIGIN {} needle\n// gap\n// needle AFTER\n", "padding ".repeat(7));
+        let inserted = format!("// intro\n// more\n{old}");
+        for width in [100, 54] {
+            let resource = crate::resource::ResourceData::new(old.as_bytes().to_vec(), None);
+            let mut previous = SourceView::from_resource(
+                &link,
+                &crate::mode::FUNDAMENTAL_MODE,
+                width,
+                30,
+                None,
+                resource.clone(),
+            )
+            .unwrap();
+            let mut mark = previous.current_mark();
+            mark.exact = crate::position::LiteralPosition::new(
+                &resource,
+                old.find("ORIGIN").unwrap(),
+                crate::document::Affinity::After,
+            );
+            mark.column = 11;
+            previous.restore_mark(mark);
+            previous.start_search(false);
+            previous.search_mut().unwrap().query = "needle".into();
+            previous.refresh_search();
+            previous.step_search(1, true);
+            for (text, origin, expected) in [
+                (
+                    &inserted,
+                    6,
+                    vec![(4, true), (6, false), (6, false), (8, false)],
+                ),
+                (&old, 4, vec![(2, true), (4, false), (4, false), (6, false)]),
+            ] {
+                let state = State::capture(&mut previous);
+                let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+                let mut restored = SourceView::from_resource(
+                    &link,
+                    &crate::mode::FUNDAMENTAL_MODE,
+                    width,
+                    30,
+                    None,
+                    resource,
+                )
+                .unwrap();
+                state.restore(&mut restored, &permit).unwrap();
+                assert_eq!(restored.search().unwrap().origin.line, origin);
+                assert!(restored.search().unwrap().origin.column > 1);
+                let mut canvas = Canvas::new(width, 30);
+                restored.draw(&mut canvas).unwrap();
+                let rect = restored.frame_layout().panel.candidates;
+                assert_eq!(
+                    crate::tui::search_ui::result_line_faces(&canvas, rect.y..rect.y + rect.height),
+                    expected
+                );
+                previous = restored;
+            }
+        }
+    }
+
+    #[test]
     fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
         let link = FileLink {
             path: PathBuf::from("exact.rs"),

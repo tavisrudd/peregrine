@@ -398,7 +398,7 @@ faces! {
     SEARCH_CURRENT_MATCH "isearch" = fg(255, 255, 255).bg(139, 0, 0);
     /// Line numbers of search results.
     SEARCH_LINE "search-line-number" = fg(125, 128, 136);
-    /// Line numbers of search results after the search wrapped.
+    /// Result line numbers on the opposite side of the search origin.
     SEARCH_WRAPPED_LINE "search-wrapped-line-number" = fg(219, 181, 89);
     /// The marker of the selected search result.
     SEARCH_MARKER "search-marker" = fg(84, 166, 219);

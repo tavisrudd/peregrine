@@ -289,6 +289,18 @@ impl App {
             };
             let first = first_visible_match(result_count, result_selected, rows);
             let result_matcher = Orderless::new(&search.query);
+            let origin_line = search
+                .origin_mark
+                .as_ref()
+                .map(|mark| mark.source_line)
+                .or_else(|| {
+                    self.view
+                        .source_lines
+                        .get(search.origin)
+                        .copied()
+                        .flatten()
+                        .map(|line| line + self.source_line_base)
+                });
             for (screen_row, index) in (first..result_count).take(rows).enumerate() {
                 let y = screen_row;
                 let candidate = if search.mode == SearchMode::Lines {
@@ -329,11 +341,7 @@ impl App {
                 let indicator = line_indicator(
                     line,
                     self.total_source_lines,
-                    if search.direction < 0 {
-                        candidate > search.line_anchor
-                    } else {
-                        candidate < search.line_anchor
-                    },
+                    search.line_on_wrapped_side(line, origin_line),
                 );
                 let occurrence = search.occurrences.at(index).unwrap();
                 let selected_spans = current.then(|| {

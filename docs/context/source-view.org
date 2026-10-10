@@ -225,6 +225,10 @@ document facade. Resize continues to retain source caches and native owners.
   these cached ranges clip match paint to wrapped parts without rescanning
   preceding text. =LiteralLine::source_boundary= accepts only valid UTF-8
   boundaries proved by a copied or replacement producer, with explicit affinity.
+  Result line-number faces classify through the shared search session against
+  the captured origin mark's source line, which existing reload transfer maps.
+  Traversal anchors remain separate. Same-line occurrences keep the ordinary
+  number face; only current-match painting distinguishes their byte ranges.
   Forward search targets the end and backward search the start. Unsupported
   correspondence cannot supply a guessed source byte. Marks preserve the source
   column across resizing and buffer switches.

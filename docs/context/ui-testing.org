@@ -91,6 +91,11 @@ tree focus and resize at widths 100 and 54. It needs Python with =pyte=:
 python3 scripts/core_event_check.py --binary target/debug/org-view
 #+end_src
 
+The fixed-origin search check, =scripts/isearch_origin_check.py=, reads actual
+result-number cell colors in completed frames at desktop and phone widths. It
+checks repeated forward and reverse moves, wrap, direction changes, query
+changes, resize and cancellation in Org and source views.
+
 The event check asserts on completed terminal frames. It complements the
 manual screenshot review above; it does not replace visual review for a UI
 change.

@@ -19710,6 +19710,167 @@ mod tests {
     }
 
     #[test]
+    fn isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_direction() {
+        let text = format!(
+            "* Heading\n- needle BEFORE\n- gap\n- needle ORIGIN {} needle\n- gap\n- needle AFTER\n",
+            "padding ".repeat(7)
+        );
+        let text = text.as_str();
+        for width in [100, 54] {
+            for direction in [1, -1] {
+                let mut app = App::new(text, Path::new("origin.org"), width, 30);
+                let row = app.view.row_for_line(4).unwrap();
+                app.set_point_row(row);
+                app.set_prepared_point_from_row_byte(
+                    row,
+                    app.view.plain_row(row).find("ORIGIN").unwrap(),
+                );
+                assert_eq!(
+                    app.source_point().unwrap().byte(),
+                    text.find("ORIGIN").unwrap()
+                );
+                app.start_search(direction);
+                app.search_mut().unwrap().query = "needle".into();
+                app.refresh_search();
+                let original = app.search().unwrap().origin_mark.clone();
+                let check = |app: &mut App, reverse: bool| {
+                    let mut canvas = Canvas::new(app.width, app.height);
+                    app.draw(&mut canvas).unwrap();
+                    let rect = app.frame_layout().panel.candidates;
+                    let expected = if app.search().unwrap().query == "needle ORIGIN" {
+                        vec![(4, false); if app.width == 100 { 3 } else { 2 }]
+                    } else {
+                        vec![(2, !reverse), (4, false), (4, false), (6, reverse)]
+                    };
+                    assert_eq!(
+                        super::search_ui::result_line_faces(&canvas, rect.y..rect.y + rect.height),
+                        expected
+                    );
+                    assert_eq!(app.search().unwrap().origin_mark, original);
+                };
+                for _ in 0..9 {
+                    check(&mut app, direction < 0);
+                    app.key(KeyEvent::new(
+                        KeyCode::Char(if direction < 0 { 'r' } else { 's' }),
+                        KeyModifiers::CONTROL,
+                    ));
+                }
+                app.search_mut().unwrap().query = "needle ORIGIN".into();
+                app.refresh_search();
+                check(&mut app, direction < 0);
+                app.search_mut().unwrap().query = "needle".into();
+                app.refresh_search();
+                let old_rows = app.view.row_count();
+                app.reflow(if width == 100 { 54 } else { 100 }, 30);
+                assert_ne!(
+                    app.view.row_count(),
+                    old_rows,
+                    "resize changes wrapped rows"
+                );
+                check(&mut app, direction < 0);
+                app.key(KeyEvent::new(
+                    KeyCode::Char(if direction < 0 { 's' } else { 'r' }),
+                    KeyModifiers::CONTROL,
+                ));
+                check(&mut app, direction >= 0);
+                app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
+                assert!(app.search().is_none());
+                assert_eq!(app.current_mark().unwrap().source_line, 4);
+                app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(6)))
+                    .unwrap();
+                app.start_search(1);
+                app.search_mut().unwrap().query = "needle".into();
+                app.refresh_search();
+                let mut canvas = Canvas::new(app.width, app.height);
+                app.draw(&mut canvas).unwrap();
+                let rect = app.frame_layout().panel.candidates;
+                assert_eq!(
+                    super::search_ui::result_line_faces(&canvas, rect.y..rect.y + rect.height),
+                    vec![(2, true), (4, true), (4, true), (6, false)]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn isearch_origin_line_uses_section_base_and_explicit_missing_proof_policy() {
+        let text =
+            "* Heading\n- needle BEFORE\n- gap\n- needle ORIGIN needle\n- gap\n- needle AFTER\n";
+        let earlier = "\n".repeat(17);
+        let full = format!("{earlier}{text}");
+        let document = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            &full,
+            Path::new("section.org"),
+        );
+        let mut app = App::from_document(
+            &document.section(earlier.len()..full.len()),
+            Path::new("section.org"),
+            54,
+            30,
+        );
+        app.source_byte_base = earlier.len();
+        app.source_line_base = 17;
+        app.reflow(54, 30);
+        app.set_point_row(app.view.row_for_line(4).unwrap());
+        app.start_search(1);
+        app.search_mut().unwrap().query = "needle".into();
+        app.refresh_search();
+        let painted = |app: &mut App| {
+            let mut canvas = Canvas::new(app.width, app.height);
+            app.draw(&mut canvas).unwrap();
+            let rect = app.frame_layout().panel.candidates;
+            super::search_ui::result_line_faces(&canvas, rect.y..rect.y + rect.height)
+        };
+        assert_eq!(
+            app.search()
+                .unwrap()
+                .origin_mark
+                .as_ref()
+                .unwrap()
+                .source_line,
+            21
+        );
+        assert_eq!(
+            painted(&mut app),
+            vec![(19, true), (21, false), (21, false), (23, false)]
+        );
+        app.search_mut().unwrap().origin_mark = None;
+        assert_eq!(
+            painted(&mut app),
+            vec![(19, true), (21, false), (21, false), (23, false)]
+        );
+        app.search_mut().unwrap().origin = usize::MAX;
+        assert_eq!(
+            painted(&mut app),
+            vec![(19, false), (21, false), (21, false), (23, false)]
+        );
+
+        let mut leading = App::new(
+            "#+TITLE: Title\n* Heading\n- needle body\n",
+            Path::new("title.org"),
+            54,
+            30,
+        );
+        leading.cursor = 0;
+        leading.point = None;
+        leading.start_search(-1);
+        assert_eq!(
+            leading
+                .search()
+                .unwrap()
+                .origin_mark
+                .as_ref()
+                .unwrap()
+                .source_line,
+            1
+        );
+        leading.search_mut().unwrap().query = "needle".into();
+        leading.refresh_search();
+        assert_eq!(painted(&mut leading), vec![(3, true)]);
+    }
+
+    #[test]
     fn line_search_reaches_results_on_both_sides_of_origin() {
         let mut app = App::new(
             "* Root\n needle one\n needle two\n needle three\n needle four\n",

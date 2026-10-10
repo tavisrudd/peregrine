@@ -913,6 +913,14 @@ uses the `isearch` face; other matches use `lazy-highlight`. The prompt counts
 matches (`2/7`), and tree search counts rows. A query with no positive matches,
 such as `!tree`, has one stop at the start of each matching line.
 
+Result line-number colors stay relative to the point where the search began.
+In forward search, earlier source lines use `search-wrapped-line-number`; in
+reverse search, later lines use it. Other lines use `search-line-number`.
+Every occurrence on the starting line keeps the ordinary number color, even
+when the match falls before or after the starting column. Repeating or wrapping
+keeps these colors fixed; changing direction reverses the comparison against
+the same starting point.
+
 Point follows the selected match: forward search leaves it at the match's end,
 and backward search at its start. `RET` keeps that point and only the selected
 match’s context unfolded; other search reveals are undone, preserving unrelated
@@ -2216,7 +2224,7 @@ buffer on screen again; `--print` follows it too.
 | `lazy-highlight`                | #dfdfdf on #387aa7 bold | Search matches.                                                       |
 | `isearch`                       | #ffffff on #8b0000      | The current search match.                                             |
 | `search-line-number`            | #7d8088                 | Line numbers of search results.                                       |
-| `search-wrapped-line-number`    | #dbb559                 | Line numbers of search results after the search wrapped.              |
+| `search-wrapped-line-number`    | #dbb559                 | Result line numbers on the opposite side of the search origin.        |
 | `search-marker`                 | #54a6db                 | The marker of the selected search result.                             |
 | `picker-collected`              | on #a6da95              | The background of the first tree cell for a collected picker target.  |
 | `diff-hunk-header`              | #54a6db                 | Delta's hunk header in a commit view: file name, line number and box. |

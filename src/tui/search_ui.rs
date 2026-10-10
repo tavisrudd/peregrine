@@ -196,6 +196,19 @@ impl Default for SearchSession {
 }
 
 impl SearchSession {
+    /// Classify result lines against the captured search origin, independently
+    /// of occurrence traversal and the selected match. The origin line itself
+    /// keeps the ordinary face, including occurrences on either side of point.
+    pub(super) fn line_on_wrapped_side(&self, line: usize, origin_line: Option<usize>) -> bool {
+        origin_line.is_some_and(|origin| {
+            if self.direction < 0 {
+                line > origin
+            } else {
+                line < origin
+            }
+        })
+    }
+
     pub(super) fn new(
         query: String,
         input_cursor: usize,
@@ -921,6 +934,35 @@ pub(super) fn initial_selection(matches: &[usize], origin: usize, reverse: bool)
             .position(|candidate| *candidate >= origin)
             .unwrap_or(0)
     }
+}
+
+#[cfg(test)]
+pub(super) fn result_line_faces(
+    canvas: &super::canvas::Canvas,
+    rows: std::ops::Range<usize>,
+) -> Vec<(usize, bool)> {
+    let mut result = Vec::new();
+    for row in rows {
+        let text = canvas.row_text(row);
+        let Some((column, _)) = text.char_indices().find(|(_, ch)| ch.is_ascii_digit()) else {
+            continue;
+        };
+        let Some(line) = text[column..]
+            .split_whitespace()
+            .next()
+            .and_then(|s| s.parse().ok())
+        else {
+            continue;
+        };
+        let screen_column = text[..column].chars().count();
+        let color = canvas.palette.rgb_of(canvas.row(row)[screen_column].fg);
+        assert!(
+            color == faces::SEARCH_LINE.get().fg || color == faces::SEARCH_WRAPPED_LINE.get().fg
+        );
+        result.push((line, color == faces::SEARCH_WRAPPED_LINE.get().fg));
+    }
+    result.sort_unstable();
+    result
 }
 
 pub(super) fn line_indicator(line: usize, total_lines: usize, wrapped: bool) -> String {
@@ -1737,6 +1779,25 @@ pub(super) fn check_resolved_panel_draw(
 mod tests {
     use super::*;
     use crate::tui::canvas::Canvas;
+
+    #[test]
+    fn line_origin_classification_is_stable_without_allocating_or_mutating_selection() {
+        let mut session = super::SearchSession {
+            direction: -1,
+            ..Default::default()
+        };
+        session.occurrences.selected = 7;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..128 {
+                assert!(session.line_on_wrapped_side(6, Some(4)));
+                assert!(!session.line_on_wrapped_side(4, Some(4)));
+                assert!(!session.line_on_wrapped_side(2, Some(4)));
+                assert!(!session.line_on_wrapped_side(6, None));
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(session.occurrences.selected, 7);
+    }
 
     #[test]
     fn search_key_interpreter_shares_actions_and_keeps_tab_as_an_option() {

@@ -5347,11 +5347,7 @@ impl SourceView {
                 let indicator = line_indicator(
                     line,
                     self.buffer.total,
-                    if search.direction < 0 {
-                        line > search.anchor_line
-                    } else {
-                        line < search.anchor_line
-                    },
+                    search.line_on_wrapped_side(line, Some(search.origin.line)),
                 );
                 let projected = self
                     .search_projection_cache
@@ -10259,6 +10255,107 @@ mod tests {
         assert!(view.search().is_none());
         assert_eq!(view.point, 20);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_direction() {
+        let text = format!("// Heading\n// needle BEFORE\n// gap\n// needle ORIGIN {} needle\n// gap\n// needle AFTER\n", "padding ".repeat(7));
+        let text = text.as_str();
+        for width in [100, 54] {
+            for reverse in [false, true] {
+                let link = FileLink {
+                    path: "origin.rs".into(),
+                    revision: None,
+                    line: Some(4),
+                    search: None,
+                };
+                let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+                let mut view = SourceView::from_resource(
+                    &link,
+                    &crate::mode::FUNDAMENTAL_MODE,
+                    width,
+                    30,
+                    None,
+                    resource,
+                )
+                .unwrap();
+                let mut mark = view.current_mark();
+                mark.exact = crate::position::LiteralPosition::new(
+                    &view.resource,
+                    text.find("ORIGIN").unwrap(),
+                    crate::document::Affinity::After,
+                );
+                mark.column = 11;
+                view.restore_mark(mark);
+                assert_eq!(
+                    view.source_point().unwrap().byte(),
+                    text.find("ORIGIN").unwrap()
+                );
+                view.start_search(reverse);
+                view.search_mut().unwrap().query = "needle".into();
+                view.refresh_search();
+                let original = view.search().unwrap().origin.clone();
+                let check = |view: &mut SourceView, reverse: bool| {
+                    let mut canvas = Canvas::new(view.width, view.height);
+                    view.draw(&mut canvas).unwrap();
+                    let rect = view.frame_layout().panel.candidates;
+                    let expected = if view.search().unwrap().query == "needle ORIGIN" {
+                        vec![(4, false), (4, false), (4, false)]
+                    } else {
+                        vec![(2, !reverse), (4, false), (4, false), (6, reverse)]
+                    };
+                    assert_eq!(
+                        super::super::search_ui::result_line_faces(
+                            &canvas,
+                            rect.y..rect.y + rect.height
+                        ),
+                        expected
+                    );
+                    assert_eq!(view.search().unwrap().origin, original);
+                };
+                for _ in 0..9 {
+                    check(&mut view, reverse);
+                    view.handle(Event::Key(KeyEvent::new(
+                        KeyCode::Char(if reverse { 'r' } else { 's' }),
+                        KeyModifiers::CONTROL,
+                    )));
+                }
+                view.search_mut().unwrap().query = "needle ORIGIN".into();
+                view.refresh_search();
+                check(&mut view, reverse);
+                view.search_mut().unwrap().query = "needle".into();
+                view.refresh_search();
+                let old_rows = view.visible.len;
+                view.resize(if width == 100 { 54 } else { 100 }, 30);
+                assert_ne!(view.visible.len, old_rows, "resize changes wrapped rows");
+                check(&mut view, reverse);
+                view.handle(Event::Key(KeyEvent::new(
+                    KeyCode::Char(if reverse { 's' } else { 'r' }),
+                    KeyModifiers::CONTROL,
+                )));
+                check(&mut view, !reverse);
+                view.handle(Event::Key(KeyEvent::new(
+                    KeyCode::Char('g'),
+                    KeyModifiers::CONTROL,
+                )));
+                assert!(view.search().is_none());
+                assert_eq!(view.point, 4);
+                view.land_on_link(6, None);
+                view.start_search(false);
+                view.search_mut().unwrap().query = "needle".into();
+                view.refresh_search();
+                let mut canvas = Canvas::new(view.width, view.height);
+                view.draw(&mut canvas).unwrap();
+                let rect = view.frame_layout().panel.candidates;
+                assert_eq!(
+                    super::super::search_ui::result_line_faces(
+                        &canvas,
+                        rect.y..rect.y + rect.height
+                    ),
+                    vec![(2, true), (4, true), (4, true), (6, false)]
+                );
+            }
+        }
     }
 
     #[test]

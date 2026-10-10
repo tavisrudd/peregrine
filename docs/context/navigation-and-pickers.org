@@ -67,6 +67,16 @@ geometry alone does not establish old painted candidate or buffer identity.
   query editing, matching, selection and completion policy. =interpret_search_key=
   resolves search keys once; window adapters apply its actions, with an explicit
   Tab option for heading selection versus contents completion.
+  The shared line-number classifier compares logical source lines with the
+  captured cancellation origin, independently of traversal rebasing. Forward
+  results before that origin and reverse results after it use the wrapped-line
+  face. Origin-line equality uses the ordinary face for every occurrence,
+  regardless of source-byte column. Direction changes invert the comparison
+  against the same origin. Adapters supply existing mapped origin marks; no
+  additional search state or invalidation owner exists. A document without a
+  captured mark falls back to the original origin row's source-line fact; if
+  both are unavailable, result numbers keep the ordinary face. The existing
+  leading-title convention supplies line one when a mark proves it.
   Window adapters apply proved anchors through their point and viewport
   primitives and retain their layout and conditional fold checkpoints.
   Replacement projections rebuild the arena; exact source anchors carry the
