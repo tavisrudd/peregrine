@@ -1726,9 +1726,20 @@ the filename.
 result opens directly; multiple results open a picker with a live preview.
 Each major mode names the xref backends `M-.` asks, in order; the first that
 finds the symbol answers, and the echo area names it when an earlier backend
-found nothing. Source modes use `core/xref-dumb-jump`, which matches per-language
-definition lines (functions, types and similar top-level names) across the
-project's files of the same language with `rg`.
+found nothing. Source modes ask two backends:
+
+- `core/xref-locals` parses the buffer with tree-sitter and finds the binding
+  the name at point refers to by scope: a `let` or parameter, a loop, match or
+  destructuring variable, a closure or lambda argument, or a function defined
+  in the same file. An inner binding shadows an outer one. It covers Rust,
+  Python, JavaScript, TypeScript, Go and Emacs Lisp; a field, method, path
+  segment or imported name passes to the next backend.
+- `core/xref-dumb-jump` matches per-language definition lines (functions, types
+  and similar top-level names) across the project's files of the same language
+  with `rg`.
+
+The symbol at point follows the mode's characters, so an Emacs Lisp name such as
+`ov-open-file` is one symbol.
 
 In Org documents, link descriptions may span source lines. The viewer renders
 the label before wrapping the surrounding paragraph, and each wrapped part

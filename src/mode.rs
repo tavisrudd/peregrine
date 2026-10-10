@@ -23,7 +23,11 @@ use crate::tui::{
     faces::FaceId,
     keymap::{Command, Name, NameDisplay},
 };
-use crate::xref::{dumb_jump::DumbJump, XrefBackend};
+use crate::xref::{
+    dumb_jump::DumbJump,
+    locals::{self, Locals, LocalsGrammar},
+    XrefBackend,
+};
 use std::{
     borrow::Cow,
     fmt, io,
@@ -58,6 +62,10 @@ pub(crate) struct MajorMode {
     highlight: Option<&'static dyn Highlight>,
     definition_rules: Option<&'static dyn DefinitionRules>,
     xref_backends: Option<&'static [&'static dyn XrefBackend]>,
+    locals: Option<&'static LocalsGrammar>,
+    /// Characters besides letters, digits and `_` that a symbol of this
+    /// mode's text may contain, as in Emacs's syntax table: `-` in Lisp.
+    symbol_chars: Option<&'static str>,
     keyword_faces: Option<&'static dyn KeywordFaces>,
     special: Option<&'static dyn Special>,
     preparation: Option<&'static dyn runtime::Preparation>,
@@ -92,6 +100,8 @@ impl MajorMode {
         highlight: None,
         definition_rules: None,
         xref_backends: None,
+        locals: None,
+        symbol_chars: None,
         keyword_faces: None,
         special: None,
         preparation: None,
@@ -244,6 +254,22 @@ impl MajorMode {
         self.lineage()
             .find_map(|mode| mode.xref_backends)
             .unwrap_or(&[])
+    }
+
+    /// What the `xref-locals` backend needs to resolve names by scope in
+    /// this mode's text.
+    pub(crate) fn locals(&'static self) -> Option<&'static LocalsGrammar> {
+        self.lineage().find_map(|mode| mode.locals)
+    }
+
+    /// Whether `ch` can be part of a symbol in this mode's text.
+    pub(crate) fn symbol_char(&'static self, ch: char) -> bool {
+        ch == '_'
+            || ch.is_alphanumeric()
+            || self
+                .lineage()
+                .find_map(|mode| mode.symbol_chars)
+                .is_some_and(|chars| chars.contains(ch))
     }
 
     /// What makes the buffer special, for a buffer the session makes
@@ -895,7 +921,7 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
     label: "Prog",
     doc: Some("Raw text as a program in no particular language"),
     row_projection: Some(&ClippedRows),
-    xref_backends: Some(&[&DumbJump]),
+    xref_backends: Some(&[&Locals, &DumbJump]),
     parent: Some(&FUNDAMENTAL_MODE),
     ..MajorMode::BASE
 };
@@ -915,6 +941,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
         glyph: "",
         face: faces::MODELINE_ICON_RUST,
     }),
+    locals: Some(&locals::RUST_LOCALS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -933,6 +960,7 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
         glyph: "",
         face: faces::MODELINE_ICON_PYTHON,
     }),
+    locals: Some(&locals::PYTHON_LOCALS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -951,6 +979,7 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
         glyph: "",
         face: faces::MODELINE_ICON_JAVASCRIPT,
     }),
+    locals: Some(&locals::JS_LOCALS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -979,6 +1008,7 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
         glyph: "",
         face: faces::MODELINE_ICON_TYPESCRIPT,
     }),
+    locals: Some(&locals::TYPESCRIPT_LOCALS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -992,6 +1022,7 @@ pub(crate) static TSX_MODE: MajorMode = MajorMode {
         outline: source_outline::declarations,
         by_piece: true,
     }),
+    locals: Some(&locals::TSX_LOCALS),
     parent: Some(&TYPESCRIPT_MODE),
     ..MajorMode::BASE
 };
@@ -1006,6 +1037,7 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
         outline: source_outline::declarations,
         by_piece: true,
     }),
+    locals: Some(&locals::GO_LOCALS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -1059,6 +1091,8 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
         glyph: "",
         face: faces::MODELINE_ICON_ELISP,
     }),
+    locals: Some(&locals::ELISP_LOCALS),
+    symbol_chars: Some("-+*/<>=!?$%&:^~@"),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };

@@ -14,12 +14,14 @@ use super::{
 use crate::document::project_root;
 use crate::mode::MajorMode;
 use crate::paths::display_home_path;
+use crate::resource::ResourceBytes;
 use crate::xref::{Definitions, Location, XrefQuery, SEARCH_DEADLINE};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use regex::Regex;
 use std::{
     io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 pub(super) enum Action {
@@ -34,6 +36,10 @@ pub(super) struct XrefPicker {
     /// The origin buffer's major mode, whose xref backends answer.
     mode: &'static MajorMode,
     origin_line: usize,
+    /// The origin buffer's text and point's byte in it, for backends that
+    /// read the buffer.
+    source: Option<Arc<ResourceBytes>>,
+    point: Option<usize>,
     query: String,
     cursor: usize,
     dirty: bool,
@@ -57,11 +63,10 @@ impl SearchSelection for XrefPicker {
     }
 }
 
-fn identifier_char(ch: char) -> bool {
-    ch == '_' || ch.is_alphanumeric()
-}
-
-fn identifier_at(line: &str, column: usize) -> Option<&str> {
+/// The symbol of `mode`'s text at the 1-based character `column` of
+/// `line`, or just before it.
+fn identifier_at<'a>(mode: &'static MajorMode, line: &'a str, column: usize) -> Option<&'a str> {
+    let identifier_char = |ch: char| mode.symbol_char(ch);
     let chars: Vec<_> = line.char_indices().collect();
     let index = column.saturating_sub(1).min(chars.len().saturating_sub(1));
     let mut index = index;
@@ -82,8 +87,8 @@ fn identifier_at(line: &str, column: usize) -> Option<&str> {
     Some(&line[chars[start].0..chars.get(end).map_or(line.len(), |(byte, _)| *byte)])
 }
 
-fn inferred_identifier(line: &str, column: Option<usize>) -> String {
-    if let Some(symbol) = column.and_then(|column| identifier_at(line, column)) {
+fn inferred_identifier(mode: &'static MajorMode, line: &str, column: Option<usize>) -> String {
+    if let Some(symbol) = column.and_then(|column| identifier_at(mode, line, column)) {
         return symbol.to_owned();
     }
     let call = Regex::new(r"([\p{L}_][\p{L}\p{N}_]*)\s*\(").unwrap();
@@ -108,17 +113,20 @@ fn inferred_identifier(line: &str, column: Option<usize>) -> String {
 
 impl XrefPicker {
     pub(super) fn new(view: &SourceView) -> Self {
-        let (origin, origin_line, column, text) = view.xref_context();
-        let origin = origin.canonicalize().unwrap_or(origin);
+        let context = view.xref_context();
+        let origin = context.path.canonicalize().unwrap_or(context.path);
         let root = project_root(&origin)
             .or_else(|| origin.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
-        let query = inferred_identifier(&text, column);
+        let mode = view.major_mode;
+        let query = inferred_identifier(mode, &context.text, context.column);
         let mut picker = Self {
             root,
             origin,
-            mode: view.major_mode,
-            origin_line,
+            mode,
+            origin_line: context.line,
+            source: Some(context.source),
+            point: context.point_byte,
             cursor: query.len(),
             query,
             dirty: false,
@@ -140,11 +148,7 @@ impl XrefPicker {
             self.echo = None;
             return;
         }
-        if !self
-            .query
-            .chars()
-            .all(|ch| identifier_char(ch) || ch == '-')
-        {
+        if !self.query.chars().all(|ch| self.mode.symbol_char(ch)) {
             self.echo = Some("Enter one identifier to search".to_owned());
             return;
         }
@@ -155,6 +159,8 @@ impl XrefPicker {
             origin_line: self.origin_line,
             mode: self.mode,
             root: self.root.clone(),
+            source: self.source.clone(),
+            point: self.point,
         };
         self.job = Some(WorkerJob::spawn_with_deadline(
             "Definition search",
@@ -303,20 +309,29 @@ impl XrefPicker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mode::RUST_MODE;
+    use crate::mode::{EMACS_LISP_MODE, RUST_MODE};
     use crate::tui::{window::PanelRequest, ScreenSize};
 
     #[test]
     fn infer_at_column_and_from_call() {
         assert_eq!(
-            identifier_at("let value = make_item();", 19),
+            identifier_at(&RUST_MODE, "let value = make_item();", 19),
             Some("make_item")
         );
         assert_eq!(
-            inferred_identifier("let value = make_item();", None),
+            inferred_identifier(&RUST_MODE, "let value = make_item();", None),
             "make_item"
         );
-        assert_eq!(inferred_identifier("pub struct Widget {", None), "Widget");
+        assert_eq!(
+            inferred_identifier(&RUST_MODE, "pub struct Widget {", None),
+            "Widget"
+        );
+        // A Lisp symbol keeps its hyphens; a Rust identifier stops at them.
+        assert_eq!(
+            identifier_at(&EMACS_LISP_MODE, "(ov-open-file name)", 5),
+            Some("ov-open-file")
+        );
+        assert_eq!(identifier_at(&RUST_MODE, "a-b", 1), Some("a"));
     }
 
     #[test]
@@ -328,6 +343,8 @@ mod tests {
             origin: PathBuf::from("/repo/caller.rs"),
             mode: &RUST_MODE,
             origin_line: 1,
+            source: None,
+            point: None,
             query: "make_item".into(),
             cursor: 4,
             dirty: false,
@@ -371,6 +388,8 @@ mod tests {
             origin: PathBuf::from("/repo/a.rs"),
             mode: &RUST_MODE,
             origin_line: 1,
+            source: None,
+            point: None,
             query: query.to_owned(),
             cursor: query.len(),
             dirty: false,

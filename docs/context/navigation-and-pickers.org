@@ -684,6 +684,21 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   locations answers, a pass moves to the next, an error ends the search. When
   the answer comes from a later backend, the picker's echo names it. The
   command is available exactly when some backend applies to the mode.
+- =core/xref-locals= (=src/xref/locals.rs=) comes first on =prog-mode=. It
+  applies to modes with a =LocalsGrammar= (grammar, a locals query under
+  =src/xref/locals/=, binding node kinds and non-binding field positions). It
+  parses the origin buffer on the worker (with permit cancellation), runs the
+  query, and resolves the name by walking point's scopes outward: the nearest
+  binding visible before point in the innermost scope wins, then a later one
+  (hoisted functions, loops). =@local.definition.outer= puts a function's name
+  in the enclosing scope; =@local.declaration= delays visibility to the end of
+  a declaration (=let x = x + 1=, Lisp =let=). A name at point in a field,
+  path or type position passes, as does a buffer over 2 MiB. A warm resolve on
+  a 1 MB Rust file costs about 80 ms of parsing and 40 ms of querying; queries
+  compile once per process.
+- The picker takes the symbol at point using =MajorMode::symbol_char= (the
+  mode's extra symbol characters, =-= and friends for Emacs Lisp), and passes
+  the buffer's text and point byte in the query.
 - =core/xref-dumb-jump= (=src/xref/dumb_jump.rs=) is the project-wide rule
   search over ripgrep, set on =prog-mode=. It applies to modes with
   =DefinitionRules= (per-mode definition-line regexes in =src/mode.rs=), and

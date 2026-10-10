@@ -8,18 +8,20 @@
 //! backend.
 
 pub(crate) mod dumb_jump;
+pub(crate) mod locals;
 
 use crate::mode::MajorMode;
+use crate::resource::ResourceBytes;
 use crate::tui::keymap::{Name, NameDisplay};
 use crate::worker::WorkerPermit;
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 /// A definition search stops at this deadline and shows what it found.
 pub(crate) const SEARCH_DEADLINE: Duration = Duration::from_secs(10);
 
 /// A definition search: an identifier, the place it was asked from, and
 /// the project around it.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct XrefQuery {
     pub(crate) identifier: String,
     /// The canonical path of the buffer the search started from.
@@ -30,6 +32,10 @@ pub(crate) struct XrefQuery {
     pub(crate) mode: &'static MajorMode,
     /// The project the search covers.
     pub(crate) root: PathBuf,
+    /// The origin buffer's text, for backends that read it.
+    pub(crate) source: Option<Arc<ResourceBytes>>,
+    /// Point's byte offset in `source`.
+    pub(crate) point: Option<usize>,
 }
 
 /// One place a backend reports for the identifier.
@@ -165,11 +171,28 @@ mod tests {
     use crate::mode::{JSON_MODE, RUST_MODE, TSX_MODE};
 
     #[test]
-    fn modes_with_definition_rules_ask_dumb_jump() {
+    fn source_modes_ask_locals_then_dumb_jump() {
         let names: Vec<_> = backends(&RUST_MODE).map(|backend| backend.name()).collect();
-        assert_eq!(names, [dumb_jump::DumbJump.name()]);
+        assert_eq!(names, [locals::Locals.name(), dumb_jump::DumbJump.name()]);
         assert!(available(&TSX_MODE));
         assert!(!available(&JSON_MODE));
+    }
+
+    #[test]
+    fn a_local_answers_before_the_project_search() {
+        let text = "fn main() {\n    let width = 3;\n    width + 1\n}\n";
+        let query = XrefQuery {
+            identifier: "width".into(),
+            origin_line: 3,
+            source: Some(Arc::new(ResourceBytes::new(text.as_bytes().to_vec()))),
+            point: text.find("width +"),
+            ..query(&RUST_MODE)
+        };
+        let found = find_definitions(&query, &WorkerPermit::for_test()).unwrap();
+        assert_eq!(found.backend, locals::Locals.name());
+        assert_eq!(found.locations[0].line, 2);
+        assert_eq!(found.locations[0].snippet, "let width = 3;");
+        assert_eq!(found.source_note(), None);
     }
 
     fn query(mode: &'static MajorMode) -> XrefQuery {
@@ -179,6 +202,8 @@ mod tests {
             origin_line: 1,
             mode,
             root: PathBuf::from("/repo"),
+            source: None,
+            point: None,
         }
     }
 
