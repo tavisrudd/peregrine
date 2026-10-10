@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C486
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: make zoxide available during ov pick selection; selected as next work.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 19:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state STARTED → DONE [2026-10-09 Fri 19:58]
+  Note: cad76078: shared standalone zoxide navigation, validated owner and collection retention
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
@@ -180,3 +184,12 @@ display or SSH latency. The result is a wash, with no measured ordinary-path
 regression or performance improvement. The newly admitted cold zoxide route is
 covered by the focused terminal checks; drawing and source scrolling did not
 change, so the source-scroll harness is outside this measured boundary.
+
+Implementation lands in =cad76078= through the existing
+[[file-rev:cad76078:src/tui/keymap.rs][command admission]],
+[[file-rev:cad76078:src/tui.rs][menu completion]] and
+[[file-rev:cad76078:src/tui/frame_state.rs][replacement acceptance]] owners.
+The retained candidate's runtime build inputs, including test source, match
+that commit exactly; README SHA-256 is
+=b9ca838b407a8f6fab1f6bec9be45192d1760eab7ee91c32604f67db3cce29aa=.
+Focused regressions also pass from the retained release test executable.
