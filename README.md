@@ -1726,7 +1726,9 @@ the filename.
 ### Links and definitions
 
 `M-.` searches the project for the definition of the symbol at point. A unique
-result opens directly; multiple results open a picker with a live preview.
+result opens directly, without the picker ever showing. The picker opens when
+there are several results or none, when the search takes longer than 400 ms, or
+when you press a key while it runs (`C-g` then cancels it).
 Each major mode names the xref backends `M-.` asks, in order; the first that
 finds the symbol answers. Source modes ask these backends:
 

@@ -54,6 +54,9 @@ pub(super) struct FrameRuntime {
 }
 pub(super) struct FrameInput {
     pub overlay: Overlay,
+    /// An `M-.` search still running before its picker shows; a unique
+    /// result is followed without the picker drawing.
+    pub xref_pending: Option<super::XrefPicker>,
     pub keymap: Keymap,
     pub which_key_due: Option<Instant>,
     pub which_key_visible: bool,
@@ -1521,6 +1524,7 @@ mod tests {
             selection: window::Frame::with_min_columns(FrameId(id), WindowId::FIRST, minimum),
             input: FrameInput {
                 overlay: Overlay::None,
+                xref_pending: None,
                 keymap,
                 which_key_due: None,
                 which_key_visible: false,

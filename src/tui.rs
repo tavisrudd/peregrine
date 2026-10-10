@@ -6175,6 +6175,31 @@ fn follow_xref(
     }
 }
 
+/// Follows an `M-.` result and records the open's status, returning the
+/// open job to wait on.
+fn open_xref_result(
+    runtime: &mut frame_state::SessionRuntime,
+    result: &crate::xref::Location,
+) -> Option<OpenJob> {
+    let job = follow_xref(
+        &mut runtime.navigation,
+        &mut runtime.messages,
+        &result.link(),
+        runtime.frame.display.requested,
+    )?;
+    runtime.messages.push(job.opening_status());
+    runtime.frame.echo.notice = None;
+    Some(job)
+}
+
+/// Installs the `M-.` picker below the source window.
+fn show_xref_picker(runtime: &mut frame_state::SessionRuntime, picker: XrefPicker) {
+    if let Some(view) = &mut runtime.navigation.source_view {
+        view.set_external_picker_rows(Some(picker.rows(runtime.frame.display.requested.height)));
+    }
+    runtime.frame.input.overlay = Overlay::Xref(picker);
+}
+
 /// Where point goes when a fold change shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FoldLanding {
@@ -6758,6 +6783,7 @@ fn run_core(
             selection: input_frame,
             input: frame_state::FrameInput {
                 overlay,
+                xref_pending: None,
                 keymap,
                 which_key_due,
                 which_key_visible,
@@ -8431,6 +8457,33 @@ fn run_core(
             {
                 continue;
             }
+            if let Some(picker) = &mut runtime.frame.input.xref_pending {
+                // A search not yet shown: a unique result is followed without
+                // the picker ever drawing; anything else, or a slow search,
+                // shows the picker.
+                let ready = picker.poll();
+                if ready || picker.overdue() {
+                    let picker = runtime
+                        .frame
+                        .input
+                        .xref_pending
+                        .take()
+                        .expect("pending search was just polled");
+                    match picker.unique_result() {
+                        Some(candidate) => {
+                            if let Some(job) = open_xref_result(&mut runtime, &candidate) {
+                                pending_source_open = Some(job);
+                            }
+                        }
+                        None => show_xref_picker(&mut runtime, picker),
+                    }
+                    runtime.frame.display.redraw = true;
+                    continue;
+                }
+                if !deadline_frame && !key_input::poll(Duration::from_millis(16))? {
+                    continue;
+                }
+            }
             if let Overlay::Xref(picker) = &mut runtime.frame.input.overlay {
                 if picker.poll() {
                     let unique = picker.unique_result();
@@ -8444,14 +8497,7 @@ fn run_core(
                     if let Some(candidate) = unique {
                         // A unique result is followed at once, like a link.
                         runtime.frame.input.overlay = Overlay::None;
-                        if let Some(job) = follow_xref(
-                            &mut runtime.navigation,
-                            &mut runtime.messages,
-                            &candidate.link(),
-                            runtime.frame.display.requested,
-                        ) {
-                            runtime.messages.push(job.opening_status());
-                            runtime.frame.echo.notice = None;
+                        if let Some(job) = open_xref_result(&mut runtime, &candidate) {
                             pending_source_open = Some(job);
                         }
                     }
@@ -8698,6 +8744,13 @@ fn run_core(
             .display
             .timer
             .input(Instant::now(), Trigger::of(&input));
+        if matches!(input, Event::Key(_) | Event::Mouse(_)) {
+            // Input during a pending search goes to its picker, so `C-g`
+            // cancels it and typing edits the query.
+            if let Some(picker) = runtime.frame.input.xref_pending.take() {
+                show_xref_picker(&mut runtime, picker);
+            }
+        }
         if ignored_input(&input) {
             continue;
         }
@@ -9756,12 +9809,15 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::FindDefinition) => {
-                        if let Some(view) = &mut runtime.navigation.source_view {
+                        if let Some(view) = &runtime.navigation.source_view {
                             let picker = XrefPicker::new(view);
-                            view.set_external_picker_rows(Some(
-                                picker.rows(runtime.frame.display.requested.height),
-                            ));
-                            runtime.frame.input.overlay = Overlay::Xref(picker);
+                            // The picker shows only when the search needs a
+                            // choice, fails or takes a while.
+                            if picker.waiting() {
+                                runtime.frame.input.xref_pending = Some(picker);
+                            } else {
+                                show_xref_picker(&mut runtime, picker);
+                            }
                         } else {
                             runtime.navigation.app.echo_message =
                                 Some("Definition search needs a source buffer".to_owned().into());

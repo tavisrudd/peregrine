@@ -684,6 +684,12 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   locations answers, a pass moves to the next, and an error ends the search
   with the backend's qualified name before its message. The command is
   available exactly when some backend applies to the mode.
+- A new search waits in =FrameInput::xref_pending= with no overlay and no
+  picker rows, so a unique result is followed without the picker drawing a
+  frame. The loop polls it each 16 ms; several results, none, an error, a
+  search older than 400 ms (=XrefPicker::overdue=) or any key or mouse event
+  installs it as the ordinary =Overlay::Xref= picker, which then handles the
+  event and any later result.
 - =core/xref-locals= (=src/xref/locals.rs=) comes first on =prog-mode=. It
   applies to modes with a =LocalsGrammar= (static data in =src/mode.rs=: a
   locals query under =src/xref/locals/=, binding node kinds, the positions a
