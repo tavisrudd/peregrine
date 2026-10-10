@@ -376,6 +376,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-10 Sat 11:00] [[file:../C492/index.org][C492]] — e5cd9cd7: retained metadata replacement; code, terminal and comparison gates verified, with existing C444 checker limitation recorded.
 - [2026-10-10 Sat 11:31] [[file:../C493/index.org][C493]] — Implemented and verified in 027d610e; deploy committed main at closeout.
 - [2026-10-10 Sat 12:12] [[file:../C494/index.org][C494]] — Implemented in f4069080; terminal, code and release comparison gates passed.
+- [2026-10-10 Sat 12:38] [[file:../C495/index.org][C495]] — Verified appearance fix d5c0e0da, terminal checks, allocation regression and release comparison.
 * meta
 :PROPERTIES:
 :LANE:     org-view
