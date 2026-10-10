@@ -78,6 +78,11 @@ pub(super) trait HeaderOutline {
     /// which arrives empty.
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize);
 
+    /// Prepared link spans in the label, absent on outlines without links.
+    fn entry_links(&self, _entry: usize) -> Option<HeaderLinks> {
+        None
+    }
+
     /// Whether a shrinking breadcrumb may be held now: not while the
     /// header follows a tree selection instead of a scrolled window.
     fn header_may_hold(&self) -> bool {
@@ -107,17 +112,42 @@ pub(super) struct HeaderHit {
     pub(super) offset: usize,
 }
 
+/// Immutable prepared links travel with the held label, including its snapshot.
+#[derive(Clone, Debug, Eq)]
+pub(super) struct HeaderLinks {
+    pub(super) revision: crate::document::PreparedRevision,
+    pub(super) links: std::sync::Arc<[crate::render::TitleLink]>,
+    pub(super) label_prefix: usize,
+}
+impl PartialEq for HeaderLinks {
+    fn eq(&self, other: &Self) -> bool {
+        self.revision == other.revision
+            && self.label_prefix == other.label_prefix
+            && (std::sync::Arc::ptr_eq(&self.links, &other.links) || self.links == other.links)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct EmbeddedHit {
+    start: usize,
+    end: usize,
+    segment: usize,
+    link: usize,
+}
+
 /// A breadcrumb's segments, in storage kept between refreshes: clearing
 /// keeps every segment's label string, so a breadcrumb that shrinks and
 /// grows again, or changes its labels, reuses them.
 #[derive(Default)]
 struct Breadcrumb {
     slots: Vec<Segment>,
+    links: Vec<Option<HeaderLinks>>,
     len: usize,
 }
 
 impl Breadcrumb {
     fn clear(&mut self) {
+        self.links[..self.len].fill(None);
         self.len = 0;
     }
 
@@ -125,20 +155,23 @@ impl Breadcrumb {
     fn push(&mut self) -> &mut Segment {
         if self.len == self.slots.len() {
             self.slots.push((0, 0, String::new()));
+            self.links.push(None);
         }
         let segment = &mut self.slots[self.len];
         self.len += 1;
         segment.2.clear();
+        self.links[self.len - 1] = None;
         segment
     }
 
     /// Makes this breadcrumb a copy of `other`, in its own storage.
     fn copy_from(&mut self, other: &Self) {
         self.clear();
-        for (target, depth, label) in other.iter() {
+        for (index, (target, depth, label)) in other.iter().enumerate() {
             let segment = self.push();
             (segment.0, segment.1) = (*target, *depth);
             segment.2.push_str(label);
+            self.links[index] = other.links[index].clone();
         }
     }
 }
@@ -176,6 +209,7 @@ pub(super) struct HeaderLine {
     /// hover and theme generation.
     text: String,
     hits: Vec<HeaderHit>,
+    embedded_hits: Vec<EmbeddedHit>,
     /// The shown segments and their fits while laying out; kept to reuse
     /// its storage.
     fits: Vec<(usize, LabelFit)>,
@@ -237,12 +271,17 @@ impl HeaderLine {
             HeaderVisibility::Offscreen => self.collect::<true>(outline),
             HeaderVisibility::Always => self.collect::<false>(outline),
         }
-        if self.ready && *self.next == *self.shown {
+        if self.ready
+            && *self.next == *self.shown
+            && self.next.links[..self.next.len] == self.shown.links[..self.shown.len]
+        {
             self.hold_until = None;
             self.hold_expired = false;
             return false;
         }
-        let shrinking = self.next.len() < self.shown.len() && self.shown.starts_with(&self.next);
+        let shrinking = self.next.len() < self.shown.len()
+            && self.shown.starts_with(&self.next)
+            && self.shown.links[..self.next.len] == self.next.links[..self.next.len];
         let fast = self.fast_until.is_some_and(|until| now < until);
         if self.ready && shrinking && fast && !self.hold_expired && outline.header_may_hold() {
             let until = *self.hold_until.get_or_insert(now + HEADER_HOLD);
@@ -266,6 +305,7 @@ impl HeaderLine {
             }
             let segment = self.next.push();
             (segment.0, segment.1) = outline.entry_segment(entry, &mut segment.2);
+            self.next.links[self.next.len - 1] = outline.entry_links(entry);
         }
     }
 
@@ -286,6 +326,7 @@ impl HeaderLine {
         self.refresh(outline, now);
         if self.shown.is_empty() {
             self.hits.clear();
+            self.embedded_hits.clear();
             self.laid_out = None;
             if let Some(background) = faces::HEADER.bg {
                 canvas.fill_background(0, 0, width, background);
@@ -307,6 +348,45 @@ impl HeaderLine {
                 &mut self.text,
                 &mut self.hits,
             );
+            self.embedded_hits.clear();
+            for (&(index, fit), hit) in self.fits.iter().zip(&self.hits) {
+                let Some(facts) = &self.shown.links[index] else {
+                    continue;
+                };
+                let label = &self.shown[index].2;
+                let visible_end = match fit {
+                    LabelFit::Whole { .. } => label.len(),
+                    LabelFit::Cut { end, .. } => end,
+                };
+                // Producer facts are ordered, disjoint display spans. Scan each
+                // surviving label byte once; hidden suffix facts cost nothing.
+                let mut scanned = 0;
+                let mut cells = hit.start;
+                for (link, fact) in facts.links.iter().enumerate() {
+                    let start = fact.plain.start + facts.label_prefix;
+                    if start >= visible_end {
+                        break;
+                    }
+                    let end = (fact.plain.end + facts.label_prefix).min(visible_end);
+                    if start >= end || end > label.len() {
+                        continue;
+                    }
+                    debug_assert!(scanned <= start);
+                    cells += label_width(&label[scanned..start]);
+                    let start_cell = cells;
+                    cells += label_width(&label[start..end]);
+                    let end_cell = cells.min(width);
+                    scanned = end;
+                    if start_cell < end_cell {
+                        self.embedded_hits.push(EmbeddedHit {
+                            start: start_cell,
+                            end: end_cell,
+                            segment: index,
+                            link,
+                        });
+                    }
+                }
+            }
             self.laid_out = key;
         }
     }
@@ -315,6 +395,25 @@ impl HeaderLine {
     #[cfg(test)]
     pub(super) fn segments(&self) -> &[Segment] {
         &self.shown
+    }
+
+    pub(super) fn embedded_at(&self, column: usize) -> bool {
+        self.embedded_hits
+            .iter()
+            .any(|hit| (hit.start..hit.end).contains(&column))
+    }
+
+    pub(super) fn link_hit(
+        &self,
+        column: usize,
+        revision: &crate::document::PreparedRevision,
+    ) -> Option<&crate::render::TitleLink> {
+        let hit = self
+            .embedded_hits
+            .iter()
+            .find(|hit| (hit.start..hit.end).contains(&column))?;
+        let facts = self.shown.links[hit.segment].as_ref()?;
+        (&facts.revision == revision).then(|| &facts.links[hit.link])
     }
 
     /// The target of the segment drawn at `column`.
@@ -507,6 +606,186 @@ mod tests {
 
         fn header_may_hold(&self) -> bool {
             self.holds
+        }
+    }
+
+    struct LinkedOutline {
+        entry: Option<usize>,
+        facts: [HeaderLinks; 2],
+    }
+    impl HeaderOutline for LinkedOutline {
+        fn header_visibility(&self) -> HeaderVisibility {
+            HeaderVisibility::Always
+        }
+        fn header_entry(&self, _: HeaderAnchor) -> Option<usize> {
+            self.entry
+        }
+        fn outline_parent(&self, _: usize) -> Option<usize> {
+            None
+        }
+        fn entry_on_screen(&self, _: usize) -> bool {
+            false
+        }
+        fn entry_segment(&self, _: usize, label: &mut String) -> (usize, usize) {
+            label.push_str("TODO Prefix :: 子-é same tail");
+            (17, 1)
+        }
+        fn entry_links(&self, entry: usize) -> Option<HeaderLinks> {
+            Some(self.facts[entry].clone())
+        }
+    }
+    fn linked_outline() -> LinkedOutline {
+        let doc = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            "* Heading\n",
+            std::path::Path::new("links.org"),
+        );
+        let make = |target: &str| HeaderLinks {
+            revision: doc.revision(),
+            label_prefix: 5,
+            links: vec![crate::render::TitleLink {
+                plain: 10..16,
+                target: target.into(),
+                offset: 2,
+            }]
+            .into(),
+        };
+        LinkedOutline {
+            entry: Some(0),
+            facts: [make("file:a.org"), make("file:b.org")],
+        }
+    }
+    #[test]
+    fn embedded_links_keep_held_identity_and_reject_new_snapshots() {
+        let mut outline = linked_outline();
+        let mut header = HeaderLine::default();
+        let now = Instant::now();
+        header.refresh(&outline, now);
+        header.lay_out(100);
+        let revision = outline.facts[0].revision.clone();
+        let column = header.embedded_hits[0].start;
+        assert_eq!(
+            header.link_hit(column, &revision).unwrap().target,
+            "file:a.org"
+        );
+        assert_eq!(header.hit(0), Some(17));
+        header.note_pace(Some(now + FAST_SCROLL_GAP));
+        outline.entry = None;
+        header.refresh(&outline, now);
+        header.lay_out(100);
+        assert_eq!(
+            header.link_hit(column, &revision).unwrap().target,
+            "file:a.org"
+        );
+        outline.entry = Some(1);
+        assert!(header.refresh(&outline, now));
+        header.lay_out(100);
+        assert_eq!(
+            header.link_hit(column, &revision).unwrap().target,
+            "file:b.org"
+        );
+        let other = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            "* Other\n",
+            std::path::Path::new("links.org"),
+        );
+        assert!(header.link_hit(column, &other.revision()).is_none());
+        for width in 0..30 {
+            header.lay_out(width);
+            for hit in &header.embedded_hits {
+                assert!(hit.end <= width);
+                assert!(hit.start < hit.end);
+            }
+            // The fitted ellipsis is chrome, never part of an embedded target.
+            if let Some((_, LabelFit::Cut { width: fitted, .. })) = header.fits.first() {
+                if *fitted > 0 {
+                    assert!(header.link_hit(fitted - 1, &revision).is_none());
+                }
+            }
+        }
+    }
+    #[test]
+    fn cleared_and_shortened_breadcrumbs_release_inactive_link_snapshots() {
+        let outline = linked_outline();
+        let mut deep = Breadcrumb::default();
+        for _ in 0..3 {
+            deep.push().2.push_str("label");
+            deep.links[deep.len - 1] = Some(outline.facts[0].clone());
+        }
+        let mut shown = Breadcrumb::default();
+        shown.copy_from(&deep);
+        deep.clear();
+        assert!(deep.links.iter().all(Option::is_none));
+        deep.push().2.push_str("short");
+        shown.copy_from(&deep);
+        assert_eq!(shown.len, 1);
+        assert!(shown.links.iter().all(Option::is_none));
+        assert_eq!(shown.slots.len(), 3, "reusable label storage survives");
+    }
+
+    #[test]
+    fn warmed_linked_refresh_layout_and_holds_allocate_nothing() {
+        let mut outline = linked_outline();
+        let mut header = HeaderLine::default();
+        let now = Instant::now();
+        let run = |header: &mut HeaderLine, outline: &mut LinkedOutline| {
+            for width in [100, 54] {
+                for entry in [Some(0), Some(1), None, Some(0)] {
+                    outline.entry = entry;
+                    header.note_pace(Some(now + FAST_SCROLL_GAP));
+                    header.refresh(outline, now);
+                    header.lay_out(width);
+                }
+            }
+        };
+        run(&mut header, &mut outline);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..64 {
+                run(&mut header, &mut outline);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    #[ignore = "release affected-path measurement"]
+    fn linked_header_layout_harness() {
+        let mut outline = linked_outline();
+        let now = Instant::now();
+        for width in [100, 54] {
+            let started = Instant::now();
+            let mut total_allocations = 0;
+            for _ in 0..1000 {
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    let mut header = HeaderLine::default();
+                    header.refresh(&outline, now);
+                    header.lay_out(width);
+                    std::hint::black_box(header);
+                });
+                total_allocations += allocations;
+            }
+            println!(
+                "linked_header_cold width={width} ns_per_layout={} allocations_per_layout={}",
+                started.elapsed().as_nanos() / 1000,
+                total_allocations / 1000
+            );
+            let mut header = HeaderLine::default();
+            header.refresh(&outline, now);
+            header.lay_out(width);
+            let started = Instant::now();
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..10000 {
+                    outline.entry = Some(0);
+                    header.refresh(&outline, now);
+                    header.lay_out(width);
+                    std::hint::black_box(&header);
+                }
+            });
+            assert_eq!(allocations, 0);
+            println!(
+                "linked_header_warm width={width} ns_per_refresh={} allocations={allocations}",
+                started.elapsed().as_nanos() / 10000
+            );
         }
     }
 

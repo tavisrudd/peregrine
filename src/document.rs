@@ -158,6 +158,26 @@ impl<'a> LiteralView<'a> {
         })
     }
 
+    /// Only the spans meeting a fragment, clipped to its original byte domain.
+    pub(crate) fn intersecting(
+        &self,
+        range: Range<usize>,
+    ) -> impl Iterator<Item = LiteralSpan> + 'a {
+        let (start, end) = (self.base + range.start, self.base + range.end);
+        let first = self.spans.partition_point(|span| span.end <= start);
+        let last = if start >= end {
+            first
+        } else {
+            first + self.spans[first..].partition_point(|span| span.start < end)
+        };
+        let base = self.base;
+        self.spans[first..last].iter().map(move |span| LiteralSpan {
+            start: span.start.max(start) - base,
+            end: span.end.min(end) - base,
+            kind: span.kind,
+        })
+    }
+
     /// Each span, sorted, by offsets in the viewed text.
     pub(crate) fn iter(&self) -> impl Iterator<Item = LiteralSpan> + 'a {
         let base = self.base;
@@ -1997,6 +2017,29 @@ mod tests {
     use crate::render::StableHashMap;
     use pulldown_cmark::{Event, Parser};
     use std::path::Path;
+
+    #[test]
+    fn literal_fragment_intersection_is_bounded_empty_and_allocation_free() {
+        let literals = super::Literals::new(vec![super::LiteralSpan {
+            start: 2,
+            end: 8,
+            kind: LiteralKind::Text,
+        }]);
+        let view = literals.view(0..10);
+        assert_eq!(view.intersecting(4..4).count(), 0);
+        let (spans, allocations) = crate::alloc_count::count_allocations(|| {
+            let mut spans = 0;
+            for _ in 0..64 {
+                for span in view.intersecting(4..6) {
+                    assert_eq!((span.start, span.end), (4, 6));
+                    spans += 1;
+                }
+            }
+            spans
+        });
+        assert_eq!(spans, 64);
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {

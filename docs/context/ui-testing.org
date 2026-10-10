@@ -101,6 +101,16 @@ actual state-cell foreground in completed desktop and phone frames. It checks
 state replacement, unknown-state fallback, removal of card qualification,
 ordinary search and resizing after reload.
 
+=scripts/header_link_check.py= observes completed desktop and phone frames. It
+clicks distinct Unicode and ordinary embedded breadcrumb labels, returns to the
+origin after each file destination, and verifies that the heading prefix lands on
+the original heading. The observer installs logging opener stubs before clicks.
+
+#+begin_src sh
+# Use Python with pyte and a retained candidate.
+choom -n 1000 -- python3 scripts/header_link_check.py --binary CANDIDATE --provider-root "$PWD"
+#+end_src
+
 The event check asserts on completed terminal frames. It complements the
 manual screenshot review above; it does not replace visual review for a UI
 change.

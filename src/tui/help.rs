@@ -138,6 +138,7 @@ const AREAS: &[Area] = &[
         intro: "Links open in this window; see Mouse and other keys for clicking them. A stored link reaches the clipboard through the terminal (OSC 52); inside tmux, its set-clipboard option must be on.",
         commands: &[
             Command::OrgEnter,
+            Command::MouseFollowLink,
             Command::FindDefinition,
             Command::EditInEditor,
             Command::StoreLink,
@@ -712,6 +713,7 @@ mod tests {
             Command::PageDown,
             Command::OrgCycle,
             Command::OrgEnter,
+            Command::MouseFollowLink,
             Command::KillBuffer,
             Command::BuryBuffer,
             Command::Quit,

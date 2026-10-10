@@ -1312,6 +1312,11 @@ impl App {
         let hit = if let Some((column, _)) = region
             .and_then(|region| region.content_offset(mouse.column as usize, mouse.row as usize))
         {
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && self.header.embedded_at(column)
+            {
+                return (false, false);
+            }
             self.header.hit(column)
         } else {
             None
@@ -3227,6 +3232,27 @@ impl App {
         self.hovered_link.is_some() || self.header.hover().is_some()
     }
 
+    fn header_link_hit_at_in(
+        &self,
+        mouse: MouseEvent,
+        header: Option<window::InputRegion>,
+    ) -> Option<LinkHit> {
+        let (column, row) = header?.content_offset(mouse.column as usize, mouse.row as usize)?;
+        if row != 0 {
+            return None;
+        }
+        let hit = self
+            .header
+            .link_hit(column, &self.buffer.document.revision())?;
+        Some(LinkHit {
+            row: 0,
+            start: column,
+            end: column + 1,
+            target: hit.target.clone(),
+            prepared_offset: Some(hit.offset),
+        })
+    }
+
     fn link_hit_at_in(
         &self,
         mouse: MouseEvent,
@@ -3414,6 +3440,10 @@ impl HeaderOutline for App {
 
     fn entry_on_screen(&self, entry: usize) -> bool {
         self.visible_heading(self.outline[entry].offset)
+    }
+
+    fn entry_links(&self, entry: usize) -> Option<header_line::HeaderLinks> {
+        self.outline[entry].header_links.clone()
     }
 
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
@@ -10876,8 +10906,26 @@ fn run_core(
                     if let Some(link) = runtime
                         .navigation
                         .app
-                        .link_hit_at_in(mouse, runtime.frame.display.presented.body_input(target))
+                        .header_link_hit_at_in(
+                            mouse,
+                            runtime.frame.display.presented.header_input(target),
+                        )
+                        .or_else(|| {
+                            runtime.navigation.app.link_hit_at_in(
+                                mouse,
+                                runtime.frame.display.presented.body_input(target),
+                            )
+                        })
                     {
+                        if runtime
+                            .frame
+                            .input
+                            .keymap
+                            .mouse_command(keymap::PointerArea::DocumentLink, mouse)
+                            != Some(ViewCommand::MouseFollowLink)
+                        {
+                            continue;
+                        }
                         let activation = LinkActivation {
                             link: link.target,
                             prepared_offset: link.prepared_offset,
@@ -21788,6 +21836,145 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             assert!(app.header.expire(at(100)));
             app.with_header(|header, app| header.refresh(app, at(100)));
             assert_eq!(labels(&app), ["Beta"], "stopping returns to point");
+        }
+    }
+
+    #[test]
+    fn prepared_header_links_keep_global_offsets_and_keyword_prefix_in_sections() {
+        let text = format!(
+            "Intro\n* TODO Prefix :: [[file:a.org][子-é]] [[file:b.org][same]]\n{}",
+            "BODY\n".repeat(40)
+        );
+        let path = Path::new("/project/host.org");
+        let doc =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, path);
+        let base = text.find('*').unwrap();
+        for width in [100, 54] {
+            let mut app = App::from_document(&doc.section(base..text.len()), path, width, 30);
+            app.source_byte_base = base;
+            app.source_line_base = 1;
+            app.reflow(width, 30);
+            let row = app
+                .view
+                .plain_rows()
+                .position(|row| row.contains("BODY"))
+                .unwrap();
+            app.set_point_row(row);
+            app.top = row;
+            let (label, _) = app.breadcrumb(width);
+            assert!(strip_ansi(&label).contains("TODO Prefix"));
+            for target in ["file:a.org", "file:b.org"] {
+                let (column, fact) = (0..width)
+                    .find_map(|column| {
+                        app.header
+                            .link_hit(column, &doc.revision())
+                            .filter(|link| link.target == target)
+                            .map(|link| (column, link))
+                    })
+                    .unwrap();
+                assert_eq!(fact.offset, text.find(target).unwrap());
+                assert_eq!(
+                    doc.origins().resolve(fact.offset).unwrap().source.path,
+                    path
+                );
+                let mouse = MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: column as u16,
+                    row: 0,
+                    modifiers: KeyModifiers::NONE,
+                };
+                let layout = app.frame_layout();
+                let hit = app
+                    .header_link_hit_at_in(
+                        mouse,
+                        layout.header_input(super::window::MouseTarget::Window(layout.window)),
+                    )
+                    .unwrap();
+                assert_eq!(hit.target, target);
+                assert_eq!(hit.prepared_offset, Some(text.find(target).unwrap()));
+            }
+        }
+    }
+
+    #[test]
+    fn header_target_offsets_resolve_copied_member_and_historical_origins() {
+        use crate::document::origins::{Mapping, Origins, Run, Snapshot};
+        let member = "* Member :: [[file:next.org][next]]\nBODY\n";
+        let prefix = "* Host\nGenerated introduction\n";
+        let text = format!("{prefix}{member}");
+        for revision in [None, Some("deadbeef".to_owned())] {
+            let resource =
+                crate::resource::ResourceData::new(member.as_bytes().to_vec(), revision.clone());
+            let snapshot = std::sync::Arc::new(Snapshot {
+                path: "/project/included/member.org".into(),
+                resource,
+            });
+            let document = crate::document::OutlineDocument::from_projection(
+                &crate::mode::ORG_MODE,
+                crate::document::Projection {
+                    text: std::borrow::Cow::Borrowed(&text),
+                    literals: Default::default(),
+                    origins: Some(
+                        Origins::new(
+                            &text,
+                            vec![Run {
+                                prepared: prefix.len()..text.len(),
+                                source: snapshot,
+                                mapping: Mapping::Copied { start: 0 },
+                            }],
+                        )
+                        .unwrap(),
+                    ),
+                },
+            )
+            .unwrap();
+            let app = App::from_document(&document, Path::new("/project/host.org"), 100, 30);
+            let fact = &app.outline[1].header_links.as_ref().unwrap().links[0];
+            assert_eq!(fact.offset, text.find("file:next.org").unwrap());
+            let origin = document.origins().resolve(fact.offset).unwrap();
+            assert_eq!(
+                origin.source.path,
+                Path::new("/project/included/member.org")
+            );
+            assert_eq!(origin.offset, member.find("file:next.org").unwrap());
+            assert_eq!(origin.source.resource.revision, revision);
+        }
+    }
+
+    #[test]
+    fn generated_header_links_keep_explicit_org_node_targets() {
+        let mut node = crate::org_node::OrgNode::new(
+            None,
+            crate::org_node::OrgText::from("C480 :: ")
+                .with(crate::org_node::OrgInline::Link {
+                    target: "id:org:alpha".into(),
+                    label: "same".into(),
+                })
+                .with(" ")
+                .with(crate::org_node::OrgInline::Link {
+                    target: "id:org:beta".into(),
+                    label: "same".into(),
+                }),
+        );
+        node.body
+            .push(crate::org_node::OrgBlock::Paragraph(vec!["BODY".into()]));
+        let projection =
+            crate::org_node::write_document("", [node], 256, crate::org_node::Spacing::Blank);
+        let document =
+            crate::document::OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection)
+                .unwrap();
+        let app = App::from_document(&document, Path::new("*c list*"), 100, 30);
+        let facts = app.outline[0].header_links.as_ref().unwrap();
+        assert_eq!(
+            facts
+                .links
+                .iter()
+                .map(|link| link.target.as_str())
+                .collect::<Vec<_>>(),
+            ["id:org:alpha", "id:org:beta"]
+        );
+        for fact in facts.links.iter() {
+            assert!(document.origins().resolve(fact.offset).is_none());
         }
     }
 

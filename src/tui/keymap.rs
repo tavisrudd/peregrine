@@ -72,6 +72,7 @@ enum ChordKey {
 /// A screen area that is not a window's text, as a mouse prefix key.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum PointerArea {
+    DocumentLink,
     /// The divider between two side-by-side windows.
     VerticalLine,
     /// A selectable row in a generated directory tree.
@@ -181,6 +182,7 @@ pub(crate) enum Command {
     PreviewScrollUp,
     PreviewScrollDown,
     PreviewOpenPoint,
+    MouseFollowLink,
     PickerMode,
     PickerToggleSelection,
     PickerCollectFile,
@@ -638,6 +640,34 @@ impl Keymap {
             Command::MouseDragVerticalLine,
         )
         .unwrap();
+        // Preserve the existing document click modifier contract through the map.
+        for bits in 0..32 {
+            let mut modifiers = KeyModifiers::NONE;
+            for (index, modifier) in [
+                KeyModifiers::CONTROL,
+                KeyModifiers::SHIFT,
+                KeyModifiers::ALT,
+                KeyModifiers::SUPER,
+                KeyModifiers::HYPER,
+            ]
+            .iter()
+            .enumerate()
+            {
+                if bits & (1 << index) != 0 {
+                    modifiers |= *modifier;
+                }
+            }
+            let mouse = MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 0,
+                row: 0,
+                modifiers,
+            };
+            map.bind(
+                &Self::pointer_keys(PointerArea::DocumentLink, mouse).unwrap(),
+                Command::MouseFollowLink,
+            );
+        }
         map.bind_kbd("x i", Command::FileInfo).unwrap();
         map.bind_kbd("c", Command::StoreLink).unwrap();
         map.bind_kbd("M-x", Command::Execute).unwrap();
@@ -1306,6 +1336,7 @@ impl Command {
             Self::InputDeleteBackward => "delete backward",
             Self::PreviewScrollUp => "scroll preview up",
             Self::PreviewScrollDown => "scroll preview down",
+            Self::MouseFollowLink => "follow link at mouse",
             Self::PreviewOpenPoint => "open preview at mouse point",
             Self::InputDeleteForward => "delete forward",
             Self::PickerMode => "toggle picker mode",
@@ -1457,6 +1488,7 @@ impl Command {
             Self::InputDeleteBackward => "Delete the character before the cursor.",
             Self::PreviewScrollUp => "Scroll the preview under the mouse upward without changing the selected target.",
             Self::PreviewScrollDown => "Scroll the preview under the mouse downward without changing the selected target.",
+            Self::MouseFollowLink => "Follow the presented document or header link under the mouse; Alt opens it in the editor.",
             Self::PreviewOpenPoint => "Open the displayed preview at the source point under the mouse, including link companions; in standalone multi-select picking, collect that exact location and keep picking.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::PickerMode => "Toggle multi-selection in the current entry window; leaving the entry view discards it.",
@@ -1676,6 +1708,7 @@ impl Command {
         Self::PreviewScrollUp,
         Self::PreviewScrollDown,
         Self::PreviewOpenPoint,
+        Self::MouseFollowLink,
         Self::FindFileParentDirectory,
         Self::FindFileChildDirectory(1),
         Self::FindFileAnchorDirectory,
@@ -1821,6 +1854,7 @@ impl Command {
             Self::InputDeleteBackward => Id::in_mode(Mode::Minibuffer, "delete-backward-char"),
             Self::PreviewScrollUp => Id::in_mode(Mode::Minibuffer, "preview-scroll-up"),
             Self::PreviewScrollDown => Id::in_mode(Mode::Minibuffer, "preview-scroll-down"),
+            Self::MouseFollowLink => Id::global("mouse-follow-link"),
             Self::PreviewOpenPoint => Id::in_mode(Mode::Minibuffer, "preview-open-point"),
             Self::InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
             Self::PickerMode => Id::global("picker-mode"),
@@ -2240,7 +2274,8 @@ impl Command {
             | Self::BalanceWindows => context.window_input && context.multiple_windows,
             // These require a pointer event, a key payload or a live overlay.
             // M-x cannot restore an overlay it replaces, nor invent that input.
-            Self::MouseDragVerticalLine
+            Self::MouseFollowLink
+            | Self::MouseDragVerticalLine
             | Self::MenuCancel
             | Self::EntrySelectRow
             | Self::EntrySelfInsert
@@ -2300,6 +2335,10 @@ impl KeyChord {
         }
         let code = match self.key {
             ChordKey::Key(code) => code,
+            ChordKey::Area(PointerArea::DocumentLink) => {
+                out.push_str("<document-link>");
+                return out;
+            }
             ChordKey::Area(PointerArea::VerticalLine) => {
                 out.push_str("<vertical-line>");
                 return out;
@@ -2453,6 +2492,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
         .and_then(|s| s.strip_suffix('>'))
         .unwrap_or(rest);
     let lower = name.to_ascii_lowercase();
+    if lower == "document-link" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::DocumentLink),
+            modifiers,
+        });
+    }
     if lower == "vertical-line" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::VerticalLine),
@@ -2535,6 +2580,65 @@ mod tests {
     use super::*;
     use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
     use crate::tui::visible_width;
+
+    #[test]
+    fn document_link_pointer_command_obeys_scope_and_binding_removal() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 2,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(
+            map.mouse_command(PointerArea::DocumentLink, click),
+            Some(Command::MouseFollowLink)
+        );
+        assert_eq!(
+            map.mouse_command(
+                PointerArea::DocumentLink,
+                MouseEvent {
+                    modifiers: KeyModifiers::ALT,
+                    ..click
+                }
+            ),
+            Some(Command::MouseFollowLink)
+        );
+        for modifiers in [
+            KeyModifiers::CONTROL,
+            KeyModifiers::SHIFT,
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT | KeyModifiers::ALT,
+            KeyModifiers::META,
+            KeyModifiers::SUPER | KeyModifiers::HYPER,
+        ] {
+            assert_eq!(
+                map.mouse_command(PointerArea::DocumentLink, MouseEvent { modifiers, ..click }),
+                Some(Command::MouseFollowLink)
+            );
+        }
+        map.bind_kbd_in(
+            Scope::Major(crate::mode::ORG_MODE.name),
+            "<document-link> <down-mouse-1>",
+            Command::Help,
+        )
+        .unwrap();
+        assert_eq!(
+            map.mouse_command(PointerArea::DocumentLink, click),
+            Some(Command::Help)
+        );
+        let root = std::sync::Arc::get_mut(&mut map.bindings)
+            .unwrap()
+            .maps
+            .get_mut(&Scope::Global)
+            .unwrap();
+        root.children
+            .remove(&parse_chord("<document-link>").unwrap());
+        map.set_modes(&crate::mode::MARKDOWN_MODE, &[], &[]);
+        assert_eq!(map.mouse_command(PointerArea::DocumentLink, click), None);
+        map.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer], &[]);
+        assert_eq!(map.mouse_command(PointerArea::DocumentLink, click), None);
+    }
 
     #[test]
     fn a_press_on_the_vertical_line_runs_the_divider_drag() {

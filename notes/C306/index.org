@@ -164,6 +164,13 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                 | Input, display and echo state belong to the explicit frame.                                                        |
 | Buffer retention, global marks, log and file observation | SessionRuntime                               | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                       |
 
+Prepared document facts own immutable heading title-link spans, target strings and
+global prepared target offsets. Window headers share those facts with their held
+breadcrumb labels and retain their own clipped cell hit mappings. Header label
+and target equality both participate in retention; activation checks the selected
+prepared revision, so retained old hit mappings cannot authorize a new snapshot.
+[[file:../C480/index.org][Individual header links]] records this presentation contract.
+
 The [[file:../C420/index.org][preview pointer experiment]] retains a source mark or tree viewport
 checkpoint in the existing preview session only after interaction. The window
 continues to own live point and viewport. Constant-sized presentation metadata

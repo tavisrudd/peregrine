@@ -699,7 +699,10 @@ item too), so all of it can be read.
 Nesting indents a heading and its body one column per level, up to a third of
 the width; deeper levels keep their bullet but no more indent. The header
 breadcrumb drops middle ancestors before it shortens the first or the current
-heading's name.
+heading's name. Embedded links in an Org breadcrumb keep their own clickable
+targets; clicking the surrounding heading label visits that heading. Hidden
+link text and an elision marker do not follow a link. Document body and header
+links use `core/mouse-follow-link`; Alt-click opens the target in the editor.
 
 Keywords declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are
 recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED,

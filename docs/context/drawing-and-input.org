@@ -573,6 +573,15 @@ wake. Tree-only views and viewport previews always answer with point.
   runs the header with its own view as that outline. The contents breadcrumb
   stays anchored to contents point and viewport while its companion has focus;
   the companion selection does not replace that header.
+  Optional =HeaderOutline::entry_links= facts share immutable prepared target spans
+  with each retained label. The held breadcrumb keeps its prepared revision and
+  global link offsets; replacement rejects its embedded hits. Layout maps surviving
+  label bytes to cells after the keyword prefix, excluding ellipsis and separators.
+  Equal labels with different targets invalidate layout and cannot masquerade as an
+  unchanged shrinking breadcrumb. Warm linked refresh, layout and holds allocate
+  nothing at desktop and phone widths. =core/mouse-follow-link= resolves body and
+  header activation through one pointer map before heading fallback. Other raw
+  pointer behavior remains on [[file:../../notes/C365/index.org][the mouse-command migration card]].
 - =src/tui/label.rs=: Unicode label widths, allocation-free =LabelFit= planning,
   shortened label output and path-aware echo-message elision. Header, modeline,
   document title and echo composition share these policies. File and directory

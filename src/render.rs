@@ -7784,18 +7784,74 @@ pub(crate) fn document_title(source: &str) -> Option<String> {
 /// outline's heading search and hover path, the mark picker's context and
 /// the document title all label a title with it. A title with no character
 /// that can start markup is returned as it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TitleLink {
+    pub(crate) plain: std::ops::Range<usize>,
+    pub(crate) target: String,
+    pub(crate) offset: usize,
+}
+
+/// The existing title converter also records its own link labels. These facts
+/// are preparation data, independent of viewport wrapping and header fitting.
+type PreparedTitle<'a> = (Cow<'a, str>, Option<std::sync::Arc<[TitleLink]>>);
+
+pub(crate) fn title_label(
+    title: &str,
+    base: usize,
+) -> (Cow<'_, str>, Option<std::sync::Arc<[TitleLink]>>) {
+    title_label_with_links(title, base, true, LiteralView::NONE, &mut || Ok(()))
+        .expect("uncancelled title")
+}
+
+pub(crate) fn title_label_checked<'a>(
+    title: &'a str,
+    base: usize,
+    literals: LiteralView<'_>,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<PreparedTitle<'a>, String> {
+    title_label_with_links(title, base, true, literals, check)
+}
+
 pub(crate) fn plain_title_text(title: &str) -> Cow<'_, str> {
+    title_label_with_links(title, 0, false, LiteralView::NONE, &mut || Ok(()))
+        .expect("uncancelled title")
+        .0
+}
+
+fn title_label_with_links<'a>(
+    title: &'a str,
+    base: usize,
+    record: bool,
+    literals: LiteralView<'_>,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<PreparedTitle<'a>, String> {
+    check()?;
     const MARKUP: &[char] = &[
         '[', '<', '*', '/', '_', '=', '~', '+', '\\', '$', '^', '@', '{',
     ];
-    if !title.contains(MARKUP) {
-        return Cow::Borrowed(title);
+    let linked = record && (title.contains("[[") || title.contains("://"));
+    if !title.contains(MARKUP) && !linked {
+        return Ok((Cow::Borrowed(title), None));
     }
+    let input = format!("x {title}");
     let width = title.len() + 80;
-    let rendered = render_view_with_layout(
-        &format!("x {title}"),
+    let mapped_literals = crate::document::Literals::new(
+        literals
+            .intersecting(base..base + title.len())
+            .map(|span| {
+                check()?;
+                Ok(crate::document::LiteralSpan {
+                    start: span.start - base + 2,
+                    end: span.end - base + 2,
+                    kind: span.kind,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?,
+    );
+    let mut rendered = render_view_with_layout(
+        &input,
         width,
-        false,
+        linked,
         &Folds::new(),
         false,
         ParagraphLayout {
@@ -7805,20 +7861,77 @@ pub(crate) fn plain_title_text(title: &str) -> Cow<'_, str> {
             headings: HeadingDisplay::default(),
             decorations: Default::default(),
         },
-        LiteralView::NONE,
-    )
-    .text;
-    let text = rendered
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    Cow::Owned(
-        text.strip_prefix('x')
-            .map_or(text.as_str(), str::trim)
-            .to_owned(),
-    )
+        mapped_literals.view(0..input.len()),
+    );
+    check()?;
+    rendered.index_rows();
+    let mut text = String::new();
+    let mut links = Vec::new();
+    for row in 0..rendered.row_count() {
+        check()?;
+        let plain = rendered.plain_row(row);
+        let trimmed = plain.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        let shift = text.len();
+        let leading = plain.len() - plain.trim_start().len();
+        text.push_str(trimmed);
+        for hit in rendered.links_on(row) {
+            check()?;
+            let start = hit.plain.0.max(leading);
+            let end = hit.plain.1.min(leading + trimmed.len());
+            if start < end && hit.drawn.target.0 >= 2 {
+                links.push(TitleLink {
+                    plain: shift + start - leading..shift + end - leading,
+                    target: hit.drawn.target_text(&input),
+                    offset: base + hit.drawn.target.0 - 2,
+                });
+            }
+        }
+    }
+    let remainder = text.strip_prefix('x').map_or(text.as_str(), str::trim);
+    let removed = remainder.as_ptr() as usize - text.as_ptr() as usize;
+    for link in &mut links {
+        check()?;
+        link.plain =
+            link.plain.start.saturating_sub(removed)..link.plain.end.saturating_sub(removed);
+    }
+    Ok((
+        Cow::Owned(remainder.to_owned()),
+        (!links.is_empty()).then(|| links.into()),
+    ))
+}
+
+#[cfg(test)]
+mod title_link_tests {
+    #[test]
+    fn title_links_reuse_display_conversion_and_source_targets() {
+        for raw in [
+            "Prefix :: [[file:a.org][子 *bold*]] [[file:b.org][same]]",
+            " [[file:a.org][first\nsecond]] ",
+            "[[file:a.org]] and https://example.org/path",
+            "[[#anchor][é]] _tail_",
+        ] {
+            let (label, links) = super::title_label(raw, 123);
+            assert_eq!(label, super::plain_title_text(raw));
+            let links = links.unwrap();
+            assert!(links
+                .windows(2)
+                .all(|pair| pair[0].plain.end <= pair[1].plain.start));
+            for link in links.iter() {
+                assert!(!label[link.plain.clone()].is_empty());
+                assert_eq!(
+                    &raw[link.offset - 123..link.offset - 123 + link.target.len()],
+                    link.target
+                );
+            }
+        }
+        assert!(super::title_label("ordinary title", 0).1.is_none());
+    }
 }
 
 #[cfg(test)]

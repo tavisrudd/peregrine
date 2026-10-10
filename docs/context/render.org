@@ -49,7 +49,12 @@ Drawer visibility and sections select its records; the tree and formatted
 paths remain presentation data. Interactive and tree loading request facts
 before publication, while ordinary print leaves them deferred. The new
 =src/document/structure.rs= module contains the records and provider selection.
-Existing title-markup conversion, reference parsing and repeated unmatched
+Title preparation records embedded link labels and target ranges in the same
+converter pass. Canonical heading facts share an optional immutable span array
+with prepared outlines. Producer literal ranges are intersected and shifted
+through the converter's leading sentinel; protected link-looking text grants no
+link authority, while explicit generated links remain eligible. New span loops
+poll worker cancellation. Existing title-markup conversion, reference parsing and repeated unmatched
 block lookahead retain their cancellation and cold-cost limits. Remaining raw
 jump and renderer consumers have not yet been converted to canonical facts.
 

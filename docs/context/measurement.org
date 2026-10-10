@@ -8,6 +8,13 @@ that needs a control and candidate comparison (anything under drawing, render, c
 input or workers), or a change to =scripts/bench*=, =scripts/retain-bin.sh= or the test
 support code.
 
+Linked breadcrumb regressions alternate prepared labels and targets through
+refresh, fitting and fast-scroll holds at 100 and 54 columns. Immutable target
+arrays and retained arenas keep that warmed path allocation-free. The ignored
+linked-header layout harness reports cold mapping cost and allocations separately
+from repeated same-snapshot refresh. The linked-heading tree corpus isolates
+canonical title preparation through the usual output-parity comparison.
+
 * Scripts and test support
 :PROPERTIES:
 :ID:       org:01a0f3ca-7833-7d06-ba3c-c3464dcbd539

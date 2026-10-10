@@ -11,6 +11,7 @@ pub(crate) struct Heading {
     pub(crate) parent: Option<usize>,
     pub(crate) title_range: Range<usize>,
     pub(crate) title: String,
+    pub(crate) title_links: Option<std::sync::Arc<[crate::render::TitleLink]>>,
     pub(crate) keyword: Option<String>,
     pub(crate) id: Option<String>,
     pub(crate) custom_id: Option<String>,
@@ -143,10 +144,16 @@ impl SourceFacts {
                         || raw_title.starts_with("COMMENT ");
                     // Markup conversion reuses the existing title converter; its
                     // internal rendering remains cooperative-cancellation debt.
-                    let title = if unproved {
-                        copy_text(raw_title, &mut check)?
+                    let (title, title_links) = if unproved {
+                        (copy_text(raw_title, &mut check)?, None)
                     } else {
-                        copy_text(&crate::render::plain_title_text(raw_title), &mut check)?
+                        let (title, links) = crate::render::title_label_checked(
+                            raw_title,
+                            line.offset + parts.title.start,
+                            literals,
+                            &mut check,
+                        )?;
+                        (copy_text(&title, &mut check)?, links)
                     };
                     check()?;
                     let keyword = parts
@@ -160,6 +167,7 @@ impl SourceFacts {
                         parent: None,
                         title_range: line.offset + parts.title.start..line.offset + parts.title.end,
                         title,
+                        title_links,
                         keyword,
                         id: None,
                         custom_id: None,
@@ -246,13 +254,20 @@ impl SourceFacts {
                 }
                 let raw_title = parsed.headings.title(heading);
                 let title_range = heading.title_range();
+                let (display_title, title_links) = crate::render::title_label_checked(
+                    raw_title,
+                    title_range.start,
+                    literals,
+                    &mut check,
+                )?;
                 headings.push(Heading {
                     offset: heading.offset,
                     level: heading.level,
                     end: source.len(),
                     parent: None,
                     title_range,
-                    title: copy_text(&crate::render::plain_title_text(raw_title), &mut check)?,
+                    title: copy_text(&display_title, &mut check)?,
+                    title_links,
                     keyword: parsed.headings.keyword(heading, source).map(str::to_owned),
                     id: None,
                     custom_id: None,
@@ -381,6 +396,36 @@ impl SourceFacts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn header_links_respect_literal_title_bytes_and_keep_explicit_generated_links() {
+        let source = "* Prefix :: [[file:fake.org][fake]] [[file:real.org][real]]\n";
+        let start = source.find("[[file:fake").unwrap();
+        let end = source.find(" [[file:real").unwrap();
+        let literals = crate::document::Literals::new(vec![
+            crate::document::LiteralSpan {
+                start: 2,
+                end: start,
+                kind: crate::document::LiteralKind::Text,
+            },
+            crate::document::LiteralSpan {
+                start,
+                end,
+                kind: crate::document::LiteralKind::Text,
+            },
+        ]);
+        let facts =
+            SourceFacts::build_with_literals(source, literals.view(0..source.len()), None).unwrap();
+        let heading = &facts.headings[0];
+        let links = heading.title_links.as_ref().unwrap();
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].target, "file:real.org");
+        assert_eq!(&heading.title[links[0].plain.clone()], "real");
+        assert_eq!(
+            &source[links[0].offset..links[0].offset + links[0].target.len()],
+            "file:real.org"
+        );
+    }
 
     #[test]
     fn card_metadata_requires_its_own_proven_meta_drawer() {

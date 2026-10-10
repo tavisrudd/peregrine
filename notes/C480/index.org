@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C480
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: Org header lines such as c list keep individual links clickable; text before :: links back to the heading itself
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a122a8-bf33-74b9-b9fe-e698cfffa644
 :ADDED: [2026-10-09 Fri 14:54]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-09 Fri 18:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 #+title: C480 — Preserve individual links in Org header lines
 #+date: 2026-10-09
@@ -37,23 +42,103 @@ source and presented-frame authority when mapping header cells to links. Finish
 after separate links, heading-prefix clicks, clipped and wrapped headers, and
 ordinary headers work at desktop and phone widths.
 
-* TODO Clickable header link spans
+* DONE Clickable header link spans
 :PROPERTIES:
 :ID: org:01a122a8-bf33-74b9-b9fe-e69544170f20
 :ADDED: [2026-10-09 Fri 14:54]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-09 Fri 18:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- State "DONE"       from "STARTED" [2026-10-09 Fri 18:56] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :END:
 
 Prepare header link spans through the shared header contract. Preserve each
 original target after =::= and use the heading destination for the prefix.
 Verify pointer precedence and clipping without adding a separate Org painter.
 
-The shared [[file-rev:803ee142:src/tui/header_line.rs][header contract]] currently receives a plain label and one heading
-destination per breadcrumb segment. Its cached layout stores one hit range for
-that destination. Extend this contract to lend embedded link spans alongside
-the label, then let the existing header layout clip and map those spans.
-Modes without embedded links keep the default empty span capability. The
-shared header must retain link identity with its held breadcrumb, rather than
-looking up a newer heading label after an old header was painted.
+The shared header borrows immutable link facts from the canonical prepared
+heading-title conversion. That conversion preserves producer literal protection
+and supplies display-byte spans, targets and global prepared-source offsets in
+one renderer pass. Default-empty mode capability keeps ordinary and source
+headers on their existing path.
+
+Held labels retain their fact snapshot. Equality includes target and revision,
+with pointer equality for repeated canonical facts. The new embedded-hit mapping clips only
+surviving original bytes, excludes separators and ellipsis, and scans visible
+label bytes once. Existing breadcrumb comparison and label fitting still
+inspect full labels. Warm refresh/layout and alternating held linked headings
+allocate nothing. Cleared or shortened breadcrumbs release inactive fact
+snapshots while keeping reusable label storage. A changed prepared revision
+rejects retained embedded hits
+without falling through to the heading destination.
+
+The shared =core/mouse-follow-link= command admits body and header links through
+the existing activation path. Binding removal or shadowing inhibits activation;
+existing modifier handling and keyboard heading activation remain intact.
+Surrounding header text keeps heading navigation. Remaining raw pointer
+migration belongs to [[file:../C365/index.org][the existing command migration]].
+
+Regression coverage includes equal labels with distinct targets, held facts,
+keyword-prefix and Unicode cell mapping, section/global byte domains, literal
+prefixes with explicit generated links, physical member and historical source
+origins, and clipped phone labels. Completed-frame native and live =c list=
+checks follow individual internal targets and heading prefixes at desktop and
+phone widths without external handoff. Opened private-terminal screenshots show
+aligned Unicode labels and normal header/modeline presentation.
+
+The performance estimate is one existing renderer pass per linked title, plus
+index traversal and target copies during canonical preparation. New cold hit
+mapping is bounded by visible bytes and visible links; repeated canonical fact
+equality is constant-time and warm refresh allocates nothing. The expected
+preparation increase is small relative to a complete document projection, and
+cold header mapping should stay well below the eight-millisecond frame budget.
+This predicts a bounded new cost rather than zero preparation cost.
+
+Full workspace tests, warning-free clippy and formatting pass. The bounded
+adjacent-frame observer passes desktop folds and jumps and phone scrolling.
+Desktop scrolling has the same two header-equivalence findings in the retained
+control and candidate, with no unmatched rows; these remain on
+[[file:../C444/index.org][the header observer correction]]. The remaining phone fold and
+jump sweep was bounded instead of treating the existing observer as a complete
+gate. Focused header checks and screenshot inspection pass at both widths.
+
+The same-compiler release comparison uses six rotating rounds, six corpus path
+layouts, an A/A null and fully enabled counters. Ordinary pretty output has
+exact parity; instruction medians change by -0.15% at desktop width and +0.10%
+at phone width, with round spread overlapping unity. Source scrolling preserves
+line/output parity and has no failed arms. Candidate warm p95 frame medians are
+33–45.5 microseconds, within the control/null range of 32–64.5 microseconds.
+Picker runs complete at both widths without failures; final-preview ratios of
+0.997 and 1.005 remain within the null timing spread. Observer segments use
+fresh discarded warmups and complete arm rotations; completed print counters
+were preserved across the requested deployment pause.
+
+The affected-path tree comparison preserves exact output but adds 20.64%
+instructions on an isolated corpus of 128 three-link headings: 7.143 million
+becomes 8.617 million instructions per copy, about 11,500 additional instructions
+per linked heading. This measurable cold preparation cost produces immutable
+link correspondence and owned targets once, off the warm frame path. Ordinary
+loads prepare those facts on workers; the existing generated =from_projection=
+path can build lazy canonical facts during cold UI preparation. The dense
+corpus has three links per heading and measures correspondence absent from the
+control, rather than an unexplained warm drawing increase. Per-copy
+wall medians rise from 0.70 to 0.92 milliseconds at desktop width and 0.86 to
+1.15 milliseconds at phone width; the wall-clock null is noisy, so these are
+scale observations rather than a precise latency claim.
+
+The candidate-only isolated header harness measures fresh preparation at about
+1.0 and 0.66 microseconds, including existing label/layout initialization with
+15 and 14 allocations. Repeated same-snapshot refresh/layout takes about 63 and
+62 nanoseconds amortized in that harness, with zero allocations. These figures
+are neither terminal input latency nor a predecessor hit-map comparison; the
+control has no equivalent hit-map harness. Ordinary/source allocation ceilings
+remain unchanged. The extra cost belongs to cold prepared linked titles and
+fresh header state, while retained frame refresh remains allocation-free.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a1235e-4045-75e7-8101-ded3d40312d2

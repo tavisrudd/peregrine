@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Follow separate header links in completed frames, using the shared PTY observer."""
+from __future__ import annotations
+import argparse
+from pathlib import Path
+import tempfile
+import shutil
+from core_event_check import Viewer
+
+
+def header_column(viewer: Viewer, text: str) -> int:
+    cells = viewer.screen.buffer[0]
+    for column in range(viewer.width):
+        shown = "".join(cells[x].data for x in range(column, viewer.width))
+        if shown.startswith(text):
+            return column
+    raise AssertionError(f"missing header label {text!r}\n{viewer.text()}")
+
+
+def click_header(viewer: Viewer, text: str, button: int = 0) -> None:
+    column = header_column(viewer, text) + 1
+    viewer.send(f"\x1b[<{button};{column};1M\x1b[<{button};{column};1m".encode())
+
+
+def check(binary: Path, root: Path, width: int) -> None:
+    host = root / "host.org"
+    host.write_text("* TODO Prefix :: [[file:a.org][子-é]] [[file:b.org][second]]\n" +
+                    "".join(f"BODY_{line:03d}\n\n" for line in range(1, 81)))
+    (root / "a.org").write_text("* A_DESTINATION\nA_BODY\n")
+    (root / "b.org").write_text("* B_DESTINATION\nB_BODY\n")
+    with Viewer(binary, [], width, root, arguments=[str(host), "--jump", "line:20"]) as viewer:
+        viewer.wait_for(lambda _: "TODO Prefix :: 子-é second" in viewer.rows()[0], "prepared linked header")
+        for label, destination in [("子-é", "A_DESTINATION"), ("second", "B_DESTINATION")]:
+            before = viewer.frames
+            click_header(viewer, label)
+            viewer.wait_for(lambda screen: viewer.frames > before and destination in screen,
+                            f"header {label} opens its own destination")
+            viewer.send(b"q")
+            viewer.wait_for(lambda _: "TODO Prefix :: 子-é second" in viewer.rows()[0], "return to origin")
+        before = viewer.frames
+        click_header(viewer, "Prefix")
+        viewer.wait_for(lambda _: viewer.frames > before and "Prefix" in
+                        viewer.rows()[viewer.screen.cursor.y], "prefix visits heading")
+        assert not viewer.open_log.exists(), "internal header follow used external handoff"
+    print(f"width {width}: separate header targets and prefix landing passed", flush=True)
+
+
+def check_provider(binary: Path, root: Path, scratch: Path, width: int) -> None:
+    from provider_navigation_check import Terminal
+    command = [shutil.which("c"), "--root", str(root), "--lane", "org-view", "list"]
+    with Terminal(command, cwd=root / "src", width=width, scratch=scratch,
+                  ov_binary=binary) as viewer:
+        viewer.wait_screen()
+        viewer.send(b"\x13The main agent\r")
+        viewer.wait_for(lambda screen: "The main agent" in screen and "Isearch" not in screen,
+                        "generated sequence body")
+        viewer.send(b"\x1b[<65;20;8M\x1b[<65;20;8M")
+        viewer.wait_for(lambda _: "sequence.o" in viewer.rows()[0], "generated linked header")
+        before = viewer.frames
+        click_header(viewer, "sequence.o")
+        viewer.wait_for(lambda screen: viewer.frames > before and
+                        "Forward execution plan" in screen and "sequence.org" in viewer.rows()[-2],
+                        "generated header follows its physical file target")
+        assert not (scratch / "open.log").exists()
+    print(f"width {width}: generated provider header target passed", flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--provider-root", type=Path, help="also test live c list header links")
+    args = parser.parse_args()
+    scratch = Path.home() / ".cache/org-view/scratch"
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="c480-header-", dir=scratch) as temp:
+        for width in [100, 54]:
+            root = Path(temp) / str(width)
+            root.mkdir()
+            check(args.binary.resolve(), root, width)
+            if args.provider_root:
+                provider_scratch = Path(temp) / f"provider-{width}"
+                provider_scratch.mkdir()
+                check_provider(args.binary.resolve(), args.provider_root.resolve(), provider_scratch, width)
+
+
+if __name__ == "__main__":
+    main()

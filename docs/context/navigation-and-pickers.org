@@ -601,6 +601,14 @@ land saved marks of another snapshot by their saved line, with no rebasing.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+The shared =core/mouse-follow-link= pointer command follows document body and
+embedded breadcrumb links through the same activation path. Retained header facts
+carry the selected prepared revision and global target offset, preserving physical
+member, historical and registered-provider resolution. Surrounding label text
+retains heading navigation. Stale embedded cells cannot fall through to another
+heading destination. Remaining raw heading and point pointer interactions belong
+to [[file:../../notes/C365/index.org][the mouse-command migration]].
+
 - =M-r= (=core/toggle-fundamental-mode=) exchanges the current provider with
   fundamental mode or the standard mode selected by the loader. Navigation
   retains the alternate in a bounded =BufferList=, parking its workers and

@@ -12,6 +12,7 @@ pub(super) struct OutlineItem {
     pub(super) segments: Vec<(usize, String)>,
     pub(super) keyword: Option<String>,
     pub(super) id: Option<String>,
+    pub(super) header_links: Option<header_line::HeaderLinks>,
 }
 
 pub(super) struct TreeOutline {
@@ -316,7 +317,10 @@ pub(super) fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem
     for heading in &headings.items {
         let offset = heading.offset;
         let level = heading.level;
-        let title = plain_title_text(headings.title(heading)).into_owned();
+        let title =
+            crate::render::title_label(headings.title(heading), heading.title_range().start)
+                .0
+                .into_owned();
         let keyword = headings.keyword(heading, source).map(str::to_owned);
         if crate::render::excluded_overlaps(&excluded, &mut excluded_cursor, offset, offset + 1) {
             continue;
@@ -355,6 +359,7 @@ pub(super) fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem
             segments,
             keyword,
             id: ids.remove(&offset),
+            header_links: None,
         });
         parents.push((level, title));
         parent_indices.push((level, result.len() - 1));
@@ -408,6 +413,7 @@ impl outline_tree::PreambleEntry for OutlineItem {
             segments: vec![(level, label.to_owned())],
             keyword: None,
             id: None,
+            header_links: None,
         }
     }
     fn shift_parent(&mut self) {
@@ -498,6 +504,17 @@ pub(super) fn prepared_outline_items_checked(
             segments,
             keyword: heading.keyword.clone(),
             id: heading.id.clone(),
+            header_links: heading
+                .title_links
+                .as_ref()
+                .map(|links| header_line::HeaderLinks {
+                    revision: document.revision(),
+                    links: links.clone(),
+                    label_prefix: heading
+                        .keyword
+                        .as_ref()
+                        .map_or(0, |keyword| keyword.len() + 1),
+                }),
         });
         parents.push((heading.level, items.len() - 1));
     }
