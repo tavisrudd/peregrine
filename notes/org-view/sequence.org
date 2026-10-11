@@ -72,6 +72,7 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C508/index.org][C508]] — Tests that fail when the test executable runs outside the checkout.
 
 
 ** 2. Small fixes for Sonnet implementers
@@ -81,6 +82,11 @@ Live status is managed by `c`. Clean up this list as work is done.
 :END:
 
 One implementer per group; each card is its own commit.
+
+Test and benchmark hygiene (one group):
+
+- [[file:../C511/index.org][C511]] — Face guard uses the shared test-only source list.
+- [[file:../C510/index.org][C510]] — Pin the xref cost harness workloads to the frozen =src/tui.rs=.
 
 
 ** 3. User requests and decided designs
@@ -98,7 +104,22 @@ One implementer per group; each card is its own commit.
 - [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
 - [[file:../C23/index.org][C23]] — Anchor backlinks.
 
-** 4. Remaining fixes
+** 4. TUI module boundaries
+:PROPERTIES:
+:ID: org:01a12927-7438-77b6-8919-0bd9fa981147
+:ADDED: [2026-10-10 Sat 21:10]
+:END:
+
+Follow-ups of the C501 audit, in dependency order. One card active at a time;
+each deletes its own import-guard allowlist entries.
+
+- [[file:../C503/index.org][C503]] — Move =strip_ansi= to a neutral text module.
+- [[file:../C505/index.org][C505]] — Neutral command names and selection contracts.
+- [[file:../C504/index.org][C504]] — App method ledger and window adapter placement.
+- [[file:../C506/index.org][C506]] — Explicit buffer interpretation access.
+- [[file:../C507/index.org][C507]] — First leaf workspace crate, after C503 empties a boundary's allowlist.
+
+** 5. Remaining fixes
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f97e90fb0184
 :ADDED: [2026-10-05 Mon 19:36]
