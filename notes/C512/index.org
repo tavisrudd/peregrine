@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C512
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C509 frame checker run
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a12931-2cf1-71c8-8a4f-05c2a2f1a5a9
 :ADDED: [2026-10-10 Sat 21:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 21:39]
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 #+title: C512 — Triage frame checker findings
 #+date: 2026-10-10
