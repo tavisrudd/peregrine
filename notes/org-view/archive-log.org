@@ -392,6 +392,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-11 Sun 15:06] [[file:../C511/index.org][C511]] — Implemented and verified in 45ee6f98.
 - [2026-10-11 Sun 15:13] [[file:../C510/index.org][C510]] — Pinned comparison recipes verified in a9c8d605.
 - [2026-10-11 Sun 15:20] [[file:../C515/index.org][C515]] — Both dump captures and comparison regression verified in 32e8815b.
+- [2026-10-11 Sun 15:42] [[file:../C518/index.org][C518]] — Original-key replay and held-follower batching verified in 62d4e772.
 * meta
 :PROPERTIES:
 :LANE:     org-view
