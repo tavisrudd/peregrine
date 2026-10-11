@@ -1880,7 +1880,7 @@ cards and to existing owner cards. The report has not changed those cards or
 resumed parked work.
 
 User decision, 2026-10-10
-([[file-rev:f064346c:docs/window-and-position-plan-2026-09-28.org::decision-workspace-crates][workspace crates]]):
+([[file-rev:11af8c3b:docs/window-and-position-plan-2026-09-28.org::decision-workspace-crates][workspace crates]]):
 the main crate is not re-layered up front into the proposed top-level
 directories. In one crate, directories enforce nothing, and the move would
 rewrite every route and link and conflict with every open worktree. Instead,
