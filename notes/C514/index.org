@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C514
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C512 frame checker triage
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-11 Sun 10:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a128df-8306-7a03-82f6-92b6b373d178
+- Card state STARTED → DONE [2026-10-11 Sun 11:08]
+  Note: Fixed and verified in f3ab4517; release narrowing checks pass at desktop and phone widths.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a128df-8306-7a03-82f6-92b6b373d178
 :END:

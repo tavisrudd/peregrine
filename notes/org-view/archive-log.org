@@ -387,6 +387,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-10 Sat 22:41] [[file:../C444/index.org][C444]] — met by C512 76f90832
 - [2026-10-10 Sat 22:42] [[file:../C512/index.org][C512]] — 76f90832; bugs C513 C514
 - [2026-10-11 Sun 00:00] [[file:../C513/index.org][C513]] — dfe69df4
+- [2026-10-11 Sun 11:08] [[file:../C514/index.org][C514]] — Fixed and verified in f3ab4517; release narrowing checks pass at desktop and phone widths.
 * meta
 :PROPERTIES:
 :LANE:     org-view
