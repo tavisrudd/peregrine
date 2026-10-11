@@ -396,8 +396,18 @@ mod tests {
         })
     }
 
-    fn stamp(path: &str) -> crate::resource::FileStamp {
-        crate::resource::FileStamp::from_metadata(&std::fs::metadata(path).unwrap())
+    /// Two real files of different size, whose stamps differ.
+    fn proof_files() -> crate::test_fixtures::FixtureDir {
+        crate::test_fixtures::FixtureDir::new(&[
+            crate::test_fixtures::fixture!("Cargo.toml"),
+            crate::test_fixtures::fixture!("src/main.rs"),
+        ])
+    }
+
+    fn stamp(files: &crate::test_fixtures::FixtureDir, path: &str) -> crate::resource::FileStamp {
+        crate::resource::FileStamp::from_metadata(
+            &std::fs::metadata(files.path().join(path)).unwrap(),
+        )
     }
 
     #[test]
@@ -553,12 +563,13 @@ mod tests {
     #[test]
     fn files_locations_and_stale_proof_remain_distinct() {
         let mut session = SelectionSession::new(WindowRef::PRIMARY);
-        let first = location(b"first", 0, stamp("Cargo.toml"));
-        let second = location(b"second", 10, stamp("Cargo.toml"));
+        let files = proof_files();
+        let first = location(b"first", 0, stamp(&files, "Cargo.toml"));
+        let second = location(b"second", 10, stamp(&files, "Cargo.toml"));
         session.collect(file("files", b"one", "/one")).unwrap();
         session.collect(first.clone()).unwrap();
         session.collect(second).unwrap();
-        let changed = location(b"new-proof", 0, stamp("src/main.rs"));
+        let changed = location(b"new-proof", 0, stamp(&files, "src/main.rs"));
         assert_eq!(
             session.collect(changed),
             Err(SelectionError::ConflictingProof)
@@ -662,8 +673,9 @@ mod tests {
 
     #[test]
     fn hashed_target_membership_retains_exact_proofs_and_raw_spelling() {
-        let first = location(b"first", 0, stamp("Cargo.toml"));
-        let changed = location(b"changed", 0, stamp("src/main.rs"));
+        let files = proof_files();
+        let first = location(b"first", 0, stamp(&files, "Cargo.toml"));
+        let changed = location(b"changed", 0, stamp(&files, "src/main.rs"));
         let plain = file("files", b"plain", "/one/name");
         let dotted = file("files", b"dot", "/one/./name");
         let targets: HashSet<&Target> = [&first.target, &plain.target].into_iter().collect();

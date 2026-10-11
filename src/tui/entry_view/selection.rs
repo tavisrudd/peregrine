@@ -552,10 +552,12 @@ mod tests {
     }
     #[test]
     fn review_can_collect_a_locations_containing_file_without_replacing_it() {
+        let files =
+            crate::test_fixtures::FixtureDir::new(&[crate::test_fixtures::fixture!("Cargo.toml")]);
         let hint = crate::tui::selection::SourceHint {
             byte: 1,
             stamp: crate::resource::FileStamp::from_metadata(
-                &std::fs::metadata("Cargo.toml").unwrap(),
+                &std::fs::metadata(files.path().join("Cargo.toml")).unwrap(),
             ),
         };
         let candidate = Arc::new(Candidate {
