@@ -142,10 +142,15 @@ signature choices to settle per family. Review corrected the test layout
 added the second benchmark corpus, and limited App placement to methods that
 stay window adapters.
 
-* TODO Test extraction
+* DONE Test extraction
 :PROPERTIES:
 :ID: org:01a128d3-1c82-77ca-a909-6b64f877a31d
 :ADDED: [2026-10-10 Sat 19:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 20:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 Move the inline test block of the TUI root into focused suites, as planned in
 [[id:org:01a1283f-8341-7276-8217-298c70bf73fc][extracted test families]] and
@@ -200,9 +205,9 @@ baseline found no other difference.
   the same revision with =git show=, so both stay reproducible from Git at their
   old size. The =relayout_harness= recipe uses
   =tui::tests::bench_harness::relayout_harness=.
-- Name map: of 2289 tests in the control executable, 386 moved from
-  =tui::tests::<name>= to =tui::tests::<suite>::<name>=, the rest are unchanged,
-  with no missing or duplicate names, and the 13 ignored tests are the same set.
+- Name map: against the control executable, each moved test changed only from
+  =tui::tests::<name>= to =tui::tests::<suite>::<name>=, every other name is
+  unchanged, no name is missing or duplicated, and the ignored set is the same.
   Each documented harness filter selects exactly one test.
 - Validation: the workspace checks pass; the retained release test executable
   passes every =tui::tests= suite and runs the relayout and source scroll
