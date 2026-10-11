@@ -210,6 +210,10 @@ unchanged. Formatting, workspace tests, warnings-denied Clippy and card/link
 checks pass. Waiting for user acceptance and the agreed C501 stopping state
 before adding implementation tasks.
 
+A second [[id:org:01a12860-cd39-7306-93a8-7b2b39fd0075][plan review]] recommends
+stopping C501 after test extraction, and corrects the test module layout, the
+benchmark corpora and the scope of App placement.
+
 Present the audit and plan for review before implementation. Red-team the
 proposed boundaries for hidden coupling, fixture duplication, visibility
 expansion, generic behavior regressions, incorrect ownership, worker lifecycle
