@@ -511,7 +511,9 @@ it out again =OV_RELAYOUT_REPS= times (default 4) at =OV_RELAYOUT_COLS=
 search reads and the link hits. Run it from a retained test executable
 under =perf stat= at N and 2N repetitions and difference the counts to
 remove the open:
-=OV_RELAYOUT_FILE=FILE org-view-tests-<rev> relayout_harness --ignored --exact=.
+=OV_RELAYOUT_FILE=FILE org-view-tests-<rev> tui::tests::bench_harness::relayout_harness --ignored --exact=.
+The exact filter needs the qualified name; a retained executable from before
+the test extraction names it =tui::tests::relayout_harness=.
 
 The ignored =divider_drag_harness= test opens =OV_DRAG_FILE= (an =.org= file
 as Org, anything else in a source view) in two side-by-side windows at
