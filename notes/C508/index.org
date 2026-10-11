@@ -55,3 +55,21 @@ checkout; the tests still check what they checked.
    failure.
 2. Make each test read embedded or fixture content instead of checkout paths.
 3. Confirm the run away from the checkout passes.
+
+Delivered: run from a directory outside the checkout, every non-ignored test
+passes. Four causes, none a production bug:
+- The wrapped Markdown quote tests rendered =quote.md= and expected the header
+  to name it relative to the project root. =display_path= finds that root by
+  looking for =.git= above the file, and found none away from the checkout, so
+  the header was absolute. The tests now render a file inside a fixture
+  directory that holds a =.git= marker.
+- The =plain_print_*= tests loaded every Org note by its repository-relative
+  path. A note with a live =ov-query= block (C278) scans its project from the
+  working directory, which only worked inside the checkout. The tests now put
+  the embedded Org corpus, the Markdown fixtures and a =.git= marker in a fixture
+  directory and print the files from there.
+- The selection tests took the stamps of =Cargo.toml= and =src/main.rs= by
+  relative path. They now stat embedded copies written to a fixture directory.
+- The =--as= stdin test passed =notes/a.md=, whose directory =--as= requires to
+  exist relative to the working directory. It now uses an absolute path in a
+  temporary directory.

@@ -182,9 +182,13 @@ fn name_replaces_the_name_line_and_adds_no_title() {
 
 #[test]
 fn as_picks_the_mode_and_the_name_from_the_path() {
+    // `--as` needs the directory of its path to exist.
+    let dir = std::env::temp_dir().join(format!("ov-stdin-as-name-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("notes")).unwrap();
+    let as_path = dir.join("notes/a.md");
     let out = run(
         "# Title\n\nSome *emphasis*.\n",
-        &["--stdin", "--as", "notes/a.md", "--pretty"],
+        &["--stdin", "--as", as_path.to_str().unwrap(), "--pretty"],
     );
     assert_eq!(out.status, Some(0), "{}", out.stderr);
     assert!(out.stdout.contains("a.md"), "{}", out.stdout);
@@ -204,6 +208,7 @@ fn as_picks_the_mode_and_the_name_from_the_path() {
         out.stdout
     );
     assert!(!out.stdout.contains("# Title"), "{}", out.stdout);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
