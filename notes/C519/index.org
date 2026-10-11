@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C519
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C513 discovery
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a129c3-a221-7087-ba1b-e80e74bdf5c6
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+#+title: C519 — Blank row after a heading in CONTENTS at phone width
+#+date: 2026-10-11
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a129c3-a221-7087-ba1b-e80d8085e7c3
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+
+In README.md at 54 columns in CONTENTS view (=S-TAB= cycling), a blank row is
+drawn after the "Org and Markdown rendering" heading line. The control binary
+before C513 shows it too, so it predates that change. Found during C513 checks.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a129c3-a221-7087-ba1b-e80ce3d6cfa8
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+
+Allowed paths: the renderer or fold projection that emits the row, found first;
+see the render context doc.
+
+Gate: no blank row between folded headings in CONTENTS at any width, with a
+regression test on ANSI-stripped output; real-terminal check at desktop and
+phone width.
+
+* TODO Blank row after a heading in CONTENTS at phone width
+:PROPERTIES:
+:ID: org:01a129c3-a221-7087-ba1b-e80bbeb4c27e
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+
+1. Reproduce and find which projection emits the blank row (likely wrapping of
+   the heading or a hidden body's trailing row).
+2. Fix it in the shared path with a regression test.

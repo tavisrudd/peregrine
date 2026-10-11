@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C516
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C513 discovery
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a129c3-a167-7567-a291-85611c1cfc1e
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+#+title: C516 — Folded point shows on its own heading
+#+date: 2026-10-11
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a129c3-a167-7567-a291-856087334ae3
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+
+When a fold hides point (for example =S-TAB= to OVERVIEW), the cursor is drawn
+on a visible stand-in chosen by =nearest_visible_position=: the next visible
+heading. The position echo still names the real, hidden position. Emacs keeps
+point on the folded heading that contains it instead. Repro: the generated Org
+fixture (=scripts/frame_check.py --write-org=) at 100x30, Page Down three times
+(point on line 50 inside Item 0), then =S-TAB=; the current line is drawn on
+Item 1. Found during C513, which confirmed it is the designed stand-in and not
+the lost-motion bug.
+
+Origin: agent observation; the product direction asks for Emacs-style UX, but
+changing the stand-in is a policy change that needs the user's decision.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a129c3-a167-7567-a291-855f36a09dd6
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+
+Decision first: should the stand-in for hidden point be the enclosing visible
+heading (Emacs) rather than the next visible row? If yes, allowed paths are the
+stand-in choice in the shared cursor visibility code
+(=nearest_visible_position= and its callers in =src/tui/cursor_visibility.rs=
+and the window adapters) and the drawing-and-input context doc.
+
+Gate: with the decision recorded, hidden point is drawn on the chosen stand-in
+in Org, Markdown and source folds, at desktop and phone width; restoring after
+unfold still returns to the exact hidden position.
+
+* TODO Folded point shows on its own heading
+:PROPERTIES:
+:ID: org:01a129c3-a167-7567-a291-855e01a6e7c4
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+
+1. Ask the user which stand-in to use; record the answer under User decisions
+   in the window plan.
+2. Implement it once in the shared stand-in choice, with regressions for Org,
+   Markdown and source folds.

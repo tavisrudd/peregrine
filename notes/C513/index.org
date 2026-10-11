@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C513
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C512 frame checker triage
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-10 Sat 22:47]
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+- Card state STARTED → DONE [2026-10-11 Sun 00:00]
+  Note: dfe69df4
   Agent: opus-5.5-medium
   Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
@@ -60,10 +64,15 @@ stage run ends on the same screen for burst and one-at-a-time input in Org and
 Markdown at desktop and phone width; the OVERVIEW current-line observation is
 fixed or recorded as a separate card.
 
-* TODO Down given right after an unfold is lost
+* DONE Down given right after an unfold is lost
 :PROPERTIES:
 :ID: org:01a1297b-78e6-72a3-b4ad-bf6a13ee7064
 :ADDED: [2026-10-10 Sat 22:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-11 Sun 00:00] \\
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 
 1. Reproduce in a private tmux server and with a unit test of the batched input.

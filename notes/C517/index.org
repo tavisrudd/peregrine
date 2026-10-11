@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C517
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C513 discovery
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a129c3-a1a3-75a9-bf7e-20a6547e2afd
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+#+title: C517 — Stage results wake the event loop
+#+date: 2026-10-11
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a129c3-a1a3-75a9-bf7e-20a510acb833
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+
+The view-update stage worker sends its result without waking the event loop,
+which only polls every 40 ms while a stage is out. A staged result can
+therefore wait up to a poll interval before it is drawn, and a command waiting
+for the stage (fold or, since C513, cursor motion) runs that much later.
+Release builds hide it mostly; in a debug build a staged =f 0= on README.md
+takes about 400 ms. Found during C513.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a129c3-a1a3-75a9-bf7e-20a49f0c2fa3
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+
+Allowed paths: the stage worker's result send and the event loop's wake
+mechanism (=src/tui/preparation.rs= and the wake used by other workers), per
+the background-work context doc. Follow performance.org for the event loop.
+
+Gate: a stage result wakes the loop at once, with a test or measurement showing
+the latency drop; no added per-frame work or allocation; bench_ab shows no
+regression.
+
+* TODO Stage results wake the event loop
+:PROPERTIES:
+:ID: org:01a129c3-a1a3-75a9-bf7e-20a35037b70d
+:ADDED: [2026-10-11 Sun 00:00]
+:END:
+
+Use the existing worker wake path for stage results, remove the dependence on
+the 40 ms poll, and measure the time from result to drawn frame before and
+after.
