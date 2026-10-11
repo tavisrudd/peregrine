@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C505
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C501 follow-up card plan
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a12913-a0a8-757f-9074-77048c72ccd8
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+#+title: C505 — Neutral command names and selection contracts
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12913-a0a8-757f-9074-770372429e67
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+Mode, xref, picker, directory and path modules import command names, selection
+records and invocation targets from the TUI. The
+[[id:org:01a1283f-8340-73f4-a841-a3ec4f20f983][neutral names and selection
+contracts]] state of the [[id:org:01a12834-0316-7421-b59f-116ca46c2833][project
+architecture and TUI audit]] moves these value families to neutral contract
+modules. Depends on [[file:notes/C502/index.org][the import-direction guard]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12913-a0a8-757f-9074-77021d2a4410
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+Allowed paths: the qualified =Name= and =NameDisplay= definitions, candidate
+and target records, invocation target values, their neutral owner modules,
+verified consumers and the import-guard allowlist. One value family per commit;
+no type move grants new mutation authority.
+
+Owner overlaps: [[file:notes/C362/index.org][one command routing]] owns
+dispatch; this card moves values only.
+
+Gate: mode, xref, pick, directory and paths no longer import these families
+from the TUI; their allowlist entries are gone; qualified command rendering in
+=M-x= and =*help*= is unchanged.
+
+* TODO Neutral command names and selection contracts
+:PROPERTIES:
+:ID: org:01a12913-a0a8-757f-9074-7701bf2a9692
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+1. Move =Name= and =NameDisplay= into the neutral command contract with the
+   mode and xref consumers.
+2. Move candidate and target records into selection contracts with the pick,
+   directory and entry consumers.
+3. Move invocation target values into neutral position and navigation contracts
+   with the paths and CLI consumers.
+4. Remove the transitional aliases per family once callers have migrated.

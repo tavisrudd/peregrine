@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C509
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C501 test extraction discovery
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a12913-a189-708b-8fd8-42663402ba9d
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+#+title: C509 — Stale frame checker binding test
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12913-a189-708b-8fd8-4265f1eb84aa
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+=python3 -m unittest scripts.frame_check= fails
+=test_outline_actions_match_current_mode_bindings=: it expects =RET= bound to
+=OrgEnter= and finds =MenuAccept=. The keymap moved on without the frame
+checker's binding expectations.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12913-a189-708b-8fd8-4264998f7c68
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+Allowed paths: =scripts/frame_check.py= and its tests.
+
+Gate: the frame checker's unit tests pass and its outline actions match the
+current mode bindings.
+
+* TODO Stale frame checker binding test
+:PROPERTIES:
+:ID: org:01a12913-a189-708b-8fd8-42638c0659f7
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+Find which binding is correct for the outline actions the checker drives,
+update the checker and its test to match, and run the frame checker once
+against a real binary.

@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C506
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C501 follow-up card plan
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a12913-a0e0-723d-a530-b28e23391db2
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+#+title: C506 — Explicit buffer interpretation access
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12913-a0e0-723d-a530-b28db2fb3e9b
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+=App= reaches its buffer's interpretation fields through =Deref= and
+=DerefMut=, so mutations of shared buffer state cross no named API. The
+[[id:org:01a1283f-833f-76b5-8dbe-09beb8bae7a8][explicit buffer interpretation
+APIs]] state of the [[id:org:01a12834-0316-7421-b59f-116ca46c2833][project
+architecture and TUI audit]] replaces that with explicit queries and
+operations, one field family at a time.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12913-a0e0-723d-a530-b28c06434ea6
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+Allowed paths: document interpretation and buffer owner APIs, the =App= facade
+and one receiver-resolved field family per commit, with constructors, reload
+and state transfer when they consume the same handles. No single =buffer_mut=
+getter.
+
+Owner overlaps: [[file:notes/C383/index.org][equal window ownership]] owns
+window records and peer windows; this card must keep peer storage identity and
+leases intact for it.
+
+Gate: each migrated field family is reached through its named authority;
+=DerefMut= is gone when no mutation depends on it and =Deref= after all queries
+are explicit; peer-window storage, leases and late-result invalidation are
+unchanged; field visibility narrows as callers migrate.
+
+* TODO Explicit buffer interpretation access
+:PROPERTIES:
+:ID: org:01a12913-a0e0-723d-a530-b28bd80b218d
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+1. Replace interpretation-field reads at production callers with borrowed
+   queries (prepared document, resource, runtime, mode, labels), without extra
+   clones.
+2. Replace mark storage reach-through with ring operations on the shared ring
+   handle.
+3. Replace runtime lifecycle reach-through with suspend, resume and retire
+   operations; a window demand release never cancels another window's shared
+   service.
+4. Remove =DerefMut=, then =Deref=, each in its own commit.

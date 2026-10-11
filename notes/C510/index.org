@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C510
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C501 test extraction discovery
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a12913-a1c3-7002-b173-66d67a71690c
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+#+title: C510 — Pin the xref cost harness workloads
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12913-a1c3-7002-b173-66d506411c89
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+The ignored =locals_cost= (=src/xref/locals.rs=) and =dumb_jump_cost=
+(=src/xref/dumb_jump.rs=) harnesses default to the live =src/tui.rs=. C501
+moved the TUI tests out of that file, so their workloads shrank and results
+before and after are not comparable. The frame checker and the
+=source_scroll_harness= recipe already read =src/tui.rs= at =c6416e1d= from
+Git.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12913-a1c3-7002-b173-66d4f8d462df
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+Allowed paths: the two harnesses and the measurement context doc.
+
+Gate: both harnesses default to (or their documented recipes use) the pinned
+=c6416e1d= copy of =src/tui.rs=, and the measurement doc says so.
+
+* TODO Pin the xref cost harness workloads
+:PROPERTIES:
+:ID: org:01a12913-a1c3-7002-b173-66d3dcaddcf0
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+Point both harness defaults or recipes at the pinned revision the same way the
+scroll recipe does, and note the workload change in the measurement context
+doc.

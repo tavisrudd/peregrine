@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C501
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: tui.rs is too large; move inline tests into proper separate modules first, then audit remaining responsibilities, ownership and layering.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -23,6 +23,10 @@
   Agent: opus-5.5-medium
   Session-ID: 954bb889-cf70-4aa2-a2a9-8a48b825fcd1
 - Card state TODO → STARTED [2026-10-10 Sat 19:51]
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+- Card state STARTED → DONE [2026-10-10 Sat 20:49]
+  Note: test extraction b85786c1..952812cc; follow-ups C502-C510
   Agent: opus-5.5-medium
   Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
@@ -219,10 +223,15 @@ baseline found no other difference.
   stay in =src/tui.rs=; the suites reach them through =crate::tui::=, and
   =draw_echo_area= also serves the allocation and scroll harness modules.
 
-* TODO Follow-up card plan
+* DONE Follow-up card plan
 :PROPERTIES:
 :ID: org:01a128d3-1c82-77ca-a909-6b6334107a53
 :ADDED: [2026-10-10 Sat 19:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 20:49] \\
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 After the extraction lands, create the next cards with =c new= from the
 [[id:org:01a1283f-8341-7276-8217-298e38d908c5][intermediate architecture states]],
@@ -243,3 +252,21 @@ in the [[id:org:01a1283f-833e-7608-9f4a-18f3543268d0][transition diagram]]:
   allowlist, with the source, route and guard scans extended to =crates/*/src/=.
 
 Then close C501.
+
+Delivered: one card per candidate, in the order above. The guard card comes
+first; the =strip_ansi=, names and crate cards depend on it, and each names its
+owner-card overlaps and gate.
+
+| Card                               | Architecture state                     |
+|------------------------------------+----------------------------------------|
+| [[file:notes/C502/index.org][Import-direction guard]]             | Import-direction guard                 |
+| [[file:notes/C503/index.org][strip_ansi to a neutral text module]] | Neutral text and fold values, step one |
+| [[file:notes/C504/index.org][App method ledger and placement]]    | Cohesive App implementation placement  |
+| [[file:notes/C505/index.org][Neutral names and selection]]        | Neutral names and selection contracts  |
+| [[file:notes/C506/index.org][Explicit buffer interpretation]]     | Explicit buffer interpretation APIs    |
+| [[file:notes/C507/index.org][First leaf workspace crate]]         | Leaf workspace crates                  |
+
+Discoveries from the extraction became separate cards:
+[[file:notes/C508/index.org][tests that depend on the checkout]],
+[[file:notes/C509/index.org][the stale frame checker binding test]] and
+[[file:notes/C510/index.org][pinning the xref cost harness workloads]].

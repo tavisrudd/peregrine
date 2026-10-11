@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C504
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C501 follow-up card plan
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a12913-a072-763c-9c7c-2f68c3cc2f4d
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+#+title: C504 — App method ledger and window adapter placement
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12913-a072-763c-9c7c-2f6703766621
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+=App= has an oversized API, and the audit's
+[[id:org:01a1283b-48c5-770d-9b39-43fb61807c75][facade reduction decisions]]
+send many methods to future owners. The
+[[id:org:01a1283f-8341-7276-8217-298b7a1504bb][cohesive App implementation
+placement]] state of the [[id:org:01a12834-0316-7421-b59f-116ca46c2833][project
+architecture and TUI audit]] moves only the methods that survive as window
+adapters, and needs visibility and caller columns in the App method ledger
+first.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12913-a072-763c-9c7c-2f6638f029df
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+Allowed paths: the App method ledger in the audit report, the root =App= impl
+blocks and their =document_view/=, search, chrome and preview adapter modules,
+and their verified production callers.
+
+Owner overlaps: mixed choreography (=key=, =mouse_in_with_point_input=,
+structural movement, mark commands, fold plans, =follow_link=) stays in the
+root for [[file:notes/C141/index.org][keys outside the keymap]],
+[[file:notes/C362/index.org][one command routing]] and
+[[file:notes/C179/index.org][shared hover and activation]]; never move it to a
+provisional adapter.
+
+Gate: moved impl blocks have cohesive destinations, effective visibility is
+preserved per method, no new giant interaction module appears, and the
+remaining App API debt stays visible in the ledger.
+
+* TODO App method ledger and window adapter placement
+:PROPERTIES:
+:ID: org:01a12913-a072-763c-9c7c-2f65d2650f47
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+1. Add visibility and caller columns to the App method ledger and classify each
+   method as window adapter or awaiting owner.
+2. Move the search and view-mode accessors and the local viewport preview
+   adapter (kept distinct from =AuxiliaryPreview=).
+3. Move point, origin and mark adapter impls, preserving exact bytes, affinity
+   and mark storage.
+4. Move chrome, title and correspondence helpers; move the syntax-demand
+   adapter separately.
+5. Replace each moved module's =super::*= with explicit imports in the same
+   move.

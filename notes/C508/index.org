@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C508
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C501 test extraction discovery
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a12913-a14e-71ca-867f-8274ca40deb5
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+#+title: C508 — Tests that depend on the checkout
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12913-a14e-71ca-867f-827373c36921
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+Some tests fail when a test executable runs outside the checkout, in both the
+pre- and post-extraction builds of C501: the wrapped Markdown quote tests in
+=document::tests=, the =render::tests::plain_print_*= tests and selection tests
+in =tui::selection::tests= and =tui::entry_view::selection::tests=. They pass
+inside the checkout, so they read repository files at run time. Retained test
+executables used for benchmark comparisons run elsewhere, so these tests make
+retained runs noisy.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12913-a14e-71ca-867f-827224ffc896
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+Allowed paths: the failing tests and their fixtures, using embedded sources or
+=FixtureDir= from =src/test_fixtures.rs=.
+
+Gate: the full test executable passes when run from a directory outside the
+checkout; the tests still check what they checked.
+
+* TODO Tests that depend on the checkout
+:PROPERTIES:
+:ID: org:01a12913-a14e-71ca-867f-827138b447b9
+:ADDED: [2026-10-10 Sat 20:48]
+:END:
+
+1. Run a retained test executable from a scratch directory and list every
+   failure.
+2. Make each test read embedded or fixture content instead of checkout paths.
+3. Confirm the run away from the checkout passes.
