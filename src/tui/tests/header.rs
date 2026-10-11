@@ -1,0 +1,403 @@
+//! Linked breadcrumbs, member origins and scroll holds.
+
+use crate::tui::motion::PointMotion;
+use crate::tui::{strip_ansi, App, SearchMode};
+use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
+
+#[test]
+fn document_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
+    use crate::tui::header_line::{WithHeader, HEADER_HOLD};
+    for (path, heading) in [("hold.org", "* "), ("hold.md", "# ")] {
+        let mut source = format!("{heading}Alpha\n");
+        for index in 0..80 {
+            source.push_str(&format!(" Alpha body {index}\n"));
+        }
+        source.push_str(&format!("{heading}Beta\n Beta body\n"));
+        let mut app = App::new(&source, Path::new(path), 80, 20);
+        let now = Instant::now();
+        let at = |millis| now + Duration::from_millis(millis);
+        let refresh =
+            |app: &mut App, at: Instant| app.with_header(|header, app| header.refresh(app, at));
+        let labels = |app: &App| {
+            app.header
+                .segments()
+                .iter()
+                .map(|segment| strip_ansi(&segment.2))
+                .collect::<Vec<_>>()
+        };
+        app.move_point(50);
+        assert!(refresh(&mut app, now));
+        assert_eq!(labels(&app), ["Alpha"]);
+        // Slow motion: the heading's row scrolls into view and the header
+        // empties at once.
+        app.move_point(-50);
+        assert!(refresh(&mut app, at(10)));
+        assert!(labels(&app).is_empty());
+        app.move_point(50);
+        assert!(refresh(&mut app, at(20)));
+        // Fast scrolling: held for the hold, then current.
+        app.header.note_pace(Some(at(10_000)));
+        app.move_point(-50);
+        assert!(!refresh(&mut app, at(30)));
+        assert_eq!(labels(&app), ["Alpha"]);
+        assert!(refresh(&mut app, at(30) + HEADER_HOLD));
+        assert!(labels(&app).is_empty());
+    }
+}
+
+#[test]
+fn document_header_follows_the_top_row_only_while_scrolling_fast() {
+    use crate::tui::header_line::WithHeader;
+    for (path, heading) in [("anchor.org", "* "), ("anchor.md", "# ")] {
+        let mut source = format!("{heading}Alpha\n");
+        for index in 0..80 {
+            source.push_str(&format!(" Alpha body {index}\n"));
+        }
+        source.push_str(&format!("{heading}Beta\n"));
+        for index in 0..80 {
+            source.push_str(&format!(" Beta body {index}\n"));
+        }
+        let mut app = App::new(&source, Path::new(path), 80, 20);
+        let now = Instant::now();
+        let at = |millis| now + Duration::from_millis(millis);
+        let row_of = |app: &App, line: usize| {
+            app.view
+                .source_lines
+                .iter()
+                .position(|candidate| *candidate == Some(line))
+                .unwrap()
+        };
+        let labels = |app: &App| {
+            app.header
+                .segments()
+                .iter()
+                .map(|segment| strip_ansi(&segment.2))
+                .collect::<Vec<_>>()
+        };
+        // Point in Beta's body, the top row in Alpha's body (scrolling
+        // up leaves point on the bottom row).
+        app.cursor = row_of(&app, 120);
+        app.top = row_of(&app, 40);
+        app.header.note_pace(None);
+        app.with_header(|header, app| header.refresh(app, now));
+        assert_eq!(labels(&app), ["Beta"], "at rest follows point");
+        app.header.note_pace(Some(at(100)));
+        app.with_header(|header, app| header.refresh(app, at(10)));
+        assert_eq!(
+            labels(&app),
+            ["Alpha"],
+            "fast scrolling follows the top row"
+        );
+        assert_eq!(app.header.due(), Some(at(100)));
+        assert!(app.header.expire(at(100)));
+        app.with_header(|header, app| header.refresh(app, at(100)));
+        assert_eq!(labels(&app), ["Beta"], "stopping returns to point");
+    }
+}
+
+#[test]
+fn prepared_header_links_keep_global_offsets_and_keyword_prefix_in_sections() {
+    let text = format!(
+        "Intro\n* TODO Prefix :: [[file:a.org][子-é]] [[file:b.org][same]]\n{}",
+        "BODY\n".repeat(40)
+    );
+    let path = Path::new("/project/host.org");
+    let doc = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, path);
+    let base = text.find('*').unwrap();
+    for width in [100, 54] {
+        let mut app = App::from_document(&doc.section(base..text.len()), path, width, 30);
+        app.source_byte_base = base;
+        app.source_line_base = 1;
+        app.reflow(width, 30);
+        let row = app
+            .view
+            .plain_rows()
+            .position(|row| row.contains("BODY"))
+            .unwrap();
+        app.set_point_row(row);
+        app.top = row;
+        let (label, _) = app.breadcrumb(width);
+        assert!(strip_ansi(&label).contains("TODO Prefix"));
+        for target in ["file:a.org", "file:b.org"] {
+            let (column, fact) = (0..width)
+                .find_map(|column| {
+                    app.header
+                        .link_hit(column, &doc.revision())
+                        .filter(|link| link.target == target)
+                        .map(|link| (column, link))
+                })
+                .unwrap();
+            assert_eq!(fact.offset, text.find(target).unwrap());
+            assert_eq!(
+                doc.origins().resolve(fact.offset).unwrap().source.path,
+                path
+            );
+            let mouse = MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: column as u16,
+                row: 0,
+                modifiers: KeyModifiers::NONE,
+            };
+            let layout = app.frame_layout();
+            let hit = app
+                .header_link_hit_at_in(
+                    mouse,
+                    layout.header_input(crate::tui::window::MouseTarget::Window(layout.window)),
+                )
+                .unwrap();
+            assert_eq!(hit.target, target);
+            assert_eq!(hit.prepared_offset, Some(text.find(target).unwrap()));
+        }
+    }
+}
+
+#[test]
+fn header_target_offsets_resolve_copied_member_and_historical_origins() {
+    use crate::document::origins::{Mapping, Origins, Run, Snapshot};
+    let member = "* Member :: [[file:next.org][next]]\nBODY\n";
+    let prefix = "* Host\nGenerated introduction\n";
+    let text = format!("{prefix}{member}");
+    for revision in [None, Some("deadbeef".to_owned())] {
+        let resource =
+            crate::resource::ResourceData::new(member.as_bytes().to_vec(), revision.clone());
+        let snapshot = std::sync::Arc::new(Snapshot {
+            path: "/project/included/member.org".into(),
+            resource,
+        });
+        let document = crate::document::OutlineDocument::from_projection(
+            &crate::mode::ORG_MODE,
+            crate::document::Projection {
+                text: std::borrow::Cow::Borrowed(&text),
+                literals: Default::default(),
+                origins: Some(
+                    Origins::new(
+                        &text,
+                        vec![Run {
+                            prepared: prefix.len()..text.len(),
+                            source: snapshot,
+                            mapping: Mapping::Copied { start: 0 },
+                        }],
+                    )
+                    .unwrap(),
+                ),
+            },
+        )
+        .unwrap();
+        let app = App::from_document(&document, Path::new("/project/host.org"), 100, 30);
+        let fact = &app.outline[1].header_links.as_ref().unwrap().links[0];
+        assert_eq!(fact.offset, text.find("file:next.org").unwrap());
+        let origin = document.origins().resolve(fact.offset).unwrap();
+        assert_eq!(
+            origin.source.path,
+            Path::new("/project/included/member.org")
+        );
+        assert_eq!(origin.offset, member.find("file:next.org").unwrap());
+        assert_eq!(origin.source.resource.revision, revision);
+    }
+}
+
+#[test]
+fn generated_header_links_keep_explicit_org_node_targets() {
+    let mut node = crate::org_node::OrgNode::new(
+        None,
+        crate::org_node::OrgText::from("C480 :: ")
+            .with(crate::org_node::OrgInline::Link {
+                target: "id:org:alpha".into(),
+                label: "same".into(),
+            })
+            .with(" ")
+            .with(crate::org_node::OrgInline::Link {
+                target: "id:org:beta".into(),
+                label: "same".into(),
+            }),
+    );
+    node.body
+        .push(crate::org_node::OrgBlock::Paragraph(vec!["BODY".into()]));
+    let projection =
+        crate::org_node::write_document("", [node], 256, crate::org_node::Spacing::Blank);
+    let document =
+        crate::document::OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection)
+            .unwrap();
+    let app = App::from_document(&document, Path::new("*c list*"), 100, 30);
+    let facts = app.outline[0].header_links.as_ref().unwrap();
+    assert_eq!(
+        facts
+            .links
+            .iter()
+            .map(|link| link.target.as_str())
+            .collect::<Vec<_>>(),
+        ["id:org:alpha", "id:org:beta"]
+    );
+    for fact in facts.links.iter() {
+        assert!(document.origins().resolve(fact.offset).is_none());
+    }
+}
+
+#[test]
+fn header_breadcrumb_fits_and_clicks_ancestors() {
+    let source = "#+TITLE: Project review\n* Root decision\n** Very long intermediate phase\n*** Current detailed heading\nBody.\n";
+    let mut app = App::new(source, Path::new("x.org"), 80, 24);
+    app.next_heading();
+    app.next_heading();
+    assert_eq!(app.title.as_deref(), Some("Project review"));
+    assert!(!app.show_breadcrumb());
+    app.top = app
+        .view
+        .source_lines
+        .iter()
+        .position(|line| *line == Some(4))
+        .unwrap();
+    assert!(app.show_breadcrumb());
+    let header = app.breadcrumb(80).0;
+    assert!(strip_ansi(&header).contains("Root decision"));
+    assert_eq!(crate::tui::visible_width(&header), 80);
+    let (wide, hits) = app.breadcrumb(80);
+    assert_eq!(hits.len(), 2);
+    assert!(strip_ansi(&wide).contains("Root decision › Very long intermediate phase"));
+    assert!(!strip_ansi(&wide).contains("Current detailed heading"));
+    assert_eq!(crate::tui::visible_width(&wide), 80);
+    let (narrow, narrow_hits) = app.breadcrumb(24);
+    let narrow_text = strip_ansi(&narrow);
+    assert_eq!(crate::tui::visible_width(&narrow), 24);
+    assert!(narrow_text.starts_with("Root"));
+    assert!(narrow_text.contains('…'));
+    assert!(narrow_text.contains("Very"));
+    assert_eq!(narrow_hits.len(), 2);
+    assert!(!narrow_text.contains('\n'));
+
+    let origin = app.current_mark().unwrap();
+    let (handled, redraw) = app.header_mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: hits[0].start as u16,
+        row: 0,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert!(handled && redraw);
+    assert_eq!(app.heading_at_cursor().unwrap().title, "Root decision");
+    assert_eq!(app.buffer.marks, vec![origin]);
+}
+
+const LINKED_TITLE: &str = "* Top card\n** Context [[id:org:abc][L:26]] and *bold*\n";
+
+fn linked_heading_app() -> App {
+    let mut source = String::from(LINKED_TITLE);
+    for index in 0..40 {
+        source.push_str(&format!("Body line {index}\n"));
+    }
+    App::new(&source, Path::new("x.org"), 100, 12)
+}
+
+#[test]
+fn outline_titles_show_link_labels_and_not_link_syntax() {
+    let app = linked_heading_app();
+    assert_eq!(app.outline[1].segments[1].1, "Context L:26 and bold");
+    assert_eq!(app.outline[1].path, "Top card / Context L:26 and bold");
+}
+
+#[test]
+fn header_breadcrumb_shows_link_labels() {
+    for width in [100, 54] {
+        let mut app = linked_heading_app();
+        app.reflow(width, 12);
+        app.move_point(30);
+        assert!(app.show_breadcrumb());
+        let text = strip_ansi(&app.breadcrumb(width).0);
+        assert!(text.contains("Context"), "{text}");
+        assert!(!text.contains("[["), "{text}");
+        assert!(!text.contains("id:org"), "{text}");
+    }
+    let mut app = linked_heading_app();
+    app.move_point(30);
+    let text = strip_ansi(&app.breadcrumb(100).0);
+    assert!(text.contains("Context L:26 and bold"), "{text}");
+}
+
+#[test]
+fn heading_search_and_jump_match_link_labels() {
+    let mut app = linked_heading_app();
+    assert_eq!(app.search_candidates(SearchMode::Headings, "L:26"), [1]);
+    assert!(app
+        .search_candidates(SearchMode::Headings, "id:org")
+        .is_empty());
+    let section = crate::tui::heading_source_section(LINKED_TITLE, "Context L:26").unwrap();
+    assert!(section.starts_with("** Context"));
+    assert!(crate::tui::heading_source_section(LINKED_TITLE, "id:org").is_err());
+    app.enter_tree();
+    let tree = app.tree_cache.as_ref().unwrap();
+    let line = strip_ansi(&tree.lines[1]);
+    assert!(line.contains("Context L:26"), "{line}");
+    assert!(!line.contains("[["), "{line}");
+}
+
+#[test]
+fn mark_picker_context_shows_link_labels() {
+    let source = "* Top [[id:org:abc][card]]\nFirst body line\n";
+    let mut app = App::new(source, Path::new("x.org"), 80, 24);
+    app.set_point_row(
+        app.view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(2))
+            .unwrap(),
+    );
+    let saved = crate::tui::FileMark {
+        path: Path::new("x.org").to_owned(),
+        revision: None,
+        mark: app.current_mark().unwrap(),
+    };
+    let label = crate::tui::mark_picker::mark_label(
+        &saved,
+        source,
+        &crate::tui::source_line_offsets(source),
+        &crate::mode::ORG_MODE,
+    );
+    let (_, _, context) =
+        crate::tui::mark_picker::mark_picker_row_label(&saved, &label, 80, true, true, 1);
+    assert_eq!(context, "Top card");
+}
+
+#[test]
+fn header_recalls_top_level_heading_after_it_scrolls_away() {
+    for (path, heading) in [
+        ("x.org", "* Root decision\n"),
+        ("x.md", "# Root decision\n"),
+    ] {
+        let mut source = String::from(heading);
+        for index in 0..40 {
+            source.push_str(&format!(" Body line {index}\n"));
+        }
+        let mut app = App::new(&source, Path::new(path), 80, 12);
+        assert!(!app.show_breadcrumb());
+        app.move_point(30);
+        assert!(app.show_breadcrumb());
+        assert!(strip_ansi(&app.breadcrumb(80).0).contains("Root decision"));
+        app.move_point(-30);
+        assert!(!app.show_breadcrumb());
+    }
+}
+
+#[test]
+fn contents_header_stays_anchored_to_contents_with_tree_focus() {
+    let mut source = String::from("* Root decision\n");
+    for index in 0..30 {
+        source.push_str(&format!(" Body line {index}\n"));
+    }
+    source.push_str("* Other decision\n");
+    let mut app = App::new(&source, Path::new("x.org"), 100, 12);
+    app.move_point(20);
+    assert!(app.show_breadcrumb());
+    let before = strip_ansi(&app.breadcrumb(60).0);
+    app.enter_tree();
+    assert!(app.show_breadcrumb());
+    assert_eq!(strip_ansi(&app.breadcrumb(60).0), before);
+    // Tree scroll and selection do not determine the contents header.
+    let tree = app.tree_cache.as_mut().unwrap();
+    tree.cursor = 1;
+    tree.top = 1;
+    assert!(app.show_breadcrumb());
+    assert_eq!(strip_ansi(&app.breadcrumb(60).0), before);
+}
