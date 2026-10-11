@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C501
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: tui.rs is too large; move inline tests into proper separate modules first, then audit remaining responsibilities, ownership and layering.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -22,6 +22,9 @@
   Note: User accepted plan; slice is test extraction
   Agent: opus-5.5-medium
   Session-ID: 954bb889-cf70-4aa2-a2a9-8a48b825fcd1
+- Card state TODO → STARTED [2026-10-10 Sat 19:51]
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 #+title: C501 — Refactor tui module boundaries and tests
 #+date: 2026-10-10
