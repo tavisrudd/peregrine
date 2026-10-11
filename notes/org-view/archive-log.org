@@ -390,6 +390,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-11 Sun 11:08] [[file:../C514/index.org][C514]] — Fixed and verified in f3ab4517; release narrowing checks pass at desktop and phone widths.
 - [2026-10-11 Sun 14:25] [[file:../C519/index.org][C519]] — Fixed in 53c10f8c; renderer regressions, terminal checks and retained comparison pass.
 - [2026-10-11 Sun 15:06] [[file:../C511/index.org][C511]] — Implemented and verified in 45ee6f98.
+- [2026-10-11 Sun 15:13] [[file:../C510/index.org][C510]] — Pinned comparison recipes verified in a9c8d605.
 * meta
 :PROPERTIES:
 :LANE:     org-view
