@@ -1209,7 +1209,8 @@ lines, top-level `meta` entries and `COMMENT` subtrees. Heading folds remain
 in force: open a folded heading to see its drawers and other metadata.
 
 `S-TAB` (`org-shifttab`) cycles the whole buffer as Org's `org-global-cycle`
-does: OVERVIEW (the top-level headings), CONTENTS (every heading, no text),
+does: OVERVIEW (the top-level headings), CONTENTS (every heading, no text or
+blank body lines),
 SHOW ALL (everything but drawers), then OVERVIEW again. Folds of any other
 shape start at OVERVIEW. In a narrowed subtree it cycles the subtree, whose
 top heading is the top level, and headings outside it keep their folds. In

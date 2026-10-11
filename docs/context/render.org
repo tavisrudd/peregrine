@@ -474,9 +474,12 @@ inputs count toward the query byte budget.
   removed), shared by =core/store-link= and =*Heading= link following.
 - =src/folds.rs=: =Folds=, a buffer's fold state, keyed by the offset of an element's
   first line: per heading a subtree fold or a body fold (heading and child headings
-  shown, its own text hidden), per item a subtree fold, per block or drawer a block or
-  drawer fold (first line shown), which the renderer, the fold keys and search reveal
-  all read; =org_scan::fold_hides= is what an item, block or drawer fold hides; =Folds::cycle= (headings and
+  shown, its own text and blank lines hidden). Whitespace-only hidden ranges are
+  excluded in both renderers without adding a fold marker; CONTENTS keeps headings
+  adjacent even when their bodies contain only blank lines. An item may have a
+  subtree fold, and a block or drawer may have a block or drawer fold (first line
+  shown). The renderer, fold keys and search reveal read this shared state.
+  =org_scan::fold_hides= is what an item, block or drawer fold hides; =Folds::cycle= (headings and
   items alike) and =Folds::global_cycle= are =TAB= and =S-TAB=, reading the state from
   the folds.
 - =src/commit_outline.rs=: the commit mode's =Symbols=: Summary, Stats and Files > file > hunk

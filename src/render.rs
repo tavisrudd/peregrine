@@ -2518,10 +2518,12 @@ fn scan_org(
                         } else {
                             body_end..end
                         };
-                        (!source[hidden.clone()].trim().is_empty()).then(|| {
+                        // Whitespace belongs to the hidden body too. Only
+                        // the marker depends on whether text was hidden.
+                        if !hidden.is_empty() {
                             excluded.push((hidden.start, hidden.end));
-                            fold
-                        })
+                        }
+                        (!source[hidden].trim().is_empty()).then_some(fold)
                     }
                     // A block's or drawer's fold never sits on a heading line.
                     Some(Fold::Block | Fold::Drawer) | None => None,
@@ -9901,6 +9903,76 @@ mod tests {
         // A body fold over an empty body hides nothing and draws no marker.
         assert!(has("{1} Empty\n"), "{}", view.text);
         assert_eq!(view.headings.len(), 5);
+    }
+
+    #[test]
+    fn contents_hides_whitespace_only_heading_bodies() {
+        use crate::document::OutlineDocument;
+        for (mode, path, source) in [
+            (
+                &ORG_MODE,
+                "note.org",
+                "* Parent\n\n** Org and Markdown rendering\n \t\n*** Child\nBody.\n** Last\n\n",
+            ),
+            (
+                &MARKDOWN_MODE,
+                "note.md",
+                "# Parent\n\n## Org and Markdown rendering\n\n### Child\nBody.\n## Last\n\n",
+            ),
+        ] {
+            let document = OutlineDocument::from_source(mode, source, Path::new(path));
+            let source = document.as_ref();
+            let headings: Vec<_> = crate::org_scan::lines(source)
+                .filter_map(|line| match line.kind {
+                    crate::org_scan::LineKind::Heading(heading) => {
+                        Some((line.offset, heading.level))
+                    }
+                    _ => None,
+                })
+                .collect();
+            let folds =
+                Folds::to_depth(headings.iter().copied(), 3, crate::folds::DepthText::Hidden);
+            for width in 12..=120 {
+                for color in [false, true] {
+                    let input = RenderInput {
+                        source,
+                        width,
+                        color,
+                        folded: &folds,
+                        show_drawers: false,
+                        highlight_source_blocks: false,
+                        layout: ParagraphLayout::for_mode(mode),
+                        literals: document.literals().view(0..document.len()),
+                        todo: None,
+                    };
+                    let mut renderer = super::PositionRenderer::default();
+                    renderer.set_conversion_facts(document.conversion_facts(), 0);
+                    let mut actual = super::RenderOutput::default();
+                    renderer.render(&input, &mut actual);
+                    let reference = super::render_reference_with_conversions::<true>(
+                        &input,
+                        Some((document.conversion_facts(), 0)),
+                    );
+                    assert_eq!(actual.text, reference.text, "{path}, width {width}");
+                    assert_eq!(actual.source_lines, reference.source_lines);
+                    assert_eq!(actual.source_first_lines, reference.source_first_lines);
+                    let plain = crate::tui::strip_ansi(&actual.text);
+                    assert!(
+                        plain.lines().all(|row| !row.trim().is_empty()),
+                        "{path}, width {width}: {plain:?}"
+                    );
+                    assert!(!plain.contains("Body."));
+                    assert!(
+                        !plain.contains('…'),
+                        "Empty bodies have no marker: {plain:?}"
+                    );
+                    assert!(plain.contains('⤷'));
+                    assert_eq!(actual.headings.len(), 4);
+                    assert!(!actual.source_lines.contains(&Some(2)));
+                    assert!(!actual.source_lines.contains(&Some(4)));
+                }
+            }
+        }
     }
 
     #[test]

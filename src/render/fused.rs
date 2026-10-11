@@ -1605,14 +1605,12 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         } else {
                             body_end..end
                         };
-                        (!source[hidden.clone()].trim().is_empty()).then(|| {
-                            if fold == Fold::Body {
-                                skip_to = Some(body_end);
-                            } else {
-                                pending = Some((body_end, end));
-                            }
-                            fold
-                        })
+                        if fold == Fold::Body {
+                            skip_to = Some(body_end);
+                        } else {
+                            pending = Some((body_end, end));
+                        }
+                        (!source[hidden].trim().is_empty()).then_some(fold)
                     }
                     Some(Fold::Block | Fold::Drawer) | None => None,
                 };
@@ -7001,6 +6999,33 @@ mod tests {
             }
             assert_parity(&source, 80, true, &folds);
         }
+    }
+
+    #[test]
+    fn whitespace_body_folds_rerender_without_allocations() {
+        let source = "* Parent\n\n** Child\n \t\n*** Leaf\nBody.\n";
+        let folds = Folds::to_depth(
+            [
+                (0, 1),
+                (source.find("** Child").unwrap(), 2),
+                (source.find("*** Leaf").unwrap(), 3),
+            ],
+            3,
+            crate::folds::DepthText::Hidden,
+        );
+        let mut renderer = Renderer::default();
+        let mut out = RenderOutput::default();
+        for width in [54, 100, 54, 100] {
+            renderer.render(&input(source, width, true, &folds), &mut out);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [54, 100, 54, 100] {
+                renderer.render(&input(source, width, true, &folds), &mut out);
+            }
+        });
+        assert!(out.fallback.is_none());
+        assert_eq!(allocations, 0);
+        assert_eq!(out.headings.len(), 3);
     }
 
     #[test]
