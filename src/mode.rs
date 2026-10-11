@@ -1698,6 +1698,7 @@ pub(crate) fn mode_for_resource(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_fixtures::is_tui_test_suite;
 
     #[test]
     fn directory_mode_has_entries_without_org_action_capabilities() {
@@ -1974,13 +1975,40 @@ mod tests {
                 "src/tui/window_model_spike.rs",
                 "src/tui/source_view/scroll_harness.rs",
             ];
-            if skipped.contains(path) {
+            if skipped.contains(path) || is_tui_test_suite(path, sources) {
                 continue;
             }
             if let Err(violation) = check_production_source(path, text) {
                 panic!("{violation}");
             }
         }
+    }
+
+    #[test]
+    fn the_loader_guard_skips_only_registered_tui_test_suites() {
+        let registered = "mod canvas;\n\n#[cfg(test)]\nmod tests;\n";
+        let production = "mod canvas;\nmod tests;\n";
+        let sources = |root| [("src/tui.rs", root)];
+        assert!(is_tui_test_suite(
+            "src/tui/tests/frame_focus.rs",
+            &sources(registered)
+        ));
+        assert!(is_tui_test_suite("src/tui/tests.rs", &sources(registered)));
+        // A production sibling of the suites is still scanned and caught.
+        for sibling in [
+            "src/tui/testsuite.rs",
+            "src/tui/window.rs",
+            "src/tests/x.rs",
+        ] {
+            assert!(!is_tui_test_suite(sibling, &sources(registered)));
+            assert!(check_production_source(sibling, "if mode == &ORG_MODE {").is_err());
+        }
+        // Without the test-only registration the suites are production.
+        assert!(!is_tui_test_suite(
+            "src/tui/tests/frame_focus.rs",
+            &sources(production)
+        ));
+        assert!(!is_tui_test_suite("src/tui/tests/frame_focus.rs", &[]));
     }
 
     /// Extensions a file type rule might name, besides the loader's own.

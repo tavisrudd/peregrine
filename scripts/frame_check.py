@@ -98,6 +98,10 @@ SETTLE_S = 1.2
 # checker may see a frame or a key against the viewer's clock.
 HOLD_S = 0.25
 FAST_GAP_S = 0.1
+# The large Rust document: src/tui.rs as it stood before its inline tests
+# moved to src/tui/tests/ (C501), read from Git so the workload stays the
+# same size from any later revision.
+RUST_BASELINE = "c6416e1d"
 CLOCK_SLACK_S = 0.05
 
 KEYS = {
@@ -869,10 +873,27 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
     return report
 
 
+def rust_baseline(scratch: Path) -> Path:
+    """Write src/tui.rs at RUST_BASELINE into `scratch` and return its path."""
+    path = scratch / "tui.rs"
+    path.write_bytes(subprocess.run(["git", "-C", str(ROOT), "show", f"{RUST_BASELINE}:src/tui.rs"],
+                                    check=True, capture_output=True).stdout)
+    return path
+
+
+class RustBaselineTests(unittest.TestCase):
+    def test_default_rust_document_keeps_the_inline_tests(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            text = rust_baseline(Path(scratch)).read_text()
+        self.assertIn("#[cfg(test)]\nmod tests {\n", text)
+        self.assertGreater(text.count("\n"), 25000)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/debug/org-view")
-    parser.add_argument("--rust", type=Path, default=ROOT / "src/tui.rs")
+    parser.add_argument("--rust", type=Path,
+                        help=f"Rust file to scroll (default: src/tui.rs at {RUST_BASELINE})")
     parser.add_argument("--markdown", type=Path, default=ROOT / "README.md")
     parser.add_argument("--org", type=Path, help="Org file to scroll (default: a generated one with Babel blocks)")
     parser.add_argument("--widths", default="100,54")
@@ -892,7 +913,10 @@ def main() -> int:
         if org is None:
             org = Path(scratch) / "frame-check.org"
             org_fixture(org)
-        documents = {"rust": (args.rust, True), "org": (org, False), "markdown": (args.markdown, False)}
+        rust = args.rust
+        if rust is None:
+            rust = rust_baseline(Path(scratch))
+        documents = {"rust": (rust, True), "org": (org, False), "markdown": (args.markdown, False)}
         if args.only:
             documents = {name: documents[name] for name in args.only.split(",")}
         failed = False

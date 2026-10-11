@@ -26,6 +26,19 @@ pub(crate) use fixture;
 /// source.
 pub(crate) const SOURCES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/sources.rs"));
 
+/// Whether `path` is the TUI's test module or one of its suites: under
+/// `src/tui/tests/` (or `src/tui/tests.rs` itself), while the TUI root
+/// registers `tests` only under `#[cfg(test)]`. Without that
+/// registration the files are production, and the source scans (the mode
+/// loader's and the face table's guards) check them.
+pub(crate) fn is_tui_test_suite(path: &str, sources: &[(&str, &str)]) -> bool {
+    let test_only = sources
+        .iter()
+        .find(|(root, _)| *root == "src/tui.rs")
+        .is_some_and(|(_, root)| root.contains("\n#[cfg(test)]\nmod tests;\n"));
+    test_only && (path == "src/tui/tests.rs" || path.starts_with("src/tui/tests/"))
+}
+
 /// Every Org file of the repository, as `(repository-relative path,
 /// contents)`, copied by `build.rs` when it last ran (a change under
 /// `src/`), for the render parity test.

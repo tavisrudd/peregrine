@@ -1697,7 +1697,7 @@ syntax-theme = 3
         ];
         let mut found = Vec::new();
         for (path, text) in sources {
-            if skipped.contains(path) {
+            if skipped.contains(path) || crate::test_fixtures::is_tui_test_suite(path, sources) {
                 continue;
             }
             let production = text

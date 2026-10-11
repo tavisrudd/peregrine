@@ -28,7 +28,8 @@ canonical title preparation through the usual output-parity comparison.
   a retained test executable run away from its checkout. Tests read no file through
   =CARGO_MANIFEST_DIR= or the working directory. =SOURCES= holds every =src/**/*.rs=
   file, embedded by =build.rs=, for tests that scan the production source (such as
-  the mode loader's guard); =ORG_FILES= holds a copy of every Org file of the
+  the mode loader's guard), and =is_tui_test_suite= tells those scans which files
+  are the TUI root's test suites; =ORG_FILES= holds a copy of every Org file of the
   repository, taken when =build.rs= runs (a change under =src/=), for the render
   parity test.
   =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
@@ -53,6 +54,8 @@ canonical title preparation through the usual output-parity comparison.
   (search, =g e=, =g s=), toggles drawers and folds, and narrows (=z=) then toggles
   drawers and folds inside the narrowing in a pseudo-terminal, and replays every synchronized update with pyte (run
   it through =nix shell= with a Python that has pyte; the script's docstring has the command).
+  Its default Rust document is =src/tui.rs= at =RUST_BASELINE= (the root before its
+  inline tests moved out), written from Git into the run's scratch directory.
   Document references force =CLICOLOR_FORCE=1= for the print child and use
   decorated =--print --pretty= output with SGR removed;
   source references retain source-line clipping. Plain source serialization is
@@ -490,8 +493,17 @@ input/poll/draw/presenter frame stays below 8 ms; with
 =OV_SCROLL_BUDGET=report= it counts the frames over budget (=over_8ms==)
 instead of failing, so a comparison run finishes every case. =OV_SCROLL_COLS= and
 =OV_SCROLL_ROWS= select the terminal size (at least 40 columns and 16 rows).
-For a large local Rust case, use
-=OV_SCROLL_FILE=src/tui.rs OV_SCROLL_SWEEP=1 scripts/guarded-cargo test --release source_scroll_harness -- --ignored --nocapture=.
+The large Rust case is =src/tui.rs= as it stood before its inline tests moved
+to =src/tui/tests/=, read from Git so the workload keeps its size at any later
+revision; measurements on the live =src/tui.rs= after that move are not
+comparable with earlier ones:
+
+#+begin_src sh
+# The pre-extraction root, about a megabyte of Rust
+git show c6416e1d:src/tui.rs > ~/.cache/org-view/tui-c6416e1d.rs
+OV_SCROLL_FILE=$HOME/.cache/org-view/tui-c6416e1d.rs OV_SCROLL_SWEEP=1 \
+  scripts/guarded-cargo test --release source_scroll_harness -- --ignored --nocapture
+#+end_src
 
 The ignored =relayout_harness= test opens a document window once, then lays
 it out again =OV_RELAYOUT_REPS= times (default 4) at =OV_RELAYOUT_COLS=
