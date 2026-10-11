@@ -1,5 +1,6 @@
 //! Construction, inspection and worker settlement helpers shared by several suites.
 
+use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::App;
 use std::path::Path;
 
@@ -24,4 +25,35 @@ pub(super) fn app() -> App {
         80,
         24,
     )
+}
+
+/// Run a narrowing command (`z`, `w`, `M-x`) in `app`'s window, as the
+/// loop does: through the document window's [`crate::tui::Narrowing`].
+pub(super) fn narrowing_command(app: &mut App, command: ViewCommand) {
+    let path = Path::new("x.org");
+    let startup = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "", path);
+    let shown = std::mem::replace(app, App::new("", path, 80, 24));
+    let mut nav = crate::tui::navigation::Navigation::new(shown, None, false, path.to_owned());
+    let screen = crate::tui::ScreenSize {
+        width: 80,
+        height: 24,
+    };
+    crate::tui::window::synchronize_companion(&mut nav.app);
+    if let Some(change) = nav.app.stage_start.take() {
+        crate::tui::preparation::stage_planned_view_change(&mut nav, change);
+    }
+    if let Some(rx) = nav.stage_rx.take() {
+        nav.app.adopt_stage(rx.recv().unwrap());
+        crate::tui::window::synchronize_companion(&mut nav.app);
+    }
+    crate::tui::run_narrowing(&mut nav, &startup, None, command, screen);
+    *app = nav.app;
+}
+
+pub(super) fn outline_offset(app: &App, title: &str) -> usize {
+    app.outline
+        .iter()
+        .find(|item| item.path.ends_with(title))
+        .unwrap()
+        .offset
 }
