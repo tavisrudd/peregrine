@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C509
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C501 test extraction discovery
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-10 Sat 20:58]
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+- Card state STARTED → DONE [2026-10-10 Sat 21:20]
+  Note: bc29ce4e
   Agent: opus-5.5-medium
   Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
@@ -41,10 +45,15 @@ Allowed paths: =scripts/frame_check.py= and its tests.
 Gate: the frame checker's unit tests pass and its outline actions match the
 current mode bindings.
 
-* TODO Stale frame checker binding test
+* DONE Stale frame checker binding test
 :PROPERTIES:
 :ID: org:01a12913-a189-708b-8fd8-42638c0659f7
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 21:20] \\
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 
 Find which binding is correct for the outline actions the checker drives,

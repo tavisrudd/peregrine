@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C512
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C509 frame checker run
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a12931-2cf1-71c8-8a4f-05c2a2f1a5a9
+:ADDED: [2026-10-10 Sat 21:20]
+:END:
+#+title: C512 — Triage frame checker findings
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12931-2cf1-71c8-8a4f-05c14ec4cf21
+:ADDED: [2026-10-10 Sat 21:20]
+:END:
+
+A real run of =scripts/frame_check.py= (see [[file:notes/C509/index.org][the
+frame checker binding fix]]) against a debug binary under build load reported
+findings in the viewer's own behaviour: colouring lag in the Rust jump run at
+phone width, a stage run whose end state differs from the same keys given one
+at a time (Org and Markdown, both widths), and scroll-run findings in Org and
+Markdown at desktop width. The folds and narrowing runs were clean. A debug
+binary on a loaded host may explain the lag findings but not the stage
+end-state difference.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12931-2cf1-71c8-8a4f-05c0db8e56c2
+:ADDED: [2026-10-10 Sat 21:20]
+:END:
+
+Allowed paths: =scripts/frame_check.py= when a finding is a checker false
+positive; otherwise a finding becomes its own card.
+
+Gate: each finding category is reproduced or dismissed with a release binary on
+a quiet host; real defects have cards ranked in =sequence.org=; checker false
+positives are fixed in the checker.
+
+* TODO Triage frame checker findings
+:PROPERTIES:
+:ID: org:01a12931-2cf1-71c8-8a4f-05bf35629c99
+:ADDED: [2026-10-10 Sat 21:20]
+:END:
+
+1. Re-run the frame checker with a release binary on a quiet host, at desktop
+   and phone width.
+2. For each finding category, decide whether it is a viewer defect, timing
+   noise or a checker false positive.
+3. Start with the stage end-state difference, which timing does not explain.

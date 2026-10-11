@@ -73,6 +73,7 @@ Live status is managed by `c`. Clean up this list as work is done.
 :END:
 
 - [[file:../C508/index.org][C508]] — Tests that fail when the test executable runs outside the checkout.
+- [[file:../C512/index.org][C512]] — Triage the frame checker's live findings, starting with the stage end-state difference.
 
 
 ** 2. Small fixes for Sonnet implementers
