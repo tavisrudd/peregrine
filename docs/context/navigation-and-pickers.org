@@ -576,6 +576,8 @@ window point uses the explicit ordinary landing fallback. Physical included-file
 positions remain separate from their occurrence in prepared text. Stage guards
 compare exact owner, byte and affinity as well as viewport state, so a newer point
 cannot be overwritten by an older result.
+Geometry restoration refreshes the narrowed row bounds even when its retained
+projection requires no reflow.
 
 Saved locations (marks, history, the global ring, link landings) compare through
 =Mark::same_location=: two positions of one snapshot are equal exactly when byte and

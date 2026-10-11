@@ -1822,10 +1822,14 @@ impl App {
     }
 
     fn heading_at_cursor(&self) -> Option<&HeadingRow> {
+        self.heading_at_row(self.cursor)
+    }
+
+    fn heading_at_row(&self, row: usize) -> Option<&HeadingRow> {
         self.view.headings.get(
             self.view
                 .headings
-                .partition_point(|heading| heading.row <= self.cursor)
+                .partition_point(|heading| heading.row <= row)
                 .checked_sub(1)?,
         )
     }
@@ -2800,10 +2804,25 @@ impl App {
     /// fold change applied at once ([`App::apply_folds`]) and one staged in
     /// the background ([`App::staged_fold_change`]) both put point here.
     fn landing_heading(&self, folded: &Folds) -> Option<usize> {
-        let heading = self.outline_index_at_cursor()?;
+        // Reflow may leave the cached row at the narrowing's exclusive
+        // end. Resolve the landing from its last included row instead.
+        let (start, end) = self.content_range();
+        if start >= end {
+            return None;
+        }
+        let row = self.cursor.clamp(start, end - 1);
+        let offset = self.heading_at_row(row)?.offset;
+        let heading = self
+            .outline
+            .binary_search_by_key(&offset, |item| item.offset)
+            .ok()?;
+        let range = self.narrowed_source_range();
         let mut landing = heading;
         let mut next = self.outline[heading].parent;
         while let Some(index) = next {
+            if !range.contains(&self.outline[index].offset) {
+                break;
+            }
             if folded
                 .get(self.outline[index].offset)
                 .is_some_and(Fold::hides_headings)

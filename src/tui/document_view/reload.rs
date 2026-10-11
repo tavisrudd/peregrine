@@ -418,6 +418,10 @@ impl State {
         if reflow {
             app.full_plain_lines.clear();
             app.reflow(app.width, app.height);
+        } else {
+            // A retained candidate may already have the requested projection.
+            // Restoring its scope still needs the matching row bounds.
+            app.update_narrow_range();
         }
         permit.check()?;
         let saved = FileMark {

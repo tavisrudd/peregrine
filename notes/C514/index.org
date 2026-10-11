@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C514
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C512 frame checker triage
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a1297b-7923-75a8-af2e-edeca0a9bf22
 :ADDED: [2026-10-10 Sat 22:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-11 Sun 10:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a128df-8306-7a03-82f6-92b6b373d178
 :END:
 #+title: C514 — Fold level inside a narrowing moves point past its end
 #+date: 2026-10-10
@@ -39,18 +44,84 @@ inside, and =f 0= returns to the narrowed view.
 
 Allowed paths: where a depth fold lands point when point sits at the
 narrowing's end (=App::landing_heading=, =App::depth_folds= in =src/tui.rs=)
-and the shared narrowing bounds they should respect, with tests.
+and the shared narrowing bounds they should respect, including their
+restoration in =src/tui/document_view/reload.rs=, with tests and context updates.
 
 Gate: a regression test that a depth fold never lands point or draws rows
 outside the narrowing; the frame checker's Markdown narrow run is clean at
 desktop and phone width; real-terminal check of the repro.
 
-* TODO Fold level inside a narrowing moves point past its end
+* DONE Fold level inside a narrowing moves point past its end
 :PROPERTIES:
 :ID: org:01a1297b-7923-75a8-af2e-ede9ff06c95c
 :ADDED: [2026-10-10 Sat 22:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-11 Sun 10:59] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a128df-8306-7a03-82f6-92b6b373d178
+- State "TODO"       from "DONE" [2026-10-11 Sun 11:02] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a128df-8306-7a03-82f6-92b6b373d178
+- State "DONE"       from "TODO" [2026-10-11 Sun 11:07] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a128df-8306-7a03-82f6-92b6b373d178
 :END:
 
 1. Reproduce with a unit test and in a private tmux server.
 2. Clamp the landing to the narrowing in the shared depth-fold path.
 3. Re-run the frame checker narrow runs.
+
+The shared [[file-rev:67b38cb8:src/tui.rs][fold landing]] resolves a cached row
+within the narrowing's included rows and stops ancestor traversal at its source
+bounds. Immediate folds and staged fold anchors use the same result. The
+regression exercises a cached row at the exclusive end at desktop and phone
+width, checks the staged anchor and accepted preview, and verifies the final
+point and visible scope.
+
+An already narrowed worker candidate could also lose its row bounds when
+geometry restoration reused its projection without reflow. Restoration now
+refreshes the narrowed row bounds in that path. A regression adopts an already
+narrowed projection and verifies both its scope and a subsequent depth fold.
+The landing clamp alone was insufficient: its debug checks passed, but release
+frame checks still leaked the next section. Both repairs are required.
+
+The retained control at =67b38cb8= reproduced the leak with the frame checker's
+complete Markdown narrow sequence at 54 columns: the next heading appeared and
+point reported line 47. The short original sequence alone did not reproduce
+reliably. The initial debug candidate's Markdown narrow runs at 100 and 54 columns reported
+no findings. Private-terminal screen text and opened screenshots confirmed
+Install alone after the full sequence at both widths; unfolding, drawer
+changes, end movement and widening remained usable.
+
+The workspace tests, formatting and warning-denied Clippy pass. The change
+runs only when choosing a fold landing, adds no per-frame work or allocations,
+and replaces the outline's linear heading search with a binary search. The
+cost estimate is two logarithmic outline lookups plus the existing ancestor
+walk per fold command; redraw cost should remain unchanged.
+
+The landing-only release comparison used =scripts/bench_ab.py= with six interleaved
+rounds and path layouts, CPU 18, ASLR disabled and full counter enablement.
+Both arms used Rust 1.99.0. The control was =67b38cb82b42=; the candidate was
+the landing clamp's working tree, including the separate C516 card-text edit, which
+does not affect code. The corpus was [[file-rev:67b38cb8:README.md][README]]
+with this change, SHA-256
+=b9584c5b1cc72955f802920299fb57d06f83c6a55c912f0b795a8f904d80d5ba=,
+printed with decoration at 100 and 54 columns. Output parity passed. Median
+instruction ratios were 1.00223 and 0.99875 respectively, within the observed
+control and null variation. This is a wash, with no performance improvement
+claimed; print does not measure interactive fold latency. The release boundary
+regression also passed.
+
+The combined fix's comparison repeated the same recipe and corpus. Output parity
+passed; median instruction ratios were 0.99889 at 100 columns and 0.99890 at
+54 columns, within the control's layout spread. The A/A medians were 0.99985
+and 1.00000. The result remains a wash. Rebuilding narrowing bounds adds one
+existing heading lookup only when restoring a projection without reflow; it
+adds no per-frame loop or allocation.
+
+The combined release candidate's Markdown narrow runs reported no findings at
+100x30 and 54x30. The full sequence and nearby unfolding, drawer, end-movement
+and widening commands also passed in a private terminal at both widths, with
+screen text and opened screenshots. The final workspace tests, formatting,
+warning-denied Clippy and card checks pass.

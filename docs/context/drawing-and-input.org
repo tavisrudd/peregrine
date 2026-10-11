@@ -203,7 +203,13 @@ wake. Tree-only views and viewport previews always answer with point.
   affinity. Reflow derives a displayed row through producer correspondence;
   row caches do not identify point. Unsupported source boundaries can retain
   exact point while supplying no painted cursor. The frame owns last-presented
-  cell authority separately. The same provider lease still moves the whole payload; Navigation now manages additional
+  cell authority separately. Immediate and staged heading-fold landings resolve
+  cached rows within the narrowing's half-open row bounds, and ancestor lookup
+  stops at its source bounds, so an end-boundary row cannot select the following
+  section.
+  Staged geometry restoration rebuilds those row bounds even when the retained
+  candidate already has the requested projection and needs no reflow.
+  The same provider lease still moves the whole payload; Navigation now manages additional
   window memberships and actual independently projected views of the active
   interpretation. Frame interaction belongs to =frame_state.rs=.
 - =src/tui/document_view/projection.rs=: bounded viewport preview preparation,

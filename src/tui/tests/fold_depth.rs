@@ -327,9 +327,88 @@ fn fold_depth_in_a_narrowed_subtree_counts_from_its_top_heading() {
 }
 
 #[test]
+fn depth_fold_landing_stays_inside_the_narrowing_after_drawer_reflow() {
+    let (_, source) = crate::test_fixtures::fixture!("README.md");
+    let source = std::str::from_utf8(source).unwrap();
+    for width in [100, 54] {
+        let mut app = App::new(source, Path::new("README.md"), width, 30);
+        app.apply_initial_target(&crate::tui::InitialTarget::Jump(
+            crate::tui::JumpTarget::Line(12),
+        ))
+        .unwrap();
+        app.zoom_content().unwrap();
+        app.show_tail();
+        for code in [KeyCode::Char('d'), KeyCode::Up] {
+            app.key(KeyEvent::new(code, KeyModifiers::NONE));
+        }
+        // A projection can leave its row cache at the exclusive end;
+        // folding must resolve a landing inside the current narrowing.
+        app.cursor = app.content_range().1;
+        let root = app.narrowed_to.unwrap();
+        let folded = app.depth_folds(ViewCommand::FoldLevel(1)).unwrap();
+        let landing = app.landing_heading(&folded).unwrap();
+        assert!(
+            app.outline_item_in_narrowing(landing),
+            "width {width}: landing {} outside {:?}",
+            app.outline[landing].offset,
+            app.narrowed_source_range()
+        );
+        let (show, staged, anchor) = app
+            .staged_fold_change(folded.clone(), FoldLanding::Heading)
+            .unwrap();
+        assert_eq!(anchor, Some(8));
+        // A preview may decline an anchor above the viewport; put its
+        // top at the narrowing root to exercise the accepted preview.
+        app.top = app.content_range().0;
+        let preview = app.prepare_viewport_preview(show, &staged, anchor).unwrap();
+        let text = preview
+            .lines
+            .iter()
+            .map(|row| crate::tui::strip_ansi(row))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(!text.contains("● Use"), "{text}");
+        app.apply_folds(folded, FoldLanding::Heading);
+        assert_eq!(app.narrowed_to, Some(root));
+        let (start, end) = app.content_range();
+        assert!((start..end).contains(&app.cursor), "width {width}");
+        let text = plain_rows(&app)[start..end].join("\n");
+        assert!(text.contains("Install"), "{text}");
+        assert!(!text.contains("● Use"), "{text}");
+    }
+}
+
+#[test]
 fn fold_depth_without_an_outline_says_so() {
     let app = App::new("just text\n", Path::new("plain.org"), 80, 24);
     assert!(app.depth_folds(ViewCommand::FoldLevel(2)).is_err());
+}
+
+#[test]
+fn adopting_an_already_narrowed_projection_keeps_its_row_bounds() {
+    for width in [100, 54] {
+        let source = "* Before\nbefore body\n* Target\ntarget body\n* After\nafter body\n";
+        let path = Path::new("narrowed.org");
+        let mut app = App::new(source, path, width, 30);
+        app.select_heading(outline_offset(&app, "Target"));
+        app.zoom_content().unwrap();
+        let bounds = app.content_range();
+        let mut next = App::new(source, path, width, 30);
+        next.select_heading(outline_offset(&next, "Target"));
+        next.zoom_content().unwrap();
+        app.adopt_stage(next);
+        assert_eq!(app.content_range(), bounds);
+        app.show_tail();
+        fold_depth(&mut app, ViewCommand::FoldLevel(1));
+        let (start, end) = app.content_range();
+        assert!((start..end).contains(&app.cursor));
+        let text = plain_rows(&app)[start..end].join("\n");
+        assert!(text.contains("Target"), "{text}");
+        assert!(
+            !text.contains("Before") && !text.contains("After"),
+            "{text}"
+        );
+    }
 }
 
 #[test]

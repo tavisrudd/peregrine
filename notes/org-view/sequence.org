@@ -72,7 +72,6 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C514/index.org][C514]] — Fold level inside a narrowing moves point past its end.
 - [[file:../C519/index.org][C519]] — Blank row after a heading in CONTENTS at phone width.
 
 ** 2. Small fixes for Sonnet implementers
