@@ -1,0 +1,1186 @@
+//! Tree lifecycle, stages, geometry, input and allocation guarantees.
+
+use crate::tui::keymap::Command as ViewCommand;
+use crate::tui::motion::PointMotion;
+use crate::tui::{strip_ansi, App, Canvas, SearchMode};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use std::path::Path;
+
+#[test]
+fn companion_fold_commands_project_contents_visibility_and_keep_focus() {
+    use crate::tui::{navigation::Navigation, run_visibility_command, window, ScreenSize};
+    for width in [100, 54] {
+        for (name, raw) in [
+            (
+                "fold.org",
+                "* Root\nbody\n** Child\nbody\n*** Leaf\nbody\n** Sibling\nbody\n* Other\nbody\n",
+            ),
+            (
+                "fold.md",
+                "# Root\nbody\n## Child\nbody\n### Leaf\nbody\n## Sibling\nbody\n# Other\nbody\n",
+            ),
+        ] {
+            let path = Path::new(name);
+            let document = crate::document::OutlineDocument::from_source(
+                crate::mode::mode_for(path),
+                raw,
+                path,
+            );
+            let app = App::from_document(&document, path, width, 30);
+            let mut nav = Navigation::new(app, None, false, path.to_owned());
+            nav.app.enter_tree();
+            let screen = ScreenSize { width, height: 30 };
+            for (command, count) in [
+                (ViewCommand::FoldChildren, 4),
+                (ViewCommand::UnfoldChildren, 5),
+                (ViewCommand::FoldLevel(1), 2),
+                (ViewCommand::FoldMoreLevels, 4),
+                (ViewCommand::FoldFewerLevels, 2),
+                (ViewCommand::FoldLevel(0), 5),
+            ] {
+                assert!(
+                    run_visibility_command(&mut nav, &document, None, command, screen).is_none()
+                );
+                assert!(nav.app.tree_only());
+                assert_eq!(nav.app.tree_cache.as_ref().unwrap().range_end, count);
+                assert_eq!(nav.app.view.headings.len(), count);
+                let mut canvas = crate::tui::Canvas::new(width, 30);
+                nav.app.draw(&mut canvas).unwrap();
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..5 {
+                        nav.app.draw(&mut canvas).unwrap();
+                    }
+                });
+                assert_eq!(allocations, 0);
+            }
+            nav.app.tree_cache.as_mut().unwrap().cursor = 2;
+            window::synchronize_companion(&mut nav.app);
+            assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Leaf");
+            run_visibility_command(&mut nav, &document, None, ViewCommand::FoldLevel(1), screen);
+            window::synchronize_companion(&mut nav.app);
+            assert_eq!(nav.app.tree_cache.as_ref().unwrap().cursor, 0);
+            assert_eq!(nav.app.tree_cache.as_ref().unwrap().range_end, 2);
+            assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Root");
+            nav.app.set_tree_search(Some(crate::tui::TreeSearch {
+                query: "Leaf".to_owned(),
+                input_cursor: 4,
+                matches: Vec::new(),
+                selected: 0,
+                origin_cursor: 0,
+                origin_top: 0,
+                direction: 1,
+            }));
+            nav.app.refresh_tree_search();
+            assert!(nav.app.tree_search().unwrap().matches.is_empty());
+        }
+    }
+}
+
+#[test]
+fn staged_companion_folds_adopt_the_new_projection() {
+    use crate::tui::{navigation::Navigation, run_visibility_command, window, ScreenSize};
+    let raw = format!(
+        "* Root\n{}** Child\nbody\n*** Leaf\nbody\n* Other\nbody\n",
+        "long body text\n".repeat(6000)
+    );
+    let path = Path::new("large-fold.org");
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path);
+    for width in [100, 54] {
+        let app = App::from_document(&document, path, width, 30);
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        nav.app.enter_tree();
+        let screen = ScreenSize { width, height: 30 };
+        for (command, count) in [
+            (ViewCommand::FoldChildren, 3),
+            (ViewCommand::UnfoldChildren, 4),
+            (ViewCommand::FoldLevel(1), 2),
+            (ViewCommand::FoldLevel(0), 4),
+        ] {
+            run_visibility_command(&mut nav, &document, None, command, screen);
+            if let Some(stage) = nav.stage_rx.take() {
+                nav.app.adopt_stage(stage.recv().unwrap());
+            }
+            window::synchronize_companion(&mut nav.app);
+            assert!(nav.app.tree_only());
+            assert_eq!(nav.app.tree_cache.as_ref().unwrap().range_end, count);
+            assert_eq!(nav.app.view.headings.len(), count);
+        }
+    }
+}
+
+#[test]
+fn companion_fold_projection_waits_until_contents_preview_ends() {
+    use crate::tui::buffer::{PickerPanel, PickerRows};
+    let mut app = App::new(
+        "* Root\nbody\n** Child\nbody\n* Other\nbody\n",
+        Path::new("preview-fold.org"),
+        100,
+        30,
+    );
+    app.enter_tree();
+    app.set_picker(Some(PickerRows {
+        contents_only: true,
+        rows: 10,
+        current_line: false,
+    }));
+    let before = app.tree_cache.as_ref().unwrap().lines.builds;
+    app.folded.insert(app.outline[0].offset);
+    app.reflow(100, 30);
+    assert_eq!(app.tree_cache.as_ref().unwrap().range_end, 3);
+    assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, before);
+    app.set_picker(None);
+    assert_eq!(app.tree_cache.as_ref().unwrap().range_end, 2);
+    assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, 0);
+}
+
+#[test]
+fn companion_rows_survive_contents_folds_reflow_and_hidden_bury() {
+    use crate::tui::navigation::{Buffer, BufferList, DocumentBuffer};
+    for width in [100, 54] {
+        let source = (0..120)
+            .map(|i| format!("* Heading {i}\nbody\n** Child {i}\nchild body\n"))
+            .collect::<String>();
+        let path = std::path::PathBuf::from(format!("companion-{width}.org"));
+        let mut app = App::new(&source, &path, width, 30);
+        app.enter_tree();
+        let mut canvas = crate::tui::Canvas::new(width, 30);
+        app.draw(&mut canvas).unwrap();
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!(
+            tree.lines.builds,
+            crate::tui::window::CompanionView::companion_height(&app)
+        );
+        assert!(
+            tree.lines[100].is_empty(),
+            "offscreen rows are not rendered"
+        );
+        app.cancel_tree();
+        app.folded.insert(app.outline[0].offset);
+        app.reflow(width, 30);
+        app.reflow(width.saturating_sub(5), 30);
+        assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, 0);
+        assert_eq!(app.tree_cache.as_ref().unwrap().levels.len(), 239);
+        let tree = app.tree_cache.as_mut().unwrap();
+        tree.cursor = 82;
+        tree.top = 75;
+        tree.range_start = 80;
+        tree.range_end = 90;
+        let mut buffers = BufferList::default();
+        let key = (path, None);
+        buffers.bury(
+            key.clone(),
+            Buffer::Document(Box::new(DocumentBuffer {
+                app,
+                source: None,
+                stage_rx: None,
+                partial_zoom: false,
+                fold_return: None,
+            })),
+        );
+        let Buffer::Document(buffer) = buffers.take(&key).unwrap().split().1 else {
+            panic!("document buffer");
+        };
+        let app = buffer.app;
+        assert!(!app.tree_only());
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!(
+            (tree.cursor, tree.top, tree.range_start, tree.range_end),
+            (82, 75, 80, 90)
+        );
+        assert!(app.folded.contains(&app.outline[0].offset));
+        assert_eq!(tree.lines.builds, 0);
+    }
+}
+
+#[test]
+fn a_background_reflow_keeps_the_companion_shown_or_hidden() {
+    let source = "* Root\nbody\n** Child\nbody\n* Other\nbody\n";
+    for shown in [true, false] {
+        let mut app = App::new(source, Path::new("stage.org"), 100, 30);
+        app.enter_tree();
+        app.tree_cache.as_mut().unwrap().cursor = 2;
+        app.tree_cache.as_mut().unwrap().top = 1;
+        if !shown {
+            app.cancel_tree();
+        }
+        let builds = app.tree_cache.as_ref().unwrap().lines.builds;
+        let mut next = App::from_document_with_runtime(
+            &app.buffer.document,
+            Path::new("stage.org"),
+            100,
+            30,
+            app.buffer.runtime.clone(),
+        );
+        next.folded.insert(0);
+        next.reflow(100, 30);
+        app.adopt_stage(next);
+        assert_eq!(app.tree_only(), shown);
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!((tree.cursor, tree.top), (2, 1));
+        assert_eq!(tree.lines.builds, builds);
+    }
+}
+
+#[test]
+fn companion_commands_preview_without_marks_and_restore_origin() {
+    use crate::tui::window::{self, CompanionView};
+    for width in [100, 54] {
+        let text = (0..80)
+            .map(|i| format!("* Heading {i}\nbody {i}\n"))
+            .collect::<String>();
+        let mut app = App::new(&text, Path::new("pair.org"), width, 30);
+        app.move_point(3);
+        let origin = app.current_mark().unwrap();
+        assert!(app.frame_layout().companion.is_none());
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        if !app.tree_only() {
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        }
+        assert!(app.tree_only());
+        assert_eq!(app.frame_layout().companion.is_some(), width == 100);
+        app.tree_cache.as_mut().unwrap().cursor = 60;
+        window::synchronize_companion(&mut app);
+        assert_eq!(
+            app.heading_at_cursor().unwrap().offset,
+            app.outline[60].offset
+        );
+        assert!(app.top > 0);
+        assert!(
+            app.buffer.marks.is_empty(),
+            "preview movement does not push marks"
+        );
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert_eq!(app.current_mark(), Some(origin.clone()));
+        assert!(!app.tree_only());
+        assert!(app.companion().unwrap().shown);
+        window::focus_companion(&mut app, true, false);
+        app.tree_cache.as_mut().unwrap().cursor = 50;
+        window::synchronize_companion(&mut app);
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.buffer.marks, vec![origin]);
+        assert!(!app.tree_only());
+        assert_eq!(app.frame_layout().companion.is_some(), width == 100);
+        app.move_point(-4);
+        window::synchronize_companion(&mut app);
+        assert_eq!(
+            app.companion().unwrap().cursor,
+            app.contents_entry().unwrap()
+        );
+    }
+}
+
+#[test]
+fn companion_focus_keys_open_accept_and_hide_without_killing_contents() {
+    use crate::tui::window::{self, CompanionView};
+    for (width, height, immediate_focus) in [(100, 30, false), (54, 30, true)] {
+        for (path, text) in [
+            ("toggle.org", "* First\nbody\n* Second\nbody\n"),
+            ("toggle.md", "# First\nbody\n# Second\nbody\n"),
+        ] {
+            let mut app = App::new(text, Path::new(path), width, height);
+            let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+            let before = app.current_mark();
+            app.key(key(KeyCode::Char('t')));
+            assert_eq!(app.tree_only(), immediate_focus);
+            assert!(app.companion().unwrap().shown);
+            assert_eq!(app.current_mark(), before);
+            for exit in [
+                KeyCode::Char('t'),
+                KeyCode::Enter,
+                KeyCode::Char('q'),
+                KeyCode::Char('-'),
+            ] {
+                if !app.companion().unwrap().shown {
+                    app.key(key(KeyCode::Char('t')));
+                    assert_eq!(app.tree_only(), immediate_focus);
+                }
+                if !app.tree_only() {
+                    app.key(key(KeyCode::Char('t')));
+                }
+                assert!(app.tree_only());
+                assert!(!app.key(key(exit)), "tree exit must not kill contents");
+                assert!(!app.tree_only());
+                assert_eq!(
+                    app.companion().unwrap().shown,
+                    !matches!(exit, KeyCode::Char('q' | '-'))
+                );
+                assert_eq!(app.current_mark(), before);
+            }
+            app.key(key(KeyCode::Char('t')));
+            if !app.tree_only() {
+                app.key(key(KeyCode::Char('t')));
+            }
+            app.key(key(KeyCode::Down));
+            window::synchronize_companion(&mut app);
+            let selected = app.current_mark();
+            assert_ne!(selected, before);
+            app.key(key(KeyCode::Char('t')));
+            assert!(!app.tree_only());
+            assert!(app.companion().unwrap().shown);
+            assert_eq!(app.current_mark(), selected);
+        }
+    }
+}
+
+#[test]
+fn hide_tree_from_contents_preserves_position_and_does_not_summon() {
+    use crate::tui::window::{self, CompanionView};
+
+    for (path, prefix) in [
+        ("hide-from-contents.org", "*"),
+        ("hide-from-contents.md", "#"),
+    ] {
+        let text = (0..80)
+            .map(|index| format!("{prefix} Heading {index}\nbody\n"))
+            .collect::<String>();
+        let mut app = App::new(&text, Path::new(path), 100, 30);
+        window::focus_companion(&mut app, true, false);
+        window::focus_companion(&mut app, false, false);
+        assert!(app.companion().unwrap().shown);
+        assert!(!app.tree_focused());
+
+        app.move_point(100);
+        assert!(app.top > 0);
+        let point = app.current_mark();
+        let rows = (app.cursor, app.top);
+        app.tree_cache.as_mut().unwrap().cursor = 1;
+
+        assert!(window::companion_command(&mut app, ViewCommand::HideTree));
+        assert!(!app.companion().unwrap().shown);
+        assert!(!app.tree_focused());
+        assert_eq!(app.current_mark(), point);
+        assert_eq!((app.cursor, app.top), rows);
+        assert!(!window::companion_command(&mut app, ViewCommand::HideTree));
+        assert!(!app.companion().unwrap().shown);
+    }
+
+    let mut app = App::new("* First\n", Path::new("hidden.org"), 100, 30);
+    assert!(app.companion().is_none());
+    assert!(!window::companion_command(&mut app, ViewCommand::HideTree));
+    assert!(app.companion().is_none());
+}
+
+#[test]
+fn summoned_companion_focus_uses_available_body_rows() {
+    use crate::tui::window::CompanionView;
+    for (height, focused) in [(10, true), (11, false)] {
+        let mut app = App::new("* First\nbody\n", Path::new("short.org"), 100, height);
+        let before = app.current_mark();
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        assert!(app.companion().unwrap().shown);
+        assert_eq!(app.tree_focused(), focused);
+        assert_eq!(app.current_mark(), before);
+        if focused {
+            app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            assert!(!app.tree_focused());
+            assert_eq!(app.current_mark(), before);
+        }
+    }
+}
+
+#[test]
+fn inactive_companion_mouse_bindings_preserve_contents_focus() {
+    use crate::tui::{
+        window::{self, CompanionView},
+        ViewCommand,
+    };
+    for (path, raw) in [
+        (
+            "inactive.org",
+            "preamble\n\n* First 漢字\nbody\n* Last\nbody\n",
+        ),
+        (
+            "inactive.md",
+            "preamble\n\n# First 漢字\nbody\n# Last\nbody\n",
+        ),
+    ] {
+        let mut app = App::new(raw, Path::new(path), 100, 30);
+        app.enter_tree();
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let mut canvas = crate::tui::Canvas::new(100, 30);
+        app.draw(&mut canvas).unwrap();
+        let end = app.companion_label_end(1).unwrap();
+        for column in [0, end - 1, end] {
+            let click = MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: column as u16,
+                row: 2,
+                modifiers: KeyModifiers::NONE,
+            };
+            let binding = window::inactive_companion_mouse(&app, click).unwrap();
+            assert_eq!(binding.command, ViewCommand::AcceptTree);
+            window::run_companion_mouse(&mut app, binding);
+            assert!(!app.tree_only());
+            assert_eq!(app.heading_at_cursor().unwrap().title, "First 漢字");
+            assert_eq!(app.companion().unwrap().cursor, 1);
+        }
+        let origin = app.current_mark();
+        let top = app.top;
+        let selected = app.companion().unwrap().cursor;
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: (app.companion_label_end(2).unwrap() + 1) as u16,
+            row: 3,
+            modifiers: KeyModifiers::NONE,
+        };
+        let binding = window::inactive_companion_mouse(&app, click).unwrap();
+        assert_eq!(binding.command, ViewCommand::ToggleTree);
+        window::run_companion_mouse(&mut app, binding);
+        assert!(app.tree_only());
+        assert_eq!(app.current_mark(), origin);
+        assert_eq!(app.top, top);
+        assert_eq!(app.companion().unwrap().cursor, selected);
+        assert!(window::inactive_companion_mouse(&app, click).is_none());
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let front = MouseEvent {
+            row: 1,
+            column: 0,
+            ..click
+        };
+        let binding = window::inactive_companion_mouse(&app, front).unwrap();
+        window::run_companion_mouse(&mut app, binding);
+        assert!(!app.tree_only());
+        assert_eq!(app.cursor, 0);
+    }
+}
+
+#[test]
+fn inactive_companion_visit_waits_for_a_fold_without_taking_focus() {
+    use crate::tui::{navigation::Navigation, window};
+    let path = Path::new("inactive-fold.org");
+    let mut app = App::new(
+        "* Root\nbody\n** Child\nchild body\n* Last\nlast body\n",
+        path,
+        100,
+        30,
+    );
+    let held_tree = app.build_tree();
+    app.folded.insert(app.outline[0].offset);
+    app.reflow(100, 30);
+    app.tree_cache = Some(held_tree);
+    app.enter_tree();
+    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let mut canvas = crate::tui::Canvas::new(100, 30);
+    app.draw(&mut canvas).unwrap();
+    let origin = app.current_mark().unwrap();
+    let mut nav = Navigation::new(app, None, false, path.to_owned());
+    let binding = window::inactive_companion_mouse(
+        &nav.app,
+        MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 0,
+            row: 2,
+            modifiers: KeyModifiers::NONE,
+        },
+    )
+    .unwrap();
+    window::run_companion_mouse(&mut nav.app, binding);
+    assert!(!nav.app.tree_only());
+    assert!(nav.app.tree_cache.as_ref().unwrap().state.accepting);
+    let change = nav.app.stage_start.take().unwrap();
+    crate::tui::preparation::stage_planned_view_change(&mut nav, change);
+    let next = nav.stage_rx.take().unwrap().recv().unwrap();
+    nav.app.adopt_stage(next);
+    window::synchronize_companion(&mut nav.app);
+    assert!(!nav.app.tree_only());
+    assert!(!nav.app.tree_cache.as_ref().unwrap().state.accepting);
+    assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Child");
+    assert_eq!(nav.app.buffer.marks, vec![origin]);
+}
+
+#[test]
+fn routed_companion_clicks_select_front_matter_and_ignore_the_header() {
+    use crate::tui::window::{self, CompanionView};
+    for (path, raw) in [
+        (
+            "click.org",
+            "preamble\nmore preamble\n* First\nbody\n* Second\nbody\n",
+        ),
+        (
+            "click.md",
+            "preamble\nmore preamble\n# First\nbody\n# Second\nbody\n",
+        ),
+    ] {
+        for width in [100, 54] {
+            let mut app = App::new(raw, Path::new(path), width, 30);
+            app.enter_tree();
+            app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+            let mut frame = crate::tui::Canvas::new(width, 30);
+            app.draw(&mut frame).unwrap();
+            let layout = app.frame_layout();
+            let tree = layout.companion.unwrap_or(layout.rects);
+            let at = |row| {
+                layout
+                    .route_mouse(MouseEvent {
+                        kind: MouseEventKind::Down(MouseButton::Left),
+                        column: tree.total.x as u16 + 2,
+                        row: row as u16,
+                        modifiers: KeyModifiers::NONE,
+                    })
+                    .unwrap()
+                    .event
+            };
+            let header = at(tree.header.y);
+            assert!(!app.header_mouse(header).0);
+            assert!(!app.tree_mouse(header));
+            assert_eq!(app.companion().unwrap().cursor, 1);
+            let first = at(tree.body.y);
+            assert!(!app.header_mouse(first).0);
+            assert!(app.tree_mouse(first));
+            window::synchronize_companion(&mut app);
+            assert_eq!(app.companion().unwrap().cursor, 0);
+            assert_eq!(app.cursor, 0);
+            assert!(app.tree_mouse(first));
+            assert!(!app.tree_only());
+            assert_eq!(app.cursor, 0);
+        }
+    }
+}
+
+#[test]
+fn front_matter_is_an_outline_entry_without_a_rendered_heading() {
+    use crate::tui::window::{self, CompanionView};
+    for extension in ["org", "md"] {
+        let raw = if extension == "org" {
+            "Preamble.\n\n* First\nbody\n* Last\n"
+        } else {
+            "Preamble.\n\n# First\nbody\n# Last\n"
+        };
+        let path = std::path::PathBuf::from(format!("front.{extension}"));
+        let document =
+            crate::document::OutlineDocument::from_source(crate::mode::mode_for(&path), raw, &path);
+        for width in [100, 54] {
+            let mut app = App::from_document(&document, &path, width, 30);
+            assert_eq!(app.outline.len(), 3);
+            app.enter_tree();
+            let tree = app.tree_cache.as_ref().unwrap();
+            assert_eq!(strip_ansi(&tree.lines[0]), "Front Matter");
+            assert_eq!(tree.offsets.len(), 3);
+            assert_eq!(app.contents_entry(), Some(0));
+            app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+            window::synchronize_companion(&mut app);
+            assert_eq!(app.heading_at_cursor().unwrap().title, "First");
+            app.key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+            window::synchronize_companion(&mut app);
+            assert_eq!(app.cursor, 0);
+            app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+            for ch in "Front Matter".chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
+            assert_eq!(app.outline.len(), 3);
+        }
+    }
+}
+
+#[test]
+fn preamble_searches_share_outline_data_and_preserve_heading_parents() {
+    for width in [100, 54] {
+        for (path, stars) in [("preamble.org", "*"), ("preamble.md", "#")] {
+            let source = format!("Preamble text.\n\n{stars} Root\nroot body\n{stars}{stars} Child\nchild body\n{stars} Last\nlast body\n");
+            let mut app = App::new(&source, Path::new(path), width, 30);
+            assert!(app.outline[0].preamble);
+            assert_eq!(app.outline[0].offset, 0);
+            assert_eq!(app.outline[2].parent, Some(1));
+            assert_eq!(
+                app.search_candidates(SearchMode::Headings, "Matter Front"),
+                [0]
+            );
+            assert_eq!(
+                app.search_candidates(SearchMode::Headings, "Root Child"),
+                [2]
+            );
+            app.preview_outline_candidate(3);
+            let origin = app.cursor;
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+            for ch in "Front Matter".chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            assert_eq!(app.search().unwrap().matches, [0]);
+            assert_eq!(app.cursor, 0);
+            app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+            assert_eq!(app.cursor, origin);
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+            for ch in "Front Matter".chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            assert_eq!(app.cursor, 0);
+            app.preview_outline_candidate(3);
+            app.enter_tree();
+            for (code, modifiers) in [
+                (KeyCode::Char('/'), KeyModifiers::NONE),
+                (KeyCode::Char('s'), KeyModifiers::CONTROL),
+                (KeyCode::Char('r'), KeyModifiers::CONTROL),
+            ] {
+                app.key(KeyEvent::new(code, modifiers));
+                for ch in "Front Matter".chars() {
+                    app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+                }
+                assert_eq!(app.tree_search().unwrap().matches, [0]);
+                assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
+                app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+                assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
+            }
+            app.folded.insert(app.outline[1].offset);
+            app.refresh_tree_cache();
+            assert_eq!(app.tree_cache.as_ref().unwrap().projection.node(2), Some(3));
+            app.narrowed_to = Some(app.outline[1].offset);
+            assert!(app
+                .search_candidates(SearchMode::Headings, "Front Matter")
+                .is_empty());
+            assert_eq!(app.search_candidates(SearchMode::Headings, "Child"), [2]);
+        }
+    }
+    let app = App::new("* First\nbody\n", Path::new("no-preamble.org"), 100, 30);
+    assert!(!app.outline[0].preamble);
+    assert!(app
+        .search_candidates(SearchMode::Headings, "Front Matter")
+        .is_empty());
+}
+
+#[test]
+fn warm_preamble_tree_preparation_does_not_allocate() {
+    for width in [100, 54] {
+        let mut app = App::new(
+            "Preamble.\n* First\nbody\n* Last\n",
+            Path::new("preamble.org"),
+            width,
+            30,
+        );
+        app.enter_tree();
+        app.prepare_tree_rows();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                app.prepare_tree_rows();
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+}
+
+#[test]
+fn contents_before_the_outline_selects_front_matter() {
+    use crate::tui::window::{self, CompanionView};
+    let mut app = App::new(
+        "#+title: Title\n* First\nbody\n* Last\nbody\n",
+        Path::new("leading.org"),
+        100,
+        30,
+    );
+    app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+    if !app.tree_only() {
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+    }
+    app.tree_cache.as_mut().unwrap().cursor = 1;
+    window::synchronize_companion(&mut app);
+    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    app.point_to_start();
+    assert_eq!(app.contents_entry(), Some(0));
+    window::synchronize_companion(&mut app);
+    let tree = app.companion().unwrap();
+    assert_eq!((tree.cursor, tree.top), (0, 0));
+}
+
+#[test]
+fn named_companion_accept_waits_for_viewport_adoption_and_relands_selection() {
+    use crate::tui::{
+        navigation::Navigation,
+        window::{self, CompanionView},
+        ViewCommand,
+    };
+    for width in [100, 54] {
+        for command in [ViewCommand::AcceptTree, ViewCommand::HideTree] {
+            let text = format!(
+                "* Root\n{}* Child\nchild body\n",
+                "long body text\n".repeat(6000)
+            );
+            let path = Path::new("accept-stage.org");
+            let document =
+                crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, path);
+            let mut app = App::from_document(&document, path, width, 30);
+            window::focus_companion(&mut app, true, false);
+            app.reflow(width, 30);
+            let mut nav = Navigation::new(app, None, false, path.to_owned());
+            crate::tui::stage_view_change(&mut nav, (false, Default::default(), None));
+            assert!(nav.app.viewport_preview.is_some());
+            nav.app.tree_cache.as_mut().unwrap().cursor = 1;
+            window::synchronize_companion(&mut nav.app);
+            assert_eq!(nav.app.companion().unwrap().previewed, Some(1));
+            assert_ne!(nav.app.contents_entry(), Some(1));
+            crate::tui::run_companion_command(
+                &mut nav,
+                &document,
+                None,
+                command,
+                crate::tui::ScreenSize { width, height: 30 },
+            )
+            .unwrap();
+            assert_eq!(nav.stage_wait, Some(command));
+            assert_eq!(nav.app.companion().unwrap().previewed, Some(1));
+            window::synchronize_companion(&mut nav.app);
+            let next = nav.stage_rx.take().unwrap().recv().unwrap();
+            nav.app.adopt_stage(next);
+            crate::tui::run_waiting_command(
+                &mut nav,
+                &document,
+                None,
+                crate::tui::ScreenSize { width, height: 30 },
+            );
+            assert!(!nav.app.tree_focused());
+            assert_eq!(nav.app.contents_entry(), Some(1));
+            assert_eq!(
+                nav.app.companion().unwrap().shown,
+                command == ViewCommand::AcceptTree
+            );
+        }
+    }
+}
+
+#[test]
+fn contents_hide_waits_for_staged_geometry_before_hiding() {
+    use crate::tui::{
+        navigation::Navigation,
+        window::{self, CompanionView},
+    };
+
+    let text = format!(
+        "* Root\n{}* Child\nchild body\n",
+        "long body text\n".repeat(6000)
+    );
+    let path = Path::new("contents-hide-stage.org");
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, path);
+    let mut app = App::from_document(&document, path, 100, 30);
+    window::focus_companion(&mut app, true, false);
+    window::focus_companion(&mut app, false, false);
+    let point = app.current_mark();
+    let rows = (app.cursor, app.top);
+    let mut nav = Navigation::new(app, None, false, path.to_owned());
+    crate::tui::stage_view_change(&mut nav, (false, Default::default(), None));
+    assert!(nav.app.viewport_preview.is_some());
+
+    assert!(crate::tui::run_companion_command(
+        &mut nav,
+        &document,
+        None,
+        ViewCommand::HideTree,
+        crate::tui::ScreenSize {
+            width: 100,
+            height: 30,
+        },
+    )
+    .unwrap());
+    assert_eq!(nav.stage_wait, Some(ViewCommand::HideTree));
+    assert!(nav.app.companion().unwrap().shown);
+
+    window::synchronize_companion(&mut nav.app);
+    let next = nav.stage_rx.take().unwrap().recv().unwrap();
+    nav.app.adopt_stage(next);
+    crate::tui::run_waiting_command(
+        &mut nav,
+        &document,
+        None,
+        crate::tui::ScreenSize {
+            width: 100,
+            height: 30,
+        },
+    );
+    assert!(!nav.app.companion().unwrap().shown);
+    assert!(!nav.app.tree_focused());
+    assert_eq!(nav.app.current_mark(), point);
+    assert_eq!((nav.app.cursor, nav.app.top), rows);
+}
+
+#[test]
+fn companion_accept_and_cancel_survive_an_unfinished_fold_stage() {
+    use crate::tui::{navigation::Navigation, window};
+    for code in [
+        KeyCode::Esc,
+        KeyCode::Enter,
+        KeyCode::Char('t'),
+        KeyCode::Char('q'),
+        KeyCode::Char('-'),
+    ] {
+        let cancel = code == KeyCode::Esc;
+        let path = Path::new("pending-pair.org");
+        let mut app = App::new(
+            "* Root\nbody\n** Child\nchild body\n* Last\nlast body\n",
+            path,
+            100,
+            30,
+        );
+        let held_tree = app.build_tree();
+        app.folded.insert(app.outline[0].offset);
+        app.reflow(100, 30);
+        app.tree_cache = Some(held_tree);
+        let origin = app.current_mark().unwrap();
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        nav.app
+            .key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        nav.app
+            .key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        nav.app.tree_cache.as_mut().unwrap().cursor = 1;
+        window::synchronize_companion(&mut nav.app);
+        let change = nav.app.stage_start.take().unwrap();
+        crate::tui::preparation::stage_planned_view_change(&mut nav, change);
+        nav.app.key(KeyEvent::new(code, KeyModifiers::NONE));
+        let next = nav.stage_rx.take().unwrap().recv().unwrap();
+        nav.app.adopt_stage(next);
+        window::synchronize_companion(&mut nav.app);
+        assert!(!nav.app.tree_only());
+        assert_eq!(
+            nav.app.tree_cache.as_ref().unwrap().state.shown,
+            !matches!(code, KeyCode::Char('q' | '-'))
+        );
+        if cancel {
+            assert_eq!(
+                nav.app.current_mark().unwrap().source_line,
+                origin.source_line
+            );
+            assert!(nav.app.buffer.marks.is_empty());
+        } else {
+            assert_eq!(
+                nav.app.heading_at_cursor().unwrap().offset,
+                nav.app.outline[1].offset
+            );
+            assert_eq!(nav.app.buffer.marks, vec![origin]);
+        }
+    }
+}
+
+#[test]
+fn entering_the_tree_pointer_clears_contents_hover_and_requests_a_frame() {
+    use crate::tui::window::CompanionView;
+    let mut app = App::new(
+        "* Root\n[[https://example.com][target]]\n",
+        Path::new("pointer.org"),
+        100,
+        30,
+    );
+    app.mouse(MouseEvent {
+        kind: MouseEventKind::Moved,
+        row: 2,
+        column: 3,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert!(app.hovering_link());
+    assert!(app.pointer_window(Some(true)));
+    assert!(!app.hovering_link());
+    assert!(app.echo_message.is_none());
+    assert!(!app.pointer_window(None));
+    assert!(!app.tree_only());
+}
+
+#[test]
+fn picker_previews_suspend_existing_companions_without_preparing_rows() {
+    use crate::tui::{
+        buffer::{self, PickerPanel},
+        window::CompanionView,
+    };
+    for width in [100, 54] {
+        let mut app = App::new("* Candidate\nbody\n", Path::new("candidate.org"), width, 30);
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        if !app.tree_only() {
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        }
+        let tree = app.tree_cache.as_ref().unwrap();
+        let saved = (tree.cursor, tree.top, tree.lines.builds);
+        app.set_picker(Some(buffer::PickerRows {
+            contents_only: true,
+            rows: 10,
+            current_line: false,
+        }));
+        app.reflow(width, 30);
+        let mut frame = Canvas::new(width, 30);
+        for _ in 0..3 {
+            crate::tui::window::synchronize_companion(&mut app);
+            app.draw(&mut frame).unwrap();
+        }
+        assert!(!app.tree_only());
+        assert!(app.frame_layout().companion.is_none());
+        assert_eq!(app.frame_layout().rects.body.width, width);
+        assert_eq!(app.frame_layout().rects.header.height, 0);
+        assert!(frame.row_text(0).contains("Candidate"));
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!((tree.cursor, tree.top, tree.lines.builds), saved);
+        assert!(tree.state.shown);
+        app.set_picker(None);
+        assert!(app.tree_focused());
+        assert_eq!(app.frame_layout().companion.is_some(), width == 100);
+    }
+}
+
+#[test]
+fn companion_resize_stages_width_and_preserves_the_buffer_tree() {
+    use crate::tui::{fit_active_view, window::CompanionView, ScreenSize};
+    let mut app = App::new(&"* Root\nbody\n".repeat(80), Path::new("pair.org"), 100, 30);
+    app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+    if !app.tree_only() {
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+    }
+    app.tree_cache.as_mut().unwrap().cursor = 79;
+    let mut stage = None;
+    for width in [100, 54, 100] {
+        assert!(fit_active_view(
+            ScreenSize { width, height: 30 },
+            &mut app,
+            None,
+            &mut stage
+        ));
+        let requested = app.frame_layout().rects.body.width;
+        assert_ne!(
+            app.rendered_width, requested,
+            "old rows stay intact until the worker lands"
+        );
+        let next = stage.take().unwrap().recv().unwrap();
+        assert!(
+            next.tree_cache.is_none(),
+            "reflow does not rebuild the buffer companion"
+        );
+        app.adopt_stage(next);
+        assert_eq!(app.rendered_width, requested);
+        crate::tui::window::synchronize_companion(&mut app);
+        let tree = app.companion().unwrap();
+        assert_eq!(tree.cursor, 79);
+        assert!((tree.top..tree.top + app.companion_height()).contains(&tree.cursor));
+        assert!(tree.shown);
+    }
+}
+
+#[test]
+fn companion_focus_round_trips_preserve_contents_until_tree_movement() {
+    use crate::tui::window::{self, CompanionView};
+    let source = format!(
+        "* First\n{}\n* Second\nsecond body\n",
+        "one two three four five six seven eight nine ten ".repeat(80)
+    );
+    for extension in ["org", "md"] {
+        let path = std::path::PathBuf::from(format!("focus-roundtrip.{extension}"));
+        let raw = if extension == "md" {
+            source.replace("* ", "# ")
+        } else {
+            source.clone()
+        };
+        let document = crate::document::OutlineDocument::from_source(
+            crate::mode::mode_for(&path),
+            &raw,
+            &path,
+        );
+        for width in [100, 54] {
+            for shown in [false, true] {
+                for exit in [KeyCode::Char('t'), KeyCode::Enter] {
+                    let mut app = App::from_document(&document, &path, width, 30);
+                    if shown {
+                        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                        if !app.tree_only() {
+                            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                        }
+                        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                        app.reflow(width, 30);
+                    }
+                    app.set_point_row(12);
+                    app.top = 7;
+                    let origin = app.current_mark();
+                    let point = app.cursor;
+                    let top = app.top;
+                    let header = strip_ansi(&app.breadcrumb(40).0);
+                    assert!(!header.is_empty());
+                    if !app.companion().is_some_and(|tree| tree.shown) {
+                        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                        assert_eq!(app.tree_focused(), width < 100);
+                    }
+                    if !app.tree_focused() {
+                        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                    }
+                    window::synchronize_companion(&mut app);
+                    assert_eq!((app.cursor, app.top), (point, top));
+                    assert_eq!(strip_ansi(&app.breadcrumb(40).0), header);
+                    app.reflow(width, 30);
+                    app.key(KeyEvent::new(exit, KeyModifiers::NONE));
+                    app.reflow(width, 30);
+                    let returned = app.current_mark().unwrap();
+                    let saved = origin.as_ref().unwrap();
+                    assert_eq!(returned.exact, saved.exact, "{width}, {shown}, {exit:?}");
+                    assert_eq!(
+                        (returned.source_line, returned.source_column),
+                        (saved.source_line, saved.source_column)
+                    );
+                    // Rewrapping changes row hints. Reflow retains the viewport
+                    // top while deriving the row from the same source byte.
+                    assert_eq!(app.top, top);
+                    assert_eq!(
+                        app.view.row_for_position(
+                            &app.buffer.document,
+                            app.source_byte_base,
+                            app.source_point().unwrap(),
+                        ),
+                        Some(app.cursor)
+                    );
+                    app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                    assert!(app.tree_focused());
+                    app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+                    window::synchronize_companion(&mut app);
+                    assert_ne!(
+                        app.current_mark().map(|mark| mark.source_line),
+                        origin.as_ref().map(|mark| mark.source_line)
+                    );
+                    app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+                    app.reflow(width, 30);
+                    let restored = app.current_mark().unwrap();
+                    let saved = origin.as_ref().unwrap();
+                    assert_eq!(restored.exact, saved.exact);
+                    assert_eq!(
+                        (restored.source_line, restored.source_column),
+                        (saved.source_line, saved.source_column)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn companion_header_marks_focus_without_changing_selected_line_faces() {
+    use crate::tui::{
+        current_line::cell_background,
+        faces,
+        window::{self, CompanionView},
+    };
+    for extension in ["org", "md"] {
+        let raw = if extension == "md" {
+            "# First\nbody\n# Second\nbody\n"
+        } else {
+            "* First\nbody\n* Second\nbody\n"
+        };
+        let path = Path::new(if extension == "md" {
+            "focus.md"
+        } else {
+            "focus.org"
+        });
+        let document =
+            crate::document::OutlineDocument::from_source(crate::mode::mode_for(path), raw, path);
+        for width in [100, 54] {
+            let mut app = App::from_document(&document, path, width, 30);
+            app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            if !app.tree_only() {
+                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            }
+            app.reflow(width, 30);
+            let mut frame = Canvas::new(width, 30);
+            for focused in [true, false, true] {
+                window::focus_companion(&mut app, focused, false);
+                frame.begin_frame(width, 30);
+                app.draw(&mut frame).unwrap();
+                let layout = app.frame_layout();
+                if let Some(tree) = layout.companion {
+                    assert_eq!(
+                        frame.row_text(tree.header.y)[..tree.header.width].trim(),
+                        "Outline"
+                    );
+                    assert_eq!(cell_background(&frame, tree.header.y, 1), faces::HEADER.bg);
+                    let header_attrs = frame.row(tree.header.y)[1].attrs;
+                    assert_eq!(header_attrs & ov_render::Face::BOLD != 0, focused);
+                    assert_eq!(header_attrs & ov_render::Face::DIM != 0, !focused);
+                    let state = app.companion().unwrap();
+                    assert_eq!(
+                        cell_background(&frame, tree.body.y + state.cursor - state.top, 1),
+                        faces::SELECTED_LINE.bg
+                    );
+                    assert_eq!(
+                        cell_background(
+                            &frame,
+                            layout.rects.body.y + app.cursor - app.top,
+                            layout.rects.body.x + 1
+                        ),
+                        faces::SELECTED_LINE.bg
+                    );
+                } else if focused {
+                    assert_eq!(frame.row_text(0).trim(), "Outline");
+                    assert_eq!(cell_background(&frame, 0, 1), faces::HEADER.bg);
+                    assert_eq!(cell_background(&frame, 1, 1), faces::SELECTED_LINE.bg);
+                }
+            }
+            app.pointer_window(Some(false));
+            assert!(crate::tui::window::WindowPaint::companion_focused(&app));
+            // Painting runs after pointer dispatch restores keyboard targeting.
+            app.pointer_window(None);
+            frame.begin_frame(width, 30);
+            app.draw(&mut frame).unwrap();
+            assert_eq!(cell_background(&frame, 0, 1), faces::HEADER.bg);
+            assert_ne!(frame.row(0)[1].attrs & ov_render::Face::BOLD, 0);
+        }
+    }
+}
+
+#[test]
+fn warm_companion_composition_does_not_allocate() {
+    use crate::tui::{window, Canvas};
+    for width in [100, 160, 54] {
+        let text = (0..40)
+            .map(|i| format!("* Heading {i}\nbody\n"))
+            .collect::<String>();
+        let mut app = App::new(&text, Path::new("pair.org"), width, 30);
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        if !app.tree_only() {
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        }
+        app.reflow(width, 30);
+        let mut frame = Canvas::new(width, 30);
+        for entry in [0, 1, 0, 1] {
+            app.tree_cache.as_mut().unwrap().cursor = entry;
+            window::synchronize_companion(&mut app);
+            frame.begin_frame(width, 30);
+            app.draw(&mut frame).unwrap();
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for entry in [0, 1, 0, 1] {
+                app.tree_cache.as_mut().unwrap().cursor = entry;
+                window::synchronize_companion(&mut app);
+                frame.begin_frame(width, 30);
+                app.draw(&mut frame).unwrap();
+            }
+        });
+        assert_eq!(allocations, 0);
+        let layout = app.frame_layout();
+        assert_eq!(frame.row_text(0).contains('│'), width >= 100);
+        assert!(frame.row_text(layout.rects.modeline.y).contains("pair.org"));
+    }
+}
+
+#[test]
+fn lazy_document_rows_match_the_whole_tree() {
+    let source =
+        "* Root\n** TODO Child with *bold* and [[https://example.com][link]]\n*** Deep\n* Last\n";
+    for width in [100, 54] {
+        let mut app = App::new(source, Path::new("lazy.org"), width, 30);
+        app.enter_tree();
+        let full = crate::tui::build_tree_outline(
+            &app.source,
+            app.literals.view(0..app.source.len()),
+            app.buffer.document.todo_keywords(),
+            &app.outline,
+            app.frame_layout()
+                .companion
+                .map_or(width, |tree| tree.body.width),
+            false,
+            crate::render::Decorations::Terminal,
+            app.paragraph_layout.headings().keyword_markers,
+        );
+        assert_eq!(
+            app.tree_cache
+                .as_ref()
+                .unwrap()
+                .lines
+                .iter()
+                .map(|line| strip_ansi(line))
+                .collect::<Vec<_>>(),
+            full.lines
+                .iter()
+                .map(|line| strip_ansi(line))
+                .collect::<Vec<_>>()
+        );
+    }
+}
