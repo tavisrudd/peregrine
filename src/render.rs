@@ -8327,10 +8327,20 @@ mod tests {
         assert!(has("{1} ☐ task"), "{shown}");
     }
 
+    /// A project root holding the Org corpus and `markdown` at their
+    /// repository paths, so a live query block in a note scans the same
+    /// files wherever the test executable runs.
+    fn corpus_project(markdown: &[(&str, &[u8])]) -> crate::test_fixtures::FixtureDir {
+        let mut files = vec![(".git/HEAD", b"".as_slice())];
+        files.extend_from_slice(markdown);
+        files.extend_from_slice(crate::test_fixtures::ORG_FILES);
+        crate::test_fixtures::FixtureDir::new(&files)
+    }
+
     /// `--plain` text of `source` read as the file `path`.
-    fn plain_print(source: &str, path: &str, width: usize) -> String {
+    fn plain_print(source: &str, path: impl AsRef<Path>, width: usize) -> String {
         use super::Decorations;
-        let path = Path::new(path);
+        let path = path.as_ref();
         let mode = crate::mode::mode_for(path);
         let document = crate::document::OutlineDocument::from_source(mode, source, path);
         mode.render_preview(&document, path, width, false, Decorations::Plain)
@@ -8347,6 +8357,7 @@ mod tests {
             crate::test_fixtures::fixture!("examples/markdown/literals.md"),
             crate::test_fixtures::fixture!("notes/file-picker-regression-2026-09-28.md"),
         ];
+        let project = corpus_project(&markdown);
         let org = crate::test_fixtures::ORG_FILES.iter().copied();
         let mut checked = 0;
         for (path, bytes) in markdown.into_iter().chain(org) {
@@ -8354,7 +8365,7 @@ mod tests {
                 continue;
             };
             for width in [100, 54] {
-                let shown = plain_print(source, path, width);
+                let shown = plain_print(source, project.path().join(path), width);
                 // A glyph the file itself contains is its text, not a
                 // decoration.
                 let decoration = |ch: char| {
@@ -8431,14 +8442,16 @@ mod tests {
             crate::test_fixtures::fixture!("AGENTS.md"),
             crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
         ];
+        let project = corpus_project(&markdown);
         let org = crate::test_fixtures::ORG_FILES.iter().copied();
         for (path, bytes) in markdown.into_iter().chain(org) {
             let Ok(source) = std::str::from_utf8(bytes) else {
                 continue;
             };
+            let path_in_project = project.path().join(path);
             assert_eq!(
-                plain_print(source, path, 20),
-                plain_print(source, path, 300),
+                plain_print(source, &path_in_project, 20),
+                plain_print(source, &path_in_project, 300),
                 "{path}"
             );
         }
