@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C509
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C501 test extraction discovery
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a12913-a189-708b-8fd8-42663402ba9d
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 20:58]
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 #+title: C509 — Stale frame checker binding test
 #+date: 2026-10-10
