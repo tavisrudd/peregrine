@@ -381,6 +381,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-10 Sat 13:41] [[file:../C497/index.org][C497]] — Research and sourced recommendations in 10093b30; implementation remains follow-up work
 - [2026-10-10 Sat 16:04] [[file:../C500/index.org][C500]] — Reviewed production specification; retained source spikes remain unmerged.
 - [2026-10-10 Sat 20:49] [[file:../C501/index.org][C501]] — test extraction b85786c1..952812cc; follow-ups C502-C510
+- [2026-10-10 Sat 21:06] [[file:../C502/index.org][C502]] — c6ca9776
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C511
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C502 review discovery
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a12923-bd48-732e-8f6e-0fdea3dcc9bd
+:ADDED: [2026-10-10 Sat 21:06]
+:END:
+#+title: C511 — Face guard uses the shared test-only source list
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a12923-bd48-732e-8f6e-0fdd9300a11a
+:ADDED: [2026-10-10 Sat 21:06]
+:END:
+
+The face table guard in =src/tui/faces.rs= (the test that rejects hard-coded
+colours outside the face table) keeps its own list of test-only source files
+and its own cut at the inline test module. C502 moved the file-type guard and
+the import-direction guard onto the shared =TEST_ONLY_SOURCES= and
+=production_part= in =src/test_fixtures.rs=. The face guard's copy already
+misses =src/tui/cursor_tests.rs=, =src/query/provider/tests.rs= and
+=src/directory/tests.rs=, and it does not cut at the test provider module.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a12923-bd48-732e-8f6e-0fdc7ef22ce5
+:ADDED: [2026-10-10 Sat 21:06]
+:END:
+
+Allowed paths: the face table guard test in =src/tui/faces.rs=.
+
+Gate: the face guard uses =TEST_ONLY_SOURCES= and =production_part=, keeps its
+own two exemptions (the face table itself and bat's syntax colours), and still
+passes; the workspace checks pass.
+
+* TODO Face guard uses the shared test-only source list
+:PROPERTIES:
+:ID: org:01a12923-bd48-732e-8f6e-0fdb70115cf5
+:ADDED: [2026-10-10 Sat 21:06]
+:END:
+
+Replace the guard's test-only entries and its inline cut with the shared list
+and function; keep its face-specific exemptions.
