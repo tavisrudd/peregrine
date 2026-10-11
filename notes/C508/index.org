@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C508
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C501 test extraction discovery
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a12913-a14e-71ca-867f-8274ca40deb5
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 21:27]
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 #+title: C508 — Tests that depend on the checkout
 #+date: 2026-10-10
