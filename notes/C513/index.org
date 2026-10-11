@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C513
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C512 frame checker triage
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a1297b-78e6-72a3-b4ad-bf6d81d4b121
 :ADDED: [2026-10-10 Sat 22:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-10 Sat 22:47]
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 #+title: C513 — Down given right after an unfold is lost
 #+date: 2026-10-10

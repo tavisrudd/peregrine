@@ -72,7 +72,6 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C513/index.org][C513]] — Down given right after an unfold is lost.
 - [[file:../C514/index.org][C514]] — Fold level inside a narrowing moves point past its end.
 
 ** 2. Small fixes for Sonnet implementers
