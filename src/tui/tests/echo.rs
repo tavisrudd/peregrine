@@ -1,0 +1,432 @@
+//! Footer ownership, message fitting, notice faces and clearing.
+
+use super::support::{app, ModelineFixture};
+use crate::tui::{canvas, strip_ansi, App, Canvas};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use std::time::{Duration, Instant};
+
+fn frame_of(rows: &[&str], width: usize, height: usize) -> Canvas {
+    let mut canvas = Canvas::new(width, height);
+    for (row, text) in rows.iter().enumerate() {
+        canvas.text(row, 0, text, width);
+    }
+    canvas
+}
+
+#[test]
+fn which_key_uses_minibuffer_below_modeline() {
+    let mut frame = frame_of(&["header", "modeline"], 20, 3);
+    crate::tui::draw_echo_area(&mut frame, Some("x → f files"), Some("echo"), None);
+    assert!(frame.row_text(1).contains("modeline"));
+    assert!(frame.row_text(2).contains("x → f files"));
+}
+
+#[test]
+fn idle_echo_area_remains_below_modeline() {
+    let mut frame = frame_of(&["header", "modeline"], 20, 3);
+    crate::tui::draw_echo_area(&mut frame, None, None, None);
+    assert!(frame.row_text(1).contains("modeline"));
+    assert!(!frame.row_text(2).contains("modeline"));
+    // The empty minibuffer is on the terminal's default background.
+    assert!(frame
+        .row(2)
+        .iter()
+        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+}
+
+#[test]
+fn echo_row_has_no_background_but_the_landing_pulse_shows() {
+    let mut frame = frame_of(&["header", "modeline"], 30, 3);
+    crate::tui::draw_echo_area(&mut frame, None, Some("Opened note.org"), None);
+    assert!(frame
+        .row(2)
+        .iter()
+        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    let pulse = crate::tui::LinkPulse::new(0, "note.org".to_owned());
+    crate::tui::draw_echo_area(&mut frame, None, Some("Opened note.org"), Some(&pulse));
+    let row = frame.row(2);
+    assert_eq!(strip_ansi(&frame.row_text(2)).trim_end(), "Opened note.org");
+    assert!(row[..7].iter().all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    assert!(row[7..15]
+        .iter()
+        .all(|cell| cell.bg != canvas::DEFAULT_COLOR));
+    assert!(row[15..]
+        .iter()
+        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+}
+
+#[test]
+fn search_candidates_reserve_the_last_row_for_echo() {
+    let mut app = app();
+    app.start_outline_search();
+    let layout = app.frame_layout();
+    let panel = layout.frame_panel().candidates;
+    assert!(panel.y + panel.height <= layout.echo.y);
+    let mut frame = frame_of(&["header"], 40, 24);
+    frame.text(23, 0, "stale candidate", 40);
+    crate::tui::draw_echo_area(&mut frame, None, Some("echo stays last"), None);
+    assert!(frame.row_text(23).contains("echo stays last"));
+    assert!(!frame.row_text(23).contains("stale candidate"));
+}
+
+#[test]
+fn modeline_filename_hit_excludes_padding_and_echo() {
+    let fixture = ModelineFixture {
+        path: "notes/C1222/index.org",
+    };
+    assert!(crate::tui::modeline_filename_hit(&fixture, 40, 18, 3, 18));
+    assert!(!crate::tui::modeline_filename_hit(&fixture, 40, 18, 30, 18));
+    assert!(!crate::tui::modeline_filename_hit(&fixture, 40, 19, 3, 18));
+}
+
+#[test]
+fn modeline_filename_hits_follow_the_painted_shared_row() {
+    use crate::test_fixtures::FixtureDir;
+    use crate::tui::window::{
+        self, BodyMinimum, FrameId, LayoutRequest, MouseTarget, PanelSpace, ResponsivePolicy,
+    };
+    use crate::tui::ScreenSize;
+
+    fn check(
+        buffer: &impl crate::tui::ModelineData,
+        frame: &Canvas,
+        layout: window::FrameLayout,
+        require_beside_delta: bool,
+        require_padding: bool,
+    ) {
+        let rect = layout.rects.modeline;
+        let expected = format!(
+            "{}{}",
+            " ".repeat(rect.x),
+            strip_ansi(&crate::tui::modeline(buffer, rect.width))
+        );
+        assert_eq!(frame.row_text(rect.y).trim_end(), expected.trim_end());
+        let row = rect.y - layout.rects.total.y;
+        let span = (0..rect.width)
+            .take_while(|column| {
+                crate::tui::modeline_filename_hit(buffer, rect.width, row, *column, row)
+            })
+            .count();
+        assert!(span > 0);
+        if require_beside_delta {
+            assert!(
+                span > layout.rects.total.width,
+                "long painted label must exercise the miss"
+            );
+        }
+        if require_padding {
+            assert!(span < rect.width - 1);
+            assert!(
+                expected.contains('('),
+                "short modeline must expose mode-name cells"
+            );
+        }
+        let click = |column: usize, absolute_row: usize| MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: (rect.x + column) as u16,
+            row: absolute_row as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        for column in [0, span - 1] {
+            let routed = layout.route_mouse(click(column, rect.y)).unwrap();
+            assert_eq!(routed.target, layout.leaf_target());
+            assert_eq!(routed.event.column as usize, column);
+            assert!(crate::tui::modeline_filename_hit(
+                buffer,
+                rect.width,
+                routed.event.row as usize,
+                routed.event.column as usize,
+                row,
+            ));
+        }
+        if layout.companion.is_some() && span > layout.rects.total.width {
+            // This is a painted filename cell beyond the old fitted hit span,
+            // not merely a column beyond the contents rectangle.
+            let old_span = (0..rect.width)
+                .take_while(|column| {
+                    crate::tui::modeline_filename_hit(
+                        buffer,
+                        layout.rects.total.width,
+                        row,
+                        *column,
+                        row,
+                    )
+                })
+                .count();
+            assert!(old_span < span);
+            let routed = layout.route_mouse(click(span - 1, rect.y)).unwrap();
+            assert!(!crate::tui::modeline_filename_hit(
+                buffer,
+                layout.rects.total.width,
+                routed.event.row as usize,
+                routed.event.column as usize,
+                row,
+            ));
+        }
+        for column in span..rect.width {
+            assert!(!crate::tui::modeline_filename_hit(
+                buffer, rect.width, row, column, row
+            ));
+        }
+        let echo = layout.route_mouse(click(0, layout.echo.y)).unwrap();
+        assert_eq!(echo.target, MouseTarget::Frame(layout.frame));
+        assert!(!crate::tui::modeline_filename_hit(
+            buffer,
+            rect.width,
+            echo.event.row as usize,
+            echo.event.column as usize,
+            row,
+        ));
+        if layout.panel.prompt.height > 0 {
+            let prompt = layout.route_mouse(click(0, layout.panel.prompt.y)).unwrap();
+            assert_eq!(prompt.target, MouseTarget::Frame(layout.frame));
+            assert!(!crate::tui::modeline_filename_hit(
+                buffer,
+                rect.width,
+                prompt.event.row as usize,
+                prompt.event.column as usize,
+                row,
+            ));
+        }
+        if let Some(tree) = layout.companion {
+            let other = layout.route_mouse(click(0, tree.header.y)).unwrap();
+            assert_eq!(other.target, MouseTarget::Companion(layout.window));
+            assert_ne!(other.target, MouseTarget::Window(layout.window));
+        }
+        if let Some(divider) = layout.divider {
+            assert!(layout
+                .route_mouse(MouseEvent {
+                    column: divider.x as u16,
+                    row: divider.y as u16,
+                    ..click(0, rect.y)
+                })
+                .is_none());
+        }
+    }
+
+    let long = "界-long-modeline-filename-with-many-distinct-visible-cells-abcdefghijklmnopqrstuvwxyz-0123456789";
+    let directory = FixtureDir::new(&[
+        (&format!("{long}.org"), b"* Heading\nBody\n"),
+        (&format!("{long}.rs"), b"fn main() {}\n"),
+        ("short.org", b"* Heading\nBody\n"),
+        ("short.rs", b"fn main() {}\n"),
+    ]);
+    for (width, companion, tree, shifted, panel) in [
+        (100, false, false, false, false),
+        (100, true, false, false, false),
+        (54, false, false, false, false),
+        (54, true, true, false, false),
+        (100, true, false, true, false),
+        (100, false, false, false, true),
+    ] {
+        for basename in [long, "short"] {
+            for extension in ["org", "rs"] {
+                let path = directory.path().join(format!("{basename}.{extension}"));
+                let mut request = LayoutRequest::for_screen(
+                    ScreenSize { width, height: 30 },
+                    PanelSpace::exact(panel, if panel { 3 } else { 0 }),
+                    BodyMinimum(usize::from(extension == "org")),
+                    companion,
+                );
+                request.frame = FrameId(3);
+                if shifted {
+                    request.surface.x = 7;
+                    request.surface.y = 3;
+                }
+                let layout = ResponsivePolicy::resolve(request.focused(tree));
+                let mut frame = Canvas::new(width + 7, 33);
+                if extension == "org" {
+                    let mut app = App::new("* Heading\nBody\n", &path, width, 30);
+                    app.draw_in(&mut frame, layout).unwrap();
+                    check(
+                        &app,
+                        &frame,
+                        layout,
+                        basename == long && layout.companion.is_some(),
+                        basename == "short" && width == 100,
+                    );
+                } else {
+                    let mut view = crate::tui::SourceView::open(
+                        &crate::tui::FileLink {
+                            path,
+                            revision: None,
+                            line: None,
+                            search: None,
+                            column: None,
+                        },
+                        width,
+                        30,
+                    )
+                    .unwrap();
+                    view.draw_in(&mut frame, layout, std::time::Instant::now())
+                        .unwrap();
+                    check(
+                        &view,
+                        &frame,
+                        layout,
+                        basename == long && layout.companion.is_some(),
+                        basename == "short" && width == 100,
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn echo_places_mtime_at_right_when_it_fits() {
+    let line =
+        crate::tui::echo_with_right(Some("Opened note.org"), Some("09-27 14:20"), 40).unwrap();
+    assert_eq!(crate::tui::visible_width(&line), 39);
+    assert!(line.starts_with("Opened note.org"));
+    assert!(line.ends_with("09-27 14:20"));
+}
+
+#[test]
+fn a_long_echo_message_keeps_its_reason_and_the_path_tail_at_phone_width() {
+    let message =
+        "Link failed: /home/user/notes/C28/a-very-long-directory-name/report--echo.org: not found";
+    let line = crate::tui::echo_with_right(Some(message), None, 54).unwrap();
+    assert!(crate::tui::visible_width(&line) <= 53, "{line}");
+    assert!(line.starts_with("Link failed: /home/"), "{line}");
+    assert!(line.contains('…'), "{line}");
+    assert!(line.ends_with("report--echo.org: not found"), "{line}");
+    // The path cannot give up enough: the middle of the message goes,
+    // keeping the start and the reason at the end.
+    let message = "Link failed: path '/home/user/notes/a-very-long-directory-name/report--echo.org' does not exist in 'abc1234'";
+    let line = crate::tui::echo_with_right(Some(message), None, 54).unwrap();
+    assert_eq!(crate::tui::visible_width(&line), 53, "{line}");
+    assert!(line.starts_with("Link failed: path"), "{line}");
+    assert!(line.contains('…'), "{line}");
+    assert!(line.ends_with("does not exist in 'abc1234'"), "{line}");
+    // A message that fits is left alone, even at the last column.
+    let fits = "x".repeat(53);
+    assert_eq!(
+        crate::tui::echo_with_right(Some(&fits), None, 54).unwrap(),
+        fits
+    );
+    let one_over = "x".repeat(54);
+    let cut = crate::tui::echo_with_right(Some(&one_over), None, 54).unwrap();
+    assert_eq!(crate::tui::visible_width(&cut), 53);
+    assert!(cut.ends_with('…'));
+}
+
+#[test]
+fn the_elision_measures_columns_and_picks_the_longest_path_word() {
+    let mut out = String::new();
+    crate::tui::push_elided(
+        &mut out,
+        "see a/b and /home/名前/ディレクトリ/ファイル/final.org now",
+        34,
+    );
+    assert!(crate::tui::visible_width(&out) <= 34, "{out}");
+    assert!(out.starts_with("see a/b and /h"), "{out}");
+    assert!(out.ends_with("final.org now"), "{out}");
+    assert!(out.contains('…'));
+    // No path word: the end is cut with an ellipsis.
+    out.clear();
+    crate::tui::push_elided(&mut out, "a very long message without paths", 12);
+    assert_eq!(out, "a very long…");
+}
+
+#[test]
+fn a_long_duplicate_id_summary_keeps_the_count_and_the_file_name() {
+    let message =
+        "Duplicate ID in 3 files; opened some/deeply/nested/directory/tree/target-note.org";
+    let line = crate::tui::echo_with_right(Some(message), None, 54).unwrap();
+    assert!(crate::tui::visible_width(&line) <= 53, "{line}");
+    assert!(
+        line.starts_with("Duplicate ID in 3 files; opened some/"),
+        "{line}"
+    );
+    assert!(line.ends_with("target-note.org"), "{line}");
+}
+
+#[test]
+fn the_echo_pulse_covers_the_message_and_not_the_file_time() {
+    let mut frame = frame_of(&["header", "modeline"], 40, 3);
+    let line = crate::tui::echo_with_right(Some("No outline"), Some("09-27 14:20"), 40).unwrap();
+    let pulse = crate::tui::LinkPulse::echo("No outline");
+    crate::tui::draw_echo_area(&mut frame, None, Some(&line), Some(&pulse));
+    let row = frame.row(2);
+    assert!(row[..10]
+        .iter()
+        .all(|cell| cell.bg != canvas::DEFAULT_COLOR));
+    assert!(row[10..]
+        .iter()
+        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+}
+
+#[test]
+fn the_file_time_fades_on_its_own_clock_and_a_longer_message_shows_alone() {
+    let started = Instant::now();
+    let notice = crate::tui::PositionNotice {
+        label: "09-27 14:20".to_owned(),
+        since: started,
+        fade: crate::tui::NoticeFade::Mtime,
+    };
+    let mut shown = String::new();
+    assert!(notice.render_into(started + Duration::from_millis(1700), &mut shown));
+    assert!(!notice.render_into(started + Duration::from_millis(1900), &mut shown));
+    // Once the time is gone the row is the message alone.
+    let line = crate::tui::echo_with_right(Some("No outline for this file"), None, 60).unwrap();
+    assert_eq!(line, "No outline for this file");
+}
+
+#[test]
+fn commands_clear_the_buffer_echo_but_motion_and_releases_keep_it() {
+    use crossterm::event::{Event, KeyEventKind};
+    let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
+    let mouse = |kind| {
+        Event::Mouse(MouseEvent {
+            kind,
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        })
+    };
+    // Movement, `b` (mark ring) and `q` (back) in every view.
+    for input in [
+        key(KeyCode::Char('j'), KeyModifiers::NONE),
+        key(KeyCode::Down, KeyModifiers::NONE),
+        key(KeyCode::Char('b'), KeyModifiers::NONE),
+        key(KeyCode::Char('q'), KeyModifiers::NONE),
+        mouse(MouseEventKind::ScrollDown),
+        mouse(MouseEventKind::Down(MouseButton::Left)),
+    ] {
+        assert!(crate::tui::clears_buffer_echo(&input), "{input:?}");
+    }
+    let mut release = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
+    release.kind = KeyEventKind::Release;
+    for input in [
+        key(KeyCode::Char('l'), KeyModifiers::CONTROL),
+        Event::Key(release),
+        mouse(MouseEventKind::Moved),
+        mouse(MouseEventKind::Up(MouseButton::Left)),
+    ] {
+        assert!(!crate::tui::clears_buffer_echo(&input), "{input:?}");
+    }
+
+    // A source view's message goes with the next command.
+    let path = std::env::temp_dir().join(format!("ov-echo-clear-{}.rs", std::process::id()));
+    std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
+    let link = crate::tui::FileLink {
+        path: path.clone(),
+        revision: None,
+        line: None,
+        search: Some("symbol:no/such".to_owned()),
+        column: None,
+    };
+    let mut view = crate::tui::SourceView::open(&link, 80, 24).unwrap();
+    assert_eq!(
+        view.echo_message(),
+        Some("source symbol \"no/such\" not found")
+    );
+    let mut app = App::new("", &path, 80, 24);
+    let input = key(KeyCode::Char('j'), KeyModifiers::NONE);
+    if crate::tui::clears_buffer_echo(&input) {
+        crate::tui::set_echo(&mut app, Some(&mut view), None);
+    }
+    assert_eq!(view.echo_message(), None);
+    let _ = std::fs::remove_file(&path);
+}
