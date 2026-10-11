@@ -1,0 +1,583 @@
+//! Ring order, labels, asynchronous preparation and parity.
+
+use crate::tui::{strip_ansi, App, Canvas};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
+use std::path::Path;
+
+#[test]
+fn mark_picker_promotes_selected_mark_without_reordering_others() {
+    let source = "* First\nBody\n* Second\nBody\n* Third\nBody\n";
+    let mut app = App::new(source, Path::new("a.org"), 80, 24);
+    let first = app.current_mark().unwrap();
+    app.next_heading();
+    let second = app.current_mark().unwrap();
+    app.next_heading();
+    let third = app.current_mark().unwrap();
+    app.buffer.marks = vec![first.clone(), second.clone(), third.clone()].into();
+    let mut picker = crate::tui::mark_picker::MarkPicker::new(
+        &test_nav(
+            app,
+            &crate::tui::GlobalMarkRing::default(),
+            Path::new("a.org"),
+        ),
+        &crate::document::OutlineDocument::org(source),
+        crate::tui::mark_picker::Ring::Global,
+    );
+    picker.wait_for_labels();
+    assert_eq!(picker.matches, vec![2, 1, 0]);
+    assert_eq!(picker.labels[1].line, "* Second");
+    picker.query = "Second".to_owned();
+    picker.refresh();
+    assert_eq!(picker.matches, vec![1]);
+    crate::tui::promote_mark(&mut picker.candidates, picker.matches[0]);
+    assert_eq!(
+        picker
+            .candidates
+            .iter()
+            .map(|saved| saved.mark.clone())
+            .collect::<Vec<_>>(),
+        vec![first.clone(), third.clone(), second.clone()]
+    );
+    crate::tui::promote_mark(&mut picker.candidates, 2);
+    assert_eq!(
+        picker
+            .candidates
+            .iter()
+            .map(|saved| saved.mark.clone())
+            .collect::<Vec<_>>(),
+        vec![first, third, second]
+    );
+}
+
+#[test]
+fn global_marks_mouse_ignores_prompt_and_selects_visible_row() {
+    use crate::tui::window::{FrameLayout, PanelRequest};
+    use crate::tui::ScreenSize;
+    let source = "* First\nBody\n* Second\nBody\n";
+    let path = Path::new("marks.org");
+    let mut origin = App::new(source, path, 80, 24);
+    let first = origin.current_mark().unwrap();
+    origin.next_heading();
+    let second = origin.current_mark().unwrap();
+    origin.marks = vec![first, second].into();
+    let mut picker = crate::tui::mark_picker::MarkPicker::new(
+        &test_nav(origin, &crate::tui::GlobalMarkRing::default(), path),
+        &crate::document::OutlineDocument::org(source),
+        crate::tui::mark_picker::Ring::Global,
+    );
+    picker.wait_for_labels();
+    let size = ScreenSize {
+        width: 80,
+        height: 24,
+    };
+    let layout = FrameLayout::single(
+        size,
+        PanelRequest {
+            active: true,
+            rows: picker.rows(size.height),
+        },
+        1,
+    );
+    let panel = layout.frame_panel();
+    assert_eq!(panel.candidates.y, panel.prompt.y + 1);
+    let rows = panel.candidates.height;
+    assert!(!crate::tui::SearchSelection::mouse(
+        &mut picker,
+        MouseEventKind::Down(MouseButton::Left),
+        panel.prompt.y,
+        panel.candidates.y,
+        rows,
+    ));
+    assert_eq!(picker.selected, 0);
+    assert!(crate::tui::SearchSelection::mouse(
+        &mut picker,
+        MouseEventKind::Down(MouseButton::Left),
+        panel.candidates.y + 1,
+        panel.candidates.y,
+        rows,
+    ));
+    assert_eq!(picker.selected, 1);
+}
+
+/// A window on `app` at `path`, with `ring` as its global mark ring.
+fn test_nav(
+    app: App,
+    ring: &crate::tui::GlobalMarkRing,
+    path: &Path,
+) -> crate::tui::navigation::Navigation {
+    let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.to_owned());
+    nav.global_marks.earlier_files = ring.earlier_files.clone();
+    nav
+}
+
+#[test]
+fn mark_picker_omits_shared_filename_and_shortens_mixed_filenames() {
+    let source = "* Target\n";
+    let app = App::new(source, Path::new("same.org"), 80, 24);
+    let saved = crate::tui::FileMark {
+        path: Path::new("/tmp/very/long/project/notes/2026-09-26-long-name.org").to_owned(),
+        revision: None,
+        mark: app.current_mark().unwrap(),
+    };
+    let label = crate::tui::mark_picker::mark_label(
+        &saved,
+        source,
+        &crate::tui::source_line_offsets(source),
+        &crate::mode::ORG_MODE,
+    );
+    let (location, line, context) =
+        crate::tui::mark_picker::mark_picker_row_label(&saved, &label, 28, true, true, 1);
+    assert_eq!(location, "1");
+    assert_eq!(line, "* Target");
+    assert!(context.is_empty());
+    let (location, line, _) =
+        crate::tui::mark_picker::mark_picker_row_label(&saved, &label, 28, false, false, 0);
+    assert!(location.ends_with(":1"));
+    assert!(!location.contains("/tmp/very/long/"));
+    assert_eq!(line, "* Target");
+}
+
+#[test]
+fn mark_picker_shows_marked_body_line_and_searches_it() {
+    let source = "* Parent\n** Child\nFirst body line\nSecond unique line\n";
+    let path = std::env::temp_dir().join(format!("ov-mark-body-{}.org", std::process::id()));
+    std::fs::write(&path, source).unwrap();
+    let app = App::new(source, &path, 80, 24);
+    let mark = app.mark_for_line(4, 0, 2).unwrap();
+    app.buffer.marks.push(mark);
+    let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
+    let mut picker = crate::tui::mark_picker::MarkPicker::new(
+        &nav,
+        &crate::document::OutlineDocument::org(source),
+        crate::tui::mark_picker::Ring::Global,
+    );
+    picker.wait_for_labels();
+    assert_eq!(picker.labels[0].line, "Second unique line");
+    assert_eq!(picker.labels[0].context, "Child");
+    picker.query = "unique".to_owned();
+    picker.refresh();
+    assert_eq!(picker.matches, vec![0]);
+    // The picker's own window was never shrunk for the panel, so its
+    // result rows fall below a 24-row frame.
+    let mut drawn = Canvas::new(80, 60);
+    picker
+        .draw(
+            &mut drawn,
+            crate::tui::ScreenSize {
+                width: 80,
+                height: 24,
+            },
+            crate::tui::window::FrameLayout::single(
+                crate::tui::ScreenSize {
+                    width: 80,
+                    height: 24,
+                },
+                crate::tui::window::PanelRequest {
+                    active: true,
+                    rows: picker.rows(24),
+                },
+                1,
+            ),
+        )
+        .unwrap();
+    let screen = crate::tui::strip_ansi(&drawn.ansi());
+    assert!(screen.contains("Second unique line"));
+    assert!(screen.contains("· Child"));
+    // The preview of the mark lands on its line, which it highlights.
+    picker.show_selection(&mut nav, 24);
+    picker.preview.settle(&mut nav);
+    assert_eq!(nav.app.current_mark().unwrap().source_line, 4);
+    let mut drawn = Canvas::new(80, 24);
+    nav.app.draw(&mut drawn).unwrap();
+    assert!(drawn.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi));
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn mark_picker_resize_keeps_the_selected_mark_landed() {
+    let source = format!(
+        "* Root\n{}",
+        (2..=80)
+            .map(|line| format!("Line {line}\n\n"))
+            .collect::<String>()
+    );
+    let path = std::env::temp_dir().join(format!("ov-mark-resize-{}.org", std::process::id()));
+    std::fs::write(&path, &source).unwrap();
+    let app = App::new(&source, &path, 100, 30);
+    let mark = app.mark_for_line(40, 0, 0).unwrap();
+    app.buffer.marks.push(mark);
+    let document = crate::document::OutlineDocument::org(&source);
+    let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
+    let mut picker = crate::tui::mark_picker::MarkPicker::new(
+        &nav,
+        &document,
+        crate::tui::mark_picker::Ring::Global,
+    );
+    picker.wait_for_labels();
+    picker.show_selection(&mut nav, 30);
+    picker.preview.settle(&mut nav);
+    assert_eq!(nav.app.current_mark().unwrap().source_line, 40);
+
+    picker.preview.resize(&mut nav, 30, 10, picker.rows(10));
+    picker.show_selection(&mut nav, 10);
+    assert_eq!(nav.app.current_mark().unwrap().source_line, 40);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn mark_picker_title_label_uses_org_metadata_and_keeps_its_source_line() {
+    let source = "#+title: Project *overview*\n\nBody\n";
+    let app = App::new(source, Path::new("title.org"), 80, 24);
+    let saved = crate::tui::FileMark {
+        path: Path::new("title.org").to_owned(),
+        revision: None,
+        mark: app.mark_for_line(1, 0, 0).unwrap(),
+    };
+    let label = crate::tui::mark_picker::mark_label(
+        &saved,
+        source,
+        &crate::tui::source_line_offsets(source),
+        &crate::mode::ORG_MODE,
+    );
+    assert_eq!(label.line, "Project overview");
+    assert_eq!(saved.mark.source_line, 1);
+}
+
+#[test]
+fn mark_picker_uses_raw_markdown_line_instead_of_projected_heading() {
+    let path = std::env::temp_dir().join(format!("ov-mark-{}.md", std::process::id()));
+    let raw = "# Parent\n## Child\nBody under child\n";
+    std::fs::write(&path, raw).unwrap();
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, raw, &path);
+    let app = App::from_document(&document, &path, 80, 24);
+    app.buffer.marks.push(app.mark_for_line(2, 0, 1).unwrap());
+    let nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
+    let mut picker = crate::tui::mark_picker::MarkPicker::new(
+        &nav,
+        &document,
+        crate::tui::mark_picker::Ring::Global,
+    );
+    // The raw Markdown line is read off the UI thread.
+    assert_eq!(picker.labels[0].line, "…");
+    assert!(picker.label_job.is_some());
+    picker.wait_for_labels();
+    assert_eq!(picker.labels[0].line, "## Child");
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn shared_mark_ring_keeps_source_and_outline_marks() {
+    let path = std::env::temp_dir().join(format!("ov-source-mark-{}.rs", std::process::id()));
+    std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
+    let link = crate::tui::FileLink {
+        path: path.clone(),
+        revision: None,
+        line: Some(2),
+        search: None,
+        column: None,
+    };
+    let mut source = crate::tui::SourceView::open(&link, 80, 24).unwrap();
+    let mut ring = crate::tui::GlobalMarkRing::default();
+    let outline = App::new("* Origin\n", Path::new("origin.org"), 80, 24);
+    ring.leave_file(
+        Path::new("origin.org"),
+        None,
+        Vec::new(),
+        outline.current_mark(),
+    );
+    ring.source_landing(&source);
+    assert_eq!(ring.earlier_files.len(), 2);
+    let mut nav = crate::tui::navigation::Navigation::new(
+        outline,
+        None,
+        false,
+        std::path::PathBuf::from("origin.org"),
+    );
+    nav.global_marks = ring;
+    let mut picker = crate::tui::mark_picker::MarkPicker::new(
+        &nav,
+        &crate::document::OutlineDocument::org(""),
+        crate::tui::mark_picker::Ring::Global,
+    );
+    picker.wait_for_labels();
+    assert_eq!(picker.matches, vec![1, 0]);
+    picker.show_selection(&mut nav, 24);
+    assert!(nav.source_view.is_none(), "shown only once highlighted");
+    picker.preview.settle(&mut nav);
+    let view = nav.source_view.as_ref().unwrap();
+    assert!(view.mark().line == 2 && view.first_viewport_ready());
+    // A query with no match drops the preview of the last selection.
+    picker.query = "no-such-mark".to_owned();
+    picker.refresh();
+    picker.show_selection(&mut nav, 24);
+    assert!(nav.source_view.is_none(), "the window's own buffer");
+    assert_eq!(nav.app.path, Path::new("origin.org"));
+    picker.preview.restore(&mut nav);
+    let mut ring = std::mem::take(&mut nav.global_marks);
+    ring.leave_source(&mut source, false);
+    ring.discard_current_at(&path, None, source.mark());
+    assert_eq!(ring.take().unwrap().path, Path::new("origin.org"));
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn commit_target_renders_git_show_and_draws_current_line() {
+    use crate::test_fixtures::FixtureDir;
+    use std::process::Command;
+    let fixture = FixtureDir::new(&[("global-git-config", b"")]);
+    let root = fixture.path().join("repo");
+    let template = fixture.path().join("empty-template");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir(&template).unwrap();
+    let global_config = fixture.path().join("global-git-config");
+    let git = |args: &[&str]| {
+        let mut command = Command::new("git");
+        command
+            .env("GIT_CONFIG_GLOBAL", &global_config)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .arg("-C")
+            .arg(&root)
+            .args(args);
+        command
+    };
+    let mut init = git(&["init", "-q", "--initial-branch=main"]);
+    init.arg(format!("--template={}", template.display()));
+    assert!(init.status().unwrap().success());
+    let large = (0..2_000)
+        .map(|line| format!("record {line:04} {}\n", "x".repeat(64)))
+        .collect::<String>();
+    std::fs::write(root.join("example.txt"), large).unwrap();
+    assert!(git(&["add", "example.txt"]).status().unwrap().success());
+    assert!(git(&[
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "preview fixture"
+    ])
+    .status()
+    .unwrap()
+    .success());
+    assert!(
+        git(&["config", "--local", "core.attributesFile", "/dev/null"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let output = git(&["rev-parse", "--short", "HEAD"]).output().unwrap();
+    let sha = String::from_utf8(output.stdout).unwrap().trim().to_owned();
+    let path = crate::mode::git_show_virtual_path(&root, &sha);
+    let (plain, colored) = crate::tui::git_show_content(&path, 80).unwrap();
+    assert!(String::from_utf8_lossy(&plain).contains("preview fixture"));
+    assert!(String::from_utf8_lossy(&plain).contains("record 1999"));
+    assert!(colored.iter().any(|line| line.contains("example.txt")));
+    assert!(String::from_utf8_lossy(&plain).contains("1 file changed"));
+    let delta_available = Command::new("delta")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if delta_available {
+        // The input file is plain text and git_show_content requests
+        // --color=never; these escape codes can only come from delta.
+        assert!(colored.iter().any(|line| line.contains("\x1b[")));
+    } else {
+        assert!(colored.iter().all(|line| !line.contains("\x1b[")));
+    }
+    let outline = crate::source_outline::parse(&crate::mode::GIT_SHOW_MODE, &plain);
+    let labels: Vec<&str> = outline.iter().map(|symbol| symbol.label.as_str()).collect();
+    assert_eq!(labels[0], "Summary: preview fixture");
+    assert!(labels.contains(&"example.txt"), "{labels:?}");
+    // The commit view draws point's row through the one current-line
+    // highlight, over delta's colours.
+    let link = crate::tui::FileLink {
+        path: path.clone(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let mut view = crate::tui::source_view::SourceView::open(&link, 80, 24).unwrap();
+    view.draw(&mut Canvas::new(80, 24)).unwrap();
+    view.go_to(3);
+    let mut frame = Canvas::new(80, 24);
+    view.draw(&mut frame).unwrap();
+    let line_rows: Vec<usize> = (1..23)
+        .filter(|&y| {
+            [0, 78].iter().all(|&x| {
+                crate::tui::current_line::cell_background(&frame, y, x)
+                    == crate::tui::faces::SELECTED_LINE.bg
+            })
+        })
+        .collect();
+    assert_eq!(line_rows.len(), 1, "one current line: {line_rows:?}");
+}
+
+#[test]
+fn mark_rows_use_org_and_markdown_render_colors() {
+    for (name, source, line) in [
+        ("sample.org", "* TODO Review\nText with =code=\n", 1),
+        ("sample.md", "# Parent\n## Child\n", 2),
+    ] {
+        let source = crate::tui::mark_picker::MarkSource::new(
+            crate::mode::mode_for(Path::new(name)),
+            source.to_owned(),
+            None,
+        );
+        let colored = crate::tui::mark_picker::colored_mark_line(&source, line, 80).unwrap();
+        assert!(colored.contains("\x1b["), "{name} mark should be colored");
+        assert!(
+            colored.contains(if name.ends_with(".md") {
+                "Child"
+            } else {
+                "Review"
+            }),
+            "{name} mark should contain its heading"
+        );
+    }
+    for (name, source) in [
+        (
+            "sample.org",
+            "#+begin_src rust\nfn colored() {}\n#+end_src\n",
+        ),
+        ("sample.md", "```rust\nfn colored() {}\n```\n"),
+    ] {
+        let source = crate::tui::mark_picker::MarkSource::new(
+            crate::mode::mode_for(Path::new(name)),
+            source.to_owned(),
+            None,
+        );
+        let colored = crate::tui::mark_picker::colored_mark_line(&source, 2, 80).unwrap();
+        assert!(
+            colored.contains("colored"),
+            "{name} code mark should render"
+        );
+        assert!(
+            colored.contains("\x1b["),
+            "{name} code mark should be colored"
+        );
+    }
+}
+
+#[test]
+fn mark_picker_keys_match_modifiers_exactly() {
+    use crate::tui::search_ui::selection_key_direction;
+    let key = |code, modifiers| KeyEvent::new(code, modifiers);
+    assert_eq!(
+        selection_key_direction(key(KeyCode::Down, KeyModifiers::NONE)),
+        Some(1)
+    );
+    assert_eq!(
+        selection_key_direction(key(KeyCode::Up, KeyModifiers::ALT)),
+        Some(-1)
+    );
+    assert_eq!(
+        selection_key_direction(key(KeyCode::Down, KeyModifiers::SHIFT)),
+        None
+    );
+    assert_eq!(
+        selection_key_direction(key(KeyCode::Up, KeyModifiers::CONTROL)),
+        None
+    );
+    assert_eq!(
+        selection_key_direction(key(KeyCode::Char('n'), KeyModifiers::CONTROL)),
+        Some(1)
+    );
+    assert_eq!(
+        selection_key_direction(key(
+            KeyCode::Char('n'),
+            KeyModifiers::CONTROL | KeyModifiers::ALT
+        )),
+        None
+    );
+    let app = App::new("* A\n", Path::new("a.org"), 80, 24);
+    let picker = crate::tui::mark_picker::MarkPicker::new(
+        &test_nav(
+            app,
+            &crate::tui::GlobalMarkRing::default(),
+            Path::new("a.org"),
+        ),
+        &crate::document::OutlineDocument::org("* A\n"),
+        crate::tui::mark_picker::Ring::Global,
+    );
+    let half = crate::tui::half_page(picker.rows(24)) as isize;
+    let step = |code, modifiers| {
+        crate::tui::mark_picker::mark_picker_page_step(key(code, modifiers), &picker, 24)
+    };
+    assert_eq!(step(KeyCode::PageDown, KeyModifiers::NONE), Some(half));
+    assert_eq!(step(KeyCode::PageUp, KeyModifiers::NONE), Some(-half));
+    assert_eq!(step(KeyCode::PageDown, KeyModifiers::SHIFT), None);
+    assert_eq!(step(KeyCode::PageUp, KeyModifiers::CONTROL), None);
+    assert_eq!(step(KeyCode::Tab, KeyModifiers::NONE), Some(1));
+    assert_eq!(step(KeyCode::BackTab, KeyModifiers::SHIFT), Some(-1));
+}
+
+#[test]
+fn mark_labels_for_other_files_load_off_the_ui_thread() {
+    let path = std::env::temp_dir().join(format!("ov-mark-label-{}.rs", std::process::id()));
+    std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
+    let mut ring = crate::tui::GlobalMarkRing::default();
+    ring.push(crate::tui::FileMark::source(
+        &path,
+        None,
+        crate::tui::SourceMark {
+            exact: None,
+            line: 2,
+            column: 1,
+            screen_offset: 0,
+        },
+    ));
+    let app = App::new("* Here\n", Path::new("here.org"), 80, 24);
+    let mut picker = crate::tui::mark_picker::MarkPicker::new(
+        &test_nav(app, &ring, Path::new("here.org")),
+        &crate::document::OutlineDocument::org("* Here\n"),
+        crate::tui::mark_picker::Ring::Global,
+    );
+    assert_eq!(picker.labels[0].line, "…");
+    picker.wait_for_labels();
+    assert_eq!(picker.labels[0].line, "fn second() {}");
+    let key = (path.clone(), None);
+    let colored = crate::tui::mark_picker::colored_mark_line(&picker.sources[&key], 2, 80).unwrap();
+    assert!(colored.contains("\x1b["));
+    assert_eq!(strip_ansi(&colored), "fn second() {}");
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn mark_rows_start_at_their_own_block_only() {
+    // A closing fence is not an opener: the paragraph after it renders
+    // as text, not as code.
+    let markdown = "```\ncode\n```\nplain *emph* line\n";
+    let source = crate::tui::mark_picker::MarkSource::new(
+        crate::mode::mode_for(Path::new("s.md")),
+        markdown.to_owned(),
+        None,
+    );
+    assert_eq!(source.blocks, vec![(1, 3)]);
+    let row = strip_ansi(&crate::tui::mark_picker::colored_mark_line(&source, 4, 80).unwrap());
+    assert!(row.contains("plain emph line"), "{row:?}");
+    // A longer fence holds a shorter one.
+    let nested = "````\n```\ninside\n````\n";
+    let source = crate::tui::mark_picker::MarkSource::new(
+        crate::mode::mode_for(Path::new("s.md")),
+        nested.to_owned(),
+        None,
+    );
+    assert_eq!(source.blocks, vec![(1, 4)]);
+    // Org block keywords match in any case.
+    let org = "* H\n#+BEGIN_SRC rust\nfn colored() {}\n#+END_SRC\ntext after\n";
+    let source = crate::tui::mark_picker::MarkSource::new(
+        crate::mode::mode_for(Path::new("s.org")),
+        org.to_owned(),
+        None,
+    );
+    assert_eq!(source.blocks, vec![(2, 4)]);
+    let row = crate::tui::mark_picker::colored_mark_line(&source, 3, 80).unwrap();
+    assert!(strip_ansi(&row).contains("fn colored()"));
+    let text = strip_ansi(&crate::tui::mark_picker::colored_mark_line(&source, 5, 80).unwrap());
+    assert!(text.contains("text after"));
+}

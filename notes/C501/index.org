@@ -173,6 +173,47 @@ Gate: the old/new qualified-name map is one-to-one with ignored status kept;
 the root has no inline test block; guards, routes and recipes are true; workspace
 checks pass; retained tests run away from the checkout.
 
+Delivered: the root registers =#[cfg(test)] mod tests;= and has no inline test
+block. [[file-rev:b85786c1:src/tui/tests.rs][src/tui/tests.rs]] declares one
+suite per family under =src/tui/tests/=, mostly as the ownership table
+proposed; =meta_minus_quits= and =frame_focus= keep their module names, so
+their tests keep their qualified names. [[file-rev:ff0d4e0b:src/tui/tests/support.rs][support.rs]]
+holds only helpers that two or more suites call (=app=, =plain_rows=,
+=outline_offset=, =narrowing_command=, =land_stage=, =type_query=, =rgb=,
+=alt=, =drawn_link_targets=, =finish_classified_link_job=, =ModelineFixture=
+and =FOUR_LEVELS_ORG=); single-suite helpers stay private to their suite.
+Changes inside moved items are limited to =super::= becoming =crate::tui::=,
+the =include_str!= path depth, =pub(super)= on support items and rustfmt
+reflow; a whitespace-insensitive token comparison of every item against the
+baseline found no other difference.
+
+- Guards: =is_tui_test_suite= in [[file-rev:b85786c1:src/test_fixtures.rs][the test fixtures]]
+  skips =src/tui/tests.rs= and =src/tui/tests/= only while the root holds the
+  =#[cfg(test)]= registration. The face table guard in =src/tui/faces.rs= scans
+  the same embedded sources and needed the same rule, so both guards share it.
+  =the_loader_guard_skips_only_registered_tui_test_suites= checks that a
+  production sibling is still caught and that an unguarded registration is
+  scanned.
+- Benchmark corpus: [[file-rev:b85786c1:scripts/frame_check.py][the frame checker]]
+  writes =src/tui.rs= at =c6416e1d= into its scratch directory by default, and
+  the large-Rust =source_scroll_harness= recipe in the measurement context reads
+  the same revision with =git show=, so both stay reproducible from Git at their
+  old size. The =relayout_harness= recipe uses
+  =tui::tests::bench_harness::relayout_harness=.
+- Name map: of 2289 tests in the control executable, 386 moved from
+  =tui::tests::<name>= to =tui::tests::<suite>::<name>=, the rest are unchanged,
+  with no missing or duplicate names, and the 13 ignored tests are the same set.
+  Each documented harness filter selects exactly one test.
+- Validation: the workspace checks pass; the retained release test executable
+  passes every =tui::tests= suite and runs the relayout and source scroll
+  harnesses from a directory outside the checkout. This change touches no
+  runtime path, so it needs no real-terminal check or control/candidate
+  comparison.
+- Left in place: the root's =#[cfg(test)]= wrappers (=echo_with_right=,
+  =draw_echo_area=, =resolve_link_path=, =open_org_file_link=) and test aliases
+  stay in =src/tui.rs=; the suites reach them through =crate::tui::=, and
+  =draw_echo_area= also serves the allocation and scroll harness modules.
+
 * TODO Follow-up card plan
 :PROPERTIES:
 :ID: org:01a128d3-1c82-77ca-a909-6b6334107a53

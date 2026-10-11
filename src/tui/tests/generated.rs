@@ -1,0 +1,254 @@
+//! Generated and help links and registered context authority.
+
+use crate::tui::App;
+use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use std::path::Path;
+
+/// `?`, `M-x describe-bindings` and `g l` switch the window to the
+/// generated buffer in the one step, through the buffer switch every
+/// open goes through: no picker or pending state stands between, and
+/// `q` returns to the buffer they were used from.
+#[test]
+fn generated_buffers_open_directly_and_q_returns() {
+    let messages = crate::tui::message_log::MessageLog::default();
+    let keymap = crate::tui::keymap::Keymap::document_defaults();
+    for (path, source) in [
+        ("/srv/notes/a.org", "* One\nBody.\n"),
+        ("/srv/notes/a.md", "# One\n\nBody.\n"),
+    ] {
+        let path = Path::new(path);
+        let app = App::new(source, path, 80, 24);
+        let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.to_owned());
+        for command in [
+            crate::tui::keymap::Command::Help,
+            crate::tui::keymap::Command::ShowLog,
+        ] {
+            let generated = Path::new(crate::tui::generated_path(command));
+            let defaults = std::sync::Arc::new(crate::resource::NavigationContext {
+                directory: std::path::PathBuf::from("/session-launch"),
+                project_root: None,
+            });
+            let session = crate::tui::session_data(&messages, &keymap, nav.major_mode(), &defaults);
+            nav.open_generated(generated, &session, 80, 24);
+            assert_eq!(nav.current_path, generated, "{path:?}");
+            assert!(nav.shows_generated());
+            let Some(visit) = nav.bury_buffer(80, 24) else {
+                panic!("q has a buffer to return to");
+            };
+            assert!(matches!(visit, crate::tui::navigation::Visit::Shown));
+            assert_eq!(nav.current_path, path);
+        }
+    }
+}
+
+#[test]
+fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
+    use crate::tui::{
+        activate_document_link, run_org_enter, LinkActivation, MessageLog, Navigation, Overlay,
+        ScreenSize,
+    };
+    let path = Path::new("/outside-launch/notes.org");
+    let startup = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        "* Invoker\nBody\n",
+        path,
+    );
+    let defaults = std::sync::Arc::new(crate::resource::NavigationContext {
+        directory: std::path::PathBuf::from("/session-launch"),
+        project_root: None,
+    });
+    let keymap = crate::tui::keymap::Keymap::document_defaults();
+    for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+        for width in [100, 54] {
+            let screen = ScreenSize { width, height: 30 };
+            let mut messages = MessageLog::default();
+            let mut session = crate::tui::session_data(&messages, &keymap, mode, &defaults);
+            let contents = crate::mode::HELP_MODE
+                .generator()
+                .unwrap()
+                .content(&session);
+            let document =
+                crate::document::OutlineDocument::from_generated(&crate::mode::HELP_MODE, contents)
+                    .unwrap();
+            let hits = App::from_document(&document, Path::new(crate::mode::HELP_PATH), width, 30)
+                .link_hits();
+            let local: Vec<_> = hits
+                .into_iter()
+                .filter(|hit| hit.target.starts_with('*'))
+                .collect();
+            assert!(!local.is_empty());
+            for hit in local {
+                for enter in [true, false] {
+                    let app = App::from_document(&startup, path, width, 30);
+                    let mut nav = Navigation::new(app, None, false, path.to_owned());
+                    session = crate::tui::session_data(&messages, &keymap, mode, &defaults);
+                    nav.open_generated(Path::new(crate::mode::HELP_PATH), &session, width, 30);
+                    let revision = nav.app.buffer.document.revision();
+                    let id = nav.selected_id;
+                    nav.app.set_point_row(hit.row);
+                    nav.app.point = nav.app.buffer.document.position(
+                        hit.prepared_offset.unwrap(),
+                        crate::document::Affinity::Before,
+                    );
+                    nav.app.top = hit.row;
+                    let layout = nav.app.frame_layout();
+                    let body =
+                        layout.body_input(crate::tui::window::MouseTarget::Window(layout.window));
+                    let mouse = MouseEvent {
+                        kind: MouseEventKind::Down(MouseButton::Left),
+                        column: hit.start as u16,
+                        row: crate::tui::HEADER_ROWS as u16,
+                        modifiers: KeyModifiers::NONE,
+                    };
+                    let activation = nav.app.link_hit_at_in(mouse, body).unwrap();
+                    assert_eq!(activation.target, hit.target);
+                    let mut overlay = Overlay::None;
+                    let expected = crate::tui::internal_link(
+                        &document,
+                        Path::new(crate::mode::HELP_PATH),
+                        &hit.target,
+                    )
+                    .unwrap()
+                    .unwrap();
+                    let crate::tui::InternalLink::Here(crate::tui::InitialTarget::Jump(
+                        crate::tui::JumpTarget::Line(line),
+                    )) = expected
+                    else {
+                        panic!("local generated heading")
+                    };
+                    let job = if enter {
+                        run_org_enter(&mut nav, &startup, &mut messages, &mut overlay, screen)
+                    } else {
+                        activate_document_link(
+                            &mut nav,
+                            &startup,
+                            LinkActivation {
+                                link: activation.target,
+                                prepared_offset: activation.prepared_offset,
+                                external: false,
+                                pointer: Some((mouse, body)),
+                            },
+                            &mut messages,
+                            &mut overlay,
+                            screen,
+                        )
+                    };
+                    assert!(job.is_none());
+                    assert_eq!(nav.app.current_mark().unwrap().source_line, line);
+                    assert_eq!(nav.app.buffer.document.revision(), revision);
+                    assert_eq!(nav.selected_id, id);
+                    assert_eq!(
+                        nav.filesystem_navigation_context().unwrap().directory,
+                        defaults.directory
+                    );
+                    assert!(nav
+                        .app
+                        .buffer
+                        .document
+                        .origins()
+                        .resolve(hit.prepared_offset.unwrap())
+                        .is_none());
+                    assert!(matches!(
+                        nav.bury_buffer(width, 30),
+                        Some(crate::tui::navigation::Visit::Shown)
+                    ));
+                    assert_eq!(nav.current_path, path);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn generated_navigation_does_not_grant_relative_link_authority() {
+    let document = crate::document::OutlineDocument::from_generated(
+        &crate::mode::ORG_MODE,
+        crate::mode::GeneratedContent {
+            projection: crate::document::Projection::plain(std::borrow::Cow::Borrowed(
+                "* Here\n[[file:relative.org][relative]] [[id:absent][absent]]\n",
+            )),
+            navigation: Some(std::sync::Arc::new(crate::resource::NavigationContext {
+                directory: std::path::PathBuf::from("/session-launch"),
+                project_root: None,
+            })),
+        },
+    )
+    .unwrap();
+    let app = App::from_document(&document, Path::new(crate::mode::HELP_PATH), 100, 30);
+    let hits = app.link_hits();
+    let mut nav = crate::tui::navigation::Navigation::new(
+        app,
+        None,
+        false,
+        std::path::PathBuf::from(crate::mode::HELP_PATH),
+    );
+    for hit in hits {
+        let before = nav.app.current_mark();
+        assert!(crate::tui::activate_document_link(
+            &mut nav,
+            &document,
+            crate::tui::LinkActivation {
+                link: hit.target,
+                prepared_offset: hit.prepared_offset,
+                external: false,
+                pointer: None
+            },
+            &mut crate::tui::MessageLog::default(),
+            &mut crate::tui::Overlay::None,
+            crate::tui::ScreenSize {
+                width: 100,
+                height: 30
+            }
+        )
+        .is_none());
+        assert_eq!(
+            nav.app.echo_message.as_deref(),
+            Some("This link has no source file position")
+        );
+        assert_eq!(nav.app.current_mark(), before);
+    }
+    let resource = document.resource();
+    assert!(
+        resource.origin.is_none()
+            && resource.backing_path.is_none()
+            && resource.file_stamp.is_none()
+    );
+}
+
+#[test]
+fn registered_generated_context_precedes_a_local_heading() {
+    let path = crate::frontend::virtual_path("cards:help").unwrap();
+    let document = crate::document::OutlineDocument::from_projection(
+        &crate::mode::HELP_MODE,
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed(
+            "* Here\n[[* Here][local]]\n",
+        )),
+    )
+    .unwrap();
+    let app = App::from_document(&document, &path, 100, 30);
+    let hit = app.link_hits().pop().unwrap();
+    let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path);
+    let before = nav.app.current_mark();
+    let job = crate::tui::activate_document_link(
+        &mut nav,
+        &document,
+        crate::tui::LinkActivation {
+            link: hit.target,
+            prepared_offset: hit.prepared_offset,
+            external: false,
+            pointer: None,
+        },
+        &mut crate::tui::MessageLog::default(),
+        &mut crate::tui::Overlay::None,
+        crate::tui::ScreenSize {
+            width: 100,
+            height: 30,
+        },
+    );
+    assert!(
+        job.is_some(),
+        "registered resource resolution precedes local lookup"
+    );
+    assert_eq!(nav.app.current_mark(), before);
+    drop(job);
+}
