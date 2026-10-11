@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C510
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C501 test extraction discovery
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a12913-a1c3-7002-b173-66d67a71690c
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-11 Sun 15:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C510 — Pin the xref cost harness workloads
 #+date: 2026-10-10
@@ -38,12 +43,37 @@ Allowed paths: the two harnesses and the measurement context doc.
 Gate: both harnesses default to (or their documented recipes use) the pinned
 =c6416e1d= copy of =src/tui.rs=, and the measurement doc says so.
 
-* TODO Pin the xref cost harness workloads
+* DONE Pin the xref cost harness workloads
 :PROPERTIES:
 :ID: org:01a12913-a1c3-7002-b173-66d3dcaddcf0
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-11 Sun 15:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Point both harness defaults or recipes at the pinned revision the same way the
 scroll recipe does, and note the workload change in the measurement context
 doc.
+
+Comparisons now use a detached workload worktree at =c6416e1d=, driven by the
+retained test executable for each implementation. The frozen working directory
+supplies the origin source and every project file searched by dumb-jump, so
+future extraction cannot shrink either workload. Existing live-checkout
+defaults remain useful for exploratory runs. Both harness comments direct
+comparison users to the
+[[id:org:01a12d04-ac42-70c2-b725-095f9575c34c][measurement recipe]]; no runtime or
+harness logic changes.
+
+Both ignored harnesses passed from the frozen worktree with their default
+inputs and a retained release test executable. The locals harness read the
+original 1,044,208-byte TUI root, and dumb-jump completed its default symbol
+searches against the frozen repository. This verifies the recipe, not a cost
+change. No comparison claim is made from the smoke-run timings.
+
+Formatting, workspace tests, clippy with warnings denied and card validation pass.
+Review confirms that the recipe selects each implementation by its retained
+executable while keeping both harnesses' filesystem inputs on the pinned
+revision. The temporary workload worktree was removed after validation.

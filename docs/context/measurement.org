@@ -25,8 +25,9 @@ canonical title preparation through the usual output-parity comparison.
   =assert_linear_time=, which checks that work takes linear CPU time.
 - =src/test_fixtures.rs= (test only): =fixture!= embeds repository files in the test
   executable and =FixtureDir= writes them to a temporary directory, so tests pass from
-  a retained test executable run away from its checkout. Tests read no file through
-  =CARGO_MANIFEST_DIR= or the working directory. =SOURCES= holds every =src/**/*.rs=
+  a retained test executable run away from its checkout. Ordinary regressions read
+  no file through =CARGO_MANIFEST_DIR= or the working directory. =SOURCES= holds
+  every =src/**/*.rs=
   file, embedded by =build.rs=, for tests that scan the production source (such as
   the mode loader's guard), and =is_tui_test_suite= tells those scans which files
   are the TUI root's test suites; =ORG_FILES= holds a copy of every Org file of the
@@ -466,6 +467,56 @@ ratio near 2 is linear, near 4 quadratic). A test that waits for a background
 result blocks on the worker's channel through =SourceView::wait_until= (and
 =wait_for_outline=), which ends when the worker sends or exits and has no
 deadline.
+
+** Xref cost harnesses
+:PROPERTIES:
+:ID: org:01a12d04-ac42-70c2-b725-095f9575c34c
+:ADDED: [2026-10-11 Sun 15:10]
+:END:
+The ignored [[file-rev:d3b38c83:src/xref/locals.rs][locals_cost]] and
+[[file-rev:d3b38c83:src/xref/dumb_jump.rs][dumb_jump_cost]] harnesses use the working
+directory's =src/tui.rs= by default. That live file is suitable for exploratory
+runs; comparisons use a detached workload worktree at =c6416e1d=, the same
+pre-extraction source revision as the scroll and frame-check workloads. Run
+retained test executables from that frozen worktree, rather than building the
+old implementation there. The executable selects the implementation under test;
+the working directory selects the workload.
+
+This freezes both the origin file and the project files searched by dumb-jump.
+Keeping only the origin snapshot fixed would still let ripgrep's workload
+shrink when files are extracted or removed. Results from the post-extraction
+live checkout are not comparable with earlier runs on the larger TUI root.
+Use the same workload worktree, harness inputs, compiler and build profile for
+both arms, and follow the interleaved measurement rules when claiming a cost
+change.
+
+=OV_LOCALS_FILE= can override the locals source path, =OV_LOCALS_AT= chooses
+the lookup text and =OV_LOCALS_ROUNDS= chooses its internal rounds.
+=OV_DUMB_JUMP_NAMES= chooses comma-separated symbols and =OV_DUMB_JUMP_ROUNDS=
+chooses internal rounds. Clear these overrides for the default frozen workload.
+The ignored harnesses read benchmark inputs from disk intentionally; ordinary
+regressions use embedded fixtures.
+
+#+begin_src sh
+# Retain the current implementation and its release test executable.
+scripts/retain-bin.sh --tests
+# Create the shared frozen workload once; reuse it for both comparison arms.
+git worktree add --detach ~/.cache/org-view/worktrees/xref-c6416e1d c6416e1d
+# Select the retained executable before changing the workload directory.
+OV_XREF_TESTS="$HOME/.cache/org-view/bin/org-view-tests-$(git rev-parse --short=12 HEAD)"
+# Resolve locals against the frozen large Rust file on the measurement core.
+(cd ~/.cache/org-view/worktrees/xref-c6416e1d && \
+  env -u OV_LOCALS_FILE -u OV_LOCALS_AT -u OV_LOCALS_ROUNDS \
+  choom -n 1000 -- taskset -c 18 "$OV_XREF_TESTS" \
+  xref::locals::tests::locals_cost --exact --ignored --nocapture)
+# Search the same frozen repository with the retained dumb-jump implementation.
+(cd ~/.cache/org-view/worktrees/xref-c6416e1d && \
+  env -u OV_DUMB_JUMP_NAMES -u OV_DUMB_JUMP_ROUNDS \
+  choom -n 1000 -- taskset -c 18 "$OV_XREF_TESTS" \
+  xref::dumb_jump::tests::dumb_jump_cost --exact --ignored --nocapture)
+# Remove the workload worktree only after every arm has finished using it.
+git worktree remove ~/.cache/org-view/worktrees/xref-c6416e1d
+#+end_src
 
 ** Source scroll harness
 :PROPERTIES:

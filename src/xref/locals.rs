@@ -795,8 +795,10 @@ mod tests {
     /// `OV_LOCALS_FILE` names the file (default `src/tui.rs`),
     /// `OV_LOCALS_AT` a unique text whose first word is the name looked up
     /// (default: `runtime` near the file's end), `OV_LOCALS_ROUNDS` the
-    /// rounds. Run with
-    /// `cargo test --profile profiling locals_cost -- --ignored --nocapture`.
+    /// rounds. The live file is for exploratory runs; comparisons use
+    /// the frozen-repository recipe in `docs/context/measurement.org`.
+    /// Run with `scripts/guarded-cargo test --profile profiling locals_cost
+    /// -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn locals_cost() {

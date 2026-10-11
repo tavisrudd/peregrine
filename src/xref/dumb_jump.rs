@@ -1099,8 +1099,10 @@ mod tests {
     }
 
     /// Times definition searches over this repository from `src/tui.rs`,
-    /// with point on each name's first whole occurrence there:
-    /// `cargo test --release dumb_jump_cost -- --ignored --nocapture`.
+    /// with point on each name's first whole occurrence there. Comparisons
+    /// use the frozen-repository recipe in `docs/context/measurement.org`;
+    /// the live checkout is for exploratory runs. Run with
+    /// `scripts/guarded-cargo test --release dumb_jump_cost -- --ignored --nocapture`.
     /// `OV_DUMB_JUMP_NAMES` (comma-separated) and `OV_DUMB_JUMP_ROUNDS`
     /// override the defaults.
     #[test]
