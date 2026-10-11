@@ -2,6 +2,7 @@
 
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::App;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
 pub(super) struct ModelineFixture<'a> {
@@ -57,6 +58,10 @@ pub(super) fn plain_rows(app: &App) -> Vec<String> {
         .collect()
 }
 
+pub(super) fn alt(app: &mut App, code: KeyCode) {
+    app.key(KeyEvent::new(code, KeyModifiers::ALT));
+}
+
 pub(super) fn outline_offset(app: &App, title: &str) -> usize {
     app.outline
         .iter()
@@ -64,6 +69,10 @@ pub(super) fn outline_offset(app: &App, title: &str) -> usize {
         .unwrap()
         .offset
 }
+
+pub(super) const FOUR_LEVELS_ORG: &str =
+    "* One\none body\n** Two\ntwo body\n*** Three\nthree body\n\
+                                   **** Four\nfour body\n* Other\nother body\n";
 
 /// Land the stage the window waits for, as the event loop does.
 pub(super) fn land_stage(nav: &mut crate::tui::navigation::Navigation) {
