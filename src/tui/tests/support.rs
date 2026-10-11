@@ -50,6 +50,13 @@ pub(super) fn narrowing_command(app: &mut App, command: ViewCommand) {
     *app = nav.app;
 }
 
+pub(super) fn plain_rows(app: &App) -> Vec<String> {
+    app.rows()
+        .iter()
+        .map(|line| crate::tui::strip_ansi(line))
+        .collect()
+}
+
 pub(super) fn outline_offset(app: &App, title: &str) -> usize {
     app.outline
         .iter()

@@ -1,0 +1,598 @@
+//! Card facts, title rows, correspondence and preview rendering.
+
+use super::support::plain_rows;
+use crate::tui::{strip_ansi, App, Canvas};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::path::Path;
+
+#[test]
+fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
+    let source = "#+TITLE: A long review title that retains its original text and Unicode λ detail\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: DONE\n:END:\n* Body\nParagraph.\n";
+    for width in [100, 54] {
+        let app = App::new(source, Path::new("ordinary-name.org"), width, 24);
+        let title = crate::tui::org_title_row(&app, true, width).unwrap();
+        assert!(crate::tui::strip_ansi(&title).starts_with("Title: DONE A long review title"));
+        let mut canvas = Canvas::new(width, 1);
+        canvas.text(0, 0, &title, width);
+        assert!(canvas
+            .row_text(0)
+            .starts_with("Title: DONE A long review title"));
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(0)[7].fg),
+            crate::tui::faces::ORG_DONE.get().fg
+        );
+        assert!(crate::tui::label_width(&crate::tui::strip_ansi(&title)) <= width);
+        assert_eq!(app.view.source_lines[0], None);
+        assert!(crate::tui::org_title_row(&app, false, width).is_none());
+        let preview = app
+            .prepare_viewport_preview(false, &Default::default(), Some(1))
+            .unwrap();
+        assert_eq!(
+            crate::tui::strip_ansi(&preview.lines[0]),
+            crate::tui::strip_ansi(&app.rows()[0])
+        );
+        let clipped = crate::tui::org_title_row(&app, true, 9).unwrap();
+        let mut clipped_canvas = Canvas::new(9, 1);
+        clipped_canvas.text(0, 0, &clipped, 9);
+        assert_eq!(
+            clipped_canvas.palette.rgb_of(clipped_canvas.row(0)[7].fg),
+            crate::tui::faces::ORG_DONE.get().fg
+        );
+        assert!(crate::tui::label_width(&crate::tui::strip_ansi(&clipped)) <= 9);
+        let tiny = crate::tui::org_title_row(&app, true, 7).unwrap();
+        assert_eq!(crate::tui::strip_ansi(&tiny), "Title: ");
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(app.document.card_metadata());
+            }
+        });
+        assert_eq!(allocations, 0, "warm fact lookup must borrow its owner");
+    }
+    for (property, prefix) in [
+        (":TODO_STATE: FUTURE", "FUTURE "),
+        (":TODO_STATE: WAITING", "WAITING "),
+        (":TODO_STATE: bad\x1bstate", "bad?state "),
+        ("", ""),
+    ] {
+        let changed = source.replace(":TODO_STATE: DONE", property);
+        let app = App::new(&changed, Path::new("x.org"), 100, 24);
+        assert!(
+            crate::tui::strip_ansi(&crate::tui::org_title_row(&app, true, 100).unwrap())
+                .starts_with(&format!("Title: {prefix}A long"))
+        );
+    }
+    let ordinary = source.replace(":CARD_ID: C483\n", "");
+    let app = App::new(&ordinary, Path::new("notes/C483/index.org"), 100, 24);
+    assert!(app.document.card_metadata().is_none());
+    assert!(crate::tui::strip_ansi(&app.rows()[0]).starts_with("Title: A long"));
+}
+
+#[test]
+fn warmed_card_title_relayout_has_a_bounded_prefix_cost() {
+    let plain =
+        "#+title: Review\n* meta\n:PROPERTIES:\n:CARD_ID: C483\n:END:\n* Body\nBody text.\n";
+    let card = plain.replace(":CARD_ID: C483", ":CARD_ID: C483\n:TODO_STATE: DONE");
+    let relayout_allocations = |source: &str| {
+        let mut app = App::new(source, Path::new("x.org"), 100, 24);
+        for width in [54, 100] {
+            app.reflow(width, 24);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [54, 100, 54, 100] {
+                app.reflow(width, 24);
+            }
+        });
+        allocations
+    };
+    let ordinary = relayout_allocations(plain);
+    let card = relayout_allocations(&card);
+    assert!(
+        card <= ordinary + 12,
+        "bounded styled-title relayout cost: ordinary={ordinary}, card={card}"
+    );
+    for source in [plain, &plain.replace(":CARD_ID: C483\n", "")] {
+        let document = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            source,
+            Path::new("x.org"),
+        );
+        document.structure();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(document.card_metadata());
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+}
+
+#[test]
+fn card_metadata_capability_is_shared_by_native_and_generated_org() {
+    let source = "#+TITLE: Review\n* meta\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: STARTED\n:END:\n* Body\n";
+    for mode in [&crate::mode::ORG_MODE, &crate::mode::HELP_MODE] {
+        let document = crate::document::OutlineDocument::from_projection(
+            mode,
+            crate::document::Projection::plain(std::borrow::Cow::Borrowed(source)),
+        )
+        .unwrap();
+        let app = App::from_document(&document, Path::new("unrelated-name"), 100, 24);
+        assert_eq!(document.card_metadata().unwrap().state, Some("STARTED"));
+        assert!(crate::tui::strip_ansi(&app.rows()[0]).starts_with("Title: STARTED Review"));
+        let body = source.find("* Body").unwrap();
+        let section = document.section(body..source.len());
+        assert_eq!(section.card_metadata(), document.card_metadata());
+    }
+    let markdown = crate::document::OutlineDocument::from_projection(
+        &crate::mode::MARKDOWN_MODE,
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed(source)),
+    )
+    .unwrap();
+    assert!(markdown.card_metadata().is_none());
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            std::hint::black_box(crate::tui::with_buffer_minor_modes(
+                Vec::new(),
+                false,
+                false,
+                true,
+            ));
+            std::hint::black_box(crate::tui::with_buffer_minor_modes(
+                Vec::new(),
+                true,
+                false,
+                true,
+            ));
+            std::hint::black_box(crate::tui::with_buffer_minor_modes(
+                Vec::new(),
+                false,
+                false,
+                false,
+            ));
+        }
+    });
+    assert_eq!(allocations, 0, "buffer-mode adapter allocated");
+    assert_eq!(
+        crate::tui::KeyMode::Card
+            .name()
+            .render(crate::tui::keymap::NameDisplay::Qualified),
+        "core/card-mode"
+    );
+    assert_eq!(
+        crate::tui::with_buffer_minor_modes(vec![], false, false, true).as_ref(),
+        [crate::tui::KeyMode::Card]
+    );
+    assert_eq!(
+        crate::tui::with_buffer_minor_modes(vec![], true, false, true).as_ref(),
+        [crate::tui::KeyMode::Card, crate::tui::KeyMode::Survey]
+    );
+    assert_eq!(
+        crate::tui::with_buffer_minor_modes(vec![crate::tui::KeyMode::Isearch], false, false, true)
+            .as_ref(),
+        [crate::tui::KeyMode::Isearch]
+    );
+}
+
+#[test]
+fn distinct_org_title_is_a_scrollable_first_row() {
+    let mut distinct = App::new(
+        "#+TITLE: Project review\n* Root decision\n",
+        Path::new("x.org"),
+        80,
+        24,
+    );
+    assert_eq!(
+        crate::tui::distinct_org_title(&distinct).as_deref(),
+        Some("Project review")
+    );
+    assert!(distinct.rows()[0].contains("\x1b[38;2;137;140;145mTitle:\x1b[0m"));
+    assert!(distinct.rows()[0].contains("Project review"));
+    assert_eq!(distinct.view.source_lines[0], None);
+    assert_eq!(distinct.view.source_first_lines[0], None);
+    assert_eq!(distinct.view.headings[0].row, 1);
+    distinct.top = 1;
+    assert!(!distinct.rows()[distinct.top].contains("Title:"));
+    let repeated = App::new(
+        "#+TITLE: C1221 Provider diagnostic readout\n* TODO C1221 provider diagnostic readout\n",
+        Path::new("x.org"),
+        80,
+        24,
+    );
+    assert_eq!(crate::tui::distinct_org_title(&repeated), None);
+    assert!(!repeated.rows()[0].contains("Title:"));
+}
+
+#[test]
+fn only_the_first_showing_of_a_file_logs_an_open() {
+    use crate::tui::logs_open;
+    use std::path::PathBuf;
+    let file = Path::new("/srv/a.org");
+    let recent = [PathBuf::from("/srv/b.org")];
+    assert!(logs_open(false, false, false, &recent, file));
+    // The first buffer is logged when read, `*log*` never, a file shown
+    // before once, and a source file on landing.
+    assert!(!logs_open(true, false, false, &recent, file));
+    assert!(!logs_open(
+        false,
+        true,
+        false,
+        &recent,
+        Path::new("*log*.org")
+    ));
+    assert!(!logs_open(
+        false,
+        false,
+        false,
+        &recent,
+        Path::new("/srv/b.org")
+    ));
+    assert!(!logs_open(false, false, true, &recent, file));
+}
+
+fn assert_monotonic(lines: &[Option<usize>]) {
+    let known: Vec<_> = lines.iter().copied().flatten().collect();
+    assert!(
+        known.windows(2).all(|pair| pair[0] <= pair[1]),
+        "source lines not monotonic: {known:?}"
+    );
+}
+
+const LATE_TITLE_SOURCE: &str = "Intro paragraph.\n\n#+TITLE: Late title\n\n* Alpha\n:PROPERTIES:\n:ID: alpha\n:END:\nAlpha body.\n#+begin_src sh\necho hi\n#+end_src\nSee [[https://example.com][Example]].\n* Beta\nBeta body.\n";
+
+#[test]
+fn title_row_after_body_text_keeps_source_lines_monotonic() {
+    let mut app = App::new(LATE_TITLE_SOURCE, Path::new("x.org"), 80, 24);
+    let rows = plain_rows(&app);
+    assert_eq!(rows[0].trim_end(), "Title: Late title");
+    assert_eq!(app.view.source_lines[0], None);
+    assert_eq!(app.view.source_first_lines[0], None);
+    assert_monotonic(&app.view.source_lines);
+    assert_monotonic(&app.view.source_first_lines);
+    assert_ne!(app.view.row_for_line(3), Some(0));
+
+    let intro = rows
+        .iter()
+        .position(|row| row.contains("Intro paragraph"))
+        .unwrap();
+    assert!(intro > 0);
+    app.set_point_row(intro);
+    app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    assert!(app.show_drawers);
+    assert_eq!(app.cursor, intro);
+    assert_eq!(app.view.source_lines[app.cursor], Some(1));
+    app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    assert_eq!(app.cursor, intro);
+
+    let beta_body = plain_rows(&app)
+        .iter()
+        .position(|row| row.contains("Beta body"))
+        .unwrap();
+    app.set_point_row(beta_body);
+    app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    assert!(plain_rows(&app)[app.cursor].contains("Beta body"));
+}
+
+#[test]
+fn title_row_shifts_headings_code_links_and_folds_together() {
+    let (_, source) = crate::test_fixtures::fixture!("tests/fixtures/org-title-phone.org");
+    let source = std::str::from_utf8(source).unwrap();
+    let mut app = App::new(source, Path::new("phone.org"), 54, 18);
+    let check = |app: &App| {
+        let rows = plain_rows(app);
+        assert!(rows[0].starts_with("Title: "));
+        for heading in &app.view.headings {
+            assert!(
+                rows[heading.row].contains(&heading.title),
+                "{:?} not on row {}",
+                heading.title,
+                heading.row
+            );
+        }
+        assert_monotonic(&app.view.source_lines);
+    };
+    check(&app);
+    let rows = plain_rows(&app);
+    assert!(rows.iter().any(|row| row.contains("Key")));
+    let block = &app.view.code_blocks[0];
+    assert!(block.start_row > 0);
+    assert!(rows[block.start_row..=block.end_row]
+        .iter()
+        .any(|row| row.contains("echo hi")));
+    let mut frame = Canvas::new(54, 18);
+    app.draw(&mut frame).unwrap();
+    let drawn: Vec<_> = (0..frame.height())
+        .map(|row| strip_ansi(&frame.row_text(row)))
+        .collect();
+    assert!(drawn.iter().any(|row| row.contains("Late title")));
+    assert!(drawn.iter().any(|row| row.contains("Key")));
+    assert!(drawn.iter().any(|row| row.contains("echo hi")));
+    let hit = app
+        .link_hits()
+        .into_iter()
+        .find(|hit| hit.target == "https://example.com")
+        .unwrap();
+    let label: String = rows[hit.row]
+        .chars()
+        .skip(hit.start)
+        .take(hit.end - hit.start)
+        .collect();
+    assert_eq!(label, "Example");
+    assert!(app.link_hits().into_iter().all(|hit| hit.row > 0));
+
+    let alpha = app
+        .view
+        .headings
+        .iter()
+        .find(|heading| heading.title.contains("Alpha"))
+        .unwrap()
+        .offset;
+    app.folded.insert(alpha);
+    app.reflow(app.width, app.height);
+    check(&app);
+    assert!(!plain_rows(&app).iter().any(|row| row.contains("echo hi")));
+    assert!(plain_rows(&app).iter().any(|row| row.contains("Beta body")));
+}
+
+#[test]
+fn title_row_renders_markup_and_shortens_at_narrow_width() {
+    let app = App::new(
+        "#+TITLE: Read [[https://example.com][the example]] with *bold* and =code=\n* Root\n",
+        Path::new("x.org"),
+        80,
+        24,
+    );
+    assert_eq!(
+        plain_rows(&app)[0].trim_end(),
+        "Title: Read the example with bold and code"
+    );
+    assert!(!app.rows()[0].contains("\x1b[1;4;38;2;81;175;239m"));
+    assert!(app.link_hits().into_iter().all(|hit| hit.row > 0));
+    assert_eq!(
+        crate::tui::plain_title_text("* Not a heading"),
+        "* Not a heading"
+    );
+    assert_eq!(crate::tui::plain_title_text("- Not a list"), "- Not a list");
+    assert_eq!(crate::tui::plain_title_text("[[]]"), "");
+    assert_eq!(
+        crate::tui::distinct_org_title(&App::new(
+            "#+TITLE: [[]]\n* Root\n",
+            Path::new("x.org"),
+            80,
+            24
+        )),
+        None
+    );
+
+    let wide_title = format!("{}end", "Wide title words ".repeat(8));
+    assert!(wide_title.len() > 130);
+    let wide = App::new(
+        &format!("#+TITLE: {wide_title}\n* Root\n"),
+        Path::new("x.org"),
+        200,
+        18,
+    );
+    assert_eq!(
+        plain_rows(&wide)[0].trim_end(),
+        format!("Title: {}", wide_title.trim_end())
+    );
+
+    let long = format!(
+        "#+TITLE: {}\n* Root\nBody.\n",
+        "Long title words ".repeat(8)
+    );
+    for width in [21, 30, 54] {
+        let app = App::new(&long, Path::new("x.org"), width, 18);
+        let row = plain_rows(&app)[0].trim_end().to_owned();
+        assert!(row.starts_with("Title: Long title"), "{row}");
+        assert!(row.ends_with('…'), "{row}");
+        assert!(crate::tui::label_width(&row) <= crate::tui::window::render_width(width));
+    }
+}
+
+#[test]
+fn title_row_preview_and_full_render_agree() {
+    let body = "Body text that fills the preview window.\n".repeat(2000);
+    let source = format!("* Alpha\n{body}#+TITLE: Far title\n");
+    assert!(source.len() > 64 * 1024);
+    let app = App::new(&source, Path::new("x.org"), 80, 22);
+    assert!(plain_rows(&app)[0].starts_with("Title: Far title"));
+    let preview = app
+        .prepare_viewport_preview(false, &Default::default(), Some(3))
+        .unwrap();
+    assert_eq!(preview.lines.len().min(20), 20);
+    for row in 0..20 {
+        assert_eq!(
+            crate::tui::strip_ansi(&preview.lines[row]),
+            plain_rows(&app)[row],
+            "row {row}"
+        );
+        assert_eq!(preview.source_lines[row], app.view.source_lines[row]);
+    }
+    assert_eq!(preview.source_lines[preview.cursor], Some(3));
+
+    let earlier = "* Earlier\nEarlier body.\n".repeat(50);
+    let section = "* Target\n#+TITLE: Doc title\nTarget body.\n";
+    let mut narrowed = App::new(section, Path::new("x.org"), 80, 22);
+    narrowed.source_byte_base = earlier.len();
+    narrowed.source_line_base = earlier.lines().count();
+    narrowed.reflow(narrowed.width, narrowed.height);
+    let rows = plain_rows(&narrowed);
+    assert!(rows[0].contains("Target"));
+    let preview = narrowed
+        .prepare_viewport_preview(false, &Default::default(), Some(3))
+        .unwrap();
+    assert_eq!(
+        preview
+            .lines
+            .iter()
+            .map(|line| crate::tui::strip_ansi(line))
+            .collect::<Vec<_>>(),
+        rows
+    );
+    assert_eq!(preview.source_lines, narrowed.view.source_lines);
+}
+
+#[test]
+fn viewport_preview_keeps_long_blocks_whole() {
+    let block = |name: &str| {
+        let mut text = String::from("#+begin_src rust\n");
+        for index in 0..1000 {
+            text.push_str(&format!("let {name}_{index} = {index};\n"));
+        }
+        text.push_str("#+end_src\n");
+        text
+    };
+    let prefix = |lines: usize| {
+        let mut text = String::from("* Alpha\n");
+        for index in 0..lines {
+            text.push_str(&format!("Prose {index}.\n"));
+        }
+        text
+    };
+    // The preview ends 5 screens and 100 lines below the anchor; a block
+    // starting on screen is far longer than that.
+    for (lead, on_screen) in [(3, true), (150, false)] {
+        let source = format!("{}{}Tail.\n", prefix(lead), block("x"));
+        let mut app = App::new(&source, Path::new("blocks.org"), 80, 22);
+        app.top = 0;
+        let preview = app
+            .prepare_viewport_preview(false, &Default::default(), Some(2))
+            .unwrap();
+        let block_start = source.find("#+begin_src").unwrap();
+        let block_end = source.find("Tail.").unwrap();
+        if on_screen {
+            assert_eq!(preview.source_end, block_end, "extends to the block's end");
+            assert_eq!(preview.code_blocks.len(), 1);
+        } else {
+            assert_eq!(preview.source_end, block_start, "ends before the block");
+            assert!(preview.code_blocks.is_empty());
+        }
+        let rows = preview
+            .lines
+            .iter()
+            .map(|line| crate::tui::strip_ansi(line))
+            .collect::<Vec<_>>();
+        assert!(
+            !rows.iter().any(|row| row.contains("begin_src")),
+            "no unterminated block marker is drawn as text"
+        );
+    }
+}
+
+#[test]
+fn title_row_preview_from_the_top_keeps_title_and_cursor() {
+    let body = "Body text that fills the preview window.\n".repeat(2000);
+    let source = format!("#+TITLE: Top title\n#+date: 2026-09-28\n\n* About\n{body}");
+    assert!(source.len() > 64 * 1024);
+    let path = Path::new("x.org");
+    let mut app = App::new(&source, path, 80, 22);
+    assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
+    // A new window starts below the title; a command can still put point on it.
+    assert_eq!(app.cursor, 1);
+    app.set_point_row(0);
+    let preview = app
+        .prepare_viewport_preview(false, &Default::default(), None)
+        .unwrap();
+    assert_eq!(preview.source_start, 0);
+    assert_eq!(preview.cursor, 0);
+    assert!(crate::tui::strip_ansi(&preview.lines[0]).starts_with("Title: Top title"));
+    assert_eq!(preview.top_source_line(), Some(1));
+
+    app.set_point_row(1);
+    let preview = app
+        .prepare_viewport_preview(false, &Default::default(), None)
+        .unwrap();
+    assert_eq!(preview.cursor, 1);
+    assert!(crate::tui::strip_ansi(&preview.lines[1]).contains("About"));
+
+    app.set_point_row(0);
+    app.viewport_preview = app.prepare_viewport_preview(true, &Default::default(), None);
+    let chained = app
+        .prepare_viewport_preview(true, &Default::default(), None)
+        .unwrap();
+    assert_eq!(chained.cursor, 0);
+    assert!(crate::tui::strip_ansi(&chained.lines[0]).starts_with("Title: Top title"));
+    app.show_drawers = true;
+    app.adopt_stage(App::new_with_view(
+        &source,
+        &crate::mode::ORG_MODE,
+        path,
+        80,
+        22,
+        true,
+        Default::default(),
+    ));
+    assert_eq!(app.cursor, 0);
+    assert_eq!(app.top, 0);
+    assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
+}
+
+#[test]
+fn title_row_keeps_marks_and_position() {
+    let body = "Body line.\n".repeat(60);
+    let source = format!("#+TITLE: Top title\n\n* About\n{body}");
+    let mut app = App::new(&source, Path::new("x.org"), 80, 20);
+    assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
+    app.set_point_row(0);
+    assert!(app.position_indicator().starts_with("1/"));
+    app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+    assert!(app.cursor > 0);
+    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    assert_eq!(app.cursor, 0);
+
+    let mut late = App::new(LATE_TITLE_SOURCE, Path::new("x.org"), 80, 24);
+    let intro = plain_rows(&late)
+        .iter()
+        .position(|row| row.contains("Intro paragraph"))
+        .unwrap();
+    for row in [0, intro] {
+        let mark = late.mark_at(row, 0).unwrap();
+        assert_eq!(late.row_for_mark(&mark), Some(row), "row {row}");
+        late.cursor = row;
+        assert!(late.position_indicator().starts_with("1/"));
+    }
+    late.cursor = intro;
+    late.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+    late.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    assert_eq!(late.cursor, intro);
+}
+
+#[test]
+fn distinct_org_title_suppression_boundaries() {
+    let title = |source: &str| {
+        let app = App::new(source, Path::new("x.org"), 80, 24);
+        crate::tui::distinct_org_title(&app)
+    };
+    assert_eq!(title("#+TITLE: Alpha\n* Alpha\n"), None);
+    assert_eq!(title("#+TITLE: alpha plan\n* ALPHA PLAN\n"), None);
+    assert_eq!(title("#+TITLE: Plan\n* TODO The plan for today\n"), None);
+    assert_eq!(
+        title("#+TITLE: Plan for today\n* Plan\n").as_deref(),
+        Some("Plan for today")
+    );
+    assert_eq!(title("#+TITLE: Notes\nBody.\n").as_deref(), Some("Notes"));
+    assert_eq!(
+        title("#+TITLE: [[https://example.com][Alpha]]\n* Alpha\n"),
+        None
+    );
+    assert_eq!(title("Body.\n* Alpha\n"), None);
+}
+
+#[test]
+fn long_org_title_draws_at_narrow_terminal_widths() {
+    let source = format!(
+        "#+TITLE: {}\n* Root decision\nBody.\n",
+        "A proposed rendering architecture with a deliberately long title"
+    );
+    for width in [20, 54, 80] {
+        let mut app = App::new(
+            &source,
+            Path::new("docs/adr-0001-render-system.org"),
+            width,
+            18,
+        );
+        assert!(app.rows()[0].contains("Title:"));
+        app.draw(&mut Canvas::new(200, 60)).unwrap();
+        app.top = 1;
+        app.draw(&mut Canvas::new(200, 60)).unwrap();
+    }
+}
