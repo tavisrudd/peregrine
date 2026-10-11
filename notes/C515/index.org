@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C515
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C512 frame checker triage
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a1297b-7962-7555-9907-2249696436ef
 :ADDED: [2026-10-10 Sat 22:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-11 Sun 15:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C515 — Frame checker dump keeps the one-key-at-a-time capture
 #+date: 2026-10-10
@@ -35,11 +40,32 @@ Allowed paths: =scripts/frame_check.py= and its tests.
 Gate: a stage-run dump holds both captures under distinct names, with a unit
 test.
 
-* TODO Frame checker dump keeps the one-key-at-a-time capture
+* DONE Frame checker dump keeps the one-key-at-a-time capture
 :PROPERTIES:
 :ID: org:01a1297b-7962-7555-9907-22465e9c1c26
 :ADDED: [2026-10-10 Sat 22:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-11 Sun 15:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
 Write the one-key-at-a-time capture next to the burst capture when =--dump= is
 given.
+
+Stage dumps retain both terminal streams and their replayed frames. The burst
+keeps its existing filename stem; the one-key-at-a-time capture uses the same
+stem with =-settled= appended. One writer owns both dump formats, so comparison
+captures retain the same timestamp and current-line annotations as burst dumps.
+
+The regression drives the checker with distinct terminal end states and uses
+its actual frame decoder. It verifies separate raw bytes and readable frame
+dumps for both runs, preserves the reported end-state mismatch, and checks
+that disabling dumps writes no files. The change is confined to checker
+artifacts; viewer behavior and capture scheduling are unchanged.
+
+The frame-checker regressions, formatting, workspace tests, clippy with warnings
+denied and card validation pass. The CLI help and measurement context describe
+the additional settled artifacts. Review confirms that both captures use one
+writer and that the original comparison logic and burst filenames are retained.

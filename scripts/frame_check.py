@@ -831,6 +831,18 @@ def point_moves(shown: list[Frame], runs: list, keys: list[float]) -> list[tuple
     return moves
 
 
+def dump_capture(dump: Path | None, name: str, captured: Capture, shown: list[Frame]) -> None:
+    """Save one capture's terminal bytes and replayed frames under its own name."""
+    if dump is not None:
+        dump.mkdir(parents=True, exist_ok=True)
+        (dump / f"{name}.raw").write_bytes(captured.raw)
+        with (dump / f"{name}.frames").open("w") as out:
+            for frame in shown:
+                first, last = layout(frame)
+                out.write(f"=== frame {frame.index} at {frame.at:.3f} current {current_rows(frame, first, last)}\n")
+                out.write("\n".join(f"{y:2} {row}" for y, row in enumerate(frame.rows)) + "\n")
+
+
 def check(name: str, binary: Path, document: Path, width: int, height: int, source: bool,
           runs: list, dump: Path | None = None, layout_changes: bool = False) -> Report:
     """Check one run. With `layout_changes` (folds and drawers change which
@@ -842,14 +854,7 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
     jump = ["--jump", f"line:{narrow_line(document)}"] if narrow else []
     captured = capture(binary, document, width, height, runs, jump)
     shown = frames(captured, width, height, report)
-    if dump is not None:
-        dump.mkdir(parents=True, exist_ok=True)
-        (dump / f"{name}.raw").write_bytes(captured.raw)
-        with (dump / f"{name}.frames").open("w") as out:
-            for frame in shown:
-                first, last = layout(frame)
-                out.write(f"=== frame {frame.index} at {frame.at:.3f} current {current_rows(frame, first, last)}\n")
-                out.write("\n".join(f"{y:2} {row}" for y, row in enumerate(frame.rows)) + "\n")
+    dump_capture(dump, name, captured, shown)
     report.frames = len(shown)
     # The contents are narrower than the terminal in some views; keep the
     # reference width that places the most rows.
@@ -923,8 +928,10 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
             report.add(frame, "key refused", frame.rows[-1].strip()[:60])
     if runs is STAGE_RUNS and shown:
         # The keys given one at a time, each after the one before settled.
-        settled = frames(capture(binary, document, width, height, one_at_a_time(runs)), width, height,
-                         Report(f"{name}-settled"))
+        settled_capture = capture(binary, document, width, height, one_at_a_time(runs))
+        settled_name = f"{name}-settled"
+        settled = frames(settled_capture, width, height, Report(settled_name))
+        dump_capture(dump, settled_name, settled_capture, settled)
         # The echo row aside, which only the burst's last key names.
         fast, slow = shown[-1], settled[-1]
         for y in range(height - 1):
@@ -947,6 +954,45 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
                 f"least coloured in frames {ranked[0][1][:6]}, most in {ranked[-1][1][:6]}: {text.strip()[:60]!r}"
             )
     return report
+
+
+class CaptureDumpTests(unittest.TestCase):
+    def test_stage_dump_preserves_both_end_states(self):
+        from unittest.mock import patch
+
+        def terminal_capture(text):
+            raw = FRAME_BEGIN + b"\x1b[Hheader\r\n" + text.encode() + FRAME_END
+            return Capture(raw, [(len(raw), 0.125)], [])
+
+        burst = terminal_capture("burst final")
+        settled = terminal_capture("settled final")
+        for save in [True, False]:
+            with self.subTest(dump=save), tempfile.TemporaryDirectory() as scratch:
+                dump = Path(scratch)
+                with patch(__name__ + ".capture", side_effect=[burst, settled]) as take, \
+                        patch(__name__ + ".reference_rows", return_value={
+                            "burst final": [0], "settled final": [0],
+                        }):
+                    report = check("stage", Path("viewer"), Path("document.org"), 20, 5,
+                                   False, STAGE_RUNS, dump if save else None, True)
+                self.assertEqual(take.call_args_list[0].args[4], STAGE_RUNS)
+                self.assertEqual(take.call_args_list[1].args[4], one_at_a_time(STAGE_RUNS))
+                self.assertTrue(any("burst ends elsewhere" in item for item in report.findings))
+                if save:
+                    self.assertEqual(sorted(path.name for path in dump.iterdir()), [
+                        "stage-settled.frames", "stage-settled.raw", "stage.frames", "stage.raw",
+                    ])
+                    for name, captured, final, other in [
+                        ("stage", burst, "burst final", "settled final"),
+                        ("stage-settled", settled, "settled final", "burst final"),
+                    ]:
+                        self.assertEqual((dump / f"{name}.raw").read_bytes(), captured.raw)
+                        replay = (dump / f"{name}.frames").read_text()
+                        self.assertIn("=== frame 0 at 0.125", replay)
+                        self.assertIn(final, replay)
+                        self.assertNotIn(other, replay)
+                else:
+                    self.assertEqual(list(dump.iterdir()), [])
 
 
 def rust_baseline(scratch: Path) -> Path:
@@ -974,7 +1020,8 @@ def main() -> int:
     parser.add_argument("--org", type=Path, help="Org file to scroll (default: a generated one with Babel blocks)")
     parser.add_argument("--widths", default="100,54")
     parser.add_argument("--height", type=int, default=30)
-    parser.add_argument("--dump", type=Path, help="write each run's raw bytes and replayed frames here")
+    parser.add_argument("--dump", type=Path,
+                        help="write raw bytes and replayed frames, including settled stage comparisons")
     parser.add_argument("--write-org", type=Path, help="write the generated Org file here and exit")
     parser.add_argument("--runs", default="scroll,folds,jumps,narrow,stage",
                         help="comma-separated subset of scroll,folds,jumps,narrow,stage")

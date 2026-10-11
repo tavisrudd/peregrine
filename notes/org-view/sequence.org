@@ -83,7 +83,6 @@ One implementer per group; each card is its own commit.
 
 Test and benchmark hygiene (one group):
 
-- [[file:../C515/index.org][C515]] — Frame checker dump keeps the one-key-at-a-time capture.
 
 Stage waiting (one group):
 

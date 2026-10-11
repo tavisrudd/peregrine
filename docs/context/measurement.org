@@ -74,6 +74,9 @@ canonical title preparation through the usual output-parity comparison.
   (=d=), narrowing (=z=), element cycling (TAB), global cycling (S-TAB), and
   child folding (M-Right/M-Left) retain their direct bindings. Stage replay
   keeps resize and command bursts and compares them with settled commands.
+  With =--dump=, the burst keeps its =<name>.raw= and =<name>.frames= files;
+  the one-key-at-a-time comparison writes =<name>-settled.raw= and
+  =<name>-settled.frames= through the same dump writer.
   Command-palette focus exempts only the missing contents-highlight check;
   duplicate highlights and other consistency checks remain enabled. Capture
   waits for 1.2 seconds of quiet after named-command staging. A 0.4-second
