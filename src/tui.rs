@@ -5066,8 +5066,7 @@ fn run_companion_command(
             _ => false,
         };
     if waits_for_layout {
-        debug_assert!(nav.stage_wait.is_none());
-        nav.stage_wait = Some(command);
+        nav.wait_for_stage(command, None);
         return Ok(true);
     }
     if command == ViewCommand::ToggleTree
@@ -7144,17 +7143,7 @@ fn run_core(
         if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
             root_path = root;
         }
-        if !runtime.navigation.staging()
-            && runtime.navigation.stage_wait.is_some_and(|command| {
-                command.is_window_command() || cursor_dispatch::is_cursor_command(command)
-            })
-        {
-            // A window or cursor command waited for the stage; run it by name
-            // through the keys.
-            runtime.frame.input.deferred_command = runtime.navigation.stage_wait.take();
-            runtime.frame.input.deferred_event =
-                Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
-        }
+        cursor_dispatch::replay_stage_command(&mut runtime);
         if runtime.frame.input.deferred_event.is_none() {
             let (ran, key) = run_waiting_command(
                 &mut runtime.navigation,
@@ -9744,7 +9733,7 @@ fn run_core(
                                 Some(frame_state::WindowWait::Command(command));
                         } else if runtime.navigation.staging() {
                             // The window's stage lands first; later input waits.
-                            runtime.navigation.stage_wait = Some(command);
+                            runtime.navigation.wait_for_stage(command, Some(key));
                         } else if runtime.run_window_command(command)
                             == frame_state::WindowChange::Refit
                         {

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C518
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C513 discovery
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a129c3-a1e0-74a0-b56f-fbe8f3ea528a
 :ADDED: [2026-10-11 Sun 00:00]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-11 Sun 15:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C518 — Stage-wait replay keeps the original key
 #+date: 2026-10-11
@@ -39,11 +44,77 @@ in the event loop (=src/tui.rs=) and =src/tui/cursor_dispatch.rs=.
 Gate: a replayed command carries its original key event; a test shows a held
 motion that started during a stage batches its followers after replay.
 
-* TODO Stage-wait replay keeps the original key
+* DONE Stage-wait replay keeps the original key
 :PROPERTIES:
 :ID: org:01a129c3-a1e0-74a0-b56f-fbe59e0a6ba2
 :ADDED: [2026-10-11 Sun 00:00]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-11 Sun 15:42] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
 Store the key event beside the waiting command and replay it instead of a null
 key.
+
+Keyed cursor and window waits retain the full original event in Navigation's
+existing named wait slot. A single replay adapter transfers both into the
+frame's existing deferred slots after the stage ends and clears the attachment.
+Visibility commands retain their existing named replay. No worker, queue or
+buffer-state owner is added.
+
+The regression uses the existing frame-runtime fixtures to hold a document
+stage at an edge, queue matching followers and release the wait. It exercises
+the event-loop replay adapter at desktop and phone widths in both directions,
+with Press and Repeat events. Admission and replay have zero-allocation checks.
+Separate coverage checks window-key modifiers and unkeyed fallback after the
+original event is consumed. The only additional implementation path is the
+regression fixture in the frame-state test module.
+
+The cost estimate is one fixed-size optional key event beside the existing
+waiting command. Ordinary motion keeps the same batching loop; a waited motion
+regains its original chord and uses the existing bounded forecast. Retaining
+and transferring the event requires no allocation, row copying or extra source
+scan, so ordinary movement and drawing should have unchanged cost.
+
+Formatting, workspace tests, clippy with warnings denied and card validation
+pass. The counted-arrow PTY checker passes for Org and source views at desktop
+and phone widths with legacy and Kitty protocols. A private terminal sent eight
+held steps immediately after a large fold stage, checked the exact landing,
+reversed the run and restored full body visibility. Both widths' captures and
+screenshots show one current line at the counted target.
+
+The stage frame checker reports no findings for Org or Markdown at either
+width. Retaining the key does not alter command-name resolution, stage adoption,
+visibility replay or the existing release and binding barriers.
+
+The retained release comparison used clean control =5d063446d01d= and this fix
+as a working-tree candidate, both retained with their test executables under
+rustc 1.99.0. The candidate also contained the unrelated documentation edit in
+[[file:../C516/index.org][C516]], which remains outside this commit.
+
+Six interleaved rounds on CPU 18 used six corpus path layouts, disabled address
+randomization and fully enabled counters. Colored print output was identical
+at widths 100 and 54. Median per-copy instruction ratios ranged from 0.9978 to
+1.0012 across the README and window plan, within the null and layout spread.
+Median cycle ratios ranged from 0.9903 to 1.0025, with ranges overlapping one.
+Load averaged 6.66 to 6.90. This is a wash, with no measured regression.
+
+The retained source-scroll sweep used the frozen TUI root at =c6416e1d=, at
+100 by 30 and 54 by 30. Every arm preserved output parity and completed without
+failures. Candidate median frame times were 24 to 32 microseconds, versus 24 to
+31.5 for control and 24 to 32 for the null. Cold cases retained occasional frames
+over eight milliseconds in all arms. These are in-memory draw observations,
+not physical terminal latency or a measurement of stage-wait replay. The latter
+is covered by the functional batching and zero-allocation regressions.
+
+The print corpus SHA-256 values were:
+- README: =3f9f50238c22519cf9c575877f1504cb7e1cefe755ec52bb222604b52183cdde=.
+- Window plan: =e1391dbea57efb409669d86eb97708fad8ad67f0d7238a45997cf6e37fa861f8=.
+The frozen Rust source SHA-256 was
+=723e2431f1ac961454e3056d88a72538b79b30182898d6fe900add9092cdb268=.
+The [[file-rev:5d063446:scripts/bench_ab.py][comparison harness]] ran with
+=--rounds 6 --scroll-rounds 6 --synthetic-blocks 0 --widths 100,54=, the two
+committed print documents, both retained test executables and the
+[[id:org:22430a68-4598-45d3-95a2-6520e41befb2][frozen source-scroll workload]].

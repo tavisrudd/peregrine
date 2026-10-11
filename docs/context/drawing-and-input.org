@@ -90,8 +90,11 @@ wake. Tree-only views and viewport previews always answer with point.
   point's content anchor (=CursorVisibility::content_anchor=), not its cell, so
   the frame that restores a hidden point after an unfold given just before it
   does not cancel it. A fresh command given while the document stages waits in
-  =Navigation::stage_wait= like a fold command and replays by name once the
-  stage lands; a staged preview proves no point to move from. Minibuffer
+  =Navigation::stage_wait= like a fold command and replays by name with its
+  original key event once the stage lands; a staged preview proves no point to
+  move from. Cursor and window waits transfer their command and optional key
+  through one adapter into the frame's existing deferred slots. The event
+  retains code, modifiers, kind and state, so held followers remain batchable. Minibuffer
   editing retains its own keymap precedence. Fresh Up/Down commands in a focused tree use
   the shared companion controller; pending contents commands retain their
   original owner and cannot move a newly focused tree.

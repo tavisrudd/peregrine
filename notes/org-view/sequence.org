@@ -86,7 +86,6 @@ Test and benchmark hygiene (one group):
 
 Stage waiting (one group):
 
-- [[file:../C518/index.org][C518]] — Stage-wait replay keeps the original key.
 - [[file:../C517/index.org][C517]] — Stage results wake the event loop.
 
 

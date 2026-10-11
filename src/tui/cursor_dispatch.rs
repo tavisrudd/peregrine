@@ -34,8 +34,30 @@ fn cursor_command(command: ViewCommand) -> Option<CursorCommand> {
 }
 
 /// A command this dispatcher runs; one that waited for a stage replays by name.
-pub(super) fn is_cursor_command(command: ViewCommand) -> bool {
+fn is_cursor_command(command: ViewCommand) -> bool {
     cursor_command(command).is_some()
+}
+
+/// Transfer a landed key-driven wait to the frame's existing replay slots.
+/// Retaining the original event lets cursor replay recognize held followers.
+pub(super) fn replay_stage_command(runtime: &mut SessionRuntime) {
+    if runtime.navigation.staging()
+        || !runtime
+            .navigation
+            .stage_wait
+            .is_some_and(|command| command.is_window_command() || is_cursor_command(command))
+    {
+        return;
+    }
+    let (command, key) = runtime.navigation.take_stage_wait().unwrap();
+    runtime.frame.input.deferred_command = Some(command);
+    runtime.frame.input.deferred_event =
+        Some(crossterm::event::Event::Key(key.unwrap_or_else(|| {
+            crossterm::event::KeyEvent::new(
+                crossterm::event::KeyCode::Null,
+                crossterm::event::KeyModifiers::NONE,
+            )
+        })));
 }
 
 fn same_owner(a: &Witness, b: &Witness) -> bool {
@@ -224,7 +246,7 @@ pub(super) fn run(
         // As a fold command given during a stage, a fresh motion waits for
         // the stage to land and then runs on the whole view; the input after
         // it waits behind it. A staged preview proves no point to move from.
-        runtime.navigation.stage_wait = Some(command);
+        runtime.navigation.wait_for_stage(command, key);
         return;
     }
     let key = runtime.frame.input.pending_cursor.as_ref().and_then(|pending| pending.key)

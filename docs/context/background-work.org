@@ -239,6 +239,9 @@ ordinary runner's ownership.
   typeahead queue (shared with the first source file's open), so frames
   never mix the two states and no key is lost or reordered. While a
   command waits, the landing stage is adopted before further input is read.
+  Key-driven cursor and window waits retain their original event beside the
+  command; consuming the wait clears both before frame replay. Unkeyed named
+  actions retain their existing synthetic-event policy.
   The cost is latency: the command runs once the stage lands, about 90 ms
   after a resize for a 2.5 MB Org file (release), and a burst of fold keys
   on such a file runs one stage per key; none is coalesced, since each

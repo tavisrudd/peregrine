@@ -828,7 +828,8 @@ behavior. `C-f` and `C-b` are also available as `M-x forward-char` and
 
 Held Up and Down keys retain each row step while scrolling at the viewport edge.
 Consecutive repeats can share a frame; changing direction or issuing another
-command keeps its place in the input order.
+command keeps its place in the input order. A held run that starts during a
+document layout change resumes as the same run when the layout is ready.
 
 When a visibility change hides point, the window temporarily uses a nearby visible
 point. Revealing the content restores the original point if you have not moved in

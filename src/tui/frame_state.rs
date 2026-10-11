@@ -2219,6 +2219,96 @@ mod tests {
     }
 
     #[test]
+    fn staged_edge_arrows_replay_the_original_event_and_batch_followers() {
+        let fixture = Fixture::new("cursor-stage-edge-batch");
+        for width in [100, 54] {
+            for forward in [false, true] {
+                for kind in [KeyEventKind::Press, KeyEventKind::Repeat] {
+                    let command = if forward {
+                        ViewCommand::LineDown
+                    } else {
+                        ViewCommand::LineUp
+                    };
+                    let count = 8;
+                    let mut ordered = session(&fixture, width);
+                    move_from_edge(&mut ordered, width, forward, count, 0);
+                    let expected = cursor_state(&ordered);
+
+                    let mut waited = session(&fixture, width);
+                    set_cursor_to_edge(&mut waited, forward);
+                    present_cursor_frame(&mut waited, width);
+                    let (_sender, receiver) = std::sync::mpsc::channel();
+                    waited.navigation.stage_rx = Some(receiver.into());
+                    let mut original = arrow_key(forward, kind);
+                    original.state = crossterm::event::KeyEventState::CAPS_LOCK;
+                    for _ in 1..count {
+                        waited
+                            .frame
+                            .input
+                            .typeahead
+                            .push_back(Event::Key(arrow_key(forward, KeyEventKind::Repeat)));
+                    }
+                    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                        cursor_dispatch::run(&mut waited, command, Some(original));
+                        cursor_dispatch::replay_stage_command(&mut waited);
+                    });
+                    assert_eq!(allocations, 0, "stage admission and blocked replay");
+                    assert_eq!(waited.navigation.stage_wait, Some(command));
+                    assert!(waited.frame.input.deferred_event.is_none());
+                    assert!(waited.frame.input.pending_cursor.is_none());
+                    assert_eq!(waited.frame.input.typeahead.len(), count - 1);
+
+                    // Adoption releases the wait; replay uses the event-loop adapter.
+                    waited.navigation.stage_rx = None;
+                    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                        cursor_dispatch::replay_stage_command(&mut waited);
+                    });
+                    assert_eq!(allocations, 0, "landed stage replay");
+                    assert_eq!(waited.frame.input.deferred_command.take(), Some(command));
+                    assert_eq!(
+                        waited.frame.input.deferred_event.take(),
+                        Some(Event::Key(original))
+                    );
+                    assert!(waited.navigation.stage_wait.is_none());
+                    dispatch_and_drain(&mut waited, command, original);
+                    assert!(waited.frame.input.typeahead.is_empty());
+                    assert_eq!(cursor_state(&waited), expected,
+                        "staged and ordered edge motion differ: width={width}, forward={forward}, kind={kind:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stage_window_replay_keeps_modifiers_and_clears_the_event() {
+        let fixture = Fixture::new("window-stage-key");
+        let mut runtime = session(&fixture, 100);
+        let original =
+            KeyEvent::new_with_kind(KeyCode::Char('o'), KeyModifiers::ALT, KeyEventKind::Repeat);
+        runtime
+            .navigation
+            .wait_for_stage(ViewCommand::OtherWindow, Some(original));
+        cursor_dispatch::replay_stage_command(&mut runtime);
+        assert_eq!(
+            runtime.frame.input.deferred_command.take(),
+            Some(ViewCommand::OtherWindow)
+        );
+        assert_eq!(
+            runtime.frame.input.deferred_event.take(),
+            Some(Event::Key(original))
+        );
+        assert!(runtime.navigation.take_stage_wait().is_none());
+        runtime
+            .navigation
+            .wait_for_stage(ViewCommand::OtherWindow, None);
+        cursor_dispatch::replay_stage_command(&mut runtime);
+        assert_eq!(
+            runtime.frame.input.deferred_event.take(),
+            Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),))
+        );
+    }
+
+    #[test]
     fn cursor_batches_stop_at_release_direction_prefix_modifier_and_click_barriers() {
         let fixture = Fixture::new("cursor-edge-barriers");
         let prefix = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
