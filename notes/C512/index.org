@@ -58,3 +58,20 @@ positives are fixed in the checker.
 2. For each finding category, decide whether it is a viewer defect, timing
    noise or a checker false positive.
 3. Start with the stage end-state difference, which timing does not explain.
+
+Delivered: a release build on a quiet host reproduced every finding category
+except the colouring lag, identically in each repeat, and showed one more
+(text outside the Markdown narrowing). Details and repros are in
+[[file:report--frame-check-triage.org][the triage report]].
+
+| Finding category                            | Verdict                | Next step                         |
+|---------------------------------------------+------------------------+-----------------------------------|
+| Colouring lag, Rust jump run, 54 columns    | Timing noise           | None; clean in every release run  |
+| Stage burst ends elsewhere (Org, Markdown)  | Viewer defect          | Card: lost Down after an unfold   |
+| Scroll header mismatch (Org, Markdown, 100) | Checker false positive | Fixed: headers compared per phase |
+| Text outside the narrowing (Markdown)       | Viewer defect          | Card: =f 1= leaves the narrowing  |
+
+The stage difference has one cause: a Down written together with an =S-TAB=
+or =f 0= that unfolds point's text is lost. The header fix compares document
+headers within one anchor phase, which is the gate of
+[[file:../C444/index.org][the header anchor card]].

@@ -456,11 +456,11 @@ measure physical key release, display or SSH transport.
 choom -n 1000 -- python3 scripts/arrow_motion_check.py --binary target/debug/org-view
 #+end_src
 
-The document-header equivalence in =frame_check.py= currently conflates fast
-top-row and resting point anchors at the same viewport/current row. It can
-report legitimate header transitions in both retained control and candidate;
-[[file:../../notes/C444/index.org][the checker correction]] tracks this limitation.
-Row, color and current-line checks remain useful independently.
+The document-header equivalence in =frame_check.py= compares headers only
+within one anchor phase: the fast top-row anchor and the resting point anchor
+may name different headers at the same viewport and current row. Frames within
+the clock slack of the fast-scroll gap's end belong to neither phase and are not
+compared.
 
 * Standalone picker
 :PROPERTIES:

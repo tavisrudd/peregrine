@@ -17,7 +17,9 @@ a virtual screen (pyte), and every frame is checked:
 - one current line once point has moved, and in a source file it sits on
   the line the echo area's position names;
 - in Org and Markdown the header is the same in every frame with the same
-  offset and current row (the header follows point); in a source file the
+  offset, current row and anchor phase (the header follows the top row
+  while the viewer scrolls fast and point at rest; frames the clock cannot
+  place in either phase are not compared); in a source file the
   header never names a symbol point has left (from the `--tree` outline).
   Either may differ only while the header holds a shrinking breadcrumb: the
   header the frame before showed, while the viewer scrolls fast (scroll keys
@@ -568,6 +570,35 @@ class ReferenceRowsTests(unittest.TestCase):
         self.assertEqual(dict(rows), {"a       漢": [0], "second": [1]})
 
 
+class HeaderAnchorTests(unittest.TestCase):
+    # Two page keys 50 ms apart: the header follows the top row until the
+    # fast-scroll gap after the last key has passed, then point.
+    KEYS = [0.0, 0.05]
+
+    def placed(self, *frames: tuple[float, str]) -> list:
+        return [(Frame(index, at, [header], [], []), (40, 27), False)
+                for index, (at, header) in enumerate(frames)]
+
+    def test_anchor_phase_leaves_the_gap_boundary_undecided(self):
+        self.assertEqual(anchor_phase(self.KEYS, 0.07), "fast")
+        self.assertIsNone(anchor_phase(self.KEYS, 0.17))
+        self.assertEqual(anchor_phase(self.KEYS, 0.30), "rest")
+        self.assertEqual(anchor_phase([0.0], 0.01), "rest")
+        self.assertEqual(anchor_phase([0.0, 0.3], 0.31), "rest")
+
+    def test_top_row_header_then_point_header_at_one_state_passes(self):
+        reasons = document_header_mismatches(
+            self.placed((0.07, "TODO Item 12"), (0.17, ""), (0.30, ""), (0.35, "")), self.KEYS)
+        self.assertEqual(reasons, {0: None, 1: None, 2: None, 3: None})
+
+    def test_same_phase_mismatch_still_fails(self):
+        reasons = document_header_mismatches(
+            self.placed((0.30, ""), (0.35, ""), (0.40, "TODO Item 12")), self.KEYS)
+        self.assertIsNone(reasons[0])
+        self.assertIn("usually ''", reasons[2])
+        self.assertIn("(rest)", reasons[2])
+
+
 def source_symbols(binary: Path, document: Path) -> list[tuple[int, int, str]]:
     """The source outline as (line, depth, label), from `--tree`."""
     tree = subprocess.run([str(binary), "--tree", str(document)], check=True, capture_output=True, text=True).stdout
@@ -607,6 +638,55 @@ def scrolling_fast(keys: list[float], at: float) -> bool:
         return False
     before, last = written[-2:]
     return last - before <= FAST_GAP_S + CLOCK_SLACK_S and at - last <= FAST_GAP_S + CLOCK_SLACK_S
+
+
+def anchor_phase(keys: list[float], at: float) -> str | None:
+    """Which position a document header follows at `at`: "fast" (the
+    window's top row, while the latest two keys and the frame fall within
+    the fast-scroll gap), "rest" (point), or None when the clock slack
+    cannot tell them apart. The header changes from the top row's to
+    point's at the end of fast scrolling without any other change, so
+    headers are compared only within one phase."""
+    written = [key for key in keys if key <= at]
+    if len(written) < 2:
+        return "rest"
+    before, last = written[-2:]
+    gaps = (last - before, at - last)
+    if all(gap <= FAST_GAP_S - CLOCK_SLACK_S for gap in gaps):
+        return "fast"
+    if any(gap > FAST_GAP_S + CLOCK_SLACK_S for gap in gaps):
+        return "rest"
+    return None
+
+
+def document_header_mismatches(placed: list[tuple[Frame, tuple, bool]],
+                               keys: list[float]) -> dict[int, str | None]:
+    """Why each placed frame's document header is wrong, by frame index.
+
+    `placed` is each placed frame with its state (offset and current row)
+    and whether a hold may have carried its header over (the frame before's
+    header, while scrolling fast); carried headers are counted apart. A
+    header is wrong when it differs from the usual header of the frames at
+    the same state in the same anchor phase. A frame whose phase the clock
+    cannot tell is not compared.
+    """
+    header_at: dict[tuple, Counter] = defaultdict(Counter)
+    carried_at: dict[tuple, Counter] = defaultdict(Counter)
+    phased = [(frame, (*state, anchor_phase(keys, frame.at)), carried) for frame, state, carried in placed]
+    for frame, key, carried in phased:
+        if key[-1] is not None:
+            (carried_at if carried else header_at)[key][frame.rows[0]] += 1
+    reasons: dict[int, str | None] = {}
+    for frame, key, _ in phased:
+        reasons[frame.index] = None
+        if key[-1] is None:
+            continue
+        headers = header_at[key] or carried_at[key]
+        usual = headers.most_common(1)[0][0]
+        if len(headers + carried_at[key]) > 1 and frame.rows[0] != usual:
+            reasons[frame.index] = (f"{frame.rows[0].strip()!r}, usually {usual.strip()!r} "
+                                    f"at this offset, point and anchor ({key[-1]})")
+    return reasons
 
 
 def held_headers(placed: list[tuple[Frame, bool]], keys: list[float]) -> list[tuple[Frame, str]]:
@@ -785,10 +865,6 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         inside = reference_rows(binary, document, reference_width, source, [*jump, "--zoom"])
         outside = {text for text in reference if text.strip() and text not in inside}
     symbols = source_symbols(binary, document) if source else []
-    # The headers seen at each state; those a hold may have carried over
-    # (the frame before's header, while scrolling fast) are counted apart.
-    header_at: dict[tuple[int, int | None], Counter] = defaultdict(Counter)
-    carried_at: dict[tuple[int, int | None], Counter] = defaultdict(Counter)
     previous_header = None
     colour_at: dict[tuple[int, str], dict[tuple[str, ...], list[int]]] = defaultdict(lambda: defaultdict(list))
     placed = []
@@ -814,8 +890,7 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         if k is None:
             continue
         state = (k, current[0] if len(current) == 1 else None)
-        placed.append((frame, state))
-        (carried_at if carried else header_at)[state][frame.rows[0]] += 1
+        placed.append((frame, state, carried))
         for y in range(first, last):
             text = frame.rows[y]
             seen = colours(frame.fg[y], frame.bg[y], text) if text.strip() else None
@@ -833,15 +908,12 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
                 report.add(frame, "current line disagrees with the echo position",
                            f"row {current[0]}, echo {echo.group(0)} puts it on row {expected}")
     # In a source file the header is checked against point (`symbol_left`),
-    # in a document against the usual header at the same offset and point.
-    def wrong(frame: Frame, state) -> str | None:
-        if source:
-            return left_symbol.get(frame.index)
-        headers = header_at[state] or carried_at[state]
-        usual = headers.most_common(1)[0][0]
-        if len(headers + carried_at[state]) > 1 and frame.rows[0] != usual:
-            return f"{frame.rows[0].strip()!r}, usually {usual.strip()!r} at this offset and point"
-        return None
+    # in a document against the usual header at the same offset, point and
+    # anchor phase.
+    if source:
+        reasons = {frame.index: left_symbol.get(frame.index) for frame, _, _ in placed}
+    else:
+        reasons = document_header_mismatches(placed, captured.keys)
 
     for frame, before, after in point_moves(shown, runs, captured.keys) if layout_changes else []:
         report.add(frame, "point moved twice for one key",
@@ -861,9 +933,8 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
                            f"row {y}: {fast.rows[y].strip()[:50]!r}, one at a time "
                            f"{slow.rows[y].strip()[:50]!r}")
                 break
-    reasons = {frame.index: wrong(frame, state) for frame, state in placed}
     kind = "header names a symbol point has left" if source else "header does not match the top row"
-    not_held = held_headers([(frame, bool(reasons[frame.index])) for frame, _ in placed], captured.keys)
+    not_held = held_headers([(frame, bool(reasons[frame.index])) for frame, _, _ in placed], captured.keys)
     report.held = sum(bool(reason) for reason in reasons.values()) - len(not_held)
     for frame, why in not_held:
         report.add(frame, kind, f"{reasons[frame.index]} ({why})")

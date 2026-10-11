@@ -1,0 +1,133 @@
+#+title: Frame checker findings triage
+#+date: 2026-10-10
+
+* Summary
+:PROPERTIES:
+:ID: org:01a12978-faf9-70fb-8176-df7933739586
+:ADDED: [2026-10-10 Sat 22:39]
+:END:
+
+A release build of =scripts/frame_check.py='s runs, at 100 and 54 columns on a
+quiet host, reproduced the stage end-state differences and the Org and
+Markdown scroll header findings exactly in every repeat. The Rust colouring
+lag seen on a loaded debug build never appeared. The release runs also showed
+a finding the debug run did not report: text outside the narrowing in the
+Markdown narrow run, at both widths, in every repeat.
+
+| Finding category                            | Verdict                 | Next step                          |
+|---------------------------------------------+-------------------------+------------------------------------|
+| Colouring lag, Rust jump run, 54 columns    | Timing noise            | None; clean in every release run   |
+| Stage burst ends elsewhere (Org, Markdown)  | Viewer defect           | Card: lost Down after an unfold    |
+| Scroll header mismatch (Org, Markdown, 100) | Checker false positive  | Fixed: headers compared per phase  |
+| Text outside the narrowing (Markdown)       | Viewer defect           | Card: =f 1= leaves the narrowing   |
+
+* Colouring lag
+:PROPERTIES:
+:ID: org:01a12978-faf9-70fb-8176-df782b42af02
+:ADDED: [2026-10-10 Sat 22:39]
+:END:
+
+The checker reports a row drawn with several colourings at one document
+offset. On the debug build under build load the Rust jump run at phone width
+drew some rows plain before their highlighting arrived. Release runs of the
+Rust scroll and jump runs at both widths had no findings in any repeat, so the
+lag comes from the unoptimised highlighter on a loaded host, not from the
+draw path. The check itself is sound: it is the "plain before its colour
+arrives" invariant of [[file-rev:902add45:performance.org][performance.org]]. Run
+the checker against a release binary.
+
+* Stage burst end state
+:PROPERTIES:
+:ID: org:01a12978-faf9-70fb-8176-df77b7fd9969
+:ADDED: [2026-10-10 Sat 22:39]
+:END:
+
+The stage run's last burst writes a resize, =S-TAB=, Down and the
+=outline-hide-entry= command back to back while the buffer is in OVERVIEW. The
+burst ends with point one movement short of the same keys given one at a
+time: the Down is lost. Every other difference in the final screens (the
+Markdown header row, the Org current-line row, the Org scroll offset at 54
+columns) follows from that one missing movement.
+
+The resize is not needed. On the generated Org fixture
+(=frame_check.py --write-org=) at 100x30:
+
+1. Page Down three times; point is on line 50, the closing =}= of Item 0's
+   source block.
+2. =S-TAB= once: OVERVIEW.
+3. Write =S-TAB= and Down together (=tmux send-keys BTab Down=).
+
+Expected: SHOW ALL with point on line 52, the blank line below the block, as
+when Down follows after the =S-TAB= has drawn. Observed: SHOW ALL with point
+still on line 50. =f 0= followed at once by Down loses the Down the same way.
+=S-TAB= from SHOW ALL to OVERVIEW followed by Down, and =d= or a resize
+followed by Down, keep it. So a motion key that arrives while an unfold
+reveals point's hidden text is dropped. The likely owners are the pending
+cursor motion in =src/tui/cursor_dispatch.rs= and its interaction with
+=run_org_cycle= and =run_fold_depth= in =src/tui/visibility_dispatch.rs=.
+
+Proposed card: "Down given right after an unfold is lost".
+
+* Scroll header mismatch
+:PROPERTIES:
+:ID: org:01a12978-faf9-70fb-8176-df7639cce34a
+:ADDED: [2026-10-10 Sat 22:39]
+:END:
+
+The checker grouped document headers only by scroll offset and current row.
+While the viewer scrolls fast the header follows the window's top row, and
+about a fast-scroll gap after the last key it follows point
+([[file-rev:902add45:src/tui/header_line.rs][the header controller]]). The
+flagged frames are the last fast frame of a page run, with the top row's
+heading, followed one gap later by the resting frame with point's header at
+the same offset and row. Both are correct. This is the limitation
+[[file:../C444/index.org][the header anchor card]] describes.
+
+The checker now compares headers only within one anchor phase (fast or
+rest), and leaves out frames within the clock slack of the gap's end, where
+the phase cannot be told. A different header within one phase still fails.
+The Org and Markdown scroll runs are clean at both widths with the change.
+The change delivers the gate of the header anchor card, which can close with
+this card.
+
+* Text outside the narrowing
+:PROPERTIES:
+:ID: org:01a12978-faf9-70fb-8176-df751216e570
+:ADDED: [2026-10-10 Sat 22:39]
+:END:
+
+The narrow run opens README.md at line 12, narrows to the =Install= section,
+moves to its end, toggles drawers, moves up and sets fold level 1. That frame
+shows =● Use=, the next section, and its text. The narrow target comes from
+the raw =# = line heuristic that
+[[file:../C485/index.org][the Markdown narrowing target card]] replaces (line
+12 is a shell comment in a code block), but the narrowing it produces is the
+real =Install= section and the leaked rows really are outside it, so the
+finding is not a false positive.
+
+Repro at 100x30 (54 columns behaves the same):
+
+1. =ov --jump line:12 README.md=
+2. =z=, =g e=, =d=, Up, =f 1=
+
+Expected: =Install= with its text, nothing after it. Observed: point moves to
+line 47 (=## Use=, the first line after the narrowing) and the window shows
+the =Use= section below =Install=. Without the =d= step, or without the Up,
+=f 1= stays inside. =f 0= afterwards returns to the narrowed view. The likely
+owner is the landing point of a depth fold (=App::landing_heading= and
+=App::depth_folds= in =src/tui.rs=) when point sits at the narrowing's end.
+
+Proposed card: "Fold level inside a narrowing moves point past its end".
+
+* Other observations
+:PROPERTIES:
+:ID: org:01a12978-faf9-70fb-8176-df749e1b671a
+:ADDED: [2026-10-10 Sat 22:39]
+:END:
+
+- In OVERVIEW the current line is drawn on Item 1 while point is on line 50 in
+  Item 0 (Page Down three times, then =S-TAB=, on the generated Org fixture).
+  =S-TAB= to SHOW ALL returns point to line 50. It may share a cause with the
+  lost Down.
+- The checker's stage comparison does not dump the one-at-a-time capture, so
+  =--dump= alone cannot show both end states.
