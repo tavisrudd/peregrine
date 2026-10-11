@@ -16,8 +16,11 @@ and window owners, generic subsystem behavior and mode capabilities. A small
 session loop coordinates phases and applies eligible effects. Each retained
 =App= responsibility needs a reason. This report is a structural audit and a
 proposed plan, not an approved implementation or a whole-project correctness
-review. No runtime source has changed. Independent red-team review found no remaining blocker to presenting the amended
-plan. User acceptance remains the implementation gate on [[file:notes/C501/index.org][the card]].
+review. No runtime source has changed. The
+[[id:org:01a12860-cd39-7306-93a8-7b2b39fd0075][plan review]] is the red-team
+record; its corrections are applied below. The user accepted the plan with
+test extraction as the only implementation slice on
+[[file:notes/C501/index.org][the card]]; later states become separate cards.
 
 * Existing architecture maps
 :PROPERTIES:
@@ -95,6 +98,7 @@ responsibilities, the App API and all inline test families.
 | render + code/table/fused/conversion/provenance/recipe_queries | Org/Markdown row preparation, reference fallback, fused pass, syntax blocks, tables, converter leases, producer/source correspondence | Window Renderer/Layout caches consume buffer facts/folds; ordinary headless output uses same preparation; recipes currently coexist with legacy whole-output maps |
 | latex | Inline/display math and scripts to display text | Pure text adapter; renderer consumes it, no window/session owner |
 | source_outline + data/elisp, commit_outline | Grammar-backed compact symbols/ancestry, JSON/TOML/Elisp outline answers and commit diff symbols | Stateless Symbols capability implementations; generic tree/movement/fold consumers own behavior |
+| query + children | Org query parsing, bounded includes/dependencies and the query provider | Org mode's own query runtime; generated serializer and origin contracts stay outside the evaluator |
 | search_pattern + syntax/properties/content_tests | Parsed Orderless lexical predicates, regex/fuzzy/literal matching, bounded occurrence scratch | Shared pure matching grammar; search, directory content and picker consumers own scope/selection |
 | directory + scan/query/summary/content | Immutable raw-name discovery facts, bounded BFS, filter summaries, ripgrep content predicate verification/extracts | Directory mode implements generic EntrySource; generated-entry controller owns interaction, query/selection/preview per window |
 | pick | Typed accepted file/directory/location records, stamp/byte validation and preflight text/JSONL/NUL encoding | Standalone result boundary; terminal cleanup precedes CLI output |
@@ -156,6 +160,7 @@ acyclic layering. The following reverse edges are present:
 |-----------------+---------------------+--------------------------|
 | [[file-rev:f064346c:src/mode.rs][Modes and SessionData]] | TUI faces, command identifiers, generated-entry contracts, help/log adapters and git_show_content | Mode preparation and command data are physically above their consumers. |
 | [[file-rev:f064346c:src/render.rs][Renderer]] and code/fused/table children | tui::faces | Renderer has no terminal writer, but its theme contract remains UI-hosted. |
+| Renderer, fused/table/code/provenance and directory summary | tui::strip_ansi, a root-level function | The most widely imported lower-to-TUI edge; a pure text function and the cheapest to lower. |
 | [[file-rev:f064346c:src/paths.rs][Paths and target lookup]] | InitialTarget, JumpTarget, org_id_in_file and run_command via TUI | Some edges are parent reexports of lower worker code; target ownership still needs separation. |
 | [[file-rev:f064346c:src/directory.rs][Directory capability]] and children | EntrySource, selection facts, root policy, excerpt highlighting, faces and strip_ansi under TUI | Mode facts and controller/presentation contracts are mixed at the physical boundary. |
 | [[file-rev:f064346c:src/pick.rs][Result protocol]] | TUI selection facts and presenter base64 | Shared result and encoding contracts are physically UI-hosted. |
@@ -374,6 +379,10 @@ The disposition rule is stricter than moving methods to =document_view/=:
   A trait forwarding every App field would preserve the oversized surface.
 - Test-only methods stay test-only; caller convenience does not justify a
   production API.
+
+The tables give each method's role and direct state reach. They do not yet give
+its visibility or callers; add both columns before any placement work, since
+the placement gate requires visibility to be preserved per method.
 
 Here Q denotes a query, M a local/cache mutation, E a command or domain effect,
 and T a test adapter. These classes guide review; receiver mutability alone
@@ -786,17 +795,26 @@ buffer integration; this card can expose its coupling without absorbing it.
 :ID: org:01a1283b-48c5-770d-9b39-43f8c0609e98
 :ADDED: [2026-10-10 Sat 16:52]
 :END:
-Initially place cross-layer suites beneath =src/tui/tests/=, registered as
-test-only direct children of =tui= using explicit path attributes. This keeps
-=tui= as the privacy ancestor and avoids production visibility expansion.
-The directory is organizational; it does not imply a new integration crate.
+Register =#[cfg(test)] mod tests;= in the root, with =src/tui/tests.rs=
+declaring one child per suite under =src/tui/tests/=, as
+[[file-rev:f064346c:src/directory.rs][directory tests]] and
+[[file-rev:f064346c:src/query/provider.rs][query provider tests]] already do.
+Every descendant of =tui= sees its private items and the =pub(super)= items of
+its children, so suites keep today's access with no production visibility
+change. Qualified names become =tui::tests::<suite>::name=. Direct =#[path]=
+children of =tui= are rejected: the suite names =external=, =overlay=,
+=modeline= and =mark_picker= collide with production modules, and suites would
+share the production namespace. The directory is organizational; it does not
+imply a new integration crate.
 Feature-local tests move beside their true owner when that owner's boundary
 lands. Existing allocation/cursor/source-scroll/worker/entry harness modules
 remain the established owners for their suites.
 
 The following mapping covers the entire inline test block, including its nested
 focus and quit modules and shared helpers. Source intervals identify the frozen
-audit revision only; they are not target sizes or ongoing module budgets.
+audit revision only; they are not target sizes or ongoing module budgets. Each
+interval ends on the =#[test]= attribute of the next suite's first test, so
+extract by test item, never by these line ranges.
 Proposed file names may be consolidated where dependencies and ownership match.
 
 | Proposed test module | Audited source interval | Coverage responsibility |
@@ -865,23 +883,30 @@ The important extraction hazard is
 [[file-rev:f064346c:src/mode.rs][only_the_loader_names_file_types_or_modes]].
 Its production scanner skips exact test-only paths and strips code only at a
 literal inline-test marker. New bare suite files would be scanned as production.
-Use a narrowly enumerated test-only module classification, with a regression
-that a production sibling remains checked and that test-only classification
-cannot mask production registration. Do not exclude the whole TUI subtree.
+Skip the =src/tui/tests/= prefix only while the root registers =tests= under
+=#[cfg(test)]=, with a regression that a production sibling remains checked and
+that the skip cannot mask a production registration. Do not exclude the whole
+TUI subtree.
 
 [[file-rev:f064346c:build.rs][Embedded source fixtures]] and
 [[file-rev:f064346c:src/context_routes.rs][route validation]] include newly
 created source files. Add area routes for every suite and production module.
 Snapshot test discovery before extraction and compare through an explicit
 old/new qualified-name map, preserving ignored status and unique harness names.
-The =relayout_harness --ignored --exact= live recipe currently omits the qualified
-name; fix the live destination recipe or remove exact filtering and assert a
-single selected test. Historical test-path references remain evidence rather
-than current instructions.
+The =relayout_harness --ignored --exact= recipe in the
+[[file-rev:f064346c:docs/context/measurement.org][measurement context]] cannot
+match today, because the qualified name is =tui::tests::relayout_harness=;
+update it to the suite's new qualified name and assert a single selected test.
+Historical test-path references remain evidence rather than current
+instructions.
 
-The frame checker uses the root source as its default Rust corpus. Test removal
-changes that workload, so a control/candidate comparison must use fixed content
-or a corpus frozen from the baseline revision. Away-from-checkout retained-test
+Two benchmarks read the root source: the
+[[file-rev:f064346c:scripts/frame_check.py][frame checker]] defaults to it, and
+the measurement context names =OV_SCROLL_FILE=src/tui.rs= as the large Rust case
+for =source_scroll_harness=. Test removal shrinks both workloads by more than
+half, so a control/candidate comparison must use a corpus frozen from the
+baseline revision, and earlier measurements on =src/tui.rs= are not comparable
+with later runs. Away-from-checkout retained-test
 execution remains required to prove fixture independence.
 
 * Ideal project architecture
@@ -901,6 +926,14 @@ be refined. Any new capability or authority API is a separately reviewed change.
 conditional on C463; equal window records on C383; native entry-buffer ownership on C405. Parked
 mouse routing and algorithms retain their card gates. Optional product features do not become
 prerequisites merely because this map leaves room for them.
+
+Open user decision: whether later work adopts these top-level layers or keeps
+the current module layout and enforces only the
+[[id:org:01a1283f-8341-7276-8217-29927084536d][target dependency rules]]. The
+dependency rules carry most of the value. The directory names carry most of the
+cost: nearly every file moves, every context document's routes change, and
+open cards' =file-rev= links fall back to old revisions. Ask before creating
+cards for the layer states.
 
 ** Target module tree
 :PROPERTIES:
@@ -1073,7 +1106,9 @@ not proof of runtime decoupling: inspect supplied contexts and receivers too.
 :ID: org:01a1283f-8341-7276-8217-29902688a34f
 :ADDED: [2026-10-10 Sat 16:56]
 :END:
-App is an intermediate document WINDOW ADAPTER, not an ideal permanent mixed controller. Existing buffer interpretation owns canonical prepared document/runtime/folds/marks; existing window state owns point/viewport/zoom/search/preferred column and demand; frame owns allocations/accepted cell authority/echo; session owns registry/history/services. After S10-S13 have established those seams, App's orchestration methods become named application command handlers and its remaining render/paint adapter receives borrowed explicit WindowState + BufferSnapshot + Layout input. Its facade may be retained as a thin DocumentWindowView if it still adds value, or eliminated. Acceptance is actual mutation/lease/cache ownership and bounded context, not renaming App or its fields. Do not require eliminating every concrete view representation: mode-specific text layout adapters are legitimate; copied movement/search/preview/lifecycle behavior is not.
+App is an intermediate document WINDOW ADAPTER, not an ideal permanent mixed controller. Existing buffer interpretation owns canonical prepared document/runtime/folds/marks; existing window state owns point/viewport/zoom/search/preferred column and demand; frame owns allocations/accepted cell authority/echo; session owns registry/history/services. After the explicit buffer API, canonical
+fold operations, shared command families and unified command invocation states
+have established those seams, App's orchestration methods become named application command handlers and its remaining render/paint adapter receives borrowed explicit WindowState + BufferSnapshot + Layout input. Its facade may be retained as a thin DocumentWindowView if it still adds value, or eliminated. Acceptance is actual mutation/lease/cache ownership and bounded context, not renaming App or its fields. Do not require eliminating every concrete view representation: mode-specific text layout adapters are legitimate; copied movement/search/preview/lifecycle behavior is not.
 
 The core layer owns definitions and pure value reducers, not live singleton authority. Application owns
 mutable session/frame/window stores and runtime attachment lifetimes; preparation owns per-
@@ -1171,10 +1206,11 @@ runtime claim.
 Allowed paths: Root test declarations, focused cfg(test) suites, mode architecture guard, fixture/harness support and owning context routes.
 
 Small steps:
-1. Record the original discovery/ignore identities and freeze benchmark fixture    bytes. Add
-   narrow test-only classification and routes with the first suite.
-2. Extract =frame_focus= unchanged as a direct TUI child. Check qualified path    mapping and
-   architecture guard behavior before extracting another family.
+1. Retain a control, record the original discovery/ignore identities and freeze
+   the baseline =src/tui.rs= for both benchmark recipes. Add the =tests= module,
+   the guard's prefix rule and the =src/tui/tests/*= route with the first suite.
+2. Extract =frame_focus= unchanged as =tui::tests::frame_focus=. Check qualified
+   path mapping and architecture guard behavior before extracting another family.
 3. Extract =meta_minus_quits= with its local helpers and state-specific cases.
 4. Extract benchmark and provider harnesses, preserving ignored status. Update    current live
    filters; prove exactly one intended harness is selected.
@@ -1186,10 +1222,10 @@ Small steps:
 7. Remove the final inline container after discovery is bijective, test wrappers    have
    verified owners, and retained tests work away from the checkout.
 
-Visible architecture: focused test-only children, unchanged production APIs. Each test file
-carries =#![cfg(test)]= and a cfg(test) parent registration; architecture scanning verifies an
-exact admitted set and still rejects an ordinary production sibling violation. No directory-wide
-scanner exemption. Fixture support owns no production state and exposes no production API.
+Visible architecture: focused suites under one test-only =tui::tests= module, unchanged
+production APIs. The architecture scan skips only =src/tui/tests/= while the root registers it
+under =#[cfg(test)]=, and still rejects an ordinary production sibling violation. No exemption
+for the rest of the TUI subtree. Fixture support owns no production state and exposes no production API.
 
 Gate: Discovery/ignore mapping is bijective, private access unchanged, guards and routes
 truthful, and retained harnesses execute the intended tests away from the checkout.
@@ -1208,15 +1244,19 @@ Allowed paths: Root App impl blocks and their existing document_view/search/chro
 3. Move root chrome/title/correspondence helpers and trait impls to document chrome. Move
    syntax-demand adapter as separate step, leaving mode runtime/source service ownership
    untouched.
-4. Move fold facts/planning and document input wrappers to provisional adapters only; label
-   retained generic-behavior debt in report/card. No raw-key, palette, event, stage or algorithm
-   consolidation.
-5. Replace each moved module's super::* with explicit imports in the same cohesive move,
-   narrowing visibility to crate::tui where sibling access is actually required. Visible
-   architecture: App is still the same document-window facade; root no longer hosts its impls.
-   This state is explicitly incomplete for API ownership. No new giant interaction.rs.
+4. Replace each moved module's super::* with explicit imports in the same cohesive move,
+   narrowing visibility to crate::tui where sibling access is actually required.
 
-Gate: Root impl blocks have cohesive destinations, effective visibility is preserved per method,
+Only methods the ledger classifies as surviving window adapters move here. The mixed
+choreography the [[id:org:01a1283b-48c5-770d-9b39-43fb61807c75][facade reduction decisions]]
+send elsewhere (=key=, =mouse_in_with_point_input=, structural movement, mark commands, fold
+plans, =follow_link=) stays in the root until its owner change moves it once, to its final
+home; moving it to provisional adapters first would move and review it twice. The ledger's
+visibility and caller columns are a prerequisite. Visible architecture: App is still the same
+document-window facade; the root keeps only the methods awaiting owner changes. This state is
+explicitly incomplete for API ownership. No new giant interaction.rs.
+
+Gate: Moved impl blocks have cohesive destinations, effective visibility is preserved per method,
 and App authority/API debt remains explicitly visible.
 
 ** State 3: Neutral names and selection contracts
@@ -1591,7 +1631,9 @@ registry relocation. Safe startup or echo extraction can precede the final
 runner, but successful present, witness commit and eligible replay stay one
 transaction. Command convergence needs only the buffer capabilities touched by
 that family. Full equal-window and native-entry ownership are conditional
-long-term dependencies; the accepted C501 scope must name its stopping state.
+long-term dependencies. C501 stops after State 1; later states become separate
+cards. Moving =strip_ansi= out of the root, a step in State 4, is small and
+self-contained and can precede State 2.
 
 Temporary imports or parent reexports have symbol-specific removal gates within the same
 transition. There are no permanent compatibility APIs. Preserve the current selected-slot and
@@ -1818,6 +1860,13 @@ here describes the audit baseline and never overrides c.
 - Publishing a resolved link or ready worker into a reused window/runtime can
   steal focus or restore revoked state. Preserve existing identities, tickets,
   leases and successful-present proof at the actual owner boundary.
+- Registering suites as direct =#[path]= children of =tui= collides with the
+  production modules =external=, =overlay=, =modeline= and =mark_picker=. One
+  test-only =tui::tests= module avoids the collision with the same access.
+- Freezing only the frame checker's corpus misses the =source_scroll_harness=
+  recipe, which also reads =src/tui.rs=.
+- Moving App methods to provisional adapters before their owner change moves
+  them twice. Place only surviving window adapters.
 - Removing legacy raw-key or palette paths during safe extraction changes
   user behavior and overlaps live cards. Reconcile those scopes explicitly;
   preserved debt must remain visible rather than become a compatibility shim.
@@ -1827,11 +1876,15 @@ here describes the audit baseline and never overrides c.
 :ID: org:01a1283b-48c4-75d3-afdd-ccd0641aa939
 :ADDED: [2026-10-10 Sat 16:52]
 :END:
-The user review must decide the accepted semantic extent after test extraction:
-which App reductions and lower-layer contracts belong in C501, and which stay
-with existing owner cards. The report proposes destinations and admission gates
-but has not changed those cards or resumed parked work. Independent red-team review accepted the amended audit, ideal tree and transition
-route for user review. User acceptance of the plan is still required.
+User disposition, 2026-10-10: C501 does the analysis and planning plus a small
+initial slice, the test extraction in State 1. After the slice lands, C501
+plans the next cards; App reductions and lower-layer contracts belong to those
+cards and to existing owner cards. The report has not changed those cards or
+resumed parked work.
+
+Still open: whether later work adopts the proposed top-level layers or keeps
+the current module layout with enforced dependency rules. Ask before creating
+cards for the layer states, and record the answer here.
 
 ** Validation and limits
 :PROPERTIES:

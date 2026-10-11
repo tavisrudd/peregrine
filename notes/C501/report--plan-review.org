@@ -5,6 +5,9 @@
 :ID: org:01a12860-cd39-7306-93a8-7b2b39fd0075
 :ADDED: [2026-10-10 Sat 17:33]
 :END:
+Status: the user set C501's scope to the audit, the plan and the test
+extraction slice, and the corrections below are applied to the audit report.
+
 The [[id:org:01a12834-0316-7421-b59f-116ca46c2833][project architecture and TUI audit]]
 is thorough, and the claims checked against the code at =f064346c= hold. Its
 direction is right: tests move first, placement is not ownership, generic

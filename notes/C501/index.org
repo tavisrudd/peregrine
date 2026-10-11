@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C501
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request: tui.rs is too large; move inline tests into proper separate modules first, then audit remaining responsibilities, ownership and layering.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -18,6 +18,10 @@
   Note: Audit and amended architecture plan ready for user review; acceptance and C501 stopping state required before implementation.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1282c-40d7-7312-93f6-df8d5ef893b4
+- Card state WAITING → TODO [2026-10-10 Sat 19:38]
+  Note: User accepted plan; slice is test extraction
+  Agent: opus-5.5-medium
+  Session-ID: 954bb889-cf70-4aa2-a2a9-8a48b825fcd1
 :END:
 #+title: C501 — Refactor tui module boundaries and tests
 #+date: 2026-10-10
@@ -50,14 +54,22 @@ Use the current checkout and its live context documents when auditing:
 :ID: org:01a12832-ac90-7586-b253-13952d36e44c
 :ADDED: [2026-10-10 Sat 16:42]
 :END:
-Initial allowed paths are this card and its required
-[[id:org:01a12834-0316-7421-b59f-116ca46c2833][project architecture and TUI audit report]].
-The report holds the project module and dependency map, architecture assessment,
+User disposition, 2026-10-10: C501 does the analysis and planning plus a small
+initial slice of the refactor. The slice is the inline test extraction. After
+the slice lands, C501 plans the next cards; it does not implement later
+architecture states itself.
+
+Planning paths are this card, the
+[[id:org:01a12834-0316-7421-b59f-116ca46c2833][project architecture and TUI audit report]]
+and its [[id:org:01a12860-cd39-7306-93a8-7b2b39fd0075][plan review]]. The audit
+report holds the project module and dependency map, architecture assessment,
 TUI responsibility and test map, proposed boundaries and red-team findings.
-It must link and reconcile existing partial maps and ownership documents.
-Tasks and approval gates remain on this card. Inspect production code, tests and routed
-context without changing implementation. Do not extract tests or refactor
-production code before the user has reviewed the plan and its red-team findings.
+
+Slice paths are the root inline test block and the =#[cfg(test)]= wrappers it
+uses, the new =src/tui/tests.rs= and =src/tui/tests/= suites, the file-type
+guard in =src/mode.rs=, the benchmark corpus defaults and recipes that read
+=src/tui.rs=, and the routes and context docs that name moved tests. Production
+code, APIs and visibility do not change in the slice.
 
 The audit begins with the entire project's module structure and architectural
 documentation, then covers all remaining responsibilities in the TUI root
@@ -70,12 +82,13 @@ session, frame, window and buffer model, mode capabilities, generic behavior
 interfaces and existing module owners. Record overlapping cards rather than
 silently taking their implementation scope.
 
-The initial gate is a reviewable project architecture assessment, TUI audit
-and plan, with explicit risks and open questions. After review and red-teaming,
-record the user's disposition and
-refine the implementation scope and gates before changing code. Keep semantic
-changes distinct from safe extractions; follow standing performance and real
-terminal validation rules for the affected implementation paths.
+Gates, in order: the reviewed audit and plan (met); the test extraction gate in
+[[id:org:01a1283b-48c4-75d3-afdd-ccd9eb79d191][test extraction acceptance]];
+then follow-up cards created with =c new=, each naming its architecture state,
+owner-card overlaps and acceptance, and the open layering decision recorded on
+the card that needs it. Keep semantic changes distinct from safe extractions;
+follow standing performance and real terminal validation rules for the affected
+implementation paths.
 
 * DONE Project architecture review
 :PROPERTIES:
@@ -197,22 +210,27 @@ Avoid new parallel implementations and root-module dependency cycles. State
 what remains in the root module and why, and record necessary documentation,
 performance comparisons and UI validation for each material boundary change.
 
-* TODO Plan review and red-team
+* DONE Plan review and red-team
 :PROPERTIES:
 :ID: org:01a12832-ac90-7586-b253-139215c54fe1
 :ADDED: [2026-10-10 Sat 16:42]
 :END:
-Review result: independent red-teaming accepted the amended audit and plan for
-user review. Corrections and risks are recorded in the
-[[id:org:01a1283b-48c4-75d3-afdd-ccd14289feee][red-team findings]] and
-[[id:org:01a1283f-8341-7276-8217-298fd6138c67][interface design risks]]. Runtime source is
-unchanged. Formatting, workspace tests, warnings-denied Clippy and card/link
-checks pass. Waiting for user acceptance and the agreed C501 stopping state
-before adding implementation tasks.
-
-A second [[id:org:01a12860-cd39-7306-93a8-7b2b39fd0075][plan review]] recommends
-stopping C501 after test extraction, and corrects the test module layout, the
-benchmark corpora and the scope of App placement.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 19:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: 954bb889-cf70-4aa2-a2a9-8a48b825fcd1
+:END:
+Review result: the [[id:org:01a12860-cd39-7306-93a8-7b2b39fd0075][plan review]]
+is the red-team record. Its corrections are applied to the audit report: the
+nested =tui::tests= layout replaces direct =#[path]= children (several proposed
+suite names collided with production modules), the file-type guard skips one
+test prefix, both benchmark corpora that read =src/tui.rs= are frozen, App
+placement is limited to surviving window adapters, and the project and
+reverse-edge maps gain the query module and =strip_ansi=. Remaining risks are
+in the [[id:org:01a1283f-8341-7276-8217-298fd6138c67][interface design risks]].
+The user accepted test extraction as the C501 slice; whether later work adopts
+the proposed top-level layers or keeps the current layout with enforced
+dependency rules is left to the follow-up cards.
 
 Present the audit and plan for review before implementation. Red-team the
 proposed boundaries for hidden coupling, fixture duplication, visibility
@@ -222,3 +240,57 @@ unresolved decisions on this card or its audit report.
 
 Stop at the review gate until the user has accepted the amended plan. The card
 remains open; approval must precede adding and executing implementation tasks.
+
+* TODO Test extraction
+:PROPERTIES:
+:ID: org:01a128d3-1c82-77ca-a909-6b64f877a31d
+:ADDED: [2026-10-10 Sat 19:38]
+:END:
+Move the inline test block of the TUI root into focused suites, as planned in
+[[id:org:01a1283f-8341-7276-8217-298c70bf73fc][extracted test families]] and
+[[id:org:01a1283b-48c5-770d-9b39-43f8c0609e98][inline test ownership]]. The
+move is mechanical: test bodies, assertions, fixture bytes, allocation
+ceilings and ignored status stay unchanged.
+
+- Before the first move, retain a control with =scripts/retain-bin.sh --tests=,
+  record the qualified test list including ignored tests, and freeze a copy of
+  the baseline =src/tui.rs= for the frame checker and the
+  =source_scroll_harness= large-Rust recipe.
+- Register =#[cfg(test)] mod tests;= in the root, with =src/tui/tests.rs=
+  declaring one child per suite under =src/tui/tests/=. Suites keep today's
+  private access as descendants of =tui=; no production visibility changes.
+- Extend the file-type guard to skip the =src/tui/tests/= prefix only while
+  the root registers =tests= under =#[cfg(test)]=, with a regression that a
+  production sibling is still checked. Add the =src/tui/tests/*= route.
+- Extract one suite or small related cluster per commit, slicing by test item
+  rather than the audit's line intervals. Add shared support only when a second
+  suite needs it.
+- Fix the =relayout_harness= recipe to its new qualified name and prove that
+  each retained harness filter selects exactly one test.
+
+Gate: the old/new qualified-name map is one-to-one with ignored status kept;
+the root has no inline test block; guards, routes and recipes are true; workspace
+checks pass; retained tests run away from the checkout.
+
+* TODO Follow-up card plan
+:PROPERTIES:
+:ID: org:01a128d3-1c82-77ca-a909-6b6334107a53
+:ADDED: [2026-10-10 Sat 19:38]
+:END:
+After the extraction lands, create the next cards with =c new= from the
+[[id:org:01a1283f-8341-7276-8217-298e38d908c5][intermediate architecture states]],
+one bounded state or type family per card, each naming its owner-card overlaps
+(C141, C362, C179, C383, C405) and acceptance gate. Candidates in order:
+
+- Move =strip_ansi= out of the TUI root to a neutral text module, removing most
+  renderer-to-TUI imports.
+- Add visibility and caller columns to the App method ledger, then place only
+  the surviving window adapters (search accessors, local viewport preview,
+  position correspondence, chrome) under =document_view/=.
+- Neutral command names, selection records and invocation targets.
+- Explicit buffer interpretation access replacing App's =Deref= and =DerefMut=.
+
+Ask the user, before creating cards for the layer states, whether later work
+adopts the proposed top-level layers or keeps the current module layout and
+enforces only the target dependency rules. Record the answer under
+"Review decisions" in the audit report. Then close C501.
