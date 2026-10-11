@@ -1,6 +1,6 @@
 #+title: Project architecture and TUI refactor audit
 
-* Review status
+* Summary and direction
 :PROPERTIES:
 :ID: org:01a12834-0316-7421-b59f-116ca46c2833
 :ADDED: [2026-10-10 Sat 16:44]
@@ -11,16 +11,24 @@ inline tests addresses file organization first. The larger problem is the
 surface of =App= and the feature behavior embedded in =run_core=; moving those
 implementations unchanged into child files alone does not repair ownership.
 
-The proposed destination is a thin document-window facade over explicit buffer
-and window owners, generic subsystem behavior and mode capabilities. A small
-session loop coordinates phases and applies eligible effects. Each retained
-=App= responsibility needs a reason. This report is a structural audit and a
-proposed plan, not an approved implementation or a whole-project correctness
-review. No runtime source has changed. The
-[[id:org:01a12860-cd39-7306-93a8-7b2b39fd0075][plan review]] is the red-team
-record; its corrections are applied below. The user accepted the plan with
-test extraction as the only implementation slice on
-[[file:notes/C501/index.org][the card]]; later states become separate cards.
+The destination is a thin document-window facade over explicit buffer and
+window owners, generic subsystem behavior and mode capabilities, with a small
+session loop that coordinates phases and applies eligible effects. Each
+retained =App= responsibility needs a reason.
+
+Layering is enforced, not drawn. An import-direction test first guards the
+existing lower-to-TUI edges with an allowlist that only shrinks; lower layers
+then move into workspace crates beside =ov-render= as their boundaries become
+clean, so the compiler keeps them apart. The main crate is not reorganized into
+new top-level directories up front. The
+[[id:org:01a1283f-8342-77de-99e1-e87ffd25edaf][target architecture]] and the
+[[id:org:01a1283b-48c4-75d3-afdd-ccd0641aa939][decisions]] give the details.
+
+[[file:notes/C501/index.org][The card]] carries the audit, this plan and one
+implementation slice, the inline test extraction. Every later
+[[id:org:01a1283f-8341-7276-8217-298e38d908c5][intermediate state]] becomes its
+own card once the slice lands. This report is a structural audit and plan, not
+a whole-project correctness review.
 
 * Existing architecture maps
 :PROPERTIES:
@@ -909,30 +917,61 @@ baseline revision, and earlier measurements on =src/tui.rs= are not comparable
 with later runs. Away-from-checkout retained-test
 execution remains required to prove fixture independence.
 
-* Ideal project architecture
+* Target architecture
 :PROPERTIES:
 :ID: org:01a1283f-8342-77de-99e1-e87ffd25edaf
 :ADDED: [2026-10-10 Sat 16:56]
 :END:
-The target below is a proposed physical module map for current capabilities,
-not a request to create every directory at once. The ownership ledger above is
-the governing contract: module nesting alone cannot prove authority or lifetime.
-The existing executable crate and =ov-render= remain the crate boundaries.
+The ownership ledger above is the governing contract; module placement alone
+cannot prove authority or lifetime. Layering is enforced in two steps:
 
-Legend: names under =core/=, =services/=, =modes/=, =preparation/=, =presentation/=,
-=application/= and =terminal/= are proposed relocations or splits of existing responsibilities,
-not already implemented paths. The =render/= and =ov-render= boundaries already exist and would
-be refined. Any new capability or authority API is a separately reviewed change. Retirement is
-conditional on C463; equal window records on C383; native entry-buffer ownership on C405. Parked
-mouse routing and algorithms retain their card gates. Optional product features do not become
-prerequisites merely because this map leaves room for them.
+1. An import-direction test, in the style of the file-type guard, rejects any
+   =crate::tui= import outside =src/tui/= except an allowlist of today's edges.
+   Entries are only removed, never added.
+2. A responsibility group becomes a workspace crate beside =ov-render= once
+   nothing in it imports upward. The compiler then enforces the
+   [[id:org:01a1283f-8341-7276-8217-29927084536d][target dependency rules]].
 
-User decision: these top-level directories are not adopted as a directory plan.
-The tree maps responsibilities; layering is enforced by an import-direction
-test and, over time, by workspace crates, as recorded under
-[[id:org:01a1283b-48c4-75d3-afdd-ccd0641aa939][review decisions]].
+#+begin_example
+main crate: preparation, render, TUI, CLI          arrows: depends on
+   |              |                      |
+   |              v                      |
+   |   Org scanning + concrete modes     |      (later crate)
+   |              |                      |
+   v              v                      v
+ov-text  ov-core values  ov-search  ov-worker   ov-render
+            (leaf crates, no upward imports)    (exists)
+#+end_example
 
-** Target module tree
+The crate names are working labels. Leaf candidates come first: text
+sanitation and ANSI helpers; neutral value types (identities, qualified command
+names, face values, selection records, positions, folds); the search grammar;
+worker and wake. Org scanning and the concrete modes follow once the mode
+and preparation contracts they use live in a lower crate. The TUI and the CLI stay in the main crate.
+
+The tree below is a responsibility map, not a directory plan. Its top-level
+names (=core=, =services=, =modes=, =preparation=, =render=, =presentation=,
+=application=, =terminal=) name responsibility groups and the candidate crate
+boundaries; inside the main crate, code moves to a new or existing top-level
+module only when an extraction needs a home. The =render/= and =ov-render=
+boundaries already exist. Any new capability or authority API is a separately
+reviewed change. Retirement is conditional on C463, equal window records on
+C383 and native entry-buffer ownership on C405. Parked mouse routing and
+algorithms retain their card gates, and optional product features do not
+become prerequisites because this map leaves room for them.
+
+Each crate extraction carries these costs:
+- =build.rs= embeds only =src/=, so the file-type guard, the import guard and
+  the context-route check must also scan =crates/*/src/=.
+- =pub(crate)= items become =pub= at a crate boundary; keep each crate's public
+  API small and explicit rather than re-exporting internals.
+- Release builds use thin LTO with one codegen unit, so cross-crate inlining
+  of hot small functions holds; confirm with the usual control/candidate
+  comparison when a hot path crosses a new crate boundary.
+- More crates add parallel compile units; builds still go through
+  =scripts/guarded-cargo= and its job cap.
+
+** Responsibility map
 :PROPERTIES:
 :ID: org:01a1283f-8342-77de-99e1-e87e89cc4c51
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1071,6 +1110,9 @@ not proof of runtime decoupling: inspect supplied contexts and receivers too.
 :ID: org:01a1283f-8341-7276-8217-2991dd4fd3e4
 :ADDED: [2026-10-10 Sat 16:56]
 :END:
+Each arrow names the responsibility group in the map above, and so the
+eventual crate, not a path to create in the main crate.
+
 - [[file-rev:f064346c:src/main.rs][src/main.rs]] -> main/bootstrap; cli.rs + pick.rs -> application/cli (typed selection/target records first to core/selection).
 - resource.rs -> core/resource; document.rs + document/{origins,structure} -> core/document plus modes/markdown interpretation portion; immutable Org grammar provider -> modes/org using shared structure contract.
 - input_safety.rs -> core/text sanitation and bounded byte interpretation; worker-backed read portions -> services/resources. Raw loaded source and mapped display sanitation retain their existing distinct contracts.
@@ -1103,7 +1145,7 @@ not proof of runtime decoupling: inspect supplied contexts and receivers too.
 :ID: org:01a1283f-8341-7276-8217-29902688a34f
 :ADDED: [2026-10-10 Sat 16:56]
 :END:
-App is an intermediate document WINDOW ADAPTER, not an ideal permanent mixed controller. Existing buffer interpretation owns canonical prepared document/runtime/folds/marks; existing window state owns point/viewport/zoom/search/preferred column and demand; frame owns allocations/accepted cell authority/echo; session owns registry/history/services. After the explicit buffer API, canonical
+App is an intermediate document window adapter, not a permanent mixed controller. Existing buffer interpretation owns canonical prepared document/runtime/folds/marks; existing window state owns point/viewport/zoom/search/preferred column and demand; frame owns allocations/accepted cell authority/echo; session owns registry/history/services. After the explicit buffer API, canonical
 fold operations, shared command families and unified command invocation states
 have established those seams, App's orchestration methods become named application command handlers and its remaining render/paint adapter receives borrowed explicit WindowState + BufferSnapshot + Layout input. Its facade may be retained as a thin DocumentWindowView if it still adds value, or eliminated. Acceptance is actual mutation/lease/cache ownership and bounded context, not renaming App or its fields. Do not require eliminating every concrete view representation: mode-specific text layout adapters are legitimate; copied movement/search/preview/lifecycle behavior is not.
 
@@ -1154,10 +1196,12 @@ signature choices must be settled for the affected family before implementation.
    signal/event injection is a behavior-sensitive adapter change, so retain actual event
    ordering, SIGWINCH overlap and typeahead tests. Avoid classifying this as mechanically moving
    wake.rs until signatures/call order are unchanged or explicitly reviewed.
-6. Same filename under three new layers is unnecessary if the existing coherent owner already
-   has a good contract. Target tree is about responsibilities and forbidden dependencies;
-   collapse adjacent leaf modules when they share one owner and bounded purpose, while
-   preserving enforced cross-layer edges.
+6. The map repeats some names across groups (=frame=, =preview=, =wake=). Where one existing
+   owner already has a good contract, keep it whole rather than splitting it to match the map;
+   split only where a crate boundary or a forbidden dependency requires it.
+7. A crate boundary turns =pub(crate)= into =pub=. A lowered contract must be the small question
+   or value its consumers need, not a re-export of the module's internals, or the crate only
+   moves the spaghetti behind a wider API.
 
 * Intermediate architecture states
 :PROPERTIES:
@@ -1178,24 +1222,24 @@ reviewed. No step leaves correctness dependent on an uncommitted follow-up. Keep
 performance, allocation and real-terminal gates for affected paths; retain controls and freeze
 the workload before the first source change.
 
-** State 0: Audit baseline
+** Audit baseline
 :PROPERTIES:
 :ID: org:01a1283f-8341-7276-8217-298d55209e20
 :ADDED: [2026-10-10 Sat 16:56]
 :END:
-Allowed paths: Card and audit report only; user acceptance is the implementation admission gate.
+Reached on C501. Allowed paths were the card and this report.
 
-1. Review and approve ideal owners, reconcile C141/C362/C179/C383/C405 obligations rather than steal
+1. Review and approve target owners, reconcile C141/C362/C179/C383/C405 obligations rather than steal
    them. Freeze committed revision, test-discovery map and fixed benchmark corpus before root
    source changes.
-2. Resolve audit corrections and per-method classifications. Record current vs ideal dependency
+2. Resolve audit corrections and per-method classifications. Record current vs target dependency
    edges and state fields. These are documentation-only steps; no runtime claims. Visible
-   architecture: current root intact; approved endpoint and named migration obligations.
+   architecture: current root intact; accepted endpoint and named migration obligations.
 
-Gate: Reviewed evidence and user acceptance admit bounded source work; this state makes no
-runtime claim.
+Gate: reviewed evidence and user acceptance admit bounded source work. Met; this state makes
+no runtime claim.
 
-** State 1: Extracted test families
+** Extracted test families
 :PROPERTIES:
 :ID: org:01a1283f-8341-7276-8217-298c70bf73fc
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1227,7 +1271,48 @@ for the rest of the TUI subtree. Fixture support owns no production state and ex
 Gate: Discovery/ignore mapping is bijective, private access unchanged, guards and routes
 truthful, and retained harnesses execute the intended tests away from the checkout.
 
-** State 2: Cohesive App implementation placement
+** Import-direction guard
+:PROPERTIES:
+:ID: org:01a128dc-d56d-75fd-9442-87343781406d
+:ADDED: [2026-10-10 Sat 19:48]
+:END:
+Allowed paths: a new architecture test beside the file-type guard, its context route and the
+context doc that describes it.
+
+1. Add a test that scans every embedded source file outside =src/tui/= for =crate::tui= paths,
+   including grouped imports and fully qualified uses, and fails on any edge not in an explicit
+   allowlist of today's edges, one entry per file and imported name.
+2. Add a regression that a new edge fails and that a removed edge must also leave the allowlist,
+   so the list cannot keep stale entries.
+3. Record in the owning context doc that entries are only removed, never added, and that each
+   extraction card deletes its own entries.
+
+Visible architecture: today's lower-to-TUI edges are listed in one place and can only shrink.
+
+Gate: the test fails on a new edge and on a stale entry; the allowlist matches today's code.
+
+** Neutral text and fold values
+:PROPERTIES:
+:ID: org:01a1283f-8340-73f4-a841-a3eb0f2eb868
+:ADDED: [2026-10-10 Sat 16:56]
+:END:
+Allowed paths: the named current modules, verified consumers and proposed
+neutral owner modules for that type family; a moved type and its callers are
+one bounded change, not authority to sweep unrelated files.
+
+Small steps:
+1. Move =strip_ansi= out of the TUI root to a neutral text module with all callers, deleting
+   its import-guard entries; then move shared sanitation/byte utilities to the same owner.
+2. Separate pure label formatting from filesystem probes; leave I/O with resource services.
+3. Move fold value types and reducers, preserving their existing coordinates and cycle
+   semantics.
+4. Move shared lexical search grammar and immutable outline records by family; retire obsolete
+   root reexports.
+
+Gate: Pure reducers and text contracts have no UI or I/O dependency and their import-guard
+entries are gone; existing coordinate, sanitation and search behavior is unchanged.
+
+** Cohesive App implementation placement
 :PROPERTIES:
 :ID: org:01a1283f-8341-7276-8217-298b7a1504bb
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1256,7 +1341,7 @@ explicitly incomplete for API ownership. No new giant interaction.rs.
 Gate: Moved impl blocks have cohesive destinations, effective visibility is preserved per method,
 and App authority/API debt remains explicitly visible.
 
-** State 3: Neutral names and selection contracts
+** Neutral names and selection contracts
 :PROPERTIES:
 :ID: org:01a1283f-8340-73f4-a841-a3ec4f20f983
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1278,28 +1363,7 @@ Small steps:
 Gate: Mode/xref/pick/directory/paths no longer import these value families from TUI; no type
 move grants new mutation authority.
 
-** State 4: Neutral text and fold values
-:PROPERTIES:
-:ID: org:01a1283f-8340-73f4-a841-a3eb0f2eb868
-:ADDED: [2026-10-10 Sat 16:56]
-:END:
-Allowed paths: the named current modules, verified consumers and proposed
-neutral owner modules for that type family; a moved type and its callers are
-one bounded change, not authority to sweep unrelated files.
-
-Small steps:
-1. Move ANSI stripping and shared sanitation/byte utilities to their neutral text owner with all
-   callers.
-2. Separate pure label formatting from filesystem probes; leave I/O with resource services.
-3. Move fold value types and reducers, preserving their existing coordinates and cycle
-   semantics.
-4. Move shared lexical search grammar and immutable outline records by family; retire obsolete
-   root reexports.
-
-Gate: Pure reducers and text contracts have no UI or I/O dependency; existing coordinate,
-sanitation and search behavior is unchanged.
-
-** State 5: Face values and theme service
+** Face values and theme service
 :PROPERTIES:
 :ID: org:01a1283f-8340-73f4-a841-a3ea0a606f52
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1319,7 +1383,7 @@ Small steps:
 Gate: Renderer/excerpts consume resolved face values without TUI imports; activation has one
 owner and current output is identical.
 
-** State 6: Independent resource services
+** Independent resource services
 :PROPERTIES:
 :ID: org:01a1283f-8340-73f4-a841-a3e95e9b7096
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1341,7 +1405,29 @@ Small steps:
 Gate: Services accept immutable requests and worker permits without view receivers;
 cancellation, deadlines and wake ordering retain their proofs.
 
-** State 7: Mode contracts and registry
+** Leaf workspace crates
+:PROPERTIES:
+:ID: org:01a128dc-d56c-769e-a860-deb5ed1cf28c
+:ADDED: [2026-10-10 Sat 19:48]
+:END:
+Allowed paths: one candidate boundary at a time, its consumers, the workspace manifest, the
+source-embedding build script and the guard and route checks.
+
+1. Choose a boundary whose import-guard entries are gone: text sanitation and ANSI helpers,
+   neutral value types, the search grammar, or worker and wake.
+2. Extend =build.rs= source embedding, the file-type guard, the import guard and the context-route
+   check to =crates/*/src/= before the first crate moves.
+3. Move the boundary into a workspace crate beside =ov-render=, with a small explicit public API;
+   update consumers to the crate path and delete the transitional main-crate module.
+4. Compare release instruction counts on affected hot paths; thin LTO should keep cross-crate
+   inlining, and a regression means an inlining or API-shape problem to fix, not to accept.
+
+Visible architecture: each leaf boundary is a crate the compiler keeps free of upward imports.
+
+Gate: the crate builds with no dependency on the main crate; guards and routes cover it;
+affected hot paths show no regression in the control/candidate comparison.
+
+** Mode contracts and registry
 :PROPERTIES:
 :ID: org:01a1283f-833f-76b5-8dbe-09c1b8507ac0
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1359,11 +1445,14 @@ Small steps:
 4. Move Org, Markdown, source, commit and generated implementations one family at a time.
 5. Verify inheritance, loading, qualified command identity and generated help; remove old
    namespace forwarding.
+6. Once the mode and preparation contracts the concrete modes use live in a lower crate, move
+   Org scanning and the concrete modes into their own crate, with the registry and loader
+   staying at the composition boundary.
 
 Gate: Only the registry/loader inspects file types; concrete modes supply small facts and no
 generic behavior or session mutation is copied into them.
 
-** State 8: Preparation and publication contracts
+** Preparation and publication contracts
 :PROPERTIES:
 :ID: org:01a1283f-833f-76b5-8dbe-09c0f30c573a
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1385,7 +1474,7 @@ Small steps:
 Gate: Prepared results are immutable; installation still validates identity and epochs at the
 live owner, and no worker/publication authority is duplicated.
 
-** State 9: Independent rendering
+** Independent rendering
 :PROPERTIES:
 :ID: org:01a1283f-833f-76b5-8dbe-09bf1e049462
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1406,7 +1495,7 @@ Small steps:
 Gate: Rendering consumes prepared facts without session/terminal dependencies or hot-path
 blocking work; producer output and provenance retain parity.
 
-** State 10: Explicit buffer interpretation APIs
+** Explicit buffer interpretation APIs
 :PROPERTIES:
 :ID: org:01a1283f-833f-76b5-8dbe-09beb8bae7a8
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1432,7 +1521,7 @@ Allowed paths: Document interpretation and buffer owner APIs, App facade, and on
 Gate: Each migrated buffer field family is accessed through its named authority; peer-window
 storage/leases and late-result invalidation remain intact.
 
-** State 11: Canonical fold operations
+** Canonical fold operations
 :PROPERTIES:
 :ID: org:01a1283f-833f-76b5-8dbe-09bd3cb9e417
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1454,7 +1543,7 @@ Allowed paths: SharedDocumentState fold authority, fold/search/staging adapters 
 Gate: Snapshot-relative fold merging and search-attributed undo preserve peer edits; projection
 snapshots cannot overwrite canonical state.
 
-** State 12: Shared command families
+** Shared command families
 :PROPERTIES:
 :ID: org:01a1283f-833f-76b5-8dbe-09bc1ae8bf57
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1478,7 +1567,7 @@ Allowed paths: One generic behavior module, relevant mode fact implementations a
 Gate: Each admitted behavior has one algorithm across supported modes, bounded fact/install
 capabilities and explicit unsupported behavior.
 
-** State 13: Unified command invocation
+** Unified command invocation
 :PROPERTIES:
 :ID: org:01a1283f-833f-76b5-8dbe-09bb33372f7b
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1501,7 +1590,7 @@ Allowed paths: Keymap/command dispatch and callers admitted by C141/C362; mouse 
 Gate: Admitted invocation sources share named command semantics and captured owners; parked
 mouse work remains visible pending its own gate.
 
-** State 14: Resolution and installation boundary
+** Resolution and installation boundary
 :PROPERTIES:
 :ID: org:01a1283f-833e-7608-9f4a-18f7e58e6773
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1518,7 +1607,7 @@ Allowed paths: Pure target records, paths/loading/history/external/navigation ca
    App::follow_link removed. Session owns activation effect and history, window provides
    origin/link fact.
 5. CLI print consumes prepared facts and independent presentation adapters when that contract is
-   reviewed; do not quietly create an App during CLI output at the ideal endpoint. Visible
+   reviewed; do not quietly create an App during CLI output at the target endpoint. Visible
    architecture: major-mode/resource preparation does not import session loop/facades;
    navigation remains sole successful current-window installation owner. Shared hover/activation
    belongs C179, not a parallel links dispatcher.
@@ -1526,7 +1615,7 @@ Allowed paths: Pure target records, paths/loading/history/external/navigation ca
 Gate: Resolution returns immutable facts/errors; navigation alone installs eligible results and
 external effects consume validated physical origins.
 
-** State 15: Phased session runner
+** Phased session runner
 :PROPERTIES:
 :ID: org:01a1283f-833e-7608-9f4a-18f65c984da1
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1557,7 +1646,7 @@ Allowed paths: Runtime startup, frame presentation, input arbitration and the af
 Gate: Runner expresses ordered phases, owners retain feature policy, and successful
 present/commit/replay remains indivisible with one terminal writer.
 
-** State 16: Equal windows and native entries
+** Equal windows and native entries
 :PROPERTIES:
 :ID: org:01a1283f-833e-7608-9f4a-18f53f8bdaa2
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1570,14 +1659,14 @@ Allowed paths: Existing C383 and C405 owner-card paths only after those gates; C
    buffer/resource/position/lifetime policy. Do not invent synthetic source authority for
    directory rows.
 3. Re-evaluate adapters and delete transitional selected-slot/entry forwarding APIs after real
-   caller migration and corresponding owner-card gates. Visible architecture: ideal
+   caller migration and corresponding owner-card gates. Visible architecture: target
    session/frame/window/buffer containment; this state is not claimable solely by C501 file
    organization.
 
 Gate: C383/C405 evidence establishes real equal-record and entry ownership before transitional
 adapters are deleted.
 
-** State 17: Final dependency and API proof
+** Final dependency and API proof
 :PROPERTIES:
 :ID: org:01a1283f-833e-7608-9f4a-18f41781cb4f
 :ADDED: [2026-10-10 Sat 16:56]
@@ -1589,9 +1678,8 @@ Allowed paths: Admitted source boundaries, their owning context maps and card ev
 2. Compare retained App API against method ledger: each Q truly needs projection/window, each M
    affects local state or a named buffer authority operation, generic algorithm methods removed.
    No broad mutable getters or super::* masking dependencies.
-3. Check lower layers import no TUI facades/session loop/terminal writer; list remaining
-   contract edges explicitly, including faces/key names/selection still needing domain-lowering
-   work.
+3. Check the import-guard allowlist is empty and each leaf boundary is a workspace crate with
+   no dependency on the main crate; list any remaining contract edges explicitly.
 4. Verify one algorithm per admitted generic family and focused cross-mode tests; one terminal
    writer and stage-present-commit proof; same cancellation/generation/fifo/point semantics and
    accepted performance gates.
@@ -1608,36 +1696,41 @@ named and no replacement monolith or forwarding facade is concealed.
 :ADDED: [2026-10-10 Sat 16:56]
 :END:
 #+begin_example
-review -> tests -> cohesive impl placement
-                    |-> neutral names/selection + text/value contracts
-                    |     |-> faces + services -> mode/preparation contracts
-                    |     |                         -> pure producer boundaries
-                    |-> explicit buffer authority -> fold authority
-                    |                                -> generic command families
-                    |-> target grammar/resolution -> activation/install
-                    +-> lifecycle/frame extracts -> phased runner
+audit baseline -> test families -> import-direction guard
+   |
+   |-> neutral text/fold values (strip_ansi first) -+
+   |-> neutral names/selection -> faces -> services +-> leaf workspace crates
+   |                                                      |
+   |                    mode contracts -> preparation ----+-> modes crate
+   |                                        -> independent rendering
+   |-> cohesive App placement -> explicit buffer APIs -> fold operations
+   |                                 -> shared command families -> unified invocation
+   |-> resolution and installation boundary
+   +-> lifecycle and frame extracts -> phased session runner
 
-command contracts + owner APIs + preparation + accepted-frame authority     -> coherent session
-composition -> final dependency/API proof
-
-C383 equal windows + C405 native entries: separate conditional owner gates
+all of the above -> final dependency and API proof
+C383 equal windows, C405 native entries: separate conditional owner gates
 #+end_example
+C501 ends after the extracted test families; every later state is its own
+card, planned once the extraction lands. The import-direction guard comes next,
+because every later state measures its progress by the allowlist entries it
+deletes. Moving =strip_ansi= is the first such deletion: small,
+self-contained and independent of App placement.
+
 A module already satisfying a later invariant need not move twice. Rendering
 purity requires neutral face/input contracts, not completion of every mode
 registry relocation. Safe startup or echo extraction can precede the final
 runner, but successful present, witness commit and eligible replay stay one
 transaction. Command convergence needs only the buffer capabilities touched by
 that family. Full equal-window and native-entry ownership are conditional
-long-term dependencies. C501 stops after State 1; later states become separate
-cards. Moving =strip_ansi= out of the root, a step in State 4, is small and
-self-contained and can precede State 2.
+long-term dependencies.
 
 Temporary imports or parent reexports have symbol-specific removal gates within the same
 transition. There are no permanent compatibility APIs. Preserve the current selected-slot and
 App-hosted entry debts until their owning changes land; do not describe them as already
 eliminated by a new directory tree.
 
-The ideal structure covers present capabilities. Richer completion, typed interactive arguments,
+The target structure covers present capabilities. Richer completion, typed interactive arguments,
 configuration/introspection/extension design, semantic syntax faces, new split directions,
 multiple live frames and indirect-buffer UI retain their own product decisions. C219/C291 remain
 parked, C359 requires user approval before resumption, and C106 remains cancelled. None is
@@ -1649,9 +1742,9 @@ necessary to extract tests or enforce existing ownership boundaries.
 :ADDED: [2026-10-10 Sat 16:52]
 :END:
 The following domain contracts supplement the intermediate states above. They
-are acceptance detail, not a separate implementation sequence. The card retains
-the approval gate and receives bounded implementation tasks after acceptance.
-Tests move first; subsequent work must reduce responsibility as well as improve
+are acceptance detail, not a separate implementation sequence. The test extraction
+contract is the C501 slice; the others become acceptance detail for the cards
+that implement their states. Tests move first; subsequent work must reduce responsibility as well as improve
 placement.
 
 ** Test extraction
@@ -1659,8 +1752,9 @@ placement.
 :ID: org:01a1283b-48c4-75d3-afdd-ccd9eb79d191
 :ADDED: [2026-10-10 Sat 16:52]
 :END:
-Allowed implementation paths would be the root test block, focused test-only
-modules, narrowly scoped architecture-guard classification and context routes.
+Allowed implementation paths are the root test block, the =tui::tests= suites
+under =src/tui/tests/=, the file-type guard's test-prefix rule, the benchmark
+corpus defaults and recipes that read =src/tui.rs=, and context routes.
 Consolidate the draft suite names when their dependency sets and owners are
 identical. Use a small test support module with explicit imports and no new
 production exports. Keep existing regression assertions, fixture bytes,
@@ -1825,7 +1919,7 @@ here describes the audit baseline and never overrides c.
 | [[file:notes/C463/index.org][Shared retirement]] | Existing owner of duplicate disposal admission; not part of test extraction. |
 | [[file:notes/C11/index.org][Event-loop coverage]], [[file:notes/C49/index.org][Full review]], [[file:notes/C364/index.org][Later code review]] | Preserve existing loop checks and broader review gates; this structural audit does not replace correctness review. |
 
-** Counterexamples and plan amendments
+** Counterexamples
 :PROPERTIES:
 :ID: org:01a1283b-48c4-75d3-afdd-ccd14289feee
 :ADDED: [2026-10-10 Sat 16:52]
@@ -1868,51 +1962,24 @@ here describes the audit baseline and never overrides c.
   user behavior and overlaps live cards. Reconcile those scopes explicitly;
   preserved debt must remain visible rather than become a compatibility shim.
 
-** Review decisions
+** Decisions
 :PROPERTIES:
 :ID: org:01a1283b-48c4-75d3-afdd-ccd0641aa939
 :ADDED: [2026-10-10 Sat 16:52]
 :END:
-User disposition, 2026-10-10: C501 does the analysis and planning plus a small
-initial slice, the test extraction in State 1. After the slice lands, C501
-plans the next cards; App reductions and lower-layer contracts belong to those
-cards and to existing owner cards. The report has not changed those cards or
-resumed parked work.
-
-User decision, 2026-10-10
-([[file-rev:11af8c3b:docs/window-and-position-plan-2026-09-28.org::decision-workspace-crates][workspace crates]]):
-the main crate is not re-layered up front into the proposed top-level
-directories. In one crate, directories enforce nothing, and the move would
-rewrite every route and link and conflict with every open worktree. Instead,
-work towards workspace crates, which the compiler enforces:
-
-1. An import-direction test, in the style of the file-type guard, rejects any
-   =crate::tui= import outside =src/tui/= except an allowlist of today's edges.
-   The allowlist only shrinks.
-2. Each extraction card removes its allowlist entries and moves the code to a
-   new or existing top-level module that has no TUI dependency, starting with
-   =strip_ansi=.
-3. A boundary becomes a workspace crate, beside =ov-render=, once nothing in it
-   imports upward. Leaf candidates first: text sanitation and ANSI helpers;
-   neutral value types (identities, qualified command names, face values,
-   selection records, positions, folds); the search grammar; worker and wake;
-   then Org scanning and the concrete modes behind the mode capability traits.
-   The TUI and the CLI stay in the main crate.
-
-The [[id:org:01a1283f-8341-7276-8217-29927084536d][target dependency rules]]
-remain the contract for which crate may depend on which; the target module
-tree is a responsibility map, not a directory plan.
-
-Crate extraction has costs each card must handle:
-- =build.rs= embeds only =src/=, so the file-type guard, the import guard and
-  the context-route check must also scan =crates/*/src/=.
-- =pub(crate)= items become =pub= at a crate boundary; keep each crate's public
-  API small and explicit rather than re-exporting internals.
-- Release builds use thin LTO with one codegen unit, so cross-crate inlining
-  of hot small functions holds; confirm with the usual control/candidate
-  comparison when a hot path crosses a new crate boundary.
-- More crates add parallel compile units; builds still go through
-  =scripts/guarded-cargo= and its job cap.
+- Scope: C501 carries the audit, this plan and the inline test extraction.
+  Once the extraction lands, C501 creates the cards for later states and
+  closes; App reductions and lower-layer contracts belong to those cards and to
+  existing owner cards. This report changes no other card and resumes no
+  parked work.
+- Layering ([[file-rev:11af8c3b:docs/window-and-position-plan-2026-09-28.org::decision-workspace-crates][workspace crates]]):
+  work towards workspace crates, which the compiler enforces, with an
+  import-direction allowlist guarding the way there. The main crate is not
+  reorganized into new top-level directories up front: in one crate,
+  directories enforce nothing, and the move would rewrite every route and link
+  and conflict with every open worktree. The
+  [[id:org:01a1283f-8342-77de-99e1-e87ffd25edaf][target architecture]] gives the
+  crate order and extraction costs.
 
 ** Validation and limits
 :PROPERTIES:
@@ -1921,7 +1988,13 @@ Crate extraction has costs each card must handle:
 :END:
 Formatting, workspace tests and warnings-denied Clippy pass on the inspected
 runtime source. Card/link validation and static method/module/test-family
-coverage review apply to this report. The audit adds documentation only;
+coverage review apply to this report. These claims were rechecked against the
+code: the root's inline test block runs from line 11321 to the end of the file
+and is larger than its production part, with nested =frame_focus= and
+=meta_minus_quits= modules and three ignored harnesses; the file-type guard
+skips an exact path list and strips only at the literal inline-test marker;
+the build script embeds every file under =src/=; context routes accept a
+trailing =*=; and the statuses of the cards in the boundary table match =c=. The audit adds documentation only;
 there is no runtime performance or terminal-behavior claim. Lexical caller
 searches are evidence leads, not a complete receiver-resolved call graph.
 Semantic slices require that precise caller check before mutation.
