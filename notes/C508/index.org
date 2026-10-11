@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C508
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C501 test extraction discovery
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-10 Sat 21:27]
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+- Card state STARTED → DONE [2026-10-10 Sat 21:36]
+  Note: 2f5aa5a9..2e334af9
   Agent: opus-5.5-medium
   Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
@@ -45,10 +49,15 @@ Allowed paths: the failing tests and their fixtures, using embedded sources or
 Gate: the full test executable passes when run from a directory outside the
 checkout; the tests still check what they checked.
 
-* TODO Tests that depend on the checkout
+* DONE Tests that depend on the checkout
 :PROPERTIES:
 :ID: org:01a12913-a14e-71ca-867f-827138b447b9
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 21:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 
 1. Run a retained test executable from a scratch directory and list every
