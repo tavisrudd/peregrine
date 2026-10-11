@@ -1,7 +1,7 @@
 //! Construction, inspection and worker settlement helpers shared by several suites.
 
 use crate::tui::keymap::Command as ViewCommand;
-use crate::tui::App;
+use crate::tui::{App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -78,4 +78,15 @@ pub(super) const FOUR_LEVELS_ORG: &str =
 pub(super) fn land_stage(nav: &mut crate::tui::navigation::Navigation) {
     let next = nav.stage_rx.take().unwrap().recv().unwrap();
     nav.app.adopt_stage(next);
+}
+
+pub(super) fn type_query(nav: &mut crate::tui::navigation::Navigation, query: &str) {
+    for character in query.chars() {
+        nav.app
+            .edit_search(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+    }
+}
+
+pub(super) fn rgb(canvas: &Canvas, id: u16) -> Option<[u8; 3]> {
+    canvas.palette.rgb_of(id)
 }
