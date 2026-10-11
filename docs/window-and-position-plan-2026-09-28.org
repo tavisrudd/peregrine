@@ -935,6 +935,15 @@ Zoom is per window, including when two windows display the same buffer.
   converts typed locations to paths; the core result protocol keeps coordinates.
   [[file:../notes/C460/index.org][Tmux popup delivery]] is a separate future slice.
 
+- <<decision-workspace-crates>> User direction, 2026-10-10: work towards
+  workspace crates so the compiler enforces layering and module dependencies
+  cannot tangle again. No up-front re-layering of the main crate into new
+  top-level directories. An import-direction test with a shrinking allowlist
+  guards today's lower-to-TUI edges; each extraction removes its edges and
+  gives its code a home in a new or existing module, and a boundary becomes a
+  crate once its allowlist is empty. [[file:../notes/C501/index.org][The TUI refactor audit]]
+  records the reasoning and the candidate crate order.
+
 
 ** Compiled startup image
 :PROPERTIES:

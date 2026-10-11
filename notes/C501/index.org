@@ -280,17 +280,21 @@ checks pass; retained tests run away from the checkout.
 After the extraction lands, create the next cards with =c new= from the
 [[id:org:01a1283f-8341-7276-8217-298e38d908c5][intermediate architecture states]],
 one bounded state or type family per card, each naming its owner-card overlaps
-(C141, C362, C179, C383, C405) and acceptance gate. Candidates in order:
+(C141, C362, C179, C383, C405) and acceptance gate. The user chose to work towards workspace crates rather than
+re-layer the main crate into new directories; the
+[[id:org:01a1283b-48c4-75d3-afdd-ccd0641aa939][review decisions]] give the
+reasoning and candidate crate order. Candidates in order:
 
+- An import-direction test rejecting =crate::tui= imports outside =src/tui/=,
+  with an allowlist of today's edges that only shrinks.
 - Move =strip_ansi= out of the TUI root to a neutral text module, removing most
-  renderer-to-TUI imports.
+  renderer-to-TUI imports and their allowlist entries.
 - Add visibility and caller columns to the App method ledger, then place only
   the surviving window adapters (search accessors, local viewport preview,
   position correspondence, chrome) under =document_view/=.
 - Neutral command names, selection records and invocation targets.
 - Explicit buffer interpretation access replacing App's =Deref= and =DerefMut=.
+- The first leaf workspace crate, once one candidate boundary has an empty
+  allowlist, with the source, route and guard scans extended to =crates/*/src/=.
 
-Ask the user, before creating cards for the layer states, whether later work
-adopts the proposed top-level layers or keeps the current module layout and
-enforces only the target dependency rules. Record the answer under
-"Review decisions" in the audit report. Then close C501.
+Then close C501.

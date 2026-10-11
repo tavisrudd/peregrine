@@ -927,13 +927,10 @@ conditional on C463; equal window records on C383; native entry-buffer ownership
 mouse routing and algorithms retain their card gates. Optional product features do not become
 prerequisites merely because this map leaves room for them.
 
-Open user decision: whether later work adopts these top-level layers or keeps
-the current module layout and enforces only the
-[[id:org:01a1283f-8341-7276-8217-29927084536d][target dependency rules]]. The
-dependency rules carry most of the value. The directory names carry most of the
-cost: nearly every file moves, every context document's routes change, and
-open cards' =file-rev= links fall back to old revisions. Ask before creating
-cards for the layer states.
+User decision: these top-level directories are not adopted as a directory plan.
+The tree maps responsibilities; layering is enforced by an import-direction
+test and, over time, by workspace crates, as recorded under
+[[id:org:01a1283b-48c4-75d3-afdd-ccd0641aa939][review decisions]].
 
 ** Target module tree
 :PROPERTIES:
@@ -1882,9 +1879,40 @@ plans the next cards; App reductions and lower-layer contracts belong to those
 cards and to existing owner cards. The report has not changed those cards or
 resumed parked work.
 
-Still open: whether later work adopts the proposed top-level layers or keeps
-the current module layout with enforced dependency rules. Ask before creating
-cards for the layer states, and record the answer here.
+User decision, 2026-10-10
+([[file-rev:f064346c:docs/window-and-position-plan-2026-09-28.org::decision-workspace-crates][workspace crates]]):
+the main crate is not re-layered up front into the proposed top-level
+directories. In one crate, directories enforce nothing, and the move would
+rewrite every route and link and conflict with every open worktree. Instead,
+work towards workspace crates, which the compiler enforces:
+
+1. An import-direction test, in the style of the file-type guard, rejects any
+   =crate::tui= import outside =src/tui/= except an allowlist of today's edges.
+   The allowlist only shrinks.
+2. Each extraction card removes its allowlist entries and moves the code to a
+   new or existing top-level module that has no TUI dependency, starting with
+   =strip_ansi=.
+3. A boundary becomes a workspace crate, beside =ov-render=, once nothing in it
+   imports upward. Leaf candidates first: text sanitation and ANSI helpers;
+   neutral value types (identities, qualified command names, face values,
+   selection records, positions, folds); the search grammar; worker and wake;
+   then Org scanning and the concrete modes behind the mode capability traits.
+   The TUI and the CLI stay in the main crate.
+
+The [[id:org:01a1283f-8341-7276-8217-29927084536d][target dependency rules]]
+remain the contract for which crate may depend on which; the target module
+tree is a responsibility map, not a directory plan.
+
+Crate extraction has costs each card must handle:
+- =build.rs= embeds only =src/=, so the file-type guard, the import guard and
+  the context-route check must also scan =crates/*/src/=.
+- =pub(crate)= items become =pub= at a crate boundary; keep each crate's public
+  API small and explicit rather than re-exporting internals.
+- Release builds use thin LTO with one codegen unit, so cross-crate inlining
+  of hot small functions holds; confirm with the usual control/candidate
+  comparison when a hot path crosses a new crate boundary.
+- More crates add parallel compile units; builds still go through
+  =scripts/guarded-cargo= and its job cap.
 
 ** Validation and limits
 :PROPERTIES:
