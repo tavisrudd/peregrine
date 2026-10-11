@@ -64,3 +64,9 @@ pub(super) fn outline_offset(app: &App, title: &str) -> usize {
         .unwrap()
         .offset
 }
+
+/// Land the stage the window waits for, as the event loop does.
+pub(super) fn land_stage(nav: &mut crate::tui::navigation::Navigation) {
+    let next = nav.stage_rx.take().unwrap().recv().unwrap();
+    nav.app.adopt_stage(next);
+}
