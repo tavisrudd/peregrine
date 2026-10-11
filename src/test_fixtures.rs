@@ -26,6 +26,29 @@ pub(crate) use fixture;
 /// source.
 pub(crate) const SOURCES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/sources.rs"));
 
+/// Source files that are entirely test-only, so the source scans (the mode
+/// loader's and the import-direction guard) skip them.
+pub(crate) const TEST_ONLY_SOURCES: &[&str] = &[
+    "src/alloc_count.rs",
+    "src/import_guard.rs",
+    "src/test_fixtures.rs",
+    "src/query/provider/tests.rs",
+    "src/directory/tests.rs",
+    "src/tui/alloc_regression.rs",
+    "src/tui/cursor_tests.rs",
+    "src/tui/window_model_spike.rs",
+    "src/tui/source_view/scroll_harness.rs",
+];
+
+/// The production part of a source file: the text before its inline test
+/// module (`#[cfg(test)] mod tests`, or the test provider module), or all of
+/// it when it has none.
+pub(crate) fn production_part(text: &str) -> &str {
+    text.find("#[cfg(test)]\nmod tests")
+        .or_else(|| text.find("#[cfg(test)]\npub(crate) mod test_provider"))
+        .map_or(text, |end| &text[..end])
+}
+
 /// Whether `path` is the TUI's test module or one of its suites: under
 /// `src/tui/tests/` (or `src/tui/tests.rs` itself), while the TUI root
 /// registers `tests` only under `#[cfg(test)]`. Without that

@@ -1964,18 +1964,10 @@ mod tests {
         for (path, text) in sources {
             // Test-only modules have no production code, and the loader is
             // the one place that may name file types.
-            let skipped = [
-                "src/mode.rs",
-                "src/alloc_count.rs",
-                "src/test_fixtures.rs",
-                "src/query/provider/tests.rs",
-                "src/directory/tests.rs",
-                "src/tui/alloc_regression.rs",
-                "src/tui/cursor_tests.rs",
-                "src/tui/window_model_spike.rs",
-                "src/tui/source_view/scroll_harness.rs",
-            ];
-            if skipped.contains(path) || is_tui_test_suite(path, sources) {
+            if *path == "src/mode.rs"
+                || crate::test_fixtures::TEST_ONLY_SOURCES.contains(path)
+                || is_tui_test_suite(path, sources)
+            {
                 continue;
             }
             if let Err(violation) = check_production_source(path, text) {
@@ -2022,10 +2014,7 @@ mod tests {
     /// The one violation of the loader rule in `text`, the production part
     /// of the file at `path`, if any.
     fn check_production_source(path: &str, text: &str) -> Result<(), String> {
-        let production = text
-            .find("#[cfg(test)]\nmod tests")
-            .or_else(|| text.find("#[cfg(test)]\npub(crate) mod test_provider"))
-            .map_or(text, |end| &text[..end]);
+        let production = crate::test_fixtures::production_part(text);
         let extensions: Vec<_> = RULES
             .iter()
             .filter_map(|(pattern, _)| match pattern {

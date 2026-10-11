@@ -1,0 +1,330 @@
+//! Import-direction guard (test-only).
+//!
+//! Production code outside the TUI does not import from `crate::tui`: the
+//! TUI is the top layer, and lower layers that name its items make it a
+//! dependency hub. Today's violations are frozen in `ALLOWED`, one entry per
+//! file and imported name. The list only shrinks: each extraction card that
+//! moves an item to a neutral module deletes its own entries, and new entries
+//! are never added. A new edge fails the guard, and so does an entry whose
+//! edge is gone.
+//!
+//! Exempt by name: `src/tui.rs` and everything under `src/tui/` (the TUI
+//! itself), `src/main.rs` and `src/cli.rs` (the application layer that starts
+//! the TUI), and the test-only files in `TEST_ONLY_SOURCES`.
+
+use std::collections::BTreeSet;
+
+use crate::test_fixtures::{production_part, SOURCES, TEST_ONLY_SOURCES};
+
+/// Today's edges as `(file, name)`, where the name is the path after
+/// `crate::tui::` (`self` for the module itself). Sorted; only ever shrinks.
+const ALLOWED: &[(&str, &str)] = &[
+    ("src/directory.rs", "entry_view::EntryLoad"),
+    ("src/directory.rs", "entry_view::EntryPolicy"),
+    ("src/directory.rs", "entry_view::EntrySnapshot"),
+    ("src/directory.rs", "entry_view::EntrySource"),
+    ("src/directory.rs", "root_policy::RootPolicy"),
+    ("src/directory.rs", "root_policy::RootPolicy::resolve"),
+    ("src/directory/query.rs", "selection::Candidate"),
+    ("src/directory/query.rs", "selection::CandidateId"),
+    ("src/directory/query.rs", "selection::SourceHint"),
+    ("src/directory/query.rs", "selection::Target"),
+    ("src/directory/scan.rs", "entry_view::EntryLoad"),
+    ("src/directory/summary.rs", "faces::OUTLINE_FRONT_MATTER"),
+    ("src/directory/summary.rs", "faces::OUTLINE_PATH"),
+    ("src/directory/summary.rs", "faces::SEARCH_LINE"),
+    ("src/directory/summary.rs", "faces::SyntaxTheme"),
+    ("src/directory/summary.rs", "faces::settings"),
+    ("src/directory/summary.rs", "highlight_excerpt"),
+    ("src/directory/summary.rs", "strip_ansi"),
+    ("src/mode.rs", "entry_view::EntrySource"),
+    ("src/mode.rs", "faces"),
+    ("src/mode.rs", "faces::FaceId"),
+    ("src/mode.rs", "git_show_content"),
+    ("src/mode.rs", "help::HelpBuffer"),
+    ("src/mode.rs", "keymap::Command"),
+    ("src/mode.rs", "keymap::Keymap"),
+    ("src/mode.rs", "keymap::Keymap::document_defaults"),
+    ("src/mode.rs", "keymap::Name"),
+    ("src/mode.rs", "keymap::NameDisplay"),
+    ("src/mode.rs", "message_log::LogBuffer"),
+    ("src/mode.rs", "message_log::MessageLog"),
+    ("src/paths.rs", "self"),
+    ("src/pick.rs", "encode_base64"),
+    ("src/pick.rs", "selection::Candidate"),
+    ("src/pick.rs", "selection::Target"),
+    ("src/render.rs", "faces"),
+    ("src/render.rs", "faces::FaceId"),
+    ("src/render/code.rs", "faces"),
+    ("src/render/code.rs", "faces::SyntaxTheme"),
+    ("src/render/fused.rs", "faces"),
+    ("src/render/table.rs", "faces"),
+    ("src/xref.rs", "keymap::Name"),
+    ("src/xref.rs", "keymap::NameDisplay"),
+    ("src/xref/dumb_jump.rs", "keymap::Name"),
+    ("src/xref/dumb_jump.rs", "keymap::NameDisplay"),
+    ("src/xref/locals.rs", "keymap::Name"),
+    ("src/xref/lsp.rs", "keymap::Name"),
+];
+
+/// Files of the application layer, which starts the TUI.
+const APPLICATION_LAYER: &[&str] = &["src/main.rs", "src/cli.rs"];
+
+fn is_scanned(path: &str) -> bool {
+    path != "src/tui.rs"
+        && !path.starts_with("src/tui/")
+        && !APPLICATION_LAYER.contains(&path)
+        && !TEST_ONLY_SOURCES.contains(&path)
+}
+
+/// The `crate::tui` items the production part of `text` names, each as the
+/// path after `crate::tui::`: `use` items (grouped and nested groups
+/// expanded, globs as `x::*`, `as` renames dropped), re-exports, and fully
+/// qualified uses in expressions and types. A bare `crate::tui` is `self`.
+/// Limitation: after `use crate::tui;` the `tui::X` uses in that file are not
+/// tracked separately. Comment lines are ignored.
+fn tui_edges(text: &str) -> BTreeSet<String> {
+    let code: String = production_part(text)
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut edges = BTreeSet::new();
+    let marker = regex::Regex::new(r"\bcrate::tui\b").unwrap();
+    for found in marker.find_iter(&code) {
+        // `crate::tui_x` has no word boundary after `tui`, so it never
+        // matches here.
+        let rest = &code.as_bytes()[found.end()..];
+        match rest.strip_prefix(b"::") {
+            Some(path) => {
+                parse_tree(path, "", &mut edges);
+            }
+            None => {
+                edges.insert("self".to_owned());
+            }
+        }
+    }
+    edges
+}
+
+fn skip_space(mut text: &[u8]) -> &[u8] {
+    while let [first, tail @ ..] = text {
+        if !first.is_ascii_whitespace() {
+            break;
+        }
+        text = tail;
+    }
+    text
+}
+
+fn identifier(text: &[u8]) -> usize {
+    text.iter()
+        .take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_')
+        .count()
+}
+
+/// Parses one use tree (a path, optionally ending in a glob or a group) or an
+/// expression path from `text` below `prefix`; returns the unparsed rest.
+fn parse_tree<'a>(text: &'a [u8], prefix: &str, edges: &mut BTreeSet<String>) -> &'a [u8] {
+    let mut text = skip_space(text);
+    if let Some(mut inner) = text.strip_prefix(b"{") {
+        loop {
+            inner = skip_space(inner);
+            if let Some(rest) = inner.strip_prefix(b"}") {
+                return rest;
+            }
+            if let Some(rest) = inner.strip_prefix(b",") {
+                inner = rest;
+                continue;
+            }
+            if inner.is_empty() {
+                return inner;
+            }
+            let rest = parse_tree(inner, prefix, edges);
+            if rest.len() == inner.len() {
+                // Not a use tree item; stop rather than loop.
+                return rest;
+            }
+            inner = rest;
+        }
+    }
+    let mut path = prefix.to_owned();
+    let mut ended_on_item = false;
+    loop {
+        let length = identifier(text);
+        if length == 0 {
+            break;
+        }
+        let name = std::str::from_utf8(&text[..length]).unwrap();
+        text = &text[length..];
+        // `self` inside a group names the prefix itself.
+        if !(name == "self" && !path.is_empty() && !prefix.is_empty() && path == prefix) {
+            if !path.is_empty() {
+                path.push_str("::");
+            }
+            path.push_str(name);
+        }
+        ended_on_item = true;
+        let Some(after) = text.strip_prefix(b"::") else {
+            break;
+        };
+        if let Some(rest) = after.strip_prefix(b"*") {
+            edges.insert(format!("{path}::*"));
+            return rest;
+        }
+        if after.starts_with(b"{") {
+            return parse_tree(after, &path, edges);
+        }
+        if identifier(after) == 0 {
+            // `Type::<T>::new`: the path ends before the turbofish.
+            break;
+        }
+        text = after;
+    }
+    if ended_on_item {
+        edges.insert(path);
+    }
+    // An `as` rename names no further edge.
+    let after = skip_space(text);
+    if ended_on_item && after.starts_with(b"as ") {
+        let renamed = skip_space(&after[3..]);
+        return &renamed[identifier(renamed)..];
+    }
+    text
+}
+
+/// What differs between the edges found in the sources and `allowed`: one
+/// message per new edge and per stale entry.
+fn compare(actual: &BTreeSet<(String, String)>, allowed: &[(&str, &str)]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (file, name) in actual {
+        if !allowed.contains(&(file.as_str(), name.as_str())) {
+            problems.push(format!(
+                "{file} imports crate::tui::{name}: move the item to a neutral module instead of importing it from the TUI"
+            ));
+        }
+    }
+    for (file, name) in allowed {
+        if !actual.contains(&(file.to_string(), name.to_string())) {
+            problems.push(format!(
+                "stale ALLOWED entry ({file}, {name}): the edge is gone, remove it from ALLOWED"
+            ));
+        }
+    }
+    problems
+}
+
+fn actual_edges(sources: &[(&str, &str)]) -> BTreeSet<(String, String)> {
+    let mut actual = BTreeSet::new();
+    for (path, text) in sources {
+        if is_scanned(path) {
+            for name in tui_edges(text) {
+                actual.insert(((*path).to_owned(), name));
+            }
+        }
+    }
+    actual
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edges(text: &str) -> Vec<String> {
+        tui_edges(text).into_iter().collect()
+    }
+
+    #[test]
+    fn production_code_outside_the_tui_imports_only_allowed_tui_edges() {
+        assert!(SOURCES.len() > 10, "found {}", SOURCES.len());
+        let mut sorted = ALLOWED.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted, ALLOWED, "ALLOWED must be sorted without duplicates");
+        let actual = actual_edges(SOURCES);
+        let problems = compare(&actual, ALLOWED);
+        assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn simple_and_reexported_uses_are_edges() {
+        assert_eq!(edges("use crate::tui::faces::Face;"), ["faces::Face"]);
+        assert_eq!(edges("pub use crate::tui::x::Y;"), ["x::Y"]);
+        assert_eq!(edges("pub(crate) use crate::tui::x::Y;"), ["x::Y"]);
+        assert_eq!(edges("use crate::tui::x::Y as Z;"), ["x::Y"]);
+    }
+
+    #[test]
+    fn grouped_uses_expand_nested_and_multi_line_groups() {
+        assert_eq!(
+            edges("use crate::tui::{a, b::{C, D}, e as f};"),
+            ["a", "b::C", "b::D", "e"]
+        );
+        assert_eq!(
+            edges("use crate::tui::{\n    a,\n    b::{\n        C,\n        D,\n    },\n};"),
+            ["a", "b::C", "b::D"]
+        );
+        assert_eq!(edges("use crate::tui::x::{self, Y};"), ["x", "x::Y"]);
+    }
+
+    #[test]
+    fn globs_and_bare_module_imports_are_edges() {
+        assert_eq!(edges("use crate::tui::x::*;"), ["x::*"]);
+        assert_eq!(edges("use crate::tui::{x::*, y};"), ["x::*", "y"]);
+        assert_eq!(edges("use crate::tui;"), ["self"]);
+        assert_eq!(edges("use crate::tui as t;"), ["self"]);
+    }
+
+    #[test]
+    fn fully_qualified_uses_in_code_are_edges() {
+        assert_eq!(edges("let s = crate::tui::strip_ansi(s);"), ["strip_ansi"]);
+        assert_eq!(
+            edges("fn f(x: crate::tui::faces::Face) -> Vec<crate::tui::Id<u8>> {}"),
+            ["Id", "faces::Face"]
+        );
+        assert_eq!(edges("crate::tui::Foo::new()"), ["Foo::new"]);
+        assert_eq!(edges("crate::tui::Foo::<u8>::new()"), ["Foo"]);
+        assert_eq!(edges("(a, crate::tui::b)"), ["b"]);
+        assert_eq!(edges("{ crate::tui::b }"), ["b"]);
+    }
+
+    #[test]
+    fn comments_lookalikes_and_test_blocks_are_not_edges() {
+        assert!(edges("// use crate::tui::x::Y;\n/// see crate::tui::z\n").is_empty());
+        assert!(edges("use crate::tuiextra::Y;\nuse crate::tui_x::Z;").is_empty());
+        assert_eq!(
+            edges("use crate::tui::a;\n#[cfg(test)]\nmod tests {\n    use crate::tui::b;\n}\n"),
+            ["a"]
+        );
+    }
+
+    #[test]
+    fn the_comparison_reports_new_edges_and_stale_entries() {
+        let actual = BTreeSet::from([
+            ("src/a.rs".to_owned(), "x::Y".to_owned()),
+            ("src/b.rs".to_owned(), "z".to_owned()),
+        ]);
+        let allowed = [("src/a.rs", "x::Y"), ("src/c.rs", "gone")];
+        let problems = compare(&actual, &allowed);
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(problems[0].contains("src/b.rs") && problems[0].contains("neutral module"));
+        assert!(problems[1].contains("src/c.rs") && problems[1].contains("remove it from ALLOWED"));
+        assert!(compare(&actual, &[("src/a.rs", "x::Y"), ("src/b.rs", "z")]).is_empty());
+    }
+
+    #[test]
+    fn only_the_application_layer_tests_and_the_tui_are_exempt() {
+        let text = "use crate::tui::x::Y;";
+        let found = actual_edges(&[
+            ("src/tui.rs", text),
+            ("src/tui/x.rs", text),
+            ("src/main.rs", text),
+            ("src/cli.rs", text),
+            ("src/alloc_count.rs", text),
+            ("src/mode.rs", text),
+            ("src/tuiish.rs", text),
+        ]);
+        let files: Vec<_> = found.iter().map(|(file, _)| file.as_str()).collect();
+        assert_eq!(files, ["src/mode.rs", "src/tuiish.rs"]);
+    }
+}

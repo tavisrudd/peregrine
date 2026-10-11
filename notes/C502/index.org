@@ -64,3 +64,15 @@ allowlist matches today's code.
    allowlist.
 3. Record in the owning context doc that entries are only removed, never added,
    and that each extraction card deletes its own.
+
+Delivered: the guard is the test-only module =src/import_guard.rs= rather than
+a test inside =src/mode.rs=, so the =crate::tui= scan lives apart from the
+file-type guard. Both guards now share the test-only file list and the
+production-part cut in =src/test_fixtures.rs=. The scan skips the TUI, the
+application layer (=src/main.rs=, =src/cli.rs=) and test-only files. Edges are
+recorded per file and imported name, so a file with a bare =use crate::tui;=
+records one =self= entry and its =tui::X= uses are not tracked separately. The
+allowlist holds today's edges, mostly the mode loader, the directory source,
+the renderer's face use and the cross-reference keymap names. The context doc
+=docs/context/navigation-and-pickers.org= describes the rule. No runtime path
+changed, so there was no tmux check or benchmark comparison.

@@ -10,6 +10,8 @@ mod directory;
 mod document;
 mod folds;
 mod frontend;
+#[cfg(test)]
+mod import_guard;
 mod input_safety;
 mod latex;
 mod loading;
