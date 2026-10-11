@@ -2,6 +2,7 @@
 use super::{
     cell_map::{Hit, Witness},
     cursor_motion::{self, Continuation, CursorCommand, CursorState, Outcome},
+    cursor_visibility,
     frame_state::SessionRuntime,
     keymap::{KeyChord, Resolution},
     motion::{self, CursorWindow, VisualPoint},
@@ -30,6 +31,11 @@ fn cursor_command(command: ViewCommand) -> Option<CursorCommand> {
         ViewCommand::BackwardWord => CursorCommand::BackwardWord,
         _ => return None,
     })
+}
+
+/// A command this dispatcher runs; one that waited for a stage replays by name.
+pub(super) fn is_cursor_command(command: ViewCommand) -> bool {
+    cursor_command(command).is_some()
 }
 
 fn same_owner(a: &Witness, b: &Witness) -> bool {
@@ -69,6 +75,21 @@ fn install(runtime: &mut SessionRuntime, stop: cursor_motion::OwnedStop, goal: O
     } else {
         install_stop(&mut runtime.navigation.app, point, true);
     }
+}
+
+/// Point's content anchor: what a deferred command compares on replay. A
+/// frame's visibility reconciliation can swap point between a hidden content
+/// anchor and its visible proxy (an unfold given just before the command
+/// restores it); that is not movement, so the command still applies.
+fn content_anchor(runtime: &mut SessionRuntime, witness: &Witness, hit: Hit) -> Hit {
+    let state = if let Some(view) = runtime.navigation.source_view.as_mut() {
+        view.visibility_state()
+    } else {
+        runtime.navigation.app.visibility_state()
+    };
+    state.map_or(hit, |state| {
+        state.content_anchor(&cursor_visibility::CursorOwner::from(witness), hit)
+    })
 }
 
 pub(super) fn capture_projection(view: &mut impl CursorWindow) {
@@ -199,6 +220,13 @@ pub(super) fn run(
         runtime.frame.input.pending_cursor = None;
         return;
     }
+    if runtime.frame.input.pending_cursor.is_none() && runtime.navigation.staging() {
+        // As a fold command given during a stage, a fresh motion waits for
+        // the stage to land and then runs on the whole view; the input after
+        // it waits behind it. A staged preview proves no point to move from.
+        runtime.navigation.stage_wait = Some(command);
+        return;
+    }
     let key = runtime.frame.input.pending_cursor.as_ref().and_then(|pending| pending.key)
         .or_else(|| key.filter(|key| key.code != crossterm::event::KeyCode::Null)
             .filter(|key| matches!(command, ViewCommand::LineUp | ViewCommand::LineDown)
@@ -212,23 +240,25 @@ pub(super) fn run(
         runtime.frame.input.pending_cursor = None;
         return;
     };
-    let (hit, visual) = runtime.navigation.source_view.as_ref().map_or_else(
-        || {
-            (
-                runtime.navigation.app.character_hit(),
-                runtime.navigation.app.visual_point(),
-            )
-        },
-        |view| (view.character_hit(), view.visual_point()),
+    let hit = runtime.navigation.source_view.as_ref().map_or_else(
+        || runtime.navigation.app.character_hit(),
+        |view| view.character_hit(),
     );
     let Some(hit) = hit else {
         runtime.frame.input.pending_cursor = None;
         start_from_nearest_cell(runtime, &witness, operation);
         return;
     };
+    let anchor = content_anchor(runtime, &witness, hit);
+    let visual = runtime.navigation.source_view.as_ref().map_or_else(
+        || runtime.navigation.app.visual_point(),
+        |view| view.visual_point(),
+    );
     let mut pending = runtime.frame.input.pending_cursor.take();
     if pending.as_ref().is_some_and(|pending| {
-        pending.command != command || !same_owner(&pending.owner, &witness) || pending.anchor != hit
+        pending.command != command
+            || !same_owner(&pending.owner, &witness)
+            || pending.anchor != anchor
     }) {
         // A replay belongs to its original owner. Never reinterpret it as a
         // fresh command after a buffer replacement or focus change.
@@ -245,7 +275,7 @@ pub(super) fn run(
             command,
             key,
             owner: witness,
-            anchor: hit,
+            anchor,
             initial: None,
             continuation: None,
             refreshed: false,
@@ -279,7 +309,7 @@ pub(super) fn run(
             command,
             key,
             owner: witness,
-            anchor: hit,
+            anchor,
             initial: state,
             continuation: pending.and_then(|pending| pending.continuation),
             refreshed: true,
@@ -336,11 +366,12 @@ pub(super) fn run(
                     motion::reveal_cell_edge(&mut runtime.navigation.app, forward, 1 + followers)
                 };
                 if revealed {
+                    let anchor = content_anchor(runtime, &witness, state.target.hit);
                     runtime.frame.input.pending_cursor = Some(Pending {
                         command,
                         key,
                         owner: witness,
-                        anchor: state.target.hit,
+                        anchor,
                         initial: Some(state),
                         continuation: Some(continuation),
                         refreshed: true,

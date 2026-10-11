@@ -2008,6 +2008,16 @@ mod tests {
             .expect("the displayed buffer is registered");
         assert_eq!(session.navigation.selected_id, Some(runtime.buffer));
         session.frame.display.canvas.positions.buffer = Some(runtime.buffer);
+        // As `window::draw_windows` does for the selected window.
+        if let Some(view) = session.navigation.source_view.as_mut() {
+            window::WindowPaint::reconcile_cursor(view, layout, Some(runtime.buffer));
+        } else {
+            window::WindowPaint::reconcile_cursor(
+                &mut session.navigation.app,
+                layout,
+                Some(runtime.buffer),
+            );
+        }
         if let Some(view) = session.navigation.source_view.as_mut() {
             view.draw_in(&mut session.frame.display.canvas, layout, Instant::now())
                 .unwrap();
@@ -2378,6 +2388,166 @@ mod tests {
         cursor_dispatch::run(&mut session, ViewCommand::LineDown, None);
         assert_eq!(session.frame.input.typeahead.len(), 2);
         assert!(session.frame.input.pending_cursor.is_none());
+    }
+
+    /// Point inside a body that OVERVIEW hides, folded to OVERVIEW and drawn,
+    /// so a visible proxy holds the parked content anchor.
+    fn parked_in_overview(fixture: &Fixture, width: usize) -> (SessionRuntime, OutlineDocument) {
+        let path = fixture.path("a.org");
+        let raw = fs::read_to_string(&path).unwrap();
+        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+        let mut session = session(fixture, width);
+        present_cursor_frame(&mut session, width);
+        motion::CursorWindow::put_character_point(
+            &mut session.navigation.app,
+            raw.find("Alpha paragraph 30").unwrap(),
+        );
+        present_cursor_frame(&mut session, width);
+        let screen = ScreenSize { width, height: 30 };
+        visibility_dispatch::run_visibility_command(
+            &mut session.navigation,
+            &document,
+            None,
+            ViewCommand::OrgShifttab,
+            screen,
+        );
+        assert_eq!(echo(&session), "OVERVIEW");
+        present_cursor_frame(&mut session, width);
+        (session, document)
+    }
+
+    #[test]
+    fn a_motion_batched_after_an_unfold_moves_as_when_given_apart() {
+        let fixture = Fixture::new("cursor-unfold-batch");
+        for width in [100, 54] {
+            for unfold in [ViewCommand::OrgShifttab, ViewCommand::FoldLevel(0)] {
+                let screen = ScreenSize { width, height: 30 };
+                let down = arrow_key(true, KeyEventKind::Press);
+
+                let (mut apart, document) = parked_in_overview(&fixture, width);
+                visibility_dispatch::run_visibility_command(
+                    &mut apart.navigation,
+                    &document,
+                    None,
+                    unfold,
+                    screen,
+                );
+                present_cursor_frame(&mut apart, width);
+                let revealed = cursor_hit(&apart);
+                dispatch_and_drain(&mut apart, ViewCommand::LineDown, down);
+                let expected = cursor_state(&apart);
+                assert_ne!(
+                    expected.1, revealed,
+                    "Down given apart moves point: width={width}, {unfold:?}"
+                );
+
+                let (mut batched, document) = parked_in_overview(&fixture, width);
+                visibility_dispatch::run_visibility_command(
+                    &mut batched.navigation,
+                    &document,
+                    None,
+                    unfold,
+                    screen,
+                );
+                dispatch_and_drain(&mut batched, ViewCommand::LineDown, down);
+                assert_eq!(
+                    cursor_state(&batched),
+                    expected,
+                    "Down batched after the unfold differs: width={width}, {unfold:?}"
+                );
+            }
+        }
+    }
+
+    /// What the event loop does while a stage is out: adopt it once it lands.
+    fn land_stage(session: &mut SessionRuntime) {
+        assert!(session.navigation.staging(), "the fold change stages");
+        for _ in 0..20_000 {
+            match preparation::advance_stage(
+                &mut session.navigation.stage_rx,
+                &mut session.navigation.app,
+            ) {
+                preparation::StageStep::Installed { done: true } => {
+                    settle_fold_return(&mut session.navigation);
+                    return;
+                }
+                preparation::StageStep::Pending | preparation::StageStep::Installed { .. } => {
+                    std::thread::sleep(Duration::from_micros(500));
+                }
+                _ => panic!("the stage did not land"),
+            }
+        }
+        panic!("the stage did not land in time");
+    }
+
+    #[test]
+    fn a_motion_given_while_an_unfold_stages_waits_for_it() {
+        let fixture = Fixture::new("cursor-unfold-stage");
+        let mut text = String::new();
+        for line in 0..2400 {
+            text.push_str(&format!(
+                "* Heading {line}\nParagraph {line} long enough to stage.\n\n"
+            ));
+        }
+        assert!(text.len() > 64 * 1024, "large enough to stage fold changes");
+        fs::write(fixture.path("big.org"), &text).unwrap();
+        let document =
+            OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, &fixture.path("big.org"));
+        for width in [100, 54] {
+            let screen = ScreenSize { width, height: 30 };
+            let shifttab = |session: &mut SessionRuntime| {
+                visibility_dispatch::run_visibility_command(
+                    &mut session.navigation,
+                    &document,
+                    None,
+                    ViewCommand::OrgShifttab,
+                    screen,
+                );
+            };
+            let overview = |shifttab: &dyn Fn(&mut SessionRuntime)| {
+                let mut session = session_on(&fixture, "big.org", width, TEST_MINIMUM);
+                present_cursor_frame(&mut session, width);
+                motion::CursorWindow::put_character_point(
+                    &mut session.navigation.app,
+                    text.find("Paragraph 1200").unwrap(),
+                );
+                present_cursor_frame(&mut session, width);
+                shifttab(&mut session);
+                assert_eq!(echo(&session), "OVERVIEW");
+                land_stage(&mut session);
+                present_cursor_frame(&mut session, width);
+                session
+            };
+            let down = arrow_key(true, KeyEventKind::Press);
+
+            let mut apart = overview(&shifttab);
+            shifttab(&mut apart);
+            land_stage(&mut apart);
+            present_cursor_frame(&mut apart, width);
+            let revealed = cursor_hit(&apart);
+            dispatch_and_drain(&mut apart, ViewCommand::LineDown, down);
+            let expected = cursor_state(&apart);
+            assert_ne!(expected.1, revealed, "Down given apart moves point");
+
+            let mut batched = overview(&shifttab);
+            shifttab(&mut batched);
+            cursor_dispatch::run(&mut batched, ViewCommand::LineDown, Some(down));
+            assert_eq!(batched.navigation.stage_wait, Some(ViewCommand::LineDown));
+            assert!(batched.frame.input.pending_cursor.is_none());
+            land_stage(&mut batched);
+            // The loop replays the waiting command by name once the stage lands.
+            let waiting = batched.navigation.stage_wait.take().unwrap();
+            dispatch_and_drain(
+                &mut batched,
+                waiting,
+                KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+            );
+            assert_eq!(
+                cursor_state(&batched),
+                expected,
+                "Down given while the unfold staged differs: width={width}"
+            );
+        }
     }
 
     #[test]

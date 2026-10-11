@@ -7126,12 +7126,12 @@ fn run_core(
             root_path = root;
         }
         if !runtime.navigation.staging()
-            && runtime
-                .navigation
-                .stage_wait
-                .is_some_and(ViewCommand::is_window_command)
+            && runtime.navigation.stage_wait.is_some_and(|command| {
+                command.is_window_command() || cursor_dispatch::is_cursor_command(command)
+            })
         {
-            // A window command waited for the stage; run it through the keys.
+            // A window or cursor command waited for the stage; run it by name
+            // through the keys.
             runtime.frame.input.deferred_command = runtime.navigation.stage_wait.take();
             runtime.frame.input.deferred_event =
                 Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));

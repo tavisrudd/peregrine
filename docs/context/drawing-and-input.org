@@ -86,8 +86,13 @@ wake. Tree-only views and viewport previews always answer with point.
   one-row windows; unmapped decoration is skipped and proved blank rows remain.
 - =src/tui/cursor_dispatch.rs=: named cursor-command admission and replay against
   the selected window. Deferred commands retain their owner and input order while
-  a projection or another viewport row becomes ready. Minibuffer editing retains
-  its own keymap precedence. Fresh Up/Down commands in a focused tree use
+  a projection or another viewport row becomes ready. A deferred command keeps
+  point's content anchor (=CursorVisibility::content_anchor=), not its cell, so
+  the frame that restores a hidden point after an unfold given just before it
+  does not cancel it. A fresh command given while the document stages waits in
+  =Navigation::stage_wait= like a fold command and replays by name once the
+  stage lands; a staged preview proves no point to move from. Minibuffer
+  editing retains its own keymap precedence. Fresh Up/Down commands in a focused tree use
   the shared companion controller; pending contents commands retain their
   original owner and cannot move a newly focused tree.
   At a contents edge, the original single-key chord permits a bounded forecast

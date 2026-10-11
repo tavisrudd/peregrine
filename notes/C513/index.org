@@ -72,3 +72,53 @@ fixed or recorded as a separate card.
 3. Fix it in the shared dispatch, not per mode; check the OVERVIEW current-line
    placement.
 4. Re-run the frame checker stage run.
+
+Delivered: a motion given right after an unfold now moves point as when given
+after a pause, in small and staged (over 64 KiB) buffers.
+
+Root cause, two cases of one gap:
+- Small buffer. In OVERVIEW the hidden point is parked: point shows on a
+  visible proxy (the next heading) and the visibility reducer keeps the content
+  anchor. An unfold applies at once, but the restore to the content anchor only
+  happens in the next frame's =reconcile_visibility=. A Down in the same input
+  batch reaches =cursor_dispatch::run= before that frame; its cells are stale,
+  so it waits as a pending command anchored on the proxy byte. The frame
+  restores point, and the replay found =pending.anchor != hit= and dropped the
+  command as if point had moved.
+- Staged buffer (README.md in the frame checker's Markdown stage run). The
+  unfold stages with a viewport preview, which hides =character_hit=, so
+  =run= took the no-point path and =start_from_nearest_cell= returned early
+  while staging: the Down was dropped outright.
+
+Fix, in the shared dispatcher (no per-mode code):
+- A deferred command stores and compares point's content anchor
+  (=CursorVisibility::content_anchor=, a read-only query that
+  =anchor_for= now shares), so reconciliation between proxy and content anchor
+  is not treated as movement.
+- A fresh cursor command given while the document stages waits in
+  =Navigation::stage_wait=, as fold and window commands already do, and the
+  event loop replays it by name once the stage lands; input after it waits
+  behind it.
+
+Verification:
+- Regression tests in =src/tui/frame_state.rs=: an unfold (=S-TAB=, =f 0=)
+  then Down in one batch equals the two given apart, at 100 and 54 columns,
+  and a Down given while an unfold stages waits for it and then matches.
+- Frame checker, release, all runs at 100 and 54 columns: every stage run
+  (Org and Markdown) ends on the same screen for burst and one-at-a-time
+  input. The only findings are the known Markdown narrow-run findings (the
+  =f 1= narrowing card from the C512 triage), unchanged.
+- tmux: the card's repro ends on line 52 (34 at phone width) for burst and
+  apart, for =S-TAB= and =f 0=; feature sequences (cycling, =TAB=, =f N=,
+  narrowing, search, page keys) match the control except where the control
+  lost a batched motion.
+- Performance: =bench_ab.py= against the start commit, with the scroll
+  harness, is a wash (instruction ratios within the layout spread; harness
+  p50/p95 equal). The per-key path adds one reducer query and no allocation
+  (the warm cursor batch allocation test still passes).
+
+OVERVIEW current line: not the same cause. In OVERVIEW the parked point is
+drawn on the next visible heading (Item 1) by design, the proxy that
+=nearest_visible_position= proves; the position echo names the content anchor
+(line 50). Emacs instead leaves point on the folded heading (Item 0). Changing
+the proxy policy is a separate card.

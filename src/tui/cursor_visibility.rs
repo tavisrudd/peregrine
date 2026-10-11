@@ -168,10 +168,29 @@ impl<I: Clone + Eq> VisibilityState<I> {
         }) {
             self.parked = None;
         }
+        self.content_anchor(owner, current)
+    }
+
+    /// The content anchor the next reconciliation keeps for `current`, without
+    /// retiring anything: a capture, else a parked anchor while its proxy is
+    /// untouched, else `current` itself. Reconciliation changes point between
+    /// a proxy and this anchor but never the anchor, so a command deferred
+    /// across a projection compares it to know point has not moved.
+    pub fn content_anchor(&self, owner: &I, current: Hit) -> Hit {
         self.captured
             .as_ref()
+            .filter(|captured| captured.owner == *owner)
             .map(|captured| captured.original)
-            .or_else(|| self.parked.as_ref().map(|parked| parked.original))
+            .or_else(|| {
+                self.parked
+                    .as_ref()
+                    .filter(|parked| {
+                        parked.owner == *owner
+                            && parked.epoch == self.epoch
+                            && parked.proxy.hit == current
+                    })
+                    .map(|parked| parked.original)
+            })
             .unwrap_or(current)
     }
 
@@ -258,6 +277,26 @@ mod tests {
         assert_eq!(state.epoch, 0);
         // Temporary state is entirely consumed. There is no mark-ring effect
         // or saved navigation entry to undo after the visibility round trip.
+    }
+
+    #[test]
+    fn content_anchor_is_unchanged_by_reconciliation_and_retires_nothing() {
+        let mut state = VisibilityState::<u64>::default();
+        let proxy = point(12, 3);
+        state.reconcile(&1, hit(37), Projection::Hidden { proxy });
+        state.capture_before_projection(proxy.hit);
+        // Before the frame reconciles, both the proxy and the restored point
+        // name the same content anchor; another owner's query names its own.
+        assert_eq!(state.content_anchor(&1, proxy.hit), hit(37));
+        assert_eq!(state.content_anchor(&2, proxy.hit), proxy.hit);
+        assert!(state.captured.is_some() && state.parked.is_some());
+        let revealed = state.reconcile(&1, proxy.hit, Projection::Visible { cell: None });
+        assert_eq!(revealed.action, Action::Restore);
+        assert_eq!(state.content_anchor(&1, revealed.point.hit), hit(37));
+        // Movement leaves nothing to restore.
+        state.reconcile(&1, hit(37), Projection::Hidden { proxy });
+        state.explicit_motion();
+        assert_eq!(state.content_anchor(&1, proxy.hit), proxy.hit);
     }
 
     #[test]
