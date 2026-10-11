@@ -2376,8 +2376,13 @@ mod tests {
 
     /// Renders Markdown `source` at `width` columns as `--print` does, with
     /// no colour.
+    ///
+    /// The file sits in a fixture directory marked as a project root, so the
+    /// header names it `quote.md` wherever the test executable runs.
     fn render_markdown(source: &str, width: usize) -> String {
-        let path = Path::new("quote.md");
+        let project = crate::test_fixtures::FixtureDir::new(&[(".git/HEAD", b"".as_slice())]);
+        let path = project.path().join("quote.md");
+        let path = path.as_path();
         let org = MARKDOWN_MODE.prepare(source, Some(path));
         crate::render::render_document(
             &org,
