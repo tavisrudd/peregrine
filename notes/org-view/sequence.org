@@ -72,7 +72,8 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-
+- [[file:../C513/index.org][C513]] — Down given right after an unfold is lost.
+- [[file:../C514/index.org][C514]] — Fold level inside a narrowing moves point past its end.
 
 ** 2. Small fixes for Sonnet implementers
 :PROPERTIES:
@@ -86,6 +87,7 @@ Test and benchmark hygiene (one group):
 
 - [[file:../C511/index.org][C511]] — Face guard uses the shared test-only source list.
 - [[file:../C510/index.org][C510]] — Pin the xref cost harness workloads to the frozen =src/tui.rs=.
+- [[file:../C515/index.org][C515]] — Frame checker dump keeps the one-key-at-a-time capture.
 
 
 ** 3. User requests and decided designs

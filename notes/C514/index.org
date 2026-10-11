@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C514
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C512 frame checker triage
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a1297b-7923-75a8-af2e-edeca0a9bf22
+:ADDED: [2026-10-10 Sat 22:42]
+:END:
+#+title: C514 — Fold level inside a narrowing moves point past its end
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1297b-7923-75a8-af2e-edebe97226f5
+:ADDED: [2026-10-10 Sat 22:42]
+:END:
+
+A depth fold inside a narrowing can move point past the narrowing's end and
+draw the next section. Full repro:
+[[id:org:01a12978-faf9-70fb-8176-df751216e570][text outside the narrowing]] in
+the C512 triage report.
+
+Repro: =ov --jump line:12 README.md= at 100x30 (54 columns behaves the same),
+then =z=, =g e=, =d=, Up, =f 1=. Expected the Install section alone; observed
+point on line 47 (the =## Use= heading just past the narrowing) and the Use
+section drawn below Install. Dropping either the =d= or the Up step keeps point
+inside, and =f 0= returns to the narrowed view.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1297b-7923-75a8-af2e-edeae9d7dab6
+:ADDED: [2026-10-10 Sat 22:42]
+:END:
+
+Allowed paths: where a depth fold lands point when point sits at the
+narrowing's end (=App::landing_heading=, =App::depth_folds= in =src/tui.rs=)
+and the shared narrowing bounds they should respect, with tests.
+
+Gate: a regression test that a depth fold never lands point or draws rows
+outside the narrowing; the frame checker's Markdown narrow run is clean at
+desktop and phone width; real-terminal check of the repro.
+
+* TODO Fold level inside a narrowing moves point past its end
+:PROPERTIES:
+:ID: org:01a1297b-7923-75a8-af2e-ede9ff06c95c
+:ADDED: [2026-10-10 Sat 22:42]
+:END:
+
+1. Reproduce with a unit test and in a private tmux server.
+2. Clamp the landing to the narrowing in the shared depth-fold path.
+3. Re-run the frame checker narrow runs.

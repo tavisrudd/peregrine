@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C444
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C416 validation: frame_check.py conflates the legitimate fast WindowStart header and resting Point header at the same viewport and current row; retained control reproduces the candidate findings.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11a80-5770-746e-aab9-20290c9dc961
 :ADDED: [2026-10-08 Thu 00:53]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-10 Sat 22:41]
+  Note: met by C512 76f90832
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 #+title: C444 — Distinguish fast-scroll and resting header anchors in frame checks
 #+date: 2026-10-08
@@ -47,10 +53,15 @@ at rest. Same-phase mismatches still fail. Preserve all row, point, color and
 held-header checks; the retained control and candidate traces must no longer
 produce these false header findings.
 
-* TODO Header anchor equivalence
+* DONE Header anchor equivalence
 :PROPERTIES:
 :ID: org:01a11a80-5770-746e-aab9-2026970541c8
 :ADDED: [2026-10-08 Thu 00:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 22:41] \\
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 
 Include the inferred anchor phase in document-header comparison. Treat frames

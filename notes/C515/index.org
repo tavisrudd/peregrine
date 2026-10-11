@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C515
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C512 frame checker triage
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+:ID: org:01a1297b-7962-7555-9907-2249696436ef
+:ADDED: [2026-10-10 Sat 22:42]
+:END:
+#+title: C515 — Frame checker dump keeps the one-key-at-a-time capture
+#+date: 2026-10-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1297b-7962-7555-9907-2248c235f687
+:ADDED: [2026-10-10 Sat 22:42]
+:END:
+
+The frame checker's =--dump= option saves the burst capture of the stage run
+but not the one-key-at-a-time capture it compares against, so a dump alone
+cannot show both end states of a stage finding (found during the C512 triage).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1297b-7962-7555-9907-2247a9ede044
+:ADDED: [2026-10-10 Sat 22:42]
+:END:
+
+Allowed paths: =scripts/frame_check.py= and its tests.
+
+Gate: a stage-run dump holds both captures under distinct names, with a unit
+test.
+
+* TODO Frame checker dump keeps the one-key-at-a-time capture
+:PROPERTIES:
+:ID: org:01a1297b-7962-7555-9907-22465e9c1c26
+:ADDED: [2026-10-10 Sat 22:42]
+:END:
+
+Write the one-key-at-a-time capture next to the burst capture when =--dump= is
+given.

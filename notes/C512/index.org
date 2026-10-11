@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C512
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C509 frame checker run
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-10 Sat 21:39]
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
+- Card state STARTED → DONE [2026-10-10 Sat 22:42]
+  Note: 76f90832; bugs C513 C514
   Agent: opus-5.5-medium
   Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
@@ -47,10 +51,15 @@ Gate: each finding category is reproduced or dismissed with a release binary on
 a quiet host; real defects have cards ranked in =sequence.org=; checker false
 positives are fixed in the checker.
 
-* TODO Triage frame checker findings
+* DONE Triage frame checker findings
 :PROPERTIES:
 :ID: org:01a12931-2cf1-71c8-8a4f-05bf35629c99
 :ADDED: [2026-10-10 Sat 21:20]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 22:41] \\
+  Agent: opus-5.5-medium
+  Session-ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :END:
 
 1. Re-run the frame checker with a release binary on a quiet host, at desktop
