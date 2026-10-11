@@ -1688,21 +1688,16 @@ syntax-theme = 3
             "src/tui/faces.rs",
             // bat's syntax colours, which faces do not set.
             "src/tui/source_view/typed_syntax.rs",
-            // Test-only modules.
-            "src/alloc_count.rs",
-            "src/test_fixtures.rs",
-            "src/tui/alloc_regression.rs",
-            "src/tui/window_model_spike.rs",
-            "src/tui/source_view/scroll_harness.rs",
         ];
         let mut found = Vec::new();
         for (path, text) in sources {
-            if skipped.contains(path) || crate::test_fixtures::is_tui_test_suite(path, sources) {
+            if skipped.contains(path)
+                || crate::test_fixtures::TEST_ONLY_SOURCES.contains(path)
+                || crate::test_fixtures::is_tui_test_suite(path, sources)
+            {
                 continue;
             }
-            let production = text
-                .find("#[cfg(test)]\nmod tests")
-                .map_or(*text, |end| &text[..end]);
+            let production = crate::test_fixtures::production_part(text);
             for (index, line) in production.lines().enumerate() {
                 if colour.is_match(line) {
                     found.push(format!("{path}:{}: {}", index + 1, line.trim()));

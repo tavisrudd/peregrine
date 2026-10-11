@@ -83,7 +83,6 @@ One implementer per group; each card is its own commit.
 
 Test and benchmark hygiene (one group):
 
-- [[file:../C511/index.org][C511]] — Face guard uses the shared test-only source list.
 - [[file:../C510/index.org][C510]] — Pin the xref cost harness workloads to the frozen =src/tui.rs=.
 - [[file:../C515/index.org][C515]] — Frame checker dump keeps the one-key-at-a-time capture.
 

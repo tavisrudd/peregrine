@@ -690,7 +690,9 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/faces.rs=: the one face table. Every colour the renderer and the
   interface draw is a named face (Emacs's name where one exists) with a
   built-in default; nothing else names a colour
-  (=only_the_face_table_names_colours= scans the sources). A theme stack (the
+  (=only_the_face_table_names_colours= scans the sources). The guard uses the
+  shared =TEST_ONLY_SOURCES= list and =production_part= helper, with exemptions
+  only for the face table and bat's typed syntax colors. A theme stack (the
   default theme, then sparse overlays such as the user's =faces.toml= or
   =OV_FACES= file) is composited once into a flat =ResolvedTheme= that every
   render and draw path reads by =FaceId= index. =activate= swaps it; caches of
