@@ -1,0 +1,166 @@
+//! Destination pulse selection and composition.
+
+use super::support::rgb;
+use crate::tui::{link_target_needle, App, Canvas, InitialTarget, JumpTarget, LinkPulse};
+use std::{path::Path, time::Duration};
+
+#[test]
+fn link_pulse_prefers_visible_destination_text() {
+    let source = "* Root\n#+begin_src sh\necho ok # (ref:day)\n#+end_src\nSee <<anchor>> and exact phrase.\n";
+    let mut app = App::new(source, Path::new("x.org"), 80, 20);
+    for (line, target, needle) in [
+        (3, "(day)", "(ref:day)"),
+        (5, "anchor", ""),
+        (5, "file:x.org::exact phrase", "exact phrase"),
+    ] {
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(line)))
+            .unwrap();
+        app.pulse_link_target(target);
+        let pulse = app.link_flash.as_ref().unwrap();
+        assert_eq!(pulse.line, line);
+        assert_eq!(pulse.needle, needle);
+    }
+    app.pulse_link_target("file:x.org::/exact\\s+phrase/");
+    assert_eq!(app.link_flash.as_ref().unwrap().needle, "exact phrase");
+    app.pulse_link_target("line:5");
+    assert_eq!(app.link_flash.as_ref().unwrap().needle, "");
+    assert_eq!(link_target_needle("(day)").as_deref(), Some("(ref:day)"));
+}
+
+#[test]
+fn org_id_link_pulses_the_landed_headline() {
+    let source = "* TODO Target heading\n:PROPERTIES:\n:ID: org:target\n:END:\nBody text.\n";
+    let mut app = App::new(source, Path::new("x.org"), 80, 20);
+    app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Id("org:target".into())))
+        .unwrap();
+    app.pulse_link_target("id:org:target");
+    let pulse = app.link_flash.as_ref().unwrap();
+    assert_eq!(pulse.line, 1);
+    assert_eq!(pulse.needle, "Target heading");
+    assert_eq!(link_target_needle("id:org:target"), None);
+}
+
+#[test]
+fn custom_id_link_pulses_its_headline() {
+    let source = "* TODO Custom heading\n:PROPERTIES:\n:CUSTOM_ID: custom\n:END:\n";
+    let mut app = App::new(source, Path::new("x.org"), 80, 20);
+    let Some(crate::tui::InternalLink::Here(target)) =
+        crate::tui::internal_link(source, Path::new("x.org"), "#custom").unwrap()
+    else {
+        panic!("custom ID did not resolve");
+    };
+    app.apply_initial_target(&target).unwrap();
+    app.pulse_link_target("file:x.org::#custom");
+    assert_eq!(app.link_flash.as_ref().unwrap().needle, "Custom heading");
+}
+
+#[test]
+fn file_link_custom_id_pulses_remote_headline() {
+    use crate::test_fixtures::{fixture, FixtureDir};
+    let dir = FixtureDir::new(&[
+        fixture!("examples/link-test/links.org"),
+        fixture!("examples/link-test/other.org"),
+    ]);
+    let fixture = dir.path().join("examples/link-test/links.org");
+    let link = crate::tui::file_link_target(&fixture, "file:other.org::#remote-custom").unwrap();
+    let (app, _, _) = crate::tui::open_org_file_link(&link, 80, 24).unwrap();
+    assert_eq!(app.link_flash.as_ref().unwrap().needle, "Remote target");
+    let link =
+        crate::tui::file_link_target(&fixture, "file:other.org::/unique\\s+remote\\s+phrase/")
+            .unwrap();
+    let (app, _, _) = crate::tui::open_org_file_link(&link, 80, 24).unwrap();
+    assert_eq!(
+        app.link_flash.as_ref().unwrap().needle,
+        "unique remote phrase"
+    );
+}
+
+/// `line` on a one-row canvas with `pulse` painted over it at `at`.
+fn pulsed(line: &str, pulse: &LinkPulse, at: std::time::Instant) -> Canvas {
+    let mut canvas = Canvas::new(40, 1);
+    canvas.text_mapped(0, 0, line, 40);
+    crate::tui::draw_link_pulse(&mut canvas, 0, pulse, at, None);
+    canvas
+}
+
+#[test]
+fn link_pulse_eases_up_and_down_on_only_the_target_span() {
+    let mut pulse = LinkPulse::new(1, "target".into());
+    let start = pulse.started;
+    let line = "before target after";
+    let painted = pulsed(line, &pulse, start + Duration::from_millis(300));
+    assert_eq!(painted.row_text(0).trim_end(), line);
+    let row = painted.row(0);
+    assert_eq!(rgb(&painted, row[6].bg), None);
+    assert!((7..13).all(|column| rgb(&painted, row[column].bg) == Some([44, 93, 164])));
+    assert_eq!(rgb(&painted, row[13].bg), None);
+    let start_bg = pulse.background_rgb(start, None);
+    let rising = pulse.background_rgb(start + Duration::from_millis(150), None);
+    let peak = pulse.background_rgb(start + Duration::from_millis(300), None);
+    let falling = pulse.background_rgb(start + Duration::from_millis(550), None);
+    let end_bg = pulse.background_rgb(start + Duration::from_millis(800), None);
+    assert_eq!(start_bg, end_bg);
+    assert_eq!(rising, falling);
+    assert_ne!(start_bg, rising);
+    assert_ne!(rising, peak);
+    assert_eq!(pulse.next_deadline(), start + Duration::from_millis(16));
+    assert!(pulse.advance(start + Duration::from_millis(16)));
+    assert_eq!(pulse.next_deadline(), start + Duration::from_millis(32));
+    assert!(pulse.active(start));
+}
+
+#[test]
+fn pulse_composites_over_each_syntax_frame_without_resetting_foreground() {
+    let pulse = LinkPulse::new(1, "target".into());
+    let first = "\x1b[38;2;81;175;239mtar\x1b[0m\x1b[38;2;201;150;110mget\x1b[0m tail";
+    let second = "\x1b[38;2;130;190;90mtar\x1b[0m\x1b[38;2;230;180;120mget\x1b[0m tail";
+    // The blue link colour is lightened at the pulse's peak; others stay.
+    for (frame, colors) in [
+        (first, [[235, 242, 255], [201, 150, 110]]),
+        (second, [[130, 190, 90], [230, 180, 120]]),
+    ] {
+        let painted = pulsed(frame, &pulse, pulse.started + Duration::from_millis(300));
+        assert_eq!(painted.row_text(0).trim_end(), "target tail");
+        let row = painted.row(0);
+        assert_eq!(rgb(&painted, row[0].fg), Some(colors[0]));
+        assert_eq!(rgb(&painted, row[3].fg), Some(colors[1]));
+        assert!((0..6).all(|column| rgb(&painted, row[column].bg) == Some([44, 93, 164])));
+        assert_eq!(rgb(&painted, row[7].bg), None);
+    }
+}
+
+#[test]
+fn pulse_lightens_only_blue_foreground_and_restores_it_after_target() {
+    let pulse = LinkPulse::new(1, "link".into());
+    let line = "\x1b[38;2;81;175;239mlink tail\x1b[0m";
+    let peak = pulsed(line, &pulse, pulse.started + Duration::from_millis(300));
+    assert_eq!(peak.row_text(0).trim_end(), "link tail");
+    assert_eq!(rgb(&peak, peak.row(0)[0].fg), Some([235, 242, 255]));
+    assert_eq!(rgb(&peak, peak.row(0)[4].fg), Some([81, 175, 239]));
+    let beginning = pulsed(line, &pulse, pulse.started);
+    assert_eq!(
+        rgb(&beginning, beginning.row(0)[0].fg),
+        Some([81, 175, 239])
+    );
+    let red = "\x1b[38;2;230;150;110mlink tail\x1b[0m";
+    let red_painted = pulsed(red, &pulse, pulse.started + Duration::from_millis(300));
+    assert_eq!(
+        rgb(&red_painted, red_painted.row(0)[0].fg),
+        Some([230, 150, 110])
+    );
+}
+
+#[test]
+fn line_fallback_pulses_text_without_padding() {
+    let pulse = LinkPulse::new(1, String::new());
+    let painted = pulsed(
+        "  visible text   ",
+        &pulse,
+        pulse.started + Duration::from_millis(300),
+    );
+    assert_eq!(painted.row_text(0).trim_end(), "  visible text");
+    let row = painted.row(0);
+    assert_eq!(rgb(&painted, row[1].bg), None);
+    assert!((2..14).all(|column| rgb(&painted, row[column].bg) == Some([44, 93, 164])));
+    assert_eq!(rgb(&painted, row[14].bg), None);
+}

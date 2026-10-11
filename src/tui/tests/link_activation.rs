@@ -1,0 +1,366 @@
+//! Member origin authority, Enter and click parity, and landing.
+
+use super::support::finish_classified_link_job;
+use crate::tui::{App, InitialTarget, JumpTarget};
+use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use std::{path::Path, time::Duration};
+
+#[test]
+fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
+    use crate::document::{
+        origins::{Mapping, Origins, Run, Snapshot},
+        Literals, Projection,
+    };
+    use crate::tui::{
+        activate_document_link, org_enter_link, LinkActivation, MessageLog, Navigation, Overlay,
+        ScreenSize,
+    };
+    let root = std::env::temp_dir().join(format!("ov-link-origins-{}", std::process::id()));
+    for member in ["first", "second"] {
+        std::fs::create_dir_all(root.join(member)).unwrap();
+        std::fs::write(
+            root.join(member).join("target.org"),
+            format!("* {member} destination\n"),
+        )
+        .unwrap();
+    }
+    let host = root.join("host.org");
+    for table in [false, true] {
+        let first = "[[file:target.org][first member link]]";
+        let second = "[[file:target.org][second member link]]";
+        let prefix = "* Earlier\nearlier text\n\n* Joined\n";
+        let body = if table {
+            format!("| {first} | {second} |\n")
+        } else {
+            format!("{first}\n{second}\n")
+        };
+        let text = format!("{prefix}{body}");
+        let ranges = [
+            text.find(first).unwrap()..text.find(first).unwrap() + first.len(),
+            text.find(second).unwrap()..text.find(second).unwrap() + second.len(),
+        ];
+        let runs = [first, second]
+            .into_iter()
+            .enumerate()
+            .map(|(index, fragment)| Run {
+                prepared: ranges[index].clone(),
+                source: std::sync::Arc::new(Snapshot {
+                    path: root
+                        .join(if index == 0 { "first" } else { "second" })
+                        .join("member.org"),
+                    resource: crate::resource::ResourceData::new(
+                        fragment.as_bytes().to_vec(),
+                        None,
+                    ),
+                }),
+                mapping: Mapping::Copied { start: 0 },
+            })
+            .collect::<Vec<_>>();
+        let document = crate::document::OutlineDocument::from_projection(
+            &crate::mode::ORG_MODE,
+            Projection {
+                text: std::borrow::Cow::Borrowed(&text),
+                literals: Literals::default(),
+                origins: Some(Origins::new(&text, runs.clone()).unwrap()),
+            },
+        )
+        .unwrap();
+        for width in [100, 54, 18] {
+            if table && width == 18 {
+                continue;
+            } // Both table cells must be visible to click.
+            for section in [false, true] {
+                for member in [0, 1] {
+                    let whole = App::from_document(&document, &host, width, 30);
+                    let start = text.find("* Joined").unwrap();
+                    let mut app = if section {
+                        whole.attached_view(width, 30, Some(start..text.len()))
+                    } else {
+                        whole
+                    };
+                    let hits = app.link_hits();
+                    let expected = ranges[member].start + 2;
+                    let hit = hits
+                        .iter()
+                        .find(|hit| hit.prepared_offset == Some(expected))
+                        .unwrap()
+                        .clone();
+                    if !table && width == 100 && member == 1 {
+                        assert_eq!(
+                            hits[0].row, hit.row,
+                            "paragraph joins member links onto one row"
+                        );
+                    }
+                    app.set_point_row(if member == 0 { hit.row } else { 0 }); // Mouse must ignore point's origin.
+                    let mut nav = Navigation::new(app, None, false, host.clone());
+                    let activation = if member == 0 {
+                        org_enter_link(&nav.app).unwrap()
+                    } else {
+                        let body = nav.app.frame_layout().body_input(
+                            crate::tui::window::MouseTarget::Window(nav.app.frame_layout().window),
+                        );
+                        let mouse = MouseEvent {
+                            kind: MouseEventKind::Down(MouseButton::Left),
+                            column: hit.start as u16,
+                            row: (hit.row - nav.app.top + crate::tui::HEADER_ROWS) as u16,
+                            modifiers: KeyModifiers::NONE,
+                        };
+                        let selected = nav.app.link_hit_at_in(mouse, body).unwrap();
+                        LinkActivation {
+                            link: selected.target,
+                            prepared_offset: selected.prepared_offset,
+                            external: false,
+                            pointer: Some((mouse, body)),
+                        }
+                    };
+                    assert_eq!(activation.prepared_offset, Some(expected));
+                    let mut messages = MessageLog::default();
+                    let mut overlay = Overlay::None;
+                    let job = activate_document_link(
+                        &mut nav,
+                        &document,
+                        activation,
+                        &mut messages,
+                        &mut overlay,
+                        ScreenSize { width, height: 30 },
+                    )
+                    .unwrap();
+                    let expected_path = root
+                        .join(if member == 0 { "first" } else { "second" })
+                        .join("target.org");
+                    let opened = finish_classified_link_job(
+                        &mut nav,
+                        &mut messages,
+                        &mut overlay,
+                        job,
+                        ScreenSize { width, height: 30 },
+                    )
+                    .unwrap();
+                    let crate::tui::navigation::Opened::Document(opened) = opened else {
+                        panic!("document target")
+                    };
+                    nav.finish_visit_document(crate::tui::navigation::Return::History, *opened);
+                    assert_eq!(nav.current_path, expected_path);
+                }
+            }
+        }
+        // A valid rendered target in a mapping gap remains unknown; it must
+        // not borrow the first member's source merely because it shares a row.
+        let gap = crate::document::OutlineDocument::from_projection(
+            &crate::mode::ORG_MODE,
+            Projection {
+                text: std::borrow::Cow::Borrowed(&text),
+                literals: Literals::default(),
+                origins: Some(Origins::new(&text, vec![runs[0].clone()]).unwrap()),
+            },
+        )
+        .unwrap();
+        let app = App::from_document(&gap, &host, 100, 30);
+        let hit = app
+            .link_hits()
+            .into_iter()
+            .find(|hit| hit.prepared_offset == Some(ranges[1].start + 2))
+            .unwrap();
+        let mut nav = Navigation::new(app, None, false, host.clone());
+        assert!(activate_document_link(
+            &mut nav,
+            &gap,
+            LinkActivation {
+                link: hit.target,
+                prepared_offset: hit.prepared_offset,
+                external: false,
+                pointer: None
+            },
+            &mut MessageLog::default(),
+            &mut Overlay::None,
+            ScreenSize {
+                width: 100,
+                height: 30
+            }
+        )
+        .is_none());
+        assert!(nav.app.echo_message.is_some());
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn org_enter_and_click_share_destination_marks_and_landing() {
+    use crate::tui::{
+        activate_document_link, run_org_enter, LinkActivation, MessageLog, Navigation, Overlay,
+        ScreenSize,
+    };
+    let source = "* Origin\n[[* First][first link]] and [[* Second][second link]]\n* First\nFirst body\n* Second\nSecond body\n";
+    let path = Path::new("enter.org");
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    for width in [100, 54] {
+        let screen = ScreenSize { width, height: 30 };
+        let mut outcomes = Vec::new();
+        for enter in [true, false] {
+            let mut app = App::from_document(&document, path, width, 30);
+            app.set_point_row(app.view.links()[0].row);
+            let hit = app.link_hits()[0].clone();
+            let mouse = MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: hit.start as u16,
+                row: (hit.row - app.top + crate::tui::HEADER_ROWS) as u16,
+                modifiers: KeyModifiers::NONE,
+            };
+            let link = app.link_at(mouse).unwrap();
+            let mut nav = Navigation::new(app, None, false, path.to_owned());
+            let mut messages = MessageLog::default();
+            let mut overlay = Overlay::None;
+            let pointer_body =
+                nav.app
+                    .frame_layout()
+                    .body_input(crate::tui::window::MouseTarget::Window(
+                        nav.app.frame_layout().window,
+                    ));
+            let job = if enter {
+                run_org_enter(&mut nav, &document, &mut messages, &mut overlay, screen)
+            } else {
+                activate_document_link(
+                    &mut nav,
+                    &document,
+                    LinkActivation {
+                        link,
+                        prepared_offset: hit.prepared_offset,
+                        external: false,
+                        pointer: Some((mouse, pointer_body)),
+                    },
+                    &mut messages,
+                    &mut overlay,
+                    screen,
+                )
+            };
+            assert!(job.is_none());
+            assert_eq!(nav.app.current_mark().unwrap().source_line, 3);
+            assert_eq!(nav.app.link_flash.as_ref().unwrap().line, 3);
+            outcomes.push((nav.app.current_mark(), nav.app.buffer.marks.snapshot()));
+            nav.app.discard_current_mark();
+            assert!(nav.app.pop_mark());
+            assert_eq!(nav.app.current_mark().unwrap().source_line, 2);
+        }
+        assert_eq!(outcomes[0], outcomes[1]);
+    }
+}
+
+#[test]
+fn org_enter_without_a_link_leaves_folds_and_point_unchanged() {
+    use crate::tui::{run_org_enter, MessageLog, Navigation, Overlay, ScreenSize};
+    let source = "* Unlinked heading\nBody without links.\n* Other\nOther body\n";
+    let path = Path::new("unlinked.org");
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    for width in [100, 54] {
+        let app = App::new(source, path, width, 30);
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        let mut messages = MessageLog::default();
+        let mut overlay = Overlay::None;
+        for row in [0, 1] {
+            nav.app.set_point_row(row);
+            let point = nav.app.current_mark();
+            let folds = nav.app.folded.clone();
+            assert!(run_org_enter(
+                &mut nav,
+                &document,
+                &mut messages,
+                &mut overlay,
+                ScreenSize { width, height: 30 }
+            )
+            .is_none());
+            assert_eq!(nav.app.current_mark(), point);
+            assert_eq!(nav.app.folded, folds);
+            assert!(nav.app.buffer.marks.is_empty());
+        }
+    }
+}
+
+#[test]
+fn named_toggle_fold_remains_independent_of_org_enter() {
+    use crate::tui::{run_visibility_command, Navigation, ScreenSize, ViewCommand};
+    let source = "* Heading\nBody\n";
+    let path = Path::new("fold.org");
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let app = App::new(source, path, 54, 30);
+    let offset = app.outline[0].offset;
+    let mut nav = Navigation::new(app, None, false, path.to_owned());
+    for folded in [true, false] {
+        assert!(run_visibility_command(
+            &mut nav,
+            &document,
+            None,
+            ViewCommand::ToggleFold,
+            ScreenSize {
+                width: 54,
+                height: 30
+            }
+        )
+        .is_none());
+        assert_eq!(nav.app.folded.contains(&offset), folded);
+    }
+}
+
+#[test]
+fn org_enter_uses_the_first_link_on_the_displayed_row() {
+    use crate::tui::buffer::LineLinks;
+    let source = "[[* First][first link]]\n\n[[* Second][second link]]\n";
+    let mut app = App::new(source, Path::new("rows.org"), 54, 30);
+    let hits = app.link_hits();
+    app.set_point_row(hits[0].row);
+    assert_eq!(
+        app.first_link_on_line().map(|link| link.target).as_deref(),
+        Some("* First")
+    );
+    app.set_point_row(hits[1].row);
+    assert_eq!(
+        app.first_link_on_line().map(|link| link.target).as_deref(),
+        Some("* Second")
+    );
+}
+
+#[test]
+fn link_marks_keep_both_ends_and_skip_current_landing() {
+    let source = "* Origin\n[[* Target][go]]\n* Target\nbody\n";
+    let mut app = App::new(source, Path::new("x.org"), 80, 16);
+    app.set_point_row(
+        app.view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(2))
+            .unwrap(),
+    );
+    let origin = app.current_mark().unwrap();
+    app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
+        .unwrap();
+    app.record_link_jump(Some(origin));
+    app.pulse_link_target("* Target");
+    let pulse = app.link_flash.as_ref().unwrap();
+    assert_eq!(pulse.line, 3);
+    let started = pulse.started;
+    assert!(!app.expire_link_flash(started + Duration::from_millis(8)));
+    assert!(app.expire_link_flash(started + Duration::from_millis(16)));
+    assert!(app.expire_link_flash(started + Duration::from_millis(800)));
+    assert_eq!(app.buffer.marks.len(), 2);
+    assert_eq!(app.buffer.marks.snapshot()[0].source_line, 2);
+    assert_eq!(app.buffer.marks.snapshot()[1].source_line, 3);
+    app.discard_current_mark();
+    assert!(app.pop_mark());
+    assert_eq!(app.current_mark().unwrap().source_line, 2);
+
+    app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
+        .unwrap();
+    let origin = app.mark_for_line(2, 0, 0);
+    app.record_link_jump(origin);
+    app.set_point_row(
+        app.view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(4))
+            .unwrap(),
+    );
+    assert!(app.pop_mark());
+    assert_eq!(app.current_mark().unwrap().source_line, 3);
+}

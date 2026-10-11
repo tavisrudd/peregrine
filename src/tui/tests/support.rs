@@ -1,9 +1,49 @@
 //! Construction, inspection and worker settlement helpers shared by several suites.
 
+use crate::folds::Folds;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::{App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use std::path::Path;
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
+
+fn wait_for_open_result(job: &crate::tui::OpenJob) -> Result<crate::tui::Opened, String> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(result) = job.poll() {
+            return result;
+        }
+        assert!(Instant::now() < deadline, "open job did not finish");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+pub(super) fn finish_classified_link_job(
+    nav: &mut crate::tui::Navigation,
+    messages: &mut crate::tui::MessageLog,
+    overlay: &mut crate::tui::Overlay,
+    mut job: crate::tui::OpenJob,
+    screen: crate::tui::ScreenSize,
+) -> Result<crate::tui::Opened, String> {
+    loop {
+        match wait_for_open_result(&job)? {
+            crate::tui::Opened::LinkDestination(destination) => {
+                job = crate::tui::finish_link_destination(
+                    nav,
+                    messages,
+                    overlay,
+                    *destination,
+                    screen,
+                    None,
+                )
+                .expect("a classified destination continues to its open result");
+            }
+            opened => return Ok(opened),
+        }
+    }
+}
 
 pub(super) struct ModelineFixture<'a> {
     pub(super) path: &'a str,
@@ -89,4 +129,18 @@ pub(super) fn type_query(nav: &mut crate::tui::navigation::Navigation, query: &s
 
 pub(super) fn rgb(canvas: &Canvas, id: u16) -> Option<[u8; 3]> {
     canvas.palette.rgb_of(id)
+}
+
+/// The targets of the links and anchors a wide window over `source`
+/// draws, unfolded, each once.
+pub(super) fn drawn_link_targets(source: &str) -> Vec<String> {
+    let mut app = App::new(source, Path::new("links.org"), 200, 30);
+    app.folded = Folds::new();
+    app.reflow(200, 30);
+    let mut links = app.view.links().to_vec();
+    links.dedup_by_key(|link| link.drawn);
+    links
+        .into_iter()
+        .map(|link| link.drawn.target_text(&app.source))
+        .collect()
 }
