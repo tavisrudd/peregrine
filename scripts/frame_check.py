@@ -438,7 +438,12 @@ class ReplayActionsTests(unittest.TestCase):
         # and the current major-mode binding must agree. RET's command is also
         # checked so a future keymap change cannot silently invalidate replay.
         source = (ROOT / "src/mode.rs").read_text()
-        bindings = dict(re.findall(r'\("([^"\n]+)", Command::(\w+)\)', source))
+        pair = r'\("([^"\n]+)", Command::(\w+)\)'
+        bindings = dict(re.findall(pair, source))
+        # RET is bound in several modes (the directory mode's is MenuAccept),
+        # so read the Org outline map the checker drives, not the whole file.
+        outline = source.split("static OUTLINE_KEYS:", 1)[1].split("];", 1)[0]
+        outline_bindings = dict(re.findall(pair, outline))
         for action, terminal_bytes, binding, command in [
             ("fold-children", b"\x1b[1;3C", "M-<right>", "FoldChildren"),
             ("unfold-children", b"\x1b[1;3D", "M-<left>", "UnfoldChildren"),
@@ -458,7 +463,7 @@ class ReplayActionsTests(unittest.TestCase):
                     self.assertIn(f'("{binding}", Command::FoldLevel({level}))', source)
                 else:
                     self.assertEqual(bindings[binding], command)
-        self.assertEqual(bindings["RET"], "OrgEnter")
+        self.assertEqual(outline_bindings["RET"], "OrgEnter")
         self.assertEqual(KEYS["search-accept"], b"\r")
         keymap = (ROOT / "src/tui/keymap.rs").read_text()
         self.assertIn('("RET", Command::MenuAccept)', keymap)

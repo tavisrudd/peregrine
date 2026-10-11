@@ -50,3 +50,16 @@ current mode bindings.
 Find which binding is correct for the outline actions the checker drives,
 update the checker and its test to match, and run the frame checker once
 against a real binary.
+
+Delivered: RET in the Org outline map has been =core/org-enter= since the
+follow-the-first-link change; =MenuAccept= is the directory mode's RET, bound
+later in the same file. The test collected every binding in =src/mode.rs= into
+one dictionary, so the later directory binding replaced the outline one. It now
+reads RET from the =OUTLINE_KEYS= block only. The replay actions needed no
+change: =search-accept= sends RET to the search and menu maps, where
+=MenuAccept= is correct, and the fold actions use the entry commands. A real
+run of the checker against a debug binary drove every run at both widths. It
+reported frame findings (colouring lag in the Rust jump run at phone width, a
+few stage-run end-state differences, two Org and one Markdown scroll findings)
+that come from viewer behaviour on an unoptimised binary, not from the replay
+bindings; they are not part of this card.
