@@ -369,7 +369,7 @@ impl App {
         }
         let previous_minimum = self.link_preview_min_columns;
         let layout_epoch = LayoutEpoch {
-            folds: self.buffer.shared.layout_generation(),
+            folds: self.buffer.shared_state().layout_generation(),
             scope: self.narrowed_to,
             source_start: self.source_byte_base,
             source_len: self.source.len(),
@@ -1054,7 +1054,7 @@ mod tests {
         app.reflow(100, 30);
         app.poll_link_preview(false, Duration::ZERO);
         app.link_preview_min_columns = 70;
-        app.buffer.shared.set_fill_column(Some(60));
+        app.buffer.shared_state().set_fill_column(Some(60));
         app.reflow(100, 30);
         assert!(app.poll_link_preview(false, Duration::ZERO));
         assert_eq!(app.link_preview_min_columns, 40);

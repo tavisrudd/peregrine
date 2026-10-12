@@ -23,7 +23,7 @@ impl App {
         self.window_id = previous.window_id;
         self.buffer.marks = previous.buffer.marks.clone();
         self.buffer.carry_runtime_from(&previous.buffer);
-        self.buffer.shared = previous.buffer.shared.clone();
+        self.buffer.share_state_from(&previous.buffer);
         self.fold_snapshot = baseline;
         self.drawer_snapshot = previous.show_drawers;
         self.fold_generation = u64::MAX;

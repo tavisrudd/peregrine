@@ -135,6 +135,21 @@ and final previews complete at both widths; timing differences remain within the
 control/null variation. These measurements do not establish an absolute latency
 bound on the shared host or isolate the selected-runtime trait call's cost.
 
+** Canonical shared state
+:PROPERTIES:
+:ID: org:01a12ef7-e199-71ba-96d9-2ba3dbde7b15
+:ADDED: [2026-10-12 Mon 00:15]
+:END:
+Fold, drawer and fill-column callers borrow the same canonical state through
+=shared_state=. Stage adoption and attached-window construction carry the same
+Arc through a named owner operation; identity checks use the owner predicate.
+Only constructors and reload admission inside the interpretation owner can write
+the field directly. The fold arbitration and generation algorithms are unchanged.
+
+Independent review confirmed the existing peer, staged-adoption and cancelled
+reload regressions still compare the actual shared authority. Borrowed queries
+add no handle clones or allocation. The workspace checks pass for this family.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a12ec4-a202-73c6-8286-31e499374efc

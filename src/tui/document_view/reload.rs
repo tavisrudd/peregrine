@@ -73,7 +73,7 @@ impl State {
             source: app.buffer.prepared_document().clone(),
             buffer,
             drawers,
-            fill_column: app.buffer.shared.fill_column(),
+            fill_column: app.buffer.shared_state().fill_column(),
             layout: capture_layout(app, narrowed),
         }
     }
@@ -1508,11 +1508,15 @@ mod tests {
         drop(job);
         drop(release);
         peer.cursor = 2;
-        let before = (peer.cursor, peer.top, peer.buffer.shared.clone());
+        let before = (
+            peer.cursor,
+            peer.top,
+            std::ptr::from_ref(peer.buffer.shared_state()),
+        );
         assert!(peer_state
             .restore_with_map(&mut peer, &map, &cancelled, false)
             .is_err());
         assert_eq!((peer.cursor, peer.top), (before.0, before.1));
-        assert!(Arc::ptr_eq(&peer.buffer.shared, &before.2));
+        assert_eq!(std::ptr::from_ref(peer.buffer.shared_state()), before.2);
     }
 }

@@ -81,7 +81,7 @@ pub(super) fn settle_fold_return(nav: &mut Navigation) {
     else {
         return;
     };
-    if !nav.app.shared.contains_fold(offset) {
+    if !nav.app.buffer.shared_state().contains_fold(offset) {
         let saved = nav.fold_return.take().unwrap();
         restore_fold_point(&mut nav.app, &saved);
     }

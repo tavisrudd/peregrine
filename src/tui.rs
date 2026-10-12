@@ -3488,7 +3488,7 @@ fn pop_mark_unfolds_fold(app: &App, saved: Option<&FoldReturn>) -> bool {
     else {
         return false;
     };
-    app.shared.contains_fold(offset)
+    app.buffer.shared_state().contains_fold(offset)
 }
 
 fn interaction_position(app: &App) -> (Option<usize>, isize, bool) {

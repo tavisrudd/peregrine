@@ -209,7 +209,11 @@ wake. Tree-only views and viewport previews always answer with point.
   (=src/tui/fill_column.rs= sets it); window snapshots merge actual deltas at
   layout changes, and a changed override is such a delta: the window takes it
   into =paragraph_layout= and reflows, a peer window when next fitted, and a
-  reload carries it to the new state.
+  reload carries it to the new state. Document-window callers borrow this
+  authority through =shared_state=; stage adoption and attached windows transfer
+  the same =Arc= through =share_state_from=. Reload preparation installs a new
+  owner-local authority before publication. =shares_state_with= checks exact
+  peer identity without lending an owned handle.
   A scalar canonical-fold lookup lets fold-return eligibility use peer changes
   without refreshing or moving the window's painted point. App keeps section
   text/facts/literal maps and source bases, point, viewport,

@@ -43,7 +43,7 @@ pub(super) fn prompt_accepted(nav: &mut Navigation, text: &str) {
 fn apply(nav: &mut Navigation, column: Option<usize>) {
     let range = crate::render::FILL_COLUMN_RANGE;
     let next = column.map(|column| column.clamp(*range.start(), *range.end()));
-    nav.app.buffer.shared.set_fill_column(next);
+    nav.app.buffer.shared_state().set_fill_column(next);
     nav.app.refresh_buffer_state();
     let shown = nav.app.paragraph_layout.fill_column();
     let width = super::window::render_width(nav.app.rendered_width);
@@ -176,7 +176,7 @@ mod tests {
         for typed in ["wide", "", "-3", "6 0"] {
             ask(&mut nav, typed, false);
             assert_eq!(nav.app.rows(), rows, "{typed:?}");
-            assert_eq!(nav.app.buffer.shared.fill_column(), Some(60));
+            assert_eq!(nav.app.buffer.shared_state().fill_column(), Some(60));
             assert!(nav
                 .app
                 .echo_message
@@ -185,7 +185,7 @@ mod tests {
         }
         ask(&mut nav, "40", true);
         assert_eq!(nav.app.rows(), rows);
-        assert_eq!(nav.app.buffer.shared.fill_column(), Some(60));
+        assert_eq!(nav.app.buffer.shared_state().fill_column(), Some(60));
     }
 
     #[test]
@@ -196,7 +196,7 @@ mod tests {
         assert!(widest(&nav) < default);
         dispatch(&mut nav, &mut Overlay::default(), Command::FillColumnReset);
         assert_eq!(widest(&nav), default);
-        assert_eq!(nav.app.buffer.shared.fill_column(), None);
+        assert_eq!(nav.app.buffer.shared_state().fill_column(), None);
         assert_eq!(
             nav.app.echo_message.as_deref(),
             Some("Fill column 80 (the mode's)")

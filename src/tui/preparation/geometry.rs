@@ -362,7 +362,7 @@ mod tests {
         assert_eq!(app.search().unwrap().query, "target");
         assert_eq!(app.search().unwrap().direction, -1);
         assert!(app.folded.contains(&peer_key));
-        assert!(Arc::ptr_eq(&app.buffer.shared, &peer.buffer.shared));
+        assert!(app.buffer.shares_state_with(&peer.buffer));
         app.cancel_search();
         assert_eq!(
             app.current_mark().unwrap().source_line,

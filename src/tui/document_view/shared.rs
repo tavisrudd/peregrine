@@ -93,13 +93,17 @@ impl App {
     pub(in crate::tui) fn synchronize_buffer_state(&mut self) -> bool {
         let range = self.source_byte_base..self.source_byte_base.saturating_add(self.source.len());
         let edited = self.folded != self.fold_snapshot || self.show_drawers != self.drawer_snapshot;
-        let generation = self.buffer.shared.generation.load(Ordering::Acquire);
+        let generation = self
+            .buffer
+            .shared_state()
+            .generation
+            .load(Ordering::Acquire);
         if !edited && generation == self.fold_generation && range == self.fold_range {
             return false;
         }
         let mut state = self
             .buffer
-            .shared
+            .shared_state()
             .state
             .lock()
             .expect("UI fold state is not poisoned");
@@ -115,7 +119,7 @@ impl App {
                 state.show_drawers = self.show_drawers;
             }
             self.buffer
-                .shared
+                .shared_state()
                 .generation
                 .fetch_add(1, Ordering::Release);
         }
@@ -134,13 +138,22 @@ impl App {
         self.show_drawers = state.show_drawers;
         self.fold_snapshot = self.folded.clone();
         self.drawer_snapshot = self.show_drawers;
-        self.fold_generation = self.buffer.shared.generation.load(Ordering::Acquire);
+        self.fold_generation = self
+            .buffer
+            .shared_state()
+            .generation
+            .load(Ordering::Acquire);
         self.fold_range = range;
         changed
     }
 
     pub(in crate::tui) fn refresh_buffer_state(&mut self) {
-        if self.buffer.shared.generation.load(Ordering::Acquire) != self.fold_generation
+        if self
+            .buffer
+            .shared_state()
+            .generation
+            .load(Ordering::Acquire)
+            != self.fold_generation
             && self.synchronize_buffer_state()
         {
             self.reflow(self.width, self.height);
@@ -176,7 +189,7 @@ impl App {
             .entries
             .as_ref()
             .map(super::super::entry_view::EntryWindow::attached);
-        view.buffer.shared = self.buffer.shared.clone();
+        view.buffer.share_state_from(&self.buffer);
         view.buffer.marks = self.buffer.marks.clone();
         view.fold_generation = u64::MAX;
         view.synchronize_buffer_state();
@@ -189,7 +202,7 @@ impl App {
     pub(in crate::tui) fn reload_fold_snapshot(&self) -> (Folds, bool) {
         let state = self
             .buffer
-            .shared
+            .shared_state()
             .state
             .lock()
             .expect("UI fold state is not poisoned");

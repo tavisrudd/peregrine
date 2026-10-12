@@ -16,11 +16,26 @@ pub(in crate::tui) struct DocumentInterpretation {
     pub(super) title: Option<String>,
     /// Whether the file asks for `core/survey-mode` when it opens.
     pub(super) survey_on_open: bool,
-    pub(in crate::tui) shared: Arc<super::shared::SharedDocumentState>,
+    pub(super) shared: Arc<super::shared::SharedDocumentState>,
     pub(in crate::tui) marks: super::super::mark_ring::MarkRing<Mark>,
 }
 
 impl DocumentInterpretation {
+    /// The canonical fold, drawer and fill-column state shared by this buffer.
+    pub(in crate::tui) fn shared_state(&self) -> &super::shared::SharedDocumentState {
+        &self.shared
+    }
+
+    /// Carry the exact shared state handle into another window projection.
+    pub(super) fn share_state_from(&mut self, other: &Self) {
+        self.shared = other.shared.clone();
+    }
+
+    /// Whether two projections retain the same canonical fold authority.
+    pub(in crate::tui) fn shares_state_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.shared, &other.shared)
+    }
+
     pub(in crate::tui) fn path(&self) -> &std::path::Path {
         &self.path
     }
@@ -97,7 +112,7 @@ impl DocumentInterpretation {
         std::ptr::eq(self.major_mode, other.major_mode)
             && Arc::ptr_eq(&self.resource, &other.resource)
             && self.document.shares_prepared(&other.document)
-            && Arc::ptr_eq(&self.shared, &other.shared)
+            && self.shares_state_with(other)
             && self.marks.shares_storage(&other.marks)
     }
 }

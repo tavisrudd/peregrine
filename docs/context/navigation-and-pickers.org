@@ -289,6 +289,9 @@ qualify only when their prepared text supplies actual metadata facts.
   Attached windows and geometry rebuilds reuse that owner; independent buffers
   can share document facts while initializing their own provider from the exact
   host snapshot. Inert navigation placeholders do not create providers.
+  Document peers borrow one canonical fold/drawer/fill authority; checked stage
+  adoption carries its exact shared handle and reload creates a fresh authority
+  only for a replacement interpretation.
   Parking the last active attachment suspends work; a surviving attached window
   keeps the interpretation active. Reactivation retains feature state while
   rejecting results scheduled before suspension.

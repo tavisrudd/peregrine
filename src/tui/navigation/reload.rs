@@ -688,13 +688,13 @@ mod tests {
         fs::write(&file.path, format!("inserted preamble\n{text}")).unwrap();
         let reload = pending(&mut nav);
         assert!(finish(&mut nav, reload));
-        let shared = nav.app.buffer.shared.clone();
+        let shared = nav.app.buffer.shared_state() as *const _;
         let primary_marks = nav.app.buffer.marks.clone();
         let peer = nav.attached_window_mut(reference).unwrap();
         let Buffer::Document(doc) = &mut peer.view else {
             panic!("reloaded document peer");
         };
-        assert!(Arc::ptr_eq(&shared, &doc.app.buffer.shared));
+        assert_eq!(shared, std::ptr::from_ref(doc.app.buffer.shared_state()));
         assert_eq!(
             doc.app.current_mark().unwrap().source_line,
             point.source_line + 1
