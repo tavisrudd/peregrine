@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C522
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: improve ov -h formatting and subcommand clarity; move internal --frontend-fd and --bench options out of the initial human-facing listing.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 13:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 15:50]
+  Note: Delivered in 0126f6e0; shared Clap metadata reviewed, code and desktop/phone help gates passed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -97,3 +101,6 @@ the separate final internal section. Both initial and trailing peek help flags
 exit successfully; missing targets retain exit status 2 and identify peek's
 usage. Literal filenames and ordinary argument admission remain covered.
 Formatting, workspace tests and Clippy pass with no warnings.
+
+The reviewed CLI metadata and regression coverage are delivered by
+[[file-rev:0126f6e0:src/cli.rs][0126f6e0]].
