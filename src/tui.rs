@@ -5,6 +5,7 @@ use crate::document::OutlineDocument;
 use crate::file_link::{map_path, normalize_path, parsed_file_target};
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
 use crate::render::{
@@ -201,18 +202,6 @@ fn eof_max_top(start: usize, end: usize, viewport: usize) -> usize {
     end.saturating_sub(viewport.saturating_sub(blank))
         .max(start)
         .min(end.saturating_sub(1).max(start))
-}
-
-pub(super) enum InitialTarget {
-    Jump(JumpTarget),
-    Search(String),
-}
-
-pub(super) enum JumpTarget {
-    Line(usize),
-    Id(String),
-    Heading(String),
-    Anchor(String),
 }
 
 pub(super) fn parse_jump(input: &str) -> Result<JumpTarget, String> {

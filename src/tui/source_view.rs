@@ -1098,14 +1098,14 @@ impl super::outline_tree::PreambleEntry for Symbol {
 pub(super) fn select_symbol(
     mode: &'static MajorMode,
     symbols: &Vec<Symbol>,
-    target: &super::JumpTarget,
+    target: &crate::navigation_target::JumpTarget,
     total_lines: usize,
 ) -> Result<usize, String> {
     if mode.symbols().is_none() {
         return Err("source narrowing is unavailable: this file type has no outline".to_owned());
     }
     let selected = match target {
-        super::JumpTarget::Line(line) => {
+        crate::navigation_target::JumpTarget::Line(line) => {
             if *line > total_lines {
                 return Err(format!("raw line {line} is outside the file"));
             }
@@ -1113,12 +1113,13 @@ pub(super) fn select_symbol(
                 .filter(|index| !symbols[*index].preamble)
                 .ok_or_else(|| format!("line {line} is inside no source symbol"))?
         }
-        super::JumpTarget::Heading(name) => {
+        crate::navigation_target::JumpTarget::Heading(name) => {
             source_outline::resolve_symbol(symbols, &format!("heading:{name}"))?
                 .filter(|index| !symbols[*index].preamble)
                 .ok_or_else(|| format!("source symbol {name:?} not found"))?
         }
-        super::JumpTarget::Id(_) | super::JumpTarget::Anchor(_) => {
+        crate::navigation_target::JumpTarget::Id(_)
+        | crate::navigation_target::JumpTarget::Anchor(_) => {
             return Err("source files support line and heading jump targets".to_owned())
         }
     };
@@ -2795,7 +2796,7 @@ impl SourceView {
     /// position.
     pub(super) fn zoom_to_target(
         &mut self,
-        target: &super::JumpTarget,
+        target: &crate::navigation_target::JumpTarget,
         permit: &WorkerPermit,
     ) -> Result<(), String> {
         self.wait_in_worker(permit, "source outline", |view| view.outline_ready)?;
@@ -9547,7 +9548,7 @@ mod tests {
         name: &str,
         extension: &str,
         source: &str,
-        target: super::super::JumpTarget,
+        target: crate::navigation_target::JumpTarget,
     ) -> Result<SourceView, String> {
         let path = std::env::temp_dir()
             .join(format!("ov-zoom-{name}-{}", std::process::id()))
@@ -9568,7 +9569,7 @@ mod tests {
 
     #[test]
     fn startup_zoom_narrows_to_the_printed_selection() {
-        use super::super::JumpTarget;
+        use crate::navigation_target::JumpTarget;
         let nested = "fn outer() {\n    fn inner() {\n        let x = 1;\n    }\n    let after_inner = 2;\n}\n\nfn tail() {}";
         // A line in the outer body after the inner function narrows to the
         // outer function's own lines, with original line numbers.

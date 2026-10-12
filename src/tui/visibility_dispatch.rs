@@ -2,6 +2,7 @@
 //! Navigation retains stage state; the parent event loop retains phase order.
 
 use super::*;
+use crate::navigation_target::InitialTarget;
 
 /// The point and fold state before an entry-fold command. Named dispatch and
 /// legacy window input share the same fold-return bookkeeping.

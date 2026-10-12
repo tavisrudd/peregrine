@@ -167,7 +167,7 @@ pub(super) fn resume_buried_source(
 /// Open the startup source view, narrowed to the `zoom` target if given.
 pub(super) fn prepare_initial_source(
     link: FileLink,
-    zoom: Option<super::JumpTarget>,
+    zoom: Option<crate::navigation_target::JumpTarget>,
     width: usize,
     height: usize,
 ) -> WorkerJob<SourceView> {

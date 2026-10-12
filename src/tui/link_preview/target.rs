@@ -1,11 +1,12 @@
 //! Immutable link facts resolved on the shared preview worker.
 
 use crate::document::{origins::Snapshot, OutlineDocument};
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::{
     buffer::SelectedLink,
     navigation::{self, Buffer, BufferKey, LinkDestination},
     preview::{Landing, PreparationIdentity, Request, Target, TargetPreparation},
-    FileLink, InitialTarget, InternalLink, JumpTarget,
+    FileLink, InternalLink,
 };
 use crate::worker::WorkerPermit;
 use std::sync::Arc;

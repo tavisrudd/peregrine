@@ -1,7 +1,8 @@
 //! ID, anchor, heading, revision and directory links, and related paths.
 
 use super::support::{drawn_link_targets, finish_classified_link_job};
-use crate::tui::{App, InitialTarget};
+use crate::navigation_target::InitialTarget;
+use crate::tui::App;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 

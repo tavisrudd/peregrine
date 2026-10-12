@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/selection.rs src/command_name.rs src/file_link.rs src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/import_guard.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/*
+#+routes: src/navigation_target.rs src/selection.rs src/command_name.rs src/file_link.rs src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/import_guard.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/*
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -28,12 +28,16 @@ installed facts authoritative. Generated Org modes inherit the capability and
 qualify only when their prepared text supplies actual metadata facts.
 
 * Modules
-- =src/selection.rs=: immutable candidate identity and exact file, directory
+- =src/navigation_target.rs=: initial jump/search intents shared by CLI, paths
+  and viewer consumers. Parsing, file/ID lookup, source narrowing and target
+  application retain their existing owners; these values prove no position or
+  installation authority.
+- [[file-rev:bdc93022:src/selection.rs][src/selection.rs]]: immutable candidate identity and exact file, directory
   or stamped-byte target values. The position contract owns =SourceHint=.
   Collection sessions, literal-source candidate adaptation, labels, accounting
   and window mutation remain in =src/tui/selection.rs=; preview validation stays
   in =src/tui/preview.rs=.
-- =src/command_name.rs=: immutable namespace and qualified name values, with
+- [[file-rev:a62d1bc2:src/command_name.rs][src/command_name.rs]]: immutable namespace and qualified name values, with
   the explicit qualified or leading-core-dropping display policy. Major modes,
   xref providers, help and M-x share that rendering contract. Command enumeration
   and dispatch remain in the TUI keymap.
@@ -965,7 +969,7 @@ that does not query incomplete facts. The mode exposes an inherited =EntrySource
 selection and opening. The controller uses the shared =OutlineTree= row painter,
 =Orderless=, search editor and =SearchSelection= primitives.
 
-Immutable selection records live in =src/selection.rs=; the window-owned
+Immutable selection records live in [[file-rev:bdc93022:src/selection.rs][src/selection.rs]]; the window-owned
 collection model lives in [[file-rev:9f913187:src/tui/selection.rs][src/tui/selection.rs]]. =CandidateId= carries
 an explicit producer namespace and opaque bytes; =Target= distinguishes a file,
 directory or stamped source byte. Display labels never supply identity.

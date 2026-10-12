@@ -345,7 +345,7 @@ impl Cli {
             if let Some(option) = self.stdin_only_option() {
                 return Err(format!("{option} needs - or --stdin (standard input)"));
             }
-            if !matches!(target, tui::JumpTarget::Id(_)) {
+            if !matches!(target, crate::navigation_target::JumpTarget::Id(_)) {
                 return Err("peek needs FILE unless TARGET is an Org ID".to_owned());
             }
             self.files.push(peek_search_root(directory));
@@ -674,7 +674,7 @@ pub(crate) fn run() {
         let directory = std::path::absolute(input_file).unwrap_or_else(|_| input_file.clone());
         let id_lookup = matches!(
             args.jump.as_deref().map(tui::parse_jump),
-            Some(Ok(tui::JumpTarget::Id(_)))
+            Some(Ok(crate::navigation_target::JumpTarget::Id(_)))
         );
         if directory.is_dir() && args.files.len() > 1 {
             eprintln!("org-view: multiple FILE arguments cannot start with a directory");
@@ -720,8 +720,12 @@ pub(crate) fn run() {
             eprintln!("org-view: {error}");
             process::exit(2);
         })
-        .map(tui::InitialTarget::Jump)
-        .or_else(|| args.search.clone().map(tui::InitialTarget::Search));
+        .map(crate::navigation_target::InitialTarget::Jump)
+        .or_else(|| {
+            args.search
+                .clone()
+                .map(crate::navigation_target::InitialTarget::Search)
+        });
     let style = output_style(OutputChoice {
         print: args.print,
         plain: args.plain,
@@ -847,8 +851,8 @@ pub(crate) fn run() {
         text::sanitize_bytes(&mut bytes);
         if args.tree || args.zoom && style.to_stdout {
             let jump = match &initial_target {
-                Some(tui::InitialTarget::Jump(jump)) => Some(jump),
-                Some(tui::InitialTarget::Search(_)) | None => None,
+                Some(crate::navigation_target::InitialTarget::Jump(jump)) => Some(jump),
+                Some(crate::navigation_target::InitialTarget::Search(_)) | None => None,
             };
             let output =
                 tui::print_source_outline(envelope.mode, &bytes, jump, args.tree, args.zoom)
@@ -943,8 +947,8 @@ pub(crate) fn run() {
         let result = if args.tree {
             // Clap rejects --tree with --search, so the target is a jump.
             let jump = match initial_target {
-                Some(tui::InitialTarget::Jump(jump)) => Some(jump),
-                Some(tui::InitialTarget::Search(_)) | None => None,
+                Some(crate::navigation_target::InitialTarget::Jump(jump)) => Some(jump),
+                Some(crate::navigation_target::InitialTarget::Search(_)) | None => None,
             };
             tui::print_tree(&source, width, jump, args.zoom, color, tree_decorations)
         } else {
@@ -1303,9 +1307,9 @@ mod tests {
     #[test]
     fn file_free_peek_uses_git_root_and_existing_id_resolution() {
         use crate::{
+            navigation_target::{InitialTarget, JumpTarget},
             paths::resolve_input_path,
             test_fixtures::FixtureDir,
-            tui::{InitialTarget, JumpTarget},
         };
         let document = b"* Review\n:PROPERTIES:\n:ID: org:example\n:END:\nbody\n";
         let fixture = FixtureDir::new(&[

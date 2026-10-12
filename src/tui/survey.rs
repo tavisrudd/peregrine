@@ -11,6 +11,7 @@ use super::buffer_store::BufferId;
 use super::keymap::Command;
 use super::text_prompt::{Purpose, TextPrompt};
 use super::*;
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::org_scan::{SurveyFacts, SURVEY_ARROW};
 use crate::resource::ResourceData;
 

@@ -332,8 +332,8 @@ fn depth_fold_landing_stays_inside_the_narrowing_after_drawer_reflow() {
     let source = std::str::from_utf8(source).unwrap();
     for width in [100, 54] {
         let mut app = App::new(source, Path::new("README.md"), width, 30);
-        app.apply_initial_target(&crate::tui::InitialTarget::Jump(
-            crate::tui::JumpTarget::Line(12),
+        app.apply_initial_target(&crate::navigation_target::InitialTarget::Jump(
+            crate::navigation_target::JumpTarget::Line(12),
         ))
         .unwrap();
         app.zoom_content().unwrap();

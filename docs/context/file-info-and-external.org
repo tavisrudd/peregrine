@@ -49,6 +49,8 @@ represent expanded blocks from several documents.
 - =src/cli.rs=: reads document bytes into an owned ResourceData snapshot and
   prepares a shared OutlineDocument; it does not keep a redundant raw String
   through the viewer session. Arguments, =--print=/=--plain=/=--pretty=/=--tree=/=--jump=/=--zoom= output; =output_style= is the one decision of destination (stdout or viewer), decorations and colour.
+  Initial jump/search values come from =src/navigation_target.rs=; the existing
+  parser, input resolver and viewer adapters keep their behavior and authority.
   Viewer and printed documents use the mode preparation envelope. Interactive
   viewing, including TTY =peek=, and =--tree= request canonical structural facts
   on the initial worker. Ordinary printed output and noninteractive =peek=

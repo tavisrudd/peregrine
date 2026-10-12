@@ -1,7 +1,8 @@
 //! Member origin authority, Enter and click parity, and landing.
 
 use super::support::finish_classified_link_job;
-use crate::tui::{App, InitialTarget, JumpTarget};
+use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::tui::App;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::{path::Path, time::Duration};
 

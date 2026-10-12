@@ -2,10 +2,9 @@
 
 use super::support::{outline_offset, plain_rows};
 use crate::folds::Folds;
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command as ViewCommand;
-use crate::tui::{
-    stage_ends, App, FoldLanding, InitialTarget, JumpTarget, SearchMode, ViewportPreview,
-};
+use crate::tui::{stage_ends, App, FoldLanding, SearchMode, ViewportPreview};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 

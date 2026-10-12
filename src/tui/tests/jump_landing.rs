@@ -1,9 +1,10 @@
 //! Narrowing, jump placement and wrapped headings.
 
 use super::support::{app, narrowing_command, outline_offset};
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
-use crate::tui::{App, InitialTarget, JumpTarget};
+use crate::tui::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 

@@ -526,6 +526,7 @@ impl Navigation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::navigation_target::{InitialTarget, JumpTarget};
     use crate::position::LineMap;
     use crate::tui::outline_tree::TreeEntries;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};

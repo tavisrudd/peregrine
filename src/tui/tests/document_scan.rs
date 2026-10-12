@@ -1,6 +1,7 @@
 //! Scanner and renderer agreement, metadata, IDs and section targets.
 
-use crate::tui::{print_tree, print_zoomed_contents, App, InitialTarget, JumpTarget};
+use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::tui::{print_tree, print_zoomed_contents, App};
 use std::path::Path;
 
 #[test]

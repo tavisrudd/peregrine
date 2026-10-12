@@ -30,10 +30,10 @@ use super::{
     motion::PointMotion,
     org_file_search_target,
     preview::{Landing, Request},
-    App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
-    SourceMark, SourceView, ViewMode,
+    App, FileLink, FileMark, FoldReturn, GlobalMarkRing, Mark, SourceMark, SourceView, ViewMode,
 };
 use crate::command_name::NameDisplay;
+use crate::navigation_target::{InitialTarget, JumpTarget};
 mod windows;
 #[cfg(test)]
 use std::sync::mpsc;

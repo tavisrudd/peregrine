@@ -1,8 +1,9 @@
 //! Paint correspondence, literal and math exclusions, and wrapped links.
 
 use super::support::drawn_link_targets;
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::motion::PointMotion;
-use crate::tui::{elisp_string, App, Canvas, InitialTarget, JumpTarget, HEADER_ROWS};
+use crate::tui::{elisp_string, App, Canvas, HEADER_ROWS};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 use unicode_width::UnicodeWidthChar;

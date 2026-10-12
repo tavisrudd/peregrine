@@ -1,10 +1,9 @@
 //! Tree search, viewport entry and pulse.
 
 use super::support::{app, narrowing_command};
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command as ViewCommand;
-use crate::tui::{
-    print_tree, print_zoomed_contents, App, Canvas, InitialTarget, JumpTarget, HEADER_ROWS,
-};
+use crate::tui::{print_tree, print_zoomed_contents, App, Canvas, HEADER_ROWS};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 

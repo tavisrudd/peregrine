@@ -50,10 +50,15 @@ Gate: mode, xref, pick, directory and paths no longer import these families
 from the TUI; their allowlist entries are gone; qualified command rendering in
 =M-x= and =*help*= is unchanged.
 
-* TODO Neutral command names and selection contracts
+* DONE Neutral command names and selection contracts
 :PROPERTIES:
 :ID: org:01a12913-a0a8-757f-9074-7701bf2a9692
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-11 Sun 22:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 1. Move =Name= and =NameDisplay= into the neutral command contract with the
@@ -105,6 +110,93 @@ mark. The target's read-only byte accessor becomes crate-visible for the existin
 collection identity reducer; it grants no mutation or publication capability.
 Direct consumers use the neutral types and the former selection-record
 allowlist entries are removed, without a TUI reexport.
+
+
+** Initial navigation targets
+:PROPERTIES:
+:ID: org:01a12e79-e0c8-7150-8fd8-bd67b24ad9f1
+:ADDED: [2026-10-11 Sun 21:58]
+:END:
+
+=InitialTarget= and =JumpTarget= now belong to =src/navigation_target.rs=.
+Their variants, payloads and crate visibility are unchanged. CLI, paths, source
+narrowing, link and mark consumers import that owner directly. Parsing and
+application stay in their existing adapters; these values remain unvalidated
+intents rather than proof of a buffer position or permission to install one.
+
+The existing paths import allowance remains because that resolver still uses
+unrelated process and Org-ID services. It no longer names a TUI-owned target
+family, and no new guard entry is added. Target extraction changes no lookup,
+worker, cancellation, readiness, narrowing or publication rule.
+
+
+** Verification
+:PROPERTIES:
+:ID: org:01a12e84-39c5-74ea-8834-e47ace8fa24a
+:ADDED: [2026-10-11 Sun 22:09]
+:END:
+
+Workspace tests, formatting, clippy, the import-direction guard and card checks
+pass for each family. Independent review confirms unchanged value shapes,
+rendering, exact target equality, collection identity and source-proof validation.
+The final consumer scan finds no old value reexports or explicit TUI imports of
+these families. Existing regressions cover qualified and displayed names,
+selection limits and conflicting proof, raw path identity, CLI routing, Org-ID
+lookup and target landing. No new per-row or per-frame loop is introduced.
+
+Core event-loop checks pass at 100 and 54 columns. Private terminal screen text
+and opened screenshots verify qualified help names, M-x's explicit core-prefix
+removal, Org-ID narrowing and source-symbol narrowing at both widths. The
+standalone candidate sweep passes desktop transport, collection, formats and
+recovery. Its phone type-rejection assertion expects text clipped beside the
+query. The isolated phone case passes on control and candidate when asserting
+the visible prefix, including containing-file conversion, exact path output
+and cancellation. A full control sweep also encounters a pointer-selection
+assertion, so the full standalone sweep is not claimed as green. Raw filename
+PTY cases are skipped by the host filesystem; byte-level regression coverage
+remains in the workspace suite. These checker limitations are recorded for
+later test hygiene rather than changing unrelated behavior in this card.
+
+
+*** Release comparison
+:PROPERTIES:
+:ID: org:01a12e8a-069e-771f-9767-ae5e3463071d
+:ADDED: [2026-10-11 Sun 22:16]
+:END:
+
+The combined extraction is accepted as an ownership cleanup, with no speed
+claim. The clean retained control is =8839278a=; the candidate contains the
+qualified-name commit =a62d1bc2=, selection commit =bdc93022= and this target
+family. Both use Rust 1.99.0, release profile and
+[[file-rev:a62d1bc2:scripts/retain-bin.sh][retain-bin.sh --tests]]; the candidate uses =--tree= and retains unrelated dirty
+[[file:../C516/index.org][source-mode notes]] as its only foreign input. These values remove no frame
+events and add no loops, matching the neutral-cost prediction.
+
+The [[file-rev:a62d1bc2:scripts/bench_ab.py][retained comparison]] runs six rotating control, candidate and control-null
+orders with six path layouts, CPU 18, disabled address randomization and fully
+enabled counters. Coloured README and window-plan output at 100 and 54 columns
+is byte-identical; corpus digest =cda18239a08e5428=. Initial median instruction
+ratios range from 0.99754 to 1.00083 and cycle ratios from 0.98364 to 1.00807.
+The narrow window-plan null median is 0.99824, so that initial counter case is
+inconclusive. A six-round rerun of just that case on the same retained binaries
+has null median 0.99999 and candidate median 1.00185, with round ratios
+0.99939–1.00258 and control layout/highlighting variation. The small positive
+count is accepted within that variation rather than advertised as a gain.
+Cycles include a 2.46 round ratio under a shared-host load around eight; they do
+not establish a timing change.
+
+Arrow, page and wheel frames use the fixed
+[[file-rev:c6416e1d:src/tui.rs][source fixture]] at 100×30 and 54×30. Every arm preserves frame parity and has no
+harness failures. Median frame times are unchanged at 24–31.5 microseconds;
+cold over-budget frames occur in the control/null arms. The picker comparison
+uses 200 files, 100 lines each and thirty keys paced twelve milliseconds apart.
+Every arm completes with eighteen coalesced selections per run. Candidate key
+p95 is 25.0 ms wide and 25.9 ms narrow, versus control 25.8/25.1 ms and null
+25.0/23.6 ms; the paired null ranges include the observed candidate variation.
+Median final-preview times are 58.5/59.5 ms, versus control 59.4/58.6 ms. These
+PTY observations include scheduling and observer cost. One combined comparison
+covers the coherent three-family slice within the hourly measurement cadence;
+the narrow rerun resolves the specific null concern without another build.
 
 * COMMENT grooming
 :PROPERTIES:

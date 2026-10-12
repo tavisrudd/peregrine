@@ -95,7 +95,7 @@ inputs count toward the query byte budget.
   Changed-content restoration rebuilds candidates on the worker and follows a
   selected anchor only when its source correspondence is unique. Conditional
   fold undo keeps before/produced values and drops ambiguous mappings.
-- [[file-rev:96437754:src/position.rs][src/position.rs]]: immutable line and outline maps for content replacement.
+- [[file-rev:bdc93022:src/position.rs][src/position.rs]]: immutable line and outline maps for content replacement.
   The reload worker builds each old/new map once and reuses it across attached
   windows. Unique matching rejects ambiguous anchors; outline ancestry is a
   fallback for scope, not a substitute for an exact point. =SourceHint= is an

@@ -1,8 +1,9 @@
 //! Releases and modifiers, bindings, repaint, and search and narrowing input.
 
 use super::support::plain_rows;
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command as ViewCommand;
-use crate::tui::{App, InitialTarget, JumpTarget};
+use crate::tui::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 

@@ -1,7 +1,8 @@
 //! Destination pulse selection and composition.
 
 use super::support::rgb;
-use crate::tui::{link_target_needle, App, Canvas, InitialTarget, JumpTarget, LinkPulse};
+use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::tui::{link_target_needle, App, Canvas, LinkPulse};
 use std::{path::Path, time::Duration};
 
 #[test]

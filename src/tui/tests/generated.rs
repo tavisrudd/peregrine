@@ -110,9 +110,11 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                     )
                     .unwrap()
                     .unwrap();
-                    let crate::tui::InternalLink::Here(crate::tui::InitialTarget::Jump(
-                        crate::tui::JumpTarget::Line(line),
-                    )) = expected
+                    let crate::tui::InternalLink::Here(
+                        crate::navigation_target::InitialTarget::Jump(
+                            crate::navigation_target::JumpTarget::Line(line),
+                        ),
+                    ) = expected
                     else {
                         panic!("local generated heading")
                     };

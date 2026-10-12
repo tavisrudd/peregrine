@@ -27,8 +27,9 @@ use super::{
         SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
     source_line_offsets, source_view, wheel_direction, zoom_source_section, App, FileLink,
-    FileMark, InitialTarget, JumpTarget, Orderless, ScreenSize,
+    FileMark, Orderless, ScreenSize,
 };
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::{
     document::{OutlineDocument, Projection},
     mode::{mode_for, MajorMode},
@@ -1406,7 +1407,9 @@ mod tests {
         // Heading offsets share the byte space of the zoomed section.
         let section = crate::tui::zoom_source_section(
             &source,
-            &crate::tui::InitialTarget::Jump(crate::tui::JumpTarget::Line(line("MARK here"))),
+            &crate::navigation_target::InitialTarget::Jump(
+                crate::navigation_target::JumpTarget::Line(line("MARK here")),
+            ),
         )
         .unwrap();
         let section_start = section.as_ptr() as usize - source.as_ptr() as usize;

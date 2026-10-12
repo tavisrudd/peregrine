@@ -1,9 +1,9 @@
 //! Narrowed, heading and tree search, origin faces, endpoints and editing.
 
 use super::support::{app, rgb};
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::{
-    clip_outline_path, colored_outline_path, line_search_result_rows, App, Canvas, InitialTarget,
-    JumpTarget, SearchMode,
+    clip_outline_path, colored_outline_path, line_search_result_rows, App, Canvas, SearchMode,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;

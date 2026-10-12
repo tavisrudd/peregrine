@@ -19,6 +19,7 @@ mod input_safety;
 mod latex;
 mod loading;
 mod mode;
+mod navigation_target;
 mod org_node;
 mod org_scan;
 mod panic_report;

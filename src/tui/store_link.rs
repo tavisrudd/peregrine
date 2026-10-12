@@ -412,7 +412,9 @@ mod tests {
                 .find(|at| line_search(lines[at - 1]).is_some())
                 .unwrap();
             let landed = |target: io::Result<_>| match target {
-                Ok(super::super::InitialTarget::Jump(super::super::JumpTarget::Line(at))) => at,
+                Ok(crate::navigation_target::InitialTarget::Jump(
+                    crate::navigation_target::JumpTarget::Line(at),
+                )) => at,
                 _ => panic!("{search:?} did not land on a line"),
             };
             let org = super::super::org_file_search_target(
@@ -506,7 +508,9 @@ mod tests {
         assert!(matches!(
             super::super::internal_link(source, path, search).unwrap(),
             Some(super::super::InternalLink::Here(
-                super::super::InitialTarget::Jump(super::super::JumpTarget::Line(2))
+                crate::navigation_target::InitialTarget::Jump(
+                    crate::navigation_target::JumpTarget::Line(2)
+                )
             ))
         ));
     }
@@ -520,7 +524,9 @@ mod tests {
                 matches!(
                     super::super::internal_link(source, path, search).unwrap(),
                     Some(super::super::InternalLink::Here(
-                        super::super::InitialTarget::Jump(super::super::JumpTarget::Line(2))
+                        crate::navigation_target::InitialTarget::Jump(
+                            crate::navigation_target::JumpTarget::Line(2)
+                        )
                     ))
                 ),
                 "{search:?}"

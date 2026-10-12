@@ -1366,6 +1366,10 @@ Small steps:
 Gate: Mode/xref/pick/directory/paths no longer import these value families from TUI; no type
 move grants new mutation authority.
 
+The named value families are superseded by the delivered ownership evidence on
+[[file:../C505/index.org][the neutral contract card]]. Dispatch, collection mutation, preview validation
+and target application keep their existing owners.
+
 ** Face values and theme service
 :PROPERTIES:
 :ID: org:01a1283f-8340-73f4-a841-a3ea0a606f52

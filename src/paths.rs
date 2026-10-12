@@ -219,7 +219,7 @@ impl DirectoryPathLabel {
 /// tracked, wins with a [`DuplicateId`] warning.
 pub(crate) fn resolve_input_path(
     path: &Path,
-    target: Option<&tui::InitialTarget>,
+    target: Option<&crate::navigation_target::InitialTarget>,
 ) -> io::Result<Resolved> {
     let path = &std::path::absolute(path)?;
     if !path.is_dir() {
@@ -228,7 +228,10 @@ pub(crate) fn resolve_input_path(
             duplicate: None,
         });
     }
-    let Some(tui::InitialTarget::Jump(tui::JumpTarget::Id(id))) = target else {
+    let Some(crate::navigation_target::InitialTarget::Jump(
+        crate::navigation_target::JumpTarget::Id(id),
+    )) = target
+    else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "a directory needs --jump id:ORG-ID",
@@ -509,7 +512,8 @@ mod tests {
     }
 
     use super::resolve_input_path;
-    use crate::tui::{InitialTarget, JumpTarget};
+
+    use crate::navigation_target::{InitialTarget, JumpTarget};
     use std::fs;
     use std::path::Path;
 

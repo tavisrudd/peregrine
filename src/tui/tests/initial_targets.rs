@@ -1,6 +1,7 @@
 //! Jump parsing and outline-ID interpretation.
 
-use crate::tui::{parse_jump, App, InitialTarget, JumpTarget, SearchMode};
+use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::tui::{parse_jump, App, SearchMode};
 use std::path::Path;
 
 #[test]
