@@ -1,9 +1,82 @@
 //! Initial navigation intents shared by CLI routing and window adapters.
-//! These values do not prove source positions or grant installation authority.
+//! The unresolved target grants no position authority; a loading worker
+//! resolves source coordinates against its immutable resource.
 
 pub(crate) enum InitialTarget {
     Jump(JumpTarget),
     Search(String),
+    Source { line: usize, column: usize },
+}
+
+/// A physical source point resolved against the immutable resource being opened.
+#[derive(Clone)]
+pub(crate) struct ResolvedSource {
+    pub(crate) exact: crate::position::LiteralPosition,
+    pub(crate) line: usize,
+    pub(crate) column: usize,
+    pub(crate) prepared: Option<crate::document::PreparedPosition>,
+}
+
+impl ResolvedSource {
+    pub(crate) fn at(
+        resource: &std::sync::Arc<crate::resource::ResourceData>,
+        line: usize,
+        column: usize,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Option<Self>, String> {
+        let Some((byte, line, column)) = resource.checked_line_column(line, column, permit)? else {
+            return Ok(None);
+        };
+        Ok(
+            crate::position::LiteralPosition::new(
+                resource,
+                byte,
+                crate::document::Affinity::Before,
+            )
+            .map(|exact| Self {
+                exact,
+                line,
+                column,
+                prepared: None,
+            }),
+        )
+    }
+
+    pub(crate) fn in_document(
+        document: &crate::document::OutlineDocument,
+        path: &std::path::Path,
+        line: usize,
+        column: usize,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Option<Self>, String> {
+        let mut source = match Self::at(document.resource(), line, column, permit)? {
+            Some(source) => source,
+            None => return Ok(None),
+        };
+        let origin = crate::document::origins::Origin {
+            source: std::sync::Arc::new(crate::document::origins::Snapshot {
+                path: path.to_owned(),
+                resource: document.resource().clone(),
+            }),
+            offset: source.exact.byte(),
+        };
+        let rebased = document.origins().rebase(&origin, permit)?.or_else(|| {
+            document
+                .origins()
+                .end_position(document.len())
+                .filter(|end| {
+                    end.offset == origin.offset
+                        && std::sync::Arc::ptr_eq(&end.source.resource, &origin.source.resource)
+                })
+                .map(|_| document.len())
+        });
+        source.prepared =
+            rebased.and_then(|byte| document.position(byte, crate::document::Affinity::Before));
+        if source.prepared.is_none() {
+            return Err("source position has no prepared-text correspondence".to_owned());
+        }
+        Ok(Some(source))
+    }
 }
 
 pub(crate) enum JumpTarget {
@@ -26,9 +99,6 @@ pub(crate) struct PathLocation {
 /// A missing or incomplete seed is ordinary picker query text.
 pub(crate) fn path_location(seed: &std::path::Path) -> Option<PathLocation> {
     use std::os::unix::ffi::OsStrExt;
-    if seed.is_file() {
-        return None;
-    }
     let raw = seed.as_os_str().as_bytes();
     let last = raw.iter().rposition(|byte| *byte == b':')?;
     let number = |bytes: &[u8]| -> Option<usize> {
@@ -38,6 +108,9 @@ pub(crate) fn path_location(seed: &std::path::Path) -> Option<PathLocation> {
             .filter(|value| *value > 0)
     };
     let trailing = number(&raw[last + 1..])?;
+    if seed.is_file() {
+        return None;
+    }
     let prefix = std::path::Path::new(std::ffi::OsStr::from_bytes(&raw[..last]));
     if prefix.is_file() {
         return Some(PathLocation {
@@ -104,5 +177,20 @@ mod tests {
             Err(error) if error.raw_os_error() == Some(libc::EILSEQ) => {}
             Err(error) => panic!("raw filename fixture failed: {error}"),
         }
+    }
+
+    #[test]
+    fn source_coordinates_clamp_unicode_columns_and_trailing_newline_eof() {
+        let resource = crate::resource::ResourceData::new("aé\r\nlast\n".as_bytes().to_vec(), None);
+        let permit = crate::worker::WorkerPermit::for_test();
+        let second = ResolvedSource::at(&resource, 1, 99, &permit)
+            .unwrap()
+            .unwrap();
+        assert_eq!((second.line, second.column, second.exact.byte()), (1, 3, 3));
+        let eof = ResolvedSource::at(&resource, 99, 99, &permit)
+            .unwrap()
+            .unwrap();
+        assert_eq!((eof.line, eof.column, eof.exact.byte()), (3, 1, 10));
+        assert!(eof.exact.belongs_to(&resource));
     }
 }

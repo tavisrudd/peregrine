@@ -53,5 +53,5 @@ fn mode_provider_idle_harness() {
     };
     crate::mode::runtime::test_provider::fixture(path)
         .schedule(Duration::from_millis(800), content);
-    run(&prepared, path, None, false, None, &[]).unwrap();
+    run(&prepared, path, None, None, false, None, &[]).unwrap();
 }

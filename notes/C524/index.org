@@ -52,7 +52,11 @@ Allowed Rust paths:
 - [[file-rev:c657ffb2:src/cli.rs][CLI admission]] and [[file-rev:c657ffb2:src/navigation_target.rs][neutral initial intents]].
 - [[file-rev:c657ffb2:src/tui.rs][Startup coordination]].
 - [[file-rev:c657ffb2:src/tui/async_open.rs][Loading workers]] and [[file-rev:c657ffb2:src/tui/navigation.rs][navigation admission]].
+- [[file-rev:c657ffb2:src/tui/document_view/position.rs][Shared document mark adapter]] for proven EOF viewport anchoring.
 - Focused existing tests under =src/tui/tests/= and tests in these modules.
+- [[file-rev:c657ffb2:scripts/core_event_check.py][Real terminal startup regressions]].
+- [[file-rev:c657ffb2:src/tui/source_view.rs][Source startup fixtures]] and exact-column regression only.
+- [[file-rev:c657ffb2:src/resource.rs][Worker source-coordinate lookup]] and [[file-rev:c657ffb2:src/tui/entry_view.rs][picker caller adaptation]] for cancellable shared mapping.
 
 The shared parser runs before directory and mode routing. An existing whole
 filename wins; otherwise the longest existing file prefix receives positive,
@@ -85,13 +89,59 @@ Gate:
   and help examples, and desktop/phone terminal checks. Compare affected
   startup/input paths against a retained control.
 
-* TODO Open file arguments with line and column suffixes
+* DONE Open file arguments with line and column suffixes
 :PROPERTIES:
 :ID: org:01a1316d-d516-72fd-a728-06eed95036b4
 :ADDED: [2026-10-12 Mon 11:44]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 13:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Define file-argument suffix admission and literal-filename precedence, parse
 the location into the shared initial-target model, and open and land through
 the existing mode capabilities. Keep the line-only and line/column forms
 aligned with shell picker tokens, with regression and terminal evidence.
+
+The file suffix is normalized before mode loading, with one shared parser and
+one cancellable physical-coordinate lookup. Loading workers prove the exact raw
+source point and its document correspondence; the existing generic mark landing
+reveals hidden targets and retains Unicode columns across wrapping. Prepared EOF
+retains its exact point while its viewport anchors on the final displayed row.
+Empty Org and Markdown buffers have no proved source boundary or displayed row
+for mark landing. They report an explicit correspondence error rather than
+receiving a guessed point; [[file:../C527/index.org][empty document position coverage]] owns that follow-up.
+
+Explicit jump/search targets win, and both explicit and redirected printed output
+ignore implicit coordinates. Extra files retain their normalized paths without
+creating additional startup targets.
+
+Independent review found no duplicated mode-specific landing or new position
+owner. The original source column setter remains unchanged because its final
+bare-CR policy differs from startup's CRLF-aware physical mapping.
+
+The expected ordinary-file cost is one numeric-suffix check and no added metadata
+probe for filenames without numeric suffixes. Location resolution adds one bounded
+worker scan up to the requested Unicode column and document origin rebasing;
+input and drawing loops receive the existing validated mark.
+
+Workspace formatting, tests and strict Clippy pass. Real event-loop checks at
+100 and 54 columns verify line-only and Unicode column targets in Org, Markdown,
+literal text and Rust, with folded Org content and wrapped document text. Logging
+editor handoffs confirm the physical coordinates, including the requested
+=docs/context/background-work.org:396:19= example. Private terminal screenshots
+confirm both widths; ordinary links, tree input, return and picker routes pass.
+Default redirected output and explicit print/plain/pretty/tree output remain
+byte-identical with and without the suffix.
+
+Against committed =7bf3e24f=, six interleaved release rounds on one pinned core
+with an A/A null retain README print parity. Median instruction deltas are
+-0.19% at width 100 and +0.09% at width 54, within observed layout/null variation.
+Picker listing and final preview timings remain within null variation at both
+widths; input p95 moves +1.9% and -1.6% respectively within the observed spread.
+The comparison covers ordinary first-file startup and shared picker input, not
+the new suffix grammar against an equivalent old command or physical SSH latency.
+It completes within the first hour of this card's active work. No new per-frame
+or per-row allocation loop is introduced; coordinate scans run on workers.

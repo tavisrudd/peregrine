@@ -2521,17 +2521,14 @@ fn resolve_startup_location(
     let resource =
         crate::loading::read_file_snapshot_bounded(&location.path, permit, 4 * 1024 * 1024)
             .map_err(|error| error.to_string())?;
-    let byte = resource
-        .byte_at_line_column(location.line, location.column)
+    let (byte, line, column) = resource
+        .checked_line_column(location.line, location.column, permit)?
         .ok_or_else(|| "Resumed file is not UTF-8 text".to_owned())?;
     let stamp = resource
         .file_stamp
         .clone()
         .ok_or_else(|| "Resumed file lacks a physical stamp".to_owned())?;
     let hint = SourceHint { stamp, byte };
-    let (line, column) = resource
-        .line_column(byte)
-        .ok_or_else(|| "Resumed location has no coordinates".to_owned())?;
     let label = format!(
         "{}:{}:{}",
         crate::paths::display_path(&location.path),

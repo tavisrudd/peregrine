@@ -168,6 +168,7 @@ pub(super) fn resume_buried_source(
 pub(super) fn prepare_initial_source(
     link: FileLink,
     zoom: Option<crate::navigation_target::JumpTarget>,
+    source_location: Option<(usize, usize)>,
     width: usize,
     height: usize,
 ) -> WorkerJob<SourceView> {
@@ -175,6 +176,19 @@ pub(super) fn prepare_initial_source(
         let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
         if let Some(target) = &zoom {
             view.zoom_to_target(target, permit)?;
+        }
+        if let Some((line, column)) = source_location {
+            let source = crate::navigation_target::ResolvedSource::at(
+                &view.buffer.resource,
+                line,
+                column,
+                permit,
+            )?
+            .ok_or_else(|| "source position is outside the loaded text".to_owned())?;
+            let mark = super::initial_source_mark(&link.path, source);
+            if !super::buffer::LandOnMark::land_on_mark(&mut view, &mark) {
+                return Err("source position has no display row".to_owned());
+            }
         }
         view.wait_for_first_viewport(permit)?;
         Ok(view)

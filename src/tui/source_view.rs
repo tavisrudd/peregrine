@@ -9766,10 +9766,35 @@ mod tests {
             search: None,
             column: None,
         };
-        let opened = super::super::async_open::prepare_initial_source(link, Some(target), 80, 24)
-            .wait_result();
+        let opened =
+            super::super::async_open::prepare_initial_source(link, Some(target), None, 80, 24)
+                .wait_result();
         std::fs::remove_file(path).unwrap();
         opened
+    }
+
+    #[test]
+    fn startup_source_location_keeps_exact_unicode_byte_on_wrapped_line() {
+        let source = "fn first() {}\r\nlet text = \"café and more words after the wrap\";\r\n";
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-location-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let view =
+            super::super::async_open::prepare_initial_source(link, None, Some((2, 20)), 16, 12)
+                .wait_result()
+                .unwrap();
+        std::fs::remove_file(path).unwrap();
+        let expected = view.buffer.resource.byte_at_line_column(2, 20).unwrap();
+        assert_eq!(view.source_point().unwrap().byte(), expected);
+        assert_eq!(view.point, 2);
     }
 
     #[test]

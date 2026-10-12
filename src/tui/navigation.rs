@@ -3223,6 +3223,9 @@ fn load_buffer_from_input(
                     link.search = Some(format!("#{anchor}"));
                 }
                 InitialTarget::Search(search) => link.search = Some(search.clone()),
+                InitialTarget::Source { .. } => {
+                    return Err("source positions require startup resource proof".to_owned());
+                }
                 InitialTarget::Jump(JumpTarget::Id(_)) => {
                     return Err("Org ID landing requires a document mode".to_owned());
                 }

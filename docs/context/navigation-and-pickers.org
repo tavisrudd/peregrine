@@ -30,10 +30,13 @@ installed facts authoritative. Generated Org modes inherit the capability and
 qualify only when their prepared text supplies actual metadata facts.
 
 * Modules
-- [[file-rev:09400925:src/navigation_target.rs][src/navigation_target.rs]]: initial jump/search intents shared by CLI, paths
+- [[file-rev:09400925:src/navigation_target.rs][src/navigation_target.rs]]: initial jump/search/source intents shared by CLI, paths
   and viewer consumers. Parsing, file/ID lookup, source narrowing and target
-  application retain their existing owners; these values prove no position or
-  installation authority.
+  application retain their existing owners. Unresolved intents prove no position
+  or installation authority. Loading workers return =ResolvedSource= with an
+  exact resource position and, for documents, producer-proved prepared
+  correspondence. Startup converts this proof to the existing =FileMark= and
+  invokes generic =LandOnMark=; no mode-specific coordinate landing is added.
 - [[file-rev:bdc93022:src/selection.rs][src/selection.rs]]: immutable candidate identity and exact file, directory
   or stamped-byte target values. The position contract owns =SourceHint=.
   Collection sessions, literal-source candidate adaptation, labels, accounting

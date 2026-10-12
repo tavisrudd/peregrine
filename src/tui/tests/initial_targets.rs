@@ -1,7 +1,7 @@
 //! Jump parsing and outline-ID interpretation.
 
-use crate::navigation_target::{InitialTarget, JumpTarget};
-use crate::tui::{parse_jump, App, SearchMode};
+use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
+use crate::tui::{buffer::LandOnMark, initial_source_mark, parse_jump, App, SearchMode};
 use std::path::Path;
 
 #[test]
@@ -43,6 +43,59 @@ fn initial_jump_targets_use_raw_lines_org_ids_and_heading_matches() {
             "org:missing".to_owned()
         )))
         .is_err());
+}
+
+#[test]
+fn initial_source_mark_reveals_fold_and_keeps_proved_unicode_point() {
+    let text = "* Root\n** Child\nBefore café after\n* End\n";
+    let path = Path::new("source.org");
+    let mut app = App::new(text, path, 12, 16);
+    app.folded.insert(app.outline[0].offset);
+    app.reflow(12, 16);
+    let source = ResolvedSource::in_document(
+        app.buffer.prepared_document(),
+        path,
+        3,
+        13,
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap()
+    .unwrap();
+    let expected = source.exact.byte();
+    assert!(LandOnMark::land_on_mark(
+        &mut app,
+        &initial_source_mark(path, source)
+    ));
+    assert_eq!(app.editor_origin().unwrap().offset, expected);
+    assert!(!app.folded.contains(&0));
+}
+
+#[test]
+fn initial_source_mark_at_virtual_eof_anchors_last_row_and_keeps_exact_end() {
+    let text = "* Heading\nbody\n";
+    let path = Path::new("end.org");
+    let mut app = App::new(text, path, 30, 12);
+    let source = ResolvedSource::in_document(
+        app.buffer.prepared_document(),
+        path,
+        99,
+        99,
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        (source.line, source.column, source.exact.byte()),
+        (3, 1, text.len())
+    );
+    assert!(LandOnMark::land_on_mark(
+        &mut app,
+        &initial_source_mark(path, source)
+    ));
+    assert_eq!(
+        app.source_point().unwrap().byte(),
+        app.buffer.prepared_document().len()
+    );
 }
 
 #[test]

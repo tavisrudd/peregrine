@@ -27,6 +27,45 @@ fn is_view_alias(program: &str) -> bool {
     )
 }
 
+fn normalize_file_locations(
+    files: &mut [PathBuf],
+) -> Option<crate::navigation_target::PathLocation> {
+    let mut first = None;
+    for (index, file) in files.iter_mut().enumerate() {
+        if let Some(location) = crate::navigation_target::path_location(file) {
+            *file = location.path.clone();
+            if index == 0 {
+                first = Some(location);
+            }
+        }
+    }
+    first
+}
+
+fn initial_target(
+    args: &Cli,
+    location: Option<&crate::navigation_target::PathLocation>,
+    to_stdout: bool,
+) -> Result<Option<crate::navigation_target::InitialTarget>, String> {
+    use crate::navigation_target::InitialTarget;
+    Ok(args
+        .jump
+        .as_deref()
+        .map(tui::parse_jump)
+        .transpose()?
+        .map(InitialTarget::Jump)
+        .or_else(|| args.search.clone().map(InitialTarget::Search))
+        .or_else(|| {
+            (!to_stdout && !args.tree)
+                .then_some(location)
+                .flatten()
+                .map(|location| InitialTarget::Source {
+                    line: location.line,
+                    column: location.column,
+                })
+        }))
+}
+
 /// The help and error colours, as cargo's: bold green headings, bold cyan
 /// options and placeholders. clap's automatic colour choice writes them only
 /// to a terminal and leaves them out when `NO_COLOR` is set.
@@ -59,7 +98,7 @@ struct Cli {
     /// Inherited duplex JSONL controller socket; terminal input remains separate
     #[arg(long, value_name = "FD", conflicts_with_all = ["tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width", "fill_column", "org_fill_column", "markdown_fill_column"])]
     frontend_fd: Option<i32>,
-    /// Org, Markdown, or source files to open; the first is displayed, others open in the background
+    /// Org, Markdown, or source files to open; FILE:LINE[:COLUMN] starts at a source position in the viewer
     #[arg(value_name = "FILE")]
     files: Vec<PathBuf>,
     /// Directory that relative links resolve against for `-` (default: the current directory)
@@ -651,7 +690,7 @@ pub(crate) fn run() {
         eprintln!("org-view: {error}");
         process::exit(2);
     }
-    let Some(input_file) = args.files.first() else {
+    let Some(_) = args.files.first() else {
         if let Some(option) = args.stdin_only_option() {
             eprintln!("org-view: {option} needs - or --stdin (standard input)");
             process::exit(2);
@@ -683,6 +722,10 @@ pub(crate) fn run() {
         }
         return;
     };
+    // Resolve every file argument before directory and mode routing. Only the
+    // first file supplies the initial window's position.
+    let first_location = normalize_file_locations(&mut args.files);
+    let input_file = &args.files[0];
     if input_file != Path::new("-") && args.stdin_only_option().is_none() {
         let directory = std::path::absolute(input_file).unwrap_or_else(|_| input_file.clone());
         let id_lookup = matches!(
@@ -724,21 +767,6 @@ pub(crate) fn run() {
         })
         .unwrap_or(76)
         .max(12);
-    let initial_target = args
-        .jump
-        .as_deref()
-        .map(tui::parse_jump)
-        .transpose()
-        .unwrap_or_else(|error| {
-            eprintln!("org-view: {error}");
-            process::exit(2);
-        })
-        .map(crate::navigation_target::InitialTarget::Jump)
-        .or_else(|| {
-            args.search
-                .clone()
-                .map(crate::navigation_target::InitialTarget::Search)
-        });
     let style = output_style(OutputChoice {
         print: args.print,
         plain: args.plain,
@@ -746,6 +774,11 @@ pub(crate) fn run() {
         terminal: io::stdout().is_terminal(),
         color_forced: color_forced(),
     });
+    let initial_target = initial_target(&args, first_location.as_ref(), style.to_stdout)
+        .unwrap_or_else(|error| {
+            eprintln!("org-view: {error}");
+            process::exit(2);
+        });
     if args.jump.is_some() && style.to_stdout && !args.zoom && !args.tree {
         eprintln!("org-view: --jump with --print/--plain/--pretty needs --zoom or --tree");
         process::exit(2);
@@ -865,7 +898,11 @@ pub(crate) fn run() {
         if args.tree || args.zoom && style.to_stdout {
             let jump = match &initial_target {
                 Some(crate::navigation_target::InitialTarget::Jump(jump)) => Some(jump),
-                Some(crate::navigation_target::InitialTarget::Search(_)) | None => None,
+                Some(
+                    crate::navigation_target::InitialTarget::Search(_)
+                    | crate::navigation_target::InitialTarget::Source { .. },
+                )
+                | None => None,
             };
             let output =
                 tui::print_source_outline(envelope.mode, &bytes, jump, args.tree, args.zoom)
@@ -913,6 +950,12 @@ pub(crate) fn run() {
     };
     let load_path = file.clone();
     let prepare_structure = interactive || args.tree;
+    let source_coordinates = match &initial_target {
+        Some(crate::navigation_target::InitialTarget::Source { line, column }) => {
+            Some((*line, *column))
+        }
+        _ => None,
+    };
     let prepared = crate::worker::WorkerJob::spawn("Initial document", move |permit| {
         let envelope = crate::loading::load(
             &load_path,
@@ -935,14 +978,26 @@ pub(crate) fn run() {
             escapes,
             prepare_structure,
         )?;
-        Ok((envelope.path, prepared))
+        let source_location = source_coordinates
+            .map(|(line, column)| {
+                crate::navigation_target::ResolvedSource::in_document(
+                    &prepared,
+                    &envelope.path,
+                    line,
+                    column,
+                    permit,
+                )?
+                .ok_or_else(|| "source position is outside the loaded text".to_owned())
+            })
+            .transpose()?;
+        Ok((envelope.path, prepared, source_location))
     })
     .wait_result()
     .unwrap_or_else(|error| {
         eprintln!("{}: {error}", display_home_path(&file));
         process::exit(1);
     });
-    let (file, source) = prepared;
+    let (file, source, source_location) = prepared;
     let preparation_failed = !source.diagnostics().is_empty();
     if !interactive {
         for diagnostic in source.diagnostics() {
@@ -961,7 +1016,11 @@ pub(crate) fn run() {
             // Clap rejects --tree with --search, so the target is a jump.
             let jump = match initial_target {
                 Some(crate::navigation_target::InitialTarget::Jump(jump)) => Some(jump),
-                Some(crate::navigation_target::InitialTarget::Search(_)) | None => None,
+                Some(
+                    crate::navigation_target::InitialTarget::Search(_)
+                    | crate::navigation_target::InitialTarget::Source { .. },
+                )
+                | None => None,
             };
             tui::print_tree(&source, width, jump, args.zoom, color, tree_decorations)
         } else {
@@ -986,6 +1045,7 @@ pub(crate) fn run() {
             &source,
             &file,
             initial_target,
+            source_location,
             args.zoom,
             duplicate.as_ref(),
             &args.files[1..],
@@ -1023,9 +1083,83 @@ pub(crate) fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_view_alias, output_style, Cli, OutputChoice, OutputStyle};
+    use super::{
+        initial_target, is_view_alias, normalize_file_locations, output_style, Cli, OutputChoice,
+        OutputStyle,
+    };
     use crate::render::Decorations;
     use clap::Parser;
+
+    #[test]
+    fn file_location_admission_normalizes_all_paths_and_respects_explicit_targets() {
+        use crate::{navigation_target::InitialTarget, test_fixtures::FixtureDir};
+        let files = FixtureDir::new(&[
+            ("first file.org", b"* First\n"),
+            ("second.md", b"Second\n"),
+            ("literal.org:7", b"literal\n"),
+        ]);
+        let first = files.path().join("first file.org");
+        let second = files.path().join("second.md");
+        let mut paths = vec![
+            first.with_file_name("first file.org:2:3"),
+            second.with_file_name("second.md:9"),
+        ];
+        let location = normalize_file_locations(&mut paths).unwrap();
+        assert_eq!(paths, [first.clone(), second]);
+        assert_eq!((location.line, location.column), (2, 3));
+        assert!(matches!(
+            initial_target(
+                &Cli::try_parse_from(["ov", "x.org"]).unwrap(),
+                Some(&location),
+                false,
+            )
+            .unwrap(),
+            Some(InitialTarget::Source { line: 2, column: 3 })
+        ));
+        assert!(matches!(
+            initial_target(
+                &Cli::try_parse_from(["ov", "x.org", "--jump", "4"]).unwrap(),
+                Some(&location),
+                false,
+            )
+            .unwrap(),
+            Some(InitialTarget::Jump(_))
+        ));
+        assert!(matches!(
+            initial_target(
+                &Cli::try_parse_from(["ov", "x.org", "--search", "term"]).unwrap(),
+                Some(&location),
+                false,
+            )
+            .unwrap(),
+            Some(InitialTarget::Search(_))
+        ));
+        assert!(initial_target(
+            &Cli::try_parse_from(["ov", "x.org", "--print"]).unwrap(),
+            Some(&location),
+            true,
+        )
+        .unwrap()
+        .is_none());
+        let redirected = output_style(OutputChoice {
+            print: false,
+            plain: false,
+            pretty: false,
+            terminal: false,
+            color_forced: false,
+        });
+        assert!(redirected.to_stdout);
+        assert!(initial_target(
+            &Cli::try_parse_from(["ov", "x.org"]).unwrap(),
+            Some(&location),
+            redirected.to_stdout,
+        )
+        .unwrap()
+        .is_none());
+        let mut literal = vec![files.path().join("literal.org:7")];
+        assert!(normalize_file_locations(&mut literal).is_none());
+        assert_eq!(literal[0], files.path().join("literal.org:7"));
+    }
 
     fn choice(flags: &str, terminal: bool, color_forced: bool) -> OutputChoice {
         OutputChoice {

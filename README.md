@@ -449,6 +449,17 @@ require a live provider.
 
 #### Jump targets
 
+Open a physical source location with `ov FILE:LINE` or `ov FILE:LINE:COLUMN`,
+for example `ov docs/context/background-work.org:396:19`. Lines and columns are
+one-based; columns count Unicode characters rather than screen cells. A missing
+column means column 1, and positions beyond the source clamp to its end.
+An existing complete filename takes precedence over numeric suffixes; otherwise
+the longest existing file prefix is used. Only the first file supplies a startup
+location. Explicit `--jump` or `--search` takes precedence. Printed and tree
+output use the file path and ignore the implicit location. A location without
+prepared source correspondence reports an error; empty Org and Markdown files
+currently have no such boundary and can be opened without the suffix.
+
 `--jump` accepts a raw source line, `line:`, `id:`, an `org:...` ID, `heading:`,
 or a `<<named target>>`.
 

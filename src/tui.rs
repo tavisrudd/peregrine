@@ -5,7 +5,7 @@ use crate::document::OutlineDocument;
 use crate::file_link::{map_path, normalize_path, parsed_file_target};
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
-use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
 use crate::render::{
@@ -988,6 +988,11 @@ impl App {
                 search.query = query.clone();
                 search.input_cursor = query.chars().count();
                 self.refresh_search();
+            }
+            InitialTarget::Source { .. } => {
+                return Err(invalid(
+                    "source position needs its loaded resource".to_owned(),
+                ));
             }
         }
         Ok(())
@@ -2854,6 +2859,23 @@ struct FileLink {
     column: Option<usize>,
 }
 
+fn initial_source_mark(path: &Path, source: ResolvedSource) -> FileMark {
+    let mut mark = FileMark::source(
+        path,
+        None,
+        SourceMark {
+            exact: Some(source.exact),
+            line: source.line,
+            column: source.column,
+            screen_offset: 0,
+        },
+    );
+    if let Some(prepared) = source.prepared {
+        mark.mark.exact = Some(crate::position::SnapshotPosition::Prepared(prepared));
+    }
+    mark
+}
+
 fn link_needs_source_base(target: &str) -> bool {
     if target.starts_with("file:") || target.starts_with("file-rev:") {
         return parsed_file_target(target).is_none_or(|(_, filename, _)| {
@@ -3418,7 +3440,9 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
                 .ok_or_else(|| invalid(format!("line {line} is inside no heading")))?
         }
         InitialTarget::Jump(JumpTarget::Id(_) | JumpTarget::Heading(_)) => unreachable!(),
-        InitialTarget::Search(_) => return Err(invalid("--zoom needs a jump target".to_owned())),
+        InitialTarget::Search(_) | InitialTarget::Source { .. } => {
+            return Err(invalid("--zoom needs a jump target".to_owned()));
+        }
     };
     let root = &headings[selected];
     let end = headings
@@ -5004,6 +5028,7 @@ pub(super) fn run(
     source: &crate::document::Prepared,
     path: &Path,
     target: Option<InitialTarget>,
+    source_location: Option<ResolvedSource>,
     zoom: bool,
     duplicate: Option<&crate::paths::DuplicateId>,
     extra_files: &[PathBuf],
@@ -5015,6 +5040,7 @@ pub(super) fn run(
         zoom,
         Startup {
             initial_mode_runtime: Some(source.runtime.clone()),
+            source_location,
             duplicate,
             extra_files,
             ..Startup::default()
@@ -5071,6 +5097,7 @@ pub(super) fn run_directory_launcher(launch: entry_view::EntryLaunch) -> io::Res
 struct Startup<'a> {
     initial_mode_runtime: Option<crate::mode::runtime::Runtime>,
     initial_source_job: Option<WorkerJob<SourceView>>,
+    source_location: Option<ResolvedSource>,
     entry_launch: Option<entry_view::EntryLaunch>,
     duplicate: Option<&'a crate::paths::DuplicateId>,
     extra_files: &'a [PathBuf],
@@ -5309,6 +5336,7 @@ fn run_core(
     let Startup {
         initial_mode_runtime,
         initial_source_job,
+        source_location,
         mut entry_launch,
         duplicate,
         extra_files,
@@ -5386,7 +5414,15 @@ fn run_core(
         if stages.len() > 1 {
             app.total_source_lines = 0;
         }
-        if let Some(target) = &target {
+        if let Some(source_location) = source_location {
+            let mark = initial_source_mark(path, source_location);
+            if !buffer::LandOnMark::land_on_mark(&mut app, &mark) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "source position has no display row",
+                ));
+            }
+        } else if let Some(target) = &target {
             app.apply_initial_target(target)?;
         }
         app
@@ -10028,10 +10064,21 @@ pub(super) fn run_source(
         column: None,
     };
     let mut zoom_target = None;
+    let mut source_location = None;
     match target {
         Some(InitialTarget::Jump(jump)) if zoom => zoom_target = Some(jump),
+        Some(InitialTarget::Source { .. }) if zoom => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "--zoom needs --jump",
+            ));
+        }
         Some(InitialTarget::Jump(JumpTarget::Line(line))) => link.line = Some(line),
         Some(InitialTarget::Search(query)) => link.search = Some(query),
+        Some(InitialTarget::Source { line, column }) => {
+            // Resolution waits for the immutable resource on the opening worker.
+            source_location = Some((line, column));
+        }
         Some(InitialTarget::Jump(JumpTarget::Heading(query))) => {
             let bytes = crate::input_safety::read_text_bytes(path)?;
             let symbols = crate::source_outline::parse(mode_for(path), &bytes);
@@ -10047,7 +10094,13 @@ pub(super) fn run_source(
         }
         None => {}
     }
-    let job = prepare_initial_source(link, zoom_target, width as usize, height as usize);
+    let job = prepare_initial_source(
+        link,
+        zoom_target,
+        source_location,
+        width as usize,
+        height as usize,
+    );
     let empty = OutlineDocument::from_projection(
         crate::mode::placeholder_mode(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),

@@ -207,8 +207,33 @@ impl ResourceData {
     }
     /// Clamp one-based physical Unicode-scalar coordinates to a source byte.
     /// CRLF terminators are outside the editable text of their line.
+    #[cfg(test)]
     pub(crate) fn byte_at_line_column(&self, line: usize, column: usize) -> Option<usize> {
-        let text = self.text().ok()?;
+        self.line_column_at(line, column, || Ok(()))
+            .ok()
+            .flatten()
+            .map(|(byte, _, _)| byte)
+    }
+    /// The same inverse with worker cancellation; returns the clamped byte and
+    /// physical coordinates in one scan, including the virtual EOF line.
+    pub(crate) fn checked_line_column(
+        &self,
+        line: usize,
+        column: usize,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Option<(usize, usize, usize)>, String> {
+        self.line_column_at(line, column, || permit.check())
+    }
+    fn line_column_at(
+        &self,
+        line: usize,
+        column: usize,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Option<(usize, usize, usize)>, String> {
+        check()?;
+        let Ok(text) = self.text() else {
+            return Ok(None);
+        };
         let last_line = self.line_starts.len() + usize::from(text.ends_with('\n'));
         let line = line.max(1).min(last_line.max(1));
         let start = self
@@ -216,19 +241,27 @@ impl ResourceData {
             .get(line - 1)
             .copied()
             .unwrap_or(text.len());
-        let end = text[start..]
-            .find('\n')
-            .map_or(text.len(), |offset| start + offset);
+        let end = self
+            .line_starts
+            .get(line)
+            .map_or(text.len(), |next| next.saturating_sub(1));
         let end = if end > start && text.as_bytes()[end - 1] == b'\r' {
             end - 1
         } else {
             end
         };
-        let offset = text[start..end]
-            .char_indices()
-            .nth(column.max(1) - 1)
-            .map_or(end - start, |(offset, _)| offset);
-        Some(start + offset)
+        let wanted = column.max(1) - 1;
+        let mut chars = 0;
+        for (offset, _) in text[start..end].char_indices() {
+            if chars % 1024 == 0 {
+                check()?;
+            }
+            if chars == wanted {
+                return Ok(Some((start + offset, line, chars + 1)));
+            }
+            chars += 1;
+        }
+        Ok(Some((end, line, chars + 1)))
     }
     pub(crate) fn new(bytes: Vec<u8>, revision: Option<String>) -> Arc<Self> {
         Self::with_stamp(bytes, revision, None, None)
@@ -468,6 +501,22 @@ mod coordinate_tests {
         ] {
             assert_eq!(resource.byte_at_line_column(line, column), Some(byte));
         }
+    }
+
+    #[test]
+    fn long_inverse_coordinate_scan_checks_cancellation() {
+        let resource = ResourceData::new("a".repeat(4096).into_bytes(), None);
+        let mut checks = 0;
+        let result = resource.line_column_at(1, 4097, || {
+            checks += 1;
+            if checks == 3 {
+                Err("cancelled".to_owned())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(result, Err("cancelled".to_owned()));
+        assert_eq!(checks, 3);
     }
 }
 

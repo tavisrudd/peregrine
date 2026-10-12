@@ -309,7 +309,49 @@ def tree_ctrl_click(binary: Path, width: int) -> None:
                     assert view.process.poll() is None
 
 
+
+def file_location_startup(binary: Path, width: int) -> None:
+    cache = Path.home() / ".cache/org-view/scratch"
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="file-location-", dir=cache) as tmp:
+        root = Path(tmp)
+        for extension in ("org", "md", "txt", "rs"):
+            path = root / f"coordinates space.{extension}"
+            prefix = "    // " if extension == "rs" else ""
+            target_text = prefix + "ROW_065 αβ " + "long " * 22 + "TARGET_AT_POINT"
+            if extension == "org":
+                lines = ["#+title: Coordinates", "#+startup: overview", "* Hidden"]
+            elif extension == "md":
+                lines = ["# Coordinates", "", "## Hidden"]
+            elif extension == "rs":
+                lines = ["// Coordinates", "", "fn hidden() {"]
+            else:
+                lines = ["Coordinates", "", "Hidden"]
+            lines.extend(prefix + f"ROW_{line:03d} body" for line in range(4, 84))
+            lines[64] = target_text
+            if extension == "rs":
+                lines.append("}")
+            path.write_text("\n".join(lines) + "\n")
+            column = target_text.index("TARGET_AT_POINT") + 1
+            for explicit_column in (False, True):
+                suffix = f":65:{column}" if explicit_column else ":65"
+                run = root / f"{extension}-{explicit_column}"
+                run.mkdir()
+                # Relative filenames with spaces exercise admission before mode loading.
+                with Viewer(binary, [], width, run,
+                            arguments=[path.name + suffix], cwd=root) as view:
+                    view.wait_text("ROW_065")
+                    if explicit_column and extension != "rs":
+                        view.wait_text("TARGET_AT_POINT")
+                    view.send(b"\x1b\r")
+                    view.wait_file_call("emacsclient")
+                    expected = column if explicit_column else 1
+                    logged = view.open_log.read_text()
+                    assert f"+65:{expected} " in logged, (extension, logged, view.text())
+
+
 def run_checks(binary: Path, width: int) -> None:
+    file_location_startup(binary, width)
     tree_ctrl_click(binary, width)
     with tempfile.TemporaryDirectory(prefix="ov-core-events-") as tmp:
         root = Path(tmp)

@@ -41,7 +41,10 @@ file and content searches, preview, directory descent and final picker output.
 :END:
 
 =scripts/directory_mode_check.py= uses the same completed-frame PTY observer as
-=scripts/core_event_check.py=. It exercises wide and deep directory fixtures at
+=scripts/core_event_check.py=. Its file-location startup cases check line and
+Unicode column targets across Org, Markdown, literal text and Rust at both widths,
+including hidden and wrapped text. A logging editor handoff checks the retained
+physical point. It exercises wide and deep directory fixtures at
 100 and 54 columns, reversed Orderless terms, single-Enter opening while a query
 is pending, root visibility after arrow and wheel traversal, root-focus restoration
 through C-u, Backspace and C-a C-k, return to the invoking file with a fresh

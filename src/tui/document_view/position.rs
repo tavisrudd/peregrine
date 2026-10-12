@@ -258,9 +258,24 @@ impl App {
                 }
             }
         }
-        mark.source_line
+        let source_line = mark
+            .source_line
             .checked_sub(self.source_line_base)
-            .filter(|line| *line > 0 && *line <= self.facts.source_line_offsets.len())
+            .filter(|line| *line > 0)?;
+        if source_line <= self.facts.source_line_offsets.len() {
+            return Some(source_line);
+        }
+        // A trailing newline has a physical EOF point but no painted row.
+        // Anchor its viewport on the last row; retain_exact_mark keeps the
+        // validated prepared EOF boundary as the point when it exists.
+        mark.exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::prepared)
+            .filter(|position| {
+                position.revision() == &self.buffer.prepared_document().revision()
+                    && position.byte() == self.buffer.prepared_document().len()
+            })
+            .map(|_| self.facts.source_line_offsets.len())
     }
 
     pub(in crate::tui) fn row_for_mark(&self, mark: &Mark) -> Option<usize> {
