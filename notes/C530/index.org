@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C530
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: continue C501-related refactoring; audit large tui.rs, plan and create cards
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 16:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 16:24]
+  Note: Audit and bounded follow-up plan: 2fdbb0a7.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
