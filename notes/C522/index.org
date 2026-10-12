@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C522
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: improve ov -h formatting and subcommand clarity; move internal --frontend-fd and --bench options out of the initial human-facing listing.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13158-aaaa-74d7-9960-ca8d621e9b63
+:ADDED: [2026-10-12 Mon 11:20]
+:END:
+#+title: C522 — Clearer CLI help and separate internal options
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13158-aaaa-74d7-9960-ca8c3ebf4a0a
+:ADDED: [2026-10-12 Mon 11:20]
+:END:
+
+The user requests clearer formatting and explanations in =ov -h=, especially
+for subcommands. Internal options such as =--frontend-fd= and =--bench= should
+move into a separate section so the initial listing serves human users.
+
+Current help presents viewer options in one long list and describes =peek=,
+=pick= and =fix-org-links= in a trailing paragraph. Subcommand help currently
+prints usage as =ov= rather than naming the subcommand, making invocation less
+clear. Inspect the existing parser and help generation before choosing a route.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13158-aaaa-74d7-9960-ca8b54e39533
+:ADDED: [2026-10-12 Mon 11:20]
+:END:
+
+Expected paths are the shared CLI parser/help metadata and output, focused CLI
+help regressions, README and the
+[[file-rev:171a7a18:docs/context/file-info-and-external.org][CLI context]]. Keep one help authority; use the existing parser metadata and
+formatting facilities rather than maintaining copied option inventories. Read
+the measurement context if startup parsing or dispatch changes.
+
+Gate on readable root and subcommand help at desktop and phone widths, accurate
+usage names and examples, clear discoverability of subcommands and their own
+help, and a distinct internal/developer options section. Keep parsing, literal
+filenames named like subcommands, exit statuses and documented option behavior
+working. Check both short and long help and ANSI-stripped output. Record the
+chosen section layout before implementing it.
+
+* TODO Clearer CLI help and separate internal options
+:PROPERTIES:
+:ID: org:01a13158-aaaa-74d7-9960-ca8aa5875270
+:ADDED: [2026-10-12 Mon 11:20]
+:END:
+
+Organize viewer help around human tasks, give each subcommand an accurate
+invocation and concise purpose, and separate internal options from the initial
+user-facing listing. Add meaningful help-output coverage and update affected
+documentation without duplicating command or option definitions.
