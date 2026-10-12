@@ -1,5 +1,9 @@
 #+title: Project architecture and TUI refactor audit
 
+Current remaining-root evidence and follow-up contracts are recorded in the
+[[id:org:01a1326c-0665-73b4-b0d9-476592a9d6ae][2026-10-12 continuation audit]].
+This report retains the earlier architecture evidence.
+
 * Summary and direction
 :PROPERTIES:
 :ID: org:01a12834-0316-7421-b59f-116ca46c2833

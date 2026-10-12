@@ -42,3 +42,19 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1326c-0678-74ee-8026-ba3ae98fe2cb
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+[2026-10-12 Mon] Current-code review at =aa2845eb= for
+[[file:../C530/index.org][the remaining TUI root audit]].
+
+The current root still duplicates palette and key dispatch. This card owns
+building the shared named-command router and removing synthetic palette replay.
+C141 follows it and consumes the router; do not assign the same removal to two
+implementations. C537 must wait for both gates. Use bounded captured origin and
+arguments, not an unrestricted mutable session context. Preserve original-key
+stage replay and C525's captured link intent. Before activation, refine allowed
+paths and a two-batch finish plan against the current routed context.

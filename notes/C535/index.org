@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C535
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13267-147d-769c-84be-8f2d1c3f7d0d
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+#+title: C535 — Extract complete-frame presentation transaction
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13267-147d-769c-84be-8f2c0cd138ea
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+This is a continuation of [[file:../C501/index.org][C501]], admitted by the
+[[file:../C530/index.org][current root audit]]. Read the current routed context
+before implementation; the audit baseline is [[file-rev:aa2845eb:src/tui.rs][tui.rs]].
+
+The complete-frame transaction is contiguous, but couples staging, presentation,
+accepted geometry and replay. It must move as one operation. Follow
+[[file:../C533/index.org][echo composition]] and
+[[file:../C534/index.org][bootstrap]] so those interfaces are settled first.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13267-147d-769c-84be-8f2b2465c3f6
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Allowed code paths: =src/tui.rs=, =src/tui/frame_present.rs= (new),
+=src/tui/frame_state.rs=, =src/tui/presenter.rs=, =src/tui/canvas.rs=,
+=src/tui/terminal_region.rs=, =src/tui/key_input.rs=, and witness-owner adapters in
+=src/tui/preview.rs=, =src/tui/entry_pointer.rs=, =src/tui/entry_view.rs=,
+=src/tui/window.rs=, =src/tui/link_preview.rs=, plus presentation/replay tests under =src/tui/tests/=
+and allocation regressions. Allowed documentation paths: drawing, navigation,
+measurement and UI-testing context, this card and the lane.
+
+FrameDisplay owns its canvas, accepted parked witnesses and presented layout.
+Preview, entry, auxiliary and picker producers retain their own witness authority.
+FrameInput owns held input and eligible replay. The operation coordinates staging,
+presentation and owner commits: failure revokes unaccepted frame, terminal and
+parked proof as today; success commits each producer and accepted layout before
+replay. Return a bounded outcome to the runner.
+Borrow only the necessary view and overlay facets; do not accept an unrestricted
+mutable SessionRuntime or callbacks that can mutate it. Keep one accepted hit map
+and one input queue. Frame, window and buffer identities and source revisions
+remain part of eligibility; replacement and failed output revoke stale geometry.
+
+Acceptance includes independent transaction review, retained draw-path
+comparison, warm-path allocation regressions and desktop/phone terminal checks
+with opened screenshots. Owner changes may update the C306 ledger; new-module
+routing may update AGENTS.md and performance.org.
+
+* TODO Extract complete-frame presentation transaction
+:PROPERTIES:
+:ID: org:01a13267-147d-769c-84be-8f2a032d3edb
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Finish in two batches: establish regression coverage for the transaction and
+review its borrowed inputs/outcomes; then move the operation as a whole. Preserve
+inline terminal-region commit, parked-window witnesses, preview admission and
+pending cursor behavior. Replay captured link intent from
+[[file:../C525/index.org][other-window activation]] without re-hit-testing its
+coordinates or changing its origin.
+
+Exercise failed present, stale window and buffer witnesses, resize, preview,
+parked selection, deferred cursor and link replay. Verify replay only follows a
+successful complete present. Compare draw paths and allocations. Stop when the
+runner invokes one cohesive transaction; this is not a second renderer or a
+place to absorb input dispatch.

@@ -86,3 +86,18 @@ unchanged history on failure, current-before-historical lookup, sidecar growth,
 atomic replacement and FIFO rejection. Verify that input and redraw proceed
 while jobs wait at phone and desktop widths. Check warm polling allocations and
 affected comparison costs; leave C179's remaining scope explicitly open.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1326c-069b-72ea-b594-20693354616e
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+[2026-10-12 Mon] Current-code review at =aa2845eb= for
+[[file:../C530/index.org][the remaining TUI root audit]].
+
+C531 supplies the shared Git resource boundary before this card is selected.
+Use its immutable request/result service for historical probes without duplicating
+Git or delta work. This card still owns worker-backed handoff, resource-resolution
+facts and guarded UI eligibility. C179 follows the asynchronous boundary; C536
+must not relocate its pending state until cancellation and owner closure are
+settled. Preserve C525's captured origin and explicit placement.

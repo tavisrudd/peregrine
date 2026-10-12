@@ -42,3 +42,17 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1326c-06bf-7318-ba24-8d8446d4263b
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+[2026-10-12 Mon] Current-code review at =aa2845eb= for
+[[file:../C530/index.org][the remaining TUI root audit]].
+
+C362 and C141 establish named dispatch first. This card then owns one generic
+fold-children command and removes its synthetic Alt-arrow path. Coordinate the
+outline fact interface with C169 without migrating all source fold storage as an
+incidental change. C169 retains authority over that separate state migration.
+Preserve buffer fold ownership and existing fold landing behavior.

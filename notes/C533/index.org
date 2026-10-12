@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C533
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13267-1269-7219-bb29-a7997ae37ea8
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+#+title: C533 — Extract shared pulse and frame echo composition
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13267-1269-7219-bb29-a798105d67aa
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+This is a continuation of [[file:../C501/index.org][C501]], admitted by the
+[[file:../C530/index.org][current root audit]]. Read the current routed context
+before implementation; the audit baseline is [[file-rev:aa2845eb:src/tui.rs][tui.rs]].
+
+Pulse timing and paint helpers, plus frame echo composition, remain in the root.
+They should be shared operations with distinct state owners, not helpers copied
+for document, source and generated views. The new prefix display from
+[[file:../C521/index.org][C521]] is part of the behavior to preserve.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13267-1269-7219-bb29-a797f5822570
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Allowed code paths: =src/tui.rs=, =src/tui/frame_state.rs=,
+=src/tui/frame_echo.rs= and =src/tui/pulse.rs= (new), =src/tui/canvas.rs=,
+=src/tui/window.rs=, =src/tui/source_view.rs=, =src/tui/document_view/*=,
+=src/tui/tests/echo.rs=, =src/tui/tests/link_pulse.rs= and affected allocation
+regressions. Existing view edits are call-site adapters only. Allowed documentation
+paths: README if its contract changes, drawing, navigation and measurement context,
+this card and the lane.
+
+A window retains its landing pulse; FrameEcho retains echo notices and their
+pulse. One pulse reducer and painter operates on explicit facts and options.
+Frame echo composition borrows immutable view and prompt descriptors; it does
+not take a mutable session or become a second message owner. Owners alone start,
+replace or clear pulses. Source/revision or window replacement revokes invalid
+landing geometry. Frame closure clears frame notices and deadlines.
+
+Acceptance includes independent owner review, retained affected draw-path
+comparison, warm-path allocation regressions and desktop/phone terminal checks
+with opened screenshots. Owner changes may update the C306 ledger; new-module
+routing may update AGENTS.md and performance.org.
+
+* TODO Extract shared pulse and frame echo composition
+:PROPERTIES:
+:ID: org:01a13267-1269-7219-bb29-a796ff76bbea
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Finish in two batches: place the shared pulse operation with its explicit state
+contract; then place echo composition under FrameEcho using borrowed descriptors.
+Preserve message priority, notice lifetime, minibuffer and prefix footer layout,
+pulse deadlines and fading. Keep current selected-slot adapters explicit rather
+than implementing [[file:../C383/index.org][equal window ownership]].
+
+Check simultaneous window and echo pulses, switching and replacing buffers,
+search and picker prompts, prefix paging, narrow terminals and expired deadlines.
+New warm composition and paint paths must not allocate. Stop when these helpers
+have one owner and root call sites use bounded interfaces, without a catch-all
+frame context or a new per-view painter.

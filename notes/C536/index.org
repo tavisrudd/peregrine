@@ -1,0 +1,84 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C536
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13267-158f-7251-bfb0-c147fc37b5ed
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+#+title: C536 — Place pending operations and readiness with their owners
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13267-158f-7251-bfb0-c1467e8a3e51
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+This is a continuation of [[file:../C501/index.org][C501]], admitted by the
+[[file:../C530/index.org][current root audit]]. Read the current routed context
+before implementation; the audit baseline is [[file-rev:aa2845eb:src/tui.rs][tui.rs]].
+
+Pending operations and readiness polling remain interleaved across run_core.
+Inventory their actual authorities before extracting them. Follow
+[[file:../C535/index.org][complete-frame presentation]] and settle the existing
+[[file:../C344/index.org][external-link]] and [[file:../C179/index.org][hover]]
+contracts before moving their pending records.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13267-158f-7251-bfb0-c145fd83dfb1
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Allowed code paths: =src/tui.rs=, =src/tui/navigation.rs=,
+=src/tui/navigation/*=, =src/tui/frame_state.rs=, =src/tui/frontend.rs=,
+=src/tui/preview.rs=, =src/tui/entry_view.rs=, =src/tui/async_open.rs=,
+=src/tui/input_orchestration.rs=, and readiness regression tests under
+=src/tui/tests/= plus allocation regressions. Allowed documentation paths:
+background, navigation, drawing, measurement and resource context, this card and
+the lane. Use existing named domain owners; no generic pending bag.
+
+The finite migration inventory is the root-local pending_initial_source,
+startup_buffers, pending_source_open, pending_visit, pending_entries and
+source_hold_since records. Assign each to its existing authority after inventory;
+if a record must stay coordinated locally under C383/C405, keep that limitation
+explicit and extract its owner operation without claiming an ownership migration.
+Correctly owned Navigation stage, overlay preview and FrameInput wait records stay
+where they are. For each inventoried record, document its owner and identities,
+resource revision, request generation, mutation authority, supersession and close
+behavior. Move only inventoried records with a proved existing authoritative owner.
+Owner polling returns bounded change, next-deadline and admission-request facts. Workers return
+immutable results; the UI owner applies eligible effects once. Frontend decoding
+and responses may use its adapter, while busy/stale/single-request admission stays
+session policy. Preserve the current selected-slot and entry ownership debts.
+
+Acceptance includes independent field-authority review, retained readiness and
+input comparison, warm-path allocation regressions and desktop/phone terminal
+checks with opened screenshots. Owner changes may update the C306 ledger and
+routing updates may touch AGENTS.md and performance.org.
+
+* TODO Place pending operations and readiness with their owners
+:PROPERTIES:
+:ID: org:01a13267-158f-7251-bfb0-c14470f11da7
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Finish in at most three domain batches after reviewing a field inventory:
+resource and navigation jobs, frame/preview readiness, then frontend and aggregate
+deadline composition. Keep polling at its current relative points in the runner
+until ordering tests prove a change. Preserve
+[[file:../C517/index.org][stage wakeups]] and
+[[file:../C518/index.org][original-key replay]] with held followers.
+
+Check supersession, owner closure, stale results, empty completion, deadline
+expiry, worker holds and frontend busy responses. Confirm no result steals focus
+or resurrects a dead owner. New warm polling must not allocate. Stop when the
+runner calls owner-specific readiness operations and no longer owns the migrated
+records; any retained C383/C405 coordinator record has an explicit debt note.
+Scheduler redesign and a second queue are out of scope.

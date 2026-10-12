@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C530
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: continue C501-related refactoring; audit large tui.rs, plan and create cards
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13261-4efa-72ec-8264-d2d016fc73a7
+:ADDED: [2026-10-12 Mon 16:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 16:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+#+title: C530 — Audit and plan remaining TUI root boundaries
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13261-4efa-72ec-8264-d2cfa86e6b23
+:ADDED: [2026-10-12 Mon 16:10]
+:END:
+
+The user requested more [[file:../C501/index.org][C501]] refactoring because
+[[file-rev:aa2845eb:src/tui.rs][tui.rs]] remains large. This card audits the
+remaining boundaries, creates bounded follow-ups and refreshes the ranked route.
+It does not implement or mechanically relocate the remaining root code.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13261-4efa-72ec-8264-d2cea5a587e6
+:ADDED: [2026-10-12 Mon 16:10]
+:END:
+
+Allowed paths: this card and its dated report, newly allocated follow-up cards,
+grooming comments on existing related cards, a continuation note in the C501
+report, and the lane's sequence, status links and archive. Source code and
+unrelated user changes remain untouched.
+
+The gate is a current-code audit with independently reviewed ownership contracts,
+nonduplicated scopes, bounded finish plans, dependencies and acceptance cases.
+Create follow-ups through c and rank them in sequence.org. Preserve live foreign
+worktree ownership, parked redesigns and existing user decisions.
+
+* DONE Audit and plan remaining TUI root boundaries
+:PROPERTIES:
+:ID: org:01a13261-4efa-72ec-8264-d2cdaca7e832
+:ADDED: [2026-10-12 Mon 16:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 16:24] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+
+Audit production root responsibilities and current dependency back edges at
+=aa2845eb=. Distinguish safe extractions from semantic ownership migrations.
+Reuse existing cards for named commands, hover, asynchronous handoff, folds,
+selected-window ownership and directory integration. Review new scopes against
+C501 and the desired-state model, then record evidence and next-card titles.
+
+The [[id:org:01a1326c-0665-73b4-b0d9-476592a9d6ae][dated root audit]] records
+current dependencies, phase ordering and reused semantic scopes. Seven new cards
+cover Git resources, prepared targets/headless output, pulse/echo, bootstrap,
+complete presentation, readiness ownership and final runner assembly.
+
+Independent runner and resource reviews confirmed the route after corrections to
+stage authority, producer-owned presentation witnesses, first-present admission,
+and C532 interactive adapter scope. The readiness inventory is finite and leaves
+already-owned fields in place. Existing semantic cards received dated grooming
+comments rather than replacement bodies.
+
+Validation: workspace tests, formatting and warning-free clippy pass. Card
+validation and documentation diff checks pass. No source code changed; runtime
+measurements and terminal checks belong to the implementation cards.

@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C532
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13267-1152-725f-8e77-4c07923cb937
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+#+title: C532 — Separate prepared target selection and headless output
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13267-1152-725f-8e77-4c06ec19c8cb
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+This is a continuation of [[file:../C501/index.org][C501]], admitted by the
+[[file:../C530/index.org][current root audit]]. Read the current routed context
+before implementation; the audit baseline is [[file-rev:aa2845eb:src/tui.rs][tui.rs]].
+
+CLI headless output and link target selection still call functions in TUI.
+=paths.rs= also imports TUI for worker execution and Org ID facts. The neutral
+location grammar already exists after [[file:../C505/index.org][C505]]; extend its
+fact boundary rather than introducing another parser. This follows
+[[file:../C531/index.org][Git resource extraction]] in the ranked route, but has
+no semantic dependency on its implementation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13267-1152-725f-8e77-4c0535281d82
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Allowed code paths: =src/tui.rs=, =src/cli.rs=, =src/paths.rs=,
+=src/navigation_target.rs=, =src/target_selection.rs= and =src/headless.rs= (new),
+=src/main.rs=, =src/document.rs=, =src/document/*=, =src/org_scan.rs=,
+=src/tui/document_outline.rs=, =src/tui/navigation.rs=,
+=src/tui/source_view.rs=, =src/import_guard.rs=, and affected target/output
+regression tests under =src/tui/tests/= or =tests/=. Allowed documentation paths:
+README, render, source-view, navigation, drawing, external and UI-testing context,
+this card and the lane.
+
+Prepared buffer facts remain immutable and revision-tagged. One target-selection
+interface answers heading, ID, code-reference and source-symbol queries without
+constructing App, SourceView or a terminal. Interactive adapters own applying a
+selection to window point and zoom; the headless adapter owns formatting output.
+Source-symbol selection facts remain fold-neutral; SourceView applies them through
+its existing fold and point owner. C169 storage migration is not a dependency.
+Mode loading retains file-type selection. Resource origin, physical source
+coordinates and correspondence remain attached to facts. No workers gain UI
+mutation authority, and closing or replacing a view invalidates applications as
+before. Remove the =paths.rs= whole-TUI import allowance.
+
+Acceptance includes independent shared-fact review and a retained comparison of
+interactive selection and headless output, including output parity. Interactive
+landing changes require desktop/phone terminal checks and opened screenshots.
+Owner changes may update the C306 ledger; new-module routing may update AGENTS.md
+and performance.org.
+
+* TODO Separate prepared target selection and headless output
+:PROPERTIES:
+:ID: org:01a13267-1152-725f-8e77-4c045113d613
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Finish in two batches: extract the shared prepared-data selection contract and
+connect interactive callers; then move headless tree, outline and zoom output to
+its adapter and connect CLI. Import worker execution directly from its owner.
+Route Org ID lookup through the existing canonical document fact owner, retaining
+duplicate-property errors. Do not rebuild a second Org scanner.
+
+Compare printed output for Org, Markdown and source targets, ambiguous and absent
+IDs, code references, zoom, Unicode boundaries and relative origins. Exercise
+interactive target landing against the same prepared facts. Stop when headless
+selection and output can run without TUI state. This does not redesign filesystem
+resolution, C344 admission, or the already delivered location suffix parser.

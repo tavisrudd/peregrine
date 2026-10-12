@@ -87,3 +87,17 @@ Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent finding from the C132 help report, widened by the user's rule that every key and mouse interaction is a named command in a mode's keymap ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org::decision-mode-names][mode names decision]]).
 - Corrections :: the README's old "=j=/=k= for movement" sentence is gone; nothing to fix there.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1326c-068a-710c-8af0-365e705cc6b8
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+[2026-10-12 Mon] Current-code review at =aa2845eb= for
+[[file:../C530/index.org][the remaining TUI root audit]].
+
+C362 now precedes this card in the C501 continuation and owns the shared
+router and synthetic palette replay removal. This card retains its keymap,
+rebinding, help and raw-key bypass gates, verifying the delivered router rather
+than implementing another dispatcher. Mouse command redesign remains parked on
+C365. C537 waits for this convergence before assembling the thin runner.

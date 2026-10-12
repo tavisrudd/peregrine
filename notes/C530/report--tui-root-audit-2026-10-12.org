@@ -1,0 +1,277 @@
+#+title: Remaining TUI root boundaries — 2026-10-12
+#+date: 2026-10-12
+
+* Findings and direction
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-476592a9d6ae
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+The remaining root is large because it still mixes resource services, prepared
+text queries, window commands and session coordination. The next useful reduction
+is a sequence of real owner boundaries, not another file split. This audit
+continues [[file:../C501/index.org][C501]] after its delivered extractions and the
+stage-wait repairs. The execution order lives only in the lane sequence.
+
+At [[file-rev:aa2845eb:src/tui.rs][the audited revision]], the root contains about
+10,530 lines. Its run_core spans lines 5607–10449, almost half the file. These are
+snapshot measurements, not acceptance targets. Most inline tests have already
+left the root. The remaining production blocks require different treatment:
+
+- Independent Git services can leave TUI without changing UI policy.
+- Prepared target selection can serve interactive and headless callers through
+  one immutable fact interface.
+- Echo, bootstrap and complete presentation can become named frame operations.
+- Readiness must follow existing owner and ordering contracts.
+- Mixed App input and activation must converge on existing generic command and
+  link owners before the runner can become simple coordination.
+
+No Rust implementation changes are part of this audit. Existing foreign card
+changes and worktree assignments are outside its scope.
+
+* Current responsibility map
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-47642127f69b
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+| Root responsibility       | Snapshot location | Boundary and disposition                                                    |
+|---------------------------+-------------------+-----------------------------------------------------------------------------|
+| App capabilities          | 475–748           | Keep facts small; do not give generic callers interpretation fields.         |
+| Mixed App behavior        | 767–2345          | Existing command, hover and fold cards own semantic convergence.             |
+| Echo and pulse            | 2373–2582         | One shared pulse operation; FrameEcho composes borrowed descriptors.         |
+| Headless output           | 2644–2785         | Formatting adapter over shared prepared target facts.                        |
+| Target and link helpers   | 2786–3500         | Separate immutable selection facts from resource effects and window landing. |
+| Resource loading          | 3980–4278         | Git service outside TUI; mode preparation keeps its own authority.           |
+| Activation and navigation | 4465–5256         | Existing async handoff and shared activation contracts.                      |
+| Session runner            | 5607–10449        | Named phases with explicit owners and one complete-frame transaction.        |
+
+The [[file-rev:aa2845eb:src/tui/document_view.rs][App container]] already uses
+explicit interpretation access after [[file:../C506/index.org][C506]].
+[[file:../C504/index.org][C504]] intentionally left mixed key, mouse, mark,
+structural movement, fold and activation methods in the root. Moving them into a
+large document input module would preserve their coupling and make later owner
+migration harder. Root size alone is insufficient evidence for such a move.
+
+* Resource and prepared-data boundaries
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-4763a8327d39
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+** Git loading
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-4762da5aa1aa
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+[[file-rev:aa2845eb:src/mode.rs][CommitBuffer loading]] calls
+=tui::git_show_content=. That implementation calls the mode's Git-location parser
+and reads TUI face settings while constructing delta. This is an actual back
+edge, not just an inconvenient function location.
+
+[[file:../C531/index.org][Git resource extraction]] should accept resolved request
+and appearance facts, use the existing worker permit, and return immutable bytes
+or coherent plain/styled output. URI grammar remains canonical. It must preserve
+historical-file probes, cancellation, deadlines, delta fallback, input/output
+draining and environment isolation. It must not import mutable TUI theme state.
+The mode loader still chooses the mode and prepares the result. External-link
+eligibility and focus effects remain on [[file:../C344/index.org][their card]].
+
+** Target facts and headless output
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-4761388d1620
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+[[file-rev:aa2845eb:src/cli.rs][CLI output]] imports TUI target and printing helpers.
+[[file-rev:aa2845eb:src/paths.rs][Path resolution]] imports the entire TUI module
+for worker execution and Org ID lookup. The worker function already belongs to
+[[file-rev:aa2845eb:src/worker.rs][the worker service]]. Org ID lookup is a document
+fact; preserve its duplicate-property errors when moving that contract.
+
+[[file:../C532/index.org][Prepared target selection]] should expose one immutable
+selection interface used by interactive adapters and headless output. It must
+retain physical origins, producer correspondence and validated byte boundaries.
+Neither a headless query nor path resolution should construct App or SourceView.
+The location grammar delivered by [[file:../C505/index.org][C505]] remains the
+single parser. A new output adapter is justified; another Org scanner is not.
+
+** Import admission
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-47607691ed6e
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+[[file-rev:aa2845eb:src/import_guard.rs][The guard]] currently admits the Git call
+from mode.rs and the whole-TUI paths.rs import. Those allowances are concrete
+removal gates for C531 and C532. Moving helpers to TUI children without changing
+those dependencies would not satisfy them. Never expand the allowlist to make an
+extraction compile.
+
+Other back edges remain distinct work: directory entry contracts belong to
+[[file:../C405/index.org][directory buffer integration]]. Resolved face values and
+semantic coloring need their own reviewed neutral contract; this audit does not
+merge them into resource loading or reopen delivered face customization. The
+pick base64 helper has no demonstrated better owner yet. These residual edges do
+not justify adding unrelated modules to the next wave.
+
+* Runner phase contract
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-475fae81dcbe
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+** Existing order
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-475e0cc45a08
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+The runner's logical phases are interleaved. At the audited revision:
+
+| Phase                         | Snapshot location |
+|-------------------------------+-------------------|
+| Bootstrap and guard creation  | 5607–5927         |
+| Admission and stage checks    | 5928–6222         |
+| Notices and readiness holds   | 6223–6673         |
+| Frame assembly and present    | 6674–7020         |
+| Frontend request admission    | 7024–7210         |
+| Later polling and deadlines   | 7240–7824         |
+| Input arbitration             | 7825–8180         |
+| Completed-frame mouse routing | 8181–8461         |
+| Command and overlay dispatch  | 8462–10448        |
+
+These locations are evidence, not proposed extraction ranges. Consolidating all
+polling into a single block would change when jobs, holds, frontend requests and
+input become eligible. First extract named owner operations at their existing
+call sites. Reorder only with explicit semantic justification and ordering tests.
+
+** State and effect owners
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-475dca7a66f9
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+[[file-rev:aa2845eb:src/tui/frame_state.rs][Frame state]] already distinguishes:
+
+- FrameInput owns FIFO input, deferred event and command, window waits, replay
+  and keymap state. Navigation owns selected stage_wait and stage_rx. Keep
+  original event metadata and held followers; do not migrate stage authority.
+- FrameDisplay owns canvas, presenter, accepted parked witnesses, presented layout,
+  prefix cache and timing. Preview, entry, auxiliary and picker producers retain
+  authority over their own staged and accepted witnesses.
+- FrameEcho owns notices and position/mtime text. Composition may borrow facts;
+  it must not duplicate message state.
+- SessionRuntime coordinates explicit frame/window identities and Navigation.
+  It is not an unrestricted context passed to every extracted helper.
+
+The [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired-state model]] remains the
+admission contract. For each moved field, record mutation authority, identity and
+revision, invalidation, cancellation, and close/replacement in the
+[[file:../C306/index.org][ownership ledger]]. A mechanical extraction must not
+quietly implement the selected-slot or directory migration.
+
+** Complete presentation
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-475c389c5dbb
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+The transaction around lines 6884–7017 must remain cohesive:
+
+#+begin_example
+stage pointer, preview and parked facts
+  -> present complete frame
+     -> failure: revoke unaccepted witnesses and recover terminal region
+     -> success: commit all witnesses and accepted layout
+                 -> admit captured link, press and pending cursor replay
+#+end_example
+
+[[file:../C535/index.org][Presentation extraction]] must preserve one authoritative
+accepted hit map and one replay queue. It cannot replay before success, re-hit-test
+captured link coordinates, or expose a callback with full mutable session access.
+The captured origin and placement from [[file:../C525/index.org][other-window link
+activation]] remain valid only under their existing identity checks.
+
+** Extraction contracts
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-475ba18a2839
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+[[file:../C533/index.org][Pulse and echo]] comes first because it is small and
+already has explicit window and frame state. Keep one implementation with options
+for landing and echo effects; avoid a painter per view.
+
+[[file:../C534/index.org][Bootstrap and cleanup]] preserves terminal guard order,
+first-size registration, launch variants, fatal cleanup and pick output after
+terminal teardown. Startup extras become eligible only after first successful
+presentation; their admission stays at the transaction success site. Bootstrap
+may provide a once-only launch operation, without moving that gate. It does not
+move ongoing runtime state into a new startup bag.
+
+[[file:../C536/index.org][Owner readiness]] starts with a pending-field inventory.
+Limit migration to the identified root-local pending records. Existing
+Navigation stage, overlay preview and FrameInput wait state remain correctly
+owned. Their owners poll immutable tagged results and return bounded change/deadline
+facts. Session policy keeps frontend busy/stale admission. Preserve
+[[file:../C517/index.org][stage wakeups]] and
+[[file:../C518/index.org][original-key replay]]. No scheduler redesign or new queue
+is required to extract those contracts.
+
+[[file:../C537/index.org][Runner assembly]] follows owner readiness and named
+command convergence. FrameInput arbitrates terminal, controller and held input;
+root coordinates accepted phases. A giant replacement session.rs or interaction.rs
+would fail this audit's gate even if tui.rs became small.
+
+* Existing semantic scopes
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-475ae37dab57
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+Reuse the following cards instead of creating duplicate refactors:
+
+- [[file:../C362/index.org][C362]] establishes the single command router used by
+  keys and M-x. [[file:../C141/index.org][C141]] then eliminates remaining raw-key
+  bypasses and makes rebinding effective. Assign shared-router removal to C362;
+  C141 verifies and completes keymap convergence rather than rebuilding it.
+- [[file:../C344/index.org][C344]] moves external handoff and blocking resolution to
+  immutable worker requests. [[file:../C179/index.org][C179]] uses that boundary for
+  shared hover and activation without copying the document/source open pipeline.
+- [[file:../C367/index.org][C367]] owns one fold-children operation. Its generic
+  outline command must coexist with [[file:../C169/index.org][source fold state]];
+  source fold authority is not an incidental runner extraction.
+- [[file:../C383/index.org][C383]] owns equal window records, and
+  [[file:../C405/index.org][C405]] owns generated directory-buffer integration.
+  Mechanical frame extractions preserve their current adapters and do not claim
+  these ownership migrations are complete.
+- [[file:../C424/index.org][C424]] owns mode command registration. It is not a
+  prerequisite for moving bootstrap or echo, and must not inflate C362.
+- [[file:../C365/index.org][C365]] is parked. The new wave does not reactivate the
+  full mouse-command redesign.
+
+The existing missing-current-line measurement classifier and folded-point user
+question remain on [[file:../C528/index.org][C528]] and
+[[file:../C516/index.org][C516]]. A mechanical extraction must preserve and report
+those baseline limits, not suppress them to obtain a green benchmark.
+
+* Review and acceptance
+:PROPERTIES:
+:ID: org:01a1326c-0665-73b4-b0d9-4759db5c1e8a
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+Independent read-only reviews checked runner ordering and complete-frame
+transactions, plus resource back edges and remaining App choreography. Their
+findings informed the scopes above: no wholesale App move, no universal runtime
+context, no duplicate target parser, and no migration of entry ownership outside
+its card.
+
+Each follow-up names bounded implementation batches and behavior-based gates.
+Full code and documentation checks are required for every implementation batch.
+Retain one clean control per coherent card; apply the standing cadence and
+measurement rules to changed input, draw, readiness and lifecycle paths. New warm
+loops require allocation regression coverage. UI-visible changes require real
+terminals at desktop and phone widths, including opened screenshots. Test failed
+presentation, stale owners, cancellation, replay ordering and shared behavior
+across modes rather than merely asserting functions moved files.
+
+The current audit changes planning documents only. No runtime benchmark, terminal
+sweep or deployment can validate a boundary that has not yet been implemented.
+
+The final plan incorporates the independent reviews: Navigation retains selected
+stage waits, producer owners retain their witnesses, startup extras remain at the
+successful-present site, and readiness migration has a finite root-local
+inventory. C532 explicitly includes interactive navigation and source adapters,
+with fold-neutral selection facts. Formatting, workspace tests, warning-free
+clippy, card validation and documentation diff checks pass on the unchanged
+source tree.

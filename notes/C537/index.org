@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C537
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13267-169b-74c1-9527-bba5354f5740
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+#+title: C537 — Assemble the runner from named phases and input arbitration
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13267-169b-74c1-9527-bba41608b1b4
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+This is a continuation of [[file:../C501/index.org][C501]], admitted by the
+[[file:../C530/index.org][current root audit]]. Read the current routed context
+before implementation; the audit baseline is [[file-rev:aa2845eb:src/tui.rs][tui.rs]].
+
+This is the final runner assembly, after
+[[file:../C534/index.org][bootstrap]] and
+[[file:../C535/index.org][presentation]] have landed.
+It also requires [[file:../C536/index.org][owner readiness]],
+[[file:../C362/index.org][one named command router]] and
+[[file:../C141/index.org][keymap convergence]]. Do not move duplicated dispatch into
+a new module and call the runner thin.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13267-169b-74c1-9527-bba3f0603ef2
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Allowed code paths: =src/tui.rs=, =src/tui/frame_state.rs=,
+=src/tui/input_orchestration.rs=, =src/tui/key_input.rs=, =src/tui/frontend.rs=,
+=src/tui/navigation.rs=, the command router admitted by C362,
+=src/tui/command_palette.rs=, =src/tui/visibility_dispatch.rs=, and input-order
+regression tests under =src/tui/tests/= plus allocation regressions. Allowed
+documentation paths: drawing, navigation, background, measurement and UI-testing
+context, this card and the lane.
+
+FrameInput remains the sole FIFO, held-input and deferred-replay owner. Arbitration
+selects eligible terminal, controller or deferred input while retaining the
+original event metadata. Commands receive explicit captured origin and bounded
+arguments through the shared router. Session coordinates admission and lifetimes;
+frame presentation commits accepted geometry. The runner orders named phases,
+without owning feature fields or exposing a universal mutable context.
+
+Acceptance includes independent complete-runner review, retained input/draw
+comparison, warm-path allocation regressions and desktop/phone terminal checks
+with opened screenshots. Owner changes may update the C306 ledger and routing
+updates may touch AGENTS.md and performance.org.
+
+* TODO Assemble the runner from named phases and input arbitration
+:PROPERTIES:
+:ID: org:01a13267-169b-74c1-9527-bba22b05d27b
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Finish in two batches: extract input arbitration with ordering regressions; then
+assemble run_core from the accepted named phase operations and remove obsolete
+adapters. Preserve startup holds, stage waits, resize, controller fairness,
+keymap overrides, prefix timeout and replay order. Check a held command followed
+by later keys across source preparation and failed presentation.
+
+Review the complete call graph against the C501 phase contract. A shorter root is
+accepted only when dependencies and mutation authority are clearer; do not move
+the monolith to session.rs or interaction.rs. Do not reactivate
+[[file:../C365/index.org][parked mouse-command redesign]], or implement C383/C405
+ownership changes as part of assembly. Stop when root coordinates named phases
+and each extracted behavior has one tested owner.

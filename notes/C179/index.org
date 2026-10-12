@@ -82,3 +82,19 @@ Refined route. A buffer capability =link_hit_at(row, column) -> Option<LinkHit>=
 Acceptance: hover highlight, target echo, clear on scroll and click refresh unchanged in Org, Markdown, source and =*log*= buffers; web, ID, file and internal links followed by click and Enter as today; tests; a tmux check at 100 and 54 columns with logging =xdg-open= and =emacsclient= stubs.
 
 Allowed paths: the hover code and =hovered_link= fields above, =src/tui/buffer.rs= (link-hit capability), hovered-link painting in =src/tui/document_view/paint.rs= and source_view.rs, link activation in navigation.rs, tests, affected README and context docs.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1326c-06ac-761d-b3e0-7546fded8cc8
+:ADDED: [2026-10-12 Mon 16:21]
+:END:
+[2026-10-12 Mon] Current-code review at =aa2845eb= for
+[[file:../C530/index.org][the remaining TUI root audit]].
+
+C344 precedes activation unification so shared link handling does not retain
+blocking filesystem/Git probes or external handoff on the UI thread. C525 already
+captures resolved origin and other-window placement; preserve those facts rather
+than re-hit-testing or copying its open pipeline. C536 consumes the settled hover
+and activation readiness contract. Refine this card into bounded hover and
+activation batches before activation; source/document link facts answer small
+questions and one generic operation owns the effects.

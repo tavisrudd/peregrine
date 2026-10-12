@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C534
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13267-1371-7185-b835-f833c8a31679
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+#+title: C534 — Separate session bootstrap and terminal cleanup
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13267-1371-7185-b835-f832b49f47a4
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+This is a continuation of [[file:../C501/index.org][C501]], admitted by the
+[[file:../C530/index.org][current root audit]]. Read the current routed context
+before implementation; the audit baseline is [[file-rev:aa2845eb:src/tui.rs][tui.rs]].
+
+Startup and cleanup occupy a large contiguous runner section. They can leave
+run_core without changing session/window ownership. Preserve the current
+[[file:../C383/index.org][selected-slot]] and [[file:../C405/index.org][directory
+integration]] boundaries; neither is a prerequisite for this extraction.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13267-1371-7185-b835-f83128aaaf23
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Allowed code paths: =src/tui.rs=, =src/tui/bootstrap.rs= (new),
+=src/tui/frame_state.rs=, =src/tui/navigation.rs=, =src/tui/terminal_region.rs=,
+=src/tui/entry_view.rs=, =src/tui/frontend.rs=, and lifecycle regression tests under
+=src/tui/tests/=. Allowed documentation paths: drawing, background-work, navigation
+and UI-testing context, this card and the lane.
+
+Bootstrap owns construction and teardown sequencing, not ongoing view state.
+SessionRuntime, FrameInput, FrameDisplay and Navigation keep their current fields
+and authorities. Return a bounded startup result containing only launch-time
+facts. Register terminal size and resize handling before first draw. Existing
+terminal guards retain failure cleanup, child cancellation and region ownership.
+Deferred startup extras remain gated by the first successful complete present.
+
+Acceptance includes independent lifecycle review, retained startup comparison
+and desktop/phone terminal checks with opened screenshots. Owner changes may
+update the C306 ledger; new-module routing may update AGENTS.md and performance.org.
+
+* TODO Separate session bootstrap and terminal cleanup
+:PROPERTIES:
+:ID: org:01a13267-1371-7185-b835-f8301d8553ec
+:ADDED: [2026-10-12 Mon 16:16]
+:END:
+
+Finish in two batches: extract construction and launch adapters; then extract
+cleanup and a once-only startup-extras launch operation while preserving guard
+order. Keep its admission call inside the existing presentation-success site;
+C535 moves that transaction as a whole.
+Cover document, initial source, entry, pick and frontend starts; fatal preparation
+and terminal failures; quit before readiness; resize during startup; and pick
+output emitted only after terminal cleanup. Check startup extras occur once and
+never after a failed first present.
+
+Stop when run_core uses named bootstrap and cleanup operations and the owning
+runtime remains unchanged. Do not create a new LoopState containing session state,
+move all run_core locals into one struct, or redesign startup scheduling.
