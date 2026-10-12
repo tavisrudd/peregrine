@@ -10,7 +10,14 @@
 :ID: org:01a10a06-d7b2-76a3-974f-4d45ccf40cf2
 :ADDED: [2026-10-04 Sun 20:06]
 :END:
+:LOGBOOK:
+- Card tag +parked [2026-10-12 Mon 08:06]
+  Note: Deferred at the user’s request; find the Front Matter header card instead.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 #+title: C340 — Hide empty header lines
+#+filetags: :parked:
 #+date: 2026-10-04
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
