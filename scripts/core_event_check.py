@@ -112,6 +112,9 @@ class Viewer:
     def text(self) -> str:
         return "\n".join(self.rows())
 
+    def _terminal_data(self, data: bytes) -> None:
+        """Observe raw terminal output before the frame parser buffers it."""
+
     def _read_frame(self, deadline: float) -> bool:
         while time.monotonic() < deadline:
             end = self.pending.find(FRAME_END)
@@ -133,6 +136,7 @@ class Viewer:
                 return False
             if not data:
                 return False
+            self._terminal_data(data)
             self.pending.extend(data)
         return False
 

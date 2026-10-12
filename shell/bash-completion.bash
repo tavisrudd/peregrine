@@ -270,7 +270,15 @@ _ov_smart_completion() {
     fi
     # Bare words search the invoking directory; path words search their directory.
     # The separate array action retains ov pick's ordinary project-root default.
-    local args=("$directory" --query "$query")
+    # bind -x clears Readline's display. Keep the pending command as inert
+    # context; Readline redraws its prompt and editable line after picking.
+    if [[ -t 1 ]]; then
+        case $READLINE_LINE in
+            *[$'\001'-$'\037'$'\177'-$'\237']*) printf '%q\n' "$READLINE_LINE" ;;
+            *) printf '%s\n' "$READLINE_LINE" ;;
+        esac
+    fi
+    local args=(--height=auto "$directory" --query "$query")
     if ov_pick_files "${args[@]}"; then
         if [[ -n "$brace_prefix" ]]; then
             _ov_completion_splice "$brace_before" "$_ov_after" "$brace_cur" '' "$path_root" "$brace_prefix" "$invocation_cwd"

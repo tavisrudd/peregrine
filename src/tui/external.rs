@@ -1,12 +1,11 @@
 //! Handing the terminal to other programs: editors, job-control suspend and
 //! URL openers.
 //!
-//! The interactive session owns the terminal in raw mode on the alternate
-//! screen. [`enter_terminal`] and [`leave_terminal`] are the only places that
-//! switch those modes, so startup, exit, a terminal editor and `C-z` share one
-//! path. [`with_terminal_released`] runs a closure with the terminal restored to
-//! the shell's state and takes it back afterwards; the caller then repaints the
-//! whole screen.
+//! The interactive session owns raw input and either the alternate screen or
+//! an inline region. [`enter_terminal`] and [`leave_terminal`] are the only
+//! places that switch those modes, so startup, exit, a terminal editor and
+//! `C-z` share one path. [`with_terminal_released`] restores the shell's
+//! terminal while another program runs; the caller then repaints the UI.
 
 use crossterm::{
     cursor::{Hide, Show},
@@ -35,12 +34,25 @@ trait TerminalControl {
     fn enable_raw(&mut self) -> io::Result<()>;
     fn disable_raw(&mut self) -> io::Result<()>;
     fn discard_input(&mut self);
+    /// Prepare the presentation and answer whether it uses the alternate screen.
+    fn prepare(&mut self, _output: &mut impl Write) -> io::Result<bool> {
+        Ok(true)
+    }
+    /// Restore any presentation state, including a partially prepared region.
+    fn pending_restore(&self) -> bool {
+        false
+    }
+    fn restore(&mut self, _output: &mut impl Write) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 /// The controlling terminal.
-struct Tty;
+struct Tty<'a> {
+    presentation: &'a mut super::terminal_region::Presentation,
+}
 
-impl TerminalControl for Tty {
+impl TerminalControl for Tty<'_> {
     fn enable_raw(&mut self) -> io::Result<()> {
         terminal::enable_raw_mode()
     }
@@ -62,6 +74,17 @@ impl TerminalControl for Tty {
 
     #[cfg(not(unix))]
     fn discard_input(&mut self) {}
+
+    fn prepare(&mut self, output: &mut impl Write) -> io::Result<bool> {
+        self.presentation.enter(output)
+    }
+
+    fn pending_restore(&self) -> bool {
+        self.presentation.inline.is_some()
+    }
+    fn restore(&mut self, output: &mut impl Write) -> io::Result<()> {
+        self.presentation.leave(output)
+    }
 }
 
 /// Which of the session's terminal modes are in force. The terminal is
@@ -69,7 +92,8 @@ impl TerminalControl for Tty {
 /// what entering set up, so a failed start or a second leave writes nothing.
 struct TerminalModes {
     raw: AtomicBool,
-    screen: AtomicBool,
+    features: AtomicBool,
+    alternate: AtomicBool,
 }
 
 static MODES: TerminalModes = TerminalModes::new();
@@ -78,7 +102,8 @@ impl TerminalModes {
     const fn new() -> Self {
         Self {
             raw: AtomicBool::new(false),
-            screen: AtomicBool::new(false),
+            features: AtomicBool::new(false),
+            alternate: AtomicBool::new(false),
         }
     }
 
@@ -87,10 +112,17 @@ impl TerminalModes {
             tty.enable_raw()?;
             self.raw.store(true, Ordering::Release);
         }
-        if !self.screen.swap(true, Ordering::AcqRel) {
+        if !self.features.load(Ordering::Acquire) {
+            let alternate = tty.prepare(output)?;
+            if alternate {
+                self.alternate.store(true, Ordering::Release);
+                execute!(output, EnterAlternateScreen)?;
+            }
+            // The write may stop partway through; guard cleanup still needs
+            // to restore every mode it could have enabled.
+            self.features.store(true, Ordering::Release);
             execute!(
                 output,
-                EnterAlternateScreen,
                 PushKeyboardEnhancementFlags(
                     KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
                         | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
@@ -107,12 +139,9 @@ impl TerminalModes {
     }
 
     fn leave(&self, output: &mut impl Write, tty: &mut impl TerminalControl) -> io::Result<()> {
-        let raw = if self.raw.swap(false, Ordering::AcqRel) {
-            tty.disable_raw()
-        } else {
-            Ok(())
-        };
-        let screen = if self.screen.swap(false, Ordering::AcqRel) {
+        let was_raw = self.raw.swap(false, Ordering::AcqRel);
+        let raw = if was_raw { tty.disable_raw() } else { Ok(()) };
+        let features = if self.features.swap(false, Ordering::AcqRel) {
             let written = execute!(
                 output,
                 Print("\x1b[?1003l"),
@@ -126,8 +155,7 @@ impl TerminalModes {
                 Show,
                 // The presenter turns autowrap off while it writes a frame;
                 // a panic or write error mid-frame must not leave it off.
-                Print("\x1b[?7h"),
-                LeaveAlternateScreen
+                Print("\x1b[?7h")
             );
             // With REPORT_EVENT_TYPES pushed, the terminal reports the
             // release of the key that got us here (z of C-z, Enter of M-RET)
@@ -140,7 +168,17 @@ impl TerminalModes {
         } else {
             Ok(())
         };
-        raw.and(screen)
+        let alternate = if self.alternate.swap(false, Ordering::AcqRel) {
+            execute!(output, LeaveAlternateScreen)
+        } else {
+            Ok(())
+        };
+        let presentation = if was_raw || tty.pending_restore() {
+            tty.restore(output)
+        } else {
+            Ok(())
+        };
+        raw.and(features).and(alternate).and(presentation)
     }
 
     fn released<T>(
@@ -159,17 +197,18 @@ impl TerminalModes {
     }
 }
 
-/// Put the terminal in the session's modes: raw input, the alternate screen,
+/// Put the terminal in the session's modes: raw input, its presentation,
 /// kitty keyboard flags, mouse and focus reporting, and a hidden cursor.
 /// Modes already in force are left alone.
-pub(super) fn enter_terminal(output: &mut impl Write) -> io::Result<()> {
-    MODES.enter(output, &mut Tty)
+pub(super) fn enter_terminal(output: &mut super::presenter::UiOutput) -> io::Result<()> {
+    output.with_presentation(|output, presentation| MODES.enter(output, &mut Tty { presentation }))
 }
 
 /// Undo what [`enter_terminal`] set up, and nothing else. Every step runs
 /// even when an earlier one fails.
-pub(super) fn leave_terminal(output: &mut impl Write) -> io::Result<()> {
-    MODES.leave(output, &mut Tty)
+pub(super) fn leave_terminal(output: &mut super::presenter::UiOutput) -> io::Result<()> {
+    super::key_input::invalidate_terminal_region();
+    output.with_presentation(|output, presentation| MODES.leave(output, &mut Tty { presentation }))
 }
 
 /// Run `body` with the terminal handed back to the shell, then take it again.
@@ -177,10 +216,13 @@ pub(super) fn leave_terminal(output: &mut impl Write) -> io::Result<()> {
 /// the terminal cannot be released, `body` does not run, the session modes
 /// are restored as far as possible, and the release error is returned.
 pub(super) fn with_terminal_released<T>(
-    output: &mut impl Write,
+    output: &mut super::presenter::UiOutput,
     body: impl FnOnce() -> T,
 ) -> io::Result<T> {
-    MODES.released(output, &mut Tty, body)
+    super::key_input::invalidate_terminal_region();
+    output.with_presentation(|output, presentation| {
+        MODES.released(output, &mut Tty { presentation }, body)
+    })
 }
 
 /// Stop this process as a shell's `C-z` would, returning once it continues.
@@ -390,16 +432,21 @@ pub(super) fn run_editor(
     if launch.terminal {
         output.configure_child(&mut launch.command)?;
     }
-    run_editor_configured(launch, output)
+    run_editor_configured(launch, |command| {
+        with_terminal_released(output, || command.status())?
+    })
 }
 
-fn run_editor_configured(launch: EditorLaunch, output: &mut impl Write) -> io::Result<()> {
+fn run_editor_configured(
+    launch: EditorLaunch,
+    release: impl FnOnce(&mut Command) -> io::Result<ExitStatus>,
+) -> io::Result<()> {
     let EditorLaunch {
         mut command,
         terminal,
     } = launch;
     if terminal {
-        let status = with_terminal_released(output, || command.status())??;
+        let status = release(&mut command)?;
         if status.success() {
             Ok(())
         } else {
@@ -610,10 +657,14 @@ mod tests {
     struct FakeTty {
         fail_enable: bool,
         fail_disable: bool,
+        fail_prepare: bool,
+        inline: bool,
         raw: bool,
         enables: usize,
         disables: usize,
         discards: usize,
+        prepares: usize,
+        restores: usize,
     }
 
     impl TerminalControl for FakeTty {
@@ -637,6 +688,23 @@ mod tests {
 
         fn discard_input(&mut self) {
             self.discards += 1;
+        }
+
+        fn prepare(&mut self, output: &mut impl Write) -> io::Result<bool> {
+            self.prepares += 1;
+            if self.fail_prepare {
+                output.write_all(b"partial inline reservation")?;
+                return Err(io::Error::other("region preparation failed"));
+            }
+            Ok(!self.inline)
+        }
+
+        fn restore(&mut self, output: &mut impl Write) -> io::Result<()> {
+            self.restores += 1;
+            if self.inline || self.fail_prepare {
+                output.write_all(b"restored inline region")?;
+            }
+            Ok(())
         }
     }
 
@@ -678,6 +746,47 @@ mod tests {
         modes.leave(&mut output, &mut tty).unwrap();
         assert!(output.is_empty());
         assert_eq!((tty.disables, tty.discards), (1, 1));
+        assert_eq!((tty.prepares, tty.restores), (1, 1));
+    }
+
+    #[test]
+    fn inline_modes_never_enter_or_leave_the_alternate_screen() {
+        let modes = TerminalModes::new();
+        let mut output = Vec::new();
+        let mut tty = FakeTty {
+            inline: true,
+            ..FakeTty::default()
+        };
+        modes.enter(&mut output, &mut tty).unwrap();
+        assert!(!String::from_utf8_lossy(&output).contains("\x1b[?1049h"));
+        assert!(!modes.alternate.load(Ordering::Acquire));
+        assert!(modes.features.load(Ordering::Acquire));
+        output.clear();
+        modes.leave(&mut output, &mut tty).unwrap();
+        let left = String::from_utf8_lossy(&output);
+        assert!(!left.contains("\x1b[?1049l"));
+        assert!(left.contains("restored inline region"));
+        assert_eq!((tty.prepares, tty.restores), (1, 1));
+    }
+
+    #[test]
+    fn failed_inline_preparation_is_restored_without_unmatched_mode_pops() {
+        let modes = TerminalModes::new();
+        let mut output = Vec::new();
+        let mut tty = FakeTty {
+            inline: true,
+            fail_prepare: true,
+            ..FakeTty::default()
+        };
+        assert_eq!(
+            modes.enter(&mut output, &mut tty).unwrap_err().to_string(),
+            "region preparation failed"
+        );
+        output.clear();
+        modes.leave(&mut output, &mut tty).unwrap();
+        assert_eq!(output, b"restored inline region");
+        assert_eq!((tty.disables, tty.discards), (1, 0));
+        assert_eq!((tty.prepares, tty.restores), (1, 1));
     }
 
     #[test]
@@ -695,7 +804,7 @@ mod tests {
         assert_eq!(tty.enables, 2);
         let written = String::from_utf8_lossy(&output).into_owned();
         assert!(written.find("\x1b[?1049l").unwrap() < written.find("\x1b[?1049h").unwrap());
-        assert!(modes.raw.load(Ordering::Acquire) && modes.screen.load(Ordering::Acquire));
+        assert!(modes.raw.load(Ordering::Acquire) && modes.features.load(Ordering::Acquire));
 
         tty.fail_disable = false;
         let value = modes.released(&mut output, &mut tty, || 7);
@@ -716,10 +825,8 @@ mod tests {
             terminal: false,
         };
         let started = std::time::Instant::now();
-        let mut output = Vec::new();
-        run_editor_configured(launch, &mut output).unwrap();
+        run_editor_configured(launch, |_| panic!("detached editor released terminal")).unwrap();
         assert!(started.elapsed() < std::time::Duration::from_millis(250));
-        assert!(output.is_empty());
         let deadline = started + std::time::Duration::from_secs(10);
         let mut notices = Vec::new();
         while !notices.contains(&"Editor exited with status 4".to_owned()) {

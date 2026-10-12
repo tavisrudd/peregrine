@@ -234,6 +234,15 @@ choice=$(ov pick --single)
 ov pick --format paths0 --types file,directory > selected-paths.bin
 ```
 
+`--height N`, `--height P%` or `--height auto` displays the picker below the shell
+cursor in the normal terminal screen. Rows and percentages fit between two rows
+and the terminal height minus one. Auto uses the space below the cursor, with a
+minimum of half the terminal or ten rows when that fits. The terminal scrolls
+only to make room; acceptance and cancellation clear the picker region and
+restore the shell cursor. A cursor-report timeout of 100 ms, or a terminal below
+three rows, falls back to full-screen picking. Without `--height`, picking uses
+the alternate screen.
+
 Without `DIR`, search starts at the project root or current directory. `--query`
 sets the initial search, which appears in the launcher's first frame; matching
 rows use the same reserved preview layout from that frame onward. Content results
@@ -327,6 +336,9 @@ fi
 ```
 
 `OV_PICK_FILES` contains raw absolute paths as separate Bash array elements.
+Direct Alt-/ completion requests `--height auto` and retains the pending command
+as context above the picker. Readline redraws its prompt and editable line after
+picking. The explicit array action keeps full-screen presentation unless you pass `--height`.
 The array action uses the regular `ov pick` project-root default when no directory
 is supplied. The wrapper needs Bash 4.4 or newer and Python 3; `OV_PICK_COMMAND`
 selects the executable (default `ov`), and `OV_PICK_PYTHON` selects Python.

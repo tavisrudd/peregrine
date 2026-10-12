@@ -98,6 +98,15 @@ success (0), unresolved links (1) and usage/Git/file errors (2). Dry-run emits t
 same per-link records and summary without application. Ref history is never edited.
 
 * Standalone picker results
+Standalone pick accepts an optional terminal height in rows, percentage or auto.
+The shared UI transport owns its inline region; result validation and output
+encoding are unchanged. Direct Bash completion requests auto, while explicit
+path-array picking keeps the full-screen default unless supplied a height.
+Cursor discovery writes to the controlling UI terminal and retains queued keys
+through the existing filtered event reader. A 100 ms timeout and terminals under
+three rows fall back to the alternate screen. Inline cleanup clears only the
+allocated rows and restores the adjusted shell cursor before publishing results.
+
 :PROPERTIES:
 :ID: org:01a11ea2-50d4-7232-94bd-ea5f48e4b1dd
 :ADDED: [2026-10-08 Thu 20:08]
@@ -246,6 +255,11 @@ with =./=. Brace items retain their typed common prefix. Other paths under home
 use an expandable =~/= prefix with a shell-quoted suffix; selecting home
 inserts =~/=. Paths outside both cwd and home remain absolute or retain a
 supported quoted variable prefix. Raw array paths stay absolute.
+
+Direct completion displays the pending command as inert context because
+=bind -x= clears Readline's display before its callback. Bash quotes control
+bytes; the wrapper does not reevaluate the prompt. Readline redraws its prompt
+and editable buffer after the picker returns.
 
 The wrapper is sourced explicitly and needs Bash 4.4 and Python 3.
 =OV_PICK_COMMAND= selects the viewer and =OV_PICK_PYTHON= selects Python.

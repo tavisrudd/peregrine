@@ -95,6 +95,7 @@ mod pick_invocation;
 mod position_notice;
 mod preparation;
 mod presenter;
+pub(crate) mod terminal_region;
 pub(crate) use presenter::base64 as encode_base64;
 mod link_preview;
 mod preview;
@@ -5075,11 +5076,13 @@ struct Startup<'a> {
     extra_files: &'a [PathBuf],
     frontend_uri: Option<String>,
     pick: Option<crate::pick::Options>,
+    terminal_height: Option<terminal_region::Height>,
 }
 
 pub(crate) fn run_pick(
     launch: entry_view::EntryLaunch,
     options: crate::pick::Options,
+    terminal_height: Option<terminal_region::Height>,
 ) -> io::Result<crate::pick::Outcome> {
     let launch = launch.with_pick_options(&options);
     let path = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
@@ -5096,6 +5099,7 @@ pub(crate) fn run_pick(
         Startup {
             entry_launch: Some(launch),
             pick: Some(options),
+            terminal_height,
             ..Startup::default()
         },
     )
@@ -5310,9 +5314,14 @@ fn run_core(
         extra_files,
         mut frontend_uri,
         pick,
+        terminal_height,
     } = startup;
     // Before the first size query, so a resize from here on is never lost.
     let winch = WinchFlag::register();
+    output.request_height(terminal_height);
+    if terminal_height.is_some() {
+        external::enter_terminal(output)?;
+    }
     let (width, height) = output.size()?;
     // The one terminal size for this session. Every resize event updates it
     // before dispatch; views, pickers, jobs and the presenter all read it.
@@ -5382,7 +5391,9 @@ fn run_core(
         }
         app
     };
-    external::enter_terminal(&mut output)?;
+    if terminal_height.is_none() {
+        external::enter_terminal(output)?;
+    }
     let background_ends: Vec<_> = if fast_section.is_some() {
         vec![source.len()]
     } else {
@@ -6555,11 +6566,28 @@ fn run_core(
                 if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
                     preview.stage_window_paint(&runtime.navigation, layout);
                 }
+                if output.region_changed() {
+                    runtime.frame.display.presenter.invalidate();
+                }
                 runtime
                     .frame
                     .display
                     .presenter
-                    .present(&mut output, &mut runtime.frame.display.canvas)?;
+                    .set_region(output.origin(), output.inline());
+                let presented = runtime
+                    .frame
+                    .display
+                    .presenter
+                    .present(&mut output, &mut runtime.frame.display.canvas);
+                if presented.is_err() {
+                    key_input::invalidate_terminal_region();
+                }
+                presented?;
+                key_input::accept_terminal_region(
+                    output.origin(),
+                    runtime.frame.display.canvas.height(),
+                );
+                output.mark_presented(runtime.frame.display.canvas.cursor());
                 let serial = runtime.frame.display.presenter.presented_serial();
                 if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
                     preview.commit_paint(serial);
@@ -7485,21 +7513,34 @@ fn run_core(
                     continue;
                 }
             }
-            match missed_resize(
+            let resize = missed_resize(
                 &winch,
                 runtime.frame.display.surface,
                 || key_input::poll(Duration::ZERO),
                 || output.size(),
-            )? {
-                Some(resize) => resize,
-                None => key_input::read()?,
+            )?;
+            if let Some(resize) = resize {
+                resize
+            } else if output.region_changed() {
+                let (width, height) = output.size()?;
+                Event::Resize(width, height)
+            } else {
+                key_input::read()?
             }
+        };
+        let terminal_changed = if matches!(input, Event::Resize(..)) && output.inline() {
+            let (width, height) = output.size()?;
+            input = Event::Resize(width, height);
+            output.region_changed()
+        } else {
+            false
         };
         if wake::is_wake(
             &input,
             runtime.frame.display.surface.width,
             runtime.frame.display.surface.height,
-        ) {
+        ) && !terminal_changed
+        {
             // The loop top already drained what the wake was for.
             runtime
                 .frame
@@ -7596,6 +7637,13 @@ fn run_core(
                 output.size()
             });
         input = resized;
+        let replay = if output.region_changed() && !matches!(input, Event::Resize(..)) {
+            let (width, height) = output.size()?;
+            let prior = std::mem::replace(&mut input, Event::Resize(width, height));
+            Some(prior)
+        } else {
+            replay
+        };
         if replay.is_some() {
             runtime.frame.input.deferred_event = replay;
         } else if refreshes {
@@ -8703,9 +8751,8 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::Suspend) => {
-                        let stopped =
-                            external::with_terminal_released(&mut output, external::stop_self)
-                                .and_then(|stopped| stopped);
+                        let stopped = external::with_terminal_released(output, external::stop_self)
+                            .and_then(|stopped| stopped);
                         resume_screen(
                             &mut runtime.frame.display.presenter,
                             runtime.frame.display.surface,
@@ -9873,10 +9920,18 @@ fn run_core(
                     )?;
                     // The burst may have absorbed a wake's resize.
                     wake::clear();
-                    runtime.lay_out_windows(ScreenSize {
-                        width: batch.width as usize,
-                        height: batch.height as usize,
-                    })
+                    if output.inline() {
+                        let (width, height) = output.size()?;
+                        runtime.lay_out_windows(ScreenSize {
+                            width: width as usize,
+                            height: height as usize,
+                        })
+                    } else {
+                        runtime.lay_out_windows(ScreenSize {
+                            width: batch.width as usize,
+                            height: batch.height as usize,
+                        })
+                    }
                 } else {
                     ScreenSize {
                         width: width as usize,

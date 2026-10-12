@@ -463,6 +463,13 @@ the clock slack of the fast-scroll gap's end belong to neither phase and are not
 compared.
 
 * Standalone picker
+=scripts/inline_pick_check.py= extends the same completed-frame observer with
+cursor-report responses. It checks row, percentage and auto heights, retained
+shell context and scrollback, keyboard input queued during discovery, physical
+pointer positions, preview collection, resize, timeout fallback and restored
+terminal modes/cursor at desktop and phone widths. Real Bash completion checks
+and opened screenshots remain required for inline presentation.
+
 :PROPERTIES:
 :ID: org:01a11ea3-877b-7497-ba39-898108b463a0
 :ADDED: [2026-10-08 Thu 20:09]

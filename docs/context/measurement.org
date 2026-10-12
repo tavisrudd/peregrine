@@ -758,6 +758,12 @@ choom -n 1000 -- python3 scripts/directory_phase_profile.py RETAINED_TESTS \
 All rules of the measurement section of =performance.org=.
 
 * Standalone picker workloads
+=scripts/inline_pick_check.py= supplies cursor reports through the shared
+terminal-data observer hook and checks the inline terminal's physical geometry
+while picker results remain separately redirected. These observations include
+terminal response and scheduling costs; they do not establish physical input
+latency or a startup floor.
+
 :PROPERTIES:
 :ID: org:01a11ea3-878a-7319-9a10-45ef5af4ffe0
 :ADDED: [2026-10-08 Thu 20:09]

@@ -169,6 +169,9 @@ struct PickCli {
     /// Collectable result types, separated by commas (default: file,location,directory; paths0: file,directory)
     #[arg(long, value_enum, value_delimiter = ',', value_name = "TYPES")]
     types: Vec<PickType>,
+    /// Inline terminal height as rows, a percentage, or auto
+    #[arg(long, value_name = "HEIGHT")]
+    height: Option<crate::tui::terminal_region::Height>,
 }
 
 fn parse_pick_invocation(arguments: &[OsString]) -> Result<Option<PickCli>, clap::Error> {
@@ -255,7 +258,7 @@ impl PickCli {
             initial_query: self.query,
         };
         tui::faces::load_user_faces();
-        match tui::run_pick(launch, options)? {
+        match tui::run_pick(launch, options, self.height)? {
             crate::pick::Outcome::Accepted(accepted) => {
                 // run_pick has completed terminal cleanup and encoding preflight.
                 let mut stdout = io::stdout().lock();
@@ -1057,6 +1060,7 @@ mod tests {
         assert!(!args.single);
         assert!(matches!(args.format, super::PickFormat::Text));
         assert!(args.types.is_empty());
+        assert!(args.height.is_none());
         let args = pick_invocation(&[
             "ov",
             "pick",
@@ -1109,6 +1113,24 @@ mod tests {
                 .kind(),
             clap::error::ErrorKind::DisplayHelp
         );
+    }
+
+    #[test]
+    fn pick_parses_standalone_height_values_without_a_viewer_flag() {
+        for (value, expected) in [
+            ("12", crate::tui::terminal_region::Height::Rows(12)),
+            ("35%", crate::tui::terminal_region::Height::Percent(35)),
+            ("auto", crate::tui::terminal_region::Height::Auto),
+        ] {
+            let args = pick_invocation(&["ov", "pick", "--height", value])
+                .unwrap()
+                .unwrap();
+            assert_eq!(args.height, Some(expected));
+        }
+        for value in ["0", "101%", "invalid"] {
+            assert!(pick_invocation(&["ov", "pick", "--height", value]).is_err());
+        }
+        assert!(pick_invocation(&["ov", "pick", "--height"]).is_err());
     }
 
     #[test]

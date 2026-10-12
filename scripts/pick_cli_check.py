@@ -259,7 +259,7 @@ def directories(binary, fixture, width, scratch):
         view.wait_for(lambda screen: "Search: folder" not in screen and "nested.txt" in screen,
                       "narrowed directory root")
         view.send(b"\r")
-        view.wait_text("Directory results are excluded by --types")
+        view.wait_text("Directory results are excluded")
         view.quiet()
         view.send(b"\x07")
         assert view.finish(status=1) == b""
@@ -338,7 +338,7 @@ def paths_and_cancel(binary, fixture, width, scratch):
         view.wait_text("NEEDLE_TWO")
         view.choose_last("NEEDLE_ONE", copies=2)
         view.send(b"\t")
-        view.wait_text("excluded by --types")
+        view.wait_text("This result type is excluded")
         view.quiet()
         view.send(b"\x1b\r")
         view.wait_text("1 selected")
@@ -394,7 +394,7 @@ def raw_paths(binary, fixture, width, scratch):
                 width, scratch / "control-text", fixture) as view:
         view.wait_text("CONTROL_BODY")
         view.send(b"\r")
-        view.wait_text("control characters")
+        view.wait_text("text output rejects path control")
         view.quiet()
         view.send(b"\x07")
         assert view.finish(status=1) == b""

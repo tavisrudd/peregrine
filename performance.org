@@ -49,7 +49,7 @@ never read environment variables to resolve a setting.
    no filesystem, Git, syntax parsing, highlighting, link resolution, or
    project scan may block the UI thread.
 3. Redraw only dirty regions. Keep the header, modeline, and final echo row
-   intact. The echo row is always the last terminal row; completion candidates
+   intact. The echo row is always the last row of the frame’s terminal region; completion candidates
    stop above it. Repaint fixed rows without clearing them.
 4. Offscreen tables, source blocks, and syntax have near-zero per-frame cost.
    Prefetch a bounded margin in the scroll direction, cancel stale work, and

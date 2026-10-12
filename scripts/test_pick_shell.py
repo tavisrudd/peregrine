@@ -113,7 +113,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         args = state[0][len(b"printf "):-len(b" suffix")]
         check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args], capture_output=True)
         self.assertEqual(check.stdout, b"\0".join(paths) + b"\0")
-        self.assertEqual(json.loads(self.args_file.read_text()), ["pick", "--format", "jsonl", "--types", "file,directory,location", str(ROOT), "--query", "old"])
+        self.assertEqual(json.loads(self.args_file.read_text()), ["pick", "--format", "jsonl", "--types", "file,directory,location", "--height=auto", str(ROOT), "--query", "old"])
 
     def test_cancel_and_malformed_result_leave_readline_unchanged(self):
         for status, paths in [(1, [record(b"/tmp/ignored")]), (2, [record(b"/tmp/ignored")]),
@@ -139,7 +139,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
             state = self.run_completion(line, paths=[record(selected)])
             self.assertEqual(state[0], ('echo "' + expr + '"/nested/a\\ name:3:7').encode())
             self.assertEqual(json.loads(self.args_file.read_text()),
-                             ["pick", "--format", "jsonl", "--types", "file,directory,location", str(nested), "--query", "par"])
+                             ["pick", "--format", "jsonl", "--types", "file,directory,location", "--height=auto", str(nested), "--query", "par"])
 
     def test_environment_prefix_keeps_unresolved_suffix_as_query(self):
         state = self.run_completion("echo $OV_TEST_ROOT/sr/tu/bu/",
@@ -255,7 +255,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
                     state = self.run_completion("echo " + prefix + query, paths=[record(chosen)])
                     self.assertEqual(json.loads(self.args_file.read_text()),
                                      ["pick", "--format", "jsonl", "--types", "file,directory,location",
-                                      str(folder.resolve()), "--query", query])
+                                      "--height=auto", str(folder.resolve()), "--query", query])
                     self.assertEqual(state[0], ("echo " + prefix + "chosen\\ file").encode())
         home_path = "~/" + str(folder.relative_to(Path.home())) + "/"
         state = self.run_completion("echo " + home_path + "part", paths=[record(chosen)],

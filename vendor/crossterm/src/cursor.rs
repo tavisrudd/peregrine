@@ -51,6 +51,14 @@ pub(crate) mod sys;
 #[cfg(feature = "events")]
 pub use sys::position;
 
+/// Returns the cursor position using the provided terminal output and timeout.
+///
+/// On Unix, the device status report is written to `output`, and waiting for
+/// its response is bounded by `timeout`. Unrelated decoded events remain
+/// available to the event reader.
+#[cfg(all(unix, feature = "events"))]
+pub use sys::unix::position_with_timeout;
+
 /// A command that moves the terminal cursor to the given position (column, row).
 ///
 /// # Notes

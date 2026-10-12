@@ -109,6 +109,8 @@ each removes its import-guard exceptions where applicable.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C433/index.org][C433]] — Ctrl-click selects an outline node and hides the tree.
+- [[file:../C521/index.org][C521]] — Emacs-style which-key prefix menu.
 - [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).
 - [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
 - [[file:../C21/index.org][C21]] — YAML block scalar highlighting.

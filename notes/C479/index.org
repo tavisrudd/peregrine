@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C479
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User asks whether ov shell completion can open below the current command line like fzfx with fzf height support
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a1229e-1092-74d3-a895-311ec70eaf6e
 :ADDED: [2026-10-09 Fri 14:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 10:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C479 — Add inline terminal height for shell pickers
 #+date: 2026-10-09
@@ -30,11 +35,9 @@ The local fzfx wrapper uses =--height=auto= for mixed picking. Its
 terminal height or ten rows, and forwards the resolved height to fzf. It obtains
 cursor position through a terminal response before launching the picker.
 
-An ov implementation can retain its current picker and preview behaviors inside
-an inline terminal region. The user favors a =--height= option analogous to fzf. Define its supported
-forms, including row counts, percentages and automatic height, before
-implementation. The shell wrapper can then request inline presentation.
-The option is not implemented yet.
+The picker uses the same canvas, entry controller and preview inside an inline
+terminal region. The optional =--height= accepts rows, percentages and automatic
+height; direct Bash completion requests automatic height.
 
 * Scope and gate
 :PROPERTIES:
@@ -54,15 +57,59 @@ position discovery bounded and preserve queued keyboard input. Reserve space
 below the shell command, scroll only when necessary, and restore terminal modes,
 Readline cursor and the region on acceptance, cancellation or failure.
 
-Gate on retained prompt and scrollback, exact pointer/cursor coordinates, preview
+Gate on retained shell command context and scrollback, exact pointer/cursor coordinates, preview
 scrolling and collection, resizing, shell-line wrapping, narrow terminals, redirected
 result streams and cleanup. Compare startup latency and frame cost against a
 retained control. Verify existing full-screen viewing and picking.
 
-* TODO Add inline terminal height for shell pickers
+** Terminal region contract
+:PROPERTIES:
+:ID: org:01a13118-7608-76ff-938f-d8df4810a7da
+:ADDED: [2026-10-12 Mon 10:10]
+:END:
+Allowed paths are the CLI, standalone picker startup and shared event loop,
+terminal ownership in =src/tui/external.rs=, UI transport and presentation in
+=src/tui/presenter.rs=, the terminal input boundary, new shared terminal-region
+geometry, focused lifecycle/coordinate/CLI tests, Bash completion and its tests,
+README, routed context docs, the terminal-region wording in performance.org,
+and this card. The existing vendored crossterm
+cursor-query implementation may expose a bounded query using the supplied
+terminal writer; its filtered reader must retain unrelated keyboard events.
+
+The session's UI transport owns presentation policy and the inline allocation.
+Canvas, windows and picker behavior keep local coordinates. Successful frame
+presentation publishes the terminal origin used by mouse decoding; resizing or
+replacing the allocation invalidates accepted presentation geometry. Cleanup
+clears only the owned region and restores the adjusted shell cursor and terminal
+modes. Suspend and editor handoff use the same release/reentry lifecycle.
+
+The optional =ov pick --height= accepts positive rows, percentages from 1% to
+100%, and =auto=. Rows and percentages clamp to at least two viewer rows and at
+most terminal height minus one, retaining a shell cursor row. Auto chooses the
+space below the cursor with a minimum of half the terminal height or ten rows,
+subject to the same bounds. Cursor discovery waits at most 100 ms on the UI
+terminal; a missing response or terminal under three rows uses the existing
+full-screen policy. Reserve space directly below the cursor, scrolling only
+when the requested region cannot fit. Direct Bash completion requests auto;
+explicit path-array picking and ordinary viewing remain full-screen by default.
+Readline owns prompt and editable-line rendering. Its =bind -x= callback clears
+the display, so the wrapper retains the pending command as inert context on a
+fresh line; Bash quotes control bytes and redraws the editable prompt afterward.
+The wrapper never reevaluates the prompt or implements its wrapping/cursor rules.
+
+One coherent implementation batch includes terminal policy, shared presentation
+and input translation, CLI/wrapper wiring, tests and current documentation.
+The retained control is committed main at =95997bc8= before source changes.
+
+* DONE Add inline terminal height for shell pickers
 :PROPERTIES:
 :ID: org:01a1229e-1092-74d3-a895-311b881062c2
 :ADDED: [2026-10-09 Fri 14:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 11:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Define the height and fallback contract, including terminal sizes below the
@@ -72,11 +119,65 @@ Preserve query, collection, preview and output semantics. Add lifecycle,
 coordinate and real Bash terminal coverage at desktop and phone widths, inspect
 screenshots and update CLI and wrapper documentation.
 
-Implementation assessment: document and source renderers can retain their
-existing local-coordinate canvas. The shared presenter already centralizes
-terminal cursor moves and region clearing, so row-origin translation and bounded
-clearing are small drawing changes. Most work belongs to terminal-region
-ownership, cursor-position discovery, resize, mouse-coordinate translation and
-cleanup. A rough estimate is a few hundred lines of production code plus
-lifecycle, coordinate and interactive terminal tests; this is not a measured
-implementation size or schedule.
+The shared terminal allocation owns height and origin; the existing presenter,
+input decoder and cleanup guard consume it. There is no second picker renderer
+or per-mode terminal implementation. One clear-row primitive serves initial
+paint, resize and cleanup. Cursor reports use crossterm's filtered input reader
+with a bounded deadline, preserving unrelated keys.
+
+The expected warm cost is constant terminal-allocation lookup at size and
+presentation boundaries and one integer origin addition per emitted cursor
+move. It introduces no per-row allocation. Inline startup adds one cursor-report
+round trip and terminal-size discovery; timeout deliberately adds up to 100 ms
+before full-screen fallback. Ordinary full-screen startup keeps its prior
+ordering and does not request a cursor report. Compare the affected presenter
+and startup boundaries before accepting this estimate.
+
+Validation passes formatting, workspace tests and warning-free workspace clippy.
+The PTY checks cover row, percentage and automatic heights, timeout fallback,
+queued keys during cursor discovery, physical mouse positions, preview wheel
+scrolling, collection, resize and clean redirected results. Private Bash
+terminals at 100 and 54 columns verify accepted and cancelled editable lines,
+wrapped command context and restored byte cursor positions; opened screenshots
+confirm placement. On a shrink from 100 by 30 to 54 by 20, command context moves
+into tmux scrollback and cancellation restores the editable line. Control-byte
+context is shell-quoted without reevaluating the prompt.
+
+The source, Org and Markdown frame scroll checks have no findings at either
+width. Warm cursor presentation in full-screen and inline allocations and the
+input coordinate mapping allocate nothing. Independent review found and resolved
+control-byte quoting and cleanup retry concerns; terminal clearing and picker
+behavior remain shared.
+
+Release comparison uses committed control =95997bc8= and this implementation,
+both retained with Rust 1.99.0 and the release profile. The candidate tree also
+contained unrelated card prose in =notes/C516/index.org= and the new which-key
+card; neither changes measured runtime code. Six interleaved control, candidate
+and control-null rounds run on CPU 18 with address randomization disabled.
+Decorated print output matches at widths 100 and 54. Notebook instruction ratios
+are 0.9998; Markdown ratios are 1.0011 to 1.0027, within their layout/null spread.
+Counters are fully enabled. The frozen large Rust scroll corpus has matching
+output, median frames of 25 to 33 microseconds and comparable cold outliers in
+all arms; background work shares the pinned core. These are in-memory frame
+costs, not SSH or physical display latency.
+
+The notebook corpus SHA-256 is
+=e38afc6102fb746771d402cf056c27c01ced2bf1b736f57f06e3b8d5b379a807=;
+the Markdown corpus is
+=5d67bcfb69d36a44b9d2e09dcb6da06959cf6b7dfd0d2cb34d6a0ee1bf20ce4e=.
+The existing picker comparison with 200 files, 16 paced Down keys and query
+=file-= completes at both widths. Listing readiness is about 36 to 37 ms wide
+and 70 ms narrow; observed key p95 is about 25 to 26 ms, with the same selection
+coalescing and preview publication across arms. Differences remain within the
+control-null variation.
+
+A separate six-round standalone launch-to-frame probe includes Bash setup and
+local terminal-response observation. Full-screen candidate medians are about
+16 ms wide and 9 ms narrow, comparable with their controls and nulls. Inline
+medians are about 11 ms wide and 10 ms narrow; the smaller allocation changes
+the initial workload, so this is no speedup claim. Traced launch-through-cancel
+runs keep ordinary ioctl counts unchanged; inline discovery adds three or four
+ioctls, one input read and cursor/reservation writes. Whole-command syscall
+counts also include workers and cleanup and are not isolated startup costs.
+The 100 ms no-response fallback remains an intentional delay; these observations
+do not establish a startup floor.

@@ -81,14 +81,22 @@ pub(super) fn clipboard_sequence(text: &str) -> Option<Vec<u8>> {
 
 /// The session's UI destination. Picker results retain standard output while
 /// all terminal traffic uses the separately opened controlling terminal.
-pub(super) enum UiOutput {
+enum Transport {
     Stdout(io::Stdout),
     Tty(Rc<RefCell<BufWriter<File>>>),
 }
 
+pub(super) struct UiOutput {
+    transport: Transport,
+    presentation: Rc<RefCell<super::terminal_region::Presentation>>,
+}
+
 impl UiOutput {
     pub(super) fn stdout() -> Self {
-        Self::Stdout(io::stdout())
+        Self {
+            transport: Transport::Stdout(io::stdout()),
+            presentation: Rc::default(),
+        }
     }
 
     /// Bind input before starting the hangup watcher or crossterm reader.
@@ -104,18 +112,73 @@ impl UiOutput {
                 )
             })?;
         super::key_input::use_terminal_input(&tty)?;
-        Ok(Self::Tty(Rc::new(RefCell::new(BufWriter::new(tty)))))
+        Ok(Self::from_tty(tty))
     }
 
-    fn clone_transport(&self) -> Self {
-        match self {
-            Self::Stdout(_) => Self::stdout(),
-            Self::Tty(tty) => Self::Tty(Rc::clone(tty)),
+    fn from_tty(tty: File) -> Self {
+        Self {
+            transport: Transport::Tty(Rc::new(RefCell::new(BufWriter::new(tty)))),
+            presentation: Rc::default(),
         }
     }
 
-    pub(super) fn size(&self) -> io::Result<(u16, u16)> {
-        let Self::Tty(tty) = self else {
+    fn clone_transport(&self) -> Self {
+        let transport = match &self.transport {
+            Transport::Stdout(_) => Transport::Stdout(io::stdout()),
+            Transport::Tty(tty) => Transport::Tty(Rc::clone(tty)),
+        };
+        Self {
+            transport,
+            presentation: Rc::clone(&self.presentation),
+        }
+    }
+
+    pub(super) fn with_presentation<T>(
+        &mut self,
+        body: impl FnOnce(&mut Self, &mut super::terminal_region::Presentation) -> io::Result<T>,
+    ) -> io::Result<T> {
+        let presentation = Rc::clone(&self.presentation);
+        let mut policy = presentation.borrow_mut();
+        body(self, &mut policy)
+    }
+
+    pub(super) fn request_height(&mut self, height: Option<super::terminal_region::Height>) {
+        self.presentation.borrow_mut().requested = height;
+        if height.is_some() {
+            super::key_input::invalidate_terminal_region();
+        }
+    }
+
+    pub(super) fn origin(&self) -> usize {
+        self.presentation.borrow().origin()
+    }
+
+    pub(super) fn inline(&self) -> bool {
+        self.presentation.borrow().inline.is_some()
+    }
+
+    pub(super) fn region_changed(&self) -> bool {
+        self.presentation.borrow().changed
+    }
+
+    pub(super) fn mark_presented(&mut self, cursor: Option<(usize, usize)>) {
+        let mut presentation = self.presentation.borrow_mut();
+        presentation.changed = false;
+        presentation.cursor_row = cursor.map(|(_, row)| row.saturating_add(presentation.origin()));
+    }
+
+    pub(super) fn size(&mut self) -> io::Result<(u16, u16)> {
+        let physical = self.physical_size()?;
+        let changed =
+            self.with_presentation(|output, presentation| presentation.resize(output, physical))?;
+        if changed {
+            super::key_input::invalidate_terminal_region();
+        }
+        Ok(self.presentation.borrow().frame_size(physical))
+    }
+
+    fn physical_size(&self) -> io::Result<(u16, u16)> {
+        let Transport::Tty(tty) = &self.transport else {
             return terminal::size();
         };
         let tty = tty.borrow();
@@ -142,7 +205,7 @@ impl UiOutput {
     /// A terminal editor uses the same device, even when the caller redirects
     /// stdout and stderr. Detached programs already receive null descriptors.
     pub(super) fn configure_child(&self, command: &mut Command) -> io::Result<()> {
-        if let Self::Tty(tty) = self {
+        if let Transport::Tty(tty) = &self.transport {
             let tty = tty.borrow();
             command
                 .stdin(tty.get_ref().try_clone()?)
@@ -155,16 +218,16 @@ impl UiOutput {
 
 impl Write for UiOutput {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        match self {
-            Self::Stdout(output) => output.write(bytes),
-            Self::Tty(output) => output.borrow_mut().write(bytes),
+        match &mut self.transport {
+            Transport::Stdout(output) => output.write(bytes),
+            Transport::Tty(output) => output.borrow_mut().write(bytes),
         }
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        match self {
-            Self::Stdout(output) => output.flush(),
-            Self::Tty(output) => output.borrow_mut().flush(),
+        match &mut self.transport {
+            Transport::Stdout(output) => output.flush(),
+            Transport::Tty(output) => output.borrow_mut().flush(),
         }
     }
 }
@@ -221,6 +284,9 @@ pub(super) struct ScreenPresenter {
     bytes: Vec<u8>,
     /// Rows and bytes the last `present` wrote, for frame reports.
     written: Written,
+    /// Physical terminal row of local canvas row zero; windows stay local.
+    origin: usize,
+    inline: bool,
 }
 
 /// What one `present` wrote to the terminal.
@@ -238,6 +304,14 @@ impl ScreenPresenter {
     /// Rows and bytes the last `present` wrote.
     pub(super) fn last_written(&self) -> Written {
         self.written
+    }
+
+    pub(super) fn set_region(&mut self, origin: usize, inline: bool) {
+        if self.origin != origin || self.inline != inline {
+            self.origin = origin;
+            self.inline = inline;
+            self.invalidate();
+        }
     }
 
     pub(super) fn invalidate(&mut self) {
@@ -328,6 +402,8 @@ impl ScreenPresenter {
             &self.front_clusters,
             FrameControls {
                 clear: !self.initialized,
+                origin: self.origin,
+                inline: self.inline,
                 cursor_changed: !self.cursor_known || self.cursor != canvas.cursor(),
             },
             &mut self.bytes,
@@ -364,6 +440,8 @@ impl ScreenPresenter {
 /// Trailing default blanks at the row end become one erase in line.
 struct FrameControls {
     clear: bool,
+    origin: usize,
+    inline: bool,
     cursor_changed: bool,
 }
 
@@ -381,7 +459,12 @@ fn write_frame(
     // cannot push text onto the next row.
     output.write_all(b"\x1b[?2026h\x1b[?7l")?;
     if controls.clear {
-        queue!(output, Clear(ClearType::All), Hide)?;
+        if controls.inline {
+            super::terminal_region::clear_rows(output, controls.origin, canvas.height())?;
+            queue!(output, Hide)?;
+        } else {
+            queue!(output, Clear(ClearType::All), Hide)?;
+        }
     }
     let width = canvas.width();
     let mut pending: Option<(usize, usize, usize)> = None;
@@ -400,7 +483,7 @@ fn write_frame(
             cells.len()
         };
         bytes.clear();
-        push_move(bytes, row, from);
+        push_move(bytes, row.saturating_add(controls.origin), from);
         let mut current = None;
         canvas.encode(&cells[..kept], &mut current, bytes);
         if kept < cells.len() {
@@ -432,7 +515,7 @@ fn write_frame(
         match canvas.cursor() {
             Some((column, row)) => {
                 bytes.clear();
-                push_move(bytes, row, column);
+                push_move(bytes, row.saturating_add(controls.origin), column);
                 bytes.extend_from_slice(b"\x1b[?25h");
                 written.bytes += bytes.len();
                 output.write_all(bytes)?;
@@ -470,7 +553,7 @@ pub(super) fn resume_screen(
     presenter: &mut ScreenPresenter,
     screen: ScreenSize,
     deferred_event: &mut Option<Event>,
-    output: &UiOutput,
+    output: &mut UiOutput,
 ) {
     presenter.forget_terminal();
     if deferred_event.is_some() {
@@ -553,9 +636,7 @@ mod tests {
         unsafe {
             (
                 File::from_raw_fd(master),
-                UiOutput::Tty(Rc::new(RefCell::new(BufWriter::new(File::from_raw_fd(
-                    slave,
-                ))))),
+                UiOutput::from_tty(File::from_raw_fd(slave)),
             )
         }
     }
@@ -735,26 +816,29 @@ mod tests {
 
     #[test]
     fn warm_cursor_motion_does_not_allocate() {
-        let mut canvas = frame(&["header", "cursor movement"], 20, 4);
-        let mut presenter = ScreenPresenter::default();
-        let mut output = Vec::with_capacity(4096);
-        for _ in 0..2 {
-            canvas.begin_frame(20, 4);
-            canvas.text(1, 0, "cursor movement", 20);
-            canvas.set_cursor(Some((1, 1)));
-            output.clear();
-            presenter.present(&mut output, &mut canvas).unwrap();
-        }
-        let ((), allocations) = crate::alloc_count::count_allocations(|| {
-            for column in 0..20 {
+        for inline in [false, true] {
+            let mut canvas = frame(&["header", "cursor movement"], 20, 4);
+            let mut presenter = ScreenPresenter::default();
+            presenter.set_region(if inline { 8 } else { 0 }, inline);
+            let mut output = Vec::with_capacity(4096);
+            for _ in 0..2 {
                 canvas.begin_frame(20, 4);
                 canvas.text(1, 0, "cursor movement", 20);
-                canvas.set_cursor(Some((column, 1)));
+                canvas.set_cursor(Some((1, 1)));
                 output.clear();
                 presenter.present(&mut output, &mut canvas).unwrap();
             }
-        });
-        assert_eq!(allocations, 0);
+            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                for column in 0..20 {
+                    canvas.begin_frame(20, 4);
+                    canvas.text(1, 0, "cursor movement", 20);
+                    canvas.set_cursor(Some((column, 1)));
+                    output.clear();
+                    presenter.present(&mut output, &mut canvas).unwrap();
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
     }
 
     #[test]

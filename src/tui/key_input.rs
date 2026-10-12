@@ -209,10 +209,12 @@ impl Source for Terminal {
 #[derive(Default)]
 pub(super) struct Decoder {
     pending: VecDeque<Event>,
+    terminal_region: Option<(usize, usize)>,
 }
 
 static DECODER: Mutex<Decoder> = Mutex::new(Decoder {
     pending: VecDeque::new(),
+    terminal_region: None,
 });
 
 /// Whether an event is ready within `timeout`, like `crossterm::event::poll`.
@@ -225,10 +227,45 @@ pub(super) fn poll(timeout: Duration) -> io::Result<bool> {
 
 /// The next event, like `crossterm::event::read`.
 pub(super) fn read() -> io::Result<Event> {
+    let mut decoder = DECODER.lock().unwrap_or_else(PoisonError::into_inner);
+    let event = decoder.read(&mut Terminal)?;
+    Ok(local_event(event, decoder.terminal_region))
+}
+
+/// Publish only the region of a successfully presented terminal image. Pending
+/// events stay in terminal coordinates until they leave the one input decoder.
+pub(super) fn accept_terminal_region(origin: usize, height: usize) {
     DECODER
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .read(&mut Terminal)
+        .terminal_region = Some((origin, height));
+}
+
+pub(super) fn invalidate_terminal_region() {
+    DECODER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .terminal_region = None;
+}
+
+fn local_event(event: Event, region: Option<(usize, usize)>) -> Event {
+    let Event::Mouse(mut mouse) = event else {
+        return event;
+    };
+    if let Some((origin, height)) = region {
+        if let Some(row) = (mouse.row as usize)
+            .checked_sub(origin)
+            .filter(|row| *row < height)
+        {
+            mouse.row = row as u16;
+            return Event::Mouse(mouse);
+        }
+    }
+    Event::Key(KeyEvent::new_with_kind(
+        KeyCode::Null,
+        KeyModifiers::NONE,
+        KeyEventKind::Release,
+    ))
 }
 
 fn press(event: &Event) -> Option<KeyEvent> {
@@ -539,5 +576,50 @@ mod tests {
             .poll(&mut Script(VecDeque::new()), Duration::ZERO)
             .unwrap());
         assert_eq!(decoder.read(&mut Script(VecDeque::new())).unwrap(), ch('['));
+    }
+}
+
+#[cfg(test)]
+mod terminal_region_tests {
+    use super::*;
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    #[test]
+    fn mouse_input_uses_only_the_presented_terminal_region() {
+        let at = |row| {
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 7,
+                row,
+                modifiers: KeyModifiers::CONTROL,
+            })
+        };
+        for row in [10, 12] {
+            let Event::Mouse(mouse) = local_event(at(row), Some((10, 3))) else {
+                panic!("inside contents")
+            };
+            assert_eq!(mouse.row, row - 10);
+            assert_eq!(mouse.column, 7);
+            assert_eq!(mouse.modifiers, KeyModifiers::CONTROL);
+        }
+        for (event, region) in [
+            (at(9), Some((10, 3))),
+            (at(13), Some((10, 3))),
+            (at(10), None),
+        ] {
+            let Event::Key(key) = local_event(event, region) else {
+                panic!("outside contents")
+            };
+            assert_eq!(key.kind, KeyEventKind::Release);
+            assert_eq!(key.code, KeyCode::Null);
+        }
+        let key = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+        assert_eq!(local_event(key.clone(), None), key);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(local_event(at(10), Some((10, 3))));
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 }
