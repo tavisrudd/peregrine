@@ -2,6 +2,13 @@
 use crate::worker::WorkerPermit;
 use std::collections::HashMap;
 
+/// Worker-produced byte hint whose stamp must match the destination snapshot.
+/// This value alone grants no landing or source-coordinate authority.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SourceHint {
+    pub(crate) stamp: crate::resource::FileStamp,
+    pub(crate) byte: usize,
+}
 /// Validated byte in an immutable literal source snapshot. Display sanitation
 /// does not change the raw source authority or invent interior control bytes.
 #[derive(Clone)]

@@ -84,6 +84,28 @@ mutation authority. The extraction removes zero per-frame events and adds no
 loops or allocations, predicting neutral cost. One retained control covers the
 three family commits; the combined comparison runs after the coherent slice.
 
+
+** Selection values
+:PROPERTIES:
+:ID: org:01a12e76-1023-70bd-8d17-3e30bb5a7c2f
+:ADDED: [2026-10-11 Sun 21:54]
+:END:
+
+=src/selection.rs= owns =CandidateId=, =Candidate= and =Target=. Producer names,
+opaque raw keys, lookup path spelling, labels, derives and exact equality/hash
+rules are preserved. =SourceHint= moves unchanged into the position contract:
+its file stamp is proof to check against a newly loaded snapshot, not a source
+coordinate or an accepted landing by itself.
+
+The window's selection session, snapshot revision, target deduplication, limits
+and unresolved-member state stay in the TUI. Literal candidate adaptation,
+label construction and retained-byte accounting stay with that adapter. Preview
+resolution still validates the stamp and literal boundary before constructing a
+mark. The target's read-only byte accessor becomes crate-visible for the existing
+collection identity reducer; it grants no mutation or publication capability.
+Direct consumers use the neutral types and the former selection-record
+allowlist entries are removed, without a TUI reexport.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a12e6e-cfdb-72f8-b126-6890f8a4cace

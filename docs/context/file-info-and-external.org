@@ -107,7 +107,9 @@ binds the controlling terminal before the hangup watcher starts. The caller's
 stdout and stderr remain result and diagnostic streams.
 
 [[file-rev:e44cf42a:src/pick.rs][src/pick.rs]] owns typed file, directory and location results,
-worker validation and complete preflight encoding. Files require regular-file
+worker validation and complete preflight encoding. Its candidate and target
+records come from the neutral selection contract, with source hints from the
+position contract; acceptance and output policy remain here. Files require regular-file
 metadata and directories require directory metadata; locations use bounded
 coherent resource snapshots, matching search stamps and the same literal-byte
 proof as preview landing. Groups preserve raw path spelling and load each

@@ -8,8 +8,8 @@ use super::{
         OutlineTree, TreeDrawing, TreeEntries, TreeGutter, TreeSelection, TreeViewport, TreeWindow,
     },
     preview::{
-        AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, SourceHint,
-        Target, TargetPreparation,
+        AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, Target,
+        TargetPreparation,
     },
     search_ui::{edit_query, QueryEdit, SearchSelection},
     window::{
@@ -17,6 +17,7 @@ use super::{
     },
     App, ScreenSize,
 };
+use crate::position::SourceHint;
 use crate::{
     document::{OutlineDocument, Projection},
     mode::MajorMode,
@@ -32,7 +33,8 @@ use std::{
 };
 
 mod selection;
-use super::selection::{Candidate, SelectionSession, SelectionSnapshot};
+use super::selection::{SelectionSession, SelectionSnapshot};
+use crate::selection::Candidate;
 use selection::ReviewOrigin;
 
 #[derive(Clone, Copy, Default)]
@@ -374,7 +376,7 @@ struct DirectoryQueryProjection {
 }
 impl EntryQuery for DirectoryQueryProjection {
     fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
-        (!matches!(candidate.target, super::selection::Target::Directory(_)))
+        (!matches!(candidate.target, crate::selection::Target::Directory(_)))
             .then(|| candidate.containing_file())
     }
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {

@@ -78,7 +78,7 @@ impl Invocation {
             entries.root() == descent.root
                 && descent.query_focus == Some(entries.pick_query_focus())
                 && entries.focused_candidate().is_some_and(|candidate| {
-                    matches!(&candidate.target, super::selection::Target::Directory(path) if path == &descent.root)
+                    matches!(&candidate.target, crate::selection::Target::Directory(path) if path == &descent.root)
                 })
         })
     }

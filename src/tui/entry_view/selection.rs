@@ -1,7 +1,8 @@
 //! Selection adapters over the same entry query, projection and preview controller.
 use super::*;
 use crate::tui::faces;
-use crate::tui::selection::{CandidateId, Target as SelectionTarget};
+
+use crate::selection::{CandidateId, Target as SelectionTarget};
 use std::collections::{HashMap, HashSet};
 
 pub(super) fn collection_status(total: usize, listed: usize) -> String {
@@ -554,7 +555,7 @@ mod tests {
     fn review_can_collect_a_locations_containing_file_without_replacing_it() {
         let files =
             crate::test_fixtures::FixtureDir::new(&[crate::test_fixtures::fixture!("Cargo.toml")]);
-        let hint = crate::tui::selection::SourceHint {
+        let hint = crate::position::SourceHint {
             byte: 1,
             stamp: crate::resource::FileStamp::from_metadata(
                 &std::fs::metadata(files.path().join("Cargo.toml")).unwrap(),

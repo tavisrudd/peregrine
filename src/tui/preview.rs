@@ -34,6 +34,7 @@ use super::{
 };
 #[cfg(test)]
 use crate::document::Projection;
+use crate::position::SourceHint;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -96,11 +97,6 @@ pub(super) enum Landing {
     Source(SourceHint),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SourceHint {
-    pub(crate) stamp: crate::resource::FileStamp,
-    pub(crate) byte: usize,
-}
 impl SourceHint {
     fn resolve(
         &self,

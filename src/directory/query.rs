@@ -1,6 +1,8 @@
 //! Immutable query eligibility, separate from tree geometry and presentation.
 use super::{content, ContentMatch, ContentScope, EntryKind, Facts, Summary};
-use crate::tui::selection::{Candidate, CandidateId, SourceHint, Target};
+
+use crate::position::SourceHint;
+use crate::selection::{Candidate, CandidateId, Target};
 use crate::{
     search_pattern::{
         syntax::{ContentQuery, DirectoryQuery},

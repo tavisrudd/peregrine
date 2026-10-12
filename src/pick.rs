@@ -1,5 +1,6 @@
 //! Typed picker acceptance and lossless result encoding, prepared on a worker.
-use crate::tui::selection::{Candidate, Target};
+
+use crate::selection::{Candidate, Target};
 use crate::worker::WorkerPermit;
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -279,7 +280,9 @@ pub(crate) fn encode(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::selection::{CandidateId, SourceHint};
+
+    use crate::position::SourceHint;
+    use crate::selection::CandidateId;
     fn options(cwd: &Path, format: Format) -> Options {
         Options {
             single: false,
