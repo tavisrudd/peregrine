@@ -7,6 +7,7 @@ mod adoption;
 mod diagnostics;
 mod interpretation;
 mod paint;
+pub(in crate::tui) mod position;
 mod projection;
 pub(in crate::tui) mod reload;
 mod search;

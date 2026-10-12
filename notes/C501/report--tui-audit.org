@@ -388,9 +388,9 @@ The disposition rule is stricter than moving methods to =document_view/=:
 - Test-only methods stay test-only; caller convenience does not justify a
   production API.
 
-The tables give each method's role and direct state reach. They do not yet give
-its visibility or callers; add both columns before any placement work, since
-the placement gate requires visibility to be preserved per method.
+The original tables recorded role and direct state reach. The current placement
+addendum supplies visibility and caller groups, preserving the original audit
+evidence while making the placement gate reviewable.
 
 Here Q denotes a query, M a local/cache mutation, E a command or domain effect,
 and T a test adapter. These classes guide review; receiver mutability alone
@@ -501,15 +501,15 @@ Placement and interface route: document_view/chrome adapter; shared HeaderLine o
 Current responsibility: Window narrowing; contents pane viewport preview, never shared provider ownership.
 Placement and interface route: document_view/narrowing and viewport_preview.
 
-| Method                  | Role | Direct state or dependency reach   | Visibility | Verified caller groups                           | Disposition                      |
-|-------------------------+------+------------------------------------+------------+--------------------------------------------------+----------------------------------|
-| =preview_window=        | M    | recenter, viewport_preview         | TUI        | document adapters                                | window adapter: viewport_preview |
-| =zoom_content=          | E    | folded, height, narrowed_to, width | TUI        | event loop                                       | awaiting shared command owner    |
-| =widen_content=         | E    | narrow_range, narrowed_to          | TUI        | root App adapters, event loop, document adapters | awaiting shared command owner    |
-| =widen_to_cursor=       | E    | cursor                             | TUI        | event loop, Navigation                           | awaiting shared command owner    |
-| =update_narrow_range=   | M    | narrow_range, narrowed_to, view    | TUI        | root App adapters, document adapters             | awaiting shared command owner    |
-| =content_range=         | Q    | narrow_range, view                 | TUI        | root App adapters, Navigation, document adapters | awaiting shared command owner    |
-| =narrowed_source_range= | Q    | narrowed_to, outline, source       | TUI        | root App adapters, document adapters             | awaiting shared command owner    |
+| Method                  | Role | Direct state or dependency reach   | Visibility | Verified caller groups                           | Disposition                                  |
+|-------------------------+------+------------------------------------+------------+--------------------------------------------------+----------------------------------------------|
+| =preview_window=        | M    | recenter, viewport_preview         | TUI        | document adapters                                | window adapter: viewport_preview             |
+| =zoom_content=          | E    | folded, height, narrowed_to, width | TUI        | event loop                                       | awaiting shared narrowing and landing owners |
+| =widen_content=         | E    | narrow_range, narrowed_to          | TUI        | root App adapters, event loop, document adapters | awaiting shared narrowing and landing owners |
+| =widen_to_cursor=       | E    | cursor                             | TUI        | event loop, Navigation                           | awaiting shared narrowing and landing owners |
+| =update_narrow_range=   | M    | narrow_range, narrowed_to, view    | TUI        | root App adapters, document adapters             | awaiting shared narrowing and landing owners |
+| =content_range=         | Q    | narrow_range, view                 | TUI        | root App adapters, Navigation, document adapters | awaiting shared narrowing and landing owners |
+| =narrowed_source_range= | Q    | narrowed_to, outline, source       | TUI        | root App adapters, document adapters             | awaiting shared narrowing and landing owners |
 
 *** Target landing
 :PROPERTIES:
@@ -519,14 +519,14 @@ Placement and interface route: document_view/narrowing and viewport_preview.
 Current responsibility: Window point/viewport effects resolved against buffer facts.
 Placement and interface route: document_view/landing adapter; session calls generic LandOnMark/OutlineMotion.
 
-| Method                  | Role | Direct state or dependency reach                   | Visibility | Verified caller groups                            | Disposition                   |
-|-------------------------+------+----------------------------------------------------+------------+---------------------------------------------------+-------------------------------|
-| =apply_initial_target=  | E    | buffer, point, source, source_byte_base, top, view | TUI        | root App adapters, event loop, survey, Navigation | awaiting shared command owner |
-| =show_tail=             | E    | top                                                | TUI        | Navigation                                        | awaiting shared command owner |
-| =clamp_top=             | Q    | Delegates to another operation                     | TUI        | root App adapters, event loop                     | awaiting shared command owner |
-| =jump_to_heading=       | E    | cursor_visibility, facts                           | TUI        | root App adapters                                 | awaiting shared command owner |
-| =reveal_link_target=    | E    | facts, show_drawers, view                          | TUI        | event loop, survey, Navigation                    | awaiting shared command owner |
-| =org_id_heading_offset= | Q    | source, source_byte_base                           | TUI        | root App adapters                                 | awaiting shared command owner |
+| Method                  | Role | Direct state or dependency reach                   | Visibility | Verified caller groups                            | Disposition                                  |
+|-------------------------+------+----------------------------------------------------+------------+---------------------------------------------------+----------------------------------------------|
+| =apply_initial_target=  | E    | buffer, point, source, source_byte_base, top, view | TUI        | root App adapters, event loop, survey, Navigation | awaiting shared narrowing and landing owners |
+| =show_tail=             | E    | top                                                | TUI        | Navigation                                        | awaiting shared narrowing and landing owners |
+| =clamp_top=             | Q    | Delegates to another operation                     | TUI        | root App adapters, event loop                     | awaiting shared narrowing and landing owners |
+| =jump_to_heading=       | E    | cursor_visibility, facts                           | TUI        | root App adapters                                 | awaiting shared narrowing and landing owners |
+| =reveal_link_target=    | E    | facts, show_drawers, view                          | TUI        | event loop, survey, Navigation                    | awaiting shared narrowing and landing owners |
+| =org_id_heading_offset= | Q    | source, source_byte_base                           | TUI        | root App adapters                                 | awaiting shared narrowing and landing owners |
 
 *** Drawer visibility
 :PROPERTIES:
@@ -570,19 +570,19 @@ Placement and interface route: document_view/position; generic CursorWindow/Stor
 
 | Method                             | Role | Direct state or dependency reach                            | Visibility | Verified caller groups                                                                              | Disposition              |
 |------------------------------------+------+-------------------------------------------------------------+------------+-----------------------------------------------------------------------------------------------------+--------------------------|
-| =mark_for_line=                    | Q    | outline, source_byte_base, source_line_base                 | TUI        | root App adapters                                                                                   | window adapter: position |
-| =leading_rows=                     | Q    | source_byte_base, view                                      | TUI        | root App adapters                                                                                   | window adapter: position |
+| =mark_for_line=                    | Q    | outline, source_byte_base, source_line_base                 | TUI        | document adapters                                                                                   | window adapter: position |
+| =leading_rows=                     | Q    | source_byte_base, view                                      | TUI        | root App adapters, document adapters                                                                | window adapter: position |
 | =mark_at=                          | Q    | view                                                        | TUI        | root App adapters, StorePoint, document adapters                                                    | window adapter: position |
 | =current_mark=                     | Q    | cursor, source_line_base, top, viewport_preview             | TUI        | root App adapters, event loop, cell_map, document adapters, mark ring, Navigation, command adapters | window adapter: position |
 | =source_point=                     | Q    | buffer, point                                               | TUI        | root App adapters, document adapters                                                                | window adapter: position |
-| =exact_point=                      | Q    | buffer, cursor, source_byte_base, view                      | TUI        | root App adapters, cell_map                                                                         | window adapter: position |
+| =exact_point=                      | Q    | buffer, cursor, source_byte_base, view                      | TUI        | cell_map, document adapters                                                                         | window adapter: position |
 | =set_point_row=                    | M    | buffer, cursor, point, source_byte_base, view, visual_point | TUI        | root App adapters, event loop, Navigation, document adapters                                        | window adapter: position |
-| =prepared_line_column=             | Q    | buffer                                                      | TUI        | root App adapters                                                                                   | window adapter: position |
-| =editor_position=                  | Q    | Delegates to another operation                              | TUI        | root App adapters, event loop                                                                       | window adapter: position |
+| =prepared_line_column=             | Q    | buffer                                                      | TUI        | document adapters                                                                                   | window adapter: position |
+| =editor_position=                  | Q    | Delegates to another operation                              | TUI        | event loop, document adapters                                                                       | window adapter: position |
 | =set_editor_column_from_click=     | T    | point, view                                                 | TUI (test) | tests                                                                                               | window adapter: position |
 | =set_prepared_point_from_row_byte= | T    | buffer, point, source_byte_base, view                       | TUI (test) | tests                                                                                               | window adapter: position |
 | =retain_exact_mark=                | M    | buffer, cursor, point, source_byte_base                     | TUI        | root App adapters, document adapters                                                                | window adapter: position |
-| =local_line_for_mark=              | Q    | facts, source_byte_base, source_line_base                   | TUI        | root App adapters                                                                                   | window adapter: position |
+| =local_line_for_mark=              | Q    | facts, source_byte_base, source_line_base                   | TUI        | root App adapters, document adapters                                                                | window adapter: position |
 | =row_for_mark=                     | Q    | buffer, facts, source_byte_base, view                       | TUI        | root App adapters, document adapters                                                                | window adapter: position |
 | =source_origin=                    | Q    | buffer, cursor, top, viewport_preview                       | TUI        | root App adapters, mark ring, Navigation, StorePoint                                                | window adapter: position |
 | =editor_origin=                    | Q    | buffer, viewport_preview                                    | TUI        | event loop, cell_map, survey                                                                        | window adapter: position |
@@ -720,6 +720,8 @@ Placement and interface route: document_view cfg(test) support; prefer local tes
 | =rows=         | T    | view                             | TUI (test) | tests                  | awaiting owner with tested root API |
 | =plain_rows=   | T    | view                             | TUI (test) | tests                  | awaiting owner with tested root API |
 | =link_hits=    | T    | view                             | TUI (test) | tests                  | awaiting owner with tested root API |
+
+
 
 
 

@@ -244,6 +244,10 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/document_view/viewport_preview.rs=: the window-local viewport stand-in,
   its preview motion adapter and the window accessor. It is separate from the
   auxiliary picker preview and preserves the source correspondence and caches.
+- =src/tui/document_view/position.rs=: validated window point and mark
+  correspondence, physical source/editor origins, and adapters to shared motion,
+  current-line and buffer-mark capabilities. Exact bytes, affinity, source
+  revision validation and mark storage retain their existing owners.
 - =src/tui/document_view/diagnostics.rs=: once-only reporting of the displayed
   render's fallback refusal. The event loop still owns reporting effects.
 - =src/tui/document_view/search.rs=: document search state access, integration, fold reveal and

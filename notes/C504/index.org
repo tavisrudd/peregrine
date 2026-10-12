@@ -83,6 +83,17 @@ live together; fallback reporting has a separate small adapter. Their method
 bodies, state retention and effective visibility are unchanged. The ledger now
 records visibility, App caller groups and the remaining owner debt.
 
+** Point and origin adapters
+:PROPERTIES:
+:ID: org:01a12ea6-f61c-706a-9f83-319f6f8fa3da
+:ADDED: [2026-10-11 Sun 22:47]
+:END:
+The point, exact-mark correspondence and physical-origin queries share one
+window adapter module, alongside the existing shared-motion and mark-storage
+trait implementations. Exact source bytes, affinity and preparation revision
+validation are preserved. Mark push, reveal and restore choreography stays
+with the root commands; the adapter still delegates to those commands.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a12ea3-af35-7330-a044-65ac78e7759a
