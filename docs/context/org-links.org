@@ -64,4 +64,4 @@ and reported once per file. Known template revision tokens are reported as
 placeholders. Exit statuses are 0 for no unresolved links, 1 for unresolved links
 and 2 for usage, Git or file errors. Regular UTF-8 files, bounded inspection and
 input revalidation are required before application. The complete CLI contract is
-in [[file-rev:2ee202f9:README.md][README.md]].
+in [[file-rev:2e44cb87:README.md][README.md]].

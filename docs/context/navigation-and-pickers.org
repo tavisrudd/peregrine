@@ -28,7 +28,7 @@ installed facts authoritative. Generated Org modes inherit the capability and
 qualify only when their prepared text supplies actual metadata facts.
 
 * Modules
-- =src/file_link.rs=: shared =file:= and =file-rev:= target parsing and lexical
+- [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared =file:= and =file-rev:= target parsing and lexical
   path mapping. Viewer resolution and standalone link maintenance use the same
   syntax; resource origin and repository selection remain with their callers.
   The mode loader owns =ORG_FILE_GLOB=, the tracked format selection used by

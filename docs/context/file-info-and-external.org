@@ -38,9 +38,9 @@ represent expanded blocks from several documents.
 
 - =src/loading.rs=: the shared immutable resource envelope and metadata-driven
   mode selection described in =docs/context/resource-providers.org=.
-- =src/file_link.rs=: shared file/revision target grammar and lexical path mapping,
+- [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared file/revision target grammar and lexical path mapping,
   used unchanged by the viewer and standalone link maintenance.
-- =src/fix_org_links.rs=: tracked-file selection, cached Git facts, conservative
+- [[file-rev:2e44cb87:src/fix_org_links.rs][src/fix_org_links.rs]]: tracked-file selection, cached Git facts, conservative
   repair planning and checked application. The CLI supplies the existing viewer
   search validator as a callback, retaining the application-layer import boundary.
   Git children run through =run_command=

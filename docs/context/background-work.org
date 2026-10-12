@@ -30,7 +30,7 @@ peer fold/drawer edits, rather than restoring the window's old whole snapshot.
 The last successfully rendered rows remain until another layout is prepared.
 
 * Modules
-- =src/fix_org_links.rs=: standalone Org link maintenance uses one five-minute
+- [[file-rev:2e44cb87:src/fix_org_links.rs][src/fix_org_links.rs]]: standalone Org link maintenance uses one five-minute
   worker for inspection and cached Git facts. Each Git child uses =run_command=
   with a 20-second deadline and bounded stdout. Only a completed plan returns to
   the CLI for file application; inspection failures make no edits.
