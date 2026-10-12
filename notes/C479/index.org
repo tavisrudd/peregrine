@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C479
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User asks whether ov shell completion can open below the current command line like fzfx with fzf height support
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 10:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 11:17]
+  Note: Implemented and verified in fcf77faa.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -149,7 +153,7 @@ input coordinate mapping allocate nothing. Independent review found and resolved
 control-byte quoting and cleanup retry concerns; terminal clearing and picker
 behavior remain shared.
 
-Release comparison uses committed control =95997bc8= and this implementation,
+Release comparison uses committed control =95997bc8= and implementation =fcf77faa=,
 both retained with Rust 1.99.0 and the release profile. The candidate tree also
 contained unrelated card prose in =notes/C516/index.org= and the new which-key
 card; neither changes measured runtime code. Six interleaved control, candidate
@@ -181,3 +185,16 @@ ioctls, one input read and cursor/reservation writes. Whole-command syscall
 counts also include workers and cleanup and are not isolated startup costs.
 The 100 ms no-response fallback remains an intentional delay; these observations
 do not establish a startup floor.
+
+The narrow full-screen pointer checker had one initial preview timeout; isolated
+rechecks pass on both control and candidate. All remaining narrow acceptance
+cases pass. Visible-prefix diagnostic assertions now accommodate echo clipping
+without changing the expected errors. This remains a terminal observer
+limitation rather than evidence of a newly introduced pointer defect.
+
+The retained comparison can be reproduced from the committed revisions through
+[[file-rev:fcf77faa:scripts/retain-bin.sh][binary retention]] and
+[[file-rev:fcf77faa:scripts/bench_ab.py][the interleaved comparison harness]]. Use the notebook and Markdown
+corpus above at widths 100 and 54 with six rounds and six path layouts;
+retain both test executables and select the frozen =c6416e1d= Rust scroll corpus.
+The separate picker-only comparison uses query =file-= and 16 paced keys.
