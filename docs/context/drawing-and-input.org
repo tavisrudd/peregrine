@@ -205,7 +205,7 @@ wake. Tree-only views and viewport previews always answer with point.
   Captures exclude cached match vectors; applicability uses query/options,
   selected anchor, result count and the existing resource/fold/geometry guards.
 
-- =src/tui/which_key.rs=: one frame-owned prefix menu for every major mode.
+- [[file-rev:13f5af3f:src/tui/which_key.rs][src/tui/which_key.rs]]: one frame-owned prefix menu for every major mode.
   Keymap supplies effective next-key choices through its ordinary resolver.
   FrameDisplay retains the menu's text, measured Unicode widths, layout, page and
   help state. Cache identity includes keymap generation, explicit WindowRef,

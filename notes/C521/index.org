@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C521
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: make prefix-key next options resemble the supplied Emacs which-key screenshot
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 14:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 15:34]
+  Note: Delivered in 13f5af3f; shared resolver and frame menu reviewed, code and terminal gates passed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -53,7 +57,7 @@ Allowed paths are the shared keymap and frame input/display in
 [[file-rev:fe58e283:src/tui/keymap.rs][keymap.rs]] and
 [[file-rev:fe58e283:src/tui/frame_state.rs][frame_state.rs]], the shared event loop
 in [[file-rev:fe58e283:src/tui.rs][tui.rs]], and a new shared presentation module
-=src/tui/which_key.rs=. Frame panel geometry may extend
+[[file-rev:13f5af3f:src/tui/which_key.rs][src/tui/which_key.rs]]. Frame panel geometry may extend
 [[file-rev:fe58e283:src/tui/window.rs][window.rs]] and its responsive policy;
 faces, generated help and focused existing allocation/keymap tests complete
 Rust scope. README, the drawing context and its routes, measurement and UI-testing
@@ -165,3 +169,6 @@ cadence. Performance evidence does not promise a terminal latency floor.
 The final combined tree passes formatting, workspace tests and Clippy with no
 warnings. The dedicated prefix checker and the existing core event routes pass
 at desktop and phone widths after the final ownership cleanup.
+
+The shared menu and its validation are delivered by
+[[file-rev:13f5af3f:src/tui/which_key.rs][13f5af3f]].
