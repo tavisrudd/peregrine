@@ -135,11 +135,15 @@ fn c307_character_motion_and_projection_use_validated_unicode_point() {
     let mut app = App::new("* H\nλ界 body\n", Path::new("unicode.org"), 54, 30);
     app.point = app
         .buffer
-        .document
+        .prepared_document()
         .position("* H\n".len(), crate::document::Affinity::Before);
     app.set_point_row(
         app.view
-            .row_for_position(&app.buffer.document, 0, app.source_point().unwrap())
+            .row_for_position(
+                app.buffer.prepared_document(),
+                0,
+                app.source_point().unwrap(),
+            )
             .unwrap(),
     );
     let byte = app.source_point().unwrap().byte();
@@ -416,15 +420,18 @@ fn copied_unicode_editor_position_accepts_the_unterminated_final_line_end() {
     app.select_line_for_stage(2);
     app.point = Some(
         app.buffer
-            .document
-            .position(app.buffer.document.len(), crate::document::Affinity::After)
+            .prepared_document()
+            .position(
+                app.buffer.prepared_document().len(),
+                crate::document::Affinity::After,
+            )
             .unwrap(),
     );
     assert_eq!(app.editor_origin().unwrap().line_column(), (2, 3));
     assert!(app
         .buffer
-        .document
+        .prepared_document()
         .origins()
-        .resolve(app.buffer.document.len())
+        .resolve(app.buffer.prepared_document().len())
         .is_none());
 }

@@ -79,7 +79,7 @@ impl App {
                 window: layout.window,
             },
             buffer,
-            snapshot: cell_map::Snapshot::Prepared(self.buffer.document.revision()),
+            snapshot: cell_map::Snapshot::Prepared(self.buffer.prepared_document().revision()),
             body: layout.rects.body,
             top: self.top,
             layout: self.view.position_layout(),
@@ -154,8 +154,8 @@ impl App {
         range: Option<std::ops::Range<usize>>,
     ) -> App {
         let document = range.as_ref().map_or_else(
-            || self.buffer.document.clone(),
-            |range| self.buffer.document.section(range.clone()),
+            || self.buffer.prepared_document().clone(),
+            |range| self.buffer.prepared_document().section(range.clone()),
         );
         let mut view = Self::from_document_with_runtime(
             &document,
@@ -166,11 +166,11 @@ impl App {
         );
         if let Some(range) = range {
             view.source_byte_base = range.start;
-            view.source_line_base = self.buffer.document[..range.start]
+            view.source_line_base = self.buffer.prepared_document()[..range.start]
                 .bytes()
                 .filter(|byte| *byte == b'\n')
                 .count();
-            view.total_source_lines = self.buffer.document.lines().count();
+            view.total_source_lines = self.buffer.prepared_document().lines().count();
         }
         view.entries = self
             .entries

@@ -207,8 +207,10 @@ pub(super) fn file_location(
                     .and(origin.source.resource.backing_path.as_deref())
             })
             .unwrap_or(&origin.source.path);
-        if Arc::ptr_eq(&origin.source.resource, app.buffer.document.resource())
-            && (origin.source.resource.origin.is_some() || resource_path == path)
+        if Arc::ptr_eq(
+            &origin.source.resource,
+            app.buffer.prepared_document().resource(),
+        ) && (origin.source.resource.origin.is_some() || resource_path == path)
         {
             return FileMark {
                 path: resource_path.to_owned(),
@@ -398,7 +400,7 @@ pub(super) mod test_support {
         let mut at = |offset: usize| {
             app.point = app
                 .buffer
-                .document
+                .prepared_document()
                 .position(start + offset, crate::document::Affinity::Before);
             app.current_mark().unwrap()
         };

@@ -2374,7 +2374,7 @@ mod auxiliary_tests {
         else {
             panic!("document fixture");
         };
-        runtime.initialize(document.app.buffer.document.resource());
+        runtime.initialize(document.app.buffer.prepared_document().resource());
         document.app.buffer.runtime = runtime;
         preview.suspend();
         preview.suspend();

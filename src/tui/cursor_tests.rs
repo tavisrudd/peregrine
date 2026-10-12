@@ -153,11 +153,11 @@ fn rendered_words_skip_hidden_org_and_markdown_link_destinations() {
     ] {
         let mut nav = document(text, path, 80);
         let (canvas, witness) = present(&mut nav, 80);
-        let label_byte = nav.app.buffer.document.find(label).unwrap();
-        let after_byte = nav.app.buffer.document.find("after").unwrap();
+        let label_byte = nav.app.buffer.prepared_document().find(label).unwrap();
+        let after_byte = nav.app.buffer.prepared_document().find("after").unwrap();
         let state = at(&canvas, &witness, label_byte);
         let end = step(&canvas, &witness, state, CursorCommand::ForwardWord);
-        let hidden = nav.app.buffer.document.find("https://").unwrap();
+        let hidden = nav.app.buffer.prepared_document().find("https://").unwrap();
         assert!(
             !(hidden..hidden + "https://hidden.example/word".len()).contains(&end.target.hit.byte)
         );
@@ -174,7 +174,7 @@ fn rendered_words_skip_hidden_org_and_markdown_link_destinations() {
         let expected_origin = nav
             .app
             .buffer
-            .document
+            .prepared_document()
             .resolve_position(nav.app.exact_point().unwrap())
             .unwrap();
         assert_eq!(

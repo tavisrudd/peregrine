@@ -4832,7 +4832,7 @@ mod tests {
         settle(&mut entries);
         app.entries = Some(entries);
         for width in [54, 120] {
-            let document = app.buffer.document.clone();
+            let document = app.buffer.prepared_document().clone();
             let stage_path = path.clone();
             let stage = WorkerJob::spawn("entry-resize-test", move |permit| {
                 permit.check()?;

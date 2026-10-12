@@ -9,7 +9,7 @@ pub(super) use geometry::{StagePoll, StageSlot};
 pub(super) fn spawn_view_update(app: &App) -> StageSlot {
     let document = app
         .buffer
-        .document
+        .prepared_document()
         .section(app.source_byte_base..app.source_byte_base + app.source.len());
     let runtime = app.buffer.runtime.clone();
     let path = app.path.clone();
@@ -42,7 +42,7 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
         prepared.source_line_base = source_line_base;
         prepared
             .view
-            .bind_positions(&prepared.buffer.document, source_byte_base);
+            .bind_positions(prepared.buffer.prepared_document(), source_byte_base);
         prepared.total_source_lines = total_source_lines;
         prepared.title = title;
         prepared.path_label = path_label;

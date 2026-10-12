@@ -483,7 +483,7 @@ impl App {
 
 impl buffer::LineLinks for App {
     fn supports_link_preview(&self) -> bool {
-        self.entries.is_none() && self.buffer.document.mode().document().is_some()
+        self.entries.is_none() && self.buffer.prepared_document().mode().document().is_some()
     }
     fn preview_link(&self, hover: bool) -> Option<buffer::PreviewLink<'_>> {
         if hover {
@@ -653,16 +653,22 @@ impl window::WindowPaint for App {
                 boundary: canvas::CursorBoundary::Cell(target.column),
             });
         }
-        let row =
-            self.view
-                .row_for_position(&self.buffer.document, self.source_byte_base, position)?;
+        let row = self.view.row_for_position(
+            self.buffer.prepared_document(),
+            self.source_byte_base,
+            position,
+        )?;
         let relative = row.checked_sub(self.top)?;
         if relative >= layout.rects.body.height {
             return None;
         }
         let boundary = self
             .view
-            .presented_boundary_for_position(&self.buffer.document, self.source_byte_base, position)
+            .presented_boundary_for_position(
+                self.buffer.prepared_document(),
+                self.source_byte_base,
+                position,
+            )
             .filter(|(mapped_row, _)| *mapped_row == row)
             .map_or(
                 canvas::CursorBoundary::Source {
@@ -769,7 +775,10 @@ impl App {
                     // The breadcrumb path shown on hover leaves with the pointer.
                     self.echo_message = None;
                 }
-                if let Some(link) = self.header.hovered_link(&self.buffer.document.revision()) {
+                if let Some(link) = self
+                    .header
+                    .hovered_link(&self.buffer.prepared_document().revision())
+                {
                     if changed {
                         self.echo_message = Some(Echo::transient(link.target.clone()));
                     }
@@ -923,7 +932,7 @@ impl App {
                 }
                 // The visible landing policy may choose a heading or nearby body
                 // row; the requested source position remains the exact target.
-                self.point = self.buffer.document.position(
+                self.point = self.buffer.prepared_document().position(
                     self.source_byte_base + offset,
                     crate::document::Affinity::Before,
                 );
@@ -1058,7 +1067,7 @@ impl App {
     fn set_show_drawers(&mut self, show: bool) {
         self.stage_show_drawers(show);
         self.outline = prepared_outline_items(
-            &self.buffer.document,
+            self.buffer.prepared_document(),
             self.source_byte_base..self.source_byte_base + self.source.len(),
             show,
             self.source_line_base == 0,
@@ -1082,7 +1091,7 @@ impl App {
         let scope = self.source_byte_base..self.source_byte_base + self.source.len();
         let (section, heading) = self
             .buffer
-            .document
+            .prepared_document()
             .structure()
             .property_section(wanted, false, scope)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?
@@ -2106,11 +2115,13 @@ impl App {
                             let position = point_input
                                 .validated_hit(|buffer| self.position_witness(buffer, layout))
                                 .and_then(|hit| {
-                                    self.buffer.document.position(hit.byte, hit.affinity)
+                                    self.buffer
+                                        .prepared_document()
+                                        .position(hit.byte, hit.affinity)
                                 })
                                 .filter(|position| {
                                     self.view.contains_position(
-                                        &self.buffer.document,
+                                        self.buffer.prepared_document(),
                                         self.source_byte_base,
                                         row,
                                         position,
@@ -2143,7 +2154,7 @@ impl App {
     fn point_link_span(&self) -> Option<&crate::render::RowLink> {
         let position = self.source_point()?;
         let boundary = self.view.plain_boundary_on_row_for_position(
-            &self.buffer.document,
+            self.buffer.prepared_document(),
             self.source_byte_base,
             position,
             self.cursor,
@@ -2202,7 +2213,7 @@ impl App {
         }
         let hit = self
             .header
-            .link_hit(column, &self.buffer.document.revision())?;
+            .link_hit(column, &self.buffer.prepared_document().revision())?;
         Some(LinkHit {
             row: 0,
             start: column,
@@ -3550,12 +3561,13 @@ fn restore_fold_point(app: &mut App, saved: &FoldReturn) {
         }
         app.set_point_row(row);
         if let Some(position) = &saved.exact {
-            if position.revision() == &app.buffer.document.revision() {
+            if position.revision() == &app.buffer.prepared_document().revision() {
                 app.point = Some(position.clone());
-                if let Some(row) =
-                    app.view
-                        .row_for_position(&app.buffer.document, app.source_byte_base, position)
-                {
+                if let Some(row) = app.view.row_for_position(
+                    app.buffer.prepared_document(),
+                    app.source_byte_base,
+                    position,
+                ) {
                     app.cursor = row;
                 }
             }
@@ -4705,8 +4717,8 @@ fn activate_document_link(
         pointer,
         prepared_offset,
     } = activation;
-    let origin =
-        prepared_offset.and_then(|offset| nav.app.buffer.document.origins().resolve(offset));
+    let origin = prepared_offset
+        .and_then(|offset| nav.app.buffer.prepared_document().origins().resolve(offset));
     if !external {
         let client = crate::frontend::active();
         if let Some(uri) = crate::frontend::link_resolution_uri(
@@ -5195,7 +5207,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
     let resource = nav
         .source_view
         .as_ref()
-        .map_or(&nav.app.buffer.resource, |view| &view.buffer.resource);
+        .map_or(nav.app.buffer.resource(), |view| &view.buffer.resource);
     let point: &dyn buffer::StorePoint = nav
         .source_view
         .as_ref()
@@ -5887,7 +5899,14 @@ fn run_core(
             runtime.frame.display.redraw = true;
         }
         let diagnostics = runtime.navigation.source_view.as_ref().map_or_else(
-            || runtime.navigation.app.buffer.document.claim_diagnostics(),
+            || {
+                runtime
+                    .navigation
+                    .app
+                    .buffer
+                    .prepared_document()
+                    .claim_diagnostics()
+            },
             |view| view.buffer.diagnostics.claim(),
         );
         if let Some(diagnostics) = diagnostics {

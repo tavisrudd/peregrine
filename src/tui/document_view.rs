@@ -218,8 +218,10 @@ impl App {
         );
         app.buffer.document = source.whole();
         app.view
-            .bind_positions(&app.buffer.document, app.source_byte_base);
-        let canonical = source.mode().startup_visibility(&app.buffer.document);
+            .bind_positions(app.buffer.prepared_document(), app.source_byte_base);
+        let canonical = source
+            .mode()
+            .startup_visibility(app.buffer.prepared_document());
         app.buffer.shared =
             shared::SharedDocumentState::new(canonical.folds, canonical.show_drawers);
         app
@@ -266,7 +268,7 @@ impl App {
                 self.buffer.major_mode,
                 &self.buffer.path,
                 revision,
-                &self.buffer.resource,
+                self.buffer.resource(),
             );
         }
     }

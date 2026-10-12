@@ -70,7 +70,7 @@ impl CapturedWindow {
                 state.restore_with_map(&mut app, map, permit, false)?;
                 Buffer::Document(Box::new(DocumentBuffer::new(
                     app,
-                    primary.app.buffer.document.clone(),
+                    primary.app.buffer.prepared_document().clone(),
                 )))
             }
             (Opened::Source(primary), WindowReloadState::Source(state), Mapping::Source(map)) => {
@@ -1186,7 +1186,7 @@ mod tests {
         assert!(nav
             .app
             .buffer
-            .document
+            .prepared_document()
             .resource()
             .observe_disk(&crate::resource::DiskState::Missing));
         let before = nav.app.cursor as isize - nav.app.top as isize;
@@ -1195,7 +1195,7 @@ mod tests {
         };
         assert!(finish(&mut nav, reload));
         assert!(nav.app.source.starts_with("* Inserted"));
-        assert!(!nav.app.buffer.document.resource().stale());
+        assert!(!nav.app.buffer.prepared_document().resource().stale());
         assert_eq!(nav.app.cursor as isize - nav.app.top as isize, before);
         assert_eq!(before, centre);
         assert_eq!(press_row(&mut nav), centre);
@@ -1208,7 +1208,7 @@ mod tests {
         let mut nav = file.nav();
         nav.app
             .buffer
-            .document
+            .prepared_document()
             .resource()
             .observe_disk(&crate::resource::DiskState::Missing);
         let first = nav.recenter_or_reload(100, 30);
@@ -1231,7 +1231,7 @@ mod tests {
         let mut nav = Navigation::new(app, None, false, file.path.clone());
         nav.app
             .buffer
-            .document
+            .prepared_document()
             .resource()
             .observe_disk(&crate::resource::DiskState::Missing);
         assert!(nav.recenter_or_reload(100, 30).is_none());
@@ -1357,7 +1357,7 @@ mod tests {
     }
     fn effect(nav: &Navigation, text: &str) -> crate::mode::runtime::Content {
         crate::mode::runtime::Content {
-            resource: nav.app.buffer.resource.clone(),
+            resource: nav.app.buffer.resource().clone(),
             projection: crate::document::Projection {
                 text: Cow::Owned(text.to_owned()),
                 literals: crate::document::Literals::default(),
@@ -1589,7 +1589,7 @@ mod tests {
         fs::write(&file.path, host).unwrap();
         fs::write(&member_path, member).unwrap();
         let mut nav = file.nav();
-        let resource = nav.app.buffer.resource.clone();
+        let resource = nav.app.buffer.resource().clone();
         let runtime = nav.app.buffer.runtime.clone();
         let results = nav.app.source.find("* Results").unwrap();
         nav.app
@@ -1637,7 +1637,7 @@ mod tests {
         let pending = provider_pending(&mut nav);
         assert!(finish(&mut nav, pending));
         assert!(nav.app.source.contains("needle updated"));
-        assert!(Arc::ptr_eq(&resource, &nav.app.buffer.resource));
+        assert!(Arc::ptr_eq(&resource, nav.app.buffer.resource()));
         assert!(runtime.same(&nav.app.buffer.runtime));
         assert_eq!(nav.app.search().unwrap().query, "needle");
         nav.app.cancel_search();
@@ -1677,7 +1677,7 @@ mod tests {
         fs::write(&file.path, text).unwrap();
         fs::write(&member_path, member).unwrap();
         let mut nav = file.nav();
-        let resource = nav.app.buffer.resource.clone();
+        let resource = nav.app.buffer.resource().clone();
         let runtime = nav.app.buffer.runtime.clone();
         fs::write(
             &file.path,
@@ -1707,7 +1707,7 @@ mod tests {
         assert!(nav.app.source.contains("Updated member"));
         assert!(nav.app.source.contains("original host"));
         assert!(!nav.app.source.contains("uninstalled disk host"));
-        assert!(Arc::ptr_eq(&resource, &nav.app.buffer.resource));
+        assert!(Arc::ptr_eq(&resource, nav.app.buffer.resource()));
         assert!(runtime.same(&nav.app.buffer.runtime));
         let accepted = pending(&mut nav);
         assert!(finish(&mut nav, accepted));
@@ -1723,7 +1723,7 @@ mod tests {
             "* Alpha\nalpha body\n* Beta\nbeta body\n",
         );
         let (mut nav, fixture) = provider_nav(&file);
-        let resource = nav.app.buffer.resource.clone();
+        let resource = nav.app.buffer.resource().clone();
         let runtime = nav.app.buffer.runtime.clone();
         let reference = WindowRef {
             frame: FrameId(0),
@@ -1741,7 +1741,7 @@ mod tests {
         );
         let pending = provider_pending(&mut nav);
         assert!(finish(&mut nav, pending));
-        assert!(Arc::ptr_eq(&resource, &nav.app.buffer.resource));
+        assert!(Arc::ptr_eq(&resource, nav.app.buffer.resource()));
         assert!(runtime.same(&nav.app.buffer.runtime));
         assert_eq!(nav.app.current_mark().unwrap().source_line, 5);
         let Buffer::Document(peer) = &nav.attached_window_mut(reference).unwrap().view else {
@@ -1874,7 +1874,7 @@ mod tests {
         let prepared = result(&pending).unwrap();
         let other = File::new("provider-other-display.org", "* Other\nother body\n");
         let app = App::new("* Other\nother body\n", &other.path, 100, 30);
-        let document = app.buffer.document.clone();
+        let document = app.buffer.prepared_document().clone();
         nav.switch_buffer(
             (other.path.clone(), None),
             Buffer::Document(Box::new(DocumentBuffer::new(app, document))),
@@ -1928,7 +1928,7 @@ mod tests {
         let old_activation = fixture.generation();
         let source = OutlineDocument::from_resource(
             &crate::mode::FUNDAMENTAL_MODE,
-            nav.app.buffer.resource.clone(),
+            nav.app.buffer.resource().clone(),
             &file.path,
         )
         .unwrap();
@@ -1988,7 +1988,7 @@ mod tests {
         )
         .unwrap();
         let content = crate::mode::runtime::Content {
-            resource: nav.app.buffer.resource.clone(),
+            resource: nav.app.buffer.resource().clone(),
             projection: crate::document::Projection {
                 text: Cow::Owned(text),
                 literals: crate::document::Literals::default(),
@@ -2013,9 +2013,14 @@ mod tests {
         nav.app.point = Some(
             nav.app
                 .buffer
-                .document
+                .prepared_document()
                 .position(
-                    nav.app.buffer.document.facts().source_line_offsets[6] + "αβ".len(),
+                    nav.app
+                        .buffer
+                        .prepared_document()
+                        .facts()
+                        .source_line_offsets[6]
+                        + "αβ".len(),
                     crate::document::Affinity::Before,
                 )
                 .unwrap(),
@@ -2055,7 +2060,7 @@ mod tests {
             panic!("member document expected");
         };
         assert!(Arc::ptr_eq(
-            &opened.buffer.app.buffer.resource,
+            opened.buffer.app.buffer.resource(),
             &second.resource
         ));
         assert_eq!(opened.buffer.app.current_mark().unwrap().source_line, 1);
@@ -2091,8 +2096,8 @@ mod tests {
         ));
         assert!(first
             .buffer
-            .document
-            .shares_prepared(&second.buffer.document));
+            .prepared_document()
+            .shares_prepared(second.buffer.prepared_document()));
         assert!(!first.buffer.runtime.same(&second.buffer.runtime));
         let created = crate::mode::runtime::test_provider::created(&file.path);
         let attached = first.attached_view(54, 12, Some(0..first.source.len()));
@@ -2107,8 +2112,8 @@ mod tests {
         assert!(first.buffer.runtime.same(&attached.buffer.runtime));
         assert!(first
             .buffer
-            .document
-            .shares_prepared(&attached.buffer.document));
+            .prepared_document()
+            .shares_prepared(attached.buffer.prepared_document()));
         let key = ResourceKey(file.path.clone(), None);
         let mut store = BufferStore::default();
         let ordinary = store

@@ -215,7 +215,7 @@ impl Buffer {
 
     pub(super) fn resource_data(&self) -> std::sync::Arc<crate::resource::ResourceData> {
         match self {
-            Self::Document(document) => document.app.buffer.resource.clone(),
+            Self::Document(document) => document.app.buffer.resource().clone(),
             Self::Source(view) => view.buffer.resource.clone(),
         }
     }
@@ -425,7 +425,7 @@ impl Buffer {
     /// made while the buffer was on screen is noticed on return too.
     fn loaded_modified(&self) -> Option<SystemTime> {
         match self {
-            Buffer::Document(document) => document.app.buffer.resource.modified,
+            Buffer::Document(document) => document.app.buffer.resource().modified,
             Buffer::Source(view) => view.modified(),
         }
     }
@@ -1155,7 +1155,7 @@ impl Navigation {
                 )
                 .expect("empty registry has identity capacity");
             store
-                .admit_resource(initial.lease.runtime(), app.buffer.resource.clone())
+                .admit_resource(initial.lease.runtime(), app.buffer.resource().clone())
                 .expect("initial resource admission");
             store
                 .activate(initial.lease.runtime())
@@ -1317,7 +1317,7 @@ impl Navigation {
     pub(super) fn card_metadata(&self) -> Option<crate::document::structure::CardMetadata<'_>> {
         self.major_mode()
             .document()?
-            .card_metadata(&self.app.document)
+            .card_metadata(self.app.buffer.prepared_document())
     }
 
     /// The major mode of the buffer on screen.
@@ -1645,7 +1645,7 @@ impl Navigation {
             .and_then(ProviderIdentity::runtime)
         {
             let resource = self.source_view.as_ref().map_or_else(
-                || self.app.buffer.resource.clone(),
+                || self.app.buffer.resource().clone(),
                 |view| view.buffer.resource.clone(),
             );
             self.store
@@ -1802,7 +1802,7 @@ impl Navigation {
         &self,
     ) -> Option<std::sync::Arc<crate::resource::ResourceData>> {
         let resource = self.source_view.as_ref().map_or_else(
-            || self.app.buffer.document.resource().clone(),
+            || self.app.buffer.prepared_document().resource().clone(),
             |view| view.resource.clone(),
         );
         (resource.backing_path.is_some()
@@ -3789,8 +3789,8 @@ mod tests {
         assert!(wide.narrow_range.is_some());
         assert!(phone.narrow_range.is_none());
         assert!(std::sync::Arc::ptr_eq(
-            &wide.buffer.resource,
-            &phone.buffer.resource
+            wide.buffer.resource(),
+            phone.buffer.resource()
         ));
     }
 
@@ -3843,9 +3843,14 @@ mod tests {
         assert!(whole.folded.contains(&0));
         assert!(whole.folded.contains(&beta));
         assert_eq!(partial.source_byte_base, beta);
-        let next = spawn_full_mark_view(nav.app.buffer.document.clone(), files.a.clone(), 54, 12)
-            .recv_timeout(Duration::from_secs(5))
-            .unwrap();
+        let next = spawn_full_mark_view(
+            nav.app.buffer.prepared_document().clone(),
+            files.a.clone(),
+            54,
+            12,
+        )
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap();
         partial.adopt_stage(next);
         assert_eq!(partial.source_byte_base, 0);
         assert!(partial.folded.contains(&0));
@@ -3880,9 +3885,14 @@ mod tests {
         whole.folded.remove(&beta);
         whole.reflow(100, 30);
         assert!(!whole.folded.contains(&beta));
-        let next = spawn_full_mark_view(nav.app.buffer.document.clone(), files.a.clone(), 54, 12)
-            .recv_timeout(Duration::from_secs(5))
-            .unwrap();
+        let next = spawn_full_mark_view(
+            nav.app.buffer.prepared_document().clone(),
+            files.a.clone(),
+            54,
+            12,
+        )
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap();
         assert!(next.folded.contains(&beta));
         partial.adopt_stage(next);
         assert!(!partial.folded.contains(&beta));
@@ -3900,7 +3910,7 @@ mod tests {
         use super::super::window::{FrameId, WindowId, WindowRef};
         let files = Files::new("managed-retention");
         let mut nav = navigation_at(&files.a);
-        let independent = App::from_document(&nav.app.buffer.document, &files.a, 54, 12);
+        let independent = App::from_document(nav.app.buffer.prepared_document(), &files.a, 54, 12);
         assert!(!nav.app.buffer.shares_authorities(&independent.buffer));
         let reference = WindowRef {
             frame: FrameId(0),
@@ -4292,14 +4302,14 @@ mod tests {
         nav.attach_window(reference, 54, 12).unwrap();
         let old_view = Buffer::Document(Box::new(DocumentBuffer::new(
             nav.app.attached_view(WIDTH, HEIGHT, None),
-            nav.app.buffer.document.clone(),
+            nav.app.buffer.prepared_document().clone(),
         )));
         let stale = nav
             .store
             .add_interpretation(nav.selected_id.unwrap(), old_view, &crate::mode::ORG_MODE)
             .unwrap();
         let stale = nav.admit_provider(Provider::Registered(stale));
-        let original = nav.app.buffer.resource.clone();
+        let original = nav.app.buffer.resource().clone();
         let original_runtime = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
         let replacement = "* Changed\nnew raw bytes\n";
         fs::write(&files.a, replacement).unwrap();
@@ -4341,9 +4351,15 @@ mod tests {
         drop(reused);
         let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
         finish_pending_visit(&mut nav, visit);
-        assert_eq!(&*nav.app.buffer.document, replacement);
-        assert!(std::sync::Arc::ptr_eq(&nav.app.buffer.resource, &canonical));
-        assert!(!std::sync::Arc::ptr_eq(&nav.app.buffer.resource, &original));
+        assert_eq!(&**nav.app.buffer.prepared_document(), replacement);
+        assert!(std::sync::Arc::ptr_eq(
+            nav.app.buffer.resource(),
+            &canonical
+        ));
+        assert!(!std::sync::Arc::ptr_eq(
+            nav.app.buffer.resource(),
+            &original
+        ));
     }
 
     #[test]
@@ -4367,8 +4383,8 @@ mod tests {
         let first = App::from_document(&document, &files.a, WIDTH, HEIGHT);
         let mut second = App::from_document(&untouched_clone, &files.a, 54, 12);
         assert!(std::sync::Arc::ptr_eq(
-            &first.buffer.resource,
-            &second.buffer.resource
+            first.buffer.resource(),
+            second.buffer.resource()
         ));
         assert!(first.source.shares_backing(&second.source));
         assert!(std::sync::Arc::ptr_eq(&first.facts, &second.facts));
@@ -7217,7 +7233,7 @@ mod tests {
         session.navigation = Some(&defaults);
         nav.open_generated(path, &session, WIDTH, HEIGHT);
         let id = nav.selected_id;
-        let old = nav.app.buffer.document.revision();
+        let old = nav.app.buffer.prepared_document().revision();
         assert!(Arc::ptr_eq(
             &nav.filesystem_navigation_context().unwrap(),
             &defaults
@@ -7226,12 +7242,12 @@ mod tests {
         let mut session = SessionData::with_log(&log);
         session.navigation = Some(&defaults);
         assert!(nav.refresh_generated(&session));
-        assert_ne!(nav.app.buffer.document.revision(), old);
+        assert_ne!(nav.app.buffer.prepared_document().revision(), old);
         assert_eq!(nav.selected_id, id);
         assert!(Arc::ptr_eq(
             nav.app
                 .buffer
-                .document
+                .prepared_document()
                 .resource()
                 .navigation
                 .as_ref()
@@ -7661,7 +7677,7 @@ mod tests {
         let files = Files::new("identity-mode-membership");
         let mut nav = navigation_at(&files.a);
         let initial = shown_runtime(&nav);
-        let raw_resource = nav.app.buffer.resource.clone();
+        let raw_resource = nav.app.buffer.resource().clone();
         let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
         finish_pending_visit(&mut nav, visit);
         let alternate = shown_runtime(&nav);
@@ -7677,7 +7693,7 @@ mod tests {
         };
         assert_eq!(shown_runtime(&nav), initial);
         assert!(std::sync::Arc::ptr_eq(
-            &nav.app.buffer.resource,
+            nav.app.buffer.resource(),
             &raw_resource
         ));
         let visit = nav.set_major_mode(&crate::mode::TEXT_MODE, WIDTH, HEIGHT);
@@ -7913,7 +7929,10 @@ mod tests {
             nav.filesystem_navigation_context().unwrap().search_root(),
             files.root
         );
-        assert!(Arc::ptr_eq(nav.app.buffer.document.resource(), &resource));
+        assert!(Arc::ptr_eq(
+            nav.app.buffer.prepared_document().resource(),
+            &resource
+        ));
         assert_eq!(
             nav.app.source_origin(nav.app.cursor).unwrap().source.path,
             files.a

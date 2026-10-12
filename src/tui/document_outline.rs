@@ -726,7 +726,7 @@ impl App {
             let rendered = build_tree_outline(
                 &self.source,
                 self.literals.view(0..self.source.len()),
-                self.buffer.document.todo_keywords(),
+                self.buffer.prepared_document().todo_keywords(),
                 &self.outline[node..node + 1],
                 width,
                 self.paragraph_layout.headings().tree_ids,
@@ -871,7 +871,7 @@ impl App {
             tree,
             source: &self.source,
             literals: self.literals.view(0..self.source.len()),
-            todo: self.buffer.document.todo_keywords(),
+            todo: self.buffer.prepared_document().todo_keywords(),
             width,
             outline: &self.outline,
             show_ids: self.paragraph_layout.headings().tree_ids,

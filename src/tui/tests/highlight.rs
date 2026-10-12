@@ -22,7 +22,7 @@ fn current_line_survives_a_background_render_with_new_drawers_or_folds() {
         frame.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi)
     };
     let mut app = App::new(source, path, 80, 18);
-    let document = app.buffer.document.clone();
+    let document = app.buffer.prepared_document().clone();
     let runtime = app.buffer.runtime.clone();
     assert!(!highlighted(&mut app));
     // Not shown yet: a new render keeps it off until point moves.

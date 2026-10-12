@@ -70,7 +70,7 @@ impl State {
                         .map(|offset| offset + app.source_byte_base)
                 })
             }),
-            source: app.buffer.document.clone(),
+            source: app.buffer.prepared_document().clone(),
             buffer,
             drawers,
             fill_column: app.buffer.shared.fill_column(),
@@ -78,7 +78,7 @@ impl State {
         }
     }
     pub(in crate::tui) fn same_preparation(&self, app: &App) -> bool {
-        self.source.shares_prepared(&app.buffer.document)
+        self.source.shares_prepared(app.buffer.prepared_document())
     }
     pub(in crate::tui) fn capture_geometry(app: &mut App) -> Self {
         let mut state = Self::capture_with(app, false, None, true);
@@ -388,7 +388,7 @@ impl State {
         if app.show_drawers != self.drawers {
             permit.check()?;
             app.outline = prepared_outline_items_checked(
-                &app.buffer.document,
+                app.buffer.prepared_document(),
                 app.source_byte_base..app.source_byte_base + app.source.len(),
                 self.drawers,
                 app.source_line_base == 0,
@@ -997,7 +997,10 @@ mod tests {
         };
         let state = State::capture(&mut app, false);
         assert!(state.still_current(&mut app, false, false));
-        app.point = app.buffer.document.position(byte, changed_affinity);
+        app.point = app
+            .buffer
+            .prepared_document()
+            .position(byte, changed_affinity);
         assert!(!state.still_current(&mut app, false, false));
     }
 
@@ -1059,7 +1062,7 @@ mod tests {
     fn mark_at(app: &mut App, byte: usize) -> Mark {
         app.point = app
             .buffer
-            .document
+            .prepared_document()
             .position(byte, crate::document::Affinity::Before);
         app.current_mark().unwrap()
     }
@@ -1482,7 +1485,7 @@ mod tests {
         let path = Path::new("transfer.org");
         let mut primary = App::new("* First\nbody\n* Second\nother\n", path, 100, 30);
         let mut peer = App::from_document_with_runtime(
-            &primary.buffer.document,
+            primary.buffer.prepared_document(),
             path,
             54,
             12,
@@ -1492,7 +1495,7 @@ mod tests {
         let peer_state = State::capture_window(&mut peer, false, &state);
         assert!(Arc::ptr_eq(&state.buffer, &peer_state.buffer));
         let permit = WorkerPermit::for_test();
-        let target = primary.buffer.document.clone();
+        let target = primary.buffer.prepared_document().clone();
         let map = Map::new(&state, &target, &[&peer_state], &permit).unwrap();
         let (send, recv) = std::sync::mpsc::channel();
         let (release, wait) = std::sync::mpsc::channel::<()>();

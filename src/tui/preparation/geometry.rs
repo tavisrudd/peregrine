@@ -43,7 +43,7 @@ impl Capture {
     fn new(app: &mut App) -> Self {
         Self {
             state: document_view::reload::State::capture_geometry(app),
-            resource: app.buffer.resource.clone(),
+            resource: app.buffer.resource().clone(),
             runtime: app.buffer.runtime.clone(),
             size: ScreenSize {
                 width: app.width,
@@ -62,7 +62,7 @@ impl Capture {
         }
     }
     fn same_owner(&self, app: &App) -> bool {
-        Arc::ptr_eq(&self.resource, &app.buffer.resource)
+        Arc::ptr_eq(&self.resource, app.buffer.resource())
             && self.runtime.same(&app.buffer.runtime)
             && self.state.same_preparation(app)
     }
@@ -90,7 +90,7 @@ impl Capture {
             // A retained section cannot serve a disjoint current window.
             // Rebuild from the same canonical preparation, never raw input.
             next = App::from_document_with_runtime(
-                &next.buffer.document.whole(),
+                &next.buffer.prepared_document().whole(),
                 &next.path,
                 self.size.width,
                 self.size.height,
@@ -135,9 +135,12 @@ impl PreparedStage {
 }
 impl StageSlot {
     fn start(&mut self, next: App, app: &mut App) {
-        if !Arc::ptr_eq(&next.buffer.resource, &app.buffer.resource)
+        if !Arc::ptr_eq(next.buffer.resource(), app.buffer.resource())
             || !next.buffer.runtime.same(&app.buffer.runtime)
-            || !next.buffer.document.shares_prepared(&app.buffer.document)
+            || !next
+                .buffer
+                .prepared_document()
+                .shares_prepared(app.buffer.prepared_document())
         {
             self.preparing = None;
             self.invalidated = true;
@@ -339,7 +342,7 @@ mod tests {
         app.search_mut().unwrap().input_cursor = 6;
         app.refresh_search();
         let mut peer = app.attached_view(100, 30, None);
-        let next = projection(&app, &app.buffer.document, 54);
+        let next = projection(&app, app.buffer.prepared_document(), 54);
         let (send, mut slot) = queue(next);
         drop(send);
         app.record_resize(54, 30);
@@ -370,7 +373,7 @@ mod tests {
 
     fn replacement(app: &App) -> App {
         let content = crate::mode::runtime::Content {
-            resource: app.buffer.resource.clone(),
+            resource: app.buffer.resource().clone(),
             projection: crate::document::Projection {
                 text: Cow::Owned("* New derived result\nnew value\n".into()),
                 literals: Literals::default(),
@@ -391,7 +394,7 @@ mod tests {
                 100,
                 30,
             );
-            let old = projection(&app, &app.buffer.document, 54);
+            let old = projection(&app, app.buffer.prepared_document(), 54);
             let (send, mut slot) = queue(old);
             drop(send);
             if in_flight {
@@ -399,9 +402,12 @@ mod tests {
                 wait_worker(&slot);
             }
             let new = replacement(&app);
-            assert!(Arc::ptr_eq(&new.buffer.resource, &app.buffer.resource));
+            assert!(Arc::ptr_eq(new.buffer.resource(), app.buffer.resource()));
             assert!(new.buffer.runtime.same(&app.buffer.runtime));
-            assert!(!new.buffer.document.shares_prepared(&app.buffer.document));
+            assert!(!new
+                .buffer
+                .prepared_document()
+                .shares_prepared(app.buffer.prepared_document()));
             app = new;
             assert!(matches!(slot.poll(&mut app), StagePoll::Superseded));
             assert!(app.source.contains("New derived result"));
@@ -427,7 +433,7 @@ mod tests {
         app.narrowed_to = Some(0);
         assert!(matches!(slot.poll(&mut app), StagePoll::Pending));
         assert!(install(&mut slot, &mut app));
-        assert!(app.buffer.document.shares_prepared(&document));
+        assert!(app.buffer.prepared_document().shares_prepared(&document));
         assert_eq!(app.source_byte_base, 0);
         assert_eq!(app.narrowed_to, Some(beta));
         let (start, end) = app.content_range();
@@ -552,7 +558,7 @@ mod tests {
             contents_only: true,
             current_line: true,
         }));
-        let next = projection(&app, &app.buffer.document, 54);
+        let next = projection(&app, app.buffer.prepared_document(), 54);
         let (send, mut slot) = queue(next);
         drop(send);
         assert!(matches!(slot.poll(&mut app), StagePoll::Pending));
@@ -603,7 +609,7 @@ mod tests {
             app.search_mut().unwrap().query = "meta".into();
             app.search_mut().unwrap().input_cursor = 4;
             app.refresh_search();
-            let mut candidate = projection(&app, &app.buffer.document, 100);
+            let mut candidate = projection(&app, app.buffer.prepared_document(), 100);
             candidate.set_show_drawers(!shown);
             candidate.full_plain_lines = vec!["obsolete reveal cache".into()];
             let (send, mut slot) = queue(candidate);

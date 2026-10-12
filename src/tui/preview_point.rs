@@ -100,16 +100,16 @@ impl PreviewPoint for App {
         point.content_row(&current).is_some()
             && self
                 .buffer
-                .document
+                .prepared_document()
                 .position(point.target.hit.byte, point.target.hit.affinity)
                 .is_some_and(|position| {
                     self.buffer
-                        .document
+                        .prepared_document()
                         .resolve_position(&position)
                         .is_none_or(|origin| {
                             std::sync::Arc::ptr_eq(
                                 &origin.source.resource,
-                                self.buffer.document.resource(),
+                                self.buffer.prepared_document().resource(),
                             )
                         })
                 })

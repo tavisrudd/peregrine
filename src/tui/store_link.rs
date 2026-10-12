@@ -45,7 +45,10 @@ impl buffer::StorePoint for App {
     /// exact point stays where the tree was summoned.
     fn point_place(&self) -> Option<PointPlace> {
         let origin = self.source_origin(self.cursor)?;
-        let own = Arc::ptr_eq(&origin.source.resource, self.buffer.document.resource());
+        let own = Arc::ptr_eq(
+            &origin.source.resource,
+            self.buffer.prepared_document().resource(),
+        );
         let heading = own
             .then(|| self.mark_at(self.cursor, self.top))
             .flatten()

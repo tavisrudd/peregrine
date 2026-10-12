@@ -210,7 +210,7 @@ pub(super) fn loaded_key(buffer: &Buffer) -> BufferKey {
     match buffer {
         Buffer::Document(document) => (
             document.app.buffer.path.clone(),
-            document.app.buffer.resource.revision.clone(),
+            document.app.buffer.resource().revision.clone(),
         ),
         Buffer::Source(source) => source.mark_key(),
     }
@@ -306,7 +306,7 @@ mod tests {
             panic!("explicit document interpretation")
         };
         assert_eq!(
-            preview.app.buffer.document.mode().name,
+            preview.app.buffer.prepared_document().mode().name,
             crate::mode::ORG_MODE.name
         );
         assert_eq!(

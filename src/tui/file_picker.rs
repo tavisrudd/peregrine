@@ -2435,7 +2435,7 @@ mod tests {
         assert!(std::sync::Arc::ptr_eq(
             nav.app
                 .buffer
-                .document
+                .prepared_document()
                 .resource()
                 .navigation
                 .as_ref()
@@ -2461,7 +2461,7 @@ mod tests {
             document
                 .app
                 .buffer
-                .document
+                .prepared_document()
                 .resource()
                 .navigation
                 .as_ref()

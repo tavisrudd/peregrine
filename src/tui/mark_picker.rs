@@ -667,7 +667,8 @@ pub(super) fn preview_mark_with_runtime(
     );
     app.source_byte_base = start;
     app.source_line_base = line_base;
-    app.view.bind_positions(&app.buffer.document, start);
+    app.view
+        .bind_positions(app.buffer.prepared_document(), start);
     app.total_source_lines = source.lines().count();
     app.title = document_title(source);
     app.picker_rows = Some(rows);
@@ -942,7 +943,7 @@ impl MarkPicker {
         } else if nav.major_mode().org_source() || nav.is_virtual() {
             current_document
         } else {
-            nav.app.buffer.resource.text().unwrap_or(current_document)
+            nav.app.buffer.resource().text().unwrap_or(current_document)
         };
         let current = nav.key();
         let mut candidates = nav.global_marks.earlier_files.clone();

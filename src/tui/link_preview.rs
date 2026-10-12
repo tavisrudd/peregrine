@@ -350,7 +350,7 @@ impl App {
         if self.viewport_preview.is_some() || self.reflow_pending() {
             let covered_changed = self.link_preview_covered != covered;
             self.link_preview_covered = covered;
-            if companion.revision.as_ref() != Some(&self.buffer.document.revision()) {
+            if companion.revision.as_ref() != Some(&self.buffer.prepared_document().revision()) {
                 let was_visible = companion.visible;
                 companion.retained_hover = None;
                 companion.cursor_selected = false;
@@ -381,7 +381,7 @@ impl App {
             tree_share: self.tree_share,
         };
         let point = self.source_point().cloned();
-        let revision = self.buffer.document.revision();
+        let revision = self.buffer.prepared_document().revision();
         let stable = point == companion.anchor
             && (self.width, self.height) == companion.surface
             && companion.revision.as_ref() == Some(&revision)
@@ -450,10 +450,10 @@ impl App {
             .link_preview
             .is_some_and(|rect| rect.y < layout.rects.body.y);
         let changed = companion.update(
-            &self.buffer.document,
+            self.buffer.prepared_document(),
             fact,
             &self.path,
-            &self.buffer.resource.revision,
+            &self.buffer.resource().revision,
             layout.link_preview,
             interval,
         );
@@ -979,11 +979,12 @@ mod tests {
         }
         assert!(companion.preview.displayed_target().is_none());
         let old_revision = companion.revision.clone();
-        app.buffer.document = OutlineDocument::from_source(
-            app.buffer.document.mode(),
-            "* Replacement\nUnlinked body\n",
-            &app.path,
-        );
+        app.buffer
+            .replace_prepared_document_for_test(OutlineDocument::from_source(
+                app.buffer.prepared_document().mode(),
+                "* Replacement\nUnlinked body\n",
+                &app.path,
+            ));
         app.rendered_width = usize::MAX;
         assert!(app.reflow_pending());
         app.poll_link_preview(false, Duration::ZERO);
@@ -1031,7 +1032,7 @@ mod tests {
             .displayed_target()
             .is_some());
         let replacement = OutlineDocument::from_source(
-            app.buffer.document.mode(),
+            app.buffer.prepared_document().mode(),
             "* Replacement\nUnlinked body\n",
             &app.path,
         );
@@ -1104,7 +1105,7 @@ mod tests {
         let byte = app.source.find("*Beta][beta]").unwrap();
         app.point = app
             .buffer
-            .document
+            .prepared_document()
             .position(byte, crate::document::Affinity::Before);
         assert_eq!(app.preview_link(false).unwrap().target, "*Beta");
         let hit = app.view.links_on(row).first().unwrap();
@@ -1123,7 +1124,7 @@ mod tests {
         let byte = app.source.find("*Beta][beta]").unwrap();
         app.point = app
             .buffer
-            .document
+            .prepared_document()
             .position(byte, crate::document::Affinity::Before);
         app.poll_link_preview(false, Duration::ZERO);
         let point = app.source_point().cloned();
@@ -1141,7 +1142,7 @@ mod tests {
         app.jump_with_mark(|app| {
             app.point = app
                 .buffer
-                .document
+                .prepared_document()
                 .position(byte + 1, crate::document::Affinity::Before);
         });
         app.poll_link_preview(false, Duration::ZERO);
@@ -1200,7 +1201,7 @@ mod tests {
             let beta = app.source.find("*Beta][beta]").unwrap();
             app.point = app
                 .buffer
-                .document
+                .prepared_document()
                 .position(beta, crate::document::Affinity::Before);
             app.poll_link_preview(false, Duration::ZERO);
             hover_first_link(&mut app);
@@ -1253,7 +1254,7 @@ mod tests {
             app.jump_with_mark(|app| {
                 app.point = app
                     .buffer
-                    .document
+                    .prepared_document()
                     .position(byte + 1, crate::document::Affinity::Before);
             });
             app.poll_link_preview(false, Duration::ZERO);
@@ -1323,7 +1324,7 @@ mod tests {
             path.to_owned(),
         );
         nav.app.set_point_row(nav.app.link_hits()[0].row);
-        nav.app.point = nav.app.buffer.document.position(
+        nav.app.point = nav.app.buffer.prepared_document().position(
             source.find('界').unwrap(),
             crate::document::Affinity::Before,
         );
@@ -1508,7 +1509,7 @@ mod tests {
         let byte = app.source.rfind("*Alpha][beta]").unwrap();
         app.point = app
             .buffer
-            .document
+            .prepared_document()
             .position(byte, crate::document::Affinity::Before);
         app.poll_link_preview(false, Duration::ZERO);
         assert_eq!(

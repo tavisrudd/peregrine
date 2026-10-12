@@ -43,7 +43,7 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
         assert_eq!(crate::text::strip_ansi(&tiny), "Title: ");
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                std::hint::black_box(app.document.card_metadata());
+                std::hint::black_box(app.buffer.prepared_document().card_metadata());
             }
         });
         assert_eq!(allocations, 0, "warm fact lookup must borrow its owner");
@@ -63,7 +63,7 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
     }
     let ordinary = source.replace(":CARD_ID: C483\n", "");
     let app = App::new(&ordinary, Path::new("notes/C483/index.org"), 100, 24);
-    assert!(app.document.card_metadata().is_none());
+    assert!(app.buffer.prepared_document().card_metadata().is_none());
     assert!(crate::text::strip_ansi(&app.rows()[0]).starts_with("Title: A long"));
 }
 

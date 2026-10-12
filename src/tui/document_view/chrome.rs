@@ -203,7 +203,7 @@ impl HeaderOutline for App {
 
 impl ModelineData for App {
     fn modeline_stale(&self) -> bool {
-        self.buffer.document.resource().stale()
+        self.buffer.prepared_document().resource().stale()
     }
     fn modeline_path(&self) -> &str {
         self.entries
@@ -289,7 +289,11 @@ pub(in crate::tui) fn org_title_row(
         return None;
     }
     let title = distinct_org_title(app)?;
-    let state = app.document.card_metadata().and_then(|card| card.state);
+    let state = app
+        .buffer
+        .prepared_document()
+        .card_metadata()
+        .and_then(|card| card.state);
     let available = max_width.saturating_sub(label_width(LABEL));
     let prefix_width = state.map_or(0, |state| label_width(state).saturating_add(1));
     let title = shorten_label(&title, available.saturating_sub(prefix_width));

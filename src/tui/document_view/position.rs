@@ -96,14 +96,14 @@ impl App {
     pub(in crate::tui) fn source_point(&self) -> Option<&crate::document::PreparedPosition> {
         self.point
             .as_ref()
-            .filter(|position| position.revision() == &self.buffer.document.revision())
+            .filter(|position| position.revision() == &self.buffer.prepared_document().revision())
     }
 
     pub(in crate::tui) fn exact_point(&self) -> Option<&crate::document::PreparedPosition> {
         let position = self.source_point()?;
         self.view
             .contains_position(
-                &self.buffer.document,
+                self.buffer.prepared_document(),
                 self.source_byte_base,
                 self.cursor,
                 position,
@@ -115,7 +115,7 @@ impl App {
         self.visual_point = None;
         self.cursor = row;
         self.point = self.view.row_boundary_position(
-            &self.buffer.document,
+            self.buffer.prepared_document(),
             self.source_byte_base,
             row,
             false,
@@ -123,7 +123,7 @@ impl App {
     }
 
     pub(in crate::tui) fn prepared_line_column(&self, byte: usize) -> Option<(usize, usize)> {
-        let document = &self.buffer.document;
+        let document = self.buffer.prepared_document();
         let line = document
             .facts()
             .source_line_offsets
@@ -169,7 +169,7 @@ impl App {
     #[cfg(test)]
     pub(in crate::tui) fn set_prepared_point_from_row_byte(&mut self, row: usize, byte: usize) {
         let Some(position) = self.view.position_at_plain_byte(
-            &self.buffer.document,
+            self.buffer.prepared_document(),
             self.source_byte_base,
             row,
             byte,
@@ -181,7 +181,7 @@ impl App {
 
     pub(in crate::tui) fn retain_exact_mark(&mut self, mark: &Mark) {
         self.point = None;
-        let document = &self.buffer.document;
+        let document = self.buffer.prepared_document();
         if let Some(position) = mark
             .exact
             .as_ref()
@@ -269,10 +269,11 @@ impl App {
             .as_ref()
             .and_then(crate::position::SnapshotPosition::prepared)
         {
-            if let Some(row) =
-                self.view
-                    .row_for_position(&self.buffer.document, self.source_byte_base, position)
-            {
+            if let Some(row) = self.view.row_for_position(
+                self.buffer.prepared_document(),
+                self.source_byte_base,
+                position,
+            ) {
                 return Some(row);
             }
         }
@@ -317,11 +318,11 @@ impl App {
     ) -> Option<crate::document::origins::Origin> {
         if row == self.cursor && self.viewport_preview.is_none() {
             if let Some(position) = self.exact_point() {
-                return self.buffer.document.resolve_position(position);
+                return self.buffer.prepared_document().resolve_position(position);
             }
         }
         let line = self.mark_at(row, self.top)?.source_line;
-        let document = &self.buffer.document;
+        let document = self.buffer.prepared_document();
         let offset = *document
             .facts()
             .source_line_offsets
@@ -332,7 +333,7 @@ impl App {
     pub(in crate::tui) fn editor_origin(&self) -> Option<crate::document::origins::Origin> {
         if self.viewport_preview.is_none() {
             if let Some(position) = self.source_point() {
-                return self.buffer.document.resolve_position(position);
+                return self.buffer.prepared_document().resolve_position(position);
             }
         }
         let line = self.current_mark()?.source_line;
@@ -341,7 +342,7 @@ impl App {
         } else {
             self.editor_position(line)
         };
-        let document = &self.buffer.document;
+        let document = self.buffer.prepared_document();
         let start = *document
             .facts()
             .source_line_offsets
@@ -427,18 +428,30 @@ impl motion::CursorWindow for App {
     }
     fn project_anchor(&self, anchor: cell_map::Hit) -> cursor_visibility::Projection {
         use cursor_visibility::{ProjectedPoint, Projection};
-        let Some(position) = self.buffer.document.position(anchor.byte, anchor.affinity) else {
+        let Some(position) = self
+            .buffer
+            .prepared_document()
+            .position(anchor.byte, anchor.affinity)
+        else {
             return Projection::Unavailable;
         };
         if self
             .view
-            .row_for_position(&self.buffer.document, self.source_byte_base, &position)
+            .row_for_position(
+                self.buffer.prepared_document(),
+                self.source_byte_base,
+                &position,
+            )
             .is_some()
         {
             return Projection::Visible { cell: None };
         }
         self.view
-            .nearest_visible_position(&self.buffer.document, self.source_byte_base, &position)
+            .nearest_visible_position(
+                self.buffer.prepared_document(),
+                self.source_byte_base,
+                &position,
+            )
             .map_or(Projection::Unavailable, |position| Projection::Hidden {
                 proxy: ProjectedPoint {
                     hit: cell_map::Hit {
@@ -450,13 +463,18 @@ impl motion::CursorWindow for App {
             })
     }
     fn install_visibility_anchor(&mut self, hit: cell_map::Hit) {
-        let Some(position) = self.buffer.document.position(hit.byte, hit.affinity) else {
+        let Some(position) = self
+            .buffer
+            .prepared_document()
+            .position(hit.byte, hit.affinity)
+        else {
             return;
         };
-        let Some(row) =
-            self.view
-                .row_for_position(&self.buffer.document, self.source_byte_base, &position)
-        else {
+        let Some(row) = self.view.row_for_position(
+            self.buffer.prepared_document(),
+            self.source_byte_base,
+            &position,
+        ) else {
             return;
         };
         self.cursor = row;
@@ -488,13 +506,17 @@ impl motion::CursorWindow for App {
         };
         let Some(position) = self
             .buffer
-            .document
+            .prepared_document()
             .position(point.target.hit.byte, point.target.hit.affinity)
         else {
             return false;
         };
-        self.view
-            .contains_position(&self.buffer.document, self.source_byte_base, row, &position)
+        self.view.contains_position(
+            self.buffer.prepared_document(),
+            self.source_byte_base,
+            row,
+            &position,
+        )
     }
     fn put_cell_point(&mut self, point: motion::VisualPoint) {
         if !self.cell_point_valid(&point) {
@@ -502,7 +524,7 @@ impl motion::CursorWindow for App {
         }
         let Some(position) = self
             .buffer
-            .document
+            .prepared_document()
             .position(point.target.hit.byte, point.target.hit.affinity)
         else {
             return;
@@ -522,21 +544,22 @@ impl motion::CursorWindow for App {
         if self.tree_visible || self.viewport_preview.is_some() {
             return None;
         }
-        Some((&self.buffer.document, self.source_point()?.byte()))
+        Some((self.buffer.prepared_document(), self.source_point()?.byte()))
     }
     fn put_character_point(&mut self, byte: usize) {
         self.visual_point = None;
         let Some(position) = self
             .buffer
-            .document
+            .prepared_document()
             .position(byte, crate::document::Affinity::Before)
         else {
             return;
         };
-        let Some(row) =
-            self.view
-                .row_for_position(&self.buffer.document, self.source_byte_base, &position)
-        else {
+        let Some(row) = self.view.row_for_position(
+            self.buffer.prepared_document(),
+            self.source_byte_base,
+            &position,
+        ) else {
             return;
         };
         let (start, end) = self.content_range();

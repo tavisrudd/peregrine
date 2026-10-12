@@ -363,7 +363,7 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     );
     assert_eq!(
         nav.app.view.row_for_position(
-            &nav.app.buffer.document,
+            nav.app.buffer.prepared_document(),
             nav.app.source_byte_base,
             nav.app.source_point().unwrap(),
         ),
@@ -542,7 +542,7 @@ fn background_view_replacement_keeps_mark_ring() {
     let origin = app.current_mark().unwrap();
     app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
     app.adopt_stage(App::from_document(
-        &app.buffer.document,
+        app.buffer.prepared_document(),
         Path::new("x.org"),
         80,
         24,

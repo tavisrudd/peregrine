@@ -274,6 +274,9 @@ qualify only when their prepared text supplies actual metadata facts.
 
   =document::Prepared= carries immutable document data and the runtime into
   =DocumentInterpretation=. =SourceInterpretation= owns its runtime directly.
+  Document windows borrow their accepted prepared document and resource handle
+  through named interpretation queries, retaining the same revision and =Arc=
+  identity for attached windows, reload guards and source-origin checks.
   Attached windows and geometry rebuilds reuse that owner; independent buffers
   can share document facts while initializing their own provider from the exact
   host snapshot. Inert navigation placeholders do not create providers.
@@ -423,7 +426,7 @@ qualify only when their prepared text supplies actual metadata facts.
   matching and preview do not own placement;
   a future menu command may request a vertical selection window with an
   adaptive bottom-panel fallback.
-- =src/tui/document_view/position.rs=: document-window point, mark and origin
+- [[file-rev:ecfc0fc5:src/tui/document_view/position.rs][src/tui/document_view/position.rs]]: document-window point, mark and origin
   adapters. It validates retained bytes against the prepared document and maps
   display rows without changing the shared mark ring or movement algorithms.
 - =src/tui/document_view/search.rs=: the document search state accessors, reveal and

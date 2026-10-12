@@ -24,7 +24,7 @@ impl App {
             .iter()
             .find(|hit| hit.start == start && hit.end == end)?;
         Some(HoverWitness {
-            revision: self.buffer.document.revision(),
+            revision: self.buffer.prepared_document().revision(),
             target: (
                 self.source_byte_base.checked_add(hit.drawn.target.0)?,
                 self.source_byte_base.checked_add(hit.drawn.target.1)?,
@@ -37,7 +37,7 @@ impl App {
     /// Keep a hover only when the same source link remains under the pointer.
     pub(super) fn restore_link_hover(&mut self, witness: Option<HoverWitness>) {
         let hovered = witness.and_then(|witness| {
-            if witness.revision != self.buffer.document.revision() || self.tree_only() {
+            if witness.revision != self.buffer.prepared_document().revision() || self.tree_only() {
                 return None;
             }
             let layout = self.frame_layout();
@@ -181,7 +181,7 @@ impl App {
             false,
             self.paragraph_layout,
             self.literals.view(first_byte..last_byte),
-            Some(self.buffer.document.todo_keywords()),
+            Some(self.buffer.prepared_document().todo_keywords()),
         );
         if let Some(row) = org_title_row(
             self,
@@ -550,7 +550,7 @@ impl App {
         self.height = height;
         self.theme_generation = faces::generation();
         self.renderer.set_conversion_facts(
-            self.buffer.document.conversion_facts(),
+            self.buffer.prepared_document().conversion_facts(),
             self.source_byte_base,
         );
         self.renderer.render(
@@ -563,12 +563,12 @@ impl App {
                 highlight_source_blocks: false,
                 layout: self.paragraph_layout,
                 literals: self.literals.view(0..self.source.len()),
-                todo: Some(self.buffer.document.todo_keywords()),
+                todo: Some(self.buffer.prepared_document().todo_keywords()),
             },
             &mut self.view,
         );
         self.view
-            .bind_positions(&self.buffer.document, self.source_byte_base);
+            .bind_positions(self.buffer.prepared_document(), self.source_byte_base);
         self.fallback_unreported = self
             .view
             .fallback
@@ -614,7 +614,7 @@ impl App {
                     .as_ref()
                     .and_then(|point| {
                         self.view.presented_boundary_for_position(
-                            &self.buffer.document,
+                            self.buffer.prepared_document(),
                             self.source_byte_base,
                             point,
                         )
@@ -623,7 +623,7 @@ impl App {
                 let mut session = std::mem::take(&mut self.search_mut().unwrap().session);
                 let mut corpus = super::search::DocumentSearchRows {
                     view: &self.view,
-                    document: &self.buffer.document,
+                    document: self.buffer.prepared_document(),
                     base: self.source_byte_base,
                     row_range: start..end,
                     permit: None,
@@ -663,10 +663,11 @@ impl App {
             }
         }
         if let Some(position) = precise_point {
-            if let Some(row) =
-                self.view
-                    .row_for_position(&self.buffer.document, self.source_byte_base, &position)
-            {
+            if let Some(row) = self.view.row_for_position(
+                self.buffer.prepared_document(),
+                self.source_byte_base,
+                &position,
+            ) {
                 self.cursor = row;
                 self.point = Some(position);
             }

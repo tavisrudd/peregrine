@@ -271,8 +271,8 @@ pub(super) fn support(nav: &Navigation) -> Support {
     }
     Support::for_document(
         nav.app.major_mode,
-        &nav.app.buffer.document,
-        &nav.app.buffer.resource,
+        nav.app.buffer.prepared_document(),
+        nav.app.buffer.resource(),
     )
 }
 
@@ -295,11 +295,11 @@ fn buffer_facts(app: &App) -> Result<(Arc<ResourceData>, SurveyFacts), String> {
         .major_mode
         .survey()
         .ok_or_else(|| "core/survey-mode needs an Org buffer".to_owned())?;
-    let resource = app.buffer.resource.clone();
+    let resource = app.buffer.resource().clone();
     let source = resource
         .text()
         .map_err(|_| "core/survey-mode needs UTF-8 text".to_owned())?;
-    if &*app.buffer.document != source {
+    if &**app.buffer.prepared_document() != source {
         return Err("core/survey-mode needs a file without includes".to_owned());
     }
     let facts = survey.facts(source);
@@ -332,7 +332,7 @@ pub(in crate::tui) struct Lighter {
 /// buffer's text: recomputed only when the buffer, its text or the mode
 /// changes, so an unchanged frame pays two comparisons.
 pub(super) fn refresh_lighter(nav: &mut Navigation) {
-    let key = (active(nav), Arc::as_ptr(&nav.app.buffer.resource) as usize);
+    let key = (active(nav), Arc::as_ptr(nav.app.buffer.resource()) as usize);
     if nav.app.survey_lighter.key != Some(key) {
         let text = lighter(nav);
         nav.app.survey_lighter = Lighter {
@@ -345,7 +345,7 @@ pub(super) fn refresh_lighter(nav: &mut Navigation) {
 /// Point's byte in the buffer's source, for the question at point.
 fn point_offset(app: &App) -> Option<usize> {
     let origin = app.editor_origin()?;
-    Arc::ptr_eq(&origin.source.resource, &app.buffer.resource).then_some(origin.offset)
+    Arc::ptr_eq(&origin.source.resource, app.buffer.resource()).then_some(origin.offset)
 }
 
 /// Move point to the line holding `offset`, revealing it.
@@ -570,7 +570,7 @@ pub(super) fn after_reload(nav: &mut Navigation) -> Option<Command> {
     let landing = nav.survey.landing.take()?;
     if landing.buffer != nav.selected_id
         || nav.source_view.is_some()
-        || nav.app.buffer.resource.text().ok() != Some(landing.text.as_str())
+        || nav.app.buffer.resource().text().ok() != Some(landing.text.as_str())
     {
         nav.survey.queued.clear();
         return None;
@@ -587,7 +587,7 @@ pub(super) fn reload_again(nav: &mut Navigation) -> bool {
     let shown = nav
         .source_view
         .is_none()
-        .then(|| nav.app.buffer.resource.clone());
+        .then(|| nav.app.buffer.resource().clone());
     let Some(landing) = &mut nav.survey.landing else {
         return false;
     };

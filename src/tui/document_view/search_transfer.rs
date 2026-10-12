@@ -266,7 +266,7 @@ impl Capture {
                         exact: Some(crate::position::SnapshotPosition::Prepared(position)),
                         ..
                     } => app.view.presented_boundary_for_position(
-                        &app.buffer.document,
+                        app.buffer.prepared_document(),
                         app.source_byte_base,
                         position,
                     ),
@@ -275,7 +275,7 @@ impl Capture {
                 .unwrap_or((native.line_anchor, 0));
             let mut corpus = super::search::DocumentSearchRows {
                 view: &app.view,
-                document: &app.buffer.document,
+                document: app.buffer.prepared_document(),
                 base: app.source_byte_base,
                 row_range: row_start..row_end,
                 permit: Some(permit),

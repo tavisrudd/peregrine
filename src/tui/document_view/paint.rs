@@ -55,10 +55,9 @@ impl App {
             .positions
             .buffer
             .map(|buffer| self.position_witness(buffer, layout));
-        let search_snapshot = canvas
-            .source_search
-            .as_ref()
-            .map(|_| super::super::cell_map::Snapshot::Prepared(self.buffer.document.revision()));
+        let search_snapshot = canvas.source_search.as_ref().map(|_| {
+            super::super::cell_map::Snapshot::Prepared(self.buffer.prepared_document().revision())
+        });
         let body_start = 0;
         let viewport = layout.rects.body.height;
         let now = Instant::now();
@@ -178,7 +177,7 @@ impl App {
                                 snapshot,
                                 |runs| {
                                     self.view.row_position_runs(
-                                        &self.buffer.document,
+                                        self.buffer.prepared_document(),
                                         row,
                                         self.source_byte_base,
                                         runs,
@@ -375,7 +374,7 @@ impl App {
             &self.buffer.path_label,
             self.buffer.major_mode,
             rect.width,
-            self.buffer.document.resource().stale(),
+            self.buffer.prepared_document().resource().stale(),
             self.survey_lighter.text.as_deref().unwrap_or(""),
         );
         canvas.region(rect).text(0, 0, status, rect.width);

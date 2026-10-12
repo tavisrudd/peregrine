@@ -8025,7 +8025,7 @@ mod tests {
         let other = path.with_extension("org");
         fs::write(&other, "* Other\nbody\n").unwrap();
         let other_app = crate::tui::App::new("* Other\nbody\n", &other, 100, 30);
-        let other_document = other_app.buffer.document.clone();
+        let other_document = other_app.buffer.prepared_document().clone();
         nav.switch_buffer(
             (other.clone(), None),
             Buffer::Document(Box::new(crate::tui::navigation::DocumentBuffer::new(

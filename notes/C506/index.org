@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C506
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C501 follow-up card plan
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a12913-a0e0-723d-a530-b28e23391db2
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-11 Sun 23:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C506 — Explicit buffer interpretation access
 #+date: 2026-10-10
@@ -38,7 +43,7 @@ and one receiver-resolved field family per commit, with constructors, reload
 and state transfer when they consume the same handles. No single =buffer_mut=
 getter.
 
-Owner overlaps: [[file:notes/C383/index.org][equal window ownership]] owns
+Owner overlaps: [[file:../C383/index.org][equal window ownership]] owns
 window records and peer windows; this card must keep peer storage identity and
 leases intact for it.
 
@@ -62,3 +67,51 @@ unchanged; field visibility narrows as callers migrate.
    operations; a window demand release never cancels another window's shared
    service.
 4. Remove =DerefMut=, then =Deref=, each in its own commit.
+
+** Document and resource queries
+:PROPERTIES:
+:ID: org:01a12ed6-c256-72e8-ad39-6f59511dda42
+:ADDED: [2026-10-11 Sun 23:39]
+:END:
+Document-window callers borrow the exact installed preparation and resource
+handle through named interpretation queries. Field visibility is limited to
+its construction and admission subtree; other TUI callers cannot reach those
+fields directly. The exceptional synthetic-origin test fixture has a test-only
+owner operation. Source-view authority and window projection fields remain
+unchanged.
+
+Independent review confirmed that origin, survey, attached-window and staged
+geometry guards preserve their existing references and intentional handle
+clones. Existing stage tests cover rejecting a changed preparation even when
+resource and runtime identity match. The workspace tests, formatting and
+clippy checks pass for this family.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a12ec4-a202-73c6-8286-31e499374efc
+:ADDED: [2026-10-11 Sun 23:20]
+:END:
+2026-10-11. This is the C501 audit's buffer-access follow-up. The implementation
+preserves existing state owners and changes access paths, rather than moving
+peer-window storage or services. Borrowed interpretation queries return the
+exact prepared document and existing resource/runtime handles; intentional
+handle clones remain at their current admission and transfer sites.
+
+The bounded route is immutable document/resource queries; mode and runtime
+queries and lifecycle operations; labels and survey metadata; shared state and
+mark-ring operations; then separate removal commits for =DerefMut= and =Deref=.
+Each coherent field family narrows visibility as its receiver-resolved callers
+migrate. Constructors and reload retain their existing admission handles.
+
+Marks are already a shared ring handle, rather than window-local vector state.
+A transfer must preserve that handle; reload's deliberate rebasing may install
+a fresh ring. Runtime suspension and resumption keep the existing peer checks.
+Retirement means the existing registry/lease invalidation, since the mode
+runtime does not own buffer-record retirement. Window demand release remains
+separate from shared runtime suspension.
+
+Acceptance covers attached-window identity, shared marks, partial-to-whole
+transfer, reload rebasing, mode toggles and stale update results. The retained
+comparison includes the affected draw and search paths without adding query
+clones or allocations. [[file:../C383/index.org][Peer window ownership]] remains
+outside this card.

@@ -95,7 +95,7 @@ impl App {
                 true,
                 self.paragraph_layout,
                 self.literals.view(0..self.source.len()),
-                Some(self.buffer.document.todo_keywords()),
+                Some(self.buffer.prepared_document().todo_keywords()),
             );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
             self.full_matches = None;
@@ -496,7 +496,7 @@ impl App {
                 .or_else(|| {
                     self.source_point().and_then(|point| {
                         self.view.presented_boundary_for_position(
-                            &self.buffer.document,
+                            self.buffer.prepared_document(),
                             self.source_byte_base,
                             point,
                         )
@@ -505,7 +505,7 @@ impl App {
                 .unwrap_or((origin, 0));
             let mut corpus = DocumentSearchRows {
                 view: &self.view,
-                document: &self.buffer.document,
+                document: self.buffer.prepared_document(),
                 base: self.source_byte_base,
                 row_range: self.content_range().0..self.content_range().1,
                 permit: None,
@@ -591,7 +591,7 @@ impl App {
                 if selected.is_some_and(|occurrence| occurrence.row == candidate) {
                     let mut corpus = DocumentSearchRows {
                         view: &self.view,
-                        document: &self.buffer.document,
+                        document: self.buffer.prepared_document(),
                         base: self.source_byte_base,
                         row_range: self.content_range().0..self.content_range().1,
                         permit: None,

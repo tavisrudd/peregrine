@@ -41,7 +41,7 @@ impl AttachedWindow {
                 app.window_id = reference.window;
                 Buffer::Document(Box::new(DocumentBuffer::new(
                     app,
-                    doc.app.buffer.document.clone(),
+                    doc.app.buffer.prepared_document().clone(),
                 )))
             }
             Buffer::Source(source) => {
@@ -82,7 +82,7 @@ impl Navigation {
             app.frame_id = reference.frame;
             Buffer::Document(Box::new(DocumentBuffer::new(
                 app,
-                self.app.buffer.document.clone(),
+                self.app.buffer.prepared_document().clone(),
             )))
         }
     }
@@ -700,7 +700,7 @@ impl AttachedWindow {
                 &doc.app,
                 None,
                 &doc.app.buffer.path,
-                doc.app.buffer.resource.revision.as_deref(),
+                doc.app.buffer.resource().revision.as_deref(),
             ),
             Buffer::Source(view) => {
                 let (path, revision) = view.mark_key();

@@ -1,10 +1,13 @@
 //! Mode-prepared document state, distinct from the window's rendering and point.
-use super::*;
+use crate::document::OutlineDocument;
+use crate::mode::MajorMode;
+use crate::tui::Mark;
+use std::{path::PathBuf, sync::Arc};
 
 pub(in crate::tui) struct DocumentInterpretation {
     pub(in crate::tui) runtime: crate::mode::runtime::Runtime,
-    pub(in crate::tui) document: OutlineDocument,
-    pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
+    pub(super) document: OutlineDocument,
+    pub(super) resource: Arc<crate::resource::ResourceData>,
     /// The buffer's major mode, which prepared `source`.
     pub(in crate::tui) major_mode: &'static MajorMode,
     pub(in crate::tui) path: PathBuf,
@@ -18,6 +21,21 @@ pub(in crate::tui) struct DocumentInterpretation {
 }
 
 impl DocumentInterpretation {
+    /// The exact prepared document shared by this buffer's window projections.
+    pub(in crate::tui) fn prepared_document(&self) -> &OutlineDocument {
+        &self.document
+    }
+
+    /// The accepted resource handle, borrowed without changing its identity.
+    pub(in crate::tui) fn resource(&self) -> &Arc<crate::resource::ResourceData> {
+        &self.resource
+    }
+
+    #[cfg(test)]
+    pub(in crate::tui) fn replace_prepared_document_for_test(&mut self, document: OutlineDocument) {
+        self.document = document;
+    }
+
     /// Same immutable snapshot and the actual shared buffer authorities.
     pub(in crate::tui) fn shares_authorities(&self, other: &Self) -> bool {
         std::ptr::eq(self.major_mode, other.major_mode)

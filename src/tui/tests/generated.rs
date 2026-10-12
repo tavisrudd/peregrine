@@ -83,10 +83,10 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                     let mut nav = Navigation::new(app, None, false, path.to_owned());
                     session = crate::tui::session_data(&messages, &keymap, mode, &defaults);
                     nav.open_generated(Path::new(crate::mode::HELP_PATH), &session, width, 30);
-                    let revision = nav.app.buffer.document.revision();
+                    let revision = nav.app.buffer.prepared_document().revision();
                     let id = nav.selected_id;
                     nav.app.set_point_row(hit.row);
-                    nav.app.point = nav.app.buffer.document.position(
+                    nav.app.point = nav.app.buffer.prepared_document().position(
                         hit.prepared_offset.unwrap(),
                         crate::document::Affinity::Before,
                     );
@@ -137,7 +137,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                     };
                     assert!(job.is_none());
                     assert_eq!(nav.app.current_mark().unwrap().source_line, line);
-                    assert_eq!(nav.app.buffer.document.revision(), revision);
+                    assert_eq!(nav.app.buffer.prepared_document().revision(), revision);
                     assert_eq!(nav.selected_id, id);
                     assert_eq!(
                         nav.filesystem_navigation_context().unwrap().directory,
@@ -146,7 +146,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                     assert!(nav
                         .app
                         .buffer
-                        .document
+                        .prepared_document()
                         .origins()
                         .resolve(hit.prepared_offset.unwrap())
                         .is_none());

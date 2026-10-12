@@ -96,7 +96,7 @@ fn companion_keyword_markers_follow_contents_and_uncached_search_labels() {
                 tree,
                 source: &nav.app.source,
                 literals: nav.app.literals.view(0..nav.app.source.len()),
-                todo: nav.app.buffer.document.todo_keywords(),
+                todo: nav.app.buffer.prepared_document().todo_keywords(),
                 outline: &nav.app.outline,
                 width: nav
                     .app

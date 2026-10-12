@@ -206,7 +206,7 @@ fn a_background_reflow_keeps_the_companion_shown_or_hidden() {
         }
         let builds = app.tree_cache.as_ref().unwrap().lines.builds;
         let mut next = App::from_document_with_runtime(
-            &app.buffer.document,
+            app.buffer.prepared_document(),
             Path::new("stage.org"),
             100,
             30,
@@ -1012,7 +1012,7 @@ fn companion_focus_round_trips_preserve_contents_until_tree_movement() {
                     assert_eq!(app.top, top);
                     assert_eq!(
                         app.view.row_for_position(
-                            &app.buffer.document,
+                            app.buffer.prepared_document(),
                             app.source_byte_base,
                             app.source_point().unwrap(),
                         ),
@@ -1160,7 +1160,7 @@ fn lazy_document_rows_match_the_whole_tree() {
         let full = crate::tui::build_tree_outline(
             &app.source,
             app.literals.view(0..app.source.len()),
-            app.buffer.document.todo_keywords(),
+            app.buffer.prepared_document().todo_keywords(),
             &app.outline,
             app.frame_layout()
                 .companion

@@ -9,8 +9,8 @@ impl App {
         let hovered = previous.capture_link_hover();
         if self
             .buffer
-            .document
-            .shares_prepared(&previous.buffer.document)
+            .prepared_document()
+            .shares_prepared(previous.buffer.prepared_document())
         {
             self.cursor_visibility = previous.cursor_visibility.clone();
             self.visual_point = previous.visual_point.clone();
@@ -33,8 +33,8 @@ impl App {
         // snapshot identity establishes that its fold projection is still current.
         if self
             .buffer
-            .document
-            .shares_prepared(&previous.buffer.document)
+            .prepared_document()
+            .shares_prepared(previous.buffer.prepared_document())
             && self.source_byte_base == previous.source_byte_base
             && self.source.len() == previous.source.len()
             && self.show_drawers == previous.show_drawers
@@ -71,8 +71,8 @@ impl App {
         previous.carry_current_line(&mut self);
         if self
             .buffer
-            .document
-            .shares_prepared(&previous.buffer.document)
+            .prepared_document()
+            .shares_prepared(previous.buffer.prepared_document())
         {
             self.entries = previous.entries.take();
             let layout = self.frame_layout();
@@ -125,7 +125,7 @@ mod tests {
         assert!(app.hovered_link.is_some());
         assert_eq!(app.preview_link(true).unwrap().target, "file:target.org");
         let stage = App::from_document_with_runtime(
-            &app.buffer.document,
+            app.buffer.prepared_document(),
             path,
             100,
             30,
@@ -145,7 +145,7 @@ mod tests {
         app.poll_link_preview(false, std::time::Duration::ZERO);
         let owner = std::ptr::from_ref(app.link_preview.as_deref().unwrap());
         let stage = App::from_document_with_runtime(
-            &app.buffer.document,
+            app.buffer.prepared_document(),
             path,
             54,
             30,
@@ -223,7 +223,7 @@ mod tests {
         assert!(app.current_line_frame().background().is_none());
         app.cursor += 1;
         let stage = App::from_document_with_runtime(
-            &app.buffer.document,
+            app.buffer.prepared_document(),
             path,
             54,
             30,
