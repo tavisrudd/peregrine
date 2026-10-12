@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C433
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: C-<mouse click> in the outline tree selects the clicked node and hides the tree.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 11:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 11:49]
+  Note: Implemented and verified in 0251dcdb.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -106,7 +110,8 @@ widths; a 210-column split also lands the other window's node and hides only
 that window's tree. Independent review found no remaining duplicate behavior
 or admission defect.
 
-Retained release comparison against clean =171a7a18= uses Rust 1.99.0, six
+Retained release comparison of implementation =0251dcdb= against clean
+=171a7a18= uses Rust 1.99.0, six
 interleaved rounds, six input-path layouts, CPU 18 and address randomization
 turned off. The candidate contains this implementation and unrelated card prose
 in =notes/C516/index.org=, which changes no runtime source. Decorated notebook

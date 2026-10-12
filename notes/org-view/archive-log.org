@@ -404,6 +404,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-12 Mon 08:42] [[file:../C520/index.org][C520]] — 8f0802ee excludes synthetic preambles through the shared header collector; all gates pass.
 - [2026-10-12 Mon 09:58] [[file:../C340/index.org][C340]] — 52652a69: preamble-only header allocation; tests, terminal checks and performance review pass.
 - [2026-10-12 Mon 11:17] [[file:../C479/index.org][C479]] — Implemented and verified in fcf77faa.
+- [2026-10-12 Mon 11:49] [[file:../C433/index.org][C433]] — Implemented and verified in 0251dcdb.
 * meta
 :PROPERTIES:
 :LANE:     org-view
