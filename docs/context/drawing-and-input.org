@@ -752,6 +752,24 @@ wake. Tree-only views and viewport previews always answer with point.
   the next frame); Esc/=C-g= activates the opening stack again, RET keeps and
   saves the shown one.
 
+* Interpretation access
+:PROPERTIES:
+:ID: org:01a12f08-da51-758f-bc33-411b3852678d
+:ADDED: [2026-10-12 Mon 00:34]
+:END:
+Document-window callers use explicit interpretation queries for prepared facts,
+resource identity, mode runtime, labels, canonical state and the shared mark ring.
+=App= has no dereference adapter to its interpretation. Fields are restricted to
+the document_view owner subtree; external callers use named queries and operations.
+Window point, projection, viewport and zoom remain on =App=.
+
+The interpretation lends existing authorities rather than copying them. Stage
+and attached-window admission share canonical state and mark storage; replacement
+transfers can move a ring handle, while reload creates independently mapped marks.
+=ModeRuntimeOwner= implements lifecycle delegation once for document and source
+interpretations. Window demand release and registry lease retirement retain their
+separate existing owners.
+
 * Preview source lookup
 :PROPERTIES:
 :ID: org:01a1190c-e556-74fc-a8a8-b8662eace943

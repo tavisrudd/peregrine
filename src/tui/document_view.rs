@@ -18,13 +18,6 @@ mod shared;
 pub(in crate::tui) mod viewport_preview;
 use interpretation::DocumentInterpretation;
 
-impl std::ops::Deref for App {
-    type Target = DocumentInterpretation;
-    fn deref(&self) -> &Self::Target {
-        &self.buffer
-    }
-}
-
 /// A queued change carries its planning baseline, rather than granting a
 /// window's complete fold snapshot authority over peer edits.
 #[derive(Clone, Debug, PartialEq)]

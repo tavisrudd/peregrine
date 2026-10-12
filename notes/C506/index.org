@@ -52,10 +52,15 @@ Gate: each migrated field family is reached through its named authority;
 are explicit; peer-window storage, leases and late-result invalidation are
 unchanged; field visibility narrows as callers migrate.
 
-* TODO Explicit buffer interpretation access
+* DONE Explicit buffer interpretation access
 :PROPERTIES:
 :ID: org:01a12913-a0e0-723d-a530-b28bd80b218d
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 00:50] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 1. Replace interpretation-field reads at production callers with borrowed
@@ -75,7 +80,7 @@ unchanged; field visibility narrows as callers migrate.
 :END:
 Document-window callers borrow the exact installed preparation and resource
 handle through named interpretation queries. Field visibility is limited to
-its construction and admission subtree; other TUI callers cannot reach those
+the document_view owner subtree; other TUI callers cannot reach those
 fields directly. The exceptional synthetic-origin test fixture has a test-only
 owner operation. Source-view authority and window projection fields remain
 unchanged.
@@ -117,7 +122,8 @@ ownership and allocation behavior; source-view fields remain unchanged.
 
 Independent review found no added allocations in the preview polling and painting
 loop. One full-suite run observed a single allocation in its zero-allocation
-regression; isolated candidate and retained-control runs passed repeatedly. The retained candidate's full unit suite and the repeated workspace run pass without changing the test's
+regression; isolated candidate and retained-control runs passed repeatedly. The retained candidate's full unit suite and the repeated workspace run pass
+without changing the test's
 allocation ceiling. The original intermittent observation remains unattributed.
 
 ** Query comparison
@@ -131,7 +137,7 @@ queries, about an hour after the card began. The clean control is
 the candidate contains the source later committed in
 [[file-rev:88dfce98:src/tui/document_view/interpretation.rs][the query boundary]].
 It was retained from a dirty tree on 1b53c9c8; the unrelated dirty card
-[[file:../C516/index.org][the split-layout card]] was preserved and excluded from these commits.
+[[file:../C516/index.org][the folded-point card]] was preserved and excluded from these commits.
 Borrowed queries should add no allocation or work; the lifecycle capability
 adds one selected-runtime dispatch rather than a new per-row algorithm. Six interleaved orders with an A/A
 null use Rust 1.99 release builds, pinned CPU 18 and colored README and window-plan
@@ -150,8 +156,8 @@ bound on the shared host or isolate the selected-runtime trait call's cost.
 Fold, drawer and fill-column callers borrow the same canonical state through
 =shared_state=. Stage adoption and attached-window construction carry the same
 Arc through a named owner operation; identity checks use the owner predicate.
-Only constructors and reload admission inside the interpretation owner can write
-the field directly. The fold arbitration and generation algorithms are unchanged.
+Field visibility is limited to the document_view owner subtree; only its
+constructors and reload admission retain direct writes. The fold arbitration and generation algorithms are unchanged.
 
 Independent review confirmed the existing peer, staged-adoption and cancelled
 reload regressions still compare the actual shared authority. Borrowed queries
@@ -184,6 +190,59 @@ checks pass for this family.
 cross named owner operations or remain inside construction and reload admission.
 Independent review found no residual mutable reach-through; the full workspace
 checks verify the removed adapter has no remaining caller.
+
+** Explicit interpretation boundary
+:PROPERTIES:
+:ID: org:01a12f06-8406-766e-aa24-bc19b634fc02
+:ADDED: [2026-10-12 Mon 00:31]
+:END:
+=App= no longer dereferences to its interpretation. All queries and operations
+name their buffer authority; field visibility is limited to the document_view owner
+subtree. Window projection state remains local. Independent review
+found no remaining implicit access, and compilation verifies both adapters can
+be removed separately. Peer storage, stage identity, leases and cancellation
+retain their existing rules.
+
+** Final comparison and terminal gate
+:PROPERTIES:
+:ID: org:01a12f0f-ab97-752a-83a6-4343799aac39
+:ADDED: [2026-10-12 Mon 00:41]
+:END:
+The complete interpretation boundary uses the original clean d8a568fd control
+and a Rust 1.99 release candidate retained from b68851e2 with only the remaining
+Deref removal and documentation edits. The foreign C516 card remains dirty and
+outside the implementation. Six interleaved orders with an A/A null, pinned CPU
+18 and six input-path layouts preserve colored output parity at widths 100 and
+54. Median instruction ratios are 0.99869–1.00140; cycle ratios vary across rounds,
+and neither metric establishes a change beyond the null/layout variation.
+
+Source-scroll output parity passes. Median frames are 24–31 microseconds; isolated
+frames exceed eight milliseconds in both candidate and null, so this shared-host
+run does not establish an absolute latency bound. All picker arms complete their
+final selections and previews at both widths, with timing differences within
+control/null variation. Query dispatch, shared-state access and ring operations
+add no per-row loop or allocation. Existing warmed allocation regressions pass.
+
+The completed-frame core event checker passes at widths 100 and 54. A private
+terminal exercises split peers, search/mark return and raw-mode round trips;
+opened desktop and phone screenshots show aligned Unicode, links and modelines.
+The affected frame-consistency gate checks Org and Markdown folds, narrowing and
+staged updates at both widths: no findings and no unmatched reference rows.
+
+The fixed corpus for both retained comparisons is:
+| Document                 | SHA-256                                                          |
+|--------------------------+------------------------------------------------------------------|
+| README.md                | 6db762e8ecbbe15eadc8f654242a0799a6a9494e12624d2217bac9d7196c4dd3 |
+| Window and position plan | 169fb77ffc578727be48a121527cf933dfa2c5994f642a3fc6170683259d0d28 |
+
+Reproduction uses [[file-rev:b68851e2:scripts/retain-bin.sh][retained release builds with tests]]
+and [[file-rev:b68851e2:scripts/bench_ab.py][the comparison harness]], with README and
+the window plan as =--doc= inputs, =--synthetic-blocks 0=, widths 100 and 54,
+six rounds and CPU 18. The source-scroll fixture is
+[[file-rev:c6416e1d:src/tui.rs][the fixed source snapshot]] at sizes 100x30 and 54x30
+for three rounds. Picker cases use 200 files, 100 lines, 30 keys and a twelve
+millisecond interval at the same sizes. These results validate the aggregate
+boundary; they do not isolate the selected-runtime trait call's cost.
 
 * COMMENT grooming
 :PROPERTIES:

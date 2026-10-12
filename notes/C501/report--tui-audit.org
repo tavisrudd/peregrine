@@ -1556,6 +1556,10 @@ Allowed paths: Document interpretation and buffer owner APIs, App facade, and on
 Gate: Each migrated buffer field family is accessed through its named authority; peer-window
 storage/leases and late-result invalidation remain intact.
 
+Implementation evidence: [[file:../C506/index.org][explicit interpretation access]]
+replaces both App dereference adapters with borrowed queries and named owner
+operations. Interpretation fields are restricted to the document_view owner subtree; shared mark and canonical-state identity remains unchanged.
+
 ** Canonical fold operations
 :PROPERTIES:
 :ID: org:01a1283f-833f-76b5-8dbe-09bd3cb9e417
