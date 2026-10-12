@@ -101,22 +101,23 @@ Stage waiting (one group):
 Follow-ups of the C501 audit, in dependency order. One card active at a time;
 each removes its import-guard exceptions where applicable.
 
-The [[file:../C530/index.org][current root audit]] adds the following bounded
-continuation. Existing semantic cards retain their own gates; their inclusion
-does not activate parked ownership redesigns.
+Continue the [[file:../C530/index.org][current root audit]] with C531 first.
+The order below combines bounded extractions with their existing semantic
+prerequisites. Predecessor gates must pass before dependent work starts;
+parked ownership redesigns retain their current status.
 
 - [[file:../C531/index.org][C531]] — Extract Git revision resource loading.
 - [[file:../C532/index.org][C532]] — Separate prepared target selection and headless output.
 - [[file:../C533/index.org][C533]] — Extract shared pulse and frame echo composition.
 - [[file:../C534/index.org][C534]] — Separate session bootstrap and terminal cleanup.
-- [[file:../C535/index.org][C535]] — Extract complete-frame presentation transaction.
-- [[file:../C344/index.org][C344]] — Move external link handoff and resolution off UI.
-- [[file:../C179/index.org][C179]] — Shared hover state and link activation.
+- [[file:../C535/index.org][C535]] — Extract complete-frame presentation transaction; after C533 and C534.
+- [[file:../C344/index.org][C344]] — Move external link handoff and resolution off the UI; after C531.
+- [[file:../C179/index.org][C179]] — Shared hover state and link activation; after C344.
 - [[file:../C362/index.org][C362]] — One command routing for M-x and keys.
-- [[file:../C141/index.org][C141]] — Keys outside the keymap.
-- [[file:../C367/index.org][C367]] — One fold-children command.
-- [[file:../C536/index.org][C536]] — Place pending operations and readiness with their owners.
-- [[file:../C537/index.org][C537]] — Assemble the runner from named phases and input arbitration.
+- [[file:../C141/index.org][C141]] — Keys outside the keymap; after C362.
+- [[file:../C367/index.org][C367]] — One fold-children command; after C362 and C141.
+- [[file:../C536/index.org][C536]] — Place pending operations and readiness with their owners; after C535, C344 and C179.
+- [[file:../C537/index.org][C537]] — Assemble the runner from named phases and input arbitration; after C534, C535, C536, C362 and C141.
 
 
 ** 4. User requests and decided designs
