@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C524
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: support ov docs/context/background-work.org:396:19 and file:line arguments; take this immediately after the preceding shell location preservation/resume fix.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 12:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 13:28]
+  Note: Source-location startup implemented and verified in f11e1437; empty document boundary follow-up is C527
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
