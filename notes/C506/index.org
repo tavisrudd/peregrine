@@ -150,6 +150,24 @@ Independent review confirmed the existing peer, staged-adoption and cancelled
 reload regressions still compare the actual shared authority. Borrowed queries
 add no handle clones or allocation. The workspace checks pass for this family.
 
+** Shared mark-ring operations
+:PROPERTIES:
+:ID: org:01a12efd-72ee-710b-8f9e-7d38f19da689
+:ADDED: [2026-10-12 Mon 00:22]
+:END:
+Callers use the existing ring's synchronized operations through a borrowed
+=marks= query. Named sharing and transfer operations preserve handle identity;
+transferring the handle leaves a fresh empty ring in the previous interpretation.
+Reload still installs independently mapped marks, while attached windows and
+stage adoption retain shared storage. Snapshot and take-contents operations keep
+their existing navigation policies and intentional allocations.
+
+The ownership regression verifies that transfer preserves the peer's storage
+and contents, the previous interpretation receives an independent ring, and a
+fresh mapped installation does not mutate the peer. Independent review checks
+all lifecycle transfers and leaves source-view storage unchanged. Workspace
+checks pass for this family.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a12ec4-a202-73c6-8286-31e499374efc

@@ -21,7 +21,7 @@ impl App {
         self.link_preview_min_columns = previous.link_preview_min_columns;
         self.frame_id = previous.frame_id;
         self.window_id = previous.window_id;
-        self.buffer.marks = previous.buffer.marks.clone();
+        self.buffer.share_marks_from(&previous.buffer);
         self.buffer.carry_runtime_from(&previous.buffer);
         self.buffer.share_state_from(&previous.buffer);
         self.fold_snapshot = baseline;

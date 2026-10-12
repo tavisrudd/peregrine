@@ -278,7 +278,7 @@ fn header_breadcrumb_fits_and_clicks_ancestors() {
     });
     assert!(handled && redraw);
     assert_eq!(app.heading_at_cursor().unwrap().title, "Root decision");
-    assert_eq!(app.buffer.marks, vec![origin]);
+    assert_eq!(*app.buffer.marks(), vec![origin]);
 }
 
 const LINKED_TITLE: &str = "* Top card\n** Context [[id:org:abc][L:26]] and *bold*\n";

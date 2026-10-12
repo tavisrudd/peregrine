@@ -41,7 +41,7 @@ impl State {
             let (folded, _) = app.reload_fold_snapshot();
             Arc::new(super::super::state_transfer::BufferLayout {
                 folds: folded,
-                marks: app.buffer.marks.snapshot(),
+                marks: app.buffer.marks().snapshot(),
             })
         });
         let narrowed = app
@@ -151,7 +151,7 @@ impl State {
                             && left.source_column == right.source_column
                     }
                 })
-            && app.buffer.marks.matches(&self.buffer.marks)
+            && app.buffer.marks().matches(&self.buffer.marks)
             && self.layout.scope == narrowed
             && self.layout.companion.shown
                 == app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown)
@@ -292,7 +292,7 @@ impl State {
                     marks.push(map.mark(mark, permit)?);
                 }
             }
-            app.buffer.marks = marks.into();
+            app.buffer.install_fresh_marks(marks);
         }
         // Retain the minor-mode intent, not the old preview's origin, selection,
         // cached providers or pending jobs. The next poll derives fresh facts
@@ -1038,7 +1038,7 @@ mod tests {
         previous.select_search_match(false);
         previous.take_search();
         let saved = previous.current_mark().unwrap();
-        previous.buffer.marks.push(saved.clone());
+        previous.buffer.marks().push(saved.clone());
         let state = State::capture(&mut previous, false);
         let permit = WorkerPermit::for_test();
         let new = make("* New\npreamble\nλ selected\n");

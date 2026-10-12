@@ -247,7 +247,7 @@ fn companion_commands_preview_without_marks_and_restore_origin() {
         );
         assert!(app.top > 0);
         assert!(
-            app.buffer.marks.is_empty(),
+            app.buffer.marks().is_empty(),
             "preview movement does not push marks"
         );
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
@@ -258,7 +258,7 @@ fn companion_commands_preview_without_marks_and_restore_origin() {
         app.tree_cache.as_mut().unwrap().cursor = 50;
         window::synchronize_companion(&mut app);
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.buffer.marks, vec![origin]);
+        assert_eq!(*app.buffer.marks(), vec![origin]);
         assert!(!app.tree_only());
         assert_eq!(app.frame_layout().companion.is_some(), width == 100);
         app.move_point(-4);
@@ -486,7 +486,7 @@ fn inactive_companion_visit_waits_for_a_fold_without_taking_focus() {
     assert!(!nav.app.tree_only());
     assert!(!nav.app.tree_cache.as_ref().unwrap().state.accepting);
     assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Child");
-    assert_eq!(nav.app.buffer.marks, vec![origin]);
+    assert_eq!(*nav.app.buffer.marks(), vec![origin]);
 }
 
 #[test]
@@ -839,13 +839,13 @@ fn companion_accept_and_cancel_survive_an_unfinished_fold_stage() {
                 nav.app.current_mark().unwrap().source_line,
                 origin.source_line
             );
-            assert!(nav.app.buffer.marks.is_empty());
+            assert!(nav.app.buffer.marks().is_empty());
         } else {
             assert_eq!(
                 nav.app.heading_at_cursor().unwrap().offset,
                 nav.app.outline[1].offset
             );
-            assert_eq!(nav.app.buffer.marks, vec![origin]);
+            assert_eq!(*nav.app.buffer.marks(), vec![origin]);
         }
     }
 }

@@ -551,6 +551,9 @@ qualify only when their prepared text supplies actual metadata facts.
   monitoring uses this snapshot rather than the selected buffer's stored resource.
 - =src/tui/navigation.rs=: what the window shows, return history, the global mark ring
   and buried buffers. Every file switch goes through =Navigation::switch_buffer=.
+  Moving a document interpretation carries its mark-ring handle so attached
+  peers retain the same marks; leaving marks for session-wide file history
+  takes the ring's contents while keeping that buffer-local handle.
   Burying retains that window's companion even while its tree is hidden.
   Pausing one source window suspends its syntax demand; the shared worker parks
   with bounded checkpoints when no window demands rows. Dropping the last

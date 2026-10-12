@@ -17,10 +17,30 @@ pub(in crate::tui) struct DocumentInterpretation {
     /// Whether the file asks for `core/survey-mode` when it opens.
     pub(super) survey_on_open: bool,
     pub(super) shared: Arc<super::shared::SharedDocumentState>,
-    pub(in crate::tui) marks: super::super::mark_ring::MarkRing<Mark>,
+    pub(super) marks: super::super::mark_ring::MarkRing<Mark>,
 }
 
 impl DocumentInterpretation {
+    /// The buffer-local ring; its own operations synchronize shared mark contents.
+    pub(in crate::tui) fn marks(&self) -> &super::super::mark_ring::MarkRing<Mark> {
+        &self.marks
+    }
+
+    /// Attach a window or stage to the same ring storage, not a mark snapshot.
+    pub(in crate::tui) fn share_marks_from(&mut self, other: &Self) {
+        self.marks = other.marks.clone();
+    }
+
+    /// Move a ring handle to a replacement view and leave a fresh empty ring.
+    pub(in crate::tui) fn transfer_marks_from(&mut self, other: &mut Self) {
+        self.marks = std::mem::take(&mut other.marks);
+    }
+
+    /// Install independently mapped marks on a fresh buffer authority.
+    pub(in crate::tui) fn install_fresh_marks(&mut self, marks: Vec<Mark>) {
+        self.marks = marks.into();
+    }
+
     /// The canonical fold, drawer and fill-column state shared by this buffer.
     pub(in crate::tui) fn shared_state(&self) -> &super::shared::SharedDocumentState {
         &self.shared

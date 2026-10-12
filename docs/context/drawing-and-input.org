@@ -214,6 +214,11 @@ wake. Tree-only views and viewport previews always answer with point.
   the same =Arc= through =share_state_from=. Reload preparation installs a new
   owner-local authority before publication. =shares_state_with= checks exact
   peer identity without lending an owned handle.
+  =marks= lends the synchronized buffer-local ring. Attached windows and
+  adopted stages share its handle through =share_marks_from=; replacement views
+  move that handle through =transfer_marks_from=, leaving a fresh empty ring in
+  the old interpretation. Reload installs independently mapped marks with
+  =install_fresh_marks=, so a retained peer keeps its original ring.
   A scalar canonical-fold lookup lets fold-return eligibility use peer changes
   without refreshing or moving the window's painted point. App keeps section
   text/facts/literal maps and source bases, point, viewport,

@@ -689,7 +689,7 @@ mod tests {
         let reload = pending(&mut nav);
         assert!(finish(&mut nav, reload));
         let shared = nav.app.buffer.shared_state() as *const _;
-        let primary_marks = nav.app.buffer.marks.clone();
+        let primary_marks = nav.app.buffer.marks().clone();
         let peer = nav.attached_window_mut(reference).unwrap();
         let Buffer::Document(doc) = &mut peer.view else {
             panic!("reloaded document peer");
@@ -700,7 +700,7 @@ mod tests {
             point.source_line + 1
         );
         assert!(doc.app.narrowed_to.is_some());
-        doc.app.buffer.marks.push(point.clone());
+        doc.app.buffer.marks().push(point.clone());
         assert!(primary_marks.snapshot().contains(&point));
     }
 
@@ -746,7 +746,7 @@ mod tests {
                     doc.app.set_fold(Some(true));
                 }
                 "mark" => {
-                    doc.app.buffer.marks.push(doc.app.current_mark().unwrap());
+                    doc.app.buffer.marks().push(doc.app.current_mark().unwrap());
                 }
                 _ => unreachable!(),
             }

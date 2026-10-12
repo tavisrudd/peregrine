@@ -190,7 +190,7 @@ impl App {
             .as_ref()
             .map(super::super::entry_view::EntryWindow::attached);
         view.buffer.share_state_from(&self.buffer);
-        view.buffer.marks = self.buffer.marks.clone();
+        view.buffer.share_marks_from(&self.buffer);
         view.fold_generation = u64::MAX;
         view.synchronize_buffer_state();
         view.reflow(width, height);

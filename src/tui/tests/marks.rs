@@ -16,18 +16,18 @@ fn mark_ring_pops_jumps_in_order_without_recording_scrolls() {
     let mut app = App::new(&source, Path::new("x.org"), 80, 12);
     app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
     app.key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));
-    assert!(app.buffer.marks.is_empty());
+    assert!(app.buffer.marks().is_empty());
     let first = app.current_mark().unwrap();
     app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
-    assert_eq!(app.buffer.marks, vec![first.clone()]);
+    assert_eq!(*app.buffer.marks(), vec![first.clone()]);
     let second = app.current_mark().unwrap();
     app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
-    assert_eq!(app.buffer.marks, vec![first.clone(), second.clone()]);
+    assert_eq!(*app.buffer.marks(), vec![first.clone(), second.clone()]);
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark().unwrap().source_line, second.source_line);
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark(), Some(first));
-    assert!(app.buffer.marks.is_empty());
+    assert!(app.buffer.marks().is_empty());
 }
 
 #[test]
@@ -39,10 +39,10 @@ fn heading_keys_push_marks_only_when_the_point_moves() {
     };
     for (key, expected) in [('k', 1), ('k', 2), ('u', 3), ('l', 4), ('h', 5), ('j', 6)] {
         press(&mut app, key);
-        assert_eq!(app.buffer.marks.len(), expected, "key {key}");
+        assert_eq!(app.buffer.marks().len(), expected, "key {key}");
     }
     press(&mut app, 'u');
-    assert_eq!(app.buffer.marks.len(), 6);
+    assert_eq!(app.buffer.marks().len(), 6);
     press(&mut app, 'b');
     assert_eq!(app.heading_at_cursor().unwrap().title, "First");
 }
@@ -58,14 +58,14 @@ fn clicking_content_line_pushes_mark_but_scrolling_does_not() {
         modifiers: KeyModifiers::NONE,
     };
     assert!(app.mouse(click));
-    assert_eq!(app.buffer.marks, vec![origin.clone()]);
+    assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
     assert!(app.mouse(click));
-    assert_eq!(app.buffer.marks, vec![origin.clone()]);
+    assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
     assert!(app.mouse(MouseEvent {
         kind: MouseEventKind::ScrollUp,
         ..click
     }));
-    assert_eq!(app.buffer.marks, vec![origin.clone()]);
+    assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark(), Some(origin));
 }
@@ -79,19 +79,19 @@ fn accepted_search_and_tree_jump_push_marks_but_cancel_does_not() {
         app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
     }
     app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert_eq!(app.buffer.marks, vec![origin.clone()]);
+    assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark(), Some(origin.clone()));
 
     app.start_search(1);
     app.key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
     app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-    assert!(app.buffer.marks.is_empty());
+    assert!(app.buffer.marks().is_empty());
 
     app.enter_tree();
     app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
     app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert_eq!(app.buffer.marks, vec![origin.clone()]);
+    assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark(), Some(origin.clone()));
 
@@ -100,7 +100,7 @@ fn accepted_search_and_tree_jump_push_marks_but_cancel_does_not() {
         app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
     }
     app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert_eq!(app.buffer.marks, vec![origin.clone()]);
+    assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark(), Some(origin));
 }
@@ -267,7 +267,7 @@ fn b_after_fold_uses_fold_return_and_preserves_mark_ring() {
     app.set_fold(Some(false));
     crate::tui::restore_fold_point(&mut app, &saved);
     assert_eq!(app.current_mark(), Some(before));
-    assert!(app.buffer.marks.is_empty());
+    assert!(app.buffer.marks().is_empty());
     assert!(!crate::tui::pop_mark_unfolds_fold(&app, Some(&saved)));
     assert!(!crate::tui::pop_mark_unfolds_fold(&app, None));
     app.set_fold(Some(true));
@@ -321,11 +321,11 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     let folded_point = app.current_mark().unwrap();
     let mut nav = Navigation::new(app, None, false, path.to_owned());
     nav.fold_return = Some(saved.clone());
-    nav.app.buffer.marks.push(before.clone());
+    nav.app.buffer.marks().push(before.clone());
     nav.app.record_resize(54, 12);
     nav.stage_rx = Some(spawn_view_update(&nav.app));
     let folded = nav.app.folded.clone();
-    let marks = nav.app.buffer.marks.snapshot();
+    let marks = nav.app.buffer.marks().snapshot();
     let mut screen = ScreenSize {
         width: 54,
         height: 12,
@@ -337,7 +337,7 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     );
     assert_eq!(nav.stage_wait, Some(ViewCommand::UnfoldEntry));
     assert_eq!(nav.app.folded, folded);
-    assert_eq!(nav.app.buffer.marks.snapshot(), marks);
+    assert_eq!(nav.app.buffer.marks().snapshot(), marks);
     assert_eq!(nav.app.current_mark(), Some(folded_point));
 
     land_stage(&mut nav);
@@ -369,7 +369,7 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
         ),
         Some(nav.app.cursor)
     );
-    assert_eq!(nav.app.buffer.marks.snapshot(), marks);
+    assert_eq!(nav.app.buffer.marks().snapshot(), marks);
 
     // A normal mark pop remains the named command's ordinary action.
     assert!(!crate::tui::pop_mark_unfolds_fold(
@@ -384,7 +384,7 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
         None
     );
     assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
-    assert_eq!(nav.app.buffer.marks.snapshot(), marks);
+    assert_eq!(nav.app.buffer.marks().snapshot(), marks);
     land_stage(&mut nav);
     let (ran, mark_event) = run_waiting_command(&mut nav, &document, None, screen);
     assert!(ran);
@@ -392,7 +392,7 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
         panic!("ordinary mark pop should pass through to the window");
     };
     assert!(!nav.app.key(mark_key));
-    assert!(nav.app.buffer.marks.is_empty());
+    assert!(nav.app.buffer.marks().is_empty());
 }
 
 #[test]
@@ -433,7 +433,7 @@ fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
     let folded_point = app.current_mark().unwrap();
     let mut nav = Navigation::new(app, None, false, path.to_owned());
     nav.fold_return = Some(saved.clone());
-    nav.app.buffer.marks.push(saved_point);
+    nav.app.buffer.marks().push(saved_point);
     let mut peer = nav.app.attached_view(25, 12, None);
     assert!(peer.folded.contains(&child));
 
@@ -462,7 +462,7 @@ fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
     peer.reflow(25, 12);
     nav.app.record_resize(54, 12);
     nav.stage_rx = Some(spawn_view_update(&nav.app));
-    let marks = nav.app.buffer.marks.snapshot();
+    let marks = nav.app.buffer.marks().snapshot();
     let screen = ScreenSize {
         width: 54,
         height: 12,
@@ -472,7 +472,7 @@ fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
         None
     );
     assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
-    assert_eq!(nav.app.buffer.marks.snapshot(), marks);
+    assert_eq!(nav.app.buffer.marks().snapshot(), marks);
     assert_eq!(nav.app.current_mark(), Some(folded_point));
 
     // A later peer edit cannot reinterpret the already queued command.
@@ -485,9 +485,9 @@ fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
         panic!("the resolved ordinary pop should replay its mark key");
     };
     assert_eq!(mark_key.code, KeyCode::Char('b'));
-    assert_eq!(nav.app.buffer.marks.snapshot(), marks);
+    assert_eq!(nav.app.buffer.marks().snapshot(), marks);
     assert!(!nav.app.key(mark_key));
-    assert!(nav.app.buffer.marks.is_empty());
+    assert!(nav.app.buffer.marks().is_empty());
 }
 
 #[test]
@@ -547,7 +547,7 @@ fn background_view_replacement_keeps_mark_ring() {
         80,
         24,
     ));
-    assert_eq!(app.buffer.marks, vec![origin.clone()]);
+    assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark(), Some(origin));
 }

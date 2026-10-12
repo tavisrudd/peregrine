@@ -39,7 +39,7 @@ fn drawer_reveals_drop_the_search_cache_rendered_without_drawers() {
     app.set_fold(Some(true));
     assert_eq!(search(&mut app, "body"), 1);
     let mark = app.mark_for_line(3, 0, 0).unwrap();
-    app.buffer.marks.push(mark);
+    app.buffer.marks().push(mark);
     assert!(app.pop_mark());
     let a = app.outline[0].offset;
     app.select_heading(a);

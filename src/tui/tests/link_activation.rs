@@ -238,7 +238,7 @@ fn org_enter_and_click_share_destination_marks_and_landing() {
             assert!(job.is_none());
             assert_eq!(nav.app.current_mark().unwrap().source_line, 3);
             assert_eq!(nav.app.link_flash.as_ref().unwrap().line, 3);
-            outcomes.push((nav.app.current_mark(), nav.app.buffer.marks.snapshot()));
+            outcomes.push((nav.app.current_mark(), nav.app.buffer.marks().snapshot()));
             nav.app.discard_current_mark();
             assert!(nav.app.pop_mark());
             assert_eq!(nav.app.current_mark().unwrap().source_line, 2);
@@ -273,7 +273,7 @@ fn org_enter_without_a_link_leaves_folds_and_point_unchanged() {
             .is_none());
             assert_eq!(nav.app.current_mark(), point);
             assert_eq!(nav.app.folded, folds);
-            assert!(nav.app.buffer.marks.is_empty());
+            assert!(nav.app.buffer.marks().is_empty());
         }
     }
 }
@@ -344,9 +344,9 @@ fn link_marks_keep_both_ends_and_skip_current_landing() {
     assert!(!app.expire_link_flash(started + Duration::from_millis(8)));
     assert!(app.expire_link_flash(started + Duration::from_millis(16)));
     assert!(app.expire_link_flash(started + Duration::from_millis(800)));
-    assert_eq!(app.buffer.marks.len(), 2);
-    assert_eq!(app.buffer.marks.snapshot()[0].source_line, 2);
-    assert_eq!(app.buffer.marks.snapshot()[1].source_line, 3);
+    assert_eq!(app.buffer.marks().len(), 2);
+    assert_eq!(app.buffer.marks().snapshot()[0].source_line, 2);
+    assert_eq!(app.buffer.marks().snapshot()[1].source_line, 3);
     app.discard_current_mark();
     assert!(app.pop_mark());
     assert_eq!(app.current_mark().unwrap().source_line, 2);

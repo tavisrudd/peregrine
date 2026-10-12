@@ -242,7 +242,7 @@ fn document_edges_and_page_keys_share_the_window_rules() {
     app.key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
     assert_eq!(app.cursor, end - 1);
     assert_eq!(app.top, eof_max_top(0, end, viewport));
-    assert_eq!(app.buffer.marks.len(), 1, "End leaves a mark");
+    assert_eq!(app.buffer.marks().len(), 1, "End leaves a mark");
     app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
     assert_eq!((app.cursor, app.top), (0, 0));
     app.key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));

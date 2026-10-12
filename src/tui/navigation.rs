@@ -1475,7 +1475,7 @@ impl Navigation {
             let point = point && !view.has_mark_at_point();
             self.global_marks.leave_source_with(view, point, preserve);
         } else {
-            let marks = &self.app.marks;
+            let marks = self.app.buffer.marks();
             let current = self
                 .app
                 .current_mark()
@@ -1484,9 +1484,9 @@ impl Navigation {
                 &self.current_path,
                 self.current_revision.as_deref(),
                 if preserve {
-                    self.app.marks.snapshot()
+                    self.app.buffer.marks().snapshot()
                 } else {
-                    self.app.marks.take()
+                    self.app.buffer.marks().take()
                 },
                 current,
             );
@@ -2831,7 +2831,7 @@ impl Navigation {
             self.app.buffer.runtime().clone(),
         );
         land_on_link(&mut next, target.as_ref().map(|t| (t, true)), &pulse)?;
-        next.marks = std::mem::take(&mut self.app.marks);
+        next.buffer.transfer_marks_from(&mut self.app.buffer);
         next.record_link_jump(before);
         self.app = next;
         self.switched_source = Some(contents);
@@ -3344,7 +3344,7 @@ fn preview_end(contents: &str) -> usize {
 
 /// Put point on a mark in a document buffer.
 fn land_on_mark(app: &mut App, mark: Mark) -> bool {
-    app.marks.push(mark);
+    app.buffer.marks().push(mark);
     app.pop_mark()
 }
 
@@ -3795,6 +3795,38 @@ mod tests {
     }
 
     #[test]
+    fn mark_handle_transfer_preserves_attached_peer_and_fresh_reload_separates_it() {
+        let path = Path::new("shared-marks.org");
+        let mut original = App::new("* Alpha\nBody\n", path, 80, 24);
+        let mark = original.current_mark().unwrap();
+        let peer = original.attached_view(54, 12, None);
+        original.buffer.marks().push(mark.clone());
+        assert!(peer.buffer.marks().shares_storage(original.buffer.marks()));
+        assert!(peer.buffer.marks().matches(std::slice::from_ref(&mark)));
+
+        let mut replacement = App::new("* Alpha\nBody\n", path, 80, 24);
+        replacement.buffer.transfer_marks_from(&mut original.buffer);
+        assert!(replacement
+            .buffer
+            .marks()
+            .shares_storage(peer.buffer.marks()));
+        assert!(!original.buffer.marks().shares_storage(peer.buffer.marks()));
+        assert!(original.buffer.marks().is_empty());
+        assert!(replacement
+            .buffer
+            .marks()
+            .matches(std::slice::from_ref(&mark)));
+
+        replacement.buffer.install_fresh_marks(vec![mark.clone()]);
+        assert!(!replacement
+            .buffer
+            .marks()
+            .shares_storage(peer.buffer.marks()));
+        replacement.buffer.marks().clear();
+        assert!(peer.buffer.marks().matches(&[mark]));
+    }
+
+    #[test]
     fn stale_attached_window_merges_only_its_own_fold_and_drawer_edits() {
         let files = Files::new("attached-stale-edits");
         let nav = navigation_at(&files.a);
@@ -3956,7 +3988,7 @@ mod tests {
             panic!("document")
         };
         assert_eq!(
-            doc.app.marks.len(),
+            doc.app.buffer.marks().len(),
             1,
             "leaving one window retains local marks"
         );
@@ -3992,7 +4024,7 @@ mod tests {
             peer_tree
         );
         assert!(nav.app.folded.contains(&0));
-        assert_eq!(nav.app.marks.len(), 1);
+        assert_eq!(nav.app.buffer.marks().len(), 1);
         nav.store.kill(id).unwrap();
         assert!(nav.attached_window_mut(reference).is_err());
     }
@@ -4830,7 +4862,7 @@ mod tests {
     #[test]
     fn leaving_a_buffer_keeps_distinct_marks_on_one_displayed_row() {
         let (app, first, second) = crate::tui::mark_ring::test_support::same_row_marks("leave.org");
-        app.buffer.marks.push(first.clone());
+        app.buffer.marks().push(first.clone());
         let mut nav = Navigation::new(app, None, false, PathBuf::from("leave.org"));
         nav.leave_marks(true);
         let kept: Vec<_> = nav
@@ -5564,7 +5596,8 @@ mod tests {
         let mut recorded: Vec<_> = nav.global_marks.earlier_files.iter().map(line_of).collect();
         recorded.extend(
             nav.app
-                .marks
+                .buffer
+                .marks()
                 .iter()
                 .map(|mark| (files.b.clone(), mark.source_line)),
         );
@@ -6451,7 +6484,7 @@ mod tests {
             },
         ));
         let beta = heading_mark(&mut nav, "Beta");
-        nav.app.marks.push(beta);
+        nav.app.buffer.marks().push(beta);
         nav.app.set_point_row(0);
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
 
@@ -6506,7 +6539,10 @@ mod tests {
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.a);
         assert_eq!(nav.app.cursor, heading_row(&nav.app, "Beta"));
-        assert!(nav.app.marks.is_empty(), "the global ring holds them now");
+        assert!(
+            nav.app.buffer.marks().is_empty(),
+            "the global ring holds them now"
+        );
         let mut again = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
         again.wait_for_labels();
         let lines: Vec<_> = again
@@ -6777,7 +6813,7 @@ mod tests {
         let mut app = App::from_document(&document, &log_path, WIDTH, HEIGHT);
         app.set_point_row(app.content_range().1 - 1);
         let mark = app.current_mark().unwrap();
-        app.marks.push(mark.clone());
+        app.buffer.marks().push(mark.clone());
         app.set_point_row(0);
         nav.switch_buffer(
             (log_path.clone(), None),

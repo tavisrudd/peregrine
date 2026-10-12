@@ -465,23 +465,28 @@ mod tests {
     fn global_mark_ring_retains_order_and_file_identity() {
         let mut first = App::new("* First\nbody\n", Path::new("a.org"), 80, 24);
         let first_point = first.current_mark();
-        first.marks.push(first_point.clone().unwrap());
+        first.buffer.marks().push(first_point.clone().unwrap());
         let mut ring = GlobalMarkRing::default();
         ring.leave_file(
             Path::new("a.org"),
             None,
-            first.marks.take(),
+            first.buffer.marks().take(),
             first_point.clone(),
         );
-        assert!(first.marks.is_empty());
+        assert!(first.buffer.marks().is_empty());
 
         let second = App::new("* Second\nbody\n", Path::new("b.org"), 80, 24);
         let second_point = second.current_mark();
-        ring.leave_file(Path::new("b.org"), None, second.marks.take(), second_point);
+        ring.leave_file(
+            Path::new("b.org"),
+            None,
+            second.buffer.marks().take(),
+            second_point,
+        );
         assert_eq!(ring.take().unwrap().path, Path::new("b.org"));
         let return_to_first = ring.take().unwrap();
         assert_eq!(return_to_first.path, Path::new("a.org"));
-        first.marks.push(return_to_first.mark);
+        first.buffer.marks().push(return_to_first.mark);
         assert!(first.pop_mark());
         assert_eq!(first.current_mark(), first_point);
         assert!(ring.take().is_none());

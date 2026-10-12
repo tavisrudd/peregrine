@@ -672,12 +672,12 @@ pub(super) fn preview_mark_with_runtime(
     app.total_source_lines = source.lines().count();
     app.buffer.set_title(document_title(source));
     app.picker_rows = Some(rows);
-    app.marks.push(saved.mark.clone());
+    app.buffer.marks().push(saved.mark.clone());
     if !app.pop_mark() {
         app = App::from_document_with_runtime(source, &saved.path, width, height, runtime.clone());
         app.picker_rows = Some(rows);
-        app.marks.clear();
-        app.marks.push(saved.mark.clone());
+        app.buffer.marks().clear();
+        app.buffer.marks().push(saved.mark.clone());
         app.pop_mark();
     }
     app.place_jump();
@@ -1636,7 +1636,7 @@ mod tests {
         let path = PathBuf::from("extensionless");
         let document = crate::document::OutlineDocument::org(source);
         let app = App::from_document(&document, &path, 80, 24);
-        app.buffer.marks.push(app.mark_for_line(1, 0, 0).unwrap());
+        app.buffer.marks().push(app.mark_for_line(1, 0, 0).unwrap());
         let nav = Navigation::new(app, None, false, path);
         let mut picker = MarkPicker::new(&nav, &document, super::Ring::Buffer);
         picker.wait_for_labels();
@@ -1720,7 +1720,7 @@ mod tests {
         let folded_heading = current_text.find("* Folded").unwrap();
         app.folded
             .set(folded_heading, Some(crate::folds::Fold::Subtree));
-        app.marks.push(Mark {
+        app.buffer.marks().push(Mark {
             exact: None,
             heading_offset: Some(0),
             line_in_heading: 0,
@@ -1729,7 +1729,7 @@ mod tests {
             visual_row: 0,
             screen_offset: 0,
         });
-        app.marks.push(Mark {
+        app.buffer.marks().push(Mark {
             exact: None,
             heading_offset: Some(folded_heading),
             line_in_heading: 1,
@@ -1857,7 +1857,7 @@ mod tests {
             (9, 0, 0),
             (11, folded_heading, 1),
         ] {
-            app.marks.push(Mark {
+            app.buffer.marks().push(Mark {
                 exact: None,
                 heading_offset: Some(heading_offset),
                 line_in_heading,
@@ -2000,7 +2000,7 @@ mod tests {
             &path,
         );
         let app = App::from_document(&doc, &path, 80, 24);
-        app.marks.push(app.mark_for_line(1, 0, 0).unwrap());
+        app.buffer.marks().push(app.mark_for_line(1, 0, 0).unwrap());
         let nav = Navigation::new(app, None, false, path.clone());
 
         let picker = MarkPicker::new(&nav, &doc, Ring::Buffer);
@@ -2061,7 +2061,7 @@ mod tests {
         let source = "* Heading\nbody\n";
         let path = PathBuf::from("context.org");
         let app = App::new(source, &path, 54, 30);
-        app.buffer.marks.push(app.mark_for_line(2, 0, 0).unwrap());
+        app.buffer.marks().push(app.mark_for_line(2, 0, 0).unwrap());
         let nav = Navigation::new(app, None, false, path);
         let document = crate::document::OutlineDocument::org(source);
         let mut picker = MarkPicker::new(&nav, &document, super::Ring::Buffer);
@@ -2180,7 +2180,7 @@ mod tests {
             .into_iter()
             .map(|line| app.mark_for_line(line, 0, 0).unwrap())
             .collect();
-        app.buffer.marks = marks.into();
+        app.buffer.install_fresh_marks(marks);
         let nav = Navigation::new(app, None, false, PathBuf::from("marks.org"));
         let document = crate::document::OutlineDocument::org(&source);
         let mut picker = MarkPicker::new(&nav, &document, super::Ring::Buffer);
@@ -2204,7 +2204,7 @@ mod tests {
         let app = App::new(&source, &path, 54, 30);
         for line in (1..64).step_by(2) {
             app.buffer
-                .marks
+                .marks()
                 .push(app.mark_for_line(line, 0, 0).unwrap());
         }
         let mut nav = Navigation::new(app, None, false, path);
@@ -2255,7 +2255,7 @@ mod tests {
         let app = App::new(&source, &path, 80, 24);
         for line in (2..=16).step_by(2) {
             app.buffer
-                .marks
+                .marks()
                 .push(app.mark_for_line(line, 0, 0).unwrap());
         }
         let mut nav = Navigation::new(app, None, false, path);

@@ -583,12 +583,12 @@ impl buffer::LandOnMark for App {
     }
     fn restore_on_mark(&mut self, mark: &FileMark) -> bool {
         let focused = self.tree_visible;
-        self.buffer.marks.push(mark.mark.clone());
+        self.buffer.marks().push(mark.mark.clone());
         let restored = self.pop_mark();
         self.tree_visible = focused;
         if !restored {
             // `pop_mark` keeps a mark it could not reach.
-            self.buffer.marks.pop();
+            self.buffer.marks().pop();
         }
         restored
     }
@@ -596,11 +596,11 @@ impl buffer::LandOnMark for App {
 
 impl buffer::BufferMarks for App {
     fn own_marks(&self) -> Vec<Mark> {
-        self.buffer.marks.snapshot()
+        self.buffer.marks().snapshot()
     }
 
     fn clear_marks(&mut self) {
-        self.buffer.marks.clear();
+        self.buffer.marks().clear();
     }
 }
 

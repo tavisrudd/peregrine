@@ -414,7 +414,7 @@ mod tests {
                 );
                 assert!(!nav.app.folded.contains(&offset));
                 assert_eq!(nav.app.current_mark().unwrap().exact, before.exact);
-                assert!(nav.app.buffer.marks.is_empty());
+                assert!(nav.app.buffer.marks().is_empty());
                 assert!(nav.fold_return.is_none());
             }
         }

@@ -13,7 +13,8 @@ fn mark_picker_promotes_selected_mark_without_reordering_others() {
     let second = app.current_mark().unwrap();
     app.next_heading();
     let third = app.current_mark().unwrap();
-    app.buffer.marks = vec![first.clone(), second.clone(), third.clone()].into();
+    app.buffer
+        .install_fresh_marks(vec![first.clone(), second.clone(), third.clone()]);
     let mut picker = crate::tui::mark_picker::MarkPicker::new(
         &test_nav(
             app,
@@ -59,7 +60,7 @@ fn global_marks_mouse_ignores_prompt_and_selects_visible_row() {
     let first = origin.current_mark().unwrap();
     origin.next_heading();
     let second = origin.current_mark().unwrap();
-    origin.marks = vec![first, second].into();
+    origin.buffer.install_fresh_marks(vec![first, second]);
     let mut picker = crate::tui::mark_picker::MarkPicker::new(
         &test_nav(origin, &crate::tui::GlobalMarkRing::default(), path),
         &crate::document::OutlineDocument::org(source),
@@ -144,7 +145,7 @@ fn mark_picker_shows_marked_body_line_and_searches_it() {
     std::fs::write(&path, source).unwrap();
     let app = App::new(source, &path, 80, 24);
     let mark = app.mark_for_line(4, 0, 2).unwrap();
-    app.buffer.marks.push(mark);
+    app.buffer.marks().push(mark);
     let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
     let mut picker = crate::tui::mark_picker::MarkPicker::new(
         &nav,
@@ -205,7 +206,7 @@ fn mark_picker_resize_keeps_the_selected_mark_landed() {
     std::fs::write(&path, &source).unwrap();
     let app = App::new(&source, &path, 100, 30);
     let mark = app.mark_for_line(40, 0, 0).unwrap();
-    app.buffer.marks.push(mark);
+    app.buffer.marks().push(mark);
     let document = crate::document::OutlineDocument::org(&source);
     let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
     let mut picker = crate::tui::mark_picker::MarkPicker::new(
@@ -251,7 +252,7 @@ fn mark_picker_uses_raw_markdown_line_instead_of_projected_heading() {
     let document =
         crate::document::OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, raw, &path);
     let app = App::from_document(&document, &path, 80, 24);
-    app.buffer.marks.push(app.mark_for_line(2, 0, 1).unwrap());
+    app.buffer.marks().push(app.mark_for_line(2, 0, 1).unwrap());
     let nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
     let mut picker = crate::tui::mark_picker::MarkPicker::new(
         &nav,

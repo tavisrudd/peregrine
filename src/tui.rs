@@ -1107,16 +1107,16 @@ impl App {
     fn push_mark(&mut self, mark: Mark) {
         if self
             .buffer
-            .marks
+            .marks()
             .last()
             .is_some_and(|last| last.same_location(&mark))
         {
             return;
         }
-        if self.buffer.marks.len() == 64 {
-            self.buffer.marks.remove(0);
+        if self.buffer.marks().len() == 64 {
+            self.buffer.marks().remove(0);
         }
-        self.buffer.marks.push(mark);
+        self.buffer.marks().push(mark);
     }
 
     fn push_mark_if_point_changed(&mut self, before: Option<Mark>) {
@@ -1136,13 +1136,13 @@ impl App {
     }
 
     fn discard_current_mark(&mut self) {
-        if self.buffer.marks.last().is_some_and(|mark| {
+        if self.buffer.marks().last().is_some_and(|mark| {
             self.link_landing
                 .as_ref()
                 .is_some_and(|landing| landing.same_location(&mark))
                 && self.mark_is_current(&mark)
         }) {
-            self.buffer.marks.pop();
+            self.buffer.marks().pop();
             self.link_landing = None;
         }
     }
@@ -1284,11 +1284,11 @@ impl App {
     }
 
     fn pop_mark(&mut self) -> bool {
-        let Some(mark) = self.buffer.marks.pop() else {
+        let Some(mark) = self.buffer.marks().pop() else {
             return false;
         };
         let Some(local_line) = self.local_line_for_mark(&mark) else {
-            self.buffer.marks.push(mark);
+            self.buffer.marks().push(mark);
             return false;
         };
         self.cursor_visibility.explicit_motion();
@@ -1323,7 +1323,7 @@ impl App {
             );
             return true;
         }
-        self.buffer.marks.push(mark);
+        self.buffer.marks().push(mark);
         false
     }
 
@@ -4317,7 +4317,7 @@ fn widen_from_partial_zoom(
         height,
         nav.app.buffer.runtime().clone(),
     );
-    full.marks = nav.app.marks.clone();
+    full.buffer.share_marks_from(&nav.app.buffer);
     if let Some(target) = target {
         full.apply_initial_target(target)?;
     }
@@ -4792,7 +4792,7 @@ fn activate_document_link(
                     screen.height,
                     nav.app.buffer.runtime().clone(),
                 );
-                full.marks = std::mem::take(&mut nav.app.marks);
+                full.buffer.transfer_marks_from(&mut nav.app.buffer);
                 nav.app = full;
                 nav.stage_rx = None;
                 nav.partial_zoom = false;
@@ -9653,7 +9653,7 @@ fn run_core(
                 if key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('b')
-                    && runtime.navigation.app.marks.is_empty()
+                    && runtime.navigation.app.buffer.marks().is_empty()
                     && runtime.navigation.app.search().is_none()
                     && runtime.navigation.app.tree_search().is_none()
                     && !runtime.navigation.global_marks.earlier_files.is_empty()
