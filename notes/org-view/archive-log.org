@@ -402,6 +402,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-12 Mon 01:31] [[file:../C507/index.org][C507]] — Verified 9c842923 and 6dc48a41; workspace guards, std-only text boundary, retained instruction comparison and terminal gates pass.
 - [2026-10-12 Mon 07:23] [[file:../C77/index.org][C77]] — Verified b6e14da1; Markdown path forms and inline-code exceptions are documented.
 - [2026-10-12 Mon 08:42] [[file:../C520/index.org][C520]] — 8f0802ee excludes synthetic preambles through the shared header collector; all gates pass.
+- [2026-10-12 Mon 09:58] [[file:../C340/index.org][C340]] — 52652a69: preamble-only header allocation; tests, terminal checks and performance review pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view
