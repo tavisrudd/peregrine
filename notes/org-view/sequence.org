@@ -101,7 +101,6 @@ Stage waiting (one group):
 Follow-ups of the C501 audit, in dependency order. One card active at a time;
 each removes its import-guard exceptions where applicable.
 
-- [[file:../C506/index.org][C506]] — Explicit buffer interpretation access.
 - [[file:../C507/index.org][C507]] — First leaf workspace crate, after C503 empties a boundary's allowlist.
 
 ** 4. User requests and decided designs
