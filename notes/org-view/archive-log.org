@@ -400,6 +400,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-11 Sun 23:13] [[file:../C504/index.org][C504]] — Window adapter placement verified in 0a6c98a9, ecfc0fc5 and 2610fb48; mixed owner debt remains in the ledger.
 - [2026-10-12 Mon 00:51] [[file:../C506/index.org][C506]] — Verified c336d036, 1b53c9c8, 88dfce98, 6e97ca39, 13750504, b68851e2 and bfd2e35e; shared authorities, allocation and terminal gates pass.
 - [2026-10-12 Mon 01:31] [[file:../C507/index.org][C507]] — Verified 9c842923 and 6dc48a41; workspace guards, std-only text boundary, retained instruction comparison and terminal gates pass.
+- [2026-10-12 Mon 07:23] [[file:../C77/index.org][C77]] — Verified b6e14da1; Markdown path forms and inline-code exceptions are documented.
 * meta
 :PROPERTIES:
 :LANE:     org-view
