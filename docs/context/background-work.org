@@ -126,7 +126,11 @@ projection receiver -> provenance check -> compact window capture
   synchronization and resize/stage guards. After replacing a provisional document
   with the canonical preparation and section bases, the producer binds its
   copied-byte map to that preparation before publication. The window-owned slot
-  prepares transfer through WorkerJob before guarded publication.
+  prepares transfer through =WorkerJob::spawn_waking= before guarded publication.
+  Both projection publication and window preparation completion wake the input
+  loop through the shared publish-before-notify path. A dropped projection
+  receiver receives no wake. Ready view updates no longer wait for the stage
+  polling timeout; initial loading producers retain their existing polling policy.
 - =src/tui/visibility_dispatch.rs=: existing visibility stage waits and their
   one-time consumption, with fold/cycle and palette adapters. Navigation retains
   the wait slot; run_core retains live FIFO/deferred input, adoption and holds.
@@ -149,7 +153,8 @@ projection receiver -> provenance check -> compact window capture
   [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
 - =src/worker.rs=: =WorkerJob=, =LatestWorker= and =WorkerPermit= own cancellable
   background jobs. A long-lived socket pump uses an owner-cancelled service job;
-  each resource operation still has a bounded deadline. Host refresh jobs opt into
+  each resource operation still has a bounded deadline. Stage transfer and host
+  refresh jobs opt into
   =spawn_waking=, which wakes the viewer only after queuing their result, including
   errors. Ordinary jobs keep their existing completion policy. =run_command= runs child
   processes under the same deadline
@@ -242,9 +247,8 @@ ordinary runner's ownership.
   Key-driven cursor and window waits retain their original event beside the
   command; consuming the wait clears both before frame replay. Unkeyed named
   actions retain their existing synthetic-event policy.
-  The cost is latency: the command runs once the stage lands, about 90 ms
-  after a resize for a 2.5 MB Org file (release), and a burst of fold keys
-  on such a file runs one stage per key; none is coalesced, since each
+  The command runs once rendering and window preparation finish. A burst of
+  fold keys on a large file runs one stage per key; none is coalesced, since each
   lands point where the one before left it. =scripts/frame_check.py='s
   stage run checks this.
 - A line search (isearch) in a buffer of more than 64 KiB stages the fold state its

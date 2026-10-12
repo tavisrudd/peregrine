@@ -144,7 +144,7 @@ impl StageSlot {
             return;
         }
         let capture = Capture::new(app);
-        self.preparing = Some(WorkerJob::spawn(
+        self.preparing = Some(WorkerJob::spawn_waking(
             "Window search preparation",
             move |permit| capture.prepare(next, permit),
         ));

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C517
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C513 discovery
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a129c3-a1a3-75a9-bf7e-20a6547e2afd
 :ADDED: [2026-10-11 Sun 00:00]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-11 Sun 17:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C517 — Stage results wake the event loop
 #+date: 2026-10-11
@@ -41,12 +46,129 @@ Gate: a stage result wakes the loop at once, with a test or measurement showing
 the latency drop; no added per-frame work or allocation; bench_ab shows no
 regression.
 
-* TODO Stage results wake the event loop
+* DONE Stage results wake the event loop
 :PROPERTIES:
 :ID: org:01a129c3-a1a3-75a9-bf7e-20a35037b70d
 :ADDED: [2026-10-11 Sun 00:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-11 Sun 17:21] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Use the existing worker wake path for stage results, remove the dependence on
 the 40 ms poll, and measure the time from result to drawn frame before and
 after.
+
+** Publication
+:PROPERTIES:
+:ID: org:01a12d78-28e9-74f1-a7b4-78d33521203a
+:ADDED: [2026-10-11 Sun 17:16]
+:END:
+Both view-update boundaries wake after sending their result: the
+[[file-rev:aaad484b:src/tui/preparation.rs][rendering producer]] uses the shared
+[[file-rev:aaad484b:src/worker.rs][publish_result]] helper and
+[[file-rev:aaad484b:src/tui/preparation/geometry.rs][window preparation]] uses
+=WorkerJob::spawn_waking=. No event-loop work or polling interval is added.
+The existing bounded stage poll remains a fallback for initial loading producers.
+Applicability checks, window retries and queued-command admission remain in their
+ordinary owner polls.
+
+The plain-channel regression checks publication before notification, skips a
+dropped receiver, and measures zero allocations after channel warm-up. Existing
+worker regressions cover failed and panicked publication through the same helper.
+
+** Terminal coverage
+:PROPERTIES:
+:ID: org:01a12d78-28e9-74f1-a7b4-78d2b6c947c1
+:ADDED: [2026-10-11 Sun 17:16]
+:END:
+The existing [[file-rev:aaad484b:scripts/terminal_wake_check.py][terminal-wake checker]] expects full mode labels at phone width,
+although those labels are clipped. Its 54-column assertion fails on both the
+control and candidate. A temporary observer instead checks the visible
+=whole-f= mode label, two matches and both numbered occurrence rows; the query
+and immediate M-s/M-t commands then pass without any later terminal input.
+The checker limitation remains outside this card's scope.
+
+Org and Markdown staged runs at 100 and 54 columns have no frame findings or
+held headers and match their settled references. Private tmux checks of the
+uninstrumented debug build queue eight arrow steps behind a global fold,
+restore all text and retain the selected heading at both widths. Screen text
+and opened screenshots confirm the result; the private server is stopped.
+
+** Completion latency
+:PROPERTIES:
+:ID: org:01a12d7b-0643-7013-a38d-0568cab7d655
+:ADDED: [2026-10-11 Sun 17:19]
+:END:
+Temporary debug builds of control =aaad484b= and this fix emitted markers just
+after projection and window-result publication. =strace -f -ttt= observed those
+writes and the next completed synchronized terminal frame. The diagnostic builds
+redirected marker output away from the terminal; the committed binaries contain
+no tracing. Each arm used Rust 1.99.0 and twelve independent Shift-TAB folds per
+width, with no later terminal input until the final frame arrived.
+
+| Columns | Control median | Candidate median | Control maximum | Candidate maximum |
+|---------+----------------+------------------+-----------------+-------------------|
+|     100 |       39.05 ms |          3.43 ms |        39.46 ms |          10.58 ms |
+|      54 |       38.62 ms |          2.81 ms |        39.25 ms |           3.19 ms |
+
+These are window-result-to-terminal-frame wall times, including tracer,
+scheduling, admission and presentation costs. They establish removal of the
+polling delay, rather than a frame CPU-time claim. Projection-to-window-result
+medians also fell from 10.37 to 5.02 ms at 100 columns and from 42.55 to 5.23 ms
+at 54 columns; those include window preparation itself.
+
+The fixture is 2,400 repetitions of the following template, with zero-padded
+indices from 0000 to 2399. Its SHA-256 is
+=36c73afc848e3053b64e4b76ed528b60f6d01d493bb2724eaa5da15801c2a32e=.
+
+#+begin_example
+* Heading 0000
+Body 0000 long enough to stage the document.
+
+#+end_example
+
+To repeat the diagnostic comparison, add a marker after the projection send in
+[[file-rev:aaad484b:src/tui/preparation.rs][spawn_view_update]] and after the
+successful =PreparedStage= send in [[file-rev:aaad484b:src/worker.rs][publish_result]], before notification.
+Build each arm with =scripts/guarded-cargo build=, redirect stderr, trace writes
+and compare the marker timestamp with the next =?2026l= terminal write. This
+isolates publication delay from document rendering time.
+
+** Performance and checks
+:PROPERTIES:
+:ID: org:01a12d7d-17b8-7141-bd6a-21101bc532ac
+:ADDED: [2026-10-11 Sun 17:22]
+:END:
+The retained release comparison uses control =aaad484b= and this fix under
+Rust 1.99.0, six interleaved A/B and A/A-null rounds, CPU 18, ASLR disabled and
+six corpus layouts. Candidate compilation included the preexisting unrelated
+C516 card edit; it changes no production source. Colored print output matches
+at 100 and 54 columns for [[file-rev:aaad484b:README.md][README.md]] and the
+[[file-rev:aaad484b:docs/window-and-position-plan-2026-09-28.org][window plan]].
+Median candidate/control instruction ratios are 1.00043, 1.00088, 1.00047 and
+1.00029 respectively, within the null and corpus-layout spread. Cycle results
+are noisier, including one 2.24 ratio outlier; they establish no CPU-time gain.
+
+The retained =source_scroll_harness= uses the frozen
+[[file-rev:c6416e1d:src/tui.rs][Rust source corpus]]. Arrow, page and wheel output
+matches at both sizes, with no harness failures. Frame medians stay at 24–32
+microseconds and the tails remain comparable to control and null. These shared
+path comparisons show no regression; completion wake latency is covered by the
+separate traced terminal measurement above.
+
+Reproduction uses [[file-rev:aaad484b:scripts/retain-bin.sh][retain-bin.sh --tests]]
+for the control and fix revisions, then
+[[file-rev:aaad484b:scripts/bench_ab.py][bench_ab.py]] with both documents,
+=--synthetic-blocks 0 --widths 100,54 --rounds 6= and both retained test executables,
+plus =--scroll-rounds 6= and the frozen source as =--scroll-file=.
+The print-input SHA-256 values are
+=04e7a349f4c8d1f40fb73f9e7cae6aebdd6ed74fe35834db59c92e9e47431a23=
+and =e1391dbea57efb409669d86eb97708fad8ad67f0d7238a45997cf6e37fa861f8=;
+the frozen source is
+=723e2431f1ac961454e3056d88a72538b79b30182898d6fe900add9092cdb268=.
+
+Workspace tests, clippy with warnings denied, formatting, card validation and
+whitespace checks pass. The fix adds no per-frame loop or allocation.

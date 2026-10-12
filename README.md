@@ -1246,7 +1246,8 @@ contents keeps its own keymap, while `M-x outline-show-levels`,
 
 A resize, a file's first load and, in a file over 64 KiB, each fold or drawer
 change render the whole document in the background; a fold change shows the
-text around point at once meanwhile. A fold, drawer or narrowing key given
+text around point at once meanwhile. A completed fold or resize update wakes
+the viewer to show its result. A fold, drawer or narrowing key given
 while that render runs waits for it and then runs, and the keys given after
 it wait behind it, so a key pressed right after a resize or another fold key
 is never lost and every key runs in the order given.

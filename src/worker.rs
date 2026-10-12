@@ -713,12 +713,8 @@ impl<T: Send + 'static> WorkerJob<T> {
     }
 }
 
-/// One publication ordering for successful, failed, panicked and unstarted jobs.
-fn publish_result<T>(
-    send: &mpsc::Sender<Result<T, String>>,
-    result: Result<T, String>,
-    notify: impl FnOnce(),
-) {
+/// Publish before notifying, including legacy producers with a plain channel.
+pub(crate) fn publish_result<T>(send: &mpsc::Sender<T>, result: T, notify: impl FnOnce()) {
     if send.send(result).is_ok() {
         notify();
     }
@@ -1693,5 +1689,25 @@ mod tests {
         let notified = std::cell::Cell::new(false);
         publish_result(&send, Ok(1), || notified.set(true));
         assert!(!notified.get());
+    }
+
+    #[test]
+    fn plain_stage_publication_notifies_only_a_live_receiver_after_sending() {
+        let (send, receive) = mpsc::channel();
+        let notifications = std::cell::Cell::new(0);
+        // Reserve the channel's first block before measuring notification.
+        send.send(0).unwrap();
+        receive.recv().unwrap();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            publish_result(&send, 7, || {
+                notifications.set(notifications.get() + 1);
+                assert_eq!(receive.try_recv().unwrap(), 7);
+            });
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(notifications.get(), 1);
+        drop(receive);
+        publish_result(&send, 8, || notifications.set(notifications.get() + 1));
+        assert_eq!(notifications.get(), 1);
     }
 }

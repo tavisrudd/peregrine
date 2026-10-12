@@ -86,7 +86,6 @@ Test and benchmark hygiene (one group):
 
 Stage waiting (one group):
 
-- [[file:../C517/index.org][C517]] — Stage results wake the event loop.
 
 
 ** 3. User requests and decided designs

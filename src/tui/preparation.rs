@@ -46,7 +46,7 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
         prepared.total_source_lines = total_source_lines;
         prepared.title = title;
         prepared.path_label = path_label;
-        let _ = tx.send(prepared);
+        crate::worker::publish_result(&tx, prepared, crate::wake::request);
     });
     rx.into()
 }
