@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C525
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: C-enter opens the link at point or on its line in a new window or the existing other window; Ctrl-left-click on a link does the same.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13170-81de-7795-98c6-0a65580f199e
+:ADDED: [2026-10-12 Mon 11:46]
+:END:
+#+title: C525 — Open links in the other window
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13170-81de-7795-98c6-0a649d23dcc3
+:ADDED: [2026-10-12 Mon 11:46]
+:END:
+
+The user requests =C-Enter= to open the link at point, or the link on the
+current line, in a new window or the existing other window. Ctrl-left-click on a
+link should do the same. Queue this after the explicitly prioritized
+[[file:../C523/index.org][shell location fix]] and
+[[file:../C524/index.org][file argument location support]].
+
+Ordinary Enter and link clicks open in the current window. The viewer already
+has two live side-by-side windows and named split/select commands. Reuse those
+window and navigation capabilities for both new bindings.
+:PROPERTIES:
+:ID: org:01a13170-81de-7795-98c6-0a6363394eca
+:ADDED: [2026-10-12 Mon 11:46]
+:END:
+
+Expected areas are shared link command/target resolution, pointer keymaps,
+window selection/splitting and navigation admission, focused tests, help, README
+and the
+[[file-rev:171a7a18:docs/context/navigation-and-pickers.org][navigation context]] and
+[[file-rev:171a7a18:docs/context/drawing-and-input.org][input/window context]]. Read source, resource-provider and measurement
+contexts for the paths selected. Define allowed paths and focus/fit behavior
+before implementation. Keep one named interactive command and one navigation
+implementation for the keyboard and mouse routes; modes only expose link facts.
+
+Gate:
+- =C-Enter= uses the existing link-at-point then link-on-line resolution policy.
+  Ctrl-left-click uses the actually presented clicked link target. Both dispatch
+  the same other-window opening behavior.
+- Reuse an existing other live window; create a side-by-side window when none
+  exists. Respect existing narrow-terminal and minimum-window constraints and
+  define whether accepted opening selects the destination.
+- Preserve the origin window’s buffer, point, viewport, folds and history. Keep
+  target loading, pending acceptance, stale-input rejection and failure cleanup
+  under the existing window/provider ownership and cancellation contracts.
+- Preserve ordinary Enter/click and Alt-click behavior, including applicable
+  file, heading, generated-resource and external-link policies. Define unsupported
+  target handling without adding a separate per-mode navigation path.
+- Verify new/existing other windows, both window origins, resize, folded targets,
+  pending loads and failures. Add named command docs/help and desktop/phone
+  terminal coverage with opener stubs; compare affected input/navigation costs.
+
+* TODO Open links in the other window
+:PROPERTIES:
+:ID: org:01a13170-81de-7795-98c6-0a629d34e953
+:ADDED: [2026-10-12 Mon 11:46]
+:END:
+
+Define the other-window link contract, bind =C-Enter= and Ctrl-left-click to
+the same named command, and carry the resolved target through shared window and
+navigation primitives. Retain regression and terminal evidence for origin
+preservation, destination reuse and failure/cancellation behavior.
