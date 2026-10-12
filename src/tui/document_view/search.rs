@@ -1,7 +1,13 @@
 //! Existing document search, reveal and staged landing methods.
 //! Fields, callers and control flow retain their existing owners.
 
-use super::*;
+use crate::tui::motion::{OutlineMotion, PointMotion};
+use crate::tui::{half_page, STAGED_FOLD_BYTES};
+use crate::tui::{
+    initial_search_selection, search_ui, App, Folds, HeadingRow, MatchedRows, Orderless, Search,
+    SearchMode, SearchSelection, ViewMode,
+};
+use crossterm::event::KeyEvent;
 
 pub(super) struct DocumentSearchRows<'a> {
     pub(super) view: &'a crate::render::RenderOutput,
@@ -802,5 +808,49 @@ impl App {
         self.search()
             .filter(|search| search.mode == SearchMode::Lines)
             .map_or("", |search| search.query.as_str())
+    }
+}
+
+impl App {
+    pub(in crate::tui) fn search(&self) -> Option<&Search> {
+        match &self.mode {
+            ViewMode::Search(search) => Some(search),
+            _ => None,
+        }
+    }
+
+    pub(in crate::tui) fn search_mut(&mut self) -> Option<&mut Search> {
+        match &mut self.mode {
+            ViewMode::Search(search) => Some(search),
+            _ => None,
+        }
+    }
+
+    /// Starts a search in the contents, or with `None` ends one.
+    pub(in crate::tui) fn set_search(&mut self, search: Option<Search>) {
+        match search {
+            Some(search) => {
+                debug_assert!(matches!(
+                    self.mode,
+                    ViewMode::Contents | ViewMode::Search(_)
+                ));
+                self.mode = ViewMode::Search(search);
+            }
+            None => {
+                if matches!(self.mode, ViewMode::Search(_)) {
+                    self.mode = ViewMode::Contents;
+                }
+            }
+        }
+    }
+
+    pub(in crate::tui) fn take_search(&mut self) -> Option<Search> {
+        match std::mem::replace(&mut self.mode, ViewMode::Contents) {
+            ViewMode::Search(search) => Some(search),
+            other => {
+                self.mode = other;
+                None
+            }
+        }
     }
 }

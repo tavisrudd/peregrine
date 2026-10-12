@@ -241,7 +241,12 @@ wake. Tree-only views and viewport previews always answer with point.
   retain their owners, rectangle inputs and drawing order. Heading-search path
   and TODO badge budgets use terminal cells so custom Unicode keywords keep
   the same right edge as ASCII keywords.
-- =src/tui/document_view/search.rs=: document search integration, fold reveal and
+- =src/tui/document_view/viewport_preview.rs=: the window-local viewport stand-in,
+  its preview motion adapter and the window accessor. It is separate from the
+  auxiliary picker preview and preserves the source correspondence and caches.
+- =src/tui/document_view/diagnostics.rs=: once-only reporting of the displayed
+  render's fallback refusal. The event loop still owns reporting effects.
+- =src/tui/document_view/search.rs=: document search state access, integration, fold reveal and
   staged landing. App retains window-local checkpoints and full-view caches.
   =search_ui::SearchSession= owns shared query editing, matching, completion,
   per-match ordering, direction and selection; document and source adapters

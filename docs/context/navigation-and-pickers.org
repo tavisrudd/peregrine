@@ -423,7 +423,7 @@ qualify only when their prepared text supplies actual metadata facts.
   matching and preview do not own placement;
   a future menu command may request a vertical selection window with an
   adaptive bottom-panel fallback.
-- =src/tui/document_view/search.rs=: the existing document search, reveal and
+- =src/tui/document_view/search.rs=: the document search state accessors, reveal and
   staged landing methods on App. =adoption.rs= retains staged search origins,
   companions, folds and marks when adopting a prepared App. State fields,
   workers, parent adapters and shared matcher/search UI capabilities keep their

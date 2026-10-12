@@ -54,6 +54,7 @@ mod external;
 mod fold_state;
 mod mark_ring;
 mod visit_ring;
+use document_view::viewport_preview::ViewportPreview;
 use document_view::App;
 use mark_ring::{file_location, promote_mark, FileMark, GlobalMarkRing};
 mod entry_pointer;
@@ -425,165 +426,6 @@ struct LinkHit {
     prepared_offset: Option<usize>,
 }
 
-struct ViewportPreview {
-    lines: Vec<String>,
-    source_lines: Vec<Option<usize>>,
-    code_blocks: Vec<crate::render::CodeBlockSpan>,
-    highlighted_code: Vec<Option<CodeHighlightCache>>,
-    source_start: usize,
-    source_end: usize,
-    render_width: usize,
-    cursor: usize,
-    top: isize,
-    wheel_scrolled: bool,
-}
-
-impl ViewportPreview {
-    fn poll_code_highlighting(&mut self) -> bool {
-        self.highlighted_code
-            .iter_mut()
-            .filter_map(Option::as_mut)
-            .map(|cache| cache.poll())
-            .fold(false, |changed, polled| changed | polled)
-    }
-
-    fn waiting_for_code_highlighting(&self) -> bool {
-        self.highlighted_code
-            .iter()
-            .filter_map(Option::as_ref)
-            .any(CodeHighlightCache::waiting)
-    }
-
-    /// `App::visible_code_waiting` for the preview's rows `first..end`.
-    fn visible_code_waiting(&mut self, source: &str, first: usize, end: usize) -> bool {
-        let end = end.min(self.lines.len());
-        let mut index = self
-            .code_blocks
-            .partition_point(|block| block.end_row <= first);
-        let mut waiting = false;
-        while let Some(block) = self.code_blocks.get(index).copied() {
-            if block.start_row >= end {
-                break;
-            }
-            self.highlighted_code_line(source, block.end_row.min(end) - 1);
-            waiting |= self.highlighted_code[index]
-                .as_ref()
-                .is_some_and(CodeHighlightCache::waiting);
-            index += 1;
-        }
-        waiting
-    }
-
-    fn highlighted_code_line(&mut self, source: &str, row: usize) -> Option<&str> {
-        let index = self
-            .code_blocks
-            .partition_point(|block| block.start_row <= row)
-            .checked_sub(1)?;
-        let block = self.code_blocks[index];
-        if row >= block.end_row {
-            return None;
-        }
-        let section = &source[self.source_start..self.source_end];
-        if self.highlighted_code[index].is_none() {
-            self.highlighted_code[index] =
-                Some(CodeHighlightCache::new(section, block, self.render_width));
-        }
-        self.highlighted_code[index]
-            .as_mut()?
-            .line(section, row - block.start_row)
-    }
-
-    /// Unmapped rows at the top of a preview that starts the document, such as
-    /// the title row. They stand for the top of the document (line 1).
-    fn leading_rows(&self) -> usize {
-        if self.source_start == 0 {
-            leading_unmapped_rows(&self.source_lines)
-        } else {
-            0
-        }
-    }
-
-    fn leading_cursor_row(&self) -> Option<usize> {
-        (self.cursor < self.leading_rows()).then_some(self.cursor)
-    }
-
-    fn source_line(&self) -> Option<usize> {
-        if self.leading_cursor_row().is_some() {
-            return Some(1);
-        }
-        self.source_lines
-            .get(self.cursor)
-            .copied()
-            .flatten()
-            .or_else(|| {
-                self.source_lines
-                    .iter()
-                    .skip(self.cursor)
-                    .copied()
-                    .flatten()
-                    .next()
-            })
-            .or_else(|| {
-                self.source_lines
-                    .iter()
-                    .take(self.cursor)
-                    .rev()
-                    .copied()
-                    .flatten()
-                    .next()
-            })
-    }
-
-    fn screen_offset(&self) -> usize {
-        (self.cursor as isize - self.top).max(0) as usize
-    }
-
-    fn top_source_line(&self) -> Option<usize> {
-        if (self.top.max(0) as usize) < self.leading_rows() {
-            return Some(1);
-        }
-        self.source_lines
-            .iter()
-            .skip(self.top.max(0) as usize)
-            .copied()
-            .flatten()
-            .next()
-    }
-}
-
-/// The quick preview in its window, `height` rows tall, for movement.
-struct PreviewWindow<'a> {
-    preview: &'a mut ViewportPreview,
-    height: usize,
-    recenter: &'a mut RecenterCycle,
-}
-
-impl PointMotion for PreviewWindow<'_> {
-    fn motion_options(&self) -> MotionOptions {
-        MotionOptions::PREVIEW
-    }
-
-    fn window_rows(&self) -> WindowRows {
-        WindowRows {
-            point: self.preview.cursor,
-            top: self.preview.top,
-            start: 0,
-            end: self.preview.lines.len(),
-            height: self.height,
-        }
-    }
-
-    fn set_window_rows(&mut self, rows: WindowRows, moved: Moved) {
-        self.preview.cursor = rows.point;
-        self.preview.top = rows.top;
-        self.preview.wheel_scrolled = moved == Moved::Wheel;
-    }
-
-    fn recenter_cycle(&mut self) -> &mut RecenterCycle {
-        self.recenter
-    }
-}
-
 /// The contents interaction state. The companion keeps its own tree search.
 // One inline search state per window keeps its hot fields contiguous and
 // preserves allocation-free state transfers when exact marks retain snapshots.
@@ -620,78 +462,6 @@ fn hold_window_frame(
         None => {
             *source_hold_since = None;
             nav.app.hold_for_code_highlighting(now)
-        }
-    }
-}
-
-impl App {
-    /// The refusal of the relayout that fell back, once: the event loop
-    /// asks every pass, and only a relayout that fell back makes it look
-    /// at the view (the flag is one bool read).
-    fn take_render_fallback(&mut self) -> Option<(&'static str, Option<usize>)> {
-        if !std::mem::take(&mut self.fallback_unreported) {
-            return None;
-        }
-        self.render_fallback()
-    }
-
-    /// What the fused render refused in the view on screen, which the
-    /// reference renderer drew instead: the construct, and its line in
-    /// the file when the buffer holds the whole file. Only a content
-    /// refusal (the pass stopped at a construct, with an offset) is news;
-    /// a whole-render refusal (Markdown, literal spans, drawers shown,
-    /// folds other than headings') is not reported.
-    fn render_fallback(&self) -> Option<(&'static str, Option<usize>)> {
-        let refused = self.view.fallback?;
-        let offset = refused.offset?;
-        let line = (self.source_byte_base == 0).then(|| {
-            self.facts
-                .source_line_offsets
-                .partition_point(|start| *start <= offset)
-                .max(1)
-        });
-        Some((refused.what, line))
-    }
-
-    fn search(&self) -> Option<&Search> {
-        match &self.mode {
-            ViewMode::Search(search) => Some(search),
-            _ => None,
-        }
-    }
-
-    fn search_mut(&mut self) -> Option<&mut Search> {
-        match &mut self.mode {
-            ViewMode::Search(search) => Some(search),
-            _ => None,
-        }
-    }
-
-    /// Starts a search in the contents, or with `None` ends one.
-    fn set_search(&mut self, search: Option<Search>) {
-        match search {
-            Some(search) => {
-                debug_assert!(matches!(
-                    self.mode,
-                    ViewMode::Contents | ViewMode::Search(_)
-                ));
-                self.mode = ViewMode::Search(search);
-            }
-            None => {
-                if matches!(self.mode, ViewMode::Search(_)) {
-                    self.mode = ViewMode::Contents;
-                }
-            }
-        }
-    }
-
-    fn take_search(&mut self) -> Option<Search> {
-        match std::mem::replace(&mut self.mode, ViewMode::Contents) {
-            ViewMode::Search(search) => Some(search),
-            other => {
-                self.mode = other;
-                None
-            }
         }
     }
 }
@@ -1361,16 +1131,6 @@ impl App {
             }
             _ => (false, false),
         }
-    }
-
-    /// The quick preview in this window, for movement, while it stands in.
-    fn preview_window(&mut self) -> Option<PreviewWindow<'_>> {
-        let height = self.viewport_height();
-        Some(PreviewWindow {
-            preview: self.viewport_preview.as_mut()?,
-            height,
-            recenter: &mut self.recenter,
-        })
     }
 
     fn zoom_content(&mut self) -> io::Result<()> {

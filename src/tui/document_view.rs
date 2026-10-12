@@ -4,6 +4,7 @@
 use super::*;
 
 mod adoption;
+mod diagnostics;
 mod interpretation;
 mod paint;
 mod projection;
@@ -11,6 +12,7 @@ pub(in crate::tui) mod reload;
 mod search;
 pub(in crate::tui) mod search_transfer;
 mod shared;
+pub(in crate::tui) mod viewport_preview;
 use interpretation::DocumentInterpretation;
 
 impl std::ops::Deref for App {
