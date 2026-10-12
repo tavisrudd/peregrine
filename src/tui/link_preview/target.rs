@@ -189,6 +189,7 @@ impl TargetPreparation for LinkPreparation {
                     file,
                     self.fallback.clone(),
                     crate::tui::window::WindowRef::PRIMARY,
+                    false,
                 )?;
                 match classified {
                     LinkDestination::File { link, .. } => {

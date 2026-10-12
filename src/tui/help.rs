@@ -137,9 +137,10 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Links and definitions",
-        intro: "Links open in this window; see Mouse and other keys for clicking them. A stored link reaches the clipboard through the terminal (OSC 52); inside tmux, its set-clipboard option must be on.",
+        intro: "Ordinary links open in this window; C-RET and Ctrl-click use the other window. A stored link reaches the clipboard through the terminal (OSC 52); inside tmux, its set-clipboard option must be on.",
         commands: &[
             Command::OrgEnter,
+            Command::OpenLinkOtherWindow,
             Command::MouseFollowLink,
             Command::FindDefinition,
             Command::FindReferences,
@@ -716,6 +717,7 @@ mod tests {
             Command::PageDown,
             Command::OrgCycle,
             Command::OrgEnter,
+            Command::OpenLinkOtherWindow,
             Command::MouseFollowLink,
             Command::KillBuffer,
             Command::BuryBuffer,

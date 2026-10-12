@@ -119,6 +119,17 @@ pub(super) trait LineLinks {
     }
 }
 
+/// A link fact proved by the last presented allocation. Frame routing checks
+/// this before a modified press may select a parked window.
+pub(super) trait PresentedLinks {
+    fn presented_link(
+        &self,
+        mouse: crossterm::event::MouseEvent,
+        layout: super::window::FrameLayout,
+        target: super::window::MouseTarget,
+    ) -> Option<SelectedLink>;
+}
+
 /// Where point is in the file a buffer shows, for `core/store-link`: the
 /// file, its text as loaded, point's one-based line in that text and the
 /// outline heading containing point when the buffer has an outline.

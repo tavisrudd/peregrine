@@ -188,6 +188,7 @@ pub(crate) enum Command {
     PreviewScrollDown,
     PreviewOpenPoint,
     MouseFollowLink,
+    OpenLinkOtherWindow,
     PickerMode,
     PickerToggleSelection,
     PickerCollectFile,
@@ -539,6 +540,7 @@ impl Keymap {
         map.bind_kbd("g m", Command::ShowFileMarks).unwrap();
         map.bind_kbd("g l", Command::ShowLog).unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
+        map.bind_kbd("C-RET", Command::OpenLinkOtherWindow).unwrap();
         map.bind_kbd("C-z", Command::Suspend).unwrap();
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
         for &(keys, command) in crate::mode::COMMAND_BINDINGS {
@@ -588,7 +590,11 @@ impl Keymap {
             };
             map.bind(
                 &Self::pointer_keys(PointerArea::DocumentLink, mouse).unwrap(),
-                Command::MouseFollowLink,
+                if modifiers == KeyModifiers::CONTROL {
+                    Command::OpenLinkOtherWindow
+                } else {
+                    Command::MouseFollowLink
+                },
             );
         }
         map.bind_kbd("x i", Command::FileInfo).unwrap();
@@ -1275,6 +1281,7 @@ impl Command {
             Self::PreviewScrollUp => "scroll preview up",
             Self::PreviewScrollDown => "scroll preview down",
             Self::MouseFollowLink => "follow link at mouse",
+            Self::OpenLinkOtherWindow => "open link in other window",
             Self::PreviewOpenPoint => "open preview at mouse point",
             Self::InputDeleteForward => "delete forward",
             Self::PickerMode => "toggle picker mode",
@@ -1429,6 +1436,7 @@ impl Command {
             Self::PreviewScrollUp => "Scroll the preview under the mouse upward without changing the selected target.",
             Self::PreviewScrollDown => "Scroll the preview under the mouse downward without changing the selected target.",
             Self::MouseFollowLink => "Follow the presented document or header link under the mouse; Alt opens it in the editor.",
+            Self::OpenLinkOtherWindow => "Open the link under point, or the first link on the current displayed line, in the other window. Ctrl-click uses the presented link under the mouse.",
             Self::PreviewOpenPoint => "Open the displayed preview at the source point under the mouse, including link companions; in standalone multi-select picking, collect that exact location and keep picking.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::PickerMode => "Toggle multi-selection in the current entry window; leaving the entry view discards it.",
@@ -1567,6 +1575,7 @@ impl Command {
         Self::FoldMoreLevels,
         Self::FoldFewerLevels,
         Self::OrgEnter,
+        Self::OpenLinkOtherWindow,
         Self::ToggleFold,
         Self::FoldEntry,
         Self::UnfoldEntry,
@@ -1799,6 +1808,7 @@ impl Command {
             Self::PreviewScrollUp => Id::in_mode(Mode::Minibuffer, "preview-scroll-up"),
             Self::PreviewScrollDown => Id::in_mode(Mode::Minibuffer, "preview-scroll-down"),
             Self::MouseFollowLink => Id::global("mouse-follow-link"),
+            Self::OpenLinkOtherWindow => Id::global("open-link-other-window"),
             Self::PreviewOpenPoint => Id::in_mode(Mode::Minibuffer, "preview-open-point"),
             Self::InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
             Self::PickerMode => Id::global("picker-mode"),
@@ -2191,6 +2201,7 @@ impl Command {
             Self::StoreLink => ordinary && !mode.is_special() && context.link_supported,
             Self::FileInfo => ordinary && !mode.is_special() && context.info_supported,
             Self::OrgEnter
+            | Self::OpenLinkOtherWindow
             | Self::ShowMarks
             | Self::ShowFileMarks
             | Self::PopMark
@@ -2565,7 +2576,6 @@ mod tests {
             Some(Command::MouseFollowLink)
         );
         for modifiers in [
-            KeyModifiers::CONTROL,
             KeyModifiers::SHIFT,
             KeyModifiers::CONTROL | KeyModifiers::SHIFT | KeyModifiers::ALT,
             KeyModifiers::META,
@@ -2576,6 +2586,16 @@ mod tests {
                 Some(Command::MouseFollowLink)
             );
         }
+        assert_eq!(
+            map.mouse_command(
+                PointerArea::DocumentLink,
+                MouseEvent {
+                    modifiers: KeyModifiers::CONTROL,
+                    ..click
+                }
+            ),
+            Some(Command::OpenLinkOtherWindow)
+        );
         map.bind_kbd_in(
             Scope::Major(crate::mode::ORG_MODE.name),
             "<document-link> <down-mouse-1>",
@@ -4127,6 +4147,24 @@ mod tests {
         assert!(!Command::OrgEnter.changes_visibility());
         assert!(!Command::OrgEnter.passes_key_through());
         assert!(!Command::ToggleFold.passes_key_through());
+    }
+
+    #[test]
+    fn other_window_link_is_one_named_command_in_document_and_source_modes() {
+        let mut map = Keymap::document_defaults();
+        for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE] {
+            map.set_modes(mode, &[], &[]);
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL)),
+                Resolution::Command(Command::OpenLinkOtherWindow)
+            );
+        }
+        assert_eq!(
+            Command::OpenLinkOtherWindow
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/open-link-other-window"
+        );
     }
 
     #[test]

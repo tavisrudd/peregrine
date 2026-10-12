@@ -17,7 +17,7 @@ context docs to read for the area you change.
   keep `FrameId` and frame-local state explicit in code and plans.
 - Folds belong to the buffer (use an indirect buffer for a second fold
   state, as in Emacs); zoom belongs to the window. Links open in the
-  current window.
+  current window by default.
 - Window point retains validated source bytes and affinity. A focused-window
   cursor moves by displayed cells, words and rows with a preferred column, where
   producer correspondence proves the displayed boundary. Exact saved marks and

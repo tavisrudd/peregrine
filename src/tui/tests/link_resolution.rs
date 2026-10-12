@@ -354,6 +354,7 @@ fn file_rev_current_files_use_normal_paths_and_buffer_identity() {
             revision,
             (current.clone(), None),
             crate::tui::window::WindowRef::PRIMARY,
+            false,
         )
         .unwrap();
         let crate::tui::navigation::LinkDestination::File {
@@ -505,6 +506,7 @@ fn file_link_classifier_prefers_current_org_directories_even_when_pinned() {
         link,
         (origin.clone(), None),
         crate::tui::window::WindowRef::PRIMARY,
+        false,
     )
     .unwrap();
     let crate::tui::navigation::LinkDestination::Directory { path, .. } = destination else {
@@ -566,6 +568,7 @@ fn file_rev_missing_paths_classify_historical_trees_but_not_blobs() {
         crate::tui::file_link_target(&origin, &format!("file-rev:{revision}:archive.org")).unwrap(),
         (origin.clone(), None),
         crate::tui::window::WindowRef::PRIMARY,
+        false,
     )
     .unwrap();
     assert!(matches!(
@@ -581,6 +584,7 @@ fn file_rev_missing_paths_classify_historical_trees_but_not_blobs() {
         crate::tui::file_link_target(&origin, &format!("file-rev:{revision}:gone.org")).unwrap(),
         (origin.clone(), None),
         crate::tui::window::WindowRef::PRIMARY,
+        false,
     )
     .unwrap();
     assert!(matches!(
@@ -613,6 +617,7 @@ fn nested_link_finds_project_root_directory_before_historical_candidate() {
         link,
         (origin.clone(), None),
         crate::tui::window::WindowRef::PRIMARY,
+        false,
     )
     .unwrap();
     assert!(matches!(
@@ -856,6 +861,7 @@ fn file_rev_link_finds_enclosing_current_file_before_reading_the_revision() {
         link,
         (notes.join("review/index.org"), None),
         crate::tui::window::WindowRef::PRIMARY,
+        false,
     )
     .unwrap();
     let crate::tui::navigation::LinkDestination::File {

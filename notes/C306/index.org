@@ -163,8 +163,28 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Picker startup location and candidate                    | Entry window                                    | Worker preparation stamps coordinates; query edits, movement and disposal revoke preview and acceptance intent.     |
 | Zoxide menu and suspended caller                         | Frame overlay with initiating WindowRef         | Guards reject stale work; cancellation restores caller. Standalone policy and collection stay on the window.        |
 | Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                    | Input, display and echo state belong to the explicit frame.                                                         |
+| Accepted other-window link replay                        | FrameInput                                      | Captured link, runtime and projection proof apply once; replacement and failed presentation revoke eligibility.     |
+| Accepted parked-window link witnesses                    | FrameDisplay                                    | Successful presentation commits runtime and projection proof; replacement, geometry changes and close revoke it.    |
 | Buffer retention, global marks, log and file observation | SessionRuntime                                  | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                        |
 | Launch filesystem defaults                               | SessionRuntime and immutable generated resource | Captured once; opening, refresh and file/mark previews preserve directory policy independently of physical origins. |
+
+[[file:../C525/index.org][Other-window link opening]] retains accepted parked-view runtime and projection
+witnesses in the existing frame display owner. Only successful presentation
+commits them. They reuse the cursor model's identity, geometry, top, layout,
+fold and scope proof without adding parked cell maps or another source owner.
+A click must match that accepted interpretation before the mode supplies its
+link fact. Resolved origin facts precede frame placement; window-local history
+and guarded loading remain under Navigation. A delayed inactive-window link press
+retains its accepted link and origin witness in frame input. Focus and
+presentation do not grant new coordinates: replay must still match that
+window, runtime and projection, then consumes the captured target once.
+
+#+begin_example
+window projection -> draw -> successful presentation -> frame witness
+Ctrl-click -> same runtime/window/projection -> mode link fact
+accepted fact + witness -> focus/present -> same witness -> captured target
+resolved origin -> frame placement -> Navigation admission and landing
+#+end_example
 
 Prepared document facts own immutable heading title-link spans, target strings and
 global prepared target offsets. Window headers share those facts with their held

@@ -39,6 +39,12 @@ window's results. Source folds and local marks belong to the shared interpretati
 The registry protocol is described in
 [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
 
+Source link activation shares one resolved-target path for Enter, pointer and
+other-window placement. The source view supplies its presented link and physical
+base; the shared command owns placement and navigation. Local source selectors
+retain the captured revision, while current-file and directory classification
+use the existing worker path. Ctrl-click does not move the origin's source point.
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-7cc3-759d-b30a-b6c91cef0850

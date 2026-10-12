@@ -56,8 +56,11 @@ Allowed paths are the existing shared link command and event-loop adapters in
 [[file-rev:72d5bb58:src/tui/navigation.rs][navigation.rs]] and its [[file-rev:72d5bb58:src/tui/navigation/windows.rs][window adapter]] to retain origin interpretation and
 route placement through existing admission. Source mode may answer a small
 presented-link capability in [[file-rev:72d5bb58:src/tui/source_view.rs][source_view.rs]], without owning other-window behavior.
-Focused existing tests, generated help, README, the navigation/drawing/source
-contexts and the existing core terminal checker complete the scope.
+The [[file-rev:72d5bb58:src/tui/link_preview/target.rs][link preview caller]] may adapt to the shared classifier's placement option,
+retaining current-window preview policy. Focused existing tests, generated help,
+README, the navigation/drawing/source contexts, the default link rule in AGENTS.md
+and the existing core terminal checker complete the scope. The ownership ledger
+in [[file:../C306/index.org][C306]] records the bounded accepted parked-window projection witnesses.
 
 Resolve the link against its origin before changing windows. One placement
 option routes the resolved target to the existing other live window or creates
@@ -90,13 +93,84 @@ Gate:
   pending loads and failures. Add named command docs/help and desktop/phone
   terminal coverage with opener stubs; compare affected input/navigation costs.
 
-* TODO Open links in the other window
+* DONE Open links in the other window
 :PROPERTIES:
 :ID: org:01a13170-81de-7795-98c6-0a629d34e953
 :ADDED: [2026-10-12 Mon 11:46]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 14:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
-Define the other-window link contract, bind =C-Enter= and Ctrl-left-click to
-the same named command, and carry the resolved target through shared window and
-navigation primitives. Retain regression and terminal evidence for origin
-preservation, destination reuse and failure/cancellation behavior.
+Delivered: =core/open-link-other-window= serves =C-Enter= and Ctrl-left-click
+through shared link activation, existing frame placement and Navigation
+admission. The origin retains its window state; accepted same-buffer links keep
+the exact originating preparation. Delayed pointer opening carries one accepted
+link and origin proof, rather than resolving old coordinates again.
+
+The parked link guard reuses the existing =cell_map::Witness= instead of treating
+all redraw requests as stale text. FrameDisplay retains only a bounded identity
+and projection witness per displayed peer, committed after successful presentation.
+It grants no cell or row map authority and does not own buffer state. The current
+runtime, window and projection must still match before a presented-link query
+may select a peer. Echo and highlighting repaint requests do not invalidate
+unchanged source correspondence. Frame close or replacement revokes eligibility.
+
+Independent review found key-only reuse insufficient when two generated views
+have the same path but different preparations. Same-buffer other-window landing
+now requests the exact origin window and canonical preparation through the
+existing checked attachment/provider transfer; it does not reparse or choose a
+mode from the path. Resolution stays shared with ordinary link activation,
+frame primitives own placement and focus, and Navigation owns loading/history.
+
+The added frame work compares at most one parked-window witness per link press
+and refreshes that bounded witness after presentation. The retained vector
+reuses capacity; repeated warm refresh and admission must allocate nothing.
+Ordinary link resolution keeps its existing work, with the parsed destination
+shared by eligibility and execution. The expected steady-state cost is a small
+constant identity comparison, rather than row copying or document scanning.
+
+Desktop and phone terminal checks cover keyboard activation, clicked links,
+inactive origins, replacement of an existing peer in both directions, retained
+physical origin point, and a missing-file failure after destination selection.
+Opened private-terminal screenshots show the origin and selected destination
+with intact headers, content and modelines. Focused regressions cover narrow
+split refusal, generated interpretation reuse, stale projection rejection and
+zero-allocation warm witness refresh. Independent ownership review found no
+remaining defect after exact prepared-origin reuse replaced key-only reuse.
+
+The retained release comparison uses clean =94fc301e= and the candidate at
+=1afff641= with this card's source diff, Rust 1.99.0, six rotating control/candidate/
+A/A orders on core 18, and desktop and phone dimensions. The foreign C516 note
+was present in the dirty manifest and has no runtime effect. Decorated [[file-rev:94fc301e:README.md][README]] output is identical. Median per-copy instructions differ by -0.28% at width
+100 and -0.02% at width 54, within the observed corpus-layout/null bands.
+The frozen =c6416e1d= source-scroll workload has identical output at 100 by 30
+and 54 by 30, with p95 input/draw frames about 29–41 microseconds on both arms.
+There is no demonstrated performance change; this checks ordinary shared
+paths, while modified-link behavior is covered functionally. It does not
+measure terminal painting or SSH latency. The comparison completed within
+one hour of the preceding active-work comparison.
+
+Final review found that inactive-window focus replay discarded the accepted
+link and looked it up again at the same coordinates after presentation. The
+frame now carries the accepted link with its origin window, runtime and
+projection witness through waiting and focus. Changed correspondence rejects
+the replay; unchanged correspondence activates the captured target through the
+shared link path. This is bounded input admission, not another buffer owner.
+
+The final release variant also exercises the actual event loop through the
+shared picker workload at both widths, with six rotating A/A orders. Decorated
+output remains identical; per-copy instruction deltas of +0.10% and -0.08% are
+within the layout/null spread. Key, listing and final-preview observations
+overlap the A/A variation, with equal selection coalescing. These local PTY
+observations do not establish physical input or SSH latency.
+
+The broad frame sweep is clean for scrolling, Markdown, and narrowing, but
+reports missing current-line faces in Rust jumps and Org fold/jump/stage cases.
+A separate retained-control replay produces exactly the same affected frames
+and categories. This baseline limitation is recorded on
+[[file:../C528/index.org][the missing-line classification card]]; it is not repaired
+by this link-opening change. Final workspace format, tests and warning-free
+clippy, full core event checks and opened desktop/phone screenshots pass.

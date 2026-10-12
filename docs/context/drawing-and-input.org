@@ -38,6 +38,22 @@ are unchanged; buffer identity does not establish old painted row/candidate
 or source-position identity. App and SourceView retain window facades over shared
 interpretations, while explicit session and frame owners coordinate their lifetimes.
 
+The named other-window link command resolves origin facts before asking the
+frame to place an accepted viewer target. =select_other_for_link= reuses the
+ordinary split and focus primitives, including minimum-width refusal and peer
+parking. Ctrl-click uses the presented link hit before changing focus or point;
+keyboard activation keeps the existing point-then-displayed-line policy. The frame
+commits bounded parked-view runtime and =cell_map::Witness= pairs after successful
+presentation. Link admission compares this existing projection proof rather than
+a general redraw flag; echo-only repaint does not discard a valid click. These
+records contain no row or cell map. Warm witness refresh and admission allocate
+nothing after the bounded vector has capacity. Selected contents reuse the canvas's accepted
+witness, and cached header hits require the same snapshot authority. Ordinary
+click and Enter bindings retain their current-window route. Frame input carries
+the accepted link and origin witness through delayed focus and presentation;
+replay rejects a changed runtime or projection and consumes the captured target
+instead of hit-testing the original mouse coordinates again.
+
 * Modules
 - =src/tui/terminal_region.rs=: standalone picker height parsing and inline
   terminal allocation. The UI transport and terminal cleanup guard share one

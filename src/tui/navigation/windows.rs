@@ -126,11 +126,56 @@ impl Navigation {
     }
     pub(super) fn reuse_attached_buffer(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
         let id = self.store.canonical(&key.clone().into())?;
-        let (width, height, selected) = (self.app.width, self.app.height, self.selected);
         let store = &self.store;
-        let window = self.attached_windows.values_mut().find(|window| {
-            window.state.selected_id == Some(id) && store.window_applicable(&window.attachment)
-        })?;
+        let reference = *self
+            .attached_windows
+            .iter()
+            .find(|(_, window)| {
+                window.state.selected_id == Some(id) && store.window_applicable(&window.attachment)
+            })?
+            .0;
+        self.reuse_attached_view(reference, id, None)
+    }
+
+    /// Reuse the exact origin window's prepared interpretation, even if
+    /// another buffer with the same path and revision has become canonical.
+    pub(in crate::tui) fn reuse_parked_document(
+        &mut self,
+        reference: WindowRef,
+        key: &BufferKey,
+        prepared: &OutlineDocument,
+    ) -> Option<OwnedBuffer> {
+        let window = self.attached_windows.get(&reference)?;
+        let id = window.state.selected_id?;
+        let resource = self.store.resource_snapshot(id)?;
+        (resource.0 == key.0
+            && resource.1 == key.1
+            && self.store.window_applicable(&window.attachment))
+        .then_some(())?;
+        self.reuse_attached_view(reference, id, Some(prepared))
+    }
+
+    fn reuse_attached_view(
+        &mut self,
+        reference: WindowRef,
+        id: BufferId,
+        prepared: Option<&OutlineDocument>,
+    ) -> Option<OwnedBuffer> {
+        let (width, height, selected) = (self.app.width, self.app.height, self.selected);
+        let window = self.attached_windows.get_mut(&reference)?;
+        if window.state.selected_id != Some(id)
+            || !self.store.window_applicable(&window.attachment)
+            || prepared.is_some_and(|prepared| match &window.view {
+                Buffer::Document(document) => !document
+                    .app
+                    .buffer
+                    .prepared_document()
+                    .shares_prepared(prepared),
+                Buffer::Source(_) => true,
+            })
+        {
+            return None;
+        }
         let payload = window.clone_view(selected, width, height);
         if let Some(owner) = window.owner.take() {
             // The provider moves to the selected window; the parked window

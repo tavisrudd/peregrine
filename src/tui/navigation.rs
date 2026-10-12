@@ -206,6 +206,29 @@ pub(super) fn modified_now(key: &BufferKey) -> io::Result<Option<SystemTime>> {
 }
 
 impl Buffer {
+    pub(super) fn position_witness(
+        &self,
+        buffer: super::buffer_store::BufferId,
+        layout: super::window::FrameLayout,
+    ) -> super::cell_map::Witness {
+        match self {
+            Self::Document(document) => document.app.position_witness(buffer, layout),
+            Self::Source(view) => view.position_witness(buffer, layout),
+        }
+    }
+
+    pub(super) fn presented_link(
+        &self,
+        mouse: crossterm::event::MouseEvent,
+        layout: super::window::FrameLayout,
+        target: super::window::MouseTarget,
+    ) -> Option<super::buffer::SelectedLink> {
+        use super::buffer::PresentedLinks;
+        match self {
+            Self::Document(document) => document.app.presented_link(mouse, layout, target),
+            Self::Source(view) => view.presented_link(mouse, layout, target),
+        }
+    }
     pub(super) fn mode_runtime_owner(&self) -> &dyn super::buffer::ModeRuntimeOwner {
         match self {
             Self::Document(document) => &document.app.buffer,
@@ -648,6 +671,7 @@ pub(super) enum LinkDestination {
         link: FileLink,
         origin: BufferKey,
         window: super::window::WindowRef,
+        other: bool,
     },
     Directory {
         path: PathBuf,

@@ -2064,6 +2064,18 @@ same command and precedence for comment links; Enter there does not fold
 symbols, and an unlinked row leaves the view unchanged. Link activation uses
 the same history and landing behavior as a click.
 
+| Binding             | Action                                                          |
+| ------------------- | --------------------------------------------------------------- |
+| `C-RET`             | Open the link at point, or first on the line, in another window  |
+| Ctrl-left-click     | Open a contents or header link in another window                |
+
+Both invoke `core/open-link-other-window`. They reuse the other live window,
+or split side by side when only one exists and the terminal fits, then select
+the destination. The origin keeps its point, viewport and history; same-buffer
+folds retain their normal shared ownership. A refused split leaves focus alone.
+URL confirmation, editor handoff and directory pickers keep their ordinary
+origin-window behavior.
+
 Clicking beyond the text within a contents row moves point to its displayed
 end, as `C-e` does. Visible Org heading stars and TODO keywords accept point
 and cursor movement. Framing decoration leaves point unchanged.

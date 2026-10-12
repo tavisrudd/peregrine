@@ -63,9 +63,9 @@ pub(super) struct FrameInput {
     pub which_key_visible: bool,
     pub typeahead: VecDeque<Event>,
     pub deferred_event: Option<Event>,
-    /// A press that selected another window, replayed once the frame with
-    /// that window selected is presented, so it lands through its cells.
-    pub replay_after_present: Option<Event>,
+    /// A press that selected another window, resumed once that window's
+    /// frame is presented. A proved link carries its old target and owner.
+    pub replay_after_present: Option<ReplayAfterPresent>,
     /// A window change given while a file opens, a return is prepared or the
     /// selected window's stage is pending waits for it to land in the window
     /// that asked for it; later input waits behind it in `typeahead`.
@@ -181,6 +181,8 @@ pub(super) struct FrameDisplay {
     pub layout_stack: Vec<(usize, canvas::Rect)>,
     /// The other visible windows' layouts as last presented, for routing.
     pub others: Vec<window::FrameLayout>,
+    /// Content authority for parked windows from the last successful paint.
+    pub accepted_parked: Vec<(super::buffer_store::RuntimeId, super::cell_map::Witness)>,
     pub presented: window::FrameLayout,
     pub canvas: Canvas,
     pub presenter: ScreenPresenter,
@@ -237,6 +239,27 @@ pub(super) enum OtherWindowInput {
 pub(super) enum WindowWait {
     Command(ViewCommand),
     Press(Event),
+    Link(AcceptedLinkPress),
+}
+
+pub(super) enum ReplayAfterPresent {
+    Press(Event),
+    Link(AcceptedLinkPress),
+}
+
+pub(super) struct AcceptedLinkPress {
+    origin: window::WindowRef,
+    runtime: super::buffer_store::RuntimeId,
+    witness: super::cell_map::Witness,
+    link: buffer::SelectedLink,
+}
+
+impl std::fmt::Debug for AcceptedLinkPress {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AcceptedLinkPress")
+            .finish_non_exhaustive()
+    }
 }
 
 /// What a window command asks of the event loop afterwards.
@@ -503,8 +526,150 @@ impl SessionRuntime {
                     Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
             }
             Some(WindowWait::Press(press)) => self.frame.input.deferred_event = Some(press),
-            None => {}
+            Some(WindowWait::Link(press)) if self.parked_link_current(&press) => {
+                self.select_other_link_press(press);
+            }
+            Some(WindowWait::Link(_)) | None => {}
         }
+    }
+
+    /// Capture the actual parked link before a focus change or opening wait.
+    pub(super) fn accepted_other_link(&self, mouse: MouseEvent) -> Option<AcceptedLinkPress> {
+        if !self.frame.input.overlay.is_none()
+            || self.other_link_command(mouse) != Some(ViewCommand::OpenLinkOtherWindow)
+        {
+            return None;
+        }
+        let other = self
+            .frame
+            .display
+            .others
+            .iter()
+            .copied()
+            .find(|layout| layout.window_contains(mouse.column as usize, mouse.row as usize))?;
+        let routed = other.route_mouse(mouse)?;
+        if !matches!(routed.target, window::MouseTarget::Window(_)) {
+            return None;
+        }
+        let origin = self.reference(other.window);
+        let runtime = self.navigation.parked_runtime(origin)?;
+        let view = self.navigation.parked_view(origin)?;
+        let witness = view.position_witness(runtime.buffer, other);
+        if !self
+            .frame
+            .display
+            .accepted_parked
+            .iter()
+            .any(|(owner, accepted)| *owner == runtime && accepted == &witness)
+        {
+            return None;
+        }
+        let link = view.presented_link(routed.event, other, routed.target)?;
+        Some(AcceptedLinkPress {
+            origin,
+            runtime,
+            witness,
+            link,
+        })
+    }
+
+    pub(super) fn other_link_command(&self, mouse: MouseEvent) -> Option<ViewCommand> {
+        if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
+            return None;
+        }
+        let layout = self
+            .frame
+            .display
+            .others
+            .iter()
+            .copied()
+            .find(|layout| layout.window_contains(mouse.column as usize, mouse.row as usize))?;
+        let routed = layout.route_mouse(mouse)?;
+        if !matches!(routed.target, window::MouseTarget::Window(_)) {
+            return None;
+        }
+        let view = self.navigation.parked_view(self.reference(layout.window))?;
+        self.frame.input.keymap.mouse_command_for(
+            view.major_mode(),
+            &[],
+            keymap::PointerArea::DocumentLink,
+            routed.event,
+        )
+    }
+
+    fn parked_link_current(&self, press: &AcceptedLinkPress) -> bool {
+        if !self.frame.input.overlay.is_none() {
+            return false;
+        }
+        let Some(layout) = self
+            .frame
+            .display
+            .others
+            .iter()
+            .copied()
+            .find(|layout| self.reference(layout.window) == press.origin)
+        else {
+            return false;
+        };
+        let Some(runtime) = self.navigation.parked_runtime(press.origin) else {
+            return false;
+        };
+        let Some(view) = self.navigation.parked_view(press.origin) else {
+            return false;
+        };
+        runtime == press.runtime
+            && view.position_witness(runtime.buffer, layout) == press.witness
+            && self
+                .frame
+                .display
+                .accepted_parked
+                .iter()
+                .any(|(owner, witness)| *owner == runtime && witness == &press.witness)
+    }
+
+    fn select_other_link_press(&mut self, press: AcceptedLinkPress) -> OtherWindowInput {
+        if self.navigation.staging() {
+            self.frame.input.window_wait = Some(WindowWait::Link(press));
+            return OtherWindowInput::Consumed;
+        }
+        if !self.select_window(press.origin.window) {
+            return OtherWindowInput::Consumed;
+        }
+        self.frame.display.others.clear();
+        self.frame.input.replay_after_present = Some(ReplayAfterPresent::Link(press));
+        OtherWindowInput::Selected
+    }
+
+    /// The freshly presented selected view must still be the link's original
+    /// interpretation and projection; its new link hit is never consulted.
+    pub(super) fn take_presented_link(
+        &mut self,
+        layout: window::FrameLayout,
+    ) -> Option<buffer::SelectedLink> {
+        if !matches!(
+            self.frame.input.replay_after_present.as_ref(),
+            Some(ReplayAfterPresent::Link(_))
+        ) {
+            return None;
+        }
+        let Some(ReplayAfterPresent::Link(press)) = self.frame.input.replay_after_present.take()
+        else {
+            unreachable!("the replay kind was checked above")
+        };
+        if !self.frame.input.overlay.is_none()
+            || self.navigation.selected_window_ref() != press.origin
+            || self
+                .navigation
+                .displayed_identity
+                .as_ref()
+                .and_then(|identity| identity.runtime())
+                != Some(press.runtime)
+        {
+            return None;
+        }
+        let witness = self.navigation.position_witness(layout)?;
+        (witness == press.witness && self.frame.display.canvas.positions.current(&witness))
+            .then_some(press.link)
     }
 
     /// Companion input uses the same named preview commands and completed-frame
@@ -778,6 +943,13 @@ impl SessionRuntime {
                 return OtherWindowInput::Consumed;
             }
         }
+        if self.other_link_command(mouse) == Some(ViewCommand::OpenLinkOtherWindow) {
+            return self
+                .accepted_other_link(mouse)
+                .map_or(OtherWindowInput::Consumed, |press| {
+                    self.select_other_link_press(press)
+                });
+        }
         self.select_other_press(other.window, mouse)
     }
 
@@ -798,7 +970,8 @@ impl SessionRuntime {
             return OtherWindowInput::Consumed;
         }
         self.frame.display.others.clear();
-        self.frame.input.replay_after_present = Some(Event::Mouse(mouse));
+        self.frame.input.replay_after_present =
+            Some(ReplayAfterPresent::Press(Event::Mouse(mouse)));
         OtherWindowInput::Selected
     }
 
@@ -1110,6 +1283,47 @@ impl SessionRuntime {
         }
     }
 
+    /// Commit only the parked content geometries that reached the terminal.
+    pub(super) fn commit_parked_link_witnesses(&mut self) {
+        self.frame.display.accepted_parked.clear();
+        for layout in &self.frame.display.others {
+            let reference = self.reference(layout.window);
+            if let (Some(runtime), Some(view)) = (
+                self.navigation.parked_runtime(reference),
+                self.navigation.parked_view(reference),
+            ) {
+                self.frame
+                    .display
+                    .accepted_parked
+                    .push((runtime, view.position_witness(runtime.buffer, *layout)));
+            }
+        }
+    }
+
+    /// A link hit may use current rows only when their projection and
+    /// allocation still match a successfully presented window.
+    pub(super) fn link_witness_current(&self, layout: window::FrameLayout) -> bool {
+        if layout.window == self.frame.selection.selected() {
+            return self
+                .navigation
+                .position_witness(layout)
+                .is_some_and(|witness| self.frame.display.canvas.positions.current(&witness));
+        }
+        let reference = self.reference(layout.window);
+        let Some(runtime) = self.navigation.parked_runtime(reference) else {
+            return false;
+        };
+        let Some(view) = self.navigation.parked_view(reference) else {
+            return false;
+        };
+        let witness = view.position_witness(runtime.buffer, layout);
+        self.frame
+            .display
+            .accepted_parked
+            .iter()
+            .any(|(owner, accepted)| *owner == runtime && accepted == &witness)
+    }
+
     /// Lay the frame's windows out on `surface`, the terminal, and fit every
     /// visible parked window to its columns. Returns the selected window's
     /// allocation, which becomes the size every view sizing reads.
@@ -1247,6 +1461,7 @@ impl SessionRuntime {
                     self.frame.input.keymap.forget_window(*id);
                 }
                 self.frame.selection.delete_other_windows();
+                self.frame.display.accepted_parked.clear();
                 self.lay_out_windows(self.frame.display.surface);
                 !others.is_empty()
             }
@@ -1302,6 +1517,24 @@ impl SessionRuntime {
         true
     }
 
+    /// Place an accepted link in the existing peer, or attach one through the
+    /// ordinary split contract. A refused split leaves the origin selected.
+    pub(super) fn select_other_for_link(&mut self) -> bool {
+        let selected = self.frame.selection.selected();
+        let other = self.frame.selection.windows().next(selected);
+        if let Some(other) = other.filter(|other| *other != selected) {
+            return self.select_window(other);
+        }
+        if !self.split_window_right() {
+            return false;
+        }
+        self.frame
+            .selection
+            .windows()
+            .next(selected)
+            .is_some_and(|other| self.select_window(other))
+    }
+
     /// Delete the selected window and select the next one. With `kill`, as
     /// `q` on a window's last buffer, its buffer is killed unless another
     /// window shows it. The sole window is never deleted.
@@ -1324,6 +1557,7 @@ impl SessionRuntime {
         self.navigation.delete_parked(self.reference(old), kill);
         self.frame.input.keymap.forget_window(old);
         self.frame.selection.delete_window(old);
+        self.frame.display.accepted_parked.clear();
         self.lay_out_windows(self.frame.display.surface);
         true
     }
@@ -1646,6 +1880,7 @@ mod tests {
                 dividers: Vec::new(),
                 layout_stack: Vec::new(),
                 others: Vec::new(),
+                accepted_parked: Vec::new(),
                 presented: layout,
                 canvas: Canvas::new(width, 12),
                 presenter: ScreenPresenter::default(),
@@ -1713,6 +1948,155 @@ mod tests {
 
     fn session(fixture: &Fixture, width: usize) -> SessionRuntime {
         session_on(fixture, "a.org", width, TEST_MINIMUM)
+    }
+
+    #[test]
+    fn other_link_reuses_generated_origin_and_preserves_its_window() {
+        let fixture = Fixture::new("other-generated-link");
+        let mut session = session(&fixture, 101);
+        let path = fixture.path("*generated*");
+        let prepared = OutlineDocument::from_source(
+            &crate::mode::LOG_MODE,
+            "* First\nbody\n* Second\ntail\n",
+            &path,
+        );
+        let app = App::from_document(&prepared, &path, 101, 30);
+        assert!(session.navigation.switch_buffer(
+            (path.clone(), None),
+            navigation::Buffer::Document(Box::new(navigation::DocumentBuffer::new(
+                app,
+                prepared.clone(),
+            ))),
+            navigation::Leave::BACK,
+        ));
+        let origin = session.frame.selection.selected();
+        let before = session.navigation.app.current_mark();
+        let history = session.navigation.file_history.clone();
+        assert!(session.split_window_right());
+        let other = session.frame.selection.windows().next(origin).unwrap();
+        assert!(session.select_window(other));
+        show(&mut session, &fixture, "b.org");
+        assert!(session.select_window(origin));
+        // Returning to the narrower origin can stage a reflow. Interactive
+        // input waits for it before the next window command is dispatched.
+        land_stage(&mut session);
+
+        let opened = crate::tui::activate_document_link_other(
+            &mut session,
+            &prepared,
+            crate::tui::LinkActivation {
+                link: "line:3".to_owned(),
+                prepared_offset: Some(0),
+                external: false,
+                pointer: None,
+            },
+        );
+        assert!(opened.is_none(), "the shared interpretation lands locally");
+        assert_eq!(session.frame.selection.selected(), other);
+        assert_eq!(session.navigation.current_path, path);
+        assert!(session
+            .navigation
+            .app
+            .buffer
+            .prepared_document()
+            .shares_prepared(&prepared));
+        assert_eq!(
+            session.navigation.app.buffer.major_mode().name,
+            crate::mode::LOG_MODE.name
+        );
+        assert_eq!(
+            session
+                .navigation
+                .app
+                .editor_origin()
+                .unwrap()
+                .line_column()
+                .0,
+            3
+        );
+        assert!(session.select_window(origin));
+        assert_eq!(session.navigation.app.current_mark(), before);
+        assert_eq!(session.navigation.file_history, history);
+    }
+
+    #[test]
+    fn other_link_refuses_narrow_split_without_changing_origin() {
+        let fixture = Fixture::new("other-link-narrow");
+        let mut session = session(&fixture, 79);
+        let origin = session.frame.selection.selected();
+        let before = session.navigation.app.current_mark();
+        let prepared = session.navigation.app.buffer.prepared_document().clone();
+        assert!(crate::tui::activate_document_link_other(
+            &mut session,
+            &prepared,
+            crate::tui::LinkActivation {
+                link: "line:3".to_owned(),
+                prepared_offset: Some(0),
+                external: false,
+                pointer: None,
+            },
+        )
+        .is_none());
+        assert_eq!(session.frame.selection.windows().len(), 1);
+        assert_eq!(session.frame.selection.selected(), origin);
+        assert_eq!(session.navigation.app.current_mark(), before);
+        assert_eq!(echo(&session), "Window too narrow to split");
+    }
+
+    #[test]
+    fn source_unsupported_scheme_and_web_link_keep_the_origin_window() {
+        let fixture = Fixture::new("other-source-external");
+        let mut session = rust_session(&fixture, 120);
+        let origin_window = session.frame.selection.selected();
+        let origin_path = session.navigation.current_path.clone();
+        for link in ["mailto:user@example.com", "https://example.com/"] {
+            let job = crate::tui::activate_source_link_other(&mut session, &origin_path, link);
+            drop(job);
+            assert_eq!(session.frame.selection.windows().len(), 1, "{link}");
+            assert_eq!(session.frame.selection.selected(), origin_window, "{link}");
+        }
+    }
+
+    #[test]
+    fn other_link_peer_reuse_requires_exact_prepared_origin() {
+        let fixture = Fixture::new("other-link-same-key");
+        let mut session = session(&fixture, 101);
+        let path = fixture.path("a.org");
+        let origin_document = session.navigation.app.buffer.prepared_document().clone();
+        let origin = session.frame.selection.selected();
+        assert!(session.split_window_right());
+        let other = session.frame.selection.windows().next(origin).unwrap();
+        assert!(session.select_window(other));
+        let different = OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            "* Different preparation\n",
+            &path,
+        );
+        let app = App::from_document(&different, &path, 50, 30);
+        assert!(session.navigation.switch_buffer(
+            (path.clone(), None),
+            navigation::Buffer::Document(Box::new(navigation::DocumentBuffer::new(
+                app,
+                different.clone(),
+            ))),
+            navigation::Leave::BACK,
+        ));
+        assert!(session
+            .navigation
+            .reuse_parked_document(session.reference(origin), &(path.clone(), None), &different,)
+            .is_none());
+        let borrowed = session
+            .navigation
+            .reuse_parked_document(session.reference(origin), &(path, None), &origin_document)
+            .expect("origin peer remains an exact reusable interpretation");
+        let navigation::Buffer::Document(document) = borrowed.payload() else {
+            panic!("origin was a document");
+        };
+        assert!(document
+            .app
+            .buffer
+            .prepared_document()
+            .shares_prepared(&origin_document));
     }
 
     #[test]
@@ -4566,13 +4950,17 @@ mod tests {
     const LINK_SPLIT_WIDTH: usize = 120;
 
     fn link_split(name: &str) -> LinkSplit {
+        link_split_at(name, LINK_SPLIT_WIDTH)
+    }
+
+    fn link_split_at(name: &str, width: usize) -> LinkSplit {
         let fixture = Fixture::new(name);
         let mut text = String::from("* Links\nSee [[https://example.com/x][the site]] here.\n");
         for line in 0..40 {
             text.push_str(&format!("* Filler {line}\nText {line}\n"));
         }
         fs::write(fixture.path("links.org"), text).unwrap();
-        let mut session = session_on(&fixture, "links.org", LINK_SPLIT_WIDTH, TEST_MINIMUM);
+        let mut session = session_on(&fixture, "links.org", width, TEST_MINIMUM);
         let selected = session.frame.selection.selected();
         session.run_window_command(ViewCommand::SplitWindowRight);
         refit(&mut session);
@@ -4589,7 +4977,7 @@ mod tests {
                 })
                 .expect("the link is drawn")
         };
-        draw_frame(&mut session, LINK_SPLIT_WIDTH);
+        draw_frame(&mut session, width);
         let split = session.frame.display.others[0].rects.total.x;
         let (left, row) = link_at(&session, 0);
         let (right, _) = link_at(&session, split);
@@ -4602,6 +4990,286 @@ mod tests {
             row,
             _fixture: fixture,
         }
+    }
+
+    #[test]
+    fn inactive_control_link_press_selects_before_replay() {
+        let LinkSplit {
+            mut session,
+            selected,
+            other,
+            left,
+            row,
+            _fixture,
+            ..
+        } = link_split("other-link-press");
+        assert!(session.select_window(other));
+        let current = draw_frame(&mut session, LINK_SPLIT_WIDTH);
+        session.frame.display.presented = current;
+        session.frame.display.canvas.positions.completed();
+        session.commit_parked_link_witnesses();
+        session.frame.display.redraw = true; // An echo repaint does not move the link.
+        let press = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: left as u16,
+            row: row as u16,
+            modifiers: KeyModifiers::CONTROL,
+        };
+        let parked = session.frame.display.others[0];
+        let routed = parked.route_mouse(press).unwrap();
+        assert!(session
+            .navigation
+            .parked_view(session.reference(selected))
+            .unwrap()
+            .presented_link(routed.event, parked, routed.target)
+            .is_some());
+        assert!(matches!(
+            session.other_window_input(press),
+            OtherWindowInput::Selected
+        ));
+        assert_eq!(session.frame.selection.selected(), selected);
+        assert_eq!(
+            session
+                .frame
+                .input
+                .replay_after_present
+                .as_ref()
+                .and_then(|replay| match replay {
+                    ReplayAfterPresent::Link(press) => Some(press.link.target.as_str()),
+                    ReplayAfterPresent::Press(_) => None,
+                }),
+            Some("https://example.com/x")
+        );
+    }
+
+    #[test]
+    fn inactive_link_replay_keeps_its_accepted_target_and_rejects_a_changed_projection() {
+        for width in [86, 120] {
+            for changed in [false, true] {
+                let LinkSplit {
+                    mut session,
+                    selected,
+                    other,
+                    left,
+                    row,
+                    _fixture,
+                    ..
+                } = link_split_at(&format!("link-replay-{width}-{changed}"), width);
+                assert!(session.select_window(other));
+                session.frame.display.presented = draw_frame(&mut session, width);
+                session.frame.display.canvas.positions.completed();
+                session.commit_parked_link_witnesses();
+                let press = MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: left as u16,
+                    row: row as u16,
+                    modifiers: KeyModifiers::CONTROL,
+                };
+                assert!(matches!(
+                    session.other_window_input(press),
+                    OtherWindowInput::Selected
+                ));
+                assert_eq!(session.frame.selection.selected(), selected);
+                if changed {
+                    // The next frame shows a different target at the old cell.
+                    let replacement = OutlineDocument::from_source(
+                        &crate::mode::ORG_MODE,
+                        "* Links\nSee [[https://example.com/changed][the site]] here.\n",
+                        &_fixture.path("links.org"),
+                    );
+                    session.navigation.app = App::from_document(
+                        &replacement,
+                        &_fixture.path("links.org"),
+                        width / 2,
+                        30,
+                    );
+                }
+                let layout = draw_frame(&mut session, width);
+                session.frame.display.canvas.positions.completed();
+                let accepted = session.take_presented_link(layout);
+                if changed {
+                    assert!(accepted.is_none(), "{width}: changed target was rejected");
+                } else {
+                    assert_eq!(accepted.unwrap().target, "https://example.com/x");
+                }
+                assert!(session.frame.input.replay_after_present.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn inactive_link_press_uses_its_named_pointer_binding() {
+        for (name, binding, expected_other) in [
+            (
+                "rebound-ordinary",
+                "<document-link> C-<down-mouse-1>",
+                false,
+            ),
+            ("rebound-other", "<document-link> M-<down-mouse-1>", true),
+        ] {
+            let LinkSplit {
+                mut session,
+                other,
+                left,
+                row,
+                _fixture,
+                ..
+            } = link_split(name);
+            session
+                .frame
+                .input
+                .keymap
+                .bind_kbd(
+                    binding,
+                    if expected_other {
+                        ViewCommand::OpenLinkOtherWindow
+                    } else {
+                        ViewCommand::MouseFollowLink
+                    },
+                )
+                .unwrap();
+            assert!(session.select_window(other));
+            session.frame.display.presented = draw_frame(&mut session, LINK_SPLIT_WIDTH);
+            session.frame.display.canvas.positions.completed();
+            session.commit_parked_link_witnesses();
+            let press = MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: left as u16,
+                row: row as u16,
+                modifiers: if expected_other {
+                    KeyModifiers::ALT
+                } else {
+                    KeyModifiers::CONTROL
+                },
+            };
+            assert!(matches!(
+                session.other_window_input(press),
+                OtherWindowInput::Selected
+            ));
+            assert_eq!(
+                matches!(
+                    session.frame.input.replay_after_present.as_ref(),
+                    Some(ReplayAfterPresent::Link(_))
+                ),
+                expected_other,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn pending_inactive_link_keeps_its_original_projection_proof() {
+        for changed in [false, true] {
+            let LinkSplit {
+                mut session,
+                selected,
+                other,
+                left,
+                row,
+                _fixture,
+                ..
+            } = link_split(&format!("pending-link-{changed}"));
+            assert!(session.select_window(other));
+            session.frame.display.presented = draw_frame(&mut session, LINK_SPLIT_WIDTH);
+            session.frame.display.canvas.positions.completed();
+            session.commit_parked_link_witnesses();
+            let press = MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: left as u16,
+                row: row as u16,
+                modifiers: KeyModifiers::CONTROL,
+            };
+            session.frame.input.window_wait =
+                session.accepted_other_link(press).map(WindowWait::Link);
+            assert!(matches!(
+                session.frame.input.window_wait.as_ref(),
+                Some(WindowWait::Link(_))
+            ));
+            if changed {
+                parked_app(&mut session, selected).top += 1;
+            }
+            session.release_window_wait();
+            assert!(session.frame.input.window_wait.is_none());
+            assert_eq!(session.frame.selection.selected() == selected, !changed);
+            assert_eq!(
+                matches!(
+                    session.frame.input.replay_after_present.as_ref(),
+                    Some(ReplayAfterPresent::Link(_))
+                ),
+                !changed
+            );
+        }
+    }
+
+    #[test]
+    fn inactive_link_requires_the_presented_projection_at_narrow_and_wide_widths() {
+        for width in [86, 120] {
+            for changed in ["viewport", "projection", "snapshot"] {
+                let LinkSplit {
+                    mut session,
+                    selected,
+                    other,
+                    left,
+                    row,
+                    _fixture,
+                    ..
+                } = link_split_at(&format!("link-witness-{width}-{changed}"), width);
+                assert!(session.select_window(other));
+                session.frame.display.presented = draw_frame(&mut session, width);
+                session.frame.display.canvas.positions.completed();
+                session.commit_parked_link_witnesses();
+                let layout = session.frame.display.others[0];
+                assert!(session.link_witness_current(layout));
+                match changed {
+                    "viewport" => parked_app(&mut session, selected).top += 1,
+                    "projection" => parked_app(&mut session, selected).reflow(width / 2 - 2, 30),
+                    "snapshot" => {
+                        let replacement = OutlineDocument::from_source(
+                            &crate::mode::ORG_MODE,
+                            "* Links\nSee [[https://example.com/other][the site]] here.\n",
+                            &_fixture.path("links.org"),
+                        );
+                        *parked_app(&mut session, selected) = App::from_document(
+                            &replacement,
+                            &_fixture.path("links.org"),
+                            width / 2,
+                            30,
+                        );
+                    }
+                    _ => unreachable!(),
+                }
+                assert!(!session.link_witness_current(layout), "{width}: {changed}");
+                let press = MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: left as u16,
+                    row: row as u16,
+                    modifiers: KeyModifiers::CONTROL,
+                };
+                assert!(matches!(
+                    session.other_window_input(press),
+                    OtherWindowInput::Consumed
+                ));
+                assert_eq!(session.frame.selection.selected(), other);
+            }
+        }
+    }
+
+    #[test]
+    fn warm_parked_link_witness_commit_and_check_do_not_allocate() {
+        let LinkSplit {
+            mut session, other, ..
+        } = link_split("link-witness-alloc");
+        assert!(session.select_window(other));
+        session.frame.display.presented = draw_frame(&mut session, LINK_SPLIT_WIDTH);
+        session.commit_parked_link_witnesses();
+        let layout = session.frame.display.others[0];
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                session.commit_parked_link_witnesses();
+                assert!(session.link_witness_current(layout));
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     fn moved(column: usize, row: usize) -> MouseEvent {
@@ -5158,6 +5826,12 @@ mod tests {
                 frame_width: width,
             });
         session.frame.display.canvas = Canvas::new(width, 30);
+        session.frame.display.canvas.positions.buffer = session
+            .navigation
+            .displayed_identity
+            .as_ref()
+            .and_then(|identity| identity.runtime())
+            .map(|runtime| runtime.buffer);
         session
             .navigation
             .app

@@ -5760,6 +5760,30 @@ impl buffer::LineLinks for SourceView {
     }
 }
 
+impl buffer::PresentedLinks for SourceView {
+    fn presented_link(
+        &self,
+        mouse: MouseEvent,
+        layout: FrameLayout,
+        target: MouseTarget,
+    ) -> Option<buffer::SelectedLink> {
+        if self.tree_only() {
+            return None;
+        }
+        let hit = if self.search().is_some() && layout.candidate_input(mouse, target) {
+            self.link_hit_at(mouse)
+        } else if layout.panel_input(target) {
+            None
+        } else {
+            link_pointer(mouse, layout, target).and_then(|mouse| self.link_hit_at(mouse))
+        };
+        hit.map(|hit| buffer::SelectedLink {
+            target: hit.target.clone(),
+            prepared_offset: None,
+        })
+    }
+}
+
 fn source_link_line(view: &SourceView) -> Option<(&str, usize)> {
     let start = *view.buffer.line_starts.get(view.point.checked_sub(1)?)?;
     let end = view

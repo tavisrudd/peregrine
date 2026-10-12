@@ -350,8 +350,97 @@ def file_location_startup(binary: Path, width: int) -> None:
                     assert f"+65:{expected} " in logged, (extension, logged, view.text())
 
 
+def other_window_links(binary: Path, width: int) -> None:
+    """Keyboard and presented pointer links preserve the originating window."""
+    cache = Path.home() / ".cache/org-view/scratch"
+    with tempfile.TemporaryDirectory(prefix="other-link-", dir=cache) as tmp:
+        root = Path(tmp)
+        target = root / "beta.org"
+        target.write_text("* Beta\nbeta destination\n")
+        replacement = root / "gamma.org"
+        replacement.write_text("* Gamma\ngamma destination\n"
+                               "[[file:beta.org][go-left]]\n"
+                               "[[file:missing.org][absent]]\n")
+        for extension in ("org", "md", "rs"):
+            origin = root / f"alpha.{extension}"
+            text = ("* Alpha\n[[file:beta.org][go beta]]\norigin retained\n"
+                    if extension == "org" else
+                    "# Alpha\n[go beta](beta.org)\norigin retained\n"
+                    if extension == "md" else
+                    "// Alpha\n// [[file:beta.org][go beta]]\nfn origin_retained() {}\n")
+            gamma = ("[go gamma](gamma.org)" if extension == "md"
+                     else "[[file:gamma.org][go gamma]]")
+            lines = text.splitlines()
+            lines.insert(2, ("// " if extension == "rs" else "") + gamma)
+            origin.write_text("\n".join(lines) + "\n")
+            for pointer in (False, True):
+                run = root / f"{extension}-{pointer}"
+                run.mkdir()
+                with Viewer(binary, [], width, run,
+                            arguments=[str(origin) + ":2:1"]) as view:
+                    view.wait_text("go beta")
+                    if pointer:
+                        view.click("go beta", button=16)
+                    else:
+                        view.send(b"\x1b[13;5u")
+                    view.wait_for(lambda screen: "beta destination" in screen
+                                  and "go beta" in screen and "│" in screen,
+                                  "other-window destination and intact origin")
+                    # Switch back and verify point never moved to a clicked link.
+                    before = view.frames
+                    view.send(b"\x18o")
+                    view.wait_for(lambda _screen: view.frames > before,
+                                  "origin window selected")
+                    before = view.frames
+                    view.send(b"\x1b\r")
+                    view.wait_file_call("emacsclient")
+                    view.wait_for(lambda screen: view.frames > before and "go beta" in screen,
+                                  "viewer restored after editor handoff")
+                    assert f"+2:1 {origin}" in view.open_log.read_text(), view.text()
+                    # Click the inactive origin and replace the existing destination.
+                    before = view.frames
+                    view.send(b"\x18o")
+                    view.wait_for(lambda _screen: view.frames > before,
+                                  "other window selected")
+                    calls = len(view.open_log.read_text().splitlines())
+                    before = view.frames
+                    view.send(b"\x1b\r")
+                    view.wait_for(lambda screen: view.frames > before and "go beta" in screen
+                                  and len(view.open_log.read_text().splitlines()) > calls,
+                                  "other window editor handoff and restored viewer")
+                    assert str(target) in view.open_log.read_text().splitlines()[-1]
+                    view.click("go gamma", button=16, max_column=width // 2)
+                    view.wait_for(lambda screen: "gamma destination" in screen
+                                  and "go gamma" in screen,
+                                  "existing other-window destination")
+                    calls = len(view.open_log.read_text().splitlines())
+                    view.send(b"\x1b\r")
+                    view.wait_for(lambda _screen: len(view.open_log.read_text().splitlines()) > calls,
+                                  "destination editor handoff")
+                    assert str(replacement) in view.open_log.read_text().splitlines()[-1]
+                    if extension == "org" and pointer:
+                        view.wait_text("go-left")
+                        view.click("go-left", button=16)
+                        view.wait_for(lambda screen: "beta destination" in screen
+                                      and "gamma destination" in screen,
+                                      "right origin opens into the left peer")
+                        # A classified file failure keeps its origin intact and
+                        # leaves the chosen destination selected.
+                        view.click("absent", button=16)
+                        view.wait_for(lambda screen: "Link failed:" in screen and "os error 2" in screen,
+                                      "missing other-window target reported")
+                        assert "gamma destination" in view.text()
+                        calls = len(view.open_log.read_text().splitlines())
+                        view.send(b"\x1b\r")
+                        view.wait_for(lambda _screen: len(view.open_log.read_text().splitlines()) > calls,
+                                      "failed destination remains selected")
+                        assert str(target) in view.open_log.read_text().splitlines()[-1]
+                    assert view.process.poll() is None
+
+
 def run_checks(binary: Path, width: int) -> None:
     file_location_startup(binary, width)
+    other_window_links(binary, width)
     tree_ctrl_click(binary, width)
     with tempfile.TemporaryDirectory(prefix="ov-core-events-") as tmp:
         root = Path(tmp)

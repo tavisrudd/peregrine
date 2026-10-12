@@ -29,6 +29,18 @@ replaces metadata and activation together, while rejected publication keeps the
 installed facts authoritative. Generated Org modes inherit the capability and
 qualify only when their prepared text supplies actual metadata facts.
 
+Other-window links use =core/open-link-other-window= for keyboard and pointer
+activation. Link resolution captures origin snapshot, path and local target
+before frame placement changes focus. The frame selects or splits through its
+ordinary window primitives; Navigation retains destination history and guarded
+loading. A same-buffer document target reuses its attached interpretation rather
+than reloading or choosing a mode again, preserving generated resource identity.
+File classification remains on its worker and decides directory policy before
+placement. Its result retains the originating buffer key and WindowRef; the UI
+consumes placement only if that origin is still selected and no overlay has
+replaced input. Supersession, focus changes and closed owners reject old work.
+URL, editor and unsupported-link policies retain the origin.
+
 * Modules
 - [[file-rev:09400925:src/navigation_target.rs][src/navigation_target.rs]]: initial jump/search/source intents shared by CLI, paths
   and viewer consumers. Parsing, file/ID lookup, source narrowing and target

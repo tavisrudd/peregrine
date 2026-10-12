@@ -537,6 +537,25 @@ impl buffer::LineLinks for App {
     }
 }
 
+impl buffer::PresentedLinks for App {
+    fn presented_link(
+        &self,
+        mouse: MouseEvent,
+        layout: window::FrameLayout,
+        target: window::MouseTarget,
+    ) -> Option<buffer::SelectedLink> {
+        if self.tree_only() || self.viewport_preview.is_some() || layout.panel_input(target) {
+            return None;
+        }
+        self.header_link_hit_at_in(mouse, layout.header_input(target))
+            .or_else(|| self.link_hit_at_in(mouse, layout.body_input(target)))
+            .map(|hit| buffer::SelectedLink {
+                target: hit.target,
+                prepared_offset: hit.prepared_offset,
+            })
+    }
+}
+
 /// The rendered headings of an Org or Markdown window (and of generated
 /// buffers such as `*log*`, one heading per entry) as its outline.
 impl OutlineMotion for App {
@@ -4444,9 +4463,19 @@ fn run_narrowing(
 /// UI thread; a failure is reported in the echo area.
 fn open_file_link(
     nav: &mut Navigation,
+    messages: &mut MessageLog,
+    file: FileLink,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
+    open_file_link_placed(nav, messages, file, screen, false)
+}
+
+fn open_file_link_placed(
+    nav: &mut Navigation,
     _messages: &mut MessageLog,
     file: FileLink,
     _screen: ScreenSize,
+    other: bool,
 ) -> Option<OpenJob> {
     let origin = nav.key();
     let window = nav.selected_window_ref();
@@ -4455,7 +4484,7 @@ fn open_file_link(
         display_home_path(&path),
         "Link destination",
         move |permit| {
-            classify_file_link(permit, file, origin, window)
+            classify_file_link(permit, file, origin, window, other)
                 .map(|destination| Opened::LinkDestination(Box::new(destination)))
         },
     ))
@@ -4469,6 +4498,7 @@ fn classify_file_link(
     mut file: FileLink,
     origin: navigation::BufferKey,
     window: window::WindowRef,
+    other: bool,
 ) -> Result<navigation::LinkDestination, String> {
     permit.check()?;
     if file.path.is_dir() {
@@ -4484,6 +4514,7 @@ fn classify_file_link(
             link: file,
             origin,
             window,
+            other,
         });
     }
     if let Some(revision) = file.revision.as_deref() {
@@ -4500,6 +4531,7 @@ fn classify_file_link(
         link: file,
         origin,
         window,
+        other,
     })
 }
 
@@ -4617,12 +4649,126 @@ fn finish_link_destination(
     }
 }
 
+/// Classification is worker-owned. Only a confirmed file chooses the other
+/// window; directory and historical-directory outcomes stay at the origin.
+fn place_classified_link(
+    runtime: &mut frame_state::SessionRuntime,
+    destination: navigation::LinkDestination,
+) -> Option<navigation::LinkDestination> {
+    match destination {
+        navigation::LinkDestination::File {
+            link,
+            origin,
+            window,
+            other: true,
+        } => {
+            if origin != runtime.navigation.key()
+                || window != runtime.navigation.selected_window_ref()
+                || !runtime.frame.input.overlay.is_none()
+                || !runtime.select_other_for_link()
+            {
+                return None;
+            }
+            Some(navigation::LinkDestination::File {
+                link,
+                origin: runtime.navigation.key(),
+                window: runtime.navigation.selected_window_ref(),
+                other: false,
+            })
+        }
+        destination => Some(destination),
+    }
+}
+
 /// One link activation, whether selected by point or by the pointer.
 struct LinkActivation {
     link: String,
     prepared_offset: Option<usize>,
     external: bool,
     pointer: Option<(MouseEvent, Option<window::InputRegion>)>,
+}
+
+/// Immutable origin facts are captured before an other-window focus change.
+struct ResolvedDocumentLink {
+    activation: LinkActivation,
+    origin: Option<crate::document::origins::Origin>,
+    origin_path: PathBuf,
+    origin_key: navigation::BufferKey,
+    origin_window: window::WindowRef,
+    full_source: OutlineDocument,
+    local: io::Result<Option<InternalLink>>,
+    file: Option<FileLink>,
+    uri: Option<String>,
+    other: bool,
+}
+
+fn resolve_document_link(
+    nav: &Navigation,
+    startup: &OutlineDocument,
+    activation: LinkActivation,
+) -> ResolvedDocumentLink {
+    let origin = activation
+        .prepared_offset
+        .and_then(|offset| nav.app.buffer.prepared_document().origins().resolve(offset));
+    let uri = (!activation.external)
+        .then(|| {
+            let client = crate::frontend::active();
+            crate::frontend::link_resolution_uri(
+                client.as_deref(),
+                &activation.link,
+                origin
+                    .as_ref()
+                    .map(|origin| origin.source.resource.as_ref()),
+                &nav.current_path,
+            )
+        })
+        .flatten();
+    let origin_path = origin.as_ref().map_or_else(
+        || nav.current_path.clone(),
+        |origin| origin.source.path.clone(),
+    );
+    let full_source = nav.document(startup).clone();
+    let member_source = origin
+        .as_ref()
+        .filter(|origin| origin.source.path != nav.current_path)
+        .and_then(|origin| origin.source.resource.text().ok());
+    let link = &activation.link;
+    let local = if uri.is_some()
+        || activation.external
+        || origin.is_none()
+            && (link.starts_with("file:") || link.starts_with("file-rev:"))
+            && !empty_file_link_path(link)
+    {
+        Ok(None)
+    } else {
+        internal_link(member_source.unwrap_or(&full_source), &origin_path, link)
+    };
+    let file = if !activation.external && uri.is_none() && matches!(&local, Ok(None)) {
+        file_link_target_in(
+            origin
+                .as_ref()
+                .and_then(|origin| origin.source.resource.backing_path.as_deref())
+                .unwrap_or(&origin_path),
+            link,
+            origin
+                .as_ref()
+                .and_then(|origin| origin.source.resource.origin.as_deref()),
+        )
+    } else {
+        None
+    };
+    ResolvedDocumentLink {
+        activation,
+        origin,
+        origin_path,
+        origin_key: nav.key(),
+        origin_window: nav.selected_window_ref(),
+        full_source,
+        local,
+        file,
+        uri,
+        other: false,
+    }
 }
 
 /// The first context-sensitive action of `core/org-enter`.
@@ -4635,6 +4781,16 @@ fn org_enter_link(view: &dyn buffer::LineLinks) -> Option<LinkActivation> {
     })
 }
 
+fn selected_enter_link(nav: &Navigation) -> Option<LinkActivation> {
+    let view: &dyn buffer::LineLinks = nav
+        .source_view
+        .as_ref()
+        .map_or(&nav.app as &dyn buffer::LineLinks, |source| {
+            source as &dyn buffer::LineLinks
+        });
+    org_enter_link(view)
+}
+
 fn run_org_enter(
     nav: &mut Navigation,
     startup: &OutlineDocument,
@@ -4642,13 +4798,7 @@ fn run_org_enter(
     overlay: &mut Overlay,
     screen: ScreenSize,
 ) -> Option<OpenJob> {
-    let view: &dyn buffer::LineLinks = nav
-        .source_view
-        .as_ref()
-        .map_or(&nav.app as &dyn buffer::LineLinks, |view| {
-            view as &dyn buffer::LineLinks
-        });
-    let activation = org_enter_link(view)?;
+    let activation = selected_enter_link(nav)?;
     if let Some(origin) = nav
         .source_view
         .as_ref()
@@ -4667,6 +4817,30 @@ fn run_org_enter(
     activate_document_link(nav, startup, activation, messages, overlay, screen)
 }
 
+fn run_org_enter_other(
+    runtime: &mut frame_state::SessionRuntime,
+    startup: &OutlineDocument,
+) -> Option<OpenJob> {
+    let activation = selected_enter_link(&runtime.navigation)?;
+    activate_selected_link_other(runtime, startup, activation)
+}
+
+fn activate_selected_link_other(
+    runtime: &mut frame_state::SessionRuntime,
+    startup: &OutlineDocument,
+    activation: LinkActivation,
+) -> Option<OpenJob> {
+    if let Some(origin) = runtime
+        .navigation
+        .source_view
+        .as_ref()
+        .map(|source| source.link_path().to_owned())
+    {
+        return activate_source_link_other(runtime, &origin, &activation.link);
+    }
+    activate_document_link_other(runtime, startup, activation)
+}
+
 /// Follow a link in a source buffer. Mouse activation and `core/org-enter`
 /// share the same route and use the source view's physical file as the base.
 fn activate_source_link(
@@ -4678,47 +4852,123 @@ fn activate_source_link(
     external: bool,
     screen: ScreenSize,
 ) -> Option<OpenJob> {
-    if external {
-        messages.push_link(link, LinkEvent::Editor);
-        nav.echo(match follow_link_from_path(origin, link) {
-            Ok(()) => format!("Opened {link}"),
-            Err(error) => format!("Link failed: {error}"),
-        });
-        return None;
+    let plan = resolve_source_link(nav, origin, link, external);
+    activate_resolved_source_link(nav, messages, overlay, plan, screen, false)
+}
+
+enum SourceLinkAction {
+    Editor,
+    Web,
+    Id(String),
+    File(FileLink),
+    Local(FileLink),
+    Invalid,
+}
+
+struct ResolvedSourceLink {
+    origin: PathBuf,
+    link: String,
+    action: SourceLinkAction,
+}
+
+fn resolve_source_link(
+    nav: &Navigation,
+    origin: &Path,
+    link: &str,
+    external: bool,
+) -> ResolvedSourceLink {
+    let action = if external {
+        SourceLinkAction::Editor
+    } else if is_web_link(link) {
+        SourceLinkAction::Web
+    } else if let Some(id) = link.strip_prefix("id:") {
+        SourceLinkAction::Id(id.to_owned())
+    } else if link.starts_with("file:") || link.starts_with("file-rev:") {
+        file_link_target(origin, link)
+            .map(SourceLinkAction::File)
+            .unwrap_or(SourceLinkAction::Invalid)
+    } else {
+        SourceLinkAction::Local(FileLink {
+            path: origin.to_owned(),
+            revision: nav.current_revision.clone(),
+            line: None,
+            search: Some(link.to_owned()),
+            column: None,
+        })
+    };
+    ResolvedSourceLink {
+        origin: origin.to_owned(),
+        link: link.to_owned(),
+        action,
     }
-    if is_web_link(link) {
-        ask_to_open_url(nav, overlay, messages, link.to_owned());
-        return None;
-    }
-    messages.push_link(link, LinkEvent::Follow);
-    if let Some(id) = link.strip_prefix("id:") {
-        return Some(follow_id_elsewhere(origin, id));
-    }
-    if link.starts_with("file:") || link.starts_with("file-rev:") {
-        if let Some(file) = file_link_target(origin, link) {
-            open_file_link(nav, messages, file, screen)
-        } else {
+}
+
+fn activate_resolved_source_link(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    overlay: &mut Overlay,
+    plan: ResolvedSourceLink,
+    screen: ScreenSize,
+    other: bool,
+) -> Option<OpenJob> {
+    let ResolvedSourceLink {
+        origin,
+        link,
+        action,
+    } = plan;
+    match action {
+        SourceLinkAction::Editor => {
+            messages.push_link(&link, LinkEvent::Editor);
+            nav.echo(match follow_link_from_path(&origin, &link) {
+                Ok(()) => format!("Opened {link}"),
+                Err(error) => format!("Link failed: {error}"),
+            });
+            None
+        }
+        SourceLinkAction::Web => {
+            ask_to_open_url(nav, overlay, messages, link);
+            None
+        }
+        SourceLinkAction::Id(id) => {
+            messages.push_link(&link, LinkEvent::Follow);
+            Some(follow_id_elsewhere(&origin, &id))
+        }
+        SourceLinkAction::File(file) => {
+            messages.push_link(&link, LinkEvent::Follow);
+            open_file_link_placed(nav, messages, file, screen, other)
+        }
+        SourceLinkAction::Local(file) => {
+            messages.push_link(&link, LinkEvent::Follow);
+            open_classified_file_link(nav, messages, file, screen, None)
+        }
+        SourceLinkAction::Invalid => {
             nav.echo(format!("Cannot follow {link}"));
             None
         }
-    } else {
-        // Local source searches stay attached to the exact displayed resource.
-        // Reclassifying the path would drop a historical revision merely
-        // because a working-tree file with the same name exists.
-        open_classified_file_link(
-            nav,
-            messages,
-            FileLink {
-                path: origin.to_owned(),
-                revision: nav.current_revision.clone(),
-                line: None,
-                search: Some(link.to_owned()),
-                column: None,
-            },
-            screen,
-            None,
-        )
     }
+}
+
+fn activate_source_link_other(
+    runtime: &mut frame_state::SessionRuntime,
+    origin: &Path,
+    link: &str,
+) -> Option<OpenJob> {
+    let plan = resolve_source_link(&runtime.navigation, origin, link, false);
+    let place_now = matches!(&plan.action, SourceLinkAction::Id(_))
+        || matches!(&plan.action, SourceLinkAction::Local(_))
+            && unsupported_link_scheme(&plan.link).is_none();
+    if place_now && !runtime.select_other_for_link() {
+        return None;
+    }
+    let deferred_file = matches!(&plan.action, SourceLinkAction::File(_));
+    activate_resolved_source_link(
+        &mut runtime.navigation,
+        &mut runtime.messages,
+        &mut runtime.frame.input.overlay,
+        plan,
+        runtime.frame.display.requested,
+        deferred_file,
+    )
 }
 
 /// The document link command shared by clicking and `core/org-enter`.
@@ -4732,48 +4982,68 @@ fn activate_document_link(
     overlay: &mut Overlay,
     screen: ScreenSize,
 ) -> Option<OpenJob> {
+    let resolved = resolve_document_link(nav, startup, activation);
+    activate_resolved_document_link(nav, resolved, messages, overlay, screen)
+}
+
+fn activate_document_link_other(
+    runtime: &mut frame_state::SessionRuntime,
+    startup: &OutlineDocument,
+    activation: LinkActivation,
+) -> Option<OpenJob> {
+    let mut resolved = resolve_document_link(&runtime.navigation, startup, activation);
+    let eligible = !resolved.activation.external
+        && (resolved.uri.is_some()
+            || matches!(&resolved.local, Ok(Some(_)))
+            || resolved.file.is_some());
+    if eligible {
+        // File destinations wait for the worker classifier, so directories
+        // never split. The other navigable targets are already resolved.
+        let deferred_file = resolved.uri.is_none() && matches!(&resolved.local, Ok(None));
+        if !deferred_file && !runtime.select_other_for_link() {
+            return None;
+        }
+        resolved.other = true;
+        resolved.activation.pointer = None;
+    }
+    activate_resolved_document_link(
+        &mut runtime.navigation,
+        resolved,
+        &mut runtime.messages,
+        &mut runtime.frame.input.overlay,
+        runtime.frame.display.requested,
+    )
+}
+
+fn activate_resolved_document_link(
+    nav: &mut Navigation,
+    resolved: ResolvedDocumentLink,
+    messages: &mut MessageLog,
+    overlay: &mut Overlay,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
+    let ResolvedDocumentLink {
+        activation,
+        origin,
+        origin_path,
+        origin_key,
+        origin_window,
+        full_source,
+        local,
+        file,
+        uri,
+        other,
+    } = resolved;
     let LinkActivation {
         link,
         external,
         pointer,
-        prepared_offset,
+        prepared_offset: _,
     } = activation;
-    let origin = prepared_offset
-        .and_then(|offset| nav.app.buffer.prepared_document().origins().resolve(offset));
-    if !external {
-        let client = crate::frontend::active();
-        if let Some(uri) = crate::frontend::link_resolution_uri(
-            client.as_deref(),
-            &link,
-            origin
-                .as_ref()
-                .map(|origin| origin.source.resource.as_ref()),
-            &nav.current_path,
-        ) {
-            messages.push_link(&link, LinkEvent::Follow);
-            return Some(nav.resolve_resource(uri, Some(link), None, None, None, screen.width));
-        }
+    if let Some(uri) = uri {
+        messages.push_link(&link, LinkEvent::Follow);
+        return Some(nav.resolve_resource(uri, Some(link), None, None, None, screen.width));
     }
-    let origin_path = origin.as_ref().map_or_else(
-        || nav.current_path.clone(),
-        |origin| origin.source.path.clone(),
-    );
-    let full_source = nav.document(startup);
-    let member_source = origin
-        .as_ref()
-        .filter(|origin| origin.source.path != nav.current_path)
-        .and_then(|origin| origin.source.resource.text().ok());
-    // Originless nonempty file paths cannot prove same-file identity. Avoid
-    // probing a synthetic path while resolving genuinely local selectors.
-    let local = if external
-        || origin.is_none()
-            && (link.starts_with("file:") || link.starts_with("file-rev:"))
-            && !empty_file_link_path(&link)
-    {
-        Ok(None)
-    } else {
-        internal_link(member_source.unwrap_or(full_source), &origin_path, &link)
-    };
     // A successful same-snapshot target needs no physical source position.
     // Unresolved and relative external targets retain their source-base gate.
     if origin.is_none()
@@ -4794,7 +5064,7 @@ fn activate_document_link(
         return None;
     }
     let job = match local {
-        Ok(Some(InternalLink::Here(target))) if origin_path != nav.current_path => {
+        Ok(Some(InternalLink::Here(target))) if origin_path != origin_key.0 => {
             messages.push_link(&link, LinkEvent::Follow);
             Some(nav.follow_snapshot_link(
                 origin.as_ref().expect("member origin").source.clone(),
@@ -4806,10 +5076,27 @@ fn activate_document_link(
         }
         Ok(Some(InternalLink::Here(target))) => {
             messages.push_link(&link, LinkEvent::Follow);
+            if other
+                && !nav
+                    .app
+                    .buffer
+                    .prepared_document()
+                    .shares_prepared(&full_source)
+            {
+                let Some(provider) =
+                    nav.reuse_parked_document(origin_window, &origin_key, &full_source)
+                else {
+                    nav.echo("Link origin is no longer live".to_owned());
+                    return None;
+                };
+                if !nav.switch_buffer(origin_key.clone(), provider, navigation::Leave::FORWARD) {
+                    return None;
+                }
+            }
             let before = nav.app.current_mark();
             if nav.app.source_byte_base != 0 || nav.app.source.len() != full_source.len() {
                 let mut full = App::from_document_with_runtime(
-                    full_source,
+                    &full_source,
                     &nav.current_path,
                     screen.width,
                     screen.height,
@@ -4847,18 +5134,9 @@ fn activate_document_link(
             if empty_file_link_path(&link) {
                 nav.app.echo_message = Some("Link failed: file path is empty".to_owned().into());
                 None
-            } else if let Some(file) = file_link_target_in(
-                origin
-                    .as_ref()
-                    .and_then(|origin| origin.source.resource.backing_path.as_deref())
-                    .unwrap_or(&origin_path),
-                &link,
-                origin
-                    .as_ref()
-                    .and_then(|origin| origin.source.resource.origin.as_deref()),
-            ) {
+            } else if let Some(file) = file {
                 messages.push_link(&link, LinkEvent::Follow);
-                open_file_link(nav, messages, file, screen)
+                open_file_link_placed(nav, messages, file, screen, other)
             } else {
                 if is_web_link(&link) {
                     ask_to_open_url(nav, overlay, messages, link);
@@ -5604,6 +5882,7 @@ fn run_core(
                 dividers: Vec::with_capacity(2),
                 layout_stack: Vec::with_capacity(8),
                 others: Vec::with_capacity(2),
+                accepted_parked: Vec::with_capacity(2),
                 presented: mouse_layout,
                 canvas: frame,
                 presenter,
@@ -6617,8 +6896,10 @@ fn run_core(
                     .present(&mut output, &mut runtime.frame.display.canvas);
                 if presented.is_err() {
                     key_input::invalidate_terminal_region();
+                    runtime.frame.display.accepted_parked.clear();
                 }
                 presented?;
+                runtime.commit_parked_link_witnesses();
                 key_input::accept_terminal_region(
                     output.origin(),
                     runtime.frame.display.canvas.height(),
@@ -6648,9 +6929,17 @@ fn run_core(
                     .commit_auxiliary_paint(serial);
                 runtime.commit_other_entry_rows();
                 runtime.frame.display.presented = layout;
-                if runtime.frame.input.deferred_event.is_none() {
-                    runtime.frame.input.deferred_event =
-                        runtime.frame.input.replay_after_present.take();
+                if runtime.frame.input.deferred_event.is_none()
+                    && matches!(
+                        runtime.frame.input.replay_after_present.as_ref(),
+                        Some(frame_state::ReplayAfterPresent::Press(_))
+                    )
+                {
+                    if let Some(frame_state::ReplayAfterPresent::Press(event)) =
+                        runtime.frame.input.replay_after_present.take()
+                    {
+                        runtime.frame.input.deferred_event = Some(event);
+                    }
                 }
                 if let Some(outlier) = runtime
                     .frame
@@ -6685,6 +6974,22 @@ fn run_core(
                     }
                 }
                 runtime.frame.display.redraw = false;
+                if let Some(link) = runtime.take_presented_link(layout) {
+                    let activation = LinkActivation {
+                        link: link.target,
+                        prepared_offset: link.prepared_offset,
+                        external: false,
+                        pointer: None,
+                    };
+                    if let Some(job) =
+                        activate_selected_link_other(&mut runtime, source, activation)
+                    {
+                        runtime.messages.push(job.opening_status());
+                        runtime.frame.echo.notice = None;
+                        pending_source_open = Some(job);
+                    }
+                    runtime.frame.display.redraw = true;
+                }
                 if let Some(pending) = runtime.frame.input.pending_cursor.as_ref() {
                     runtime.frame.input.deferred_command = Some(pending.command);
                     runtime.frame.input.deferred_event =
@@ -6969,14 +7274,17 @@ fn run_core(
                     runtime.navigation.app.echo_message = None;
                     match opened {
                         Ok(Opened::LinkDestination(destination)) => {
-                            pending_source_open = finish_link_destination(
-                                &mut runtime.navigation,
-                                &mut runtime.messages,
-                                &mut runtime.frame.input.overlay,
-                                *destination,
-                                runtime.frame.display.requested,
-                                note,
-                            );
+                            pending_source_open = place_classified_link(&mut runtime, *destination)
+                                .and_then(|destination| {
+                                    finish_link_destination(
+                                        &mut runtime.navigation,
+                                        &mut runtime.messages,
+                                        &mut runtime.frame.input.overlay,
+                                        destination,
+                                        runtime.frame.display.requested,
+                                        note,
+                                    )
+                                });
                             if let Some(job) = &pending_source_open {
                                 runtime.messages.push(job.opening_status());
                             }
@@ -7863,7 +8171,13 @@ fn run_core(
                 && !runtime.frame.input.overlay.is_menu()
                 && runtime.presses_other_window(mouse)
             {
-                runtime.frame.input.window_wait = Some(frame_state::WindowWait::Press(input));
+                if runtime.other_link_command(mouse) == Some(ViewCommand::OpenLinkOtherWindow) {
+                    runtime.frame.input.window_wait = runtime
+                        .accepted_other_link(mouse)
+                        .map(frame_state::WindowWait::Link);
+                } else {
+                    runtime.frame.input.window_wait = Some(frame_state::WindowWait::Press(input));
+                }
                 continue;
             }
             if runtime.auxiliary_input(mouse)? {
@@ -7887,6 +8201,18 @@ fn run_core(
                 .frame
                 .selection
                 .owns(runtime.frame.display.presented));
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && matches!(routed.target, window::MouseTarget::Window(_))
+                && runtime
+                    .frame
+                    .input
+                    .keymap
+                    .mouse_command(keymap::PointerArea::DocumentLink, mouse)
+                    == Some(ViewCommand::OpenLinkOtherWindow)
+                && !runtime.link_witness_current(runtime.frame.display.presented)
+            {
+                continue;
+            }
             let has_preview = runtime.frame.input.overlay.preview_mut().is_some()
                 || (runtime.frame.input.overlay.is_none()
                     && runtime.navigation.app.entries.is_some());
@@ -8613,6 +8939,14 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::OpenLinkOtherWindow) => {
+                        if let Some(job) = run_org_enter_other(&mut runtime, source) {
+                            runtime.frame.echo.notice = None;
+                            pending_source_open = Some(job);
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(command) if command.companion_action() => {
                         run_companion_command(
                             &mut runtime.navigation,
@@ -9281,6 +9615,43 @@ fn run_core(
                     point,
                 )
             });
+            if let Event::Mouse(mouse) = input {
+                if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                    && runtime
+                        .frame
+                        .input
+                        .keymap
+                        .mouse_command(keymap::PointerArea::DocumentLink, mouse)
+                        == Some(ViewCommand::OpenLinkOtherWindow)
+                {
+                    let hit = mouse_target.and_then(|target| {
+                        buffer::PresentedLinks::presented_link(
+                            runtime.navigation.source_view.as_ref().unwrap(),
+                            mouse,
+                            runtime.frame.display.presented,
+                            target,
+                        )
+                    });
+                    if let Some(link) = hit {
+                        let origin = runtime
+                            .navigation
+                            .source_view
+                            .as_ref()
+                            .unwrap()
+                            .link_path()
+                            .to_owned();
+                        if let Some(job) =
+                            activate_source_link_other(&mut runtime, &origin, &link.target)
+                        {
+                            runtime.messages.push(job.opening_status());
+                            runtime.frame.echo.notice = None;
+                            pending_source_open = Some(job);
+                        }
+                        runtime.frame.display.redraw = true;
+                    }
+                    continue;
+                }
+            }
             let (close, clicked) = {
                 let view = runtime.navigation.source_view.as_mut().unwrap();
                 let close = view.handle_in_with_position(
@@ -9884,46 +10255,46 @@ fn run_core(
                         .navigation
                         .app
                         .update_hover_in(mouse, runtime.frame.display.presented.body_input(target));
-                    if let Some(link) = runtime
-                        .navigation
-                        .app
-                        .header_link_hit_at_in(
-                            mouse,
-                            runtime.frame.display.presented.header_input(target),
-                        )
-                        .or_else(|| {
-                            runtime.navigation.app.link_hit_at_in(
-                                mouse,
-                                runtime.frame.display.presented.body_input(target),
-                            )
-                        })
-                    {
-                        if runtime
+                    if let Some(link) = buffer::PresentedLinks::presented_link(
+                        &runtime.navigation.app,
+                        mouse,
+                        runtime.frame.display.presented,
+                        target,
+                    ) {
+                        let command = runtime
                             .frame
                             .input
                             .keymap
-                            .mouse_command(keymap::PointerArea::DocumentLink, mouse)
-                            != Some(ViewCommand::MouseFollowLink)
-                        {
+                            .mouse_command(keymap::PointerArea::DocumentLink, mouse);
+                        if !matches!(
+                            command,
+                            Some(ViewCommand::MouseFollowLink | ViewCommand::OpenLinkOtherWindow)
+                        ) {
                             continue;
                         }
                         let activation = LinkActivation {
                             link: link.target,
                             prepared_offset: link.prepared_offset,
-                            external: mouse.modifiers.contains(KeyModifiers::ALT),
+                            external: command == Some(ViewCommand::MouseFollowLink)
+                                && mouse.modifiers.contains(KeyModifiers::ALT),
                             pointer: Some((
                                 mouse,
                                 runtime.frame.display.presented.body_input(target),
                             )),
                         };
-                        if let Some(job) = activate_document_link(
-                            &mut runtime.navigation,
-                            source,
-                            activation,
-                            &mut runtime.messages,
-                            &mut runtime.frame.input.overlay,
-                            runtime.frame.display.requested,
-                        ) {
+                        let job = if command == Some(ViewCommand::OpenLinkOtherWindow) {
+                            activate_document_link_other(&mut runtime, source, activation)
+                        } else {
+                            activate_document_link(
+                                &mut runtime.navigation,
+                                source,
+                                activation,
+                                &mut runtime.messages,
+                                &mut runtime.frame.input.overlay,
+                                runtime.frame.display.requested,
+                            )
+                        };
+                        if let Some(job) = job {
                             runtime.frame.echo.notice = None;
                             pending_source_open = Some(job);
                         }
