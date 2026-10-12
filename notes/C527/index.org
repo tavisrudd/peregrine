@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C527
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C524 terminal edge check: direct empty Org/Markdown file location fails because empty identity origins and displayed point landing retain no boundary
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a131ca-ad57-7054-861a-a945b8e584a8
+:ADDED: [2026-10-12 Mon 13:25]
+:END:
+#+title: C527 — Retain a proved source point in empty document buffers
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a131ca-ad57-7054-861a-a9441892b8c1
+:ADDED: [2026-10-12 Mon 13:25]
+:END:
+
+An empty Org or Markdown file opens normally, but a source-location argument
+such as =ov empty.org:9:9= fails before the first frame. The coordinate clamps
+to byte zero, while the prepared document has no source-origin run and the
+shared mark landing requires a displayed row. [[file:../C524/index.org][Direct source-location startup]]
+refuses an unproved point rather than guessing one.
+
+[[file-rev:d89df7cb:src/document/origins.rs][Origins::identity]] deliberately omits empty runs, and the ordinary constructor
+rejects zero-length ranges. An explicit empty generated projection must remain
+unproved; equality of empty raw and prepared text alone cannot establish source
+authority. [[file-rev:d89df7cb:src/tui.rs][App::pop_mark]] also requires a reachable row, so an origin witness alone does
+not complete the fix.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a131ca-ad57-7054-861a-a94302b985d1
+:ADDED: [2026-10-12 Mon 13:25]
+:END:
+
+Define allowed paths before implementation. Extend the shared origin and window
+point contracts to represent a proved empty identity and byte-zero EOF without
+inventing a glyph, mouse hit or displayed row. Preserve explicit generated-empty
+projection rejection, cancellation, resource identity and prepared revision
+checks. Cover empty Org and Markdown direct startup, mark restoration and editor
+handoff, plus replacement and generated resources. Read the render, navigation,
+source and drawing contexts and the parked position-coverage contracts.
+
+* TODO Retain a proved source point in empty document buffers
+:PROPERTIES:
+:ID: org:01a131ca-ad57-7054-861a-a942e5ce79a8
+:ADDED: [2026-10-12 Mon 13:25]
+:END:
+
+Retain exact byte zero in an empty physical document through one shared position
+and landing implementation. The empty source location must open successfully,
+while an explicit generated-empty projection must not gain physical source
+identity. Verify the real terminal and keep the affected contracts current.
