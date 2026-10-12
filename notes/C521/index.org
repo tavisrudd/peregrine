@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C521
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: make prefix-key next options resemble the supplied Emacs which-key screenshot
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13113-ee4a-72bd-8ec0-8df788322975
 :ADDED: [2026-10-12 Mon 10:05]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 14:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C521 — Emacs-style which-key prefix menu
 #+date: 2026-10-12
@@ -44,6 +49,37 @@ allowed paths. Expected areas are the keymap, shared which-key presentation,
 frame input/display, responsive layout, faces, focused tests, README and the
 [[file-rev:95997bc8:docs/context/drawing-and-input.org][drawing and input context]].
 Read performance, measurement and UI-testing context before implementation.
+
+Allowed paths are the shared keymap and frame input/display in
+[[file-rev:fe58e283:src/tui/keymap.rs][keymap.rs]] and
+[[file-rev:fe58e283:src/tui/frame_state.rs][frame_state.rs]], the shared event loop
+in [[file-rev:fe58e283:src/tui.rs][tui.rs]], and a new shared presentation module
+=src/tui/which_key.rs=. Frame panel geometry may extend
+[[file-rev:fe58e283:src/tui/window.rs][window.rs]] and its responsive policy;
+faces, generated help and focused existing allocation/keymap tests complete
+Rust scope. README, the drawing context and its routes, the existing
+[[file:../C306/index.org][ownership ledger]], this card, and a dedicated terminal
+checker using the existing PTY observer complete documentation and validation.
+
+Keymap remains the sole authority for accepted next keys. The frame owns the
+menu cache, page/help state and presentation. Cache identity includes the
+pending prefix and effective maps, selected window and terminal dimensions;
+replacement and cancellation revoke eligibility. Reuse retained text and layout
+arenas on warm frames, with no allocation or formatting during drawing.
+
+Use a temporary frame-wide bottom panel that covers rows without resizing or
+reflowing the document/source viewport. Clear covered rows to revoke source-cell
+and cursor authority, and route their input at the frame before window handlers.
+Keep body projection geometry unchanged and suppress the panel while an overlay
+or minibuffer owns it. One responsive policy bounds panel height and narrow
+fallback; no mode gets a custom menu implementation.
+
+The footer names the prefix and page and offers Page Up/Page Down and C-h.
+Controls dispatch named commands through a menu keymap, preserving the pending
+prefix; an actually bound next key wins over a menu control. C-h shows help in
+the same panel. Ordinary completion and cancellation retain existing behavior.
+Command names use the existing qualified name renderer, and keys, commands and
+nested prefixes use named faces.
 
 Gate:
 - Show the next keys actually accepted under the pending prefix, respecting
