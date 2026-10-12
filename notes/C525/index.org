@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C525
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: C-enter opens the link at point or on its line in a new window or the existing other window; Ctrl-left-click on a link does the same.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 13:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 14:55]
+  Note: Other-window links: keyboard and presented pointer paths, exact origin reuse and guarded replay; desktop/phone verification. Commit recorded in task evidence.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -141,8 +145,8 @@ split refusal, generated interpretation reuse, stale projection rejection and
 zero-allocation warm witness refresh. Independent ownership review found no
 remaining defect after exact prepared-origin reuse replaced key-only reuse.
 
-The retained release comparison uses clean =94fc301e= and the candidate at
-=1afff641= with this card's source diff, Rust 1.99.0, six rotating control/candidate/
+The shared-path comparison before replay tightening uses clean =94fc301e= and
+the candidate based on =1afff641= with the admitted source diff, Rust 1.99.0, six rotating control/candidate/
 A/A orders on core 18, and desktop and phone dimensions. The foreign C516 note
 was present in the dirty manifest and has no runtime effect. Decorated [[file-rev:94fc301e:README.md][README]] output is identical. Median per-copy instructions differ by -0.28% at width
 100 and -0.02% at width 54, within the observed corpus-layout/null bands.
@@ -160,7 +164,8 @@ projection witness through waiting and focus. Changed correspondence rejects
 the replay; unchanged correspondence activates the captured target through the
 shared link path. This is bounded input admission, not another buffer owner.
 
-The final release variant also exercises the actual event loop through the
+The final release variant contains the runtime source committed in =1def91b7=.
+It also exercises the actual event loop through the
 shared picker workload at both widths, with six rotating A/A orders. Decorated
 output remains identical; per-copy instruction deltas of +0.10% and -0.08% are
 within the layout/null spread. Key, listing and final-preview observations

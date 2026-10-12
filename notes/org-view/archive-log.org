@@ -408,6 +408,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-12 Mon 12:40] [[file:../C523/index.org][C523]] — Implemented and verified in c657ffb2; terminal and release comparisons passed.
 - [2026-10-12 Mon 13:11] [[file:../C526/index.org][C526]] — Fixed and verified in 24b0a049; shell and real-terminal handoff checks passed.
 - [2026-10-12 Mon 13:28] [[file:../C524/index.org][C524]] — Source-location startup implemented and verified in f11e1437; empty document boundary follow-up is C527
+- [2026-10-12 Mon 14:55] [[file:../C525/index.org][C525]] — Other-window links: keyboard and presented pointer paths, exact origin reuse and guarded replay; desktop/phone verification. Commit recorded in task evidence.
 * meta
 :PROPERTIES:
 :LANE:     org-view
