@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C529
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C522 validation: production_threads_are_all_named collects every .name string, including Clap command metadata
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13245-2e26-7140-b0e6-7d4a8f9e623f
+:ADDED: [2026-10-12 Mon 15:39]
+:END:
+#+title: C529 — Thread-name guard false positives
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13245-2e26-7140-b0e6-7d498d1d80ec
+:ADDED: [2026-10-12 Mon 15:39]
+:END:
+
+The source guard in [[file-rev:6d550b55:src/worker.rs][worker.rs]] collects every
+literal =.name(...)= call as a thread name, independently of the constructor it
+belongs to. A Clap command builder named =ov peek= therefore fails the =ov-=
+thread-name assertion despite starting no thread. This was observed while
+validating [[file:../C522/index.org][CLI help]]. The redundant command-name setter
+is unnecessary for that feature and was removed; the guard remains overbroad.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13245-2e26-7140-b0e6-7d488f3a6caa
+:ADDED: [2026-10-12 Mon 15:39]
+:END:
+
+Expected paths are the existing source guard and its fixtures in
+[[file-rev:6d550b55:src/worker.rs][worker.rs]], this card and the background-work
+context if its documented guard contract changes. Read that context before
+admission. Keep thread-constructor and thread-name validation in one authority;
+do not exempt CLI files or unrelated whole modules.
+
+* TODO Thread-name detection
+:PROPERTIES:
+:ID: org:01a13245-2e26-7140-b0e6-7d4748dcaff3
+:ADDED: [2026-10-12 Mon 15:39]
+:END:
+
+Restrict name collection to recognized thread constructors or named worker
+helpers. A non-thread builder with =.name("ov peek")= must pass; an unnamed
+thread or a thread name outside =ov-= must still fail. Add bounded snippet
+fixtures for both cases and pass the unchanged workspace source guard.
