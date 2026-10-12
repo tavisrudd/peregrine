@@ -184,6 +184,7 @@ pub(super) struct FrameDisplay {
     /// Content authority for parked windows from the last successful paint.
     pub accepted_parked: Vec<(super::buffer_store::RuntimeId, super::cell_map::Witness)>,
     pub presented: window::FrameLayout,
+    pub prefix_menu: super::which_key::Menu,
     pub canvas: Canvas,
     pub presenter: ScreenPresenter,
     pub last_frame: Option<Instant>,
@@ -1882,6 +1883,7 @@ mod tests {
                 others: Vec::new(),
                 accepted_parked: Vec::new(),
                 presented: layout,
+                prefix_menu: super::which_key::Menu::default(),
                 canvas: Canvas::new(width, 12),
                 presenter: ScreenPresenter::default(),
                 last_frame: None,
@@ -6045,9 +6047,9 @@ mod tests {
             &mut desktop.input.which_key_due,
             &mut desktop.input.which_key_visible
         ));
-        assert!(desktop.input.keymap.which_key(100).is_none());
+        assert!(desktop.input.keymap.which_key_choices().is_none());
         assert!(desktop.input.which_key_due.is_none());
-        assert!(phone.input.keymap.which_key(54).is_some());
+        assert!(phone.input.keymap.which_key_choices().is_some());
         assert!(phone.input.which_key_due.is_some());
         assert!(phone.input.which_key_visible);
         desktop.echo.line.clear();

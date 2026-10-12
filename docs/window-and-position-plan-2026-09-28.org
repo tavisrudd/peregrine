@@ -120,6 +120,11 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-prefix-menu>> User direction, 2026-10-12: prefix options resemble
+  Emacs which-key, with aligned next keys, command names and nested prefixes.
+  [[file:../notes/C521/index.org][The prefix-menu card]] implements one cached
+  frame-wide covered panel without reflowing content windows. The keymap remains
+  the resolver; frame presentation owns layout, paging and help.
 - <<decision-directory-tree-presentation>> User direction, 2026-10-07: directory
   mode uses a file-oriented prompt and the existing complete preview pipeline.
   Directory matches preview their contents as a tree. The narrowing tree follows
@@ -1270,10 +1275,13 @@ one input, and one echo; at two rows the echo cannot also fit and is
 temporarily suppressed. Chrome is progressively suppressed before content.
 The exact threshold is a UI policy to test on phone and desktop surfaces.
 
-An empty isearch query requests zero candidates. =which-key= is another
-minibuffer panel mode using the same frame-bottom reservation and mutually
-exclusive painting. The active panel mode alone supplies rows to the frame
-composer; echo notices are queued but do not flash through an open menu.
+An empty isearch query requests zero candidates. The prefix menu follows
+[[decision-prefix-menu]]: it covers lower painted rows without changing body
+allocations and is suppressed while a minibuffer or other panel owns input.
+Its covered rectangle revokes source-cell and cursor authority and intercepts
+pointer input before window handlers. The footer occupies the ordinary echo row;
+echo notices do not flash through an open menu. Completion panels retain their
+reserved-row geometry.
 Resize or candidate-count changes recompute panel rectangles and all window
 rectangles atomically. Candidate hit tests use those committed rectangles.
 Accept or cancel resolves against the captured origin, and cancellation

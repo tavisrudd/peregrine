@@ -96,6 +96,13 @@ both focused and inactive trees. It needs Python with =pyte=:
 python3 scripts/core_event_check.py --binary target/debug/org-view
 #+end_src
 
+The prefix-menu check, =scripts/which_key_check.py=, observes the real event loop
+in Org, Markdown and source views at desktop and phone widths. It checks
+qualified choices, paging, both terminal encodings of C-h, cancellation,
+next-key dispatch, resize and preserved editor location. Nested test bindings
+are covered by resolver and shared-menu tests; the shipped maps have no
+three-key prefix to exercise in the terminal.
+
 The fixed-origin search check, =scripts/isearch_origin_check.py=, reads actual
 result-number cell colors in completed frames at desktop and phone widths. It
 checks repeated forward and reverse moves, wrap, direction changes, query

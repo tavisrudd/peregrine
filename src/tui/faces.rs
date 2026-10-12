@@ -233,6 +233,12 @@ macro_rules! faces {
 const PROMPT_DEFAULT: FaceStyle = fg(194, 155, 185);
 
 faces! {
+    /// Pending prefix key labels.
+    WHICH_KEY_KEY "which-key-key" = fg(130, 205, 250).bold();
+    /// Pending prefix command names.
+    WHICH_KEY_COMMAND "which-key-command" = fg(220, 220, 220);
+    /// A prefix group within the pending choices.
+    WHICH_KEY_PREFIX "which-key-prefix" = fg(189, 165, 238).bold();
     // Org and Markdown documents.
     /// Level 1 headings.
     ORG_LEVEL_1 "org-level-1" = fg(81, 175, 239).bold();

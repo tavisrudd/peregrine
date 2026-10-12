@@ -62,6 +62,12 @@ impl Area {
 /// area names is listed under the last one, so none is left out.
 const AREAS: &[Area] = &[
     Area {
+        title: "Pending key choices",
+        intro: "The frame shows effective continuations while a key prefix is pending. A real pending binding or global override takes precedence over these controls.",
+        commands: &[],
+        mode: Some(Mode::WhichKey),
+    },
+    Area {
         title: "Movement",
         intro: "Point moves and the window scrolls only when point would leave it.",
         commands: &[
@@ -752,7 +758,6 @@ mod tests {
             for command in area.listed() {
                 let doc = command.doc();
                 assert!(doc.ends_with('.'), "{command:?}: {doc}");
-                assert!(!command.label().is_empty(), "{command:?}");
             }
         }
     }

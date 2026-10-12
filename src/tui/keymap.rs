@@ -167,6 +167,9 @@ pub(crate) enum Command {
     MenuPreviousWrap,
     MenuAccept,
     MenuCancel,
+    WhichKeyPreviousPage,
+    WhichKeyNextPage,
+    WhichKeyHelp,
     SelectionStart,
     SelectionEnd,
     InputStart,
@@ -309,6 +312,7 @@ pub(crate) enum Mode {
     CommandPalette,
     Xref,
     ThemePicker,
+    WhichKey,
     Minibuffer,
     /// The confirmation window's yes-or-no question.
     Confirm,
@@ -337,6 +341,7 @@ impl Mode {
             Self::CommandPalette => "command-palette-mode",
             Self::Xref => "xref-mode",
             Self::ThemePicker => "theme-picker-mode",
+            Self::WhichKey => "which-key-mode",
             Self::Minibuffer => "minibuffer-mode",
             Self::Confirm => "confirm-mode",
             Self::Survey => "survey-mode",
@@ -477,6 +482,18 @@ pub(crate) struct Keymap {
     bindings: Arc<KeyBindings>,
     state: KeyState,
     parked: Vec<(WindowId, KeyState)>,
+    generation: u64,
+}
+
+/// One next chord accepted under the current pending prefix.
+pub(super) struct WhichKeyChoice {
+    pub key: String,
+    pub command: Option<Command>,
+}
+
+pub(super) struct WhichKeyChoices {
+    pub prefix: String,
+    pub entries: Vec<WhichKeyChoice>,
 }
 
 impl Keymap {
@@ -497,6 +514,7 @@ impl Keymap {
             .unwrap_or_default();
         let old = std::mem::replace(&mut self.state, state);
         self.parked.push((left, old));
+        self.generation = self.generation.wrapping_add(1);
     }
 
     /// A deleted window's parked state goes with it.
@@ -513,8 +531,12 @@ struct KeyNode {
 
 impl KeyNode {
     fn at(&self, keys: &[KeyChord]) -> Option<&Self> {
-        keys.iter()
-            .try_fold(self, |node, key| node.children.get(key))
+        self.at_iter(keys.iter().copied())
+    }
+
+    fn at_iter(&self, keys: impl IntoIterator<Item = KeyChord>) -> Option<&Self> {
+        keys.into_iter()
+            .try_fold(self, |node, key| node.children.get(&key))
     }
 }
 
@@ -603,6 +625,14 @@ impl Keymap {
         map.bind_kbd("M-z", Command::ZoxideJump).unwrap();
         map.bind_kbd("M-r", Command::ToggleFundamentalMode).unwrap();
         map.bind_kbd("?", Command::Help).unwrap();
+        for (key, command) in [
+            ("<prior>", Command::WhichKeyPreviousPage),
+            ("<next>", Command::WhichKeyNextPage),
+            ("C-h", Command::WhichKeyHelp),
+        ] {
+            map.bind_kbd_in(Scope::Minor(Mode::WhichKey), key, command)
+                .unwrap();
+        }
         map.bind_kbd_in(Scope::Global, "M-.", Command::FindDefinition)
             .unwrap();
         map.bind_kbd_in(Scope::Global, "M-k", Command::FindReferences)
@@ -902,6 +932,7 @@ impl Keymap {
             node = node.children.entry(*key).or_default();
         }
         node.command = Some(command);
+        self.generation = self.generation.wrapping_add(1);
     }
 
     pub(super) fn bind_kbd(&mut self, spec: &str, command: Command) -> Result<(), String> {
@@ -934,6 +965,7 @@ impl Keymap {
         if self.state.active != active {
             self.cancel();
             self.state.active = active;
+            self.generation = self.generation.wrapping_add(1);
         }
     }
 
@@ -948,12 +980,19 @@ impl Keymap {
     }
 
     pub(super) fn cancel(&mut self) {
-        self.state.pending.clear();
+        if !self.state.pending.is_empty() {
+            self.state.pending.clear();
+            self.generation = self.generation.wrapping_add(1);
+        }
     }
 
-    /// The which-key hint for the pending prefix, at most `width` columns:
-    /// whole entries only, with a trailing `…` when some do not fit.
-    pub(super) fn which_key(&self, width: usize) -> Option<String> {
+    pub(super) fn which_key_generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Next chords are candidates from the immutable maps, but their actual
+    /// result comes from the same resolver used by `feed`.
+    pub(super) fn which_key_choices(&self) -> Option<WhichKeyChoices> {
         if self.state.pending.is_empty() {
             return None;
         }
@@ -965,55 +1004,73 @@ impl Keymap {
             .map(KeyChord::label)
             .collect::<Vec<_>>()
             .join(" ");
-        let mut choices = Vec::new();
-        for scope in &self.state.active {
+        let mut chords = Vec::new();
+        let scopes = if self.state.active.is_empty() {
+            &[Scope::Global][..]
+        } else {
+            &self.state.active
+        };
+        for scope in scopes {
             if let Some(node) = self
                 .bindings
                 .maps
                 .get(scope)
                 .and_then(|root| root.at(&self.state.pending))
             {
-                for (key, child) in &node.children {
-                    let label = key.label();
-                    if !choices
-                        .iter()
-                        .any(|(existing, _): &(String, Option<Command>)| *existing == label)
-                    {
-                        choices.push((label, child.command));
+                for key in node.children.keys() {
+                    if !chords.contains(key) {
+                        chords.push(*key);
                     }
                 }
-                // No break: `feed` falls through to later scopes for keys the
-                // earlier ones do not bind under this prefix, so they are
-                // choices too. An earlier scope's binding shadows a later one.
             }
             if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
                 break;
             }
         }
-        // Keys that run one command share an entry: `0/1/2 levels`.
-        let mut grouped: Vec<(Vec<String>, Option<Command>)> = Vec::new();
-        for (key, command) in choices {
-            let same = grouped.iter_mut().find(|(_, other)| {
-                command.is_some_and(|command| other.is_some_and(|o| o.is_same_command(command)))
-            });
-            match same {
-                Some((keys, _)) => keys.push(key),
-                None => grouped.push((vec![key], command)),
+        let mut sequence = self.state.pending.clone();
+        let mut entries = Vec::new();
+        for key in chords {
+            if self.override_lookup(key).is_some() {
+                continue;
+            }
+            sequence.push(key);
+            let result = self.resolve_sequence(&sequence);
+            sequence.pop();
+            match result {
+                Resolution::Command(command) => entries.push(WhichKeyChoice {
+                    key: key.label(),
+                    command: Some(command),
+                }),
+                Resolution::Prefix => entries.push(WhichKeyChoice {
+                    key: key.label(),
+                    command: None,
+                }),
+                Resolution::Unbound | Resolution::Undefined => {}
             }
         }
-        let mut choices: Vec<_> = grouped
-            .into_iter()
-            .map(|(mut keys, command)| {
-                keys.sort();
-                format!(
-                    "{} {}",
-                    keys.join("/"),
-                    command.map_or("prefix", Command::label)
-                )
-            })
-            .collect();
-        choices.sort();
-        Some(fit_which_key(&format!("{prefix} →  "), &choices, width))
+        entries.sort_by(|left, right| key_order(&left.key, &right.key));
+        Some(WhichKeyChoices { prefix, entries })
+    }
+
+    /// Menu controls are a named minor map, consulted only while the menu is
+    /// visible. Overrides and real continuations of the pending prefix win.
+    pub(super) fn which_key_control(&self, key: KeyEvent) -> Option<Command> {
+        let chord = KeyChord::from(key);
+        if self.state.pending.is_empty() || self.override_lookup(chord).is_some() {
+            return None;
+        }
+        let control = self.command_in(Scope::Minor(Mode::WhichKey), key)?;
+        if self.resolve_iter(
+            self.state
+                .pending
+                .iter()
+                .copied()
+                .chain(std::iter::once(chord)),
+        ) != Resolution::Unbound
+        {
+            return None;
+        }
+        Some(control)
     }
 
     /// The command `key` runs from the override scope, whatever mode,
@@ -1025,15 +1082,18 @@ impl Keymap {
     }
 
     fn override_chord(&mut self, chord: KeyChord) -> Option<Command> {
-        let command = self
-            .bindings
+        let command = self.override_lookup(chord)?;
+        self.cancel();
+        Some(command)
+    }
+
+    fn override_lookup(&self, chord: KeyChord) -> Option<Command> {
+        self.bindings
             .maps
             .get(&Scope::Override)?
             .children
             .get(&chord)?
-            .command?;
-        self.cancel();
-        Some(command)
+            .command
     }
 
     /// The command a mouse press or wheel event on `area` runs, looked up
@@ -1129,13 +1189,22 @@ impl Keymap {
     }
 
     fn resolve_sequence(&self, keys: &[KeyChord]) -> Resolution {
+        self.resolve_iter(keys.iter().copied())
+    }
+
+    fn resolve_iter(&self, keys: impl Iterator<Item = KeyChord> + Clone) -> Resolution {
         let scopes = if self.state.active.is_empty() {
             &[Scope::Global][..]
         } else {
             &self.state.active
         };
         for scope in scopes {
-            if let Some(node) = self.bindings.maps.get(scope).and_then(|root| root.at(keys)) {
+            if let Some(node) = self
+                .bindings
+                .maps
+                .get(scope)
+                .and_then(|root| root.at_iter(keys.clone()))
+            {
                 if let Some(command) = node.command {
                     return Resolution::Command(command);
                 }
@@ -1185,6 +1254,7 @@ impl Keymap {
             return resolution;
         }
         if matches!(resolution, Resolution::Prefix) {
+            self.generation = self.generation.wrapping_add(1);
             return resolution;
         }
         self.cancel();
@@ -1212,160 +1282,7 @@ impl Command {
         self.identity() == other.identity()
     }
 
-    /// The command's short name, as which-key and `*help*` show it.
-    pub(super) fn label(self) -> &'static str {
-        match self {
-            Self::KillBuffer => "kill buffer",
-            Self::BuryBuffer => "bury buffer",
-            Self::ToggleFundamentalMode => "toggle fundamental mode",
-            Self::OrgLinkPreviewMode => "link preview mode",
-            Self::Quit => "quit",
-            Self::Start => "start",
-            Self::End => "end",
-            Self::EditInEditor => "open editor",
-            Self::Suspend => "suspend",
-            Self::ZoxideJump => "zoxide jump",
-            Self::OpenProjectFile => "project file",
-            Self::OpenMarkedBuffer => "marked buffers",
-            Self::SplitWindowRight => "split right",
-            Self::OtherWindow => "other window",
-            Self::DeleteWindow => "delete window",
-            Self::DeleteOtherWindows => "only this window",
-            Self::BalanceWindows => "balance windows",
-            Self::MouseDragVerticalLine => "drag divider",
-            Self::ShowLog => "messages",
-            Self::FileInfo => "file info",
-            Self::StoreLink => "store link",
-            Self::Execute => "execute command",
-            Self::FindDefinition => "find definition",
-            Self::FindReferences => "find references",
-            Self::SearchHeadings => "headings",
-            Self::IsearchForward => "search text",
-            Self::IsearchReverse => "reverse search",
-            Self::ToggleTree => "tree",
-            Self::CancelTree => "leave tree",
-            Self::AcceptTree => "accept tree selection",
-            Self::SelectAndHideTree => "select tree node and hide tree",
-            Self::HideTree => "hide tree",
-            Self::ShowMarks => "marks",
-            Self::ShowFileMarks => "marks in this buffer",
-            Self::ToggleDrawers => "drawers",
-            Self::FoldChildren => "fold children",
-            Self::UnfoldChildren => "unfold children",
-            Self::Recenter => "recenter",
-            Self::RecenterOrReload => "recenter or reload",
-            Self::ReloadBuffer => "reload buffer",
-            Self::UpdateModeContent => "update mode content",
-            Self::MenuNext => "next result",
-            Self::MenuPrevious => "previous result",
-            Self::MenuNextWrap => "next, wrapping",
-            Self::MenuPreviousWrap => "previous, wrapping",
-            Self::MenuAccept => "accept",
-            Self::MenuCancel => "cancel",
-            Self::SelectionStart => "first result",
-            Self::SelectionEnd => "last result",
-            Self::InputStart => "start of input",
-            Self::InputEnd => "end of input",
-            Self::InputBackwardChar => "backward character",
-            Self::InputForwardChar => "forward character",
-            Self::InputBackwardWord => "backward word",
-            Self::InputForwardWord => "forward word",
-            Self::InputDeleteWord => "delete word",
-            Self::InputCapitalizeWord => "capitalize word",
-            Self::InputLowercaseWord => "lowercase word",
-            Self::InputUppercaseWord => "uppercase word",
-            Self::InputKillLine => "kill line",
-            Self::InputKillAll => "clear input",
-            Self::InputKillBackwardWord => "delete previous word",
-            Self::InputDeleteBackward => "delete backward",
-            Self::PreviewScrollUp => "scroll preview up",
-            Self::PreviewScrollDown => "scroll preview down",
-            Self::MouseFollowLink => "follow link at mouse",
-            Self::OpenLinkOtherWindow => "open link in other window",
-            Self::PreviewOpenPoint => "open preview at mouse point",
-            Self::InputDeleteForward => "delete forward",
-            Self::PickerMode => "toggle picker mode",
-            Self::PickerToggleSelection => "toggle selection",
-            Self::PickerCollectFile => "collect file",
-            Self::PickerClearSelection => "clear selection",
-            Self::PickerReviewSelection => "review selection",
-            Self::PickerAccept => "accept picker results",
-            Self::PickerCancel => "cancel picker invocation",
-            Self::EntrySearch => "directory search",
-            Self::EntryNextMatch => "next directory match",
-            Self::EntryPreviousMatch => "previous directory match",
-            Self::EntrySelfInsert => "insert search text",
-            Self::EntrySelectRow => "select directory row",
-            Self::EntryParent => "parent directory",
-            Self::EntryToggleRoot => "toggle project root",
-            Self::EntryRefresh => "refresh directory",
-            Self::EntryHidden => "toggle hidden entries",
-            Self::EntryIgnore => "toggle ignored entries",
-            Self::EntryContentScope => "toggle content matching unit",
-            Self::EntryContentView => "toggle content results view",
-            Self::FindFileParentDirectory => "parent directory",
-            Self::FindFileChildDirectory(_) => "selected child directory",
-            Self::FindFileAnchorDirectory => "selected file directory",
-            Self::FindFileToggleRoot => "toggle root",
-            Self::FindFileToggleHidden => "toggle hidden files",
-            Self::FindFilePreviousRoot => "previous root",
-            Self::FindFileNextRoot => "next root",
-            Self::OrgEnter => "follow link on line",
-            Self::OrgCycle => "cycle visibility",
-            Self::OrgShifttab => "cycle all",
-            Self::NextItem => "next list item, then heading",
-            Self::PreviousItem => "previous list item, then heading",
-            Self::NextSibling => "next sibling",
-            Self::PreviousSibling => "previous sibling",
-            Self::UpHeading => "current heading, then parent",
-            Self::ToggleFold => "fold or expand entry",
-            Self::FoldEntry => "fold entry",
-            Self::UnfoldEntry => "expand entry",
-            Self::FoldLevel(_) => "levels",
-            Self::FoldMoreLevels => "more levels",
-            Self::FoldFewerLevels => "fewer levels",
-            Self::NarrowToSubtree => "narrow to subtree",
-            Self::Widen => "widen",
-            Self::NarrowToSubtreeToggle => "narrow to subtree, or widen",
-            Self::Help => "help",
-            Self::PopMark => "undo fold or pop mark",
-            Self::PreviousBuffer => "previous buffer",
-            Self::NextBuffer => "next buffer",
-            Self::ForwardChar => "forward character",
-            Self::BackwardChar => "backward character",
-            Self::ForwardWord => "forward word",
-            Self::BackwardWord => "backward word",
-            Self::BeginningOfLine => "beginning of line",
-            Self::EndOfLine => "end of line",
-            Self::LineDown => "next line",
-            Self::LineUp => "previous line",
-            Self::PageDown => "next page",
-            Self::HalfPageDown => "half page down",
-            Self::HalfPageUp => "half page up",
-            Self::SetMajorMode(mode) => mode.name.local,
-            Self::LoadTheme => "load theme",
-            Self::EnableTheme => "enable theme",
-            Self::DisableTheme => "disable theme",
-            Self::OrgToggleLevelNumbers => "level numbers",
-            Self::OrgCycleKeywordMarkers => "keyword markers",
-            Self::SetFillColumn => "set fill column",
-            Self::FillColumnReset => "reset fill column",
-            Self::OutlineToggleIds => "tree IDs",
-            Self::ConfirmYes => "yes",
-            Self::ConfirmNo => "no",
-            Self::SurveyMode => "survey mode",
-            Self::SurveyYes => "answer yes",
-            Self::SurveyNo => "answer no",
-            Self::SurveyOther => "answer other",
-            Self::SurveyClear => "clear answer",
-            Self::SurveyNextUnanswered => "next unanswered",
-            Self::SurveyPreviousUnanswered => "previous unanswered",
-        }
-    }
-
-    /// What the command does, one or two sentences, as Emacs's
-    /// `describe-function` shows a command's doc string; `*help*` lists it
-    /// with the keys bound to the command.
+    /// The command's user-facing documentation sentence.
     pub(super) fn doc(self) -> &'static str {
         match self {
             Self::KillBuffer => "Kill the current buffer and release its state; show the previous buffer, or quit when none is left.",
@@ -1417,6 +1334,9 @@ impl Command {
             Self::MenuPreviousWrap => "Select the previous result, wrapping to the last.",
             Self::MenuAccept => "Accept the selected result.",
             Self::MenuCancel => "Close the menu and go back to where it started.",
+            Self::WhichKeyPreviousPage => "Show the previous page of pending prefix choices without cancelling the prefix.",
+            Self::WhichKeyNextPage => "Show the next page of pending prefix choices without cancelling the prefix.",
+            Self::WhichKeyHelp => "Show help for the pending prefix in its menu without cancelling it.",
             Self::SelectionStart => "Select the first result.",
             Self::SelectionEnd => "Select the last result.",
             Self::InputStart => "Move to the start of the input.",
@@ -1640,6 +1560,9 @@ impl Command {
     /// The commands only one minor mode's map binds: their names carry
     /// the mode (`find-file-toggle-root`).
     const MODAL: &'static [Command] = &[
+        Self::WhichKeyPreviousPage,
+        Self::WhichKeyNextPage,
+        Self::WhichKeyHelp,
         Self::EntrySelfInsert,
         Self::InputStart,
         Self::InputEnd,
@@ -1784,6 +1707,9 @@ impl Command {
             Self::MenuPreviousWrap => Id::global("menu-previous-wrapping"),
             Self::MenuAccept => Id::global("menu-accept"),
             Self::MenuCancel => Id::global("menu-cancel"),
+            Self::WhichKeyPreviousPage => Id::in_mode(Mode::WhichKey, "previous-page"),
+            Self::WhichKeyNextPage => Id::in_mode(Mode::WhichKey, "next-page"),
+            Self::WhichKeyHelp => Id::in_mode(Mode::WhichKey, "help"),
             Self::SetMajorMode(mode) => Id::of_mode(mode.name),
             Self::CancelTree => Id::in_mode(Mode::Tree, "leave"),
             Self::AcceptTree => Id::in_mode(Mode::Tree, "accept"),
@@ -2237,6 +2163,9 @@ impl Command {
             Self::MouseFollowLink
             | Self::MouseDragVerticalLine
             | Self::MenuCancel
+            | Self::WhichKeyPreviousPage
+            | Self::WhichKeyNextPage
+            | Self::WhichKeyHelp
             | Self::EntrySelectRow
             | Self::EntrySelfInsert
             | Self::PreviewScrollUp
@@ -2371,31 +2300,6 @@ impl KeyChord {
         out.push_str(name);
         out
     }
-}
-
-/// `head` then as many whole `entries` as fit in `width` columns, and `…`
-/// when some were left out (or the first does not fit).
-fn fit_which_key(head: &str, entries: &[String], width: usize) -> String {
-    const SEPARATOR: &str = "   ·   ";
-    const ELLIPSIS: &str = "…";
-    let decision = super::window::ResponsivePolicy::retain_entries(
-        super::visible_width(head),
-        entries.iter().map(|entry| super::visible_width(entry)),
-        super::visible_width(SEPARATOR),
-        super::visible_width(ELLIPSIS),
-        width,
-    );
-    let mut out = head.to_owned();
-    for (index, entry) in entries.iter().take(decision.count).enumerate() {
-        if index > 0 {
-            out.push_str(SEPARATOR);
-        }
-        out.push_str(entry);
-    }
-    if decision.ellipsis {
-        out.push_str(ELLIPSIS);
-    }
-    out
 }
 
 /// The order key sequences are listed in: shorter sequences first, then
@@ -2549,7 +2453,6 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
 mod tests {
     use super::*;
     use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
-    use crate::tui::visible_width;
 
     #[test]
     fn document_link_pointer_command_obeys_scope_and_binding_removal() {
@@ -2650,7 +2553,7 @@ mod tests {
             ),
             Some(Command::MouseDragVerticalLine)
         );
-        assert!(map.which_key(100).is_none());
+        assert!(map.which_key_choices().is_none());
         for (button, modifiers) in [
             (MouseButton::Right, KeyModifiers::NONE),
             (MouseButton::Left, KeyModifiers::CONTROL),
@@ -2686,7 +2589,7 @@ mod tests {
         assert_eq!(map.feed(x), Resolution::Prefix);
         map.select_window(left, right);
         assert!(
-            map.which_key(100).is_none(),
+            map.which_key_choices().is_none(),
             "the entered window starts fresh"
         );
         assert!(map.state.active.is_empty());
@@ -2694,7 +2597,7 @@ mod tests {
         assert_eq!(map.feed(x), Resolution::Prefix);
         map.select_window(right, left);
         assert!(
-            map.which_key(100).is_none(),
+            map.which_key_choices().is_none(),
             "returning never revives a prefix"
         );
         assert_eq!(map.state.active.first(), Some(&Scope::Minor(Mode::Tree)));
@@ -2705,15 +2608,6 @@ mod tests {
         );
         map.forget_window(left);
         assert!(map.parked.is_empty());
-    }
-
-    #[test]
-    fn which_key_exact_fit_and_oversized_head_keep_existing_retention() {
-        let entries = vec!["a".into(), "b".into()];
-        assert_eq!(super::fit_which_key("H", &entries, 10), "Ha   ·   b");
-        assert_eq!(super::fit_which_key("H", &entries, 9), "H…");
-        assert_eq!(super::fit_which_key("界 prefix", &entries, 0), "界 prefix…");
-        assert_eq!(super::fit_which_key("", &[], 0), "");
     }
 
     #[test]
@@ -3237,7 +3131,7 @@ mod tests {
             Resolution::Prefix
         );
         assert_eq!(map.feed(meta_minus), Resolution::Command(Command::Quit));
-        assert!(map.which_key(200).is_none());
+        assert!(map.which_key_choices().is_none());
         assert_eq!(
             map.where_is(Scope::Override, Command::Quit),
             vec!["M--".to_owned()]
@@ -4357,12 +4251,19 @@ mod tests {
                 "f {digit}"
             );
         }
-        // The prefix names its choices.
+        // The prefix exposes each bound continuation through the resolver.
         feed(&mut map, KeyCode::Char('f'));
-        let hint = map.which_key(200).unwrap();
-        assert!(hint.contains("0/1/2/3/4/5 levels"), "{hint}");
-        assert!(hint.contains("more levels"), "{hint}");
-        assert!(hint.contains("<down>/<left> fewer levels"), "{hint}");
+        let choices = map.which_key_choices().unwrap();
+        assert!(choices
+            .entries
+            .iter()
+            .any(|choice| choice.key == "0" && choice.command == Some(Command::FoldLevel(0))));
+        assert!(choices.entries.iter().any(
+            |choice| choice.key == "<right>" && choice.command == Some(Command::FoldMoreLevels)
+        ));
+        assert!(choices.entries.iter().any(
+            |choice| choice.key == "<left>" && choice.command == Some(Command::FoldFewerLevels)
+        ));
         // Every digit shares one name and one doc.
         assert!(Command::FoldLevel(2).is_same_command(Command::FoldLevel(5)));
         assert!(!Command::FoldLevel(2).is_same_command(Command::FoldMoreLevels));
@@ -4410,37 +4311,7 @@ mod tests {
     }
 
     #[test]
-    fn which_key_keeps_whole_entries_at_every_width() {
-        let mut map = Keymap::document_defaults();
-        map.set_modes(&ORG_MODE, &[], &[]);
-        map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
-        let full = map.which_key(1024).unwrap();
-        assert!(!full.contains('…'), "{full}");
-        let entries: Vec<&str> = full.split_once("→  ").unwrap().1.split("   ·   ").collect();
-        for width in [100, 54, 30, 12, 6, 1, 0] {
-            let hint = map.which_key(width).unwrap();
-            let shown = hint.split_once("→  ").map_or("", |(_, rest)| rest);
-            for part in shown
-                .trim_end_matches('…')
-                .split("   ·   ")
-                .filter(|p| !p.is_empty())
-            {
-                assert!(entries.contains(&part), "cut entry {part:?} in {hint:?}");
-            }
-            if width >= 30 {
-                assert!(visible_width(&hint) <= width, "{width}: {hint:?}");
-                assert_eq!(
-                    hint.ends_with('…'),
-                    width < visible_width(&full),
-                    "{hint:?}"
-                );
-            }
-        }
-        assert!(map.which_key(54).unwrap().contains(entries[0]));
-    }
-
-    #[test]
-    fn which_key_lists_every_key_that_feed_accepts_after_a_prefix() {
+    fn which_key_lists_only_effective_continuations_and_keeps_prefix() {
         let mut map = Keymap::document_defaults();
         map.bind_kbd_in(Scope::Minor(Mode::Tree), "x z", Command::Quit)
             .unwrap();
@@ -4449,13 +4320,42 @@ mod tests {
             map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
             Resolution::Prefix
         );
-        let hint = map.which_key(1024).unwrap();
-        assert!(hint.contains("z quit"), "{hint}");
-        assert!(hint.contains("f project file"), "{hint}");
+        let choices = map.which_key_choices().unwrap();
+        assert_eq!(choices.prefix, "x");
+        assert!(choices
+            .entries
+            .iter()
+            .any(|choice| choice.key == "z" && choice.command == Some(Command::Quit)));
+        assert!(choices
+            .entries
+            .iter()
+            .any(|choice| choice.key == "f" && choice.command == Some(Command::OpenProjectFile)));
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE)),
             Resolution::Command(Command::OpenProjectFile)
         );
+    }
+
+    #[test]
+    fn which_key_controls_defer_to_pending_binding_and_override() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[], &[]);
+        let x = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
+        let next = KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE);
+        assert_eq!(map.feed(x), Resolution::Prefix);
+        assert_eq!(map.which_key_control(next), Some(Command::WhichKeyNextPage));
+        assert!(map.which_key_choices().is_some());
+        map.bind_kbd_in(Scope::Global, "x <next>", Command::ShowLog)
+            .unwrap();
+        assert_eq!(map.which_key_control(next), None);
+        map.bind_kbd_in(Scope::Override, "<next>", Command::Quit)
+            .unwrap();
+        assert!(!map
+            .which_key_choices()
+            .unwrap()
+            .entries
+            .iter()
+            .any(|choice| choice.key == "<next>"));
     }
     #[test]
     fn control_l_recenters_or_reloads_in_ordinary_tree_but_keeps_local_menu_bindings() {

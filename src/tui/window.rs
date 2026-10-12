@@ -22,7 +22,7 @@ mod tree;
 pub(super) use responsive::{
     BodyMinimum, CandidateCapacity, DisplayRequirement, IconLabelRequest, LayoutRequest,
     LinkPreviewSpace, LocationScope, MarkContextRequest, MarkLocationBudgetRequest,
-    MarkLocationFitRequest, MeasuredItems, ModalLayout, ModalRequest, PanelSpace,
+    MarkLocationFitRequest, MeasuredItems, ModalLayout, ModalRequest, PanelSpace, PrefixMenuFit,
     QueryPromptRequest, ResponsivePolicy, RightNoticeDecision, RightNoticeRequest,
 };
 pub(super) use tree::{Axis, WindowTree};
@@ -483,6 +483,9 @@ pub(super) struct FrameLayout {
     pub rects: WindowRects,
     pub panel: PanelRects,
     pub echo: Rect,
+    /// Successfully painted prefix choices cover these rows without changing
+    /// the window's viewport or source correspondence.
+    pub prefix_menu: Option<Rect>,
     pub companion: Option<WindowRects>,
     /// Passive preview inside the contents body, excluding origin chrome.
     pub link_preview: Option<Rect>,
@@ -654,6 +657,7 @@ impl FrameLayout {
             ..selected.panel
         };
         self.echo = selected.echo;
+        self.prefix_menu = selected.prefix_menu;
         self.surface = selected.surface;
         ResponsivePolicy::allocate_link_preview(&mut self, selected.panel.prompt.height != 0);
         self
@@ -749,6 +753,18 @@ impl FrameLayout {
         self.body_input(target).map(|body| body.visible)
     }
 
+    /// A covered menu row belongs to frame input even over a divider or a
+    /// parked window. Read the last presented layout before any mouse handler.
+    pub(super) fn prefix_menu_contains(self, mouse: MouseEvent) -> bool {
+        self.prefix_menu.is_some_and(|rect| {
+            InputRegion {
+                origin: (0, 0),
+                visible: rect,
+            }
+            .contains(mouse.column as usize, mouse.row as usize)
+        })
+    }
+
     /// Route against the presented layout, clipping synthetic minimum-body
     /// rows to the surface. The echo and panel belong to the frame even when
     /// they overlap a window's minimum geometry in a tiny terminal.
@@ -768,6 +784,7 @@ impl FrameLayout {
             return None;
         }
         let target = if contains(self.echo)
+            || self.prefix_menu_contains(mouse)
             || contains(self.panel.prompt)
             || contains(self.panel.candidates)
         {
@@ -1650,6 +1667,68 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn covered_prefix_rows_route_to_frame_over_divider_and_parked_window() {
+        use crossterm::event::{MouseButton, MouseEventKind};
+        let mut selected = FrameLayout::in_rect(
+            FrameId(4),
+            WindowId::FIRST,
+            Rect {
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 16,
+            },
+            PanelRequest::default(),
+            0,
+        );
+        selected.prefix_menu = Some(Rect {
+            x: 0,
+            y: 11,
+            width: 100,
+            height: 4,
+        });
+        selected.divider = Some(Rect {
+            x: 49,
+            y: 0,
+            width: 1,
+            height: 15,
+        });
+        let mouse = |column, row| MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(selected.prefix_menu_contains(mouse(49, 12)));
+        assert_eq!(
+            selected.route_mouse(mouse(49, 12)).unwrap().target,
+            MouseTarget::Frame(FrameId(4))
+        );
+        assert!(!selected.prefix_menu_contains(mouse(49, 10)));
+        assert!(selected.route_mouse(mouse(49, 10)).is_none());
+
+        let parked = FrameLayout::in_rect(
+            FrameId(4),
+            WindowId::at(1),
+            Rect {
+                x: 50,
+                y: 0,
+                width: 50,
+                height: 16,
+            },
+            PanelRequest::default(),
+            0,
+        )
+        .sharing_rows(selected);
+        assert!(parked.prefix_menu_contains(mouse(90, 12)));
+        assert_eq!(
+            parked.route_mouse(mouse(90, 12)).unwrap().target,
+            MouseTarget::Frame(FrameId(4))
+        );
+        assert!(!parked.prefix_menu_contains(mouse(100, 12)));
+    }
+
     #[test]
     fn shared_rows_preserve_each_windows_preview_chrome() {
         let ordinary = FrameLayout::in_rect(

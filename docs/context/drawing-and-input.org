@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/*
+#+routes: src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -18,10 +18,10 @@ feature state. Document minimum display uses capped stored frame height and
 allocated body width (five rows and twelve cells); source has no equivalent
 cutoff. Palette annotation uses frame width 56; file scope uses frame width 64.
 File icons, modeline glyph/name, mark location/context and right-side notices
-retain their distinct strict or inclusive measured fit rules. The private =responsive/fitting.rs= child resolves measured header/which-key
-item retention and ephemeral FileInfo/confirmation requests. Header labels,
-which-key command grouping, wrapping and painted button/header hit records
-remain local; no new snapshot or data owner is introduced.
+retain their distinct strict or inclusive measured fit rules. The private
+=responsive/fitting.rs= child resolves measured header retention,
+prefix-menu column and row budgets, and ephemeral FileInfo/confirmation requests.
+Header labels, text wrapping and painted button/header hit records remain local.
 
 =FrameLayout::body_input= and =header_input= expose allocation-derived
 =InputRegion= values for last-presented mouse eligibility. Their clipped bounds
@@ -204,6 +204,19 @@ wake. Tree-only views and viewport previews always answer with point.
   node and independent cancellation selection/top through immutable anchors.
   Captures exclude cached match vectors; applicability uses query/options,
   selected anchor, result count and the existing resource/fold/geometry guards.
+
+- =src/tui/which_key.rs=: one frame-owned prefix menu for every major mode.
+  Keymap supplies effective next-key choices through its ordinary resolver.
+  FrameDisplay retains the menu's text, measured Unicode widths, layout, page and
+  help state. Cache identity includes keymap generation, explicit WindowRef,
+  dimensions, available bottom row and face generation. Changed identity resets
+  paging; cancellation and higher-priority panels revoke its rectangle. Warm
+  refresh and painting neither allocate nor format labels. ResponsivePolicy
+  chooses columns and caps rows without changing any window viewport. Painting
+  clears covered rows and their source-cell/cursor authority after all views;
+  FrameLayout routes panel input before window, companion or divider handlers.
+  The visible-menu minor map supplies named paging/help commands. Existing
+  pending bindings and overrides retain priority and use the same resolver.
 
 - =src/tui/frame_state.rs=: the existing loop's actual session/frame owners.
   SessionRuntime keeps Navigation, MessageLog, the file-monitor service and
@@ -506,7 +519,7 @@ wake. Tree-only views and viewport previews always answer with point.
   =FocusTarget= separately from geometry and buffer navigation. Input dispatch
   resolves minor modes through the focused window; frame overlays take
   precedence. A mouse press selects its layout target, clearing the pending
-  prefix and both scheduled and visible which-key hints on a focus change.
+  prefix and both scheduled and visible which-key menus on a focus change.
   Selecting the same window or a frame panel preserves them; hover and wheel
   events do not move keyboard focus. The frame can show a buffer's tree
   companion beside its contents.

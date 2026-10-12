@@ -90,6 +90,11 @@ canonical title preparation through the usual output-parity comparison.
   picker acceptance and tree resize through the real event loop at desktop and
   phone widths; its invocation and screenshot companion are in the
   [[file-rev:16d0846f:docs/context/ui-testing.org][UI-testing recipe]].
+- =scripts/which_key_check.py=: completed-frame prefix-menu checks built on the
+  existing PTY Viewer observer. It checks paging, help, cancellation, dispatch,
+  resize and unchanged source locations across document and source views.
+  This is correctness evidence; warm allocation tests and the retained source
+  scroll comparison establish separate cost boundaries.
 - =scripts/link_preview_check.py=: completed-frame link companion checks. The optional
   =--responsive= probe reports write-to-frame milliseconds for first-row fallback,
   next-row fallback with an open pane, point on the second link, hover and cold hover

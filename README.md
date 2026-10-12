@@ -866,6 +866,23 @@ followed by a key within 10 ms is that key with Alt, and `ESC ESC [ C` is
 When the terminal closes (`SIGHUP`) or the viewer gets `SIGTERM`, it restores
 the terminal, kills the child processes it started, and exits by that signal.
 
+### Prefix keys
+
+Pause after a prefix key to show which-key's next-key menu. Its aligned columns
+show accepted keys and qualified command names; `+prefix` marks another prefix.
+The menu covers lower screen rows without moving point or reflowing the file.
+Its footer shows the active prefix and current page.
+
+| Key      | Action while the prefix menu is visible |
+|----------|-----------------------------------------|
+| PageUp   | Previous page                           |
+| PageDown | Next page                               |
+| `C-h`    | Toggle command help in the menu         |
+| `C-g`    | Cancel the pending prefix               |
+
+A bound next key or an override binding takes priority over menu controls.
+Completing a command, changing focus or entering a minibuffer closes the menu.
+
 ### Movement
 
 | Key                       | Action                                                                |
@@ -2416,6 +2433,9 @@ buffer on screen again; `--print` follows it too.
 | `search-marker`                 | #54a6db                 | The marker of the selected search result.                             |
 | `picker-collected`              | on #a6da95              | The background of the first tree cell for a collected picker target.  |
 | `diff-hunk-header`              | #54a6db                 | Delta's hunk header in a commit view: file name, line number and box. |
+| `which-key-key`                | #82cdfa bold            | Pending prefix key labels.                                            |
+| `which-key-command`            | #dcdcdc                 | Pending prefix command names.                                         |
+| `which-key-prefix`             | #bda5ee bold            | A prefix group within the pending choices.                            |
 | `minibuffer-prompt`             | #c29bb9                 | A minibuffer prompt's label.                                          |
 | `directory-search-prompt`       | #c29bb9                 | A directory window's search prompt label.                             |
 | `directory-search-count`        | #808080                 | The match count beside a directory search prompt.                     |

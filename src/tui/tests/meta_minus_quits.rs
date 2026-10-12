@@ -25,7 +25,10 @@ fn assert_quits(major: &'static crate::mode::MajorMode, minors: &[KeyMode]) {
             keymap.set_modes(major, minors, &[]);
             keymap.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
             assert!(override_quits(&mut keymap, &meta_minus(modifiers, kind)));
-            assert!(keymap.which_key(200).is_none(), "the prefix is dropped");
+            assert!(
+                keymap.which_key_choices().is_none(),
+                "the prefix is dropped"
+            );
         }
     }
     let mut keymap = Keymap::document_defaults();

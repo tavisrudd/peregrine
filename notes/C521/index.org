@@ -30,10 +30,9 @@ reference shows several aligned columns of next keys and command names, distinct
 colors for key labels, commands and nested prefixes, and a footer naming the
 active prefix with a page counter and paging/help hint.
 
-The current display is one delayed echo-row string. It groups keys sharing a
-command and truncates whole entries with an ellipsis. This request replaces that
-presentation with a readable menu while retaining the active keymaps as the
-source of available next keys. It follows the requested
+The menu replaces the delayed echo-row string with aligned next-key choices.
+The active keymaps remain the source of available keys and commands. It follows
+the requested
 [[file:../C479/index.org][inline shell picker]] and
 [[file:../C433/index.org][outline Ctrl-click]] work.
 
@@ -57,8 +56,10 @@ in [[file-rev:fe58e283:src/tui.rs][tui.rs]], and a new shared presentation modul
 =src/tui/which_key.rs=. Frame panel geometry may extend
 [[file-rev:fe58e283:src/tui/window.rs][window.rs]] and its responsive policy;
 faces, generated help and focused existing allocation/keymap tests complete
-Rust scope. README, the drawing context and its routes, the existing
-[[file:../C306/index.org][ownership ledger]], this card, and a dedicated terminal
+Rust scope. README, the drawing context and its routes, measurement and UI-testing
+checker documentation, current design contracts and navigation-context
+terminology, the existing [[file:../C306/index.org][ownership ledger]], this card,
+and a dedicated terminal
 checker using the existing PTY observer complete documentation and validation.
 
 Keymap remains the sole authority for accepted next keys. The frame owns the
@@ -76,8 +77,10 @@ fallback; no mode gets a custom menu implementation.
 
 The footer names the prefix and page and offers Page Up/Page Down and C-h.
 Controls dispatch named commands through a menu keymap, preserving the pending
-prefix; an actually bound next key wins over a menu control. C-h shows help in
-the same panel. Ordinary completion and cancellation retain existing behavior.
+prefix; an actually bound next key wins over a menu control. Override chords
+retain higher priority, remain outside true prefix choices, and cannot become
+menu controls. C-h shows help in the same panel. Ordinary completion and
+cancellation retain existing behavior.
 Command names use the existing qualified name renderer, and keys, commands and
 nested prefixes use named faces.
 
@@ -94,18 +97,71 @@ Gate:
   discard the pending prefix's commands accidentally.
 - Preserve prefix delay, cancellation, command dispatch, focus changes and
   minibuffer precedence. Avoid stale menus after mode or window replacement.
-- Exercise nested prefixes, many choices, paging, cancellation, resize and
-  actual next-key dispatch in private desktop and phone terminals; inspect
-  screenshots. Pass code/docs checks and allocation/performance validation.
+- Exercise nested prefixes through resolver and shared-painter fixtures;
+  shipped maps stop at two keys. Check many choices, paging, cancellation,
+  resize and actual next-key dispatch in private desktop and phone terminals;
+  inspect screenshots. Pass code/docs checks and allocation/performance validation.
 
-* TODO Prefix options menu
+* DONE Prefix options menu
 :PROPERTIES:
 :ID: org:01a13113-ee4a-72bd-8ec0-8df465b6776b
 :ADDED: [2026-10-12 Mon 10:05]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 15:33] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
-Define the responsive multi-column menu and its paging contract from the
-reference, then implement it through shared frame presentation and keymap
-capabilities. Record any material behavior choice here before implementation.
-Update generated help and README with the delivered controls and retain
-acceptance evidence under this task.
+The menu shows accepted next keys in aligned columns with qualified command
+names, colored key labels and nested-prefix labels. Page Up and Page Down keep
+the prefix while changing pages; C-h toggles descriptions in the same panel.
+README and generated help describe these controls.
+
+The frame display owns the cached menu, including page and help state; frame
+input owns prefix resolution and delay. WindowRef keeps the frame identity
+explicit. ResponsivePolicy owns measured column and height budgets. There is
+one painter across Org, Markdown, source and generated buffers, with no new
+buffer state or viewport geometry.
+
+The expected warm-frame saving is one choice collection, command-name formatting
+and fitting pass per visible frame. These now occur only when cache identity
+changes. New work is bounded painting of the covered cells, normally no more
+than half the available rows. Warm refresh and paint have a zero-allocation
+regression. No performance improvement is claimed before retained comparison.
+
+Independent review found no remaining ownership defect. It removed the obsolete
+one-line formatter and command-label catalog, consolidated the covered-rectangle
+hit test, and used the minor-mode command inventory for help. The keymap resolver and shared frame painter remain the sole authorities.
+
+Completed terminal frames at 100 and 54 columns cover Org, Markdown and source
+choices, tiny-height paging, both C-h terminal encodings, cancellation, resize,
+real next-key dispatch and unchanged physical editor coordinates. Opened private
+terminal screenshots also cover 180 columns and covered pointer, wheel and
+split-divider input. The observed layouts have one, three and four columns at
+54, 100 and 180 columns. Nested prefixes use resolver and shared-painter fixtures
+because the shipped maps have no three-key sequence; no testing-only bindings
+were added to the product.
+
+The retained release comparison used Rust 1.99.0, clean control
+[[file-rev:fe58e283:src/tui.rs][fe58e283]] and the implemented menu on the
+2b251617 working tree. The foreign change in =notes/C516/index.org= was note
+text, outside this implementation. Six interleaved orders on core 18 covered
+README at widths 100 and 54, plus source scrolling at 100 by 30 and 54 by 30.
+Output matched. Median print instructions changed by +0.07% and +0.08%, within
+the control's path-layout and null variation. Source frame-time percentiles
+remained equivalent, with no failed frames. The common picker event-loop check
+also retained listing, selection and final-preview behavior within its null
+spread, with the same selection coalescing. No speed improvement is claimed.
+
+The comparison covers ordinary rendering and frame input, rather than the new
+visible menu's larger output. Menu cost is separately bounded by responsive
+row limits and zero-allocation warm refresh, paint and control lookup. Final
+review then extracted the equivalent rectangle test and removed the unused
+label catalog and duplicate help inventory; final code and terminal gates
+cover that combined tree. The comparison completed within the standing hourly
+cadence. Performance evidence does not promise a terminal latency floor.
+
+The final combined tree passes formatting, workspace tests and Clippy with no
+warnings. The dedicated prefix checker and the existing core event routes pass
+at desktop and phone widths after the final ownership cleanup.

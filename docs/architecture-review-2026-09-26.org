@@ -502,7 +502,7 @@ errors also go to =*messages*= so their details remain available.
 | Echo area | Last terminal row for transient messages, opening title, fading position count, and mtime briefly at right on open | Clip at grapheme/cell boundary; messages hide position; never overlap candidates |
 | Minibuffer | Prompt and editable input below modeline, above candidates | Preserve prompt identity and query space; horizontal input scroll if needed |
 | Candidates | Orderless search, file, command, heading, and mark rows between minibuffer and echo | Cap at half-height, keep selected row in view, shorten secondary detail first |
-| Which-key | Pending prefix choices below modeline in the same panel system | Show reachable choices and overflow count; do not obscure input |
+| Which-key | Frame-wide covered prefix menu; suppressed by minibuffer input | Show accepted next keys, aligned columns, pages and command help |
 
 The current code already keeps header, modeline, and echo rows during normal
 row-diff painting, and =search_ui.rs= shares several picker rules. It also

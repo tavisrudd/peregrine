@@ -27,7 +27,7 @@ fn focus_change_cancels_prefix_and_both_which_key_states() {
                 &mut due,
                 &mut shown,
             ));
-            assert!(keymap.which_key(200).is_some());
+            assert!(keymap.which_key_choices().is_some());
             assert!(due.is_some());
             assert_eq!(shown, visible);
         }
@@ -46,7 +46,7 @@ fn focus_change_cancels_prefix_and_both_which_key_states() {
         assert_eq!(frame.focused(|id| id), next);
         // Identical maps in the new window must not revive the prefix.
         keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
-        assert!(keymap.which_key(200).is_none());
+        assert!(keymap.which_key_choices().is_none());
         assert!(due.is_none());
         assert!(!shown);
         assert_eq!(

@@ -113,6 +113,7 @@ use text_prompt::{Action as TextPromptAction, TextPrompt};
 mod theme_picker;
 mod visibility_dispatch;
 use crate::wake;
+mod which_key;
 mod window;
 #[cfg(test)]
 mod window_model_spike;
@@ -5884,6 +5885,7 @@ fn run_core(
                 others: Vec::with_capacity(2),
                 accepted_parked: Vec::with_capacity(2),
                 presented: mouse_layout,
+                prefix_menu: which_key::Menu::default(),
                 canvas: frame,
                 presenter,
                 last_frame,
@@ -6675,9 +6677,6 @@ fn run_core(
                     width: screen_width,
                     height: screen_height,
                 } = runtime.frame.display.surface;
-                let which_key = (!menu_active && runtime.frame.input.which_key_visible)
-                    .then(|| runtime.frame.input.keymap.which_key(screen_width))
-                    .flatten();
                 let mut layout = runtime
                     .navigation
                     .source_view
@@ -6693,6 +6692,20 @@ fn run_core(
                 if let Overlay::Zoxide(menu) = &runtime.frame.input.overlay {
                     layout = menu.layout(runtime.frame.display.surface);
                 }
+                layout.prefix_menu = runtime.frame.display.prefix_menu.refresh(
+                    &runtime.frame.input.keymap,
+                    window::WindowRef {
+                        frame: layout.frame,
+                        window: layout.window,
+                    },
+                    runtime.frame.display.surface,
+                    layout.echo.y,
+                    runtime.frame.input.which_key_visible
+                        && runtime.frame.input.overlay.is_none()
+                        && layout.panel.prompt.height == 0
+                        && layout.panel.candidates.height == 0
+                        && runtime.navigation.window().minibuffer_prompt().is_none(),
+                );
                 runtime
                     .frame
                     .display
@@ -6761,6 +6774,11 @@ fn run_core(
                         layout,
                     )?;
                 }
+                runtime
+                    .frame
+                    .display
+                    .prefix_menu
+                    .paint(&mut runtime.frame.display.canvas);
                 let position_visible =
                     runtime
                         .frame
@@ -6836,8 +6854,11 @@ fn run_core(
                     Overlay::None => runtime.navigation.window().minibuffer_prompt(),
                     _ => None,
                 };
-                let prompt_echo = which_key
-                    .as_deref()
+                let prompt_echo = runtime
+                    .frame
+                    .display
+                    .prefix_menu
+                    .footer()
                     .or(echo_visible.then_some(runtime.frame.echo.line.as_str()));
                 let prompt_notice = prompt_echo.map_or_else(
                     || runtime.navigation.window().minibuffer_notice(),
@@ -6854,7 +6875,7 @@ fn run_core(
                     draw_echo_area_in(
                         &mut runtime.frame.display.canvas,
                         layout.echo,
-                        which_key.as_deref(),
+                        runtime.frame.display.prefix_menu.footer(),
                         echo_visible.then_some(runtime.frame.echo.line.as_str()),
                         shown_echo_pulse,
                     );
@@ -8161,6 +8182,9 @@ fn run_core(
         // the geometry of the completed frame. All handlers below read local
         // coordinates; the frame's menus retain their own target and origin.
         let mouse_target = if let Event::Mouse(mouse) = input {
+            if runtime.frame.display.presented.prefix_menu_contains(mouse) {
+                continue;
+            }
             runtime.pointer_at(mouse);
             if runtime.divider_input(mouse) {
                 continue;
@@ -8589,6 +8613,18 @@ fn run_core(
         let mut picker_command = None;
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release {
+                if !from_deferred
+                    && runtime.frame.input.which_key_visible
+                    && runtime.frame.input.overlay.is_none()
+                    && runtime.navigation.window().minibuffer_prompt().is_none()
+                {
+                    if let Some(command) = runtime.frame.input.keymap.which_key_control(key) {
+                        if runtime.frame.display.prefix_menu.command(command) {
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                    }
+                }
                 if from_deferred && runtime.frame.input.deferred_command.is_some() {
                     if let Some(service) = &mut runtime.frontend {
                         service.dispatched();

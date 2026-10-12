@@ -2,7 +2,7 @@
 //! Features supply space intent; formatting and state ownership remain local.
 
 mod fitting;
-pub(in crate::tui) use fitting::{MeasuredItems, ModalLayout, ModalRequest};
+pub(in crate::tui) use fitting::{MeasuredItems, ModalLayout, ModalRequest, PrefixMenuFit};
 
 mod presentation;
 pub(in crate::tui) use presentation::{
@@ -311,6 +311,7 @@ impl ResponsivePolicy {
             divider: None,
             tree: false,
             preamble_end: None,
+            prefix_menu: None,
             surface: rect,
             rects: WindowRects {
                 total: Rect {

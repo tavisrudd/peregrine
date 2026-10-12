@@ -10,9 +10,12 @@ pub(in crate::tui) trait MeasuredItems {
     fn remove(&mut self, index: usize);
 }
 
-pub(in crate::tui) struct EntryRetention {
-    pub count: usize,
-    pub ellipsis: bool,
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(in crate::tui) struct PrefixMenuFit {
+    pub columns: usize,
+    pub rows: usize,
+    pub column_width: usize,
+    pub key_width: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -97,37 +100,36 @@ impl ResponsivePolicy {
         }
     }
 
-    pub(in crate::tui) fn retain_entries(
-        head_cells: usize,
-        entries: impl Clone + ExactSizeIterator<Item = usize>,
-        separator_cells: usize,
-        ellipsis_cells: usize,
-        columns: usize,
-    ) -> EntryRetention {
-        let count = entries.len();
-        let total =
-            head_cells + entries.clone().sum::<usize>() + separator_cells * count.saturating_sub(1);
-        if total <= columns {
-            return EntryRetention {
-                count,
-                ellipsis: false,
-            };
+    /// Fit a covered prefix menu without changing the underlying viewport.
+    /// Cell widths are measured once when the keymap cache changes.
+    pub(in crate::tui) fn prefix_menu_fit(
+        width: usize,
+        available_rows: usize,
+        entries: impl Iterator<Item = (usize, usize)>,
+    ) -> PrefixMenuFit {
+        let (mut count, mut key_width, mut name_width) = (0usize, 0usize, 0usize);
+        for (key, name) in entries {
+            count += 1;
+            key_width = key_width.max(key);
+            name_width = name_width.max(name);
         }
-        let mut used = head_cells;
-        let mut retained = 0;
-        for (index, cells) in entries.enumerate() {
-            let next = used + if index == 0 { 0 } else { separator_cells } + cells;
-            if (next + separator_cells + ellipsis_cells > columns && index + 1 < count)
-                || next > columns
-            {
-                break;
-            }
-            retained += 1;
-            used = next;
-        }
-        EntryRetention {
-            count: retained,
-            ellipsis: true,
+        // A short command still gets a readable cell budget. Wider frames
+        // gain columns; very long qualified names clip within a column.
+        let desired = key_width
+            .saturating_add(name_width.min(30))
+            .saturating_add(4)
+            .max(28);
+        let columns = (width / desired).clamp(1, count.max(1));
+        let column_width = width / columns;
+        let rows = count
+            .div_ceil(columns)
+            .min(available_rows.saturating_sub(1) / 2)
+            .max(1);
+        PrefixMenuFit {
+            columns,
+            rows,
+            column_width,
+            key_width: key_width.min(column_width.saturating_sub(3) / 2),
         }
     }
 
