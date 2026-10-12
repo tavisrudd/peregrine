@@ -4,7 +4,9 @@
 use super::*;
 
 mod adoption;
+pub(in crate::tui) mod chrome;
 mod diagnostics;
+mod highlighting;
 mod interpretation;
 mod paint;
 pub(in crate::tui) mod position;

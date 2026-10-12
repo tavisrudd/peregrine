@@ -55,10 +55,15 @@ Gate: moved impl blocks have cohesive destinations, effective visibility is
 preserved per method, no new giant interaction module appears, and the
 remaining App API debt stays visible in the ledger.
 
-* TODO App method ledger and window adapter placement
+* DONE App method ledger and window adapter placement
 :PROPERTIES:
 :ID: org:01a12913-a072-763c-9c7c-2f65d2650f47
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-11 Sun 23:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 1. Add visibility and caller columns to the App method ledger and classify each
@@ -93,6 +98,54 @@ window adapter module, alongside the existing shared-motion and mark-storage
 trait implementations. Exact source bytes, affinity and preparation revision
 validation are preserved. Mark push, reveal and restore choreography stays
 with the root commands; the adapter still delegates to those commands.
+
+** Chrome and syntax adapters
+:PROPERTIES:
+:ID: org:01a12ea9-b2f4-7785-a112-3421b5154d86
+:ADDED: [2026-10-11 Sun 22:50]
+:END:
+Projected outline queries, document title preparation and the header, modeline
+and position-notice interfaces live in the chrome adapter. Syntax demand has
+its own module, preserving highlight polling, frame holds, bounded lookahead,
+preview caches and companion suspension. Root input, hover, pulse, mark,
+fold, narrowing, landing and external commands remain pending their shared
+owners, as recorded in the ledger. Each moved module has explicit imports.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a12eb8-171c-767c-b5cb-fb76405290d5
+:ADDED: [2026-10-11 Sun 23:06]
+:END:
+The workspace tests, formatting and clippy checks pass. Independent review
+compared the moved bodies with their previous commits: the changes preserve
+behavior, with TUI-scoped visibility and explicit imports. Existing regressions
+cover source-byte and affinity validation, exact marks, preview correspondence,
+search cancellation, syntax holds and warm drawing allocations.
+
+Frame-consistency checks report no findings for Rust, Org and Markdown at
+100 and 54 columns, covering scrolling, folds, jumps, narrowing and staged
+bursts. The observer cannot match 2% of the Org jump rows to its reference;
+those rows are not evidence of consistency. Other cases match the reference
+throughout. Core event-loop checks pass at both widths. Private-terminal screenshots
+were inspected at both widths for accepted search targets, title rows, wrapped
+Unicode text and styled code blocks.
+
+The aggregate retained comparison uses clean =e904dd1c= and the completed
+adapter source, both Rust 1.99.0 release builds. Six interleaved arm orders on
+CPU 18 include an A/A null. Colored README and window-plan output match at
+100 and 54 columns; median instruction ratios range from 0.99758 to 1.00013,
+within the observed control and null variation. No instruction regression is
+detected, and this placement change makes no speed claim.
+
+The frozen =c6416e1d= source-scroll corpus preserves output parity and reports
+no harness failures. Median frame times remain 24–32 microseconds across the
+arms. Isolated over-budget wall-time samples occur in the candidate and null;
+shared-host scheduling limits conclusions about absolute frame latency.
+The picker comparison uses 200 files, 100 lines, and 30 keys at 12 ms intervals.
+Every arm reaches its final selection and preview at both widths. Coalescing
+is unchanged; key and final-preview tails remain within the observed null
+variation. This one comparison covers all placement batches within the hourly
+measurement cadence.
 
 * COMMENT grooming
 :PROPERTIES:

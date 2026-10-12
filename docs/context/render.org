@@ -389,7 +389,7 @@ inputs count toward the query byte budget.
   acceptance uses that same conditional undo, then reveals only the selected
   source line’s ancestors and hiding elements before a single final reflow.
   Construction lives in =src/tui/document_view.rs=;
-  shared title-row helpers remain in =src/tui.rs=. Geometry requests resolve
+  shared title-row helpers live in =src/tui/document_view/chrome.rs=. Geometry requests resolve
   through frame-owned =ResponsivePolicy= to the existing =FrameLayout=; renderer
   wrapping and its minimum render width remain local to the allocated body.
   =adoption.rs= holds bounded cache/style retention and guarded installation;

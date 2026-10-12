@@ -54,7 +54,10 @@ mod external;
 mod fold_state;
 mod mark_ring;
 mod visit_ring;
-use document_view::position::{leading_unmapped_rows, mark_line_and_visual_row};
+#[cfg(test)]
+use document_view::chrome::distinct_org_title;
+use document_view::chrome::{org_title_row, prepend_org_title_row};
+use document_view::position::leading_unmapped_rows;
 use document_view::viewport_preview::ViewportPreview;
 use document_view::App;
 use mark_ring::{file_location, promote_mark, FileMark, GlobalMarkRing};
@@ -691,16 +694,6 @@ impl window::WindowPaint for App {
     }
 }
 
-impl buffer::StyledRows for App {
-    fn visible_rows_styled(&mut self) -> bool {
-        !self.visible_code_waiting()
-            && !self
-                .link_preview
-                .as_ref()
-                .is_some_and(|preview| preview.holding_frame())
-    }
-}
-
 impl buffer::PickerPanel for App {
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
         let was_preview = self.picker_rows.is_some() && self.picker_contents_only;
@@ -725,19 +718,6 @@ impl buffer::Fit for App {
     }
 }
 
-impl buffer::PreviewDemand for App {
-    fn preview_runtime(&self) -> &crate::mode::runtime::Runtime {
-        &self.buffer.runtime
-    }
-}
-
-impl buffer::Highlighting for App {
-    fn pause_highlighting(&mut self) {
-        self.suspend_link_preview();
-        self.release_code_highlighting();
-    }
-}
-
 fn source_line_offsets(source: &str) -> Vec<usize> {
     crate::document::source_line_offsets(source)
 }
@@ -758,89 +738,6 @@ fn format_modified_label(modified: DateTime<Local>, now: DateTime<Local>) -> Str
 }
 
 impl App {
-    fn visible_heading(&self, offset: usize) -> bool {
-        let source_line = self
-            .facts
-            .source_line_offsets
-            .partition_point(|&start| start <= offset);
-        let (source_lines, top) = if let Some(preview) = &self.viewport_preview {
-            (&preview.source_lines, preview.top.max(0) as usize)
-        } else {
-            (&self.view.source_lines, self.top)
-        };
-        source_lines
-            .get(
-                top..top
-                    .saturating_add(self.viewport_height())
-                    .min(source_lines.len()),
-            )
-            .is_some_and(|rows| rows.contains(&Some(source_line)))
-    }
-
-    fn selected_outline_index(&self) -> Option<usize> {
-        if self.tree_only() {
-            let offset = self
-                .tree_cache
-                .as_ref()?
-                .source_anchor(self.tree_cache.as_ref()?.cursor)?;
-            self.outline
-                .binary_search_by_key(&offset, |item| item.offset)
-                .ok()
-        } else {
-            self.contents_outline_index()
-        }
-    }
-
-    /// The outline entry enclosing the window's top row.
-    fn window_start_outline_index(&self) -> Option<usize> {
-        let heading = self.view.headings.get(
-            self.view
-                .headings
-                .partition_point(|heading| heading.row <= self.top)
-                .checked_sub(1)?,
-        )?;
-        self.outline_index_at(heading.offset)
-    }
-
-    /// The outline entry that starts at `offset`.
-    fn outline_index_at(&self, offset: usize) -> Option<usize> {
-        self.outline
-            .partition_point(|item| item.offset <= offset)
-            .checked_sub(1)
-            .filter(|index| self.outline[*index].offset == offset)
-    }
-
-    fn contents_outline_index(&self) -> Option<usize> {
-        let selected_offset = if let Some(preview) = &self.viewport_preview {
-            preview
-                .source_line()
-                .and_then(|line| self.facts.source_line_offsets.get(line - 1))
-                .and_then(|offset| {
-                    self.outline.get(
-                        self.outline
-                            .partition_point(|item| item.offset <= *offset)
-                            .checked_sub(1)?,
-                    )
-                })
-                .map(|item| item.offset)
-        } else {
-            self.heading_at_cursor().map(|heading| heading.offset)
-        };
-        self.outline_index_at(selected_offset?)
-    }
-
-    /// The header row at `columns` as it would be drawn now, and its
-    /// segments' columns.
-    #[cfg(test)]
-    fn breadcrumb(&mut self, columns: usize) -> (String, Vec<header_line::HeaderHit>) {
-        self.with_header(|header, app| header.row(app, columns, Instant::now()))
-    }
-
-    #[cfg(test)]
-    fn show_breadcrumb(&mut self) -> bool {
-        !self.breadcrumb(self.width).1.is_empty()
-    }
-
     // Mouse entry points receive window-local coordinates from FrameLayout.
     fn header_mouse_in(
         &mut self,
@@ -1198,168 +1095,6 @@ impl App {
         Ok(heading.then_some(section.start - self.source_byte_base))
     }
 
-    fn highlighted_code_line(&mut self, row: usize) -> Option<&str> {
-        let index = self
-            .view
-            .code_blocks
-            .partition_point(|block| block.start_row <= row)
-            .checked_sub(1)?;
-        let block = self.view.code_blocks[index];
-        if row >= block.end_row {
-            return None;
-        }
-        if self.highlighted_code[index].is_none() {
-            self.highlighted_code[index] = Some(CodeHighlightCache::new(
-                &self.source,
-                block,
-                window::render_width(self.rendered_width),
-            ));
-        }
-        self.highlighted_code[index]
-            .as_mut()?
-            .line(&self.source, row - block.start_row)
-    }
-
-    fn poll_code_highlighting(&mut self) -> bool {
-        let current = self
-            .highlighted_code
-            .iter_mut()
-            .filter_map(Option::as_mut)
-            .map(|cache| cache.poll())
-            .fold(false, |changed, polled| changed | polled);
-        let preview = self
-            .viewport_preview
-            .as_mut()
-            .is_some_and(ViewportPreview::poll_code_highlighting);
-        current || preview
-    }
-
-    /// Drop highlighted code blocks and the whole-document render of a
-    /// buffer the window left; drawing it again rebuilds what is on screen.
-    fn release_code_highlighting(&mut self) {
-        self.highlighted_code
-            .iter_mut()
-            .for_each(|cache| *cache = None);
-        if let Some(preview) = &mut self.viewport_preview {
-            preview
-                .highlighted_code
-                .iter_mut()
-                .for_each(|cache| *cache = None);
-        }
-        self.full_plain_lines = Vec::new();
-        self.full_view = RenderOutput::default();
-    }
-
-    fn waiting_for_code_highlighting(&self) -> bool {
-        self.highlighted_code
-            .iter()
-            .filter_map(Option::as_ref)
-            .any(CodeHighlightCache::waiting)
-            || self
-                .viewport_preview
-                .as_ref()
-                .is_some_and(ViewportPreview::waiting_for_code_highlighting)
-    }
-
-    /// Whether to hold this frame back, keeping the previous screen whole,
-    /// because code blocks on screen are still being highlighted (see
-    /// `buffer::hold_for_styling`). Starts their workers.
-    fn hold_for_code_highlighting(&mut self, now: Instant) -> bool {
-        let mut since = self.code_hold_since.take();
-        let hold = buffer::hold_for_styling(self, &mut since, now);
-        self.code_hold_since = since;
-        hold
-    }
-
-    /// Start highlighting every code block with a row on screen and report
-    /// whether any of them is still waiting for its worker.
-    fn visible_code_waiting(&mut self) -> bool {
-        if self.tree_only() && self.frame_layout().companion.is_none() {
-            return false;
-        }
-        let viewport = self.viewport_height();
-        if let Some(preview) = self.viewport_preview.as_mut() {
-            let first = preview.top.max(0) as usize;
-            let end = (preview.top + viewport as isize).max(0) as usize;
-            return preview.visible_code_waiting(&self.source, first, end);
-        }
-        let first = self.top;
-        let end = self
-            .top
-            .saturating_add(viewport)
-            .min(self.content_range().1);
-        let mut index = self
-            .view
-            .code_blocks
-            .partition_point(|block| block.end_row <= first);
-        let mut waiting = false;
-        while let Some(block) = self.view.code_blocks.get(index).copied() {
-            if block.start_row >= end {
-                break;
-            }
-            // The last row on screen: asking for it starts the worker.
-            self.highlighted_code_line(block.end_row.min(end) - 1);
-            waiting |= self.highlighted_code[index]
-                .as_ref()
-                .is_some_and(CodeHighlightCache::waiting);
-            index += 1;
-        }
-        waiting
-    }
-
-    // Prepare a single nearby row only while the event queue is empty. The
-    // viewport anchor invalidates the remaining work when scrolling changes
-    // direction or jumps, so obsolete lookahead never delays input.
-    fn prefetch_code_row(&mut self) -> bool {
-        let ahead = self.viewport_height().saturating_mul(2);
-        let behind = self.viewport_height() / 4;
-        if self.picker_rows.is_some()
-            || self.viewport_preview.is_some()
-            || self.tree_only()
-            || self.view.code_blocks.is_empty()
-        {
-            return false;
-        }
-        if self.prefetch_top != self.top {
-            if self.prefetch_top != usize::MAX {
-                self.prefetch_direction = if self.top < self.prefetch_top { -1 } else { 1 };
-            }
-            self.prefetch_top = self.top;
-            self.prefetch_cursor = 0;
-        }
-        if self.prefetch_cursor >= ahead + behind {
-            return false;
-        }
-        let index = self.prefetch_cursor;
-        self.prefetch_cursor += 1;
-        let forward = (index < ahead) == (self.prefetch_direction >= 0);
-        let distance = if index < ahead { index } else { index - ahead };
-        let row = if forward {
-            self.top
-                .saturating_add(self.viewport_height())
-                .saturating_add(distance)
-        } else {
-            self.top.saturating_sub(distance + 1)
-        };
-        if row < self.content_range().1 {
-            self.highlighted_code_line(row);
-        }
-        true
-    }
-
-    fn heading_at_cursor(&self) -> Option<&HeadingRow> {
-        self.heading_at_row(self.cursor)
-    }
-
-    fn heading_at_row(&self, row: usize) -> Option<&HeadingRow> {
-        self.view.headings.get(
-            self.view
-                .headings
-                .partition_point(|heading| heading.row <= row)
-                .checked_sub(1)?,
-        )
-    }
-
     fn push_mark(&mut self, mark: Mark) {
         if self
             .buffer
@@ -1588,14 +1323,6 @@ impl App {
             self.set_point_row(heading.row);
             self.keep_point_visible();
         }
-    }
-
-    /// The heading at `offset` in the view, if it shows.
-    fn shown_heading(&self, offset: usize) -> Option<&HeadingRow> {
-        self.view
-            .headings
-            .iter()
-            .find(|heading| heading.offset == offset)
     }
 
     /// The next heading, where `k` finds no next list item.
@@ -1987,11 +1714,6 @@ impl App {
         (entries, subtree_end)
     }
 
-    fn outline_index_at_cursor(&self) -> Option<usize> {
-        let offset = self.heading_at_cursor()?.offset;
-        self.outline.iter().position(|item| item.offset == offset)
-    }
-
     /// `M-<right>` and `M-<left>`: fold or unfold every child heading of
     /// the heading at point; see [`App::child_folds`].
     fn set_child_folds(&mut self, fold: bool) {
@@ -2068,36 +1790,6 @@ impl App {
             next = self.outline[index].parent;
         }
         Some(landing)
-    }
-
-    fn position_indicator(&self) -> String {
-        if self.tree_only() {
-            let tree = self.tree_cache.as_ref().unwrap();
-            return format!(
-                "{}/{}",
-                if tree.range_start == tree.range_end {
-                    0
-                } else {
-                    tree.cursor - tree.range_start + 1
-                },
-                tree.range_end - tree.range_start,
-            );
-        }
-        format!(
-            "{}/{}",
-            mark_line_and_visual_row(&self.view.source_lines, self.cursor, self.leading_rows())
-                .map_or(0, |(line, _)| line + self.source_line_base),
-            if self.total_source_lines == 0 {
-                "?".to_owned()
-            } else {
-                self.total_source_lines.to_string()
-            }
-        )
-    }
-
-    #[cfg(test)]
-    fn modeline(&self, columns: usize) -> String {
-        modeline(self, columns)
     }
 
     fn key(&mut self, key: KeyEvent) -> bool {
@@ -2641,175 +2333,6 @@ fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
         Err(io::Error::other(crate::text::external_message(
             &result.stderr,
         )))
-    }
-}
-
-impl WithHeader for App {
-    fn header_line(&mut self) -> &mut HeaderLine {
-        &mut self.header
-    }
-}
-
-/// A document's outline for its header: the heading the cursor (or the
-/// stand-in's line) is in, and its ancestors.
-impl HeaderOutline for App {
-    fn header_entry(&self, anchor: HeaderAnchor) -> Option<usize> {
-        match anchor {
-            HeaderAnchor::WindowStart if !self.tree_only() && self.viewport_preview.is_none() => {
-                self.window_start_outline_index()
-            }
-            _ => self.contents_outline_index(),
-        }
-    }
-
-    fn outline_parent(&self, entry: usize) -> Option<usize> {
-        self.outline[entry].parent
-    }
-
-    fn entry_on_screen(&self, entry: usize) -> bool {
-        self.visible_heading(self.outline[entry].offset)
-    }
-
-    fn entry_links(&self, entry: usize) -> Option<header_line::HeaderLinks> {
-        self.outline[entry].header_links.clone()
-    }
-
-    fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
-        let item = &self.outline[entry];
-        // The outline's title is the display form, computed once per build.
-        let title = item.segments.last().map_or("", |(_, title)| title.as_str());
-        if let Some(keyword) = &item.keyword {
-            label.push_str(keyword);
-            label.push(' ');
-        }
-        label.push_str(title);
-        (item.offset, item.level)
-    }
-}
-
-/// The document title as plain text, or `None` when there is no title or the
-/// first heading already contains it (ignoring case).
-fn distinct_org_title(app: &App) -> Option<String> {
-    let title = plain_title_text(app.title.as_ref()?).into_owned();
-    if title.is_empty() {
-        return None;
-    }
-    let Some(first) = app
-        .outline
-        .iter()
-        .find(|item| !item.preamble)
-        .and_then(|item| item.segments.last())
-    else {
-        return Some(title);
-    };
-    (!first.1.to_lowercase().contains(&title.to_lowercase())).then_some(title)
-}
-
-/// The finished "Title:" row for an Org view, or `None` when the view does
-/// not start at the top of the whole document or the title is not distinct.
-/// The title comes from the whole document (`app.title`), so a preview slice
-/// and the full render agree on whether the row exists.
-fn org_title_row(app: &App, starts_document: bool, max_width: usize) -> Option<String> {
-    const LABEL: &str = "Title: ";
-    if !starts_document || !app.major_mode.org_source() {
-        return None;
-    }
-    let title = distinct_org_title(app)?;
-    let state = app.document.card_metadata().and_then(|card| card.state);
-    let available = max_width.saturating_sub(label_width(LABEL));
-    let prefix_width = state.map_or(0, |state| label_width(state).saturating_add(1));
-    let title = shorten_label(&title, available.saturating_sub(prefix_width));
-    let label_face = faces::ORG_DOCUMENT_INFO_KEYWORD;
-    let title_face = faces::ORG_DOCUMENT_TITLE;
-    if let Some(state) = state.filter(|_| available > 0) {
-        let face = crate::render::ParagraphLayout::for_mode(app.major_mode).keyword_face(state);
-        let separator = if available > 1 { " " } else { "" };
-        let display = shorten_label(state, available.saturating_sub(separator.len()));
-        Some(format!(
-            "{label_face}Title:\x1b[0m {face}{display}\x1b[0m{separator}{title_face}{title}\x1b[0m"
-        ))
-    } else {
-        Some(format!(
-            "{label_face}Title:\x1b[0m {title_face}{title}\x1b[0m"
-        ))
-    }
-}
-
-/// Inserts the title row above the rendered document. The row maps to no
-/// source line, so "first row at or after line N" lookups skip it and
-/// `source_lines` stays monotonic wherever `#+TITLE` sits in the file.
-fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
-    let shift = row.len() + 1;
-    for run in &mut rendered.provenance {
-        run.rendered.start += shift;
-        run.rendered.end += shift;
-    }
-    rendered.shift_position_layout(shift);
-    rendered.text.insert_str(0, &format!("{row}\n"));
-    rendered.source_first_lines.insert(0, None);
-    rendered.source_lines.insert(0, None);
-    for heading in &mut rendered.headings {
-        heading.row += 1;
-    }
-    for block in &mut rendered.code_blocks {
-        block.start_row += 1;
-        block.end_row += 1;
-    }
-}
-
-impl ModelineData for App {
-    fn modeline_stale(&self) -> bool {
-        self.buffer.document.resource().stale()
-    }
-    fn modeline_path(&self) -> &str {
-        self.entries
-            .as_ref()
-            .map_or(self.buffer.path_label.as_str(), |entries| {
-                entries.modeline_path()
-            })
-    }
-    fn modeline_details(&self) -> &str {
-        self.entries
-            .as_ref()
-            .map_or("", |entries| entries.modeline_details())
-    }
-
-    fn modeline_mode(&self) -> &'static MajorMode {
-        self.buffer.major_mode
-    }
-}
-
-impl PositionData for App {
-    fn position_path(&self) -> &Path {
-        &self.buffer.path
-    }
-
-    fn position_key(&self) -> (bool, usize) {
-        if self.tree_only() {
-            (true, self.tree_cache.as_ref().map_or(0, |tree| tree.cursor))
-        } else {
-            (
-                false,
-                self.view
-                    .source_lines
-                    .get(self.cursor)
-                    .copied()
-                    .flatten()
-                    .map_or(0, |line| line + self.source_line_base),
-            )
-        }
-    }
-
-    fn position_label(&self) -> String {
-        self.position_indicator()
-    }
-
-    fn modified_label(&self) -> Option<&str> {
-        self.buffer.modified_label.as_deref()
-    }
-
-    fn link_pulse_line(&self) -> Option<usize> {
-        self.link_flash.as_ref().map(|pulse| pulse.line)
     }
 }
 

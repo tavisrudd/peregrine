@@ -417,7 +417,7 @@ another document-specific behavior engine.
 :ADDED: [2026-10-10 Sat 16:52]
 :END:
 Current responsibility: Window projection; reporting consumed by session diagnostics.
-Placement and interface route: document_view/projection or diagnostics adapter.
+Current placement: document_view/diagnostics adapter.
 
 | Method                 | Role | Direct state or dependency reach | Visibility | Verified caller groups | Disposition                 |
 |------------------------+------+----------------------------------+------------+------------------------+-----------------------------|
@@ -465,17 +465,17 @@ Placement and interface route: document_view/links, existing LineLinks/LinkHover
 :ADDED: [2026-10-10 Sat 16:52]
 :END:
 Current responsibility: Window projected outline; buffer owns immutable prepared outline.
-Placement and interface route: document_view/outline adapter; facts via OutlineMotion/HeaderOutline.
+Current placement: document_view/chrome projection queries; facts via OutlineMotion/HeaderOutline.
 
 | Method                       | Role | Direct state or dependency reach | Visibility | Verified caller groups               | Disposition            |
 |------------------------------+------+----------------------------------+------------+--------------------------------------+------------------------|
-| =visible_heading=            | Q    | top, view, viewport_preview      | TUI        | root App adapters                    | window adapter: chrome |
+| =visible_heading=            | Q    | top, view, viewport_preview      | TUI        | document adapters                    | window adapter: chrome |
 | =selected_outline_index=     | Q    | outline, tree_cache              | TUI        | overlay                              | window adapter: chrome |
-| =window_start_outline_index= | Q    | top, view                        | TUI        | root App adapters                    | window adapter: chrome |
-| =outline_index_at=           | Q    | outline                          | TUI        | root App adapters                    | window adapter: chrome |
-| =contents_outline_index=     | Q    | facts, outline, viewport_preview | TUI        | root App adapters, document adapters | window adapter: chrome |
+| =window_start_outline_index= | Q    | top, view                        | TUI        | document adapters                    | window adapter: chrome |
+| =outline_index_at=           | Q    | outline                          | TUI        | document adapters                    | window adapter: chrome |
+| =contents_outline_index=     | Q    | facts, outline, viewport_preview | TUI        | document adapters                    | window adapter: chrome |
 | =heading_at_cursor=          | Q    | cursor, view                     | TUI        | root App adapters, document adapters | window adapter: chrome |
-| =heading_at_row=             | Q    | cursor, view                     | TUI        | root App adapters                    | window adapter: chrome |
+| =heading_at_row=             | Q    | cursor, view                     | TUI        | root App adapters, document adapters | window adapter: chrome |
 | =shown_heading=              | Q    | view                             | TUI        | root App adapters, document adapters | window adapter: chrome |
 | =outline_index_at_cursor=    | Q    | outline                          | TUI        | root App adapters, document adapters | window adapter: chrome |
 
@@ -550,15 +550,15 @@ Placement and interface route: document_view/visibility; canonical commit stays 
 Current responsibility: Buffer runtime/code preparation with window visible-range demand.
 Placement and interface route: document_view/highlighting adapter; shared PreviewDemand/Highlighting/readiness.
 
-| Method                          | Role | Direct state or dependency reach                                                            | Visibility | Verified caller groups               | Disposition                  |
-|---------------------------------+------+---------------------------------------------------------------------------------------------+------------+--------------------------------------+------------------------------|
-| =highlighted_code_line=         | M    | highlighted_code, rendered_width, source, view                                              | TUI        | root App adapters, document adapters | window adapter: highlighting |
-| =poll_code_highlighting=        | M    | Delegates to another operation                                                              | TUI        | event loop, Navigation               | window adapter: highlighting |
-| =release_code_highlighting=     | M    | full_plain_lines, full_view, highlighted_code, viewport_preview                             | TUI        | root App adapters                    | window adapter: highlighting |
-| =waiting_for_code_highlighting= | Q    | highlighted_code                                                                            | TUI        | event loop, Navigation               | window adapter: highlighting |
-| =hold_for_code_highlighting=    | M    | code_hold_since                                                                             | TUI        | event loop                           | window adapter: highlighting |
-| =visible_code_waiting=          | M    | highlighted_code, source, top, view, viewport_preview                                       | TUI        | root App adapters                    | window adapter: highlighting |
-| =prefetch_code_row=             | M    | picker_rows, prefetch_cursor, prefetch_direction, prefetch_top, top, view, viewport_preview | TUI        | event loop                           | window adapter: highlighting |
+| Method                          | Role | Direct state or dependency reach                                                            | Visibility | Verified caller groups | Disposition                  |
+|---------------------------------+------+---------------------------------------------------------------------------------------------+------------+------------------------+------------------------------|
+| =highlighted_code_line=         | M    | highlighted_code, rendered_width, source, view                                              | TUI        | document adapters      | window adapter: highlighting |
+| =poll_code_highlighting=        | M    | Delegates to another operation                                                              | TUI        | event loop, Navigation | window adapter: highlighting |
+| =release_code_highlighting=     | M    | full_plain_lines, full_view, highlighted_code, viewport_preview                             | TUI        | document adapters      | window adapter: highlighting |
+| =waiting_for_code_highlighting= | Q    | highlighted_code                                                                            | TUI        | event loop, Navigation | window adapter: highlighting |
+| =hold_for_code_highlighting=    | M    | code_hold_since                                                                             | TUI        | event loop             | window adapter: highlighting |
+| =visible_code_waiting=          | M    | highlighted_code, source, top, view, viewport_preview                                       | TUI        | document adapters      | window adapter: highlighting |
+| =prefetch_code_row=             | M    | picker_rows, prefetch_cursor, prefetch_direction, prefetch_top, top, view, viewport_preview | TUI        | event loop             | window adapter: highlighting |
 
 *** Position correspondence
 :PROPERTIES:
@@ -571,7 +571,7 @@ Placement and interface route: document_view/position; generic CursorWindow/Stor
 | Method                             | Role | Direct state or dependency reach                            | Visibility | Verified caller groups                                                                              | Disposition              |
 |------------------------------------+------+-------------------------------------------------------------+------------+-----------------------------------------------------------------------------------------------------+--------------------------|
 | =mark_for_line=                    | Q    | outline, source_byte_base, source_line_base                 | TUI        | document adapters                                                                                   | window adapter: position |
-| =leading_rows=                     | Q    | source_byte_base, view                                      | TUI        | root App adapters, document adapters                                                                | window adapter: position |
+| =leading_rows=                     | Q    | source_byte_base, view                                      | TUI        | document adapters                                                                                   | window adapter: position |
 | =mark_at=                          | Q    | view                                                        | TUI        | root App adapters, StorePoint, document adapters                                                    | window adapter: position |
 | =current_mark=                     | Q    | cursor, source_line_base, top, viewport_preview             | TUI        | root App adapters, event loop, cell_map, document adapters, mark ring, Navigation, command adapters | window adapter: position |
 | =source_point=                     | Q    | buffer, point                                               | TUI        | root App adapters, document adapters                                                                | window adapter: position |
@@ -673,7 +673,7 @@ Placement and interface route: document_view/chrome; generic ModelineData/Positi
 
 | Method               | Role | Direct state or dependency reach                               | Visibility | Verified caller groups | Disposition            |
 |----------------------+------+----------------------------------------------------------------+------------+------------------------+------------------------|
-| =position_indicator= | Q    | cursor, source_line_base, total_source_lines, tree_cache, view | TUI        | root App adapters      | window adapter: chrome |
+| =position_indicator= | Q    | cursor, source_line_base, total_source_lines, tree_cache, view | TUI        | document adapters      | window adapter: chrome |
 | =modeline=           | T    | Delegates to another operation                                 | TUI (test) | tests                  | window adapter: chrome |
 
 *** Direct document input
@@ -686,7 +686,7 @@ Placement and interface route: document_view/input placement only; migrate named
 
 | Method                      | Role | Direct state or dependency reach                                                          | Visibility | Verified caller groups       | Disposition                   |
 |-----------------------------+------+-------------------------------------------------------------------------------------------+------------+------------------------------+-------------------------------|
-| =key=                       | E    | cursor, echo_message, folded, recenter, top, view                                         | TUI        | event loop, command adapters | awaiting shared command owner |
+| =key=                       | E    | cursor, echo_message, folded, recenter, top, view                                         | TUI        | event loop                   | awaiting shared command owner |
 | =picker_wheel=              | E    | echo_message, hovered_link, recenter                                                      | TUI        | mark_picker                  | awaiting shared command owner |
 | =mouse_in=                  | E    | Delegates to another operation                                                            | TUI        | root App adapters            | awaiting shared command owner |
 | =mouse_in_with_position=    | E    | Delegates to another operation                                                            | TUI        | event loop, cell_map         | awaiting shared command owner |
@@ -720,6 +720,7 @@ Placement and interface route: document_view cfg(test) support; prefer local tes
 | =rows=         | T    | view                             | TUI (test) | tests                  | awaiting owner with tested root API |
 | =plain_rows=   | T    | view                             | TUI (test) | tests                  | awaiting owner with tested root API |
 | =link_hits=    | T    | view                             | TUI (test) | tests                  | awaiting owner with tested root API |
+
 
 
 
@@ -789,7 +790,7 @@ and [[file-rev:f064346c:src/tui/document_view/search_transfer.rs][search Capture
 neither requires an =impl App= declaration to mutate its buffer/window state.
 An API audit limited to textual impl blocks would miss those publication paths.
 
-Root trait adapters are =LineLinks=, =PointMotion=, =OutlineMotion=,
+At the audit baseline, root trait adapters were =LineLinks=, =PointMotion=, =OutlineMotion=,
 =CurrentLine=, =CursorWindow=, =WindowInput=, =WindowPaint=, =StyledRows=,
 =PickerPanel=, =Fit=, =LandOnMark=, =BufferMarks=, =PreviewDemand=,
 =Highlighting=, =WithHeader=, =HeaderOutline=, =ModelineData= and
@@ -798,6 +799,13 @@ Root trait adapters are =LineLinks=, =PointMotion=, =OutlineMotion=,
 [[file-rev:f064346c:src/tui/preview_point.rs][PreviewPoint]]. Each adapter's
 text questions and proved mutation primitive may remain; shared behavior does
 not belong in a mode-specific implementation.
+
+The C504 placement addendum moves point, current-line, cursor and mark-storage
+adapters to =document_view/position=; header, modeline and position notices to
+=document_view/chrome=; and styling, preview demand and highlighting to
+=document_view/highlighting=. The remaining root traits retain their pending
+shared command, pane, fit and presentation contracts. The historical inventory
+above does not describe the current module locations.
 
 *** Explicit buffer boundary
 :PROPERTIES:

@@ -1,0 +1,182 @@
+//! Document-window syntax demand and the shared styling/preview capabilities.
+//! Worker, runtime and companion lifetimes retain their existing owners.
+
+use super::viewport_preview::ViewportPreview;
+use super::App;
+use crate::render::{CodeHighlightCache, RenderOutput};
+use crate::tui::{buffer, window};
+use std::time::Instant;
+
+impl App {
+    pub(in crate::tui) fn highlighted_code_line(&mut self, row: usize) -> Option<&str> {
+        let index = self
+            .view
+            .code_blocks
+            .partition_point(|block| block.start_row <= row)
+            .checked_sub(1)?;
+        let block = self.view.code_blocks[index];
+        if row >= block.end_row {
+            return None;
+        }
+        if self.highlighted_code[index].is_none() {
+            self.highlighted_code[index] = Some(CodeHighlightCache::new(
+                &self.source,
+                block,
+                window::render_width(self.rendered_width),
+            ));
+        }
+        self.highlighted_code[index]
+            .as_mut()?
+            .line(&self.source, row - block.start_row)
+    }
+
+    pub(in crate::tui) fn poll_code_highlighting(&mut self) -> bool {
+        let current = self
+            .highlighted_code
+            .iter_mut()
+            .filter_map(Option::as_mut)
+            .map(|cache| cache.poll())
+            .fold(false, |changed, polled| changed | polled);
+        let preview = self
+            .viewport_preview
+            .as_mut()
+            .is_some_and(ViewportPreview::poll_code_highlighting);
+        current || preview
+    }
+
+    /// Drop highlighted code blocks and the whole-document render of a
+    /// buffer the window left; drawing it again rebuilds what is on screen.
+    pub(in crate::tui) fn release_code_highlighting(&mut self) {
+        self.highlighted_code
+            .iter_mut()
+            .for_each(|cache| *cache = None);
+        if let Some(preview) = &mut self.viewport_preview {
+            preview
+                .highlighted_code
+                .iter_mut()
+                .for_each(|cache| *cache = None);
+        }
+        self.full_plain_lines = Vec::new();
+        self.full_view = RenderOutput::default();
+    }
+
+    pub(in crate::tui) fn waiting_for_code_highlighting(&self) -> bool {
+        self.highlighted_code
+            .iter()
+            .filter_map(Option::as_ref)
+            .any(CodeHighlightCache::waiting)
+            || self
+                .viewport_preview
+                .as_ref()
+                .is_some_and(ViewportPreview::waiting_for_code_highlighting)
+    }
+
+    /// Whether to hold this frame back, keeping the previous screen whole,
+    /// because code blocks on screen are still being highlighted (see
+    /// `buffer::hold_for_styling`). Starts their workers.
+    pub(in crate::tui) fn hold_for_code_highlighting(&mut self, now: Instant) -> bool {
+        let mut since = self.code_hold_since.take();
+        let hold = buffer::hold_for_styling(self, &mut since, now);
+        self.code_hold_since = since;
+        hold
+    }
+
+    /// Start highlighting every code block with a row on screen and report
+    /// whether any of them is still waiting for its worker.
+    pub(in crate::tui) fn visible_code_waiting(&mut self) -> bool {
+        if self.tree_only() && self.frame_layout().companion.is_none() {
+            return false;
+        }
+        let viewport = self.viewport_height();
+        if let Some(preview) = self.viewport_preview.as_mut() {
+            let first = preview.top.max(0) as usize;
+            let end = (preview.top + viewport as isize).max(0) as usize;
+            return preview.visible_code_waiting(&self.source, first, end);
+        }
+        let first = self.top;
+        let end = self
+            .top
+            .saturating_add(viewport)
+            .min(self.content_range().1);
+        let mut index = self
+            .view
+            .code_blocks
+            .partition_point(|block| block.end_row <= first);
+        let mut waiting = false;
+        while let Some(block) = self.view.code_blocks.get(index).copied() {
+            if block.start_row >= end {
+                break;
+            }
+            // The last row on screen: asking for it starts the worker.
+            self.highlighted_code_line(block.end_row.min(end) - 1);
+            waiting |= self.highlighted_code[index]
+                .as_ref()
+                .is_some_and(CodeHighlightCache::waiting);
+            index += 1;
+        }
+        waiting
+    }
+
+    // Prepare a single nearby row only while the event queue is empty. The
+    // viewport anchor invalidates the remaining work when scrolling changes
+    // direction or jumps, so obsolete lookahead never delays input.
+    pub(in crate::tui) fn prefetch_code_row(&mut self) -> bool {
+        let ahead = self.viewport_height().saturating_mul(2);
+        let behind = self.viewport_height() / 4;
+        if self.picker_rows.is_some()
+            || self.viewport_preview.is_some()
+            || self.tree_only()
+            || self.view.code_blocks.is_empty()
+        {
+            return false;
+        }
+        if self.prefetch_top != self.top {
+            if self.prefetch_top != usize::MAX {
+                self.prefetch_direction = if self.top < self.prefetch_top { -1 } else { 1 };
+            }
+            self.prefetch_top = self.top;
+            self.prefetch_cursor = 0;
+        }
+        if self.prefetch_cursor >= ahead + behind {
+            return false;
+        }
+        let index = self.prefetch_cursor;
+        self.prefetch_cursor += 1;
+        let forward = (index < ahead) == (self.prefetch_direction >= 0);
+        let distance = if index < ahead { index } else { index - ahead };
+        let row = if forward {
+            self.top
+                .saturating_add(self.viewport_height())
+                .saturating_add(distance)
+        } else {
+            self.top.saturating_sub(distance + 1)
+        };
+        if row < self.content_range().1 {
+            self.highlighted_code_line(row);
+        }
+        true
+    }
+}
+
+impl buffer::StyledRows for App {
+    fn visible_rows_styled(&mut self) -> bool {
+        !self.visible_code_waiting()
+            && !self
+                .link_preview
+                .as_ref()
+                .is_some_and(|preview| preview.holding_frame())
+    }
+}
+
+impl buffer::PreviewDemand for App {
+    fn preview_runtime(&self) -> &crate::mode::runtime::Runtime {
+        &self.buffer.runtime
+    }
+}
+
+impl buffer::Highlighting for App {
+    fn pause_highlighting(&mut self) {
+        self.suspend_link_preview();
+        self.release_code_highlighting();
+    }
+}
