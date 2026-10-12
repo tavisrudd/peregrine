@@ -699,7 +699,7 @@ impl AttachedWindow {
             Buffer::Document(doc) => file_location(
                 &doc.app,
                 None,
-                &doc.app.buffer.path,
+                doc.app.buffer.path(),
                 doc.app.buffer.resource().revision.as_deref(),
             ),
             Buffer::Source(view) => {

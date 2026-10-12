@@ -10,17 +10,50 @@ pub(in crate::tui) struct DocumentInterpretation {
     pub(super) resource: Arc<crate::resource::ResourceData>,
     /// The buffer's major mode, which prepared `source`.
     pub(super) major_mode: &'static MajorMode,
-    pub(in crate::tui) path: PathBuf,
-    pub(in crate::tui) path_label: String,
-    pub(in crate::tui) modified_label: Option<String>,
-    pub(in crate::tui) title: Option<String>,
+    pub(super) path: PathBuf,
+    pub(super) path_label: String,
+    pub(super) modified_label: Option<String>,
+    pub(super) title: Option<String>,
     /// Whether the file asks for `core/survey-mode` when it opens.
-    pub(in crate::tui) survey_on_open: bool,
+    pub(super) survey_on_open: bool,
     pub(in crate::tui) shared: Arc<super::shared::SharedDocumentState>,
     pub(in crate::tui) marks: super::super::mark_ring::MarkRing<Mark>,
 }
 
 impl DocumentInterpretation {
+    pub(in crate::tui) fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    pub(in crate::tui) fn path_label(&self) -> &str {
+        &self.path_label
+    }
+
+    pub(in crate::tui) fn modified_label(&self) -> Option<&str> {
+        self.modified_label.as_deref()
+    }
+
+    pub(in crate::tui) fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    pub(in crate::tui) fn survey_on_open(&self) -> bool {
+        self.survey_on_open
+    }
+
+    pub(in crate::tui) fn set_title(&mut self, title: Option<String>) {
+        self.title = title;
+    }
+
+    pub(in crate::tui) fn set_path_label(&mut self, label: String) {
+        self.path_label = label;
+    }
+
+    #[cfg(test)]
+    pub(in crate::tui) fn set_modified_label_for_test(&mut self, label: Option<String>) {
+        self.modified_label = label;
+    }
+
     /// The mode descriptor that prepared this buffer.
     pub(in crate::tui) fn major_mode(&self) -> &'static MajorMode {
         self.major_mode

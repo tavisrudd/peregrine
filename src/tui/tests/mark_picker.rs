@@ -312,7 +312,7 @@ fn shared_mark_ring_keeps_source_and_outline_marks() {
     picker.refresh();
     picker.show_selection(&mut nav, 24);
     assert!(nav.source_view.is_none(), "the window's own buffer");
-    assert_eq!(nav.app.path, Path::new("origin.org"));
+    assert_eq!(nav.app.buffer.path(), Path::new("origin.org"));
     picker.preview.restore(&mut nav);
     let mut ring = std::mem::take(&mut nav.global_marks);
     ring.leave_source(&mut source, false);

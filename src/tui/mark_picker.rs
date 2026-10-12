@@ -670,7 +670,7 @@ pub(super) fn preview_mark_with_runtime(
     app.view
         .bind_positions(app.buffer.prepared_document(), start);
     app.total_source_lines = source.lines().count();
-    app.title = document_title(source);
+    app.buffer.set_title(document_title(source));
     app.picker_rows = Some(rows);
     app.marks.push(saved.mark.clone());
     if !app.pop_mark() {

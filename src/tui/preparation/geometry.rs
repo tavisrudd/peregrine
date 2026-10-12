@@ -91,7 +91,7 @@ impl Capture {
             // Rebuild from the same canonical preparation, never raw input.
             next = App::from_document_with_runtime(
                 &next.buffer.prepared_document().whole(),
-                &next.path,
+                next.buffer.path(),
                 self.size.width,
                 self.size.height,
                 self.runtime.clone(),
@@ -244,7 +244,7 @@ mod tests {
     fn projection(app: &App, document: &OutlineDocument, width: usize) -> App {
         App::from_document_with_runtime(
             document,
-            &app.path,
+            app.buffer.path(),
             width,
             app.height,
             app.buffer.runtime().clone(),
@@ -382,7 +382,8 @@ mod tests {
             diagnostics: Default::default(),
         };
         let document =
-            OutlineDocument::from_content(&crate::mode::ORG_MODE, &content, &app.path).unwrap();
+            OutlineDocument::from_content(&crate::mode::ORG_MODE, &content, app.buffer.path())
+                .unwrap();
         projection(app, &document, 100)
     }
     #[test]

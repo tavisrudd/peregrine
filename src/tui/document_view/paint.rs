@@ -371,7 +371,7 @@ impl App {
         }
         let rect = layout.rects.modeline;
         let status = self.modeline.text(
-            &self.buffer.path_label,
+            self.buffer.path_label(),
             self.buffer.major_mode(),
             rect.width,
             self.buffer.prepared_document().resource().stale(),

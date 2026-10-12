@@ -208,9 +208,7 @@ impl ModelineData for App {
     fn modeline_path(&self) -> &str {
         self.entries
             .as_ref()
-            .map_or(self.buffer.path_label.as_str(), |entries| {
-                entries.modeline_path()
-            })
+            .map_or(self.buffer.path_label(), |entries| entries.modeline_path())
     }
     fn modeline_details(&self) -> &str {
         self.entries
@@ -225,7 +223,7 @@ impl ModelineData for App {
 
 impl PositionData for App {
     fn position_path(&self) -> &Path {
-        &self.buffer.path
+        self.buffer.path()
     }
 
     fn position_key(&self) -> (bool, usize) {
@@ -249,7 +247,7 @@ impl PositionData for App {
     }
 
     fn modified_label(&self) -> Option<&str> {
-        self.buffer.modified_label.as_deref()
+        self.buffer.modified_label()
     }
 
     fn link_pulse_line(&self) -> Option<usize> {
@@ -260,7 +258,7 @@ impl PositionData for App {
 /// The document title as plain text, or `None` when there is no title or the
 /// first heading already contains it (ignoring case).
 pub(in crate::tui) fn distinct_org_title(app: &App) -> Option<String> {
-    let title = plain_title_text(app.title.as_ref()?).into_owned();
+    let title = plain_title_text(app.buffer.title()?).into_owned();
     if title.is_empty() {
         return None;
     }
@@ -277,7 +275,7 @@ pub(in crate::tui) fn distinct_org_title(app: &App) -> Option<String> {
 
 /// The finished "Title:" row for an Org view, or `None` when the view does
 /// not start at the top of the whole document or the title is not distinct.
-/// The title comes from the whole document (`app.title`), so a preview slice
+/// The title comes from the whole document (`app.buffer.title()`), so a preview slice
 /// and the full render agree on whether the row exists.
 pub(in crate::tui) fn org_title_row(
     app: &App,

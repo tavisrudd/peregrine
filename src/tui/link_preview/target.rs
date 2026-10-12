@@ -209,7 +209,7 @@ impl TargetPreparation for LinkPreparation {
 pub(super) fn loaded_key(buffer: &Buffer) -> BufferKey {
     match buffer {
         Buffer::Document(document) => (
-            document.app.buffer.path.clone(),
+            document.app.buffer.path().to_path_buf(),
             document.app.buffer.resource().revision.clone(),
         ),
         Buffer::Source(source) => source.mark_key(),

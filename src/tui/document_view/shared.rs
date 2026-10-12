@@ -159,7 +159,7 @@ impl App {
         );
         let mut view = Self::from_document_with_runtime(
             &document,
-            &self.buffer.path,
+            self.buffer.path(),
             width,
             height,
             self.buffer.runtime().clone(),

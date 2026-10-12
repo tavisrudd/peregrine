@@ -2309,9 +2309,7 @@ impl App {
         follow_link_from_path(
             origin
                 .as_ref()
-                .map_or(self.buffer.path.as_path(), |origin| {
-                    origin.source.path.as_path()
-                }),
+                .map_or(self.buffer.path(), |origin| origin.source.path.as_path()),
             target,
         )
     }
@@ -5357,7 +5355,7 @@ fn run_core(
             .filter(|byte| **byte == b'\n')
             .count();
         app.total_source_lines = if zoom { source.lines().count() } else { 0 };
-        app.title = document_title(source);
+        app.buffer.set_title(document_title(source));
         match target {
             InitialTarget::Jump(JumpTarget::Line(line)) => {
                 app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(
@@ -6111,7 +6109,7 @@ fn run_core(
         if runtime.navigation.source_view.is_none() && !runtime.navigation.staging() {
             if let Some((what, line)) = runtime.navigation.app.take_render_fallback() {
                 runtime.messages.push_render_fallback(
-                    &runtime.navigation.app.path,
+                    runtime.navigation.app.buffer.path(),
                     runtime.navigation.app.buffer.major_mode(),
                     line,
                     what,

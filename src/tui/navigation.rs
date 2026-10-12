@@ -1054,7 +1054,7 @@ pub(super) fn refresh_generated_view(
     let mut next = App::with_literals(
         source.clone(),
         app.buffer.runtime().clone(),
-        &app.path,
+        app.buffer.path(),
         app.width,
         app.height,
         app.show_drawers,
@@ -1293,7 +1293,7 @@ impl Navigation {
     /// alone: it is not the window's buffer, and the picker made its text.
     /// Returns whether the screen changed.
     pub(super) fn refresh_generated(&mut self, session: &SessionData) -> bool {
-        if self.source_view.is_some() || self.app.path != self.current_path {
+        if self.source_view.is_some() || self.app.buffer.path() != self.current_path {
             return false;
         }
         let Some(generator) = self.major_mode().generator() else {
@@ -5694,7 +5694,7 @@ mod tests {
         // Cancelling puts the previewed buffer back where it was buried.
         picker.preview.restore(&mut nav);
         assert_eq!(nav.current_path, files.b);
-        assert_eq!(nav.app.path, files.b);
+        assert_eq!(nav.app.buffer.path(), files.b);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
         assert_eq!(nav.file_history, history_before_preview);
         assert_eq!(nav.global_marks.earlier_files, marks_before_preview);
@@ -6099,7 +6099,7 @@ mod tests {
         // coloured.
         assert!(!nav.buffers.contains(&rust));
         assert!(nav.source_view.is_none());
-        assert_eq!(nav.app.path, files.b);
+        assert_eq!(nav.app.buffer.path(), files.b);
         picker.preview.settle(&mut nav);
         let view = nav.source_view.as_mut().unwrap();
         assert_eq!(view.mark().line, 40, "shown as it was left");
@@ -6110,7 +6110,7 @@ mod tests {
         assert!(frame.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi));
         // Cancelling puts it back in the list, as it was left.
         picker.preview.restore(&mut nav);
-        assert_eq!(nav.app.path, files.b);
+        assert_eq!(nav.app.buffer.path(), files.b);
         assert!(nav.source_view.is_none());
         let Some(Buffer::Source(view)) = nav.buffers.take(&rust).map(|p| p.split().1) else {
             panic!("the previewed buffer goes back to the list");
@@ -6149,7 +6149,7 @@ mod tests {
         picker.refresh();
         picker.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         picker.preview.settle(&mut nav);
-        assert_eq!(nav.app.path, files.b);
+        assert_eq!(nav.app.buffer.path(), files.b);
         assert_eq!(modeline(&nav), panel.modeline.y, "a document preview");
         picker.query.clear();
         picker.refresh();
@@ -6211,16 +6211,16 @@ mod tests {
         find.refresh();
         find.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         find.preview.settle(&mut nav);
-        assert_eq!(nav.app.path, files.b);
+        assert_eq!(nav.app.buffer.path(), files.b);
         assert!(!selected_line(&mut nav), "x f previews a file in general");
         find.preview.restore(&mut nav);
-        assert_eq!(nav.app.path, files.a);
+        assert_eq!(nav.app.buffer.path(), files.a);
 
         let mut buffers =
             FilePicker::marked_buffers(&files.a, std::slice::from_ref(&files.b), nav.key());
         buffers.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         buffers.preview.settle(&mut nav);
-        assert_eq!(nav.app.path, files.b);
+        assert_eq!(nav.app.buffer.path(), files.b);
         assert!(selected_line(&mut nav), "x b previews a location");
         buffers.preview.restore(&mut nav);
         assert!(!selected_line(&mut nav), "the origin draws as it did");
@@ -6236,11 +6236,15 @@ mod tests {
         find.refresh();
         find.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         find.preview.settle(&mut nav);
-        assert_eq!(nav.app.path, files.b);
+        assert_eq!(nav.app.buffer.path(), files.b);
         find.query = "no-such-candidate".to_owned();
         find.refresh();
         find.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
-        assert_eq!(nav.app.path, files.a, "the stale preview is dropped");
+        assert_eq!(
+            nav.app.buffer.path(),
+            files.a,
+            "the stale preview is dropped"
+        );
         assert!(!find.preview.waiting());
         let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
         find.draw(
@@ -6257,19 +6261,19 @@ mod tests {
         .unwrap();
         assert!(crate::text::strip_ansi(&frame.ansi()).contains("No match"));
         find.preview.restore(&mut nav);
-        assert_eq!(nav.app.path, files.a);
+        assert_eq!(nav.app.buffer.path(), files.a);
 
         let mut buffers =
             FilePicker::marked_buffers(&files.a, std::slice::from_ref(&files.b), nav.key());
         buffers.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         buffers.preview.settle(&mut nav);
-        assert_eq!(nav.app.path, files.b);
+        assert_eq!(nav.app.buffer.path(), files.b);
         buffers.query = "no-such-candidate".to_owned();
         buffers.refresh();
         buffers.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
-        assert_eq!(nav.app.path, files.a);
+        assert_eq!(nav.app.buffer.path(), files.a);
         buffers.preview.restore(&mut nav);
-        assert_eq!(nav.app.path, files.a);
+        assert_eq!(nav.app.buffer.path(), files.a);
     }
 
     #[test]
@@ -6390,7 +6394,7 @@ mod tests {
             Box::new(picker).handle(esc, &mut nav, screen, test_panel_layout(screen),),
             MarkPickerAction::Closed
         ));
-        assert_eq!(nav.app.path, files.a);
+        assert_eq!(nav.app.buffer.path(), files.a);
         assert!(!nav.app.source.is_empty());
         assert_eq!(nav.app.picker_rows, None);
     }
@@ -6796,7 +6800,7 @@ mod tests {
         );
         picker.preview.settle(&mut nav);
         assert_eq!(picker.preview.error, None);
-        assert_eq!(nav.app.path, log_path);
+        assert_eq!(nav.app.buffer.path(), log_path);
         assert_eq!(
             nav.app.current_mark().map(|shown| shown.source_line),
             Some(mark.source_line)
@@ -6951,7 +6955,7 @@ mod tests {
         // screen while the source preview is prepared.
         assert!(picker.preview.waiting());
         assert!(nav.source_view.is_none());
-        assert_eq!(nav.app.path, files.a);
+        assert_eq!(nav.app.buffer.path(), files.a);
         picker.preview.settle(&mut nav);
         let view = nav
             .source_view

@@ -452,7 +452,7 @@ impl App {
         let changed = companion.update(
             self.buffer.prepared_document(),
             fact,
-            &self.path,
+            self.buffer.path(),
             &self.buffer.resource().revision,
             layout.link_preview,
             interval,
@@ -983,7 +983,7 @@ mod tests {
             .replace_prepared_document_for_test(OutlineDocument::from_source(
                 app.buffer.prepared_document().mode(),
                 "* Replacement\nUnlinked body\n",
-                &app.path,
+                app.buffer.path(),
             ));
         app.rendered_width = usize::MAX;
         assert!(app.reflow_pending());
@@ -1034,10 +1034,10 @@ mod tests {
         let replacement = OutlineDocument::from_source(
             app.buffer.prepared_document().mode(),
             "* Replacement\nUnlinked body\n",
-            &app.path,
+            app.buffer.path(),
         );
         let rect = app.frame_layout().link_preview;
-        let path = app.path.clone();
+        let path = app.buffer.path().to_path_buf();
         let companion = app.link_preview.as_mut().unwrap();
         companion.update(&replacement, None, &path, &None, rect, Duration::ZERO);
         assert!(companion.selected.is_none());
@@ -1482,12 +1482,18 @@ mod tests {
     fn same_origin_links_reuse_preparation_identity_and_cached_provider() {
         let mut app = linked();
         let raw = app.source.replace("[[*Beta][beta]]", "[[*Alpha][beta]]");
-        let resource =
-            crate::resource::ResourceData::from_file(raw.as_bytes().to_vec(), None, &app.path);
-        let document =
-            OutlineDocument::from_resource(crate::mode::mode_for(&app.path), resource, &app.path)
-                .unwrap();
-        app = App::from_document(&document, &app.path, 100, 30);
+        let resource = crate::resource::ResourceData::from_file(
+            raw.as_bytes().to_vec(),
+            None,
+            app.buffer.path(),
+        );
+        let document = OutlineDocument::from_resource(
+            crate::mode::mode_for(app.buffer.path()),
+            resource,
+            app.buffer.path(),
+        )
+        .unwrap();
+        app = App::from_document(&document, app.buffer.path(), 100, 30);
         let row = app.link_hits()[0].row;
         app.set_point_row(row);
         app.toggle_link_preview();

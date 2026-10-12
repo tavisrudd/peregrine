@@ -2429,7 +2429,7 @@ mod tests {
         picker.show_selection(&mut nav, &session, 24);
         picker.preview.settle(&mut nav);
         assert!(picker.preview.ready_for(&(tally.clone(), None)));
-        assert_eq!(nav.app.path, tally);
+        assert_eq!(nav.app.buffer.path(), tally);
         assert!(nav.app.source.contains("2 messages"), "{}", nav.app.source);
         assert!(nav.filesystem_navigation_context().is_none());
         assert!(std::sync::Arc::ptr_eq(
@@ -2443,7 +2443,7 @@ mod tests {
             &defaults,
         ));
         picker.preview.restore(&mut nav);
-        assert_eq!(nav.app.path, origin);
+        assert_eq!(nav.app.buffer.path(), origin);
         assert!(nav.filesystem_navigation_context().is_none());
         picker.show_selection(&mut nav, &session, 24);
         picker.preview.settle(&mut nav);
@@ -2529,7 +2529,11 @@ mod tests {
             panic!("a Markdown preview is a document");
         };
         assert!(document.source.unwrap().starts_with("* Parent\n"));
-        assert_eq!(nav.app.path, origin, "accepting puts the origin back first");
+        assert_eq!(
+            nav.app.buffer.path(),
+            origin,
+            "accepting puts the origin back first"
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -2628,7 +2632,7 @@ mod tests {
         picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
         picker.preview.settle(&mut nav);
         assert!(nav.source_view.is_none());
-        assert_eq!(nav.app.path, origin);
+        assert_eq!(nav.app.buffer.path(), origin);
         assert!(picker
             .echo()
             .is_some_and(|status| status.contains("binary file")));

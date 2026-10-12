@@ -284,7 +284,7 @@ pub(super) fn active(nav: &Navigation) -> bool {
         && nav
             .selected_id
             .and_then(|id| nav.survey.toggled.get(&id).copied())
-            .unwrap_or(nav.app.buffer.survey_on_open)
+            .unwrap_or(nav.app.buffer.survey_on_open())
 }
 
 /// The resource and facts of the buffer on screen, from its file as

@@ -425,7 +425,7 @@ impl State {
         }
         permit.check()?;
         let saved = FileMark {
-            path: app.path.clone(),
+            path: app.buffer.path().to_path_buf(),
             revision: None,
             mark: mark.clone(),
         };

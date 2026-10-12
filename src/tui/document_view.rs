@@ -264,12 +264,12 @@ impl App {
     /// Label the buffer as `revision` of its file, as the source view does.
     pub(super) fn set_revision(&mut self, revision: Option<&str>) {
         if revision.is_some() {
-            self.buffer.path_label = modeline::resource_label(
+            self.buffer.set_path_label(modeline::resource_label(
                 self.buffer.major_mode(),
-                &self.buffer.path,
+                self.buffer.path(),
                 revision,
                 self.buffer.resource(),
-            );
+            ));
         }
     }
 

@@ -105,6 +105,36 @@ separate. Independent review found no added handle clones or allocations;
 the shared capability introduces a trait call on selected-runtime queries,
 which the retained affected-path comparison must assess.
 
+** Labels and metadata
+:PROPERTIES:
+:ID: org:01a12ef4-91d8-77e1-988a-e1f090e3d9e2
+:ADDED: [2026-10-12 Mon 00:12]
+:END:
+Path, display labels, title and survey-on-open queries borrow the interpretation's
+stored values. Named title and path-label operations retain the existing generated
+buffer and revision-label updates. Constructors and reloads retain their original
+ownership and allocation behavior; source-view fields remain unchanged.
+
+Independent review found no added allocations in the preview polling and painting
+loop. One full-suite run observed a single allocation in its zero-allocation
+regression; isolated candidate and retained-control runs passed repeatedly. The retained candidate's full unit suite and the repeated workspace run pass without changing the test's
+allocation ceiling. The original intermittent observation remains unattributed.
+
+** Query comparison
+:PROPERTIES:
+:ID: org:01a12ef5-c7fc-77ba-8028-69b070066feb
+:ADDED: [2026-10-12 Mon 00:13]
+:END:
+The first retained comparison covers document, resource, mode, runtime and label
+queries, about an hour after the card began. Six interleaved orders with an A/A
+null use Rust 1.99 release builds, pinned CPU 18 and colored README and window-plan
+output at widths 100 and 54. Output hashes agree; median instruction ratios range
+from 0.99767 to 1.00198, within null or control layout variation. Source scrolling
+preserves parity, with median frame times of 24–32 microseconds. Picker selection
+and final previews complete at both widths; timing differences remain within the
+control/null variation. These measurements do not establish an absolute latency
+bound on the shared host or isolate the selected-runtime trait call's cost.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a12ec4-a202-73c6-8286-31e499374efc

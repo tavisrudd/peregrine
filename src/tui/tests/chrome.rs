@@ -43,7 +43,8 @@ fn modeline_label_drops_the_markdown_extension_like_org() {
 fn tree_view_uses_compact_header_and_modeline() {
     let source = "#+TITLE: Project review\n* Root\n** Child\n";
     let mut app = App::new(source, Path::new("x.org"), 80, 24);
-    app.modified_label = Some("09-26 12:00".to_owned());
+    app.buffer
+        .set_modified_label_for_test(Some("09-26 12:00".to_owned()));
     app.enter_tree();
     assert_eq!(app.position_indicator(), "2/3");
     let line = crate::text::strip_ansi(&app.modeline(80));

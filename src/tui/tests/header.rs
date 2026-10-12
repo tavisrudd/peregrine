@@ -243,7 +243,7 @@ fn header_breadcrumb_fits_and_clicks_ancestors() {
     let mut app = App::new(source, Path::new("x.org"), 80, 24);
     app.next_heading();
     app.next_heading();
-    assert_eq!(app.title.as_deref(), Some("Project review"));
+    assert_eq!(app.buffer.title(), Some("Project review"));
     assert!(!app.show_breadcrumb());
     app.top = app
         .view

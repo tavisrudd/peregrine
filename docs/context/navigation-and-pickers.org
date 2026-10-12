@@ -284,6 +284,8 @@ qualify only when their prepared text supplies actual metadata facts.
   peer, activation and reload guards. The runtime retains its generation and
   provider cancellation policy; window preview demand releases highlighting
   separately from shared mode authority.
+  Navigation and preview callers borrow the stored document path and labels;
+  staged redraw retains its existing owned copies of title and path label.
   Attached windows and geometry rebuilds reuse that owner; independent buffers
   can share document facts while initializing their own provider from the exact
   host snapshot. Inert navigation placeholders do not create providers.

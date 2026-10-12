@@ -200,8 +200,11 @@ wake. Tree-only views and viewport previews always answer with point.
   its descriptor and installed provider handle without changing their identity.
   Runtime carry-over during stage adoption stays on the interpretation owner.
   The shared =ModeRuntimeOwner= capability lends its runtime for suspend, resume
-  and retire operations. =document_view/shared.rs=
-  owns canonical document folds
+  and retire operations. Display path, path label, modification label, title and
+  survey-on-open status are stored interpretation facts exposed as borrowed
+  queries. Revision relabeling, generated and zoomed titles, and stage label
+  transfer use narrow owner setters; ordinary reads do not recompute them.
+  =document_view/shared.rs= owns canonical document folds
   and drawer visibility, and the buffer's optional fill-column override
   (=src/tui/fill_column.rs= sets it); window snapshots merge actual deltas at
   layout changes, and a changed override is such a delta: the window takes it

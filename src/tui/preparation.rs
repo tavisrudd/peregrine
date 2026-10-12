@@ -12,7 +12,7 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
         .prepared_document()
         .section(app.source_byte_base..app.source_byte_base + app.source.len());
     let runtime = app.buffer.runtime().clone();
-    let path = app.path.clone();
+    let path = app.buffer.path().to_path_buf();
     let width = app.width;
     let height = app.height;
     let render_width = app.frame_layout().rects.body.width;
@@ -23,8 +23,8 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
     let source_byte_base = app.source_byte_base;
     let source_line_base = app.source_line_base;
     let total_source_lines = app.total_source_lines;
-    let title = app.title.clone();
-    let path_label = app.path_label.clone();
+    let title = app.buffer.title().map(str::to_owned);
+    let path_label = app.buffer.path_label().to_owned();
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
         let mut prepared = App::with_literals(
@@ -44,8 +44,8 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
             .view
             .bind_positions(prepared.buffer.prepared_document(), source_byte_base);
         prepared.total_source_lines = total_source_lines;
-        prepared.title = title;
-        prepared.path_label = path_label;
+        prepared.buffer.set_title(title);
+        prepared.buffer.set_path_label(path_label);
         crate::worker::publish_result(&tx, prepared, crate::wake::request);
     });
     rx.into()
