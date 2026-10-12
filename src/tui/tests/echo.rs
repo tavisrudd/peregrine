@@ -1,7 +1,7 @@
 //! Footer ownership, message fitting, notice faces and clearing.
 
 use super::support::{app, ModelineFixture};
-use crate::tui::{canvas, strip_ansi, App, Canvas};
+use crate::tui::{canvas, App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::time::{Duration, Instant};
 
@@ -45,7 +45,10 @@ fn echo_row_has_no_background_but_the_landing_pulse_shows() {
     let pulse = crate::tui::LinkPulse::new(0, "note.org".to_owned());
     crate::tui::draw_echo_area(&mut frame, None, Some("Opened note.org"), Some(&pulse));
     let row = frame.row(2);
-    assert_eq!(strip_ansi(&frame.row_text(2)).trim_end(), "Opened note.org");
+    assert_eq!(
+        crate::text::strip_ansi(&frame.row_text(2)).trim_end(),
+        "Opened note.org"
+    );
     assert!(row[..7].iter().all(|cell| cell.bg == canvas::DEFAULT_COLOR));
     assert!(row[7..15]
         .iter()
@@ -98,7 +101,7 @@ fn modeline_filename_hits_follow_the_painted_shared_row() {
         let expected = format!(
             "{}{}",
             " ".repeat(rect.x),
-            strip_ansi(&crate::tui::modeline(buffer, rect.width))
+            crate::text::strip_ansi(&crate::tui::modeline(buffer, rect.width))
         );
         assert_eq!(frame.row_text(rect.y).trim_end(), expected.trim_end());
         let row = rect.y - layout.rects.total.y;

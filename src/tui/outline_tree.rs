@@ -8,7 +8,7 @@ use super::motion::{
 use super::search_ui::{match_patch, SearchSelection};
 #[cfg(test)]
 use super::Canvas;
-use super::{strip_ansi, Orderless};
+use super::Orderless;
 use std::{
     borrow::Cow,
     ops::Range,
@@ -31,7 +31,7 @@ pub(super) trait TreeEntries: OutlineLevels {
         crate::render::visible_width(self.styled_row(entry))
     }
     fn search_text(&self, entry: usize) -> Cow<'_, str> {
-        strip_ansi(self.styled_row(entry)).into()
+        crate::text::strip_ansi(self.styled_row(entry)).into()
     }
 }
 
@@ -505,7 +505,11 @@ impl OutlineTree {
             if let Some(spans) = entries.prepared_matches(row) {
                 canvas.patch_chars(y, spans, match_patch(selected));
             } else if let Some(matcher) = &matcher {
-                canvas.patch_chars(y, &matcher.ranges(&strip_ansi(text)), match_patch(selected));
+                canvas.patch_chars(
+                    y,
+                    &matcher.ranges(&crate::text::strip_ansi(text)),
+                    match_patch(selected),
+                );
             }
             if selected {
                 match selection {

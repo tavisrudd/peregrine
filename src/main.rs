@@ -32,6 +32,7 @@ mod search_pattern;
 mod source_outline;
 #[cfg(test)]
 mod test_fixtures;
+mod text;
 mod tui;
 mod wake;
 mod worker;

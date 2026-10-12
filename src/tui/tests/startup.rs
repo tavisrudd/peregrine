@@ -1,7 +1,7 @@
 //! Logging, held folds, typeahead and diagnostics.
 
 use super::support::plain_rows;
-use crate::tui::{strip_ansi, App};
+use crate::tui::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 
@@ -60,7 +60,7 @@ fn folding_a_heading_far_above_the_viewport_waits_for_the_full_render() {
     let preview = app
         .prepare_viewport_preview(show_drawers, &folded, anchor)
         .unwrap();
-    assert!(strip_ansi(&preview.lines[preview.cursor]).contains("Big"));
+    assert!(crate::text::strip_ansi(&preview.lines[preview.cursor]).contains("Big"));
 
     // Past the scan, no preview is rendered on the UI thread; the
     // background render shows the fold with the heading selected.

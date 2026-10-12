@@ -1111,7 +1111,7 @@ impl Drop for CodeHighlightCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::{faces, strip_ansi};
+    use crate::tui::faces;
 
     const BLOCK: &str = "#+begin_src rust\nfn main() { let answer = \"forty-two\"; }\n#+end_src\n";
 
@@ -1583,7 +1583,10 @@ mod tests {
         faces::activate(&[&file.themes["nord"]]);
         let nord_row = content_row(true);
         // The same text in other colours.
-        assert_eq!(strip_ansi(&nord_row), strip_ansi(&default_row));
+        assert_eq!(
+            crate::text::strip_ansi(&nord_row),
+            crate::text::strip_ansi(&default_row)
+        );
         assert_ne!(foregrounds(&nord_row), foregrounds(&default_row));
         assert!(foregrounds(&nord_row).len() > 2, "{nord_row:?}");
         // --print renders the theme's colours...
@@ -1650,7 +1653,7 @@ mod tests {
         }
         let coloured = cache.line(FENCED, 2).unwrap();
         let words = |row: &str| {
-            strip_ansi(row)
+            crate::text::strip_ansi(row)
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ")

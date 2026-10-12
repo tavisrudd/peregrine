@@ -2,8 +2,8 @@
 
 use super::support::{app, rgb};
 use crate::tui::{
-    clip_outline_path, colored_outline_path, line_search_result_rows, strip_ansi, App, Canvas,
-    InitialTarget, JumpTarget, SearchMode,
+    clip_outline_path, colored_outline_path, line_search_result_rows, App, Canvas, InitialTarget,
+    JumpTarget, SearchMode,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -94,7 +94,7 @@ fn search_stays_inside_the_narrowed_subtree() {
     let search = app.search().unwrap();
     assert_eq!(search.matches.len(), 2);
     assert_eq!(search.matches[search.selected], child);
-    let prompt = strip_ansi(&{
+    let prompt = crate::text::strip_ansi(&{
         let mut frame = Canvas::new(200, 60);
         app.draw(&mut frame).unwrap();
         frame.ansi()
@@ -924,7 +924,7 @@ fn heading_paths_keep_outline_colors_and_line_highlight() {
     let path = colored_outline_path(&app.outline[1], 40);
     assert!(path.contains(&format!("{}Parent", crate::tui::faces::ORG_LEVEL_1.ansi)));
     assert!(path.contains(&format!("{}Child", crate::tui::faces::ORG_LEVEL_2.ansi)));
-    assert_eq!(strip_ansi(&path), "Parent / Child");
+    assert_eq!(crate::text::strip_ansi(&path), "Parent / Child");
     assert_eq!(app.outline[1].keyword.as_deref(), Some("DONE"));
     let mut line = Canvas::new(14, 1);
     line.text(

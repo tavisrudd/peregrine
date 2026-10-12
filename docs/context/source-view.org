@@ -3,7 +3,8 @@
 
 This document covers source views, their tree-sitter outlines and the buffer
 interpretation's shared highlight service. Read it before any change under
-=src/tui/source_view*= or =src/source_outline*=, or to source highlighting. The scroll harness that measures it is in
+=src/tui/source_view*= or =src/source_outline*=, or to source highlighting. Highlighted-row validation uses =text::strip_ansi=, the same neutral ANSI grammar
+as Canvas and document text. The scroll harness that measures it is in
 =docs/context/measurement.org=.
 
 Source header/tree/body mouse hits use last-presented allocation queries.

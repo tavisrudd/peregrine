@@ -5241,7 +5241,7 @@ mod tests {
             assert_eq!(nav.location().source_mark(), mark.source_mark());
             assert_eq!(window_order(&nav), order);
             let label = super::super::modeline(nav.source_view.as_ref().unwrap(), WIDTH);
-            let plain = super::super::strip_ansi(&label);
+            let plain = crate::text::strip_ansi(&label);
             assert!(plain.contains(mode.label));
         }
         let view = nav.source_view.as_ref().unwrap();
@@ -5583,7 +5583,7 @@ mod tests {
         app.set_point_row(
             app.rows()
                 .iter()
-                .position(|line| crate::tui::strip_ansi(line).contains("child body"))
+                .position(|line| crate::text::strip_ansi(line).contains("child body"))
                 .unwrap(),
         );
         let saved = FileMark {
@@ -5596,7 +5596,7 @@ mod tests {
         let rows: Vec<String> = preview
             .rows()
             .iter()
-            .map(|line| crate::tui::strip_ansi(line))
+            .map(|line| crate::text::strip_ansi(line))
             .collect();
         assert!(rows[preview.cursor].contains("child body"), "{rows:?}");
         // The rows below the subtree hold Beta, not blanks, down to the
@@ -6238,7 +6238,7 @@ mod tests {
             }),
         )
         .unwrap();
-        assert!(crate::tui::strip_ansi(&frame.ansi()).contains("No match"));
+        assert!(crate::text::strip_ansi(&frame.ansi()).contains("No match"));
         find.preview.restore(&mut nav);
         assert_eq!(nav.app.path, files.a);
 

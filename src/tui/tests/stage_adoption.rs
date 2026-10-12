@@ -4,8 +4,7 @@ use super::support::{outline_offset, plain_rows};
 use crate::folds::Folds;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::{
-    stage_ends, strip_ansi, App, FoldLanding, InitialTarget, JumpTarget, SearchMode,
-    ViewportPreview,
+    stage_ends, App, FoldLanding, InitialTarget, JumpTarget, SearchMode, ViewportPreview,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -133,9 +132,9 @@ fn large_file_staged_fold_level_lands_point_where_the_final_view_does() {
         .prepare_viewport_preview(show_drawers, &folded, anchor)
         .unwrap();
     assert!(
-        strip_ansi(&preview.lines[preview.cursor]).contains("Parent"),
+        crate::text::strip_ansi(&preview.lines[preview.cursor]).contains("Parent"),
         "{:?}",
-        strip_ansi(&preview.lines[preview.cursor])
+        crate::text::strip_ansi(&preview.lines[preview.cursor])
     );
     // The background render lands with point on the same heading, at
     // the same screen row as the preview.
@@ -179,7 +178,7 @@ fn large_file_staged_change_keeps_the_narrowing() {
         preview
             .lines
             .iter()
-            .map(|line| strip_ansi(line))
+            .map(|line| crate::text::strip_ansi(line))
             .filter(|line| line.contains("After") || line.contains("earlier content"))
             .collect::<Vec<_>>()
     };
@@ -202,7 +201,7 @@ fn large_file_staged_change_keeps_the_narrowing() {
         // Point stays on the narrowing's first row, at the top of the
         // window, as in the full view: no blank rows above it.
         assert_eq!(preview.top, 0);
-        assert!(strip_ansi(&preview.lines[0]).contains("Target"));
+        assert!(crate::text::strip_ansi(&preview.lines[0]).contains("Target"));
     }
     let preview = app
         .prepare_viewport_preview(true, &app.folded, None)

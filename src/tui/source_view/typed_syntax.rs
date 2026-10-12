@@ -340,8 +340,8 @@ mod tests {
         let mut bat_row = String::new();
         bat.print_with_writer(Some(&mut bat_row)).unwrap();
         assert_eq!(
-            crate::tui::strip_ansi(rendered),
-            crate::tui::strip_ansi(bat_row.trim_end_matches('\n'))
+            crate::text::strip_ansi(rendered),
+            crate::text::strip_ansi(bat_row.trim_end_matches('\n'))
         );
         assert_eq!(foregrounds(rendered), foregrounds(&bat_row));
     }

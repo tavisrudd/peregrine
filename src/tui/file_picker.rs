@@ -1439,7 +1439,7 @@ mod tests {
     use crate::tui::{
         canvas::Canvas,
         navigation::{Buffer, Navigation},
-        strip_ansi, App, ScreenSize,
+        App, ScreenSize,
     };
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::{
@@ -2688,8 +2688,8 @@ mod tests {
                 layout,
             )
             .unwrap();
-        let prompt = strip_ansi(&frame.row_ansi(panel.prompt.y));
-        let candidates = strip_ansi(&frame.row_ansi(panel.candidates.y));
+        let prompt = crate::text::strip_ansi(&frame.row_ansi(panel.prompt.y));
+        let candidates = crate::text::strip_ansi(&frame.row_ansi(panel.candidates.y));
         assert!(prompt.contains("search"));
         assert!(!prompt.contains("Preview failed"));
         assert!(!candidates.contains("Preview failed"));
@@ -2730,7 +2730,7 @@ mod tests {
             Some([222, 143, 74]),
             "{result:?}"
         );
-        assert!(strip_ansi(&result).starts_with("»  "));
+        assert!(crate::text::strip_ansi(&result).starts_with("»  "));
         fs::remove_file(path).unwrap();
     }
 
@@ -2738,7 +2738,7 @@ mod tests {
     fn file_result_directories_fade_with_distance_from_basename() {
         let label = "outer/middle/near/file.rs";
         let styled = color_directory_segments(label);
-        assert_eq!(strip_ansi(&styled), label);
+        assert_eq!(crate::text::strip_ansi(&styled), label);
         assert!(styled.contains("\x1b[38;2;163;163;163mouter/"));
         assert!(styled.contains("\x1b[38;2;181;181;181mmiddle/"));
         assert!(styled.contains("\x1b[38;2;199;199;199mnear/"));

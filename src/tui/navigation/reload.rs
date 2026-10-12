@@ -587,7 +587,7 @@ mod tests {
         let mut nav = file.nav();
         assert_eq!(nav.card_metadata().unwrap().state, Some("STARTED"));
         assert!(
-            crate::tui::strip_ansi(&nav.app.rows()[0]).starts_with("Title: STARTED Reload review")
+            crate::text::strip_ansi(&nav.app.rows()[0]).starts_with("Title: STARTED Reload review")
         );
         for replacement in [
             initial.replace("STARTED", "DONE"),
@@ -611,7 +611,7 @@ mod tests {
             assert_eq!(metadata.and_then(|card| card.state), expected);
             assert_eq!(metadata.is_some(), replacement.contains(":CARD_ID:"));
             let prefix = expected.map_or(String::new(), |state| format!("{state} "));
-            assert!(crate::tui::strip_ansi(&nav.app.rows()[0])
+            assert!(crate::text::strip_ansi(&nav.app.rows()[0])
                 .starts_with(&format!("Title: {prefix}Reload review")));
             assert!(!nav.app.rows()[0].contains("STARTED"));
         }

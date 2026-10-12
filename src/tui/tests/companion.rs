@@ -2,7 +2,7 @@
 
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
-use crate::tui::{strip_ansi, App, Canvas, SearchMode};
+use crate::tui::{App, Canvas, SearchMode};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 
@@ -555,7 +555,7 @@ fn front_matter_is_an_outline_entry_without_a_rendered_heading() {
             assert_eq!(app.outline.len(), 3);
             app.enter_tree();
             let tree = app.tree_cache.as_ref().unwrap();
-            assert_eq!(strip_ansi(&tree.lines[0]), "Front Matter");
+            assert_eq!(crate::text::strip_ansi(&tree.lines[0]), "Front Matter");
             assert_eq!(tree.offsets.len(), 3);
             assert_eq!(app.contents_entry(), Some(0));
             app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
@@ -985,7 +985,7 @@ fn companion_focus_round_trips_preserve_contents_until_tree_movement() {
                     let origin = app.current_mark();
                     let point = app.cursor;
                     let top = app.top;
-                    let header = strip_ansi(&app.breadcrumb(40).0);
+                    let header = crate::text::strip_ansi(&app.breadcrumb(40).0);
                     assert!(!header.is_empty());
                     if !app.companion().is_some_and(|tree| tree.shown) {
                         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
@@ -996,7 +996,7 @@ fn companion_focus_round_trips_preserve_contents_until_tree_movement() {
                     }
                     window::synchronize_companion(&mut app);
                     assert_eq!((app.cursor, app.top), (point, top));
-                    assert_eq!(strip_ansi(&app.breadcrumb(40).0), header);
+                    assert_eq!(crate::text::strip_ansi(&app.breadcrumb(40).0), header);
                     app.reflow(width, 30);
                     app.key(KeyEvent::new(exit, KeyModifiers::NONE));
                     app.reflow(width, 30);
@@ -1175,11 +1175,11 @@ fn lazy_document_rows_match_the_whole_tree() {
                 .unwrap()
                 .lines
                 .iter()
-                .map(|line| strip_ansi(line))
+                .map(|line| crate::text::strip_ansi(line))
                 .collect::<Vec<_>>(),
             full.lines
                 .iter()
-                .map(|line| strip_ansi(line))
+                .map(|line| crate::text::strip_ansi(line))
                 .collect::<Vec<_>>()
         );
     }

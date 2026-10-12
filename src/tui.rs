@@ -3491,23 +3491,6 @@ impl HeaderOutline for App {
     }
 }
 
-/// Remove every escape sequence, using the same sequence grammar as the row
-/// backstop (`input_safety::escape_end`).
-pub(super) fn strip_ansi(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let mut copied = 0;
-    let mut index = 0;
-    while let Some(offset) = bytes[index..].iter().position(|byte| *byte == 0x1B) {
-        let start = index + offset;
-        out.push_str(&text[copied..start]);
-        index = crate::input_safety::escape_end(bytes, start);
-        copied = index;
-    }
-    out.push_str(&text[copied..]);
-    out
-}
-
 /// The document title as plain text, or `None` when there is no title or the
 /// first heading already contains it (ignoring case).
 fn distinct_org_title(app: &App) -> Option<String> {
@@ -3990,7 +3973,7 @@ pub(super) fn print_tree(
         if color {
             output.push_str(line);
         } else {
-            output.push_str(&strip_ansi(line));
+            output.push_str(&crate::text::strip_ansi(line));
         }
         output.push('\n');
     }
@@ -5510,7 +5493,7 @@ pub(crate) fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>
     };
     let mut plain = String::new();
     for row in &colored {
-        plain.push_str(&strip_ansi(row));
+        plain.push_str(&crate::text::strip_ansi(row));
         plain.push('\n');
     }
     Ok((plain.into_bytes(), colored))

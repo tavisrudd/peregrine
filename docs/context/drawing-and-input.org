@@ -298,7 +298,7 @@ wake. Tree-only views and viewport previews always answer with point.
   including core/bury-buffer.
 - =src/tui/canvas.rs=: =Canvas=, the frame's cells. Every view, menu and panel draws
   into it; styled text is decoded into cells once (SGR only; other escapes and
-  controls dropped), and row effects (current line, matches, hover, pulse) are
+  controls dropped), using the neutral =text::escape_end= sequence grammar. Row effects (current line, matches, hover, pulse) are
   style patches over cell ranges. =Canvas::region(Rect)= borrows a frame
   rectangle with local coordinates and clips text, row reads and effects
   to its intersection with the frame. =CanvasRegion= shares the decoder,

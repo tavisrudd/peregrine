@@ -738,7 +738,7 @@ mod tests {
         let rows = |app: &super::super::App| -> Vec<String> {
             app.rows()
                 .iter()
-                .map(|line| super::super::strip_ansi(line))
+                .map(|line| crate::text::strip_ansi(line))
                 .collect()
         };
         let shown = rows(&app);
@@ -798,7 +798,7 @@ mod tests {
             .iter()
             .position(|line| line.contains("Preview"))
             .unwrap();
-        let plain = super::super::strip_ansi(&app.rows()[row]);
+        let plain = crate::text::strip_ansi(&app.rows()[row]);
         assert!(plain.ends_with(&text), "{plain:?}");
         let styled = &app.rows()[row];
         for face in [
@@ -832,7 +832,7 @@ mod tests {
         assert!(
             tree.lines
                 .iter()
-                .any(|line| super::super::strip_ansi(line).contains("=c= ~d~ /e/ `f` \\alpha")),
+                .any(|line| crate::text::strip_ansi(line).contains("=c= ~d~ /e/ `f` \\alpha")),
             "{:?}",
             tree.lines
         );
@@ -857,7 +857,7 @@ mod tests {
         ));
         let last = app.rows()[app.cursor].clone();
         assert!(
-            super::super::strip_ansi(&last).ends_with("Opened b.org"),
+            crate::text::strip_ansi(&last).ends_with("Opened b.org"),
             "{last:?}"
         );
         assert!(!app.rows().iter().any(|line| line.contains("at frame one")));

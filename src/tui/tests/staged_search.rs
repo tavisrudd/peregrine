@@ -3,7 +3,7 @@
 use super::support::{land_stage, outline_offset, type_query};
 use crate::folds::Fold;
 use crate::tui::keymap::Command as ViewCommand;
-use crate::tui::{strip_ansi, App, FoldLanding};
+use crate::tui::{App, FoldLanding};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -26,7 +26,7 @@ fn folded_search_window() -> crate::tui::navigation::Navigation {
 }
 
 fn cursor_text(app: &App) -> String {
-    strip_ansi(&app.rows()[app.cursor])
+    crate::text::strip_ansi(&app.rows()[app.cursor])
 }
 
 #[test]

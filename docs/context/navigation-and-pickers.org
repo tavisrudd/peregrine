@@ -229,6 +229,8 @@ qualify only when their prepared text supplies actual metadata facts.
   never added: each extraction card deletes its own, and a new need moves the item
   to a neutral module. It shares the embedded sources, the production-part cut and
   the test-only file list with the file-type guard (=src/test_fixtures.rs=).
+  ANSI stripping is owned by the neutral text module; its former directory-summary
+  allowlist entry is removed, and renderer tests also use the neutral owner.
 - =src/mode/runtime.rs=: the inherited =Preparation= capability creates a
   buffer-local =Runtime=. Ordinary modes keep their existing pure document
   projection. Providers return prepared data and diagnostics, with immutable

@@ -94,7 +94,7 @@ pub(super) fn narrowing_command(app: &mut App, command: ViewCommand) {
 pub(super) fn plain_rows(app: &App) -> Vec<String> {
     app.rows()
         .iter()
-        .map(|line| crate::tui::strip_ansi(line))
+        .map(|line| crate::text::strip_ansi(line))
         .collect()
 }
 

@@ -1,7 +1,7 @@
 //! Linked breadcrumbs, member origins and scroll holds.
 
 use crate::tui::motion::PointMotion;
-use crate::tui::{strip_ansi, App, SearchMode};
+use crate::tui::{App, SearchMode};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::{
     path::Path,
@@ -26,7 +26,7 @@ fn document_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
             app.header
                 .segments()
                 .iter()
-                .map(|segment| strip_ansi(&segment.2))
+                .map(|segment| crate::text::strip_ansi(&segment.2))
                 .collect::<Vec<_>>()
         };
         app.move_point(50);
@@ -75,7 +75,7 @@ fn document_header_follows_the_top_row_only_while_scrolling_fast() {
             app.header
                 .segments()
                 .iter()
-                .map(|segment| strip_ansi(&segment.2))
+                .map(|segment| crate::text::strip_ansi(&segment.2))
                 .collect::<Vec<_>>()
         };
         // Point in Beta's body, the top row in Alpha's body (scrolling
@@ -121,7 +121,7 @@ fn prepared_header_links_keep_global_offsets_and_keyword_prefix_in_sections() {
         app.set_point_row(row);
         app.top = row;
         let (label, _) = app.breadcrumb(width);
-        assert!(strip_ansi(&label).contains("TODO Prefix"));
+        assert!(crate::text::strip_ansi(&label).contains("TODO Prefix"));
         for target in ["file:a.org", "file:b.org"] {
             let (column, fact) = (0..width)
                 .find_map(|column| {
@@ -253,15 +253,15 @@ fn header_breadcrumb_fits_and_clicks_ancestors() {
         .unwrap();
     assert!(app.show_breadcrumb());
     let header = app.breadcrumb(80).0;
-    assert!(strip_ansi(&header).contains("Root decision"));
+    assert!(crate::text::strip_ansi(&header).contains("Root decision"));
     assert_eq!(crate::tui::visible_width(&header), 80);
     let (wide, hits) = app.breadcrumb(80);
     assert_eq!(hits.len(), 2);
-    assert!(strip_ansi(&wide).contains("Root decision › Very long intermediate phase"));
-    assert!(!strip_ansi(&wide).contains("Current detailed heading"));
+    assert!(crate::text::strip_ansi(&wide).contains("Root decision › Very long intermediate phase"));
+    assert!(!crate::text::strip_ansi(&wide).contains("Current detailed heading"));
     assert_eq!(crate::tui::visible_width(&wide), 80);
     let (narrow, narrow_hits) = app.breadcrumb(24);
-    let narrow_text = strip_ansi(&narrow);
+    let narrow_text = crate::text::strip_ansi(&narrow);
     assert_eq!(crate::tui::visible_width(&narrow), 24);
     assert!(narrow_text.starts_with("Root"));
     assert!(narrow_text.contains('…'));
@@ -305,14 +305,14 @@ fn header_breadcrumb_shows_link_labels() {
         app.reflow(width, 12);
         app.move_point(30);
         assert!(app.show_breadcrumb());
-        let text = strip_ansi(&app.breadcrumb(width).0);
+        let text = crate::text::strip_ansi(&app.breadcrumb(width).0);
         assert!(text.contains("Context"), "{text}");
         assert!(!text.contains("[["), "{text}");
         assert!(!text.contains("id:org"), "{text}");
     }
     let mut app = linked_heading_app();
     app.move_point(30);
-    let text = strip_ansi(&app.breadcrumb(100).0);
+    let text = crate::text::strip_ansi(&app.breadcrumb(100).0);
     assert!(text.contains("Context L:26 and bold"), "{text}");
 }
 
@@ -328,7 +328,7 @@ fn heading_search_and_jump_match_link_labels() {
     assert!(crate::tui::heading_source_section(LINKED_TITLE, "id:org").is_err());
     app.enter_tree();
     let tree = app.tree_cache.as_ref().unwrap();
-    let line = strip_ansi(&tree.lines[1]);
+    let line = crate::text::strip_ansi(&tree.lines[1]);
     assert!(line.contains("Context L:26"), "{line}");
     assert!(!line.contains("[["), "{line}");
 }
@@ -374,7 +374,7 @@ fn header_recalls_top_level_heading_after_it_scrolls_away() {
         assert!(!app.show_breadcrumb());
         app.move_point(30);
         assert!(app.show_breadcrumb());
-        assert!(strip_ansi(&app.breadcrumb(80).0).contains("Root decision"));
+        assert!(crate::text::strip_ansi(&app.breadcrumb(80).0).contains("Root decision"));
         app.move_point(-30);
         assert!(!app.show_breadcrumb());
     }
@@ -390,14 +390,14 @@ fn contents_header_stays_anchored_to_contents_with_tree_focus() {
     let mut app = App::new(&source, Path::new("x.org"), 100, 12);
     app.move_point(20);
     assert!(app.show_breadcrumb());
-    let before = strip_ansi(&app.breadcrumb(60).0);
+    let before = crate::text::strip_ansi(&app.breadcrumb(60).0);
     app.enter_tree();
     assert!(app.show_breadcrumb());
-    assert_eq!(strip_ansi(&app.breadcrumb(60).0), before);
+    assert_eq!(crate::text::strip_ansi(&app.breadcrumb(60).0), before);
     // Tree scroll and selection do not determine the contents header.
     let tree = app.tree_cache.as_mut().unwrap();
     tree.cursor = 1;
     tree.top = 1;
     assert!(app.show_breadcrumb());
-    assert_eq!(strip_ansi(&app.breadcrumb(60).0), before);
+    assert_eq!(crate::text::strip_ansi(&app.breadcrumb(60).0), before);
 }

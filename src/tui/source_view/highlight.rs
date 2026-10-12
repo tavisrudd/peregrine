@@ -55,7 +55,7 @@ pub(crate) fn highlight_excerpt(
     .flatten();
     permit.check().ok()?;
     // Grammar/printer normalization must not invalidate content-match offsets.
-    result.filter(|styled| crate::tui::strip_ansi(styled) == text)
+    result.filter(|styled| crate::text::strip_ansi(styled) == text)
 }
 
 /// bat skips syntax highlighting on lines longer than this.
@@ -542,7 +542,7 @@ mod tests {
         );
         assert!(styled
             .as_ref()
-            .is_none_or(|value| crate::tui::strip_ansi(value) == text));
+            .is_none_or(|value| crate::text::strip_ansi(value) == text));
     }
 
     #[test]
@@ -561,8 +561,8 @@ mod tests {
             &permit,
         )
         .unwrap();
-        assert_eq!(crate::tui::strip_ansi(&default), source);
-        assert_eq!(crate::tui::strip_ansi(&nord), source);
+        assert_eq!(crate::text::strip_ansi(&default), source);
+        assert_eq!(crate::text::strip_ansi(&nord), source);
         assert_ne!(default, nord);
         assert!(highlight_excerpt(&"x".repeat(1025), path, None, &permit).is_none());
         assert!(highlight_excerpt("first\nsecond", path, None, &permit).is_none());
@@ -766,8 +766,8 @@ mod tests {
         let late = highlighter.highlight(8, true, true).unwrap().unwrap();
         let early = highlighter.highlight(2, true, true).unwrap().unwrap();
         assert_eq!(highlighter.parsed_lines, 10 * super::super::CHUNK);
-        assert!(crate::tui::strip_ansi(&late.rows[0]).starts_with("let v1024 "));
-        assert!(crate::tui::strip_ansi(&early.rows[0]).starts_with("let v256 "));
+        assert!(crate::text::strip_ansi(&late.rows[0]).starts_with("let v1024 "));
+        assert!(crate::text::strip_ansi(&early.rows[0]).starts_with("let v256 "));
         assert!(late.typed.unwrap().row(0).is_some());
     }
 
@@ -822,6 +822,6 @@ mod tests {
             .unwrap();
         let rows = highlighter.highlight(0, true, false).unwrap().unwrap().rows;
         assert!(rows[0].contains("\x1b["));
-        assert!(crate::tui::strip_ansi(&rows[1]).contains("hello"));
+        assert!(crate::text::strip_ansi(&rows[1]).contains("hello"));
     }
 }

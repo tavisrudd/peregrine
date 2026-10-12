@@ -26,8 +26,8 @@ use super::{
         self, draw_query_prompt, draw_result, first_visible_match, selection_counter,
         SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
-    source_line_offsets, source_view, strip_ansi, wheel_direction, zoom_source_section, App,
-    FileLink, FileMark, InitialTarget, JumpTarget, Orderless, ScreenSize,
+    source_line_offsets, source_view, wheel_direction, zoom_source_section, App, FileLink,
+    FileMark, InitialTarget, JumpTarget, Orderless, ScreenSize,
 };
 use crate::{
     document::{OutlineDocument, Projection},
@@ -1263,8 +1263,10 @@ impl MarkPicker {
             } else {
                 format!("{note}{location}\x1b[0m  {colored_line}")
             };
-            let ranges =
-                matcher.ranges_from(&strip_ansi(colored_line), location.chars().count() + 2);
+            let ranges = matcher.ranges_from(
+                &crate::text::strip_ansi(colored_line),
+                location.chars().count() + 2,
+            );
             draw_result(
                 canvas,
                 screen_row,
@@ -1365,7 +1367,7 @@ mod tests {
 
     use super::preview_mark;
     use crate::tui::motion::PointMotion;
-    use crate::tui::{strip_ansi, OutlineDocument};
+    use crate::tui::OutlineDocument;
 
     fn mark_at_line(line: usize) -> FileMark {
         let mut saved = mark_in("/tmp/preview.org");
@@ -1386,7 +1388,7 @@ mod tests {
             .iter()
             .skip(top)
             .take(height)
-            .map(|row| strip_ansi(row))
+            .map(|row| crate::text::strip_ansi(row))
             .collect();
         (app, rows)
     }
@@ -1423,7 +1425,11 @@ mod tests {
         let (app, rows) = preview_rows(text, line("MARKEOF"), 12);
         assert!(rows.iter().any(|r| r.contains("MARKEOF")), "{rows:?}");
         assert!(rows.iter().any(|r| r.contains("MARKEOF")), "{rows:?}");
-        let prepared: Vec<String> = app.rows().iter().map(|row| strip_ansi(row)).collect();
+        let prepared: Vec<String> = app
+            .rows()
+            .iter()
+            .map(|row| crate::text::strip_ansi(row))
+            .collect();
         assert!(
             prepared.iter().any(|r| r.contains("first body")),
             "{prepared:?}"
@@ -1645,7 +1651,7 @@ mod tests {
         );
         let mut canvas = Canvas::new(size.width, size.height);
         picker.draw(&mut canvas, size, layout).unwrap();
-        let row = crate::tui::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
+        let row = crate::text::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
         assert!(row.contains("Project overview"), "{row:?}");
         assert!(!row.contains("#+title:"), "{row:?}");
         assert_eq!(
@@ -1662,7 +1668,7 @@ mod tests {
                 picker.draw(&mut canvas, size, layout).unwrap();
             }
         });
-        let warm_row = crate::tui::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
+        let warm_row = crate::text::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
         assert_eq!(warm_row, row);
         assert_eq!(
             picker.labels[0].colored.as_ref().unwrap().as_ptr(),

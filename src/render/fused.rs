@@ -5942,8 +5942,8 @@ mod tests {
             assert!(output.fallback.is_some(), "{source:?}");
             let expected = render_reference(&input(source, 54, true, &folds));
             assert_eq!(
-                crate::tui::strip_ansi(&output.text),
-                crate::tui::strip_ansi(&expected.text)
+                crate::text::strip_ansi(&output.text),
+                crate::text::strip_ansi(&expected.text)
             );
         }
     }
@@ -6005,7 +6005,7 @@ mod tests {
             assert!(output.fallback.is_none());
             assert_eq!(allocations, 0, "width {width}");
             if width == 16 {
-                let rendered = crate::tui::strip_ansi(&output.text);
+                let rendered = crate::text::strip_ansi(&output.text);
                 assert!(rendered.contains("界 1. item"), "{rendered:?}");
                 assert!(rendered.contains("previous 界 2)"), "{rendered:?}");
                 assert!(rendered.contains("– List begins"), "{rendered:?}");
@@ -6177,8 +6177,8 @@ mod tests {
             assert!(actual.fallback.is_some(), "{source:?}");
             let expected = render_reference(&request);
             assert_eq!(
-                crate::tui::strip_ansi(&actual.text),
-                crate::tui::strip_ansi(&expected.text)
+                crate::text::strip_ansi(&actual.text),
+                crate::text::strip_ansi(&expected.text)
             );
             assert_eq!(actual.source_lines, expected.source_lines);
         }
@@ -6230,8 +6230,8 @@ mod tests {
             assert!(actual.fallback.is_some(), "{source:?}");
             let expected = render_reference(&request);
             assert_eq!(
-                crate::tui::strip_ansi(&actual.text),
-                crate::tui::strip_ansi(&expected.text)
+                crate::text::strip_ansi(&actual.text),
+                crate::text::strip_ansi(&expected.text)
             );
             assert_eq!(actual.source_lines, expected.source_lines);
         }
@@ -6423,8 +6423,8 @@ mod tests {
         );
         let expected = render_reference(&request);
         assert_eq!(
-            crate::tui::strip_ansi(&actual.text),
-            crate::tui::strip_ansi(&expected.text)
+            crate::text::strip_ansi(&actual.text),
+            crate::text::strip_ansi(&expected.text)
         );
         assert_eq!(actual.source_lines, expected.source_lines);
     }
@@ -6600,8 +6600,8 @@ mod tests {
             Renderer::default().render(&request, &mut actual);
             assert!(actual.fallback.is_some(), "{source:?}");
             assert_eq!(
-                crate::tui::strip_ansi(&actual.text),
-                crate::tui::strip_ansi(&render_reference(&request).text)
+                crate::text::strip_ansi(&actual.text),
+                crate::text::strip_ansi(&render_reference(&request).text)
             );
         }
     }
@@ -6618,8 +6618,8 @@ mod tests {
             request.source
         );
         assert_eq!(
-            crate::tui::strip_ansi(&actual.text),
-            crate::tui::strip_ansi(&expected.text),
+            crate::text::strip_ansi(&actual.text),
+            crate::text::strip_ansi(&expected.text),
             "source {:?}",
             request.source
         );
@@ -6687,7 +6687,7 @@ mod tests {
         );
         let expected = crate::render::with_bullets(expected);
         for text in [&fused.text, &reference.text] {
-            let shown = crate::tui::strip_ansi(text);
+            let shown = crate::text::strip_ansi(text);
             assert_eq!(shown, expected);
         }
     }
@@ -6856,8 +6856,8 @@ mod tests {
             renderer.render(&request, &mut actual);
             assert!(actual.fallback.is_some(), "{source}");
             assert_eq!(
-                crate::tui::strip_ansi(&actual.text),
-                crate::tui::strip_ansi(&render_reference(&request).text)
+                crate::text::strip_ansi(&actual.text),
+                crate::text::strip_ansi(&render_reference(&request).text)
             );
         }
         let source = format!("x{}2{}", "^{".repeat(100), "}".repeat(100));

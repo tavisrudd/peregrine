@@ -447,7 +447,7 @@ mod tests {
         }
         let mut cache = ModelineCache::default();
         for width in [54, 100] {
-            let row = super::super::strip_ansi(cache.text_with_options(
+            let row = crate::text::strip_ansi(cache.text_with_options(
                 Selection.modeline_path(),
                 Selection.modeline_mode(),
                 width,
@@ -474,7 +474,7 @@ mod tests {
         let mut cache = ModelineCache::default();
         for width in (0..16).chain([54, 100]) {
             let details = "0644 2026-10-07 12:30";
-            let plain = super::super::strip_ansi(cache.text_with_details(
+            let plain = crate::text::strip_ansi(cache.text_with_details(
                 "chosen.rs",
                 &crate::mode::DIRECTORY_MODE,
                 width,
@@ -516,7 +516,7 @@ mod tests {
         };
 
         for width in (0..=16).chain([54, 100]) {
-            let plain = super::super::strip_ansi(cache.text_with_options(
+            let plain = crate::text::strip_ansi(cache.text_with_options(
                 "src/selected.rs",
                 directory,
                 width,
@@ -540,7 +540,7 @@ mod tests {
             assert_eq!(count, 0, "warm width {width}");
 
             // Changing only the presentation option must invalidate the cache.
-            let ordinary = super::super::strip_ansi(cache.text_with_options(
+            let ordinary = crate::text::strip_ansi(cache.text_with_options(
                 "src/selected.rs",
                 directory,
                 width,
@@ -559,11 +559,11 @@ mod tests {
     fn ordinary_mode_names_and_minor_lighters_keep_default_presentation() {
         let mut cache = ModelineCache::default();
         for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
-            let plain = super::super::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
+            let plain = crate::text::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
             assert!(plain.contains(mode.label), "{plain}");
         }
         for width in (0..=16).chain([54, 100]) {
-            let plain = super::super::strip_ansi(cache.text_with_options(
+            let plain = crate::text::strip_ansi(cache.text_with_options(
                 "selected.rs",
                 &crate::mode::DIRECTORY_MODE,
                 width,
@@ -589,7 +589,7 @@ mod tests {
         for columns in [threshold - 1, threshold, threshold + 1] {
             let (label, _) = modeline_parts("x", mode, columns);
             assert_eq!(
-                super::super::strip_ansi(&label).starts_with(glyph),
+                crate::text::strip_ansi(&label).starts_with(glyph),
                 columns >= threshold
             );
         }
@@ -597,7 +597,7 @@ mod tests {
         for columns in 0..30 {
             let mut output = String::new();
             write_modeline_default(&mut output, "界.org", mode, columns);
-            let text = super::super::strip_ansi(&output);
+            let text = crate::text::strip_ansi(&output);
             let (_, padding) = modeline_parts("界.org", mode, columns);
             assert_eq!(
                 text.contains("(Org)"),
@@ -628,7 +628,7 @@ mod tests {
             let buffer = Stale(mode);
             for columns in (0..=16).chain([31, 54, 69, 100]) {
                 let output = modeline(&buffer, columns);
-                let plain = super::super::strip_ansi(&output);
+                let plain = crate::text::strip_ansi(&output);
                 assert!(
                     visible_width(&plain) <= columns.saturating_sub(1),
                     "{columns}: {plain}"
@@ -653,7 +653,7 @@ mod tests {
                         .len()
                 });
                 assert_eq!(count, 0);
-                assert!(!super::super::strip_ansi(cache.text(
+                assert!(!crate::text::strip_ansi(cache.text(
                     buffer.modeline_path(),
                     mode,
                     columns,
@@ -670,12 +670,12 @@ mod tests {
         let mode = &crate::mode::ORG_MODE;
         let mut cache = ModelineCache::default();
         let wide =
-            super::super::strip_ansi(cache.text("notes.org", mode, 100, false, "Survey 3/10"));
+            crate::text::strip_ansi(cache.text("notes.org", mode, 100, false, "Survey 3/10"));
         assert!(wide.ends_with("(Org Survey 3/10) "), "{wide}");
         let narrow =
-            super::super::strip_ansi(cache.text("notes.org", mode, 24, false, "Survey 3/10"));
+            crate::text::strip_ansi(cache.text("notes.org", mode, 24, false, "Survey 3/10"));
         assert!(narrow.ends_with("(Org) "), "{narrow}");
-        let plain = super::super::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
+        let plain = crate::text::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
         assert!(plain.ends_with("(Org) "), "{plain}");
     }
 }

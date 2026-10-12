@@ -1,7 +1,7 @@
 //! Path fitting and faces, file name hits and the warm cache.
 
 use super::support::ModelineFixture;
-use crate::tui::strip_ansi;
+
 use chrono::{Datelike, Local, TimeZone};
 use std::path::Path;
 
@@ -18,7 +18,7 @@ fn modeline_is_full_width_and_distinguishes_path_faces() {
     assert!(footer.contains("\x1b[38;2;197;123;219m "));
     assert!(footer.contains("\x1b[38;2;160;160;160mnotes/\x1b[1;38;2;231;231;231mexample.org"));
     assert!(!footer.contains("\x1b[7m"));
-    let plain = strip_ansi(&footer);
+    let plain = crate::text::strip_ansi(&footer);
     assert!(plain.starts_with(" notes/example.org"));
     assert!(!plain.contains("28/50"));
     assert!(!plain.contains("2026-09-26 10:30"));
@@ -92,7 +92,7 @@ fn modeline_compacts_current_year_filename_only_when_needed() {
 fn modeline_uses_available_width_for_filename_without_mtime() {
     let year = Local::now().year();
     let path = format!("notes/{year}-09-25-architecture-review.org");
-    let line = strip_ansi(&test_modeline(&path, 50));
+    let line = crate::text::strip_ansi(&test_modeline(&path, 50));
     assert_eq!(crate::tui::visible_width(&line), 49);
     assert!(line.starts_with(&format!(" {path}")));
     assert!(!line.contains("09-26 12:00"));
@@ -101,7 +101,7 @@ fn modeline_uses_available_width_for_filename_without_mtime() {
 #[test]
 fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
     // The icon is the buffer's mode's, whatever its label says.
-    let log = strip_ansi(&crate::tui::modeline(
+    let log = crate::text::strip_ansi(&crate::tui::modeline(
         &ModelineFixture {
             path: crate::mode::LOG_PATH,
         },
@@ -109,12 +109,12 @@ fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
     ));
     assert!(log.starts_with("󰍩 "), "{log}");
     // The mode's name sits at the right end while it fits.
-    let wide = strip_ansi(&test_modeline("notes/card.org", 40));
+    let wide = crate::text::strip_ansi(&test_modeline("notes/card.org", 40));
     assert!(wide.ends_with(" (Org) "), "{wide:?}");
     assert_eq!(crate::tui::visible_width(&wide), 39);
-    let rust = strip_ansi(&test_modeline("src/main.rs", 40));
+    let rust = crate::text::strip_ansi(&test_modeline("src/main.rs", 40));
     assert!(rust.ends_with(" (Rust) "), "{rust:?}");
-    let narrow = strip_ansi(&test_modeline("notes/card.org", 16));
+    let narrow = crate::text::strip_ansi(&test_modeline("notes/card.org", 16));
     assert!(!narrow.contains("(Org)"), "{narrow:?}");
     assert_eq!(
         crate::mode::mode_for(Path::new("src/main.rs")).icon().glyph,
@@ -134,7 +134,7 @@ fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
         crate::mode::mode_for(Path::new("README.md")).icon().face.fg,
         Some([84, 166, 219])
     );
-    let narrow = strip_ansi(&test_modeline("x.rs", 5));
+    let narrow = crate::text::strip_ansi(&test_modeline("x.rs", 5));
     assert!(!narrow.contains(''));
 }
 

@@ -364,7 +364,7 @@ fn depth_fold_landing_stays_inside_the_narrowing_after_drawer_reflow() {
         let text = preview
             .lines
             .iter()
-            .map(|row| crate::tui::strip_ansi(row))
+            .map(|row| crate::text::strip_ansi(row))
             .collect::<Vec<_>>()
             .join("\n");
         assert!(!text.contains("● Use"), "{text}");

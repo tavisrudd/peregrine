@@ -36,7 +36,6 @@ const ALLOWED: &[(&str, &str)] = &[
     ("src/directory/summary.rs", "faces::SyntaxTheme"),
     ("src/directory/summary.rs", "faces::settings"),
     ("src/directory/summary.rs", "highlight_excerpt"),
-    ("src/directory/summary.rs", "strip_ansi"),
     ("src/mode.rs", "entry_view::EntrySource"),
     ("src/mode.rs", "faces"),
     ("src/mode.rs", "faces::FaceId"),

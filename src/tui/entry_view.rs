@@ -3774,7 +3774,7 @@ mod tests {
         projection.rows[0].highlights = vec![(start, start + 2)];
         entries.install_projection(Prepared::new(entries.revision, projection));
         let row = &entries.projection.rows[0];
-        let plain = super::super::strip_ansi(&row.text);
+        let plain = crate::text::strip_ansi(&row.text);
         assert!(plain.contains(&format!("{}/", fixture.0.display())));
         assert_eq!(row.target.as_ref().unwrap().0, fixture.0);
         for &(start, end) in &row.highlights {
@@ -3861,7 +3861,7 @@ mod tests {
                 .rows
                 .iter()
                 .find(|row| {
-                    super::super::strip_ansi(&row.text)
+                    crate::text::strip_ansi(&row.text)
                         .trim_end_matches('/')
                         .ends_with(name)
                 })

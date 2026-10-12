@@ -475,7 +475,7 @@ impl LiteralLine {
         while at < styled.len() {
             let ch = styled[at..].chars().next().unwrap();
             if ch == '\x1b' {
-                let end = crate::input_safety::escape_end(styled.as_bytes(), at);
+                let end = crate::text::escape_end(styled.as_bytes(), at);
                 at = end.max(at + ch.len_utf8());
                 continue;
             }
@@ -1110,7 +1110,7 @@ mod literal_projection_tests {
             let line = LiteralLine::project_with_source(&styled, width, raw, &display);
             assert!(line.rows.iter().all(|row| !row.positions.is_empty()));
             for row in &line.rows {
-                let plain = super::super::strip_ansi(&row.text);
+                let plain = crate::text::strip_ansi(&row.text);
                 for run in &row.positions {
                     assert!(raw.is_char_boundary(run.source.start));
                     assert!(raw.is_char_boundary(run.source.end));
@@ -1252,7 +1252,7 @@ mod literal_projection_tests {
             let rows: Vec<_> = line
                 .rows
                 .iter()
-                .map(|row| super::super::strip_ansi(&row.text))
+                .map(|row| crate::text::strip_ansi(&row.text))
                 .collect();
             assert_eq!(rows, expected);
             for (index, row) in line.rows.iter().enumerate() {
@@ -1267,7 +1267,7 @@ mod literal_projection_tests {
         let plain: String = line
             .rows
             .iter()
-            .map(|row| super::super::strip_ansi(&row.text))
+            .map(|row| crate::text::strip_ansi(&row.text))
             .collect();
         assert_eq!(plain, "a       表e\u{301}xy");
         assert_eq!(line.plain, plain);
@@ -1283,7 +1283,7 @@ mod literal_projection_tests {
         assert!(!line
             .rows
             .iter()
-            .any(|row| super::super::strip_ansi(&row.text).starts_with('\u{301}')));
+            .any(|row| crate::text::strip_ansi(&row.text).starts_with('\u{301}')));
         assert_eq!(line.row_at_column(4), 1);
         for width in 0..=2 {
             let narrow = LiteralLine::project("表xyz", width);

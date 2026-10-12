@@ -257,7 +257,7 @@ fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
         assert!(row
             .highlights
             .iter()
-            .any(|(start, end)| crate::tui::strip_ansi(&row.text)
+            .any(|(start, end)| crate::text::strip_ansi(&row.text)
                 .chars()
                 .skip(*start)
                 .take(end - start)
@@ -267,7 +267,7 @@ fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
     assert!(first
         .rows
         .iter()
-        .any(|row| crate::tui::strip_ansi(&row.text).ends_with("deep/")
+        .any(|row| crate::text::strip_ansi(&row.text).ends_with("deep/")
             && row.kind == RowKind::Context));
 }
 
@@ -511,7 +511,7 @@ fn styled_tree_connectors_and_icons_preserve_unicode_match_offsets() {
     let plain: Vec<_> = full
         .rows
         .iter()
-        .map(|row| crate::tui::strip_ansi(&row.text))
+        .map(|row| crate::text::strip_ansi(&row.text))
         .collect();
     assert!(plain
         .iter()
@@ -534,7 +534,7 @@ fn styled_tree_connectors_and_icons_preserve_unicode_match_offsets() {
         .iter()
         .find(|row| row.text.contains("βneedle.rs"))
         .unwrap();
-    let label = crate::tui::strip_ansi(&row.text);
+    let label = crate::text::strip_ansi(&row.text);
     assert!(row.highlights.iter().any(|&(start, end)| label
         .chars()
         .skip(start)
@@ -655,7 +655,7 @@ fn trailing_slash_preserves_content_eligibility_and_highlight_coordinates() {
         let summary = facts.project(&query, 30, 54, None, &permit).unwrap();
         assert_eq!(summary.matched, expected);
         for row in &summary.rows {
-            let plain = crate::tui::strip_ansi(&row.text);
+            let plain = crate::text::strip_ansi(&row.text);
             assert!(row
                 .highlights
                 .iter()
@@ -714,7 +714,7 @@ fn content_eligibility_uses_one_line_and_retains_existing_tree_context() {
         .collect();
     assert_eq!(matched.len(), 1);
     assert!(matched[0].text.contains("good.rs"));
-    assert!(crate::tui::strip_ansi(&matched[0].text).contains("2 foo Bar"));
+    assert!(crate::text::strip_ansi(&matched[0].text).contains("2 foo Bar"));
     assert!(summary
         .rows
         .iter()
@@ -832,7 +832,7 @@ fn content_excerpts_align_with_a_responsive_gap_and_unicode_match_offsets() {
             .collect();
         let mut starts = Vec::new();
         for row in rows {
-            let plain = crate::tui::strip_ansi(&row.text);
+            let plain = crate::text::strip_ansi(&row.text);
             let at = plain.find("1 ").unwrap();
             starts.push(UnicodeWidthStr::width(&plain[..at]));
             assert!(starts.last().unwrap() < &columns);

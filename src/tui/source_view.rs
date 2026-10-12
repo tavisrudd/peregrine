@@ -6303,7 +6303,7 @@ impl TreeEntries for SourceTreeEntries<'_> {
             .get(entry * 2 + usize::from(folded))
             .filter(|row| !row.is_empty())
         {
-            return super::strip_ansi(row).into();
+            return crate::text::strip_ansi(row).into();
         }
         let mut row = String::new();
         write_source_tree_row(&mut row, &self.symbols[node], folded, false);
@@ -6352,7 +6352,7 @@ pub(super) struct XrefContext {
 mod tests {
     use super::super::motion::half_page;
     use super::super::preview::PreviewOptions;
-    use super::super::strip_ansi;
+
     use super::*;
     use crate::tui::{
         keymap::{Command, Keymap, Mode, Resolution},
@@ -7093,7 +7093,7 @@ mod tests {
             assert_eq!(view.outline.len(), 3);
             window::focus_companion(&mut view, true, false);
             view.draw(&mut Canvas::new(width, 30)).unwrap();
-            assert_eq!(strip_ansi(&view.tree_lines[0]), "Front Matter");
+            assert_eq!(crate::text::strip_ansi(&view.tree_lines[0]), "Front Matter");
             assert_eq!(view.tree.cursor, 0);
             key(&mut view, KeyCode::Down, KeyModifiers::NONE);
             window::synchronize_companion(&mut view);
@@ -8477,7 +8477,10 @@ mod tests {
         assert!(!view.first_viewport_ready());
         wait_until_styled(&mut view);
         let nord_row = view.cache[&0][0].clone();
-        assert_eq!(strip_ansi(&nord_row), strip_ansi(&default_row));
+        assert_eq!(
+            crate::text::strip_ansi(&nord_row),
+            crate::text::strip_ansi(&default_row)
+        );
         assert_ne!(nord_row, default_row);
         let nord = themes.themes["nord"].settings.syntax_theme;
         let assets = highlight::Assets::load();
@@ -9427,10 +9430,10 @@ mod tests {
             rows[0].contains("\x1b[38;2;"),
             "rows must carry syntax colors"
         );
-        assert!(super::super::strip_ansi(&rows[0])
+        assert!(crate::text::strip_ansi(&rows[0])
             .trim_start()
             .starts_with("let line_129"));
-        assert!(super::super::strip_ansi(&rows[127]).contains("line_256"));
+        assert!(crate::text::strip_ansi(&rows[127]).contains("line_256"));
 
         let fixture = include_str!("../../examples/link-test/source.rs");
         let total = fixture.lines().count();
@@ -10282,7 +10285,7 @@ mod tests {
         assert!(view.tree_only());
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        let frame = strip_ansi(&frame.ansi());
+        let frame = crate::text::strip_ansi(&frame.ansi());
         assert!(frame.contains("fn first"));
         assert!(frame.contains("fn second"));
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
@@ -11637,7 +11640,7 @@ mod tests {
         let comment = "\x1b[38;2;117;113;94m";
         let bat_row = format!("{comment}// See [[file:other.org::*Target][the target]].\x1b[0m");
         let styled = view.comment_link_line(1).unwrap().style(&bat_row);
-        assert_eq!(crate::tui::strip_ansi(&styled), "// See the target.");
+        assert_eq!(crate::text::strip_ansi(&styled), "// See the target.");
         assert!(styled.starts_with(&format!("{comment}// See {}the target", super::faces::LINK)));
         assert!(styled.contains(&format!("target\x1b[0m{comment}.")));
         let mut row = Canvas::new(80, 1);
@@ -11758,7 +11761,7 @@ mod tests {
                 .iter()
                 .map(|link| (raw[link.shown.clone()].to_owned(), link.target.clone()))
                 .collect();
-            (strip_ansi(&text), labels)
+            (crate::text::strip_ansi(&text), labels)
         };
         // A link without a description shows its target, one with an empty
         // description too; a bare URL shows as typed.
@@ -11777,7 +11780,7 @@ mod tests {
         let links = CommentLinks::parse("# 表 [[https://a.org/x][日本]] end", 0);
         assert_eq!(links.links[0].columns, 5..9);
         assert_eq!(
-            strip_ansi(&links.style("# 表 [[https://a.org/x][日本]] end")),
+            crate::text::strip_ansi(&links.style("# 表 [[https://a.org/x][日本]] end")),
             "# 表 日本 end"
         );
         // Code is not rewritten.

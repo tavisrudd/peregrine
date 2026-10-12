@@ -329,7 +329,7 @@ pub(crate) fn append_content_excerpt(
     permit: &WorkerPermit,
 ) {
     let prefix = format!("{}{} ", " ".repeat(gap), hit.line);
-    let offset = crate::tui::strip_ansi(text).chars().count() + prefix.chars().count();
+    let offset = crate::text::strip_ansi(text).chars().count() + prefix.chars().count();
     highlights.extend(
         hit.extract_highlights
             .iter()

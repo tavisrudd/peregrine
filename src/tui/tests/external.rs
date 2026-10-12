@@ -1,20 +1,8 @@
 //! Relative and stdin links, and Git and delta subprocess behavior.
 
 use crate::tui::motion::PointMotion;
-use crate::tui::{strip_ansi, App};
+use crate::tui::App;
 use std::path::Path;
-
-#[test]
-fn strip_ansi_ends_every_escape_at_its_own_end() {
-    assert_eq!(strip_ansi("\x1b[0Kabc m x"), "abc m x");
-    assert_eq!(strip_ansi("\x1b[1;31mred\x1b[0m plain"), "red plain");
-    assert_eq!(
-        strip_ansi("a\x1b]8;;file:///x\x1b\\link\x1b]8;;\x07b"),
-        "alinkb"
-    );
-    assert_eq!(strip_ansi("lone\x1b"), "lone");
-    assert_eq!(strip_ansi("é\x1bé"), "éé");
-}
 
 #[test]
 fn bare_relative_paths_resolve_links_from_the_working_directory() {

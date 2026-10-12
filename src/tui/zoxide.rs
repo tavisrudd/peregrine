@@ -468,7 +468,7 @@ mod tests {
                 .unwrap();
             let projection = facts.project(30, 24, None, &permit).unwrap();
             let row = &projection.rows[0];
-            let text = super::super::strip_ansi(&row.text);
+            let text = crate::text::strip_ansi(&row.text);
             assert!(text.starts_with("  …"));
             assert!(text.ends_with("target-directory"));
             assert!(crate::render::visible_width(&text) <= 24);
@@ -496,7 +496,7 @@ mod tests {
         .unwrap();
         let projection = snapshot.project("target", 8, 26, None, &permit).unwrap();
         let row = &projection.rows[0];
-        let text = super::super::strip_ansi(&row.text);
+        let text = crate::text::strip_ansi(&row.text);
         assert_eq!(text, "  …ent/界/target-directory");
         let match_byte = text.find("target").unwrap();
         let match_char = text[..match_byte].chars().count();

@@ -1,7 +1,7 @@
 //! Breadcrumb hover, tree chrome and file names.
 
 use crate::tui::motion::PointMotion;
-use crate::tui::{strip_ansi, App};
+use crate::tui::App;
 use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 use std::path::Path;
 
@@ -46,12 +46,12 @@ fn tree_view_uses_compact_header_and_modeline() {
     app.modified_label = Some("09-26 12:00".to_owned());
     app.enter_tree();
     assert_eq!(app.position_indicator(), "2/3");
-    let line = strip_ansi(&app.modeline(80));
+    let line = crate::text::strip_ansi(&app.modeline(80));
     assert!(line.contains("x.org"));
     assert!(!line.contains("line "));
     assert!(!line.contains("09-26 12:00"));
     app.exit_tree();
-    assert!(!strip_ansi(&app.modeline(80)).contains("09-26 12:00"));
+    assert!(!crate::text::strip_ansi(&app.modeline(80)).contains("09-26 12:00"));
 
     let mut untitled = App::new("* Root\n", Path::new("x.org"), 80, 24);
     untitled.enter_tree();

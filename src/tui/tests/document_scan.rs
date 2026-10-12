@@ -1,6 +1,6 @@
 //! Scanner and renderer agreement, metadata, IDs and section targets.
 
-use crate::tui::{print_tree, print_zoomed_contents, strip_ansi, App, InitialTarget, JumpTarget};
+use crate::tui::{print_tree, print_zoomed_contents, App, InitialTarget, JumpTarget};
 use std::path::Path;
 
 #[test]
@@ -310,7 +310,7 @@ fn unterminated_block_ends_at_next_heading_everywhere() {
     let mut app = App::new(source, Path::new("x.org"), 80, 24);
     app.apply_initial_target(&target).unwrap();
     assert_eq!(app.view.source_lines[app.cursor], Some(4));
-    let plain = strip_ansi(&app.view.text);
+    let plain = crate::text::strip_ansi(&app.view.text);
     assert!(!plain.contains('│'), "{plain}");
     let has = |text: &str| plain.contains(&crate::render::with_bullets(text));
     assert!(has("{1} B") && has("{2} C"), "{plain}");

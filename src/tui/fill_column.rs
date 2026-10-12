@@ -68,7 +68,7 @@ fn apply(nav: &mut Navigation, column: Option<usize>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::{motion::CursorWindow, strip_ansi, App};
+    use crate::tui::{motion::CursorWindow, App};
     use std::path::Path;
     use unicode_width::UnicodeWidthStr;
 
@@ -89,7 +89,7 @@ mod tests {
         nav.app
             .rows()
             .iter()
-            .map(|row| strip_ansi(row).trim_end().width())
+            .map(|row| crate::text::strip_ansi(row).trim_end().width())
             .max()
             .unwrap()
     }

@@ -61,7 +61,7 @@ impl TreeEntries for TreeOutline {
         &self.lines[entry]
     }
     fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
-        strip_ansi(&self.lines[entry]).into()
+        crate::text::strip_ansi(&self.lines[entry]).into()
     }
 }
 pub(super) struct DocumentTreeLabels<'a> {
@@ -95,7 +95,7 @@ impl TreeEntries for DocumentTreeLabels<'_> {
             return self.outline[node].path.as_str().into();
         }
         if let Some(text) = self.tree.lines.get(entry).filter(|text| !text.is_empty()) {
-            return strip_ansi(text).into();
+            return crate::text::strip_ansi(text).into();
         }
         // Search needs the same display label even for an uncached heading.
         // Its temporary label does not populate the offscreen styled-row cache.
@@ -109,7 +109,7 @@ impl TreeEntries for DocumentTreeLabels<'_> {
             crate::render::Decorations::Terminal,
             self.keyword_markers,
         );
-        let mut text = strip_ansi(rendered.lines.first().map_or("", String::as_str));
+        let mut text = crate::text::strip_ansi(rendered.lines.first().map_or("", String::as_str));
         if let Some(fold) = self.tree.folded.get(self.outline[node].offset) {
             text.push_str(fold.mark());
         }

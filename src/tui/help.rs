@@ -681,7 +681,7 @@ mod tests {
         let text: Vec<String> = app
             .rows()
             .iter()
-            .map(|line| super::super::strip_ansi(line))
+            .map(|line| crate::text::strip_ansi(line))
             .collect();
         assert!(text.iter().any(|row| row.contains("*help*")), "{text:#?}");
     }

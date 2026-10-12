@@ -3,7 +3,7 @@
 use super::support::{app, narrowing_command, outline_offset};
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
-use crate::tui::{strip_ansi, App, InitialTarget, JumpTarget};
+use crate::tui::{App, InitialTarget, JumpTarget};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -246,7 +246,7 @@ fn org_tree_search_places_its_match_by_the_jump_rule() {
         }
         let height = app.viewport_height();
         let tree = app.tree_cache.as_ref().unwrap();
-        assert!(strip_ansi(&tree.lines[tree.cursor]).contains(query));
+        assert!(crate::text::strip_ansi(&tree.lines[tree.cursor]).contains(query));
         assert_eq!(tree.cursor - tree.top, placed_row(height, fits), "{query}");
     }
 }

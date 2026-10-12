@@ -1,6 +1,6 @@
 //! Ring order, labels, asynchronous preparation and parity.
 
-use crate::tui::{strip_ansi, App, Canvas};
+use crate::tui::{App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 use std::path::Path;
 
@@ -180,7 +180,7 @@ fn mark_picker_shows_marked_body_line_and_searches_it() {
             ),
         )
         .unwrap();
-    let screen = crate::tui::strip_ansi(&drawn.ansi());
+    let screen = crate::text::strip_ansi(&drawn.ansi());
     assert!(screen.contains("Second unique line"));
     assert!(screen.contains("· Child"));
     // The preview of the mark lands on its line, which it highlights.
@@ -543,7 +543,7 @@ fn mark_labels_for_other_files_load_off_the_ui_thread() {
     let key = (path.clone(), None);
     let colored = crate::tui::mark_picker::colored_mark_line(&picker.sources[&key], 2, 80).unwrap();
     assert!(colored.contains("\x1b["));
-    assert_eq!(strip_ansi(&colored), "fn second() {}");
+    assert_eq!(crate::text::strip_ansi(&colored), "fn second() {}");
     std::fs::remove_file(path).unwrap();
 }
 
@@ -558,7 +558,9 @@ fn mark_rows_start_at_their_own_block_only() {
         None,
     );
     assert_eq!(source.blocks, vec![(1, 3)]);
-    let row = strip_ansi(&crate::tui::mark_picker::colored_mark_line(&source, 4, 80).unwrap());
+    let row = crate::text::strip_ansi(
+        &crate::tui::mark_picker::colored_mark_line(&source, 4, 80).unwrap(),
+    );
     assert!(row.contains("plain emph line"), "{row:?}");
     // A longer fence holds a shorter one.
     let nested = "````\n```\ninside\n````\n";
@@ -577,7 +579,9 @@ fn mark_rows_start_at_their_own_block_only() {
     );
     assert_eq!(source.blocks, vec![(2, 4)]);
     let row = crate::tui::mark_picker::colored_mark_line(&source, 3, 80).unwrap();
-    assert!(strip_ansi(&row).contains("fn colored()"));
-    let text = strip_ansi(&crate::tui::mark_picker::colored_mark_line(&source, 5, 80).unwrap());
+    assert!(crate::text::strip_ansi(&row).contains("fn colored()"));
+    let text = crate::text::strip_ansi(
+        &crate::tui::mark_picker::colored_mark_line(&source, 5, 80).unwrap(),
+    );
     assert!(text.contains("text after"));
 }
