@@ -16,6 +16,10 @@ architecture are parked (=:parked:= tag) after the backlog survey of 2026-10-05;
 nothing below depends on them. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies architectural contracts; cards supply live gates.
 
+The user-directed priority is to continue the [[file:../C501/index.org][C501]]
+cleanup and refactoring after the stage-wait fixes. Take the TUI module-boundary
+cards before feature work, beginning with [[file:../C503/index.org][C503]].
+
 The core stream works on one card at a time. Review and test each coherent change, integrate
 frequently, and use roughly an hour as a checkpoint against rabbit holes.
 Some redesign is expected. Move on when the redesign no longer makes sense,
@@ -88,22 +92,7 @@ Stage waiting (one group):
 
 
 
-** 3. User requests and decided designs
-
-:PROPERTIES:
-:ID: org:01a10f11-a84b-725d-a015-f97fcce337f3
-:ADDED: [2026-10-05 Mon 19:36]
-:END:
-
-- [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose stay plain (decided).
-- [[file:../C340/index.org][C340]] — Sticky header instead of an empty header line (decided).
-- [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).
-- [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
-- [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
-- [[file:../C23/index.org][C23]] — Anchor backlinks.
-- [[file:../C516/index.org][C516]] — Folded point shows on its own heading (needs the user's decision).
-
-** 4. TUI module boundaries
+** 3. TUI module boundaries
 :PROPERTIES:
 :ID: org:01a12927-7438-77b6-8919-0bd9fa981147
 :ADDED: [2026-10-10 Sat 21:10]
@@ -117,6 +106,21 @@ each deletes its own import-guard allowlist entries.
 - [[file:../C504/index.org][C504]] — App method ledger and window adapter placement.
 - [[file:../C506/index.org][C506]] — Explicit buffer interpretation access.
 - [[file:../C507/index.org][C507]] — First leaf workspace crate, after C503 empties a boundary's allowlist.
+
+** 4. User requests and decided designs
+
+:PROPERTIES:
+:ID: org:01a10f11-a84b-725d-a015-f97fcce337f3
+:ADDED: [2026-10-05 Mon 19:36]
+:END:
+
+- [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose stay plain (decided).
+- [[file:../C340/index.org][C340]] — Sticky header instead of an empty header line (decided).
+- [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).
+- [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
+- [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
+- [[file:../C23/index.org][C23]] — Anchor backlinks.
+- [[file:../C516/index.org][C516]] — Folded point shows on its own heading (needs the user's decision).
 
 ** 5. Remaining fixes
 :PROPERTIES:
