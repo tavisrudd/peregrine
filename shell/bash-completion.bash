@@ -4,20 +4,31 @@
 
 _OV_PICK_SHELL_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-# Explicit path-array action. Content locations become their containing files;
-# directories pass through with exact path bytes, order and duplicates.
-ov_pick_files() {
-    OV_PICK_FILES=()
+# Decode one picker result batch into the caller's named array. In locations
+# mode, typed locations retain their line and column after the raw path.
+_ov_pick_results() {
+    local mode=$1 array_name=$2
+    shift 2
+    # The nameref writes the result into the caller's array.
+    # shellcheck disable=SC2034
+    local -n picked=$array_name
+    picked=()
     local scratch status
+    local -a decoder_args=()
+    case $mode in
+        paths) ;;
+        locations) decoder_args=(--preserve-locations) ;;
+        *) return 2 ;;
+    esac
     scratch=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/ov-pick.XXXXXXXX") || return 2
     if ! (umask 077; : > "$scratch/results"; : > "$scratch/arguments"); then
         command rm -rf -- "$scratch"
         return 2
     fi
     if command "${OV_PICK_COMMAND:-ov}" pick --format jsonl --types file,directory,location "$@" > "$scratch/results"; then
-        if "${OV_PICK_PYTHON:-python3}" "$_OV_PICK_SHELL_DIR/pick-files.py" \
+        if "${OV_PICK_PYTHON:-python3}" "$_OV_PICK_SHELL_DIR/pick-files.py" "${decoder_args[@]}" \
             < "$scratch/results" > "$scratch/arguments"; then
-            if mapfile -d '' -t OV_PICK_FILES < "$scratch/arguments"; then
+            if mapfile -d '' -t picked < "$scratch/arguments"; then
                 status=0
             else
                 status=2
@@ -29,8 +40,16 @@ ov_pick_files() {
         status=$?
     fi
     command rm -rf -- "$scratch"
-    (( status == 0 )) || OV_PICK_FILES=()
+    # Clear the caller's array through its nameref on any failure.
+    # shellcheck disable=SC2034
+    (( status == 0 )) || picked=()
     return "$status"
+}
+
+# Explicit path-array action. Content locations become their containing files;
+# directories pass through with exact path bytes, order and duplicates.
+ov_pick_files() {
+    _ov_pick_results paths OV_PICK_FILES "$@"
 }
 
 _ov_completion_fallback() {
@@ -50,6 +69,8 @@ _ov_completion_context() {
 
 _ov_completion_splice() {
     local LC_ALL=C before=$1 after=$2 cur=$3 prefix=$4 path_root=$5 brace_prefix=${6-} cwd_root=${7-}
+    local array_name=${8:-OV_PICK_FILES}
+    local -n selected_paths=$array_name
     local words='' path word suffix lookup_prefix=$path_root home_root=${HOME-}
     while [[ "$home_root" != / && "$home_root" == */ ]]; do
         home_root=${home_root%/}
@@ -63,7 +84,7 @@ _ov_completion_splice() {
     while [[ "$cwd_root" != / && "$cwd_root" == */ ]]; do
         cwd_root=${cwd_root%/}
     done
-    for path in "${OV_PICK_FILES[@]}"; do
+    for path in "${selected_paths[@]}"; do
         if [[ -n "$brace_prefix" ]]; then
             if [[ "$path" == "${lookup_prefix%/}" ]]; then
                 suffix='.'
@@ -278,12 +299,15 @@ _ov_smart_completion() {
             *) printf '%s\n' "$READLINE_LINE" ;;
         esac
     fi
-    local args=(--height=auto "$directory" --query "$query")
-    if ov_pick_files "${args[@]}"; then
+    # The array is populated by the nameref in _ov_pick_results.
+    # shellcheck disable=SC2034
+    local -a tokens=()
+    local args=(--height=auto "$directory" --query "$query" --resume "$directory/$query")
+    if _ov_pick_results locations tokens "${args[@]}"; then
         if [[ -n "$brace_prefix" ]]; then
-            _ov_completion_splice "$brace_before" "$_ov_after" "$brace_cur" '' "$path_root" "$brace_prefix" "$invocation_cwd"
+            _ov_completion_splice "$brace_before" "$_ov_after" "$brace_cur" '' "$path_root" "$brace_prefix" "$invocation_cwd" tokens
         else
-            _ov_completion_splice "$_ov_before" "$_ov_after" "$_ov_cur" "$prefix" "$path_root" '' "$invocation_cwd"
+            _ov_completion_splice "$_ov_before" "$_ov_after" "$_ov_cur" "$prefix" "$path_root" '' "$invocation_cwd" tokens
         fi
     fi
 }

@@ -45,6 +45,8 @@ pub(crate) struct Options {
     pub(crate) types: Types,
     pub(crate) invocation_cwd: PathBuf,
     pub(crate) initial_query: String,
+    /// Raw shell token used only to seed a location-aware picker startup.
+    pub(crate) resume: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -290,6 +292,7 @@ mod tests {
             types: Types::DEFAULT,
             invocation_cwd: cwd.to_owned(),
             initial_query: String::new(),
+            resume: None,
         }
     }
     fn candidate(target: Target) -> Arc<Candidate> {

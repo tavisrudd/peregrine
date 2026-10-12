@@ -160,6 +160,9 @@ struct PickCli {
     /// Initial directory query; content queries start with individual matching lines
     #[arg(long, value_name = "QUERY", default_value = "")]
     query: String,
+    /// Resume a file or physical source location from a shell completion token
+    #[arg(long, value_name = "PATH[:LINE[:COLUMN]]")]
+    resume: Option<PathBuf>,
     /// Accept only the focused result, without multi-selection
     #[arg(long)]
     single: bool,
@@ -254,8 +257,15 @@ impl PickCli {
                 PickFormat::Paths0 => crate::pick::Format::Paths0,
             },
             types,
-            invocation_cwd,
+            invocation_cwd: invocation_cwd.clone(),
             initial_query: self.query,
+            resume: self.resume.map(|path| {
+                if path.is_absolute() {
+                    path
+                } else {
+                    invocation_cwd.join(path)
+                }
+            }),
         };
         tui::faces::load_user_faces();
         match tui::run_pick(launch, options, self.height)? {

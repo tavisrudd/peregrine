@@ -1759,6 +1759,7 @@ mod tests {
                 types: crate::pick::Types::FILE,
                 invocation_cwd: fixture.root.clone(),
                 initial_query: "a.org".to_owned(),
+                resume: None,
             }));
         settle(&mut runtime, opening);
         let owner = runtime.navigation.selected_window_ref();

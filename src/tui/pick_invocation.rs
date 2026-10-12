@@ -283,6 +283,7 @@ mod tests {
             types: pick::Types::DEFAULT,
             invocation_cwd: root.to_owned(),
             initial_query: "agents-guide".to_owned(),
+            resume: None,
         }));
         configure(&mut nav);
         loop {

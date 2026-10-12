@@ -50,9 +50,37 @@ location, extend the existing CLI/navigation target and preview interfaces;
 read their routed contexts and select those allowed paths before implementation.
 Do not add a separate shell preview or duplicate location formatting.
 
+Allowed Rust and terminal-test paths:
+- [[file-rev:4a72d2f0:src/navigation_target.rs][Shared navigation targets]].
+- [[file-rev:4a72d2f0:src/cli.rs][CLI parser]] and [[file-rev:4a72d2f0:src/pick.rs][picker transport]].
+- [[file-rev:4a72d2f0:src/tui/entry_view.rs][Entry controller]] and [[file-rev:4a72d2f0:src/tui/entry_view/selection.rs][selection adapter]].
+- [[file-rev:4a72d2f0:src/tui/frame_state.rs][Frame fixtures]] and [[file-rev:4a72d2f0:src/tui/pick_invocation.rs][invocation fixtures]].
+- [[file-rev:4a72d2f0:scripts/pick_cli_check.py][Terminal regressions]].
+- [[file-rev:4a72d2f0:src/resource.rs][Physical source coordinates]].
+- [[file:../C306/index.org][Ownership ledger]] for the startup candidate lifetime.
+
+The source-coordinate inverse is shared with subsequent command-line landing.
+The parser gives an existing complete filename precedence
+over a suffix, then chooses the longest existing file prefix. Coordinates are
+positive, one-based lines and Unicode scalar columns. Unresolved resume seeds
+remain ordinary queries.
+
+The entry window owns a startup location override containing a validated source
+hint and the same selection candidate used by acceptance. Preparation workers
+resolve bytes and file revision under the existing opening owner and generation.
+Preview and acceptance consume that one override. Query edits and selection
+movement revoke it; replacement or cancellation cannot restore revoked state.
+Producer rows retain their original identities. This extends shared startup and
+selection contracts rather than adding a mode-specific preview.
+
+Typed location results always contain a line and column, so direct completion
+inserts both. Line-only suffixes are accepted as resume inputs. The explicit
+=ov_pick_files= array keeps its existing path-only contract.
+
 Gate:
-- Preserve file, directory and location kinds from typed results. Insert both
-  line-only and line/column tokens without losing their location suffixes.
+- Preserve file, directory and location kinds from typed results. Insert typed
+  line/column results without losing suffixes; accept both line-only and
+  line/column resume tokens.
 - Resume completion on an inserted location token at its file and position,
   with the preview landed there and a useful retained selection/query.
 - Keep literal filenames ending in =:3= or =:3:7= distinct from location
@@ -64,14 +92,50 @@ Gate:
 - Run wrapper/code/docs checks and desktop/phone interactive Bash acceptance
   and resume checks. Compare affected startup/input paths when changed.
 
-* TODO Preserve and resume shell picker locations
+* DONE Preserve and resume shell picker locations
 :PROPERTIES:
 :ID: org:01a1316b-4db9-70cb-92ca-cdbcb89eaaf7
 :ADDED: [2026-10-12 Mon 11:41]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 12:39] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
-Define the inserted location-token and resume contract, preserve typed
-coordinates through shell formatting, and carry the resumed target through the
-shared picker startup and preview capabilities. Add coverage for both suffix
-forms, literal colon names, exact insertion and returning to the supplied
-location without changing unrelated completion behavior.
+Direct completion retains typed locations as =file:line:column= through the
+existing quoting and insertion path. The explicit =ov_pick_files= array still
+returns containing-file paths. Both actions share invocation and bounded JSONL
+validation, preserving ordered exact path bytes without inferring locations from
+filename spelling.
+
+=--resume= accepts line-only and line/column tokens in the existing supported
+shell seed contexts. Existing complete files take precedence over numeric
+suffixes, followed by the longest existing file prefix. The picker selects the
+file and resolves a clamped Unicode scalar coordinate against a worker-loaded
+snapshot. Preview, Enter and Tab collection share its stamped candidate. Query
+edits, selection movement and reset discard that intent. Progressive discovery
+cannot preview or accept an unrelated row, and deferred Enter stays latched
+without repeatedly producing events. Unreadable or oversized recognized targets
+report an error instead of dropping coordinates. Quoted and complex shell
+contexts retain their existing completion fallback.
+
+Workspace formatting, tests and Clippy passed. Shell contracts cover location
+preservation separately from the path-array API, including cancellation, exact
+bytes, prefix spelling and quoting. Real terminal checks at widths 100 and 54
+verified distant preview landing, location collection, query changes, first-prompt
+Enter, and Bash acceptance, resumption and cancellation. Opened screenshots
+confirmed both layouts. The host rejects non-UTF-8 filenames; decoder and splice
+byte tests run, while physical raw-name fixtures are conditional on filesystem
+support.
+
+A release comparison against =4a72d2f0= used Rust 1.99.0, CPU 18, six interleaved
+control/candidate/null orders and discarded warmups. README output matched;
+per-copy instruction medians changed by +0.15% at width 100 and +0.05% at width
+54, within layout and null variation. Standalone startup screens matched, with
+no blank startup query frames. Listing readiness changed by -0.6% and -0.2%;
+preview readiness by +0.1% and +0.5%, inside the null variation. These terminal
+observations include scheduling and response costs and establish no physical
+input or SSH latency floor. The comparison occurred within the first hour of
+active work. The checker now enforces balanced arm orders and tolerates only
+the spent-stdin pipe closure race; result and terminal assertions remain strict.

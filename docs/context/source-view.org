@@ -65,6 +65,10 @@ document facade. Resize continues to retain source caches and native owners.
   physical coordinates for worker-produced search hints and preview marks. EOF
   after a trailing newline names the next physical line even when no display row
   exists there; byte proof remains independent of row clipping.
+  =ResourceData::byte_at_line_column= supplies the shared inverse for physical
+  startup coordinates, counting Unicode scalars and clamping past line ends
+  before a CRLF terminator. Picker resume uses this raw resource mapping
+  rather than deriving bytes from displayed rows.
   Controller snapshots instead retain an opaque content version and generic
   snapshot authority, with no invented disk stamp. Optional provider source
   origins do not turn the immutable snapshot into a local file.

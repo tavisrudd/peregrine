@@ -245,10 +245,20 @@ Unsupported contexts delegate to =fzf_bash_completion= when present.
 
 [[file-rev:e1087b46:shell/pick-files.py][The typed result consumer]] preflights bounded version-1 JSONL using authoritative
 base64 path bytes before emitting NUL-delimited arguments. The wrapper explicitly
-requests every type it consumes. Its containing-file conversion accepts typed
-file and location records, passes directories through, and never
-parses numeric filename suffixes. The Bash array retains raw absolute paths,
-order and duplicates. In Readline, paths under the physical shell invocation
+requests every type it consumes. The shared decoder retains typed location
+coordinates for direct completion and converts them to containing-file paths
+for the explicit =ov_pick_files= array. It never infers a location from numeric
+filename suffixes. Both actions preserve exact path bytes, order and duplicates.
+Direct completion supplies its expanded seed through =--resume=. The neutral
+navigation target parser gives existing complete filenames precedence, then
+uses the longest existing file prefix for positive line and column suffixes.
+Unresolved seeds keep the ordinary query. Picker preparation resolves a stamped
+source hint on its worker; the window uses one startup candidate for preview
+and acceptance, revoking it on query edits or selection movement. Recognized
+locations that cannot be validated fail explicitly; they do not become file
+results.
+
+In Readline, paths under the physical shell invocation
 directory use relative spelling first, even when a typed path seed changed the
 picker root. An exact cwd result is =.=, and a leading-dash relative path starts
 with =./=. Brace items retain their typed common prefix. Other paths under home

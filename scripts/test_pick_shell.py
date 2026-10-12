@@ -28,6 +28,10 @@ def records(values):
     return b"".join(json.dumps(value).encode() + b"\n" for value in values)
 
 
+def resume_path(directory, query):
+    return (directory.rstrip("/") or "/") + ("" if directory == "/" else "/") + query
+
+
 class ResultConversion(unittest.TestCase):
     def test_containing_files_keep_exact_bytes_and_numeric_filename_suffixes(self):
         paths = [b"/tmp/a:3:7", b"/tmp/quote' space\nline", b"/tmp/raw-\xff"]
@@ -40,6 +44,21 @@ class ResultConversion(unittest.TestCase):
         self.assertEqual(helper.convert(records([record(paths[0], "directory"),
                                                  record(paths[1], "file")])),
                          b"\0".join(paths) + b"\0")
+
+    def test_only_typed_locations_gain_coordinates_in_preservation_mode(self):
+        paths = [b"/tmp/a:3:7", b"/tmp/raw-\xff", b"/tmp/folder"]
+        values = [record(paths[0]), record(paths[1], "location"),
+                  record(paths[2], "directory")]
+        self.assertEqual(helper.convert(records(values), preserve_locations=True),
+                         b"\0".join([paths[0], paths[1] + b":3:7", paths[2]]) + b"\0")
+
+    def test_cli_preservation_mode_still_preflights_before_output(self):
+        result = subprocess.run(["python3", str(ROOT / "shell/pick-files.py"),
+                                 "--preserve-locations"],
+                                input=records([record(b"/tmp/good", "location"), {}]),
+                                capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, b"")
 
     def test_malformed_batches_are_rejected_before_output(self):
         good = record(b"/tmp/file")
@@ -62,6 +81,13 @@ class ResultConversion(unittest.TestCase):
                                 input=records([record(b"/tmp/good"), {}]), capture_output=True)
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, b"")
+
+    def test_default_cli_mode_keeps_locations_as_containing_paths(self):
+        result = subprocess.run(["python3", str(ROOT / "shell/pick-files.py")],
+                                input=records([record(b"/tmp/file", "location")]),
+                                capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, b"/tmp/file\0")
 
 
 class BashCompletion(unittest.TestCase):
@@ -94,33 +120,62 @@ READLINE_LINE=$OV_TEST_LINE
 READLINE_POINT=$OV_TEST_POINT
 ''' + extra + '''
 _ov_smart_completion
-printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@]}"
+printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback"
 '''
         result = subprocess.run(["bash", "--noprofile", "--norc", "-c", script, "test",
                                  str(ROOT / "shell/bash-completion.bash")], env=env, cwd=cwd, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout[:-1].split(b"\0")
 
+    def test_ov_pick_files_keeps_path_only_location_results(self):
+        selected = [b"/tmp/a:3:7", b"/tmp/raw-\xff"]
+        self.result_file.write_bytes(records([record(selected[0], "location"),
+                                              record(selected[1], "location")]))
+        env = dict(os.environ, OV_PICK_COMMAND=str(self.stub), OV_TEST_RESULTS=str(self.result_file),
+                   OV_TEST_ARGS=str(self.args_file), OV_TEST_STATUS="0")
+        script = '''source "$1"
+ov_pick_files /tmp --query test
+printf '%s\\0' "${OV_PICK_FILES[@]}"
+'''
+        result = subprocess.run(["bash", "--noprofile", "--norc", "-c", script, "test",
+                                 str(ROOT / "shell/bash-completion.bash")],
+                                env=env, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, b"\0".join(selected) + b"\0")
+        self.assertEqual(json.loads(self.args_file.read_text()),
+                         ["pick", "--format", "jsonl", "--types", "file,directory,location",
+                          "/tmp", "--query", "test"])
+
     def test_partial_word_replacement_quoted_files_and_suffix_preservation(self):
         paths = [b"/tmp/a:3:7", b"/tmp/x';touch sentinel", b"/tmp/raw-\xff", b"/tmp/line\nbreak"]
         state = self.run_completion("printf old suffix", point=len("printf old"),
                                     paths=[record(path, "location") for path in paths])
         self.assertEqual(state[2], b"0")
-        self.assertEqual(state[3:], paths)
-        self.assertTrue(state[0].startswith(b"printf /tmp/a:3:7 "))
+        selected = [path + b":3:7" for path in paths]
+        self.assertTrue(state[0].startswith(b"printf /tmp/a:3:7:3:7 "))
         self.assertTrue(state[0].endswith(b" suffix"))
         # Execute only the resulting printf test line to prove shell quoting.
         args = state[0][len(b"printf "):-len(b" suffix")]
         check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args], capture_output=True)
-        self.assertEqual(check.stdout, b"\0".join(paths) + b"\0")
-        self.assertEqual(json.loads(self.args_file.read_text()), ["pick", "--format", "jsonl", "--types", "file,directory,location", "--height=auto", str(ROOT), "--query", "old"])
+        self.assertEqual(check.stdout, b"\0".join(selected) + b"\0")
+        self.assertEqual(json.loads(self.args_file.read_text()), ["pick", "--format", "jsonl", "--types", "file,directory,location", "--height=auto", str(ROOT), "--query", "old", "--resume", str(ROOT / "old")])
+
+    def test_resume_tokens_keep_suffixes_in_the_expanded_seed(self):
+        target = self.base / "target.txt"
+        target.write_text("first\nsecond\n")
+        for suffix in (":2", ":2:3"):
+            state = self.run_completion("echo " + str(target) + suffix,
+                                        paths=[record(os.fsencode(target), "location")])
+            arguments = json.loads(self.args_file.read_text())
+            self.assertEqual(arguments[-4:], ["--query", "target.txt" + suffix,
+                                              "--resume", str(target) + suffix])
+            self.assertTrue(state[0].endswith(b"target.txt:3:7"), state[0])
 
     def test_cancel_and_malformed_result_leave_readline_unchanged(self):
         for status, paths in [(1, [record(b"/tmp/ignored")]), (2, [record(b"/tmp/ignored")]),
                               (0, [{}])]:
             state = self.run_completion("echo old", status=status, paths=paths)
             self.assertEqual(state[:3], [b"echo old", b"8", b"0"])
-            self.assertEqual(state[3:], [])
 
     def test_command_flags_quoted_context_and_directory_commands_delegate(self):
         for line in ["", "ech", "echo --flag", "cd partial", "pushd partial",
@@ -139,27 +194,27 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
             state = self.run_completion(line, paths=[record(selected)])
             self.assertEqual(state[0], ('echo "' + expr + '"/nested/a\\ name:3:7').encode())
             self.assertEqual(json.loads(self.args_file.read_text()),
-                             ["pick", "--format", "jsonl", "--types", "file,directory,location", "--height=auto", str(nested), "--query", "par"])
+                             ["pick", "--format", "jsonl", "--types", "file,directory,location", "--height=auto", str(nested), "--query", "par", "--resume", str(nested / "par")])
 
     def test_environment_prefix_keeps_unresolved_suffix_as_query(self):
         state = self.run_completion("echo $OV_TEST_ROOT/sr/tu/bu/",
                                     paths=[record(os.fsencode(self.base / "selected"))])
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                         [str(self.base.resolve()), "--query", "sr/tu/bu/"])
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                         [str(self.base.resolve()), "--query", "sr/tu/bu/", "--resume", resume_path(str(self.base.resolve()), "sr/tu/bu/")])
         self.assertEqual(state[0], b'echo "$OV_TEST_ROOT"/selected')
 
     def test_home_and_absolute_seeds_keep_missing_components(self):
         state = self.run_completion("echo ~/missing-one/missing-two/",
                                     paths=[record(os.fsencode(Path.home() / "selected"))],
                                     extra=f'HOME="{Path.home()}"')
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                         [str(Path.home().resolve()), "--query", "missing-one/missing-two/"])
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                         [str(Path.home().resolve()), "--query", "missing-one/missing-two/", "--resume", resume_path(str(Path.home().resolve()), "missing-one/missing-two/")])
         self.assertEqual(state[0], b"echo ~/selected")
 
         state = self.run_completion("echo /ov-c484-missing/one/two/",
                                     paths=[record(b"/selected")])
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                         ["/", "--query", "ov-c484-missing/one/two/"])
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                         ["/", "--query", "ov-c484-missing/one/two/", "--resume", "//ov-c484-missing/one/two/"])
         self.assertEqual(state[0], b"echo /selected")
 
     def test_unicode_prefix_obeys_readline_byte_offsets(self):
@@ -186,11 +241,9 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         state = self.run_completion("echo $OV_TEST_ROOT/par", paths=[record(selected)],
                                     extra='OV_TEST_ROOT+="/"')
         self.assertEqual(state[0], b'echo "$OV_TEST_ROOT"/selected')
-        self.assertEqual(state[3:], [selected])
         state = self.run_completion("echo ${OV_TEST_ROOT}/par", paths=[record(b"/selected")],
                                     extra='OV_TEST_ROOT=/')
         self.assertEqual(state[0], b'echo "${OV_TEST_ROOT}"/selected')
-        self.assertEqual(state[3:], [b"/selected"])
 
     def test_all_home_paths_use_expandable_tilde_and_keep_exact_arguments(self):
         home = Path.home()
@@ -202,7 +255,6 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         state = self.run_completion("printf old", paths=[record(path, kind)
                                                            for path, kind in zip(paths, kinds)],
                                     extra=f'HOME="{home}"')
-        self.assertEqual(state[3:], paths)
         args = state[0][len(b"printf "):]
         self.assertTrue(args.startswith(b"~/ ~/"), args)
         self.assertNotIn(b"\\~/", args)
@@ -213,7 +265,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args],
                                env=dict(os.environ, HOME=str(home)), capture_output=True)
         self.assertEqual(check.returncode, 0, check.stderr)
-        expected = [paths[0] + b"/", *paths[1:]]
+        expected = [paths[0] + b"/", paths[1], paths[2] + b":3:7", *paths[3:]]
         self.assertEqual(check.stdout, b"\0".join(expected) + b"\0")
 
     def test_invocation_directory_paths_are_relative_before_home_abbreviation(self):
@@ -230,17 +282,16 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         state = self.run_completion("echo /tmp/", paths=[record(path, kind)
                                                           for path, kind in zip(paths, kinds)],
                                     cwd=cwd, extra=f'HOME="{home}"')
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                         ["/tmp", "--query", ""])
-        self.assertEqual(state[3:], paths)
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                         ["/tmp", "--query", "", "--resume", "/tmp/"])
         args = state[0][len(b"echo "):]
-        self.assertEqual(args, b". space\\ folder/file $'space folder/quote\\'\\nraw-\\377' "
+        self.assertEqual(args, b". space\\ folder/file $'space folder/quote\\'\\nraw-\\377:3:7' "
                                b"./-leading ~/" + os.fsencode(cwd.parent.relative_to(home))
                                + b"/work-sibling/file /tmp/outside\\ file")
         check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + args],
                                cwd=cwd, env=dict(os.environ, HOME=str(home)), capture_output=True)
         self.assertEqual(check.returncode, 0, check.stderr)
-        expected = [b".", b"space folder/file", b"space folder/quote'\nraw-\xff",
+        expected = [b".", b"space folder/file", b"space folder/quote'\nraw-\xff:3:7",
                     b"./-leading", paths[4], b"/tmp/outside file"]
         self.assertEqual(check.stdout, b"\0".join(expected) + b"\0")
 
@@ -255,21 +306,22 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
                     state = self.run_completion("echo " + prefix + query, paths=[record(chosen)])
                     self.assertEqual(json.loads(self.args_file.read_text()),
                                      ["pick", "--format", "jsonl", "--types", "file,directory,location",
-                                      "--height=auto", str(folder.resolve()), "--query", query])
+                                      "--height=auto", str(folder.resolve()), "--query", query,
+                                      "--resume", resume_path(str(folder.resolve()), query)])
                     self.assertEqual(state[0], ("echo " + prefix + "chosen\\ file").encode())
         home_path = "~/" + str(folder.relative_to(Path.home())) + "/"
         state = self.run_completion("echo " + home_path + "part", paths=[record(chosen)],
                                     extra=f'HOME="{Path.home()}"')
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                         [str(folder.resolve()), "--query", "part"])
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                         [str(folder.resolve()), "--query", "part", "--resume", resume_path(str(folder.resolve()), "part")])
         self.assertEqual(state[0], ("echo " + home_path + "chosen\\ file").encode())
         state = self.run_completion("echo ~/", paths=[record(os.fsencode(Path.home() / "chosen"))],
                                     extra=f'HOME="{Path.home()}"')
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                         [str(Path.home().resolve()), "--query", ""])
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                         [str(Path.home().resolve()), "--query", "", "--resume", resume_path(str(Path.home().resolve()), "")])
         self.assertEqual(state[0], b"echo ~/chosen")
         state = self.run_completion("echo /", paths=[record(b"/chosen")])
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:], ["/", "--query", ""])
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:], ["/", "--query", "", "--resume", "//"])
         self.assertEqual(state[0], b"echo /chosen")
 
     def test_brace_item_uses_common_directory_and_query_at_cursor(self):
@@ -281,8 +333,8 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
             before = "printf " + directory + "/{summary.rs," + query
             state = self.run_completion(before + "} tail", point=len(before.encode()),
                                         paths=[record(path) for path in paths])
-            self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                             [str(folder.resolve()), "--query", query])
+            self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                             [str(folder.resolve()), "--query", query, "--resume", resume_path(str(folder.resolve()), query)])
             expected = "printf " + directory + "/{summary.rs,chosen\\ file,a\\,b} tail"
             self.assertEqual(state[0], expected.encode())
             args = state[0][len(b"printf "):-len(b" tail")]
@@ -314,8 +366,8 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         chosen = os.fsencode(folder / "chosen file")
         state = self.run_completion(before + "}", point=len(before.encode()),
                                     paths=[record(chosen)], extra=f'HOME="{Path.home()}"')
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                         [str(folder.resolve()), "--query", "q"])
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                         [str(folder.resolve()), "--query", "q", "--resume", resume_path(str(folder.resolve()), "q")])
         self.assertEqual(state[0], (f"echo ~/{relative}/{{first,chosen\\ file}}").encode())
 
     def test_slashless_environment_expression_still_delegates(self):
@@ -327,8 +379,8 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
     def test_missing_path_uses_its_longest_existing_directory(self):
         state = self.run_completion("echo " + str(self.base / "missing") + "/part")
         self.assertEqual(state[2], b"0")
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                         [str(self.base.resolve()), "--query", "missing/part"])
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                         [str(self.base.resolve()), "--query", "missing/part", "--resume", resume_path(str(self.base.resolve()), "missing/part")])
 
     def test_unresolved_abbreviated_seed_stays_a_cwd_query(self):
         project = self.base / "project"
@@ -338,10 +390,9 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         nested.mkdir()
         selected = os.fsencode(nested / "src" / "tui" / "buffer.rs")
         state = self.run_completion("echo sr/tu/bu/", paths=[record(selected)], cwd=nested)
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                         [str(nested.resolve()), "--query", "sr/tu/bu/"])
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                         [str(nested.resolve()), "--query", "sr/tu/bu/", "--resume", resume_path(str(nested.resolve()), "sr/tu/bu/")])
         self.assertEqual(state[0], b"echo src/tui/buffer.rs")
-        self.assertEqual(state[3:], [selected])
 
     def test_existing_prefix_keeps_full_fuzzy_remainder(self):
         project = self.base / "project"
@@ -349,8 +400,8 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback" "${OV_PICK_FILES[@
         source.mkdir(parents=True)
         selected = os.fsencode(source / "tui" / "buffer.rs")
         state = self.run_completion("echo src/tu/bu/", paths=[record(selected)], cwd=project)
-        self.assertEqual(json.loads(self.args_file.read_text())[-3:],
-                         [str(source.resolve()), "--query", "tu/bu/"])
+        self.assertEqual(json.loads(self.args_file.read_text())[-5:],
+                         [str(source.resolve()), "--query", "tu/bu/", "--resume", resume_path(str(source.resolve()), "tu/bu/")])
         self.assertEqual(state[0], b"echo src/tui/buffer.rs")
 
 

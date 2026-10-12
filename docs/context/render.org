@@ -406,6 +406,8 @@ inputs count toward the query byte budget.
   loader validates ordinary disk bytes against the opened descriptor and current
   path before constructing this snapshot. UTF-8
   validity is decided once; text access does not rescan bytes.
+  Physical startup coordinates use the same =ResourceData::byte_at_line_column=
+  inverse as literal source views; rendered rows grant no source authority.
   =SharedText= borrows validated resource storage or moves owned prepared text
   into shared backing. Its sections retain a range without copying text.
   Controller resources also carry an opaque snapshot version, optional source

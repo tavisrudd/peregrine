@@ -120,6 +120,7 @@ impl EntryWindow {
     pub(in crate::tui) fn pick_ready(&self) -> bool {
         self.selection_ready()
             && !self.opening_pending()
+            && !self.startup_location_pending()
             && !(self.selected_target().is_none() && self.discovery_pending())
     }
     pub(in crate::tui) fn defer_pick_accept(&mut self) {
@@ -137,6 +138,12 @@ impl EntryWindow {
         (self.query_generation, self.selected)
     }
     pub(in crate::tui) fn focused_candidate(&self) -> Option<Arc<Candidate>> {
+        if let Some(location) = self.active_startup_location() {
+            return Some(location.candidate.clone());
+        }
+        if self.startup_location.is_some() {
+            return None;
+        }
         self.selectable
             .get(self.selected)
             .and_then(|row| self.projection.rows.get(*row))
@@ -261,12 +268,7 @@ impl EntryWindow {
                     self.pending_selection = Some(command);
                     return true;
                 }
-                let row = self
-                    .selectable
-                    .get(self.selected)
-                    .and_then(|row| self.projection.rows.get(*row));
-                let candidate = row.and_then(|row| row.candidate.as_ref()).cloned();
-                let Some(candidate) = candidate else {
+                let Some(candidate) = self.focused_candidate() else {
                     self.collection_error = Some("This entry cannot be collected".to_owned());
                     return true;
                 };

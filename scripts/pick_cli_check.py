@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import errno
 import fcntl
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -59,8 +61,11 @@ class Picker(Viewer):
             env=env, preexec_fn=attach_terminal, pass_fds=(slave,))
         os.close(slave)
         # The caller's input is deliberately a spent pipe, never key input.
-        self.process.stdin.write(b"not picker candidates\n")
-        self.process.stdin.close()
+        # The child may already have replaced stdin with its controlling tty.
+        with contextlib.suppress(BrokenPipeError):
+            self.process.stdin.write(b"not picker candidates\n")
+        with contextlib.suppress(BrokenPipeError):
+            self.process.stdin.close()
         self.process.stdin = None
         self.screen = pyte.Screen(width, HEIGHT)
         self.stream = pyte.ByteStream(self.screen)
@@ -178,6 +183,35 @@ def preview_click_and_commands(binary, fixture, width, scratch):
         view.wait_text("Search:")
         view.execute("picker-cancel")
         assert view.finish(status=1) == b""
+
+
+
+def resume_location(binary, fixture, width, scratch):
+    target = fixture / "resume.txt"
+    target.write_text("".join(f"ROW_{line:03d} αβ target\n" for line in range(1, 81)))
+    for suffix, column in ((":65", 1), (":65:11", 11)):
+        with Picker(binary, [str(fixture), "--query", "resume.txt" + suffix,
+                             "--resume", str(target) + suffix, "--format", "jsonl"],
+                    width, scratch / ("resume-" + str(column)), fixture) as view:
+            # This distant line is not visible without the startup landing.
+            view.wait_text("ROW_065")
+            view.quiet()
+            if column == 11:
+                view.send(b"\t")
+                view.wait_text("1 selected")
+            view.send(b"\r")
+            record = json.loads(view.finish())
+            assert (record["kind"], record["line"], record["column"]) == (
+                "location", 65, column), record
+    with Picker(binary, [str(fixture), "--query", "resume.txt:65:11",
+                         "--resume", str(target) + ":65:11", "--format", "jsonl"],
+                width, scratch / "resume-edited", fixture) as view:
+        view.wait_text("ROW_065")
+        view.send(b"\x15beta")
+        view.wait_text("second file")
+        view.send(b"\r")
+        record = json.loads(view.finish())
+        assert record["kind"] == "file" and record["path"].endswith("/beta.txt"), record
 
 
 def mixed(binary, fixture, width, scratch):
@@ -604,13 +638,16 @@ def startup_comparison(control, candidate, rounds, query, widths):
         for index in range(count):
             name = f"file-{index:03}.txt"
             (fixture / name).write_text(f"OV_STARTUP_BODY_{index:03}\n" + "body\n" * 8)
-        orders = (("control", "candidate", "control-null"),
-                  ("candidate", "control-null", "control"),
-                  ("control-null", "control", "candidate"))
+        orders = tuple(itertools.permutations(("control", "candidate", "control-null")))
         binaries = {"control": control, "candidate": candidate, "control-null": control}
         all_results = {}
         failures = []
         for width in widths:
+            # Discard one warm-up per arm before the interleaved observations.
+            for arm, binary in binaries.items():
+                startup_measure_run(binary, fixture, width,
+                                    scratch / f"{width}x{HEIGHT}" / "warmup" / arm,
+                                    query, count)
             by_arm = {arm: [] for arm in binaries}
             parity = {arm: [] for arm in binaries}
             for round_index in range(rounds):
@@ -668,8 +705,8 @@ def main():
     parser.add_argument("--sizes", default="100,54", help="comma-separated widths for startup comparison")
     args = parser.parse_args()
     if args.compare_startup:
-        if args.rounds < 3:
-            parser.error("--rounds must be at least 3 for interleaved startup comparisons")
+        if args.rounds < 6 or args.rounds % 6:
+            parser.error("--rounds must be a positive multiple of 6 for balanced startup comparisons")
         try:
             widths = tuple(int(width) for width in args.sizes.split(","))
         except ValueError:
@@ -707,7 +744,7 @@ def main():
             runs = scratch / str(width)
             for check in (files, row_click, preview_click_and_commands, mixed, directories,
                           paths_and_cancel, stale, raw_paths, shell_and_order,
-                          initial_query_startup):
+                          initial_query_startup, resume_location):
                 check(binary, fixture, width, runs)
             print(f"pick {width}x{HEIGHT}: redirected transport, collection, formats and recovery passed")
         no_tty = subprocess.run([str(binary), "pick", str(fixture)], stdin=subprocess.DEVNULL,

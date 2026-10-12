@@ -249,6 +249,12 @@ rows use the same reserved preview layout from that frame onward. Content result
 start as individual matching lines, and their preview content still loads asynchronously.
 An invalid initial query keeps the loaded listing and editable query; correcting
 the query resumes filtering.
+`--resume FILE:LINE[:COLUMN]` starts with that file selected and its preview at
+one-based physical coordinates; columns count Unicode characters, and positions
+past the end of a line or file clamp to the end. Query edits or selection movement
+return to ordinary file picking. An existing complete filename wins over suffix
+syntax. An unreadable or oversized location reports an error instead of returning
+its containing file.
 `--single` accepts only the focused target and disables collection commands.
 `--types` takes a comma-separated list of `file`, `directory` and `location`.
 The default is `file,location,directory` for text and JSONL, and `file,directory` for paths0.
@@ -319,8 +325,12 @@ that directory, including when it is under HOME. The exact current directory is
 inserted as `.` and leading-dash names begin with `./`. Other paths under HOME
 are inserted as `~/…`, with a shell-quoted suffix and an expandable tilde; the
 home directory itself is inserted as `~/`. It passes directories as directory
-arguments and converts each typed location to its containing file.
+arguments and retains each typed location as `file:line:column`.
 Order and duplicates survive, and a filename ending in `:3:7` remains a filename.
+On a simple `file:line` or `file:line:column` seed, Alt-/ resumes the file
+preview at that position; Enter retains it until you edit the query or move
+the selection. An existing complete filename takes precedence over a numeric
+suffix, followed by the longest existing file prefix.
 For paths outside both the shell's current directory and HOME, supported `$VAR/`
 and `${VAR}/` prefixes remain variable expressions, with quoted expansion.
 Command names, flags, variable completion, directory commands
@@ -335,7 +345,8 @@ if ov_pick_files . --query '#WorkerPermit'; then
 fi
 ```
 
-`OV_PICK_FILES` contains raw absolute paths as separate Bash array elements.
+`OV_PICK_FILES` contains raw absolute paths as separate Bash array elements;
+this explicit array action converts locations to their containing files.
 Direct Alt-/ completion requests `--height auto` and retains the pending command
 as context above the picker. Readline redraws its prompt and editable line after
 picking. The explicit array action keeps full-screen presentation unless you pass `--height`.

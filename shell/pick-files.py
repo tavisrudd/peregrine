@@ -18,7 +18,7 @@ def unique_object(pairs):
     return result
 
 
-def convert(data):
+def convert(data, preserve_locations=False):
     if len(data) > MAX_BYTES:
         raise ValueError("picker output exceeds the byte limit")
     lines = data.splitlines()
@@ -49,19 +49,25 @@ def convert(data):
                     raise ValueError("invalid picker location coordinate")
             if record.get("column_unit") != "unicode-scalar":
                 raise ValueError("unsupported picker column unit")
+            if preserve_locations:
+                path += f":{record['line']}:{record['column']}".encode("ascii")
         retained += len(path)
         if retained > MAX_PATH_BYTES:
             raise ValueError("picker arguments exceed the retained path limit")
-        # This action deliberately converts locations to their containing files.
-        # It does not interpret a numeric suffix of the filename.
+        # Default path mode deliberately converts locations to containing files;
+        # location-preserving callers append coordinates only to typed locations.
         paths.append(path)
     return b"\0".join(paths) + b"\0"
 
 
 def main():
     try:
+        if sys.argv[1:] in ([], ["--preserve-locations"]):
+            preserve_locations = sys.argv[1:] == ["--preserve-locations"]
+        else:
+            raise ValueError("unknown decoder option")
         data = sys.stdin.buffer.read(MAX_BYTES + 1)
-        result = convert(data)
+        result = convert(data, preserve_locations=preserve_locations)
         sys.stdout.buffer.write(result)
         sys.stdout.buffer.flush()
     except (ValueError, UnicodeError, OSError) as error:

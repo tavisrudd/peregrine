@@ -1298,6 +1298,17 @@ filtered projection directly rather than publishing an unfiltered listing first.
 input still replays after provider admission, so typed edits follow the startup query.
 The selected target's preview uses the shared asynchronous preview owner and can arrive
 in a later frame without changing the reserved layout.
+
+=ov pick --resume FILE:LINE[:COLUMN]= supplies a physical startup location.
+The neutral raw-path parser retains existing literal filenames before considering
+numeric suffixes. Preparation resolves the requested coordinate to a stamped
+source hint. The entry window retains one startup location candidate, shared by
+preview landing and acceptance. Editing the query or moving selection releases
+that override; geometry changes retain it while its file stays selected. The
+opening worker cannot restore a released override after queued input replays.
+Unresolved seeds remain ordinary query text, and mode-specific preview adapters
+continue to use the shared source-hint landing contract.
+
 If preparing the startup query returns a recoverable query error, the launcher still
 installs the loaded snapshot as an unfiltered collection listing, keeps the original
 query and visible error, and retries filtering after the user edits the query. The

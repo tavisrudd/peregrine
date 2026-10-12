@@ -205,6 +205,31 @@ impl ResourceData {
         let start = self.line_starts.get(index).copied().unwrap_or(0);
         Some((index + 1, text[start..byte].chars().count() + 1))
     }
+    /// Clamp one-based physical Unicode-scalar coordinates to a source byte.
+    /// CRLF terminators are outside the editable text of their line.
+    pub(crate) fn byte_at_line_column(&self, line: usize, column: usize) -> Option<usize> {
+        let text = self.text().ok()?;
+        let last_line = self.line_starts.len() + usize::from(text.ends_with('\n'));
+        let line = line.max(1).min(last_line.max(1));
+        let start = self
+            .line_starts
+            .get(line - 1)
+            .copied()
+            .unwrap_or(text.len());
+        let end = text[start..]
+            .find('\n')
+            .map_or(text.len(), |offset| start + offset);
+        let end = if end > start && text.as_bytes()[end - 1] == b'\r' {
+            end - 1
+        } else {
+            end
+        };
+        let offset = text[start..end]
+            .char_indices()
+            .nth(column.max(1) - 1)
+            .map_or(end - start, |(offset, _)| offset);
+        Some(start + offset)
+    }
     pub(crate) fn new(bytes: Vec<u8>, revision: Option<String>) -> Arc<Self> {
         Self::with_stamp(bytes, revision, None, None)
     }
@@ -426,6 +451,22 @@ mod coordinate_tests {
         ] {
             let resource = ResourceData::new(text.as_bytes().to_vec(), None);
             assert_eq!(resource.line_column(byte), expected);
+        }
+    }
+
+    #[test]
+    fn inverse_coordinates_clamp_unicode_and_crlf_without_entering_terminators() {
+        let resource = ResourceData::new("a界b\r\nnext\n".as_bytes().to_vec(), None);
+        for (line, column, byte) in [
+            (1, 1, 0),
+            (1, 2, 1),
+            (1, 3, 4),
+            (1, 100, 5),
+            (2, 3, 9),
+            (3, 1, 12),
+            (100, 100, 12),
+        ] {
+            assert_eq!(resource.byte_at_line_column(line, column), Some(byte));
         }
     }
 }

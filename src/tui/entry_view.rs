@@ -143,13 +143,47 @@ pub(crate) struct EntryLaunch {
 pub(crate) struct PickStartup {
     query: String,
     types: crate::pick::Types,
+    preferred: Option<PathBuf>,
+    location: Option<crate::navigation_target::PathLocation>,
+}
+
+#[derive(Clone)]
+struct StartupLocation {
+    path: PathBuf,
+    hint: SourceHint,
+    candidate: Arc<Candidate>,
 }
 
 impl EntryLaunch {
     pub(crate) fn with_pick_options(mut self, options: &crate::pick::Options) -> Self {
+        let location = options
+            .resume
+            .as_deref()
+            .and_then(crate::navigation_target::path_location);
+        let preferred = location
+            .as_ref()
+            .map(|location| location.path.clone())
+            .or_else(|| {
+                options
+                    .resume
+                    .as_ref()
+                    .filter(|path| path.is_file())
+                    .cloned()
+            });
+        let query = preferred.as_ref().map_or_else(
+            || options.initial_query.clone(),
+            |path| {
+                path.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            },
+        );
         self.pick_startup = Some(PickStartup {
-            query: options.initial_query.clone(),
+            query,
             types: options.types,
+            preferred,
+            location,
         });
         self
     }
@@ -879,6 +913,7 @@ pub(super) struct EntryWindow {
     keyboard_start: usize,
     selected: usize,
     preferred_target: Option<EntryIdentity>,
+    startup_location: Option<StartupLocation>,
     tree: OutlineTree,
     job: Option<WorkerJob<Prepared>>,
     query_job: Option<WorkerJob<Queried>>,
@@ -992,6 +1027,7 @@ impl EntryWindow {
             keyboard_start: 0,
             selected: 0,
             preferred_target: None,
+            startup_location: None,
             tree: OutlineTree::new(0),
             job: None,
             query_job: None,
@@ -1069,6 +1105,7 @@ impl EntryWindow {
             .preferred_target
             .clone()
             .or_else(|| self.selected_identity());
+        next.startup_location = self.startup_location.clone();
         next
     }
     pub(super) fn root(&self) -> &Path {
@@ -1094,6 +1131,15 @@ impl EntryWindow {
         self.selectable
             .get(self.selected)
             .and_then(|row| self.projection.rows[*row].target.as_ref())
+    }
+    fn active_startup_location(&self) -> Option<&StartupLocation> {
+        let location = self.startup_location.as_ref()?;
+        self.selected_target()
+            .filter(|(path, directory)| !directory && path == &location.path)
+            .map(|_| location)
+    }
+    fn startup_location_pending(&self) -> bool {
+        self.startup_location.is_some() && self.active_startup_location().is_none()
     }
     fn selected_identity(&self) -> Option<EntryIdentity> {
         let row = &self.projection.rows[*self.selectable.get(self.selected)?];
@@ -1161,8 +1207,14 @@ impl EntryWindow {
             return;
         };
         let selected = self
-            .preferred_target
-            .clone()
+            .startup_location
+            .as_ref()
+            .map(|location| EntryIdentity {
+                path: location.path.clone(),
+                location: None,
+                matched: true,
+            })
+            .or_else(|| self.preferred_target.clone())
             .or_else(|| self.selected_identity());
         let initial = self
             .keep_initial_focus
@@ -1196,6 +1248,9 @@ impl EntryWindow {
         }));
     }
     fn preview_target(&self) -> Option<Target> {
+        if self.startup_location_pending() {
+            return None;
+        }
         let (path, directory) = self.preview_selection()?;
         if *directory {
             let policy = self.refresh_policy;
@@ -1216,9 +1271,13 @@ impl EntryWindow {
             Some(Target {
                 key: (path.clone(), None),
                 landing: self
-                    .selectable
-                    .get(self.selected)
-                    .and_then(|row| self.projection.rows[*row].location.clone())
+                    .active_startup_location()
+                    .map(|location| location.hint.clone())
+                    .or_else(|| {
+                        self.selectable
+                            .get(self.selected)
+                            .and_then(|row| self.projection.rows[*row].location.clone())
+                    })
                     .map_or(Landing::Start, Landing::Source),
                 text: None,
                 preparation: None,
@@ -1462,6 +1521,15 @@ impl EntryWindow {
             self.notice_is_match_count = false;
             self.notice = error.clone();
         }
+        if self.startup_location.is_some()
+            && self.active_startup_location().is_none()
+            && self.snapshot.discovery_complete()
+        {
+            self.notice_is_error = true;
+            self.notice_is_match_count = false;
+            self.notice =
+                "Resumed location is outside the picker listing; edit query to continue".to_owned();
+        }
     }
     pub(super) fn fit(&mut self, layout: FrameLayout) {
         self.fitted_layout = Some(layout);
@@ -1622,6 +1690,7 @@ impl EntryWindow {
             && self.preview.frame_layout().is_none()
             && !self.preview.waiting()
             && self.preview.error().is_none()
+            && !self.startup_location_pending()
             && self.preview_selection().is_some()
         {
             self.select_preview();
@@ -1660,6 +1729,7 @@ impl EntryWindow {
         self.selectable.clear();
         self.matches.clear();
         self.selected = 0;
+        self.startup_location = None;
         self.previewing = false;
     }
     fn begin_launcher_retry(&mut self) {
@@ -1764,6 +1834,7 @@ impl EntryWindow {
         retire(std::mem::take(&mut self.matches));
         self.keyboard_start = 0;
         self.selected = 0;
+        self.startup_location = None;
         self.tree.range_end = 0;
         self.tree.cursor = 0;
         self.preview.clear();
@@ -1831,6 +1902,7 @@ impl EntryWindow {
             | Command::InputDeleteForward => {
                 let had_query = !self.query.is_empty();
                 if edit_query(&mut self.query, &mut self.input_cursor, key) == QueryEdit::Changed {
+                    self.startup_location = None;
                     self.keep_initial_focus = false;
                     self.previewing = true;
                     self.cancel_accept();
@@ -2000,6 +2072,7 @@ impl EntryWindow {
         if self.job.is_some()
             || self.query_job.is_some()
             || self.refresh.is_some()
+            || self.startup_location_pending()
             || (self.selected_target().is_none() && self.discovery_pending())
         {
             return false;
@@ -2270,6 +2343,7 @@ impl SearchSelection for EntryWindow {
         }
     }
     fn select_index(&mut self, index: usize) {
+        self.startup_location = None;
         self.keep_initial_focus = false;
         let had_preference = self.preferred_target.take().is_some();
         self.selected = index;
@@ -2344,6 +2418,7 @@ fn prepare_entry_provider(
     size: ScreenSize,
     permit: &WorkerPermit,
 ) -> Result<(BufferKey, Buffer), String> {
+    let startup = options.pick_startup.clone();
     let startup_query = options
         .pick_startup
         .as_ref()
@@ -2399,12 +2474,29 @@ fn prepare_entry_provider(
                 .flatten()
         })
         .flatten();
-    let projection = facts.project(
+    let mut projection = facts.project(
         pair.entries.height.max(1),
         pair.entries.width,
         selected,
         permit,
     )?;
+    if let Some(path) = startup
+        .as_ref()
+        .and_then(|startup| startup.preferred.as_ref())
+    {
+        projection.prefer_initial(path.clone());
+    }
+    if let Some(location) = startup
+        .as_ref()
+        .and_then(|startup| startup.location.as_ref())
+    {
+        if projection.selected.as_deref() != Some(location.path.as_path())
+            && entries.snapshot.discovery_complete()
+        {
+            return Err("Resumed location is outside the picker listing".to_owned());
+        }
+        entries.startup_location = Some(resolve_startup_location(location, permit)?);
+    }
     entries.query_key = Some(QueryKey {
         revision: 0,
         query: query_text,
@@ -2420,6 +2512,39 @@ fn prepare_entry_provider(
         .map_err(|_| "Entry state unavailable")?
         .discovery = load.discovery;
     Ok((key, buffer))
+}
+
+fn resolve_startup_location(
+    location: &crate::navigation_target::PathLocation,
+    permit: &WorkerPermit,
+) -> Result<StartupLocation, String> {
+    let resource =
+        crate::loading::read_file_snapshot_bounded(&location.path, permit, 4 * 1024 * 1024)
+            .map_err(|error| error.to_string())?;
+    let byte = resource
+        .byte_at_line_column(location.line, location.column)
+        .ok_or_else(|| "Resumed file is not UTF-8 text".to_owned())?;
+    let stamp = resource
+        .file_stamp
+        .clone()
+        .ok_or_else(|| "Resumed file lacks a physical stamp".to_owned())?;
+    let hint = SourceHint { stamp, byte };
+    let (line, column) = resource
+        .line_column(byte)
+        .ok_or_else(|| "Resumed location has no coordinates".to_owned())?;
+    let label = format!(
+        "{}:{}:{}",
+        crate::paths::display_path(&location.path),
+        line,
+        column
+    );
+    let candidate =
+        crate::directory::candidate_for(location.path.clone(), Some(hint.clone()), label);
+    Ok(StartupLocation {
+        path: location.path.clone(),
+        hint,
+        candidate,
+    })
 }
 
 fn assemble_entry_provider(
@@ -4024,12 +4149,79 @@ mod tests {
     }
 
     #[test]
+    fn resumed_source_location_drives_preview_and_acceptance_until_selection_changes() {
+        let fixture = FileFixture::new("resume-location");
+        let path = fixture.0.join("chosen.org");
+        let startup = PickStartup {
+            query: "chosen.org".to_owned(),
+            types: crate::pick::Types::DEFAULT,
+            preferred: Some(path.clone()),
+            location: Some(crate::navigation_target::PathLocation {
+                path: path.clone(),
+                line: 2,
+                column: 4,
+            }),
+        };
+        let (_, buffer) = prepare_entry_provider(
+            &crate::directory::DirectorySource,
+            &crate::mode::DIRECTORY_MODE,
+            &fixture.0,
+            EntryPolicy::default(),
+            EntryProviderOptions {
+                invocation: EntryInvocation::Launcher,
+                pick_startup: Some(startup),
+                ..EntryProviderOptions::default()
+            },
+            ScreenSize {
+                width: 100,
+                height: 30,
+            },
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        let Buffer::Document(mut document) = buffer else {
+            panic!("picker opens a document provider")
+        };
+        let mut entries = document.app.entries.take().unwrap();
+        let candidate = entries.focused_candidate().unwrap();
+        let crate::selection::Target::Location {
+            path: selected,
+            hint,
+        } = &candidate.target
+        else {
+            panic!("resumed location is the focused candidate")
+        };
+        assert_eq!(selected, &path);
+        let resource = crate::loading::read_file_snapshot_bounded(
+            &path,
+            &WorkerPermit::for_test(),
+            4 * 1024 * 1024,
+        )
+        .unwrap();
+        assert_eq!(resource.line_column(hint.byte), Some((2, 4)));
+        assert!(
+            matches!(entries.preview_target().unwrap().landing, Landing::Source(ref preview) if preview == hint)
+        );
+        entries.select_index(entries.selected);
+        assert!(matches!(
+            entries.focused_candidate().unwrap().target,
+            crate::selection::Target::File(_)
+        ));
+        assert!(matches!(
+            entries.preview_target().unwrap().landing,
+            Landing::Start
+        ));
+    }
+
+    #[test]
     fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
         let fixture = FileFixture::new("launcher-query-startup");
         let source = &crate::directory::DirectorySource;
         let startup = PickStartup {
             query: "chosen".to_owned(),
             types: crate::pick::Types::DEFAULT,
+            preferred: None,
+            location: None,
         };
 
         for width in [100, 54] {
@@ -4092,6 +4284,8 @@ mod tests {
         let startup = PickStartup {
             query: "/chosen/g".to_owned(),
             types: crate::pick::Types::DEFAULT,
+            preferred: None,
+            location: None,
         };
         let (_, buffer) = prepare_entry_provider(
             &crate::directory::DirectorySource,
@@ -4163,6 +4357,70 @@ mod tests {
         entries.schedule();
         settle(&mut entries);
         entries
+    }
+
+    #[test]
+    fn pending_resume_survives_two_partial_projections_without_accepting_another_row() {
+        let fixture = FileFixture::new("pending-resume");
+        let path = fixture.0.join("chosen.org");
+        let other = fixture.0.join("other.org");
+        std::fs::write(&other, "* Other\n").unwrap();
+        let mut entries = incomplete_window(&fixture);
+        entries.startup_location = Some(
+            resolve_startup_location(
+                &crate::navigation_target::PathLocation {
+                    path: path.clone(),
+                    line: 2,
+                    column: 2,
+                },
+                &WorkerPermit::for_test(),
+            )
+            .unwrap(),
+        );
+        let partial = || EntryProjection {
+            keyboard_start_row: 0,
+            rows: vec![EntryRow {
+                candidate: Some(crate::directory::candidate_for(
+                    other.clone(),
+                    None,
+                    "other.org".to_owned(),
+                )),
+                text: "other.org".to_owned(),
+                highlights: Vec::new(),
+                level: 1,
+                matched: true,
+                target: Some((other.clone(), false)),
+                location: None,
+                gutter: TreeGutter::default(),
+            }],
+            matched: 1,
+            partial: true,
+            overflow: false,
+            selected: Some(other.clone()),
+        };
+        for _ in 0..2 {
+            entries.install_projection(Prepared::new(entries.revision, partial()));
+            entries.pending_accept = true;
+            settle(&mut entries);
+            assert!(!entries.pick_ready());
+            assert!(entries.focused_candidate().is_none());
+            assert!(entries.preview_target().is_none());
+            assert!(!entries.take_pending_accept());
+            assert!(entries.pending_accept);
+            for _ in 0..3 {
+                assert!(!entries.poll(), "unrelated preview must stay idle");
+            }
+        }
+        entries.query = "chosen.org".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        assert_eq!(entries.selected_target().unwrap().0, path);
+        assert!(matches!(
+            entries.focused_candidate().unwrap().target,
+            crate::selection::Target::Location { .. }
+        ));
+        assert!(entries.take_pending_accept());
+        assert!(!entries.take_pending_accept());
     }
 
     #[test]
