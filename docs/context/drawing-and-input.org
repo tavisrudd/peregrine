@@ -244,10 +244,10 @@ wake. Tree-only views and viewport previews always answer with point.
 - [[file-rev:0a6c98a9:src/tui/document_view/viewport_preview.rs][src/tui/document_view/viewport_preview.rs]]: the window-local viewport stand-in,
   its preview motion adapter and the window accessor. It is separate from the
   auxiliary picker preview and preserves the source correspondence and caches.
-- =src/tui/document_view/chrome.rs=: projected outline queries, document title
+- [[file-rev:2610fb48:src/tui/document_view/chrome.rs][src/tui/document_view/chrome.rs]]: projected outline queries, document title
   preparation and adapters to the shared header, modeline and position notice.
   Header pointer commands remain in the root pending shared hover and mark owners.
-- =src/tui/document_view/highlighting.rs=: code-block demand, polling, release
+- [[file-rev:2610fb48:src/tui/document_view/highlighting.rs][src/tui/document_view/highlighting.rs]]: code-block demand, polling, release
   and bounded lookahead; shared styling, preview-runtime and highlighting
   adapters also retain companion hold and suspension checks.
 - [[file-rev:ecfc0fc5:src/tui/document_view/position.rs][src/tui/document_view/position.rs]]: validated window point and mark

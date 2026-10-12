@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C504
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C501 follow-up card plan
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-11 Sun 22:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-11 Sun 23:13]
+  Note: Window adapter placement verified in 0a6c98a9, ecfc0fc5 and 2610fb48; mixed owner debt remains in the ledger.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:

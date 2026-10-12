@@ -123,7 +123,7 @@ projection receiver -> provenance check -> compact window capture
   cancellation in bounded chunks; fold traversal stops at the first error.
   Reload builds these maps once per replacement and shares them across peers.
 
-- =src/tui/document_view/highlighting.rs=: document-window code-block demand,
+- [[file-rev:2610fb48:src/tui/document_view/highlighting.rs][src/tui/document_view/highlighting.rs]]: document-window code-block demand,
   polling, cache release and frame hold adapter. Shared worker/runtime owners
   and companion suspension behavior are preserved.
 - =src/tui/preparation.rs=: existing =spawn_view_update= snapshots App and sends
