@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C523
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: shell pick integration drops :line and :line:col results; retain location suffixes and jump to them when resuming pick from an inserted location token. Take this card next.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a1316b-4db9-70cb-92ca-cdbfe28737d5
+:ADDED: [2026-10-12 Mon 11:41]
+:END:
+#+title: C523 — Preserve and resume shell picker locations
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1316b-4db9-70cb-92ca-cdbecee5369b
+:ADDED: [2026-10-12 Mon 11:41]
+:END:
+
+The user reports that shell picker integration drops =:line= and =:line:col=
+from accepted location results. They want those suffixes retained and want
+resuming picker completion on such a token to jump to that location. This is
+the explicitly requested next card.
+
+The current wrapper requests typed JSONL results but converts locations to
+containing-file paths for shell insertion. Its
+[[file-rev:fcf77faa:shell/bash-completion.bash][completion wrapper]] and
+[[file-rev:fcf77faa:scripts/test_pick_shell.py][shell contract tests]] define that behavior. The new request changes the
+direct completion contract while retaining typed result identity and safe shell
+quoting.
+:PROPERTIES:
+:ID: org:01a1316b-4db9-70cb-92ca-cdbd520c95ee
+:ADDED: [2026-10-12 Mon 11:41]
+:END:
+
+Expected paths are the shared shell result decoder and completion splice,
+focused wrapper and terminal tests, README and the
+[[file-rev:171a7a18:docs/context/file-info-and-external.org][shell integration context]]. If resuming needs an explicit picker startup
+location, extend the existing CLI/navigation target and preview interfaces;
+read their routed contexts and select those allowed paths before implementation.
+Do not add a separate shell preview or duplicate location formatting.
+
+Gate:
+- Preserve file, directory and location kinds from typed results. Insert both
+  line-only and line/column tokens without losing their location suffixes.
+- Resume completion on an inserted location token at its file and position,
+  with the preview landed there and a useful retained selection/query.
+- Keep literal filenames ending in =:3= or =:3:7= distinct from location
+  results; preserve exact bytes, relative/home/variable prefixes, quoting,
+  spaces, braces, middle-word completion and trailing shell text.
+- Verify the direct-completion and explicit path-array contracts separately,
+  including cancellation and multiple ordered selections. Update the current
+  documentation that says locations become containing-file paths.
+- Run wrapper/code/docs checks and desktop/phone interactive Bash acceptance
+  and resume checks. Compare affected startup/input paths when changed.
+
+* TODO Preserve and resume shell picker locations
+:PROPERTIES:
+:ID: org:01a1316b-4db9-70cb-92ca-cdbcb89eaaf7
+:ADDED: [2026-10-12 Mon 11:41]
+:END:
+
+Define the inserted location-token and resume contract, preserve typed
+coordinates through shell formatting, and carry the resumed target through the
+shared picker startup and preview capabilities. Add coverage for both suffix
+forms, literal colon names, exact insertion and returning to the supplied
+location without changing unrelated completion behavior.
