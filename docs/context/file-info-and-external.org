@@ -266,10 +266,10 @@ use an expandable =~/= prefix with a shell-quoted suffix; selecting home
 inserts =~/=. Paths outside both cwd and home remain absolute or retain a
 supported quoted variable prefix. Raw array paths stay absolute.
 
-Direct completion displays the pending command as inert context because
-=bind -x= clears Readline's display before its callback. Bash quotes control
-bytes; the wrapper does not reevaluate the prompt. Readline redraws its prompt
-and editable buffer after the picker returns.
+Direct completion clears Readline's old display before and after the picker,
+following the existing fzfx terminal handoff. It does not print a second copy
+of the pending command or reevaluate the prompt; Readline redraws its prompt
+and editable buffer after the callback returns.
 
 The wrapper is sourced explicitly and needs Bash 4.4 and Python 3.
 =OV_PICK_COMMAND= selects the viewer and =OV_PICK_PYTHON= selects Python.

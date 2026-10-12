@@ -518,7 +518,9 @@ partial-word and suffix handling, environment prefixes and completion fallback.
 These tests complement a real interactive Bash check: source the wrapper in a
 private terminal, type a command and partial argument, invoke Alt-/, accept or
 cancel the picker, and inspect the resulting readline buffer without executing
-the selected command. Check desktop and phone widths and open screenshots.
+the selected command. Repeat completion from the returned buffer and confirm
+the old command is not printed as a duplicate line. Check desktop and phone
+widths and open screenshots.
 
 #+begin_src sh
 # Run wrapper contracts without an interactive picker.

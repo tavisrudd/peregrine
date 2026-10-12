@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C526
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User screenshots after deployed C523 show pending-command printouts accumulating on repeated M-/; compare default fzfx terminal handoff.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a131ad-8fc7-72d6-8123-f8fa03c3c78c
+:ADDED: [2026-10-12 Mon 12:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 12:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+#+title: C526 — Remove duplicate shell lines after picker completion
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a131ad-8fc7-72d6-8123-f8f92726dc04
+:ADDED: [2026-10-12 Mon 12:53]
+:END:
+
+The user reports that direct M-/ completion leaves repeated copies of the
+pending command above Readline, especially when resuming accepted location
+tokens. Their screenshots show both a fresh completion and accumulated resumes.
+They request comparison with their default fzfx shell integration.
+
+The current wrapper prints =READLINE_LINE= as an inert standalone context line
+before the inline picker. The fzfx callback instead puts context in the picker's
+prompt and uses carriage return plus line clearing around Readline restoration.
+Preserve typed locations and the existing safe result splice while fixing this
+terminal handoff.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a131ad-8fc7-72d6-8123-f8f8f9df66ea
+:ADDED: [2026-10-12 Mon 12:53]
+:END:
+
+Allowed paths are [[file-rev:c657ffb2:shell/bash-completion.bash][the Bash wrapper]],
+[[file-rev:c657ffb2:scripts/test_pick_shell.py][shell contract tests]], README's Bash completion subsection and the shell
+integration paragraphs in the file-info and UI-testing context docs. Inspect
+[[file-rev:53078ace:/home/tavis/src/fzfx/shell/bash-completion.bash][the user's fzfx wrapper]] and the default shell binding before implementing.
+Do not modify the user's shell configuration or copy its completion parser.
+
+Gate on one editable command after fresh completion, repeated resume, acceptance
+and cancellation, with no accumulated pending-command lines. Preserve :line:column
+results, quoting, the cursor, text around it and path-array behavior. Exercise
+private real Bash terminals at widths 100 and 54 with opened screenshots; pass
+shell, code and documentation checks. Keep the patch small and use the existing
+shared picker and splice.
+
+* DONE Remove duplicate shell lines after picker completion
+:PROPERTIES:
+:ID: org:01a131ad-8fc6-7586-80ae-7dd224e6c110
+:ADDED: [2026-10-12 Mon 12:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 13:10] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+
+Direct completion clears the current terminal line before and after the inline
+picker through one shared helper. Readline redraws the prompt and editable
+command once, so accepted matches and repeated resumes no longer accumulate
+standalone command copies. The handoff follows the user's fzfx callback without
+copying its completion parser or evaluating the prompt. Location suffixes and
+safe insertion retain their existing decoder and splice owners.
+
+Shell syntax, ShellCheck, focused Python contracts, workspace formatting, tests
+and Clippy passed. The TTY regression asserts on visible terminal text and the
+exact returned Readline buffer. Private Bash checks at widths 100 and 54 covered
+acceptance, repeated location resumption and cancellation, including a path-bearing
+prompt. Opened screenshots show one editable command after each return, with
+=:line:column= retained. The user's shell configuration was inspected and left
+untouched.

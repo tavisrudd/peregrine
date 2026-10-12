@@ -58,6 +58,12 @@ _ov_completion_fallback() {
     fi
 }
 
+_ov_completion_clear_display() {
+    [[ -t 1 ]] || return 0
+    printf '\r'
+    command tput el 2>/dev/null || printf '\033[K'
+}
+
 # Readline offsets count bytes; Bash substring operations follow LC_CTYPE.
 # Keep byte slicing local to these helpers, leaving the picker's locale intact.
 _ov_completion_context() {
@@ -291,14 +297,9 @@ _ov_smart_completion() {
     fi
     # Bare words search the invoking directory; path words search their directory.
     # The separate array action retains ov pick's ordinary project-root default.
-    # bind -x clears Readline's display. Keep the pending command as inert
-    # context; Readline redraws its prompt and editable line after picking.
-    if [[ -t 1 ]]; then
-        case $READLINE_LINE in
-            *[$'\001'-$'\037'$'\177'-$'\237']*) printf '%q\n' "$READLINE_LINE" ;;
-            *) printf '%s\n' "$READLINE_LINE" ;;
-        esac
-    fi
+    # Match fzfx's terminal handoff around the picker. Readline redraws its
+    # prompt and editable line when the callback returns.
+    _ov_completion_clear_display
     # The array is populated by the nameref in _ov_pick_results.
     # shellcheck disable=SC2034
     local -a tokens=()
@@ -310,6 +311,7 @@ _ov_smart_completion() {
             _ov_completion_splice "$_ov_before" "$_ov_after" "$_ov_cur" "$prefix" "$path_root" '' "$invocation_cwd" tokens
         fi
     fi
+    _ov_completion_clear_display
 }
 
 if [[ $- == *i* ]]; then

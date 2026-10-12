@@ -3,7 +3,9 @@ import base64
 import importlib.util
 import json
 import os
+import pty
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -176,6 +178,42 @@ printf '%s\\0' "${OV_PICK_FILES[@]}"
                               (0, [{}])]:
             state = self.run_completion("echo old", status=status, paths=paths)
             self.assertEqual(state[:3], [b"echo old", b"8", b"0"])
+
+    def test_tty_handoff_does_not_print_a_copy_of_the_pending_command(self):
+        self.result_file.write_bytes(records([record(b"/tmp/chosen")]))
+        env = dict(os.environ, OV_PICK_COMMAND=str(self.stub), OV_TEST_RESULTS=str(self.result_file),
+                   OV_TEST_ARGS=str(self.args_file), OV_TEST_STATUS="0", TERM="xterm")
+        script = '''source "$1"
+READLINE_LINE='echo old'
+READLINE_POINT=8
+_ov_smart_completion
+printf '%s\\0' "$READLINE_LINE" >&2
+'''
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        process = subprocess.Popen(["bash", "--noprofile", "--norc", "-c", script,
+                                    "test", str(ROOT / "shell/bash-completion.bash")],
+                                   env=env, cwd=ROOT, stdout=slave, stderr=subprocess.PIPE)
+        os.close(slave)
+        try:
+            stderr = process.communicate(timeout=10)[1]
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise
+        output = bytearray()
+        while True:
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            output.extend(chunk)
+        self.assertEqual(process.returncode, 0, stderr)
+        self.assertEqual(stderr, b"echo /tmp/chosen\0")
+        visible = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", output)
+        self.assertEqual(visible.strip(), b"")
 
     def test_command_flags_quoted_context_and_directory_commands_delegate(self):
         for line in ["", "ech", "echo --flag", "cd partial", "pushd partial",

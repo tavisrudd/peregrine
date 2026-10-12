@@ -347,8 +347,8 @@ fi
 
 `OV_PICK_FILES` contains raw absolute paths as separate Bash array elements;
 this explicit array action converts locations to their containing files.
-Direct Alt-/ completion requests `--height auto` and retains the pending command
-as context above the picker. Readline redraws its prompt and editable line after
+Direct Alt-/ completion requests `--height auto` and clears Readline's old
+display around the picker; Readline redraws its prompt and editable line after
 picking. The explicit array action keeps full-screen presentation unless you pass `--height`.
 The array action uses the regular `ov pick` project-root default when no directory
 is supplied. The wrapper needs Bash 4.4 or newer and Python 3; `OV_PICK_COMMAND`
