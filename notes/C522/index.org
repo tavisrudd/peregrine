@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C522
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: improve ov -h formatting and subcommand clarity; move internal --frontend-fd and --bench options out of the initial human-facing listing.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13158-aaaa-74d7-9960-ca8d621e9b63
 :ADDED: [2026-10-12 Mon 11:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 13:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C522 — Clearer CLI help and separate internal options
 #+date: 2026-10-12
