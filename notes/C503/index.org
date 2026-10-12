@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C503
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C501 follow-up card plan
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-11 Sun 20:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-11 Sun 20:44]
+  Note: ANSI extraction 5602bdb8 and sanitation extraction verified with workspace, terminal and retained release checks.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -96,7 +100,7 @@ and document source-line facts retain their existing owners.
 
 Pure binary-sample admission, UTF-8 repair, source-offset-preserving control
 sanitation and one-line label sanitation now share the
-[[file-rev:5602bdb8:src/text.rs][neutral text owner]]. Consumers call it directly. The bounded readers remain
+[[file-rev:d52a1cb4:src/text.rs][neutral text owner]]. Consumers call it directly. The bounded readers remain
 in =src/input_safety.rs=, with cancellation and filesystem access unchanged.
 Pure regression cases move with their algorithms; reader regressions retain
 their existing boundary. No new scans, allocations or mutable state are added.
@@ -127,7 +131,8 @@ log, tree focus and resize.
 
 The combined extraction has neutral measured cost, matching the prediction of
 zero removed frame events. The retained clean control is =e583b4a7=; the
-candidate includes the ANSI commit =5602bdb8= and this sanitation family. Both
+candidate includes the ANSI commit =5602bdb8= and sanitation commit =d52a1cb4=.
+Both
 use Rust 1.99.0 and the release profile, retained with
 [[file-rev:5602bdb8:scripts/retain-bin.sh][retain-bin.sh --tests]]; the candidate uses =--tree=. Its foreign dirty input is
 [[file:../C516/index.org][the separate source-mode card]], which remains uncommitted here.

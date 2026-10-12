@@ -409,7 +409,7 @@ inputs count toward the query byte budget.
   origin and weak connection authority. The requested pin remains distinct from
   the published version. Rendering consumes the immutable bytes and prepared
   mode facts; it does not branch on the resource scheme.
-- [[file-rev:5602bdb8:src/text.rs][src/text.rs]]: neutral ANSI grammar and stripping, binary-sample admission,
+- [[file-rev:d52a1cb4:src/text.rs][src/text.rs]]: neutral ANSI grammar and stripping, binary-sample admission,
   UTF-8 repair and control sanitation. Source text sanitation preserves byte
   offsets; one-line label sanitation retains clean borrowed storage. Canvas,
   highlighted text validation and lower document consumers share these pure
