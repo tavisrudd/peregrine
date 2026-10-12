@@ -152,6 +152,15 @@ The retained release comparison used Rust 1.99.0, clean control
 2b251617 working tree. The foreign change in =notes/C516/index.org= was note
 text, outside this implementation. Six interleaved orders on core 18 covered
 README at widths 100 and 54, plus source scrolling at 100 by 30 and 54 by 30.
+The measured README input had SHA-256
+=89e4c237f9c1156550f9e7f9cdeb7b28a963b177e22e463e1112820b0fef5124=.
+The print comparison used =bench_ab.py= with =--doc README.md=,
+=--synthetic-blocks 0=, =--widths 100,54=, =--rounds 6=, =--layouts 6= and
+=--cpu 18=. The source harness used six rounds at both sizes. The event-loop
+comparison used =--picker-only= with 128 files, 32 lines, sixteen keys at 30 ms
+intervals and six rounds. These settings describe the measured boundaries;
+the compiled menu preceded the final equivalent review cleanup described below.
+
 Output matched. Median print instructions changed by +0.07% and +0.08%, within
 the control's path-layout and null variation. Source frame-time percentiles
 remained equivalent, with no failed frames. The common picker event-loop check
