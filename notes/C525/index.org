@@ -29,6 +29,8 @@ link should do the same. Queue this after the explicitly prioritized
 Ordinary Enter and link clicks open in the current window. The viewer already
 has two live side-by-side windows and named split/select commands. Reuse those
 window and navigation capabilities for both new bindings.
+
+* Scope and gate
 :PROPERTIES:
 :ID: org:01a13170-81de-7795-98c6-0a6363394eca
 :ADDED: [2026-10-12 Mon 11:46]

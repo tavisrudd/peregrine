@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C523
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: shell pick integration drops :line and :line:col results; retain location suffixes and jump to them when resuming pick from an inserted location token. Take this card next.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a1316b-4db9-70cb-92ca-cdbfe28737d5
 :ADDED: [2026-10-12 Mon 11:41]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 11:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C523 — Preserve and resume shell picker locations
 #+date: 2026-10-12
@@ -31,6 +36,8 @@ containing-file paths for shell insertion. Its
 [[file-rev:fcf77faa:scripts/test_pick_shell.py][shell contract tests]] define that behavior. The new request changes the
 direct completion contract while retaining typed result identity and safe shell
 quoting.
+
+* Scope and gate
 :PROPERTIES:
 :ID: org:01a1316b-4db9-70cb-92ca-cdbd520c95ee
 :ADDED: [2026-10-12 Mon 11:41]

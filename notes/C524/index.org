@@ -29,6 +29,8 @@ immediately after
 Use the same location syntax emitted by picker text results and the shared
 navigation target contracts. The parser must keep the file path separate from
 the requested position and let the mode loader select the ordinary major mode.
+
+* Scope and gate
 :PROPERTIES:
 :ID: org:01a1316d-d516-72fd-a728-06efcb5655b4
 :ADDED: [2026-10-12 Mon 11:44]
