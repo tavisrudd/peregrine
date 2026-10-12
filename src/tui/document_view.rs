@@ -24,11 +24,6 @@ impl std::ops::Deref for App {
         &self.buffer
     }
 }
-impl std::ops::DerefMut for App {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.buffer
-    }
-}
 
 /// A queued change carries its planning baseline, rather than granting a
 /// window's complete fold snapshot authority over peer edits.

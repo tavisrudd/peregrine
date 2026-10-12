@@ -126,7 +126,14 @@ allocation ceiling. The original intermittent observation remains unattributed.
 :ADDED: [2026-10-12 Mon 00:13]
 :END:
 The first retained comparison covers document, resource, mode, runtime and label
-queries, about an hour after the card began. Six interleaved orders with an A/A
+queries, about an hour after the card began. The clean control is
+[[file-rev:d8a568fd:src/tui/document_view.rs][the completed adapter boundary]];
+the candidate contains the source later committed in
+[[file-rev:88dfce98:src/tui/document_view/interpretation.rs][the query boundary]].
+It was retained from a dirty tree on 1b53c9c8; the unrelated dirty card
+[[file:../C516/index.org][the split-layout card]] was preserved and excluded from these commits.
+Borrowed queries should add no allocation or work; the lifecycle capability
+adds one selected-runtime dispatch rather than a new per-row algorithm. Six interleaved orders with an A/A
 null use Rust 1.99 release builds, pinned CPU 18 and colored README and window-plan
 output at widths 100 and 54. Output hashes agree; median instruction ratios range
 from 0.99767 to 1.00198, within null or control layout variation. Source scrolling
@@ -167,6 +174,16 @@ and contents, the previous interpretation receives an independent ring, and a
 fresh mapped installation does not mutate the peer. Independent review checks
 all lifecycle transfers and leaves source-view storage unchanged. Workspace
 checks pass for this family.
+
+** Mutable dereference removal
+:PROPERTIES:
+:ID: org:01a12f04-78d8-7691-8317-6cf33b1552ee
+:ADDED: [2026-10-12 Mon 00:29]
+:END:
+=App= no longer grants implicit mutable access to its interpretation. Mutations
+cross named owner operations or remain inside construction and reload admission.
+Independent review found no residual mutable reach-through; the full workspace
+checks verify the removed adapter has no remaining caller.
 
 * COMMENT grooming
 :PROPERTIES:
