@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C523
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: shell pick integration drops :line and :line:col results; retain location suffixes and jump to them when resuming pick from an inserted location token. Take this card next.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 11:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 12:40]
+  Note: Implemented and verified in c657ffb2; terminal and release comparisons passed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
