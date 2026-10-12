@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C520
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: Front Matter should remain visible in the outline tree and never appear in the header.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a130b7-ebbc-71d7-b36c-19e9c6f32bcc
+:ADDED: [2026-10-12 Mon 08:25]
+:END:
+#+title: C520 — Exclude Front Matter from headers
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a130b7-ebbc-71d7-b36c-19e827c3c343
+:ADDED: [2026-10-12 Mon 08:25]
+:END:
+
+The user wants =Front Matter= visible in the outline tree and never in the
+header. The preamble entry added by
+[[file:../C276/index.org][the outline navigation work]] must remain selectable
+and keep its source anchor; its synthetic label is not a heading breadcrumb.
+
+This is independent of [[file:../C340/index.org][hiding empty header rows]],
+which is deferred. Excluding the preamble label does not change header height.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a130b7-ebbc-71d7-b36c-19e7adaeeb1b
+:ADDED: [2026-10-12 Mon 08:25]
+:END:
+
+- Allowed paths: the shared
+  [[file-rev:8bf8f621:src/tui/header_line.rs][header policy]], its document adapter in
+  [[file-rev:8bf8f621:src/tui/document_view/chrome.rs][document chrome]], its source
+  adapter in [[file-rev:8bf8f621:src/tui/source_view.rs][source views]],
+  [[file-rev:8bf8f621:src/tui/tests/header.rs][header regressions]],
+  [[file-rev:8bf8f621:src/tui/tests/companion.rs][outline regressions]], README,
+  affected context documentation and this card.
+- Implement exclusion through the shared header capability using the entry's
+  preamble identity. Do not compare label strings or add separate mode-specific
+  header behavior. A real heading named =Front Matter= remains an ordinary
+  heading and keeps its breadcrumb.
+- Gate: synthetic preamble entries never appear in header text or header hit
+  targets in Org, Markdown or source buffers. Cover resting point, fast-scroll
+  window-start anchors, hold expiry, tree focus and header refresh after navigation.
+  Ordinary heading and symbol breadcrumbs retain their current behavior.
+- The outline tree retains the preamble label, styling, selection and landing
+  position. Existing tree search and =M-t= navigation remain intact.
+- Verify desktop and phone widths with regression tests and real-terminal screen
+  text and opened screenshots. Follow the standing performance comparison and
+  warm allocation requirements for header changes, and pass workspace checks.
+
+* TODO Exclude Front Matter from headers
+:PROPERTIES:
+:ID: org:01a130b7-ebbc-71d7-b36c-19e6274aa70c
+:ADDED: [2026-10-12 Mon 08:25]
+:END:
+
+Read the drawing/input, navigation/picker, source-view, measurement and UI-testing
+context documents and the standing performance rules before implementation.
+Expose the small preamble eligibility question through the shared header
+interface and apply it in the generic breadcrumb collector. Add regression
+coverage for both synthetic preambles and real headings with the same name.
+Update the user-facing header behavior and affected context documentation.

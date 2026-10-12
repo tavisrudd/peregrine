@@ -15,9 +15,12 @@
   Note: Deferred at the user’s request; find the Front Matter header card instead.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card tag -parked [2026-10-12 Mon 08:27]
+  Note: User narrowed the gate to initial Front Matter header allocation, after C520.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
-#+title: C340 — Hide empty header lines
-#+filetags: :parked:
+#+title: C340 — Hide the header in initial Front Matter
 #+date: 2026-10-04
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -26,71 +29,66 @@
 :ID: org:01a10a06-d7b2-7f2c-bd80-e84590d1812b
 :ADDED: [2026-10-04 Sun 20:06]
 :END:
-The user wants an empty header line hidden. Reclaim its row for contents;
-clearing the header text while reserving a blank row does not meet the request.
+The user narrowed this request on 2026-10-12: hide the header row only while
+the viewport starts in the initial Front Matter. Show it once the viewport
+reaches the first real heading or symbol, and hide it again when scrolling
+back into the initial preamble. Ordinary empty breadcrumbs keep their row.
 
-The shared [[file-rev:7f840a6a:src/tui/header_line.rs][header painter]] already detects an empty
-breadcrumb but leaves its row allocated. The
-[[file-rev:7f840a6a:src/tui/window.rs][frame layout]] owns header and body rectangles.
-Keep the visibility decision shared across major modes and resolved before
-layout and drawing, using the header's current display state.
+[[file:../C520/index.org][Preamble header exclusion]] comes first: Front Matter
+remains visible and selectable in the outline tree but never labels a header.
+This card reclaims the initial header row; clearing text alone is insufficient.
 
-Read [[file-rev:7f840a6a:docs/context/drawing-and-input.org][drawing and input]],
-[[file-rev:7f840a6a:performance.org][the performance rules]], and the terminal acceptance recipe.
-Coordinate with [[file:../C307/index.org][source positions and cursor work]] because changing
-the body origin invalidates presented cursor and mouse mappings.
-
-User decision, 2026-10-05 ([[file-rev:594ae78c:docs/window-and-position-plan-2026-09-28.org][window plan]]
-=decision-sticky-header=): a sticky header that covers the body's top row when
-it appears, so text never moves on screen; not Emacs-style shifting of the
-body by one row. When the header appears the viewport top advances one row;
-when it hides, the row below is revealed. Visibility is decided on the
-full-height layout, so there is no feedback loop between header visibility
-and which headings are on screen. The header is empty whenever point's heading
-and its ancestors are visible (default =Offscreen= visibility); the fast-scroll
-hold (=HEADER_HOLD=) keeps a shrinking breadcrumb briefly so it does not
-flicker. Resolve [[file:../C352/index.org][C352]] (narrow scroll header
-mismatch) first or together, since this card changes what the frame checker's
-empty-header reference means.
+The earlier general empty-header policy is superseded by this bounded request.
+Preserve the sticky geometry decision: showing the header covers the body's top
+row, rather than shifting every displayed row or moving point. Resolve the
+preamble boundary from buffer outline facts through a shared capability, not
+label text or file-type branches.
 
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a10a06-d7b1-7171-9f92-0e7b424d169f
 :ADDED: [2026-10-04 Sun 20:06]
 :END:
-Allowed paths: src/tui/header_line.rs, src/tui/window.rs and src/tui/window/
-(frame layout), the shared window code that sets the viewport top, focused
-tests, README (header behaviour), docs/context/drawing-and-input.org, and this
-card.
+Allowed paths: the shared header policy and frame layout under =src/tui/window.rs=
+and =src/tui/window/=, document viewport/header adapters under
+=src/tui/document_view/=, =src/tui/header_line.rs=, source viewport/header adapters
+in =src/tui/source_view.rs=, focused header, layout and allocation tests, README,
+affected drawing/input, source and navigation context documentation, the window
+plan's header decision and this card.
 
 Gate:
-- An empty header occupies zero rows on every major mode; a nonempty header
-  looks and clicks as today.
-- Showing or hiding it never moves point, and no text row changes screen
-  position: the header covers the top body row when it appears and reveals
-  it when it hides.
-- Header, body, cursor and mouse hit regions come from one presented layout
-  (a click on the first body row after the header hides lands on that row).
-  The fast-scroll hold still prevents flicker.
-- Modeline, minibuffer, echo and tree-companion allocations are unchanged at
-  desktop, phone and tiny sizes. Warm drawing stays allocation-free.
-- Checked in a real terminal at desktop and phone width while scrolling
-  across headings.
+- The header occupies zero rows while the viewport starts in a real initial
+  preamble, and its ordinary row returns at the first heading or symbol.
+  Returning to the preamble hides it again. Buffers without an initial preamble,
+  later gaps and ordinary empty breadcrumbs keep their existing allocation.
+- Showing or hiding the row preserves point and displayed text positions: the
+  header covers or reveals the top body row. The boundary has no visibility
+  feedback loop or fast-scroll flicker.
+- Header, body, cursor and mouse regions come from one presented layout. Hidden
+  headers have no actionable hits, and clicking the revealed first row lands
+  on that displayed source position.
+- Org, Markdown and source use one generic policy. Tree selection, tree focus,
+  narrowing, previews, independent peer windows, buffer replacement and resize
+  respect their existing ownership and chrome contracts.
+- Modeline, minibuffer, echo and companion allocations remain unchanged at desktop,
+  phone and tiny sizes. Warm layout and drawing remain allocation-free.
+- Verify real-terminal screen text and opened screenshots at desktop and phone
+  widths in both scroll directions, and pass the workspace and docs checks.
+  Run the affected-path retained performance comparison and frame checker;
+  record observer limitations rather than expanding unrelated checker scope.
 
-* TODO Hide empty header lines
+* TODO Preamble header allocation
 :PROPERTIES:
 :ID: org:01a10a06-d7b0-709c-b33e-b544b3bd1e6b
 :ADDED: [2026-10-04 Sun 20:06]
 :END:
-Expose the shared header's resolved visibility before frame allocation and
-let the layout assign its row to contents when hidden, adjusting the viewport
-top by one row in the same transaction. Clear stale header hit
-records and invalidate dependent geometry through the existing layout contract.
-
-Verify empty and nonempty outlines, navigation across those states, buffer
-switching, tree focus, search panels and resize. Check screen text and opened
-screenshots at desktop and phone widths, plus tiny geometry. Review performance
-and run the required workspace checks before admission.
+Implement preamble-only header allocation after C520. Resolve the initial
+preamble boundary before frame allocation and keep viewport compensation and
+presented cursor/mouse geometry in the existing shared layout transaction.
+Verify the boundary in both directions, real headings named Front Matter,
+no-preamble buffers, folded/narrowed views, tree focus, previews and resizing.
+Update the current header decision and context documentation with the narrower
+policy and record acceptance evidence here.
 
 * COMMENT grooming
 :PROPERTIES:

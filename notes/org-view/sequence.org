@@ -109,6 +109,8 @@ each removes its import-guard exceptions where applicable.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C520/index.org][C520]] — Keep Front Matter in the outline tree and out of headers.
+- [[file:../C340/index.org][C340]] — Hide the header only while the viewport starts in initial Front Matter (after C520).
 - [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).
 - [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
 - [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
