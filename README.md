@@ -708,8 +708,8 @@ markers on every row, with a list item's text hanging after them. Prose lines
 that Org would read as a keyword, drawer, fixed-width line or table row (`#+...`, `:NAME:`, `: text`, a lone
 `| x |` line) stay literal.
 
-Inline code shows as typed in the code face, with no links, targets, math or
-emphasis inside it; its backticks (and the space that pads the code when
+Inline code shows as typed in the code face, with no targets, math or emphasis
+inside it; file paths and commit hashes can link. Its backticks (and the space that pads the code when
 both ends have one) are markers, hidden unless the theme shows markers. A backslash escape (`\*`, `\$`, `\[`) shows the character without the
 backslash (`--plain` keeps the backslash) and without any Org meaning.
 
@@ -727,6 +727,8 @@ Markdown headings and fenced blocks retain their raw source line numbers;
 Markdown links to local headings, other files, and source files use the same
 in-app navigation. A Markdown link or backticked path made only of dots (`.`,
 `..`, `...`, with or without a trailing `/`) is plain text, not a link.
+Paths link through explicit Markdown links or backticks around existing files;
+bare relative paths in prose, such as ./x.md, stay plain text.
 
 #### Headings
 

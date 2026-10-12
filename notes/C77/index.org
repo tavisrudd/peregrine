@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C77
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C74 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee42-fe3c-726a-8031-8c813e6ae1ba
 :ADDED:    [2026-09-29 Tue 10:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 07:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C77 — Bare relative paths in Markdown prose
 #+date: 2026-09-29
@@ -42,13 +47,33 @@ dot-only rule, saying so. No code change.
 - Gate: the README states which Markdown path forms link (explicit links,
   backticked paths to existing files) and that bare prose paths do not.
 
-* TODO Decide and document bare paths
+* DONE Decide and document bare paths
 :PROPERTIES:
 :ID:       org:01a0ee42-fe4a-7e5d-9f45-d8fc1e21868b
 :ADDED:    [2026-09-29 Tue 10:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 07:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
 Add the README sentence for the decision in Context.
+
+** Markdown path documentation
+:PROPERTIES:
+:ID: org:01a13079-f79a-7147-8a5f-71c45c35c099
+:ADDED: [2026-10-12 Mon 07:17]
+:END:
+The [[file-rev:8e807fa0:README.md][Markdown rendering section]] distinguishes explicit
+links and backticked paths to existing files from bare prose paths. Dot-only
+forms remain plain text. The inline-code description also acknowledges existing
+file-path and commit-hash links, avoiding a contradictory blanket exclusion.
+Existing Markdown preparation tests confirm these rules; no runtime behavior changes.
+
+The existing repository plain-output check determines COMMENT status per heading,
+rather than retaining hidden ancestor state. Nested hidden-subtree ancestry remains
+an independent limitation of that check.
 
 * COMMENT grooming
 :PROPERTIES:
