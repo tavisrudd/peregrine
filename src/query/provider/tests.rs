@@ -87,7 +87,7 @@ fn query_provider_sanitizes_host_and_members_without_changing_raw_origins() {
     let member_path = fixture.write("member.org", &member_text);
     let host_text = format!("{}{}\n", host("include"), controls);
     let (document, host_resource) = fixture.prepare(&host_text);
-    let safe = crate::text::sanitize_text(Cow::Borrowed(controls));
+    let safe = ov_text::sanitize_text(Cow::Borrowed(controls));
     assert_eq!(document.matches(safe.as_ref()).count(), 2);
     assert!(!document.contains(['\u{1b}', '\u{85}', '\u{202e}']));
     let positions: Vec<_> = document

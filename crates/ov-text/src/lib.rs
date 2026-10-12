@@ -7,7 +7,7 @@ use std::borrow::Cow;
 /// its final byte, or before the first byte that cannot belong to it; OSC,
 /// DCS, APC, PM and SOS strings end after BEL or ST; any other escape is two
 /// bytes long.
-pub(crate) fn escape_end(row: &[u8], start: usize) -> usize {
+pub fn escape_end(row: &[u8], start: usize) -> usize {
     let Some(&kind) = row.get(start + 1) else {
         return start + 1;
     };
@@ -49,7 +49,7 @@ pub(crate) fn escape_end(row: &[u8], start: usize) -> usize {
 
 /// Remove every escape sequence, using the same sequence grammar as the row
 /// backstop ([`escape_end`]).
-pub(crate) fn strip_ansi(text: &str) -> String {
+pub fn strip_ansi(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
@@ -64,7 +64,7 @@ pub(crate) fn strip_ansi(text: &str) -> String {
     out
 }
 
-pub(crate) const TEXT_SAMPLE_BYTES: usize = 8 * 1024;
+pub const TEXT_SAMPLE_BYTES: usize = 8 * 1024;
 
 /// Bytes of invalid UTF-8 in `sample`. A sequence cut off at the end of the
 /// sample is not counted: the sample boundary can split a valid character.
@@ -87,7 +87,7 @@ fn invalid_utf8_bytes(sample: &[u8]) -> usize {
 /// half of them control characters. Text with fewer stray bytes is shown
 /// with each control character and invalid byte as `?` (see
 /// [`sanitize_bytes`]).
-pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
+pub fn looks_binary(bytes: &[u8]) -> bool {
     let sample = &bytes[..bytes.len().min(TEXT_SAMPLE_BYTES)];
     if sample.contains(&0) || sample.starts_with(b"\xff\xfe") || sample.starts_with(b"\xfe\xff") {
         return true;
@@ -108,7 +108,7 @@ pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
 /// offsets. `looks_binary` only checks a leading sample, so without this a
 /// raw 8-bit C1 byte (0x9B CSI, 0x9D OSC) later in a file would reach the
 /// terminal on output paths that write bytes as they are.
-pub(crate) fn replace_invalid_utf8(bytes: &mut [u8]) -> bool {
+pub fn replace_invalid_utf8(bytes: &mut [u8]) -> bool {
     let mut changed = false;
     let mut start = 0;
     while let Err(error) = std::str::from_utf8(&bytes[start..]) {
@@ -143,7 +143,7 @@ fn is_bidi_control(ch: char) -> bool {
 /// Byte length of the unsafe sequence at `index`, or 0 when the byte is safe.
 /// Unsafe: C0 controls other than newline and tab, a carriage return not
 /// followed by a newline, DEL, C1 controls, and bidi controls.
-pub(crate) fn unsafe_control(bytes: &[u8], index: usize) -> usize {
+pub fn unsafe_control(bytes: &[u8], index: usize) -> usize {
     let byte = bytes[index];
     if byte == 0xC2
         && bytes
@@ -169,7 +169,7 @@ pub(crate) fn unsafe_control(bytes: &[u8], index: usize) -> usize {
 /// Replace unsafe controls in place. Single-byte and C1 controls become `?`;
 /// a bidi control becomes U+FFFD, which has the same UTF-8 length. Byte
 /// offsets therefore never move.
-pub(crate) fn sanitize_bytes(bytes: &mut [u8]) -> bool {
+pub fn sanitize_bytes(bytes: &mut [u8]) -> bool {
     let mut changed = replace_invalid_utf8(bytes);
     let mut index = 0;
     while index < bytes.len() {
@@ -189,7 +189,7 @@ pub(crate) fn sanitize_bytes(bytes: &mut [u8]) -> bool {
     changed
 }
 
-pub(crate) fn sanitize_text(text: Cow<'_, str>) -> Cow<'_, str> {
+pub fn sanitize_text(text: Cow<'_, str>) -> Cow<'_, str> {
     if !(0..text.len()).any(|index| unsafe_control(text.as_bytes(), index) != 0) {
         return text;
     }
@@ -206,7 +206,7 @@ fn label_unsafe(ch: char) -> bool {
 /// a decoded JSON key or an `rg` snippet. A tab becomes a space; every other
 /// control character, C1 control and bidi control becomes `?`. Clean text is
 /// returned borrowed.
-pub(crate) fn sanitize_label(text: &str) -> Cow<'_, str> {
+pub fn sanitize_label(text: &str) -> Cow<'_, str> {
     if !text.chars().any(label_unsafe) {
         return Cow::Borrowed(text);
     }
@@ -221,7 +221,7 @@ pub(crate) fn sanitize_label(text: &str) -> Cow<'_, str> {
     )
 }
 
-pub(crate) fn sanitize_label_owned(text: String) -> String {
+pub fn sanitize_label_owned(text: String) -> String {
     if text.chars().any(label_unsafe) {
         sanitize_label(&text).into_owned()
     } else {
@@ -230,7 +230,7 @@ pub(crate) fn sanitize_label_owned(text: String) -> String {
 }
 
 /// A one-line, sanitized message from an external tool's stderr.
-pub(crate) fn external_message(bytes: &[u8]) -> String {
+pub fn external_message(bytes: &[u8]) -> String {
     sanitize_label_owned(String::from_utf8_lossy(bytes).trim().replace('\n', " "))
 }
 

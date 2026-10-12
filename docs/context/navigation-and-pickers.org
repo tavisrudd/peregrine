@@ -244,7 +244,7 @@ qualify only when their prepared text supplies actual metadata facts.
   to a neutral module. It shares the embedded sources, the production-part cut and
   the test-only file list with the file-type guard (=src/test_fixtures.rs=),
   which also checks embedded workspace-crate sources.
-  ANSI stripping is owned by the neutral text module; its former directory-summary
+  ANSI stripping is owned by the =ov-text= leaf crate; its former directory-summary
   allowlist entry is removed, and renderer tests also use the neutral owner.
   Qualified name values also have a neutral owner; mode and xref name allowances
   are removed. Directory and standalone picker selection-record allowances are

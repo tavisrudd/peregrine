@@ -1462,6 +1462,11 @@ Visible architecture: each leaf boundary is a crate the compiler keeps free of u
 Gate: the crate builds with no dependency on the main crate; guards and routes cover it;
 affected hot paths show no regression in the control/candidate comparison.
 
+The first extraction, [[file:../C507/index.org][the text workspace crate]],
+places pure text sanitation and ANSI interpretation in a standard-library-only
+crate. Source guards and context routes include workspace source directories;
+bounded reads remain with the application loader.
+
 ** Mode contracts and registry
 :PROPERTIES:
 :ID: org:01a1283f-833f-76b5-8dbe-09c1b8507ac0

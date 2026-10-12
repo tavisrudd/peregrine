@@ -107,9 +107,9 @@ fn the_route_check_reports_an_unrouted_path() {
 
 #[test]
 fn workspace_crate_sources_are_embedded_and_routed() {
-    assert!(SOURCES
-        .iter()
-        .any(|(path, _)| *path == "crates/ov-render/src/lib.rs"));
+    for required in ["crates/ov-render/src/lib.rs", "crates/ov-text/src/lib.rs"] {
+        assert!(SOURCES.iter().any(|(path, _)| *path == required));
+    }
     assert!(unrouted(SOURCES.iter().map(|(path, _)| *path), &all_routes()).is_empty());
 }
 

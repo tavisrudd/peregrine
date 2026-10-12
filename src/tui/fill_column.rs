@@ -89,7 +89,7 @@ mod tests {
         nav.app
             .rows()
             .iter()
-            .map(|row| crate::text::strip_ansi(row).trim_end().width())
+            .map(|row| ov_text::strip_ansi(row).trim_end().width())
             .max()
             .unwrap()
     }

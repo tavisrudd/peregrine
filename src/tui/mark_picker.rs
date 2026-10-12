@@ -1266,7 +1266,7 @@ impl MarkPicker {
                 format!("{note}{location}\x1b[0m  {colored_line}")
             };
             let ranges = matcher.ranges_from(
-                &crate::text::strip_ansi(colored_line),
+                &ov_text::strip_ansi(colored_line),
                 location.chars().count() + 2,
             );
             draw_result(
@@ -1390,7 +1390,7 @@ mod tests {
             .iter()
             .skip(top)
             .take(height)
-            .map(|row| crate::text::strip_ansi(row))
+            .map(|row| ov_text::strip_ansi(row))
             .collect();
         (app, rows)
     }
@@ -1432,7 +1432,7 @@ mod tests {
         let prepared: Vec<String> = app
             .rows()
             .iter()
-            .map(|row| crate::text::strip_ansi(row))
+            .map(|row| ov_text::strip_ansi(row))
             .collect();
         assert!(
             prepared.iter().any(|r| r.contains("first body")),
@@ -1655,7 +1655,7 @@ mod tests {
         );
         let mut canvas = Canvas::new(size.width, size.height);
         picker.draw(&mut canvas, size, layout).unwrap();
-        let row = crate::text::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
+        let row = ov_text::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
         assert!(row.contains("Project overview"), "{row:?}");
         assert!(!row.contains("#+title:"), "{row:?}");
         assert_eq!(
@@ -1672,7 +1672,7 @@ mod tests {
                 picker.draw(&mut canvas, size, layout).unwrap();
             }
         });
-        let warm_row = crate::text::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
+        let warm_row = ov_text::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
         assert_eq!(warm_row, row);
         assert_eq!(
             picker.labels[0].colored.as_ref().unwrap().as_ptr(),

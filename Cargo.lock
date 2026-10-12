@@ -1019,6 +1019,7 @@ dependencies = [
  "memchr",
  "orgize",
  "ov-render",
+ "ov-text",
  "proptest",
  "pulldown-cmark",
  "pulldown-latex",
@@ -1059,6 +1060,10 @@ dependencies = [
 
 [[package]]
 name = "ov-render"
+version = "0.1.0"
+
+[[package]]
+name = "ov-text"
 version = "0.1.0"
 
 [[package]]

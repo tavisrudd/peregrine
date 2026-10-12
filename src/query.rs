@@ -144,7 +144,7 @@ fn evaluate(
     let blocks = mode
         .query_blocks()
         .ok_or("mode does not expose query blocks")?;
-    let safe_host = crate::text::sanitize_text(Cow::Borrowed(&document));
+    let safe_host = ov_text::sanitize_text(Cow::Borrowed(&document));
     let blocks: Vec<_> = blocks
         .blocks(&safe_host, permit)?
         .into_iter()
@@ -595,7 +595,7 @@ impl QueryEntries for OrgQueries {
     ) -> Result<Vec<Entry>, String> {
         use crate::org_scan::LineKind;
         let dynamic = dynamic_blocks(source_text(&source), permit)?;
-        let mut text = crate::text::sanitize_text(Cow::Borrowed(source_text(&source)))
+        let mut text = ov_text::sanitize_text(Cow::Borrowed(source_text(&source)))
             .into_owned()
             .into_bytes();
         for block in dynamic {

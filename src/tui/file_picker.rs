@@ -1019,7 +1019,7 @@ impl FilePicker {
         match (self.kind, ResponsivePolicy::location_scope(width)) {
             (PickerKind::ProjectFiles, LocationScope::Basename) => {
                 let name = self.root.file_name().unwrap_or_default().to_string_lossy();
-                format!("Find file ({})", crate::text::sanitize_label(&name))
+                format!("Find file ({})", ov_text::sanitize_label(&name))
             }
             (PickerKind::ProjectFiles, LocationScope::Compact { path_cells }) => format!(
                 "Find file {}",
@@ -1367,7 +1367,7 @@ fn rg_files(
     // ripgrep still writes the files it found; keep those usable results.
     let partial_listing = output.code() == Some(2) && !output.stdout.is_empty();
     if !timed_out && !output.success() && output.code() != Some(1) && !partial_listing {
-        return Err(crate::text::external_message(&output.stderr));
+        return Err(ov_text::external_message(&output.stderr));
     }
     let mut files = listed_paths(root, &output.stdout, timed_out);
     if !paths.is_empty() {
@@ -2692,8 +2692,8 @@ mod tests {
                 layout,
             )
             .unwrap();
-        let prompt = crate::text::strip_ansi(&frame.row_ansi(panel.prompt.y));
-        let candidates = crate::text::strip_ansi(&frame.row_ansi(panel.candidates.y));
+        let prompt = ov_text::strip_ansi(&frame.row_ansi(panel.prompt.y));
+        let candidates = ov_text::strip_ansi(&frame.row_ansi(panel.candidates.y));
         assert!(prompt.contains("search"));
         assert!(!prompt.contains("Preview failed"));
         assert!(!candidates.contains("Preview failed"));
@@ -2734,7 +2734,7 @@ mod tests {
             Some([222, 143, 74]),
             "{result:?}"
         );
-        assert!(crate::text::strip_ansi(&result).starts_with("»  "));
+        assert!(ov_text::strip_ansi(&result).starts_with("»  "));
         fs::remove_file(path).unwrap();
     }
 
@@ -2742,7 +2742,7 @@ mod tests {
     fn file_result_directories_fade_with_distance_from_basename() {
         let label = "outer/middle/near/file.rs";
         let styled = color_directory_segments(label);
-        assert_eq!(crate::text::strip_ansi(&styled), label);
+        assert_eq!(ov_text::strip_ansi(&styled), label);
         assert!(styled.contains("\x1b[38;2;163;163;163mouter/"));
         assert!(styled.contains("\x1b[38;2;181;181;181mmiddle/"));
         assert!(styled.contains("\x1b[38;2;199;199;199mnear/"));

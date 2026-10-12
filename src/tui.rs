@@ -2339,9 +2339,7 @@ fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
     if result.status.success() {
         Ok(())
     } else {
-        Err(io::Error::other(crate::text::external_message(
-            &result.stderr,
-        )))
+        Err(io::Error::other(ov_text::external_message(&result.stderr)))
     }
 }
 
@@ -2672,7 +2670,7 @@ pub(super) fn print_tree(
         if color {
             output.push_str(line);
         } else {
-            output.push_str(&crate::text::strip_ansi(line));
+            output.push_str(&ov_text::strip_ansi(line));
         }
         output.push('\n');
     }
@@ -3914,7 +3912,7 @@ impl std::error::Error for GitFailure {}
 /// The error for a failed `git show` with stderr `stderr`. A recognised
 /// failure is a [`GitFailure`]; any other keeps git's wording.
 fn git_failure(stderr: &[u8], path: Option<&str>, revision: &str) -> io::Error {
-    let full = format!("git show failed: {}", crate::text::external_message(stderr));
+    let full = format!("git show failed: {}", ov_text::external_message(stderr));
     match short_git_failure(&full, path, revision) {
         Some(short) => io::Error::other(GitFailure { short, full }),
         None => io::Error::other(full),
@@ -4087,7 +4085,7 @@ fn load_buffer_text(
     };
     if let Some(revision) = &link.revision {
         let bytes = historical_file_bytes(&link.path, revision)?;
-        if crate::text::looks_binary(&bytes) {
+        if ov_text::looks_binary(&bytes) {
             Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!("{} is a binary file", display_home_path(&link.path)),
@@ -4178,7 +4176,7 @@ pub(crate) fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>
     if !shown.success() {
         return Err(git_failure(&shown.stderr, None, sha));
     }
-    crate::text::sanitize_bytes(&mut shown.stdout);
+    ov_text::sanitize_bytes(&mut shown.stdout);
     let shown = Arc::new(shown.stdout);
     let colored = match colorize_with_delta(delta_command(width), Arc::clone(&shown))? {
         Some(colored) => colored,
@@ -4190,7 +4188,7 @@ pub(crate) fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>
     };
     let mut plain = String::new();
     for row in &colored {
-        plain.push_str(&crate::text::strip_ansi(row));
+        plain.push_str(&ov_text::strip_ansi(row));
         plain.push('\n');
     }
     Ok((plain.into_bytes(), colored))
@@ -4219,7 +4217,7 @@ fn colorize_with_delta(mut delta: Command, input: Arc<Vec<u8>>) -> io::Result<Op
         ));
     }
     if !rendered.success() {
-        return Err(io::Error::other(crate::text::external_message(
+        return Err(io::Error::other(ov_text::external_message(
             &rendered.stderr,
         )));
     }

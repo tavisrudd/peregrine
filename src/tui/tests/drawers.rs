@@ -17,7 +17,7 @@ fn drawer_toggle_preserves_cursor_and_fold_state() {
     let heading = app.heading_at_cursor().unwrap().offset;
     assert!(!app.view.text.contains(":ID: abc"));
     app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
-    assert!(crate::text::strip_ansi(&app.view.text).contains(":ID: abc"));
+    assert!(ov_text::strip_ansi(&app.view.text).contains(":ID: abc"));
     assert_eq!(app.heading_at_cursor().unwrap().offset, heading);
     assert!(app.folded.contains(&heading));
     app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));

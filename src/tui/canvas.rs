@@ -11,8 +11,8 @@
 //! style patches over cell ranges, applied after the text is written.
 
 use super::faces::FaceSpec;
-use crate::text::escape_end;
 use ov_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
+use ov_text::escape_end;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};

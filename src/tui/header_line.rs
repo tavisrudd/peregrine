@@ -928,13 +928,13 @@ mod tests {
     fn last_equal_width_header_is_narrowed_and_hits_follow_fitted_labels() {
         let segments = vec![(1, 1, "abcd".into()), (2, 2, "efgh".into())];
         let (text, hits) = laid_out(&segments, 10, None);
-        assert_eq!(crate::text::strip_ansi(&text), "abcd › ef…");
+        assert_eq!(ov_text::strip_ansi(&text), "abcd › ef…");
         assert_eq!(
             (hits[0].start, hits[0].end, hits[1].start, hits[1].end),
             (0, 4, 7, 10)
         );
         let (tiny, hits) = laid_out(&segments, 0, None);
-        assert!(!crate::text::strip_ansi(&tiny).is_empty());
+        assert!(!ov_text::strip_ansi(&tiny).is_empty());
         assert_eq!(
             hits.len(),
             1,
@@ -1027,7 +1027,7 @@ mod tests {
             .collect();
         for width in [100, 54, 30] {
             let (text, hits) = laid_out(&segments, width, None);
-            let plain = crate::text::strip_ansi(&text);
+            let plain = ov_text::strip_ansi(&text);
             assert_eq!(label_width(&plain), width, "{plain:?}");
             assert!(plain.starts_with("Level 1"), "{width}: {plain:?}");
             assert!(plain.trim_end().ends_with("Level 59"), "{width}: {plain:?}");

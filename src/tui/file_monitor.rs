@@ -456,8 +456,7 @@ mod tests {
         assert_eq!(nav.app.search().unwrap().query, "needle");
         assert_eq!(nav.app.current_mark(), point);
         assert!(
-            crate::text::strip_ansi(&crate::tui::modeline::modeline(&nav.app, 54))
-                .contains("(stale)")
+            ov_text::strip_ansi(&crate::tui::modeline::modeline(&nav.app, 54)).contains("(stale)")
         );
     }
 }

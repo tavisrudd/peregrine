@@ -940,8 +940,7 @@ impl EntryWindow {
         policy: EntryPolicy,
         root_policy: Option<super::root_policy::RootPolicy>,
     ) -> Self {
-        let root_label =
-            crate::text::sanitize_label_owned(crate::paths::display_path(snapshot.root()));
+        let root_label = ov_text::sanitize_label_owned(crate::paths::display_path(snapshot.root()));
         let root_path = crate::paths::DirectoryPathLabel::new(
             snapshot.root(),
             root_policy
@@ -1271,8 +1270,7 @@ impl EntryWindow {
         self.metadata_job = None;
         self.selection_label.clear();
         if let Some(path) = &path {
-            self.selection_label =
-                crate::text::sanitize_label_owned(crate::paths::display_path(path));
+            self.selection_label = ov_text::sanitize_label_owned(crate::paths::display_path(path));
             if has_metadata && self.refresh.is_none() {
                 let target = path.clone();
                 self.metadata_job =
@@ -2443,7 +2441,7 @@ fn assemble_entry_provider(
         mode,
         Projection::plain(Cow::Owned(format!(
             "{}\n",
-            crate::text::sanitize_label_owned(snapshot.root().to_string_lossy().into_owned())
+            ov_text::sanitize_label_owned(snapshot.root().to_string_lossy().into_owned())
         ))),
     )?;
     let mut app = App::from_document(&document, &path, size.width, size.height);
@@ -3774,7 +3772,7 @@ mod tests {
         projection.rows[0].highlights = vec![(start, start + 2)];
         entries.install_projection(Prepared::new(entries.revision, projection));
         let row = &entries.projection.rows[0];
-        let plain = crate::text::strip_ansi(&row.text);
+        let plain = ov_text::strip_ansi(&row.text);
         assert!(plain.contains(&format!("{}/", fixture.0.display())));
         assert_eq!(row.target.as_ref().unwrap().0, fixture.0);
         for &(start, end) in &row.highlights {
@@ -3861,7 +3859,7 @@ mod tests {
                 .rows
                 .iter()
                 .find(|row| {
-                    crate::text::strip_ansi(&row.text)
+                    ov_text::strip_ansi(&row.text)
                         .trim_end_matches('/')
                         .ends_with(name)
                 })

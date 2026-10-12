@@ -1,7 +1,7 @@
 //! Bounded text reads with shared binary admission and UTF-8 repair.
-//! Pure sanitation and byte interpretation live in [`crate::text`].
+//! Pure sanitation and byte interpretation live in [`ov_text`].
 
-use crate::text::{looks_binary, replace_invalid_utf8, TEXT_SAMPLE_BYTES};
+use ov_text::{looks_binary, replace_invalid_utf8, TEXT_SAMPLE_BYTES};
 use std::{
     fs::File,
     io::{self, Read},
@@ -55,7 +55,7 @@ pub(crate) fn read_text_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::sanitize_bytes;
+    use ov_text::sanitize_bytes;
 
     #[test]
     fn late_invalid_utf8_and_raw_c1_bytes_are_replaced() {

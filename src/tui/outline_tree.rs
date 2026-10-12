@@ -31,7 +31,7 @@ pub(super) trait TreeEntries: OutlineLevels {
         crate::render::visible_width(self.styled_row(entry))
     }
     fn search_text(&self, entry: usize) -> Cow<'_, str> {
-        crate::text::strip_ansi(self.styled_row(entry)).into()
+        ov_text::strip_ansi(self.styled_row(entry)).into()
     }
 }
 
@@ -507,7 +507,7 @@ impl OutlineTree {
             } else if let Some(matcher) = &matcher {
                 canvas.patch_chars(
                     y,
-                    &matcher.ranges(&crate::text::strip_ansi(text)),
+                    &matcher.ranges(&ov_text::strip_ansi(text)),
                     match_patch(selected),
                 );
             }

@@ -1658,7 +1658,7 @@ pub(crate) fn is_hidden_extension(extension: &std::ffi::OsStr) -> bool {
 /// The one rule every file listing uses to hide binary files: a hidden
 /// extension ([`HIDDEN_EXTENSIONS`]), or, for a file with no extension, a
 /// leading sample the viewer
-/// itself would refuse ([`crate::text::looks_binary`]). A file with any other
+/// itself would refuse ([`ov_text::looks_binary`]). A file with any other
 /// extension counts as text: sniffing those too cost about 1.5 s warm and
 /// 27 s cold over 130 000 files, against 30 ms for the extensionless ones.
 /// It reads files, so it runs in the scan's background job only.
@@ -1680,7 +1680,7 @@ fn sniffed_binary(path: &Path) -> bool {
     let Ok(read) = file.read(&mut sample) else {
         return false;
     };
-    crate::text::looks_binary(&sample[..read])
+    ov_text::looks_binary(&sample[..read])
 }
 
 /// Resource metadata is interpreted by the mode loader, never by a view.

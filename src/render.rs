@@ -599,7 +599,7 @@ pub(crate) fn take_cell_drawn(
     let mut at = 0;
     while let Some(relative) = memchr::memchr(0x1b, &bytes[at..]) {
         let start = at + relative;
-        let end = crate::text::escape_end(bytes, start);
+        let end = ov_text::escape_end(bytes, start);
         let sequence = &bytes[start..end];
         if sequence == link || sequence == anchor {
             if let Some(entry) = pending.get(*next) {
@@ -1708,7 +1708,7 @@ impl RenderOutput {
                     );
                     plain.push_str(&text[plain_from..at]);
                     // An escape ends at its row's end at the latest.
-                    let end = crate::text::escape_end(bytes, at);
+                    let end = ov_text::escape_end(bytes, at);
                     let end = memchr::memchr(b'\n', &bytes[at..end]).map_or(end, |nl| at + nl);
                     let sequence = &bytes[at..end];
                     if sequence == border {
@@ -8920,7 +8920,7 @@ mod tests {
     fn wrapping_inside_a_styled_span_adds_no_space_or_word() {
         let source = "* T\nalpha *bold words that keep going past the edge* beta\ngamma delta epsilon zeta eta theta\n";
         let view = render_view(source, 24, true, &Folds::new(), false);
-        let plain: Vec<String> = view.text.lines().map(crate::text::strip_ansi).collect();
+        let plain: Vec<String> = view.text.lines().map(ov_text::strip_ansi).collect();
         for row in &plain[1..] {
             assert!(
                 row.starts_with("  ") && !row.starts_with("   "),
@@ -9287,7 +9287,7 @@ mod tests {
                 );
                 let reference = super::render_reference(&input);
                 assert_eq!(view.text, reference.text);
-                let plain = crate::text::strip_ansi(&view.text);
+                let plain = ov_text::strip_ansi(&view.text);
                 let words = plain
                     .split_whitespace()
                     .filter(|word| *word != "↳")
@@ -9599,7 +9599,7 @@ mod tests {
                 ParagraphLayout::for_mode(&ORG_MODE),
                 LiteralView::NONE,
             );
-            let plain = crate::text::strip_ansi(&colored.text);
+            let plain = ov_text::strip_ansi(&colored.text);
             assert!(!plain.contains("[["));
             assert!(plain.contains("Reference"));
             assert!(plain.contains("inline_text"));
@@ -9642,8 +9642,8 @@ mod tests {
                 let actual = render(multiline);
                 let expected = render(single_line);
                 assert_eq!(
-                    crate::text::strip_ansi(&actual.text),
-                    crate::text::strip_ansi(&expected.text)
+                    ov_text::strip_ansi(&actual.text),
+                    ov_text::strip_ansi(&expected.text)
                 );
                 assert_eq!(actual.drawn.len(), if color { 2 } else { 0 });
                 assert!(actual
@@ -9666,7 +9666,7 @@ mod tests {
             ParagraphLayout::for_mode(&ORG_MODE),
             LiteralView::NONE,
         );
-        let text = crate::text::strip_ansi(&view.text);
+        let text = ov_text::strip_ansi(&view.text);
         assert!(text.contains("math x² second"), "{text}");
         assert_eq!(view.drawn.len(), 2);
         assert!(view
@@ -9713,7 +9713,7 @@ mod tests {
             ParagraphLayout::for_mode(&ORG_MODE),
             LiteralView::NONE,
         );
-        let text = crate::text::strip_ansi(&view.text);
+        let text = ov_text::strip_ansi(&view.text);
         assert!(text.contains("Before first second after."));
         assert!(text.contains("[[file:x][literal"));
         assert!(text.contains("label]]"));
@@ -9761,7 +9761,7 @@ mod tests {
                 ParagraphLayout::for_mode(&ORG_MODE),
                 LiteralView::NONE,
             );
-            let text = crate::text::strip_ansi(&view.text);
+            let text = ov_text::strip_ansi(&view.text);
             assert!(!text.contains("[["));
             assert!(!text.contains("\n\n"));
             assert!(
@@ -9800,7 +9800,7 @@ mod tests {
                 literals.view(0..source.len()),
             );
             assert!(view.drawn.is_empty());
-            let text = crate::text::strip_ansi(&view.text);
+            let text = ov_text::strip_ansi(&view.text);
             assert!(text.contains("[[file:target][first"), "{text}");
             assert!(text.contains("second]]"));
         }
@@ -9956,7 +9956,7 @@ mod tests {
                     assert_eq!(actual.text, reference.text, "{path}, width {width}");
                     assert_eq!(actual.source_lines, reference.source_lines);
                     assert_eq!(actual.source_first_lines, reference.source_first_lines);
-                    let plain = crate::text::strip_ansi(&actual.text);
+                    let plain = ov_text::strip_ansi(&actual.text);
                     assert!(
                         plain.lines().all(|row| !row.trim().is_empty()),
                         "{path}, width {width}: {plain:?}"
@@ -10649,7 +10649,7 @@ mod tests {
             .text
             .lines()
             .filter(|line| line.contains('│'))
-            .map(crate::text::strip_ansi)
+            .map(ov_text::strip_ansi)
             .collect();
         assert!(rows.iter().all(|line| visible_width(line) <= 30));
         let cells: Vec<Vec<&str>> = rows
@@ -11409,7 +11409,7 @@ mod tests {
 
     fn org_rows(source: &str, width: usize) -> (String, Vec<String>) {
         let colored = render(source, width, true);
-        let plain = crate::text::strip_ansi(&colored);
+        let plain = ov_text::strip_ansi(&colored);
         assert_eq!(
             plain,
             render(source, width, false),
@@ -11464,7 +11464,7 @@ mod tests {
 
     /// The trimmed, ANSI-stripped rows of Markdown `source` at 70 columns.
     fn markdown_rows(source: &str) -> Vec<String> {
-        crate::text::strip_ansi(&markdown_view(source, 70))
+        ov_text::strip_ansi(&markdown_view(source, 70))
             .lines()
             .map(|row| row.trim().to_owned())
             .collect()
@@ -12176,7 +12176,7 @@ mod tests {
         assert!(rows.iter().any(|row| row.contains("│ aⁿ │")), "{rows:?}");
         assert!(colored.contains(&format!("z{}Q\x1b[0m", super::ORG_SUPERSCRIPT_COLOR)));
         assert!(colored.contains(&format!("v{}α\x1b[0m", super::ORG_SUBSCRIPT_COLOR)));
-        let markdown = crate::text::strip_ansi(&markdown_view("x_{1} y^{2}\n", 80));
+        let markdown = ov_text::strip_ansi(&markdown_view("x_{1} y^{2}\n", 80));
         assert!(markdown.contains("x_{1} y^{2}"), "{markdown}");
     }
 
@@ -12190,7 +12190,7 @@ mod tests {
             "{rows:?}"
         );
         assert!(rows.iter().any(|row| row.contains("│ π │")), "{rows:?}");
-        let markdown = crate::text::strip_ansi(&markdown_view("A \\alpha here.\n", 80));
+        let markdown = ov_text::strip_ansi(&markdown_view("A \\alpha here.\n", 80));
         assert!(markdown.contains("\\alpha"), "{markdown}");
     }
 
@@ -12199,7 +12199,7 @@ mod tests {
 
     fn plain_rows(source: &str, width: usize) -> (super::RenderOutput, Vec<String>) {
         let view = render_view(source, width, true, &Folds::new(), false);
-        let rows = view.text.lines().map(crate::text::strip_ansi).collect();
+        let rows = view.text.lines().map(ov_text::strip_ansi).collect();
         (view, rows)
     }
 

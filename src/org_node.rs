@@ -15,7 +15,7 @@
 
 use crate::document::{LiteralKind, LiteralSpan, Projection};
 use crate::paths::display_home_path;
-use crate::text::sanitize_label;
+use ov_text::sanitize_label;
 use serde::ser::SerializeMap as _;
 use serde::Serialize;
 use serde_json::Value;

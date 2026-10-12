@@ -493,7 +493,7 @@ impl LiteralLine {
         while at < styled.len() {
             let ch = styled[at..].chars().next().unwrap();
             if ch == '\x1b' {
-                let end = crate::text::escape_end(styled.as_bytes(), at);
+                let end = ov_text::escape_end(styled.as_bytes(), at);
                 at = end.max(at + ch.len_utf8());
                 continue;
             }
@@ -679,7 +679,7 @@ impl<'a> LiteralEvidence<'a> {
         let (start, raw_ch) = self.current.expect("raw character covers display byte");
         let end = start + raw_ch.len_utf8();
         if raw_ch != ch {
-            let changed = crate::text::unsafe_control(self.raw.as_bytes(), start);
+            let changed = ov_text::unsafe_control(self.raw.as_bytes(), start);
             let proved = match changed {
                 1 | 2 => ch == '?',
                 3 => ch == '\u{fffd}' && self.at == start,
@@ -1122,13 +1122,13 @@ mod literal_projection_tests {
     fn literal_positions_prove_wrapped_unicode_tabs_and_sanitized_controls() {
         use crate::render::provenance::Kind;
         let raw = "α界e\u{301}\t\u{80}\u{202e} tail\r";
-        let display = crate::text::sanitize_text(std::borrow::Cow::Borrowed(raw));
+        let display = ov_text::sanitize_text(std::borrow::Cow::Borrowed(raw));
         let styled = format!("\x1b[1m{display}\x1b[0m");
         for width in [1, 5, 54] {
             let line = LiteralLine::project_with_source(&styled, width, raw, &display);
             assert!(line.rows.iter().all(|row| !row.positions.is_empty()));
             for row in &line.rows {
-                let plain = crate::text::strip_ansi(&row.text);
+                let plain = ov_text::strip_ansi(&row.text);
                 for run in &row.positions {
                     assert!(raw.is_char_boundary(run.source.start));
                     assert!(raw.is_char_boundary(run.source.end));
@@ -1270,7 +1270,7 @@ mod literal_projection_tests {
             let rows: Vec<_> = line
                 .rows
                 .iter()
-                .map(|row| crate::text::strip_ansi(&row.text))
+                .map(|row| ov_text::strip_ansi(&row.text))
                 .collect();
             assert_eq!(rows, expected);
             for (index, row) in line.rows.iter().enumerate() {
@@ -1285,7 +1285,7 @@ mod literal_projection_tests {
         let plain: String = line
             .rows
             .iter()
-            .map(|row| crate::text::strip_ansi(&row.text))
+            .map(|row| ov_text::strip_ansi(&row.text))
             .collect();
         assert_eq!(plain, "a       表e\u{301}xy");
         assert_eq!(line.plain, plain);
@@ -1301,7 +1301,7 @@ mod literal_projection_tests {
         assert!(!line
             .rows
             .iter()
-            .any(|row| crate::text::strip_ansi(&row.text).starts_with('\u{301}')));
+            .any(|row| ov_text::strip_ansi(&row.text).starts_with('\u{301}')));
         assert_eq!(line.row_at_column(4), 1);
         for width in 0..=2 {
             let narrow = LiteralLine::project("表xyz", width);

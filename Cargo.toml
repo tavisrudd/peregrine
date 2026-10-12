@@ -7,10 +7,10 @@ publish = false
 description = "Read-only terminal viewer for Org, Markdown, and source files"
 
 [workspace]
-members = ["crates/ov-render"]
+members = ["crates/ov-render", "crates/ov-text"]
 exclude = ["vendor/crossterm"]
-# Plain `cargo test`, `cargo clippy` and the Nix check phase cover both crates.
-default-members = [".", "crates/ov-render"]
+# Plain `cargo test`, `cargo clippy` and the Nix check phase cover every crate.
+default-members = [".", "crates/ov-render", "crates/ov-text"]
 resolver = "2"
 
 [workspace.package]
@@ -46,6 +46,7 @@ memchr = "2"
 signal-hook = "0.3"
 orgize = { version = "=0.10.0-alpha.10", default-features = false }
 ov-render = { path = "crates/ov-render" }
+ov-text = { path = "crates/ov-text" }
 pulldown-cmark = { version = "0.13.0", default-features = false }
 pulldown-latex = "0.8.0"
 regex = "1"

@@ -253,7 +253,7 @@ impl MessageLog {
 
     /// Records a link being followed or opened, or the answer to opening it.
     pub(super) fn push_link(&mut self, target: &str, event: LinkEvent) {
-        let target = crate::text::sanitize_label(target).into_owned();
+        let target = ov_text::sanitize_label(target).into_owned();
         self.push_entry(event.level(), EntryKind::Link { target, event });
     }
 
@@ -738,7 +738,7 @@ mod tests {
         let rows = |app: &super::super::App| -> Vec<String> {
             app.rows()
                 .iter()
-                .map(|line| crate::text::strip_ansi(line))
+                .map(|line| ov_text::strip_ansi(line))
                 .collect()
         };
         let shown = rows(&app);
@@ -798,7 +798,7 @@ mod tests {
             .iter()
             .position(|line| line.contains("Preview"))
             .unwrap();
-        let plain = crate::text::strip_ansi(&app.rows()[row]);
+        let plain = ov_text::strip_ansi(&app.rows()[row]);
         assert!(plain.ends_with(&text), "{plain:?}");
         let styled = &app.rows()[row];
         for face in [
@@ -832,7 +832,7 @@ mod tests {
         assert!(
             tree.lines
                 .iter()
-                .any(|line| crate::text::strip_ansi(line).contains("=c= ~d~ /e/ `f` \\alpha")),
+                .any(|line| ov_text::strip_ansi(line).contains("=c= ~d~ /e/ `f` \\alpha")),
             "{:?}",
             tree.lines
         );
@@ -857,7 +857,7 @@ mod tests {
         ));
         let last = app.rows()[app.cursor].clone();
         assert!(
-            crate::text::strip_ansi(&last).ends_with("Opened b.org"),
+            ov_text::strip_ansi(&last).ends_with("Opened b.org"),
             "{last:?}"
         );
         assert!(!app.rows().iter().any(|line| line.contains("at frame one")));

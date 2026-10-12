@@ -46,7 +46,7 @@ fn echo_row_has_no_background_but_the_landing_pulse_shows() {
     crate::tui::draw_echo_area(&mut frame, None, Some("Opened note.org"), Some(&pulse));
     let row = frame.row(2);
     assert_eq!(
-        crate::text::strip_ansi(&frame.row_text(2)).trim_end(),
+        ov_text::strip_ansi(&frame.row_text(2)).trim_end(),
         "Opened note.org"
     );
     assert!(row[..7].iter().all(|cell| cell.bg == canvas::DEFAULT_COLOR));
@@ -101,7 +101,7 @@ fn modeline_filename_hits_follow_the_painted_shared_row() {
         let expected = format!(
             "{}{}",
             " ".repeat(rect.x),
-            crate::text::strip_ansi(&crate::tui::modeline(buffer, rect.width))
+            ov_text::strip_ansi(&crate::tui::modeline(buffer, rect.width))
         );
         assert_eq!(frame.row_text(rect.y).trim_end(), expected.trim_end());
         let row = rect.y - layout.rects.total.y;

@@ -945,6 +945,8 @@ Zoom is per window, including when two windows display the same buffer.
   gives its code a home in a new or existing module, and a boundary becomes a
   crate once its allowlist is empty. [[file:../notes/C501/index.org][The TUI refactor audit]]
   records the reasoning and the candidate crate order.
+  [[file:../notes/C507/index.org][The first text boundary]] is a standard-library-only
+  workspace crate; shared source guards and context routes cover workspace sources.
 
 
 ** Compiled startup image

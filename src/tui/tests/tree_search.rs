@@ -229,7 +229,7 @@ fn preview_rows_carry_the_link_pulse() {
     let mut frame = Canvas::new(app.width, app.height);
     app.draw(&mut frame).unwrap();
     let row = frame.row_ansi(HEADER_ROWS + screen_row as usize);
-    assert!(crate::text::strip_ansi(&row).contains("A berry."));
+    assert!(ov_text::strip_ansi(&row).contains("A berry."));
     // The pulse paints its background on the previewed line; the stale
     // hover does not.
     assert!(row.contains("\x1b[48;2;"), "{row:?}");

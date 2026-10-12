@@ -1584,8 +1584,8 @@ mod tests {
         let nord_row = content_row(true);
         // The same text in other colours.
         assert_eq!(
-            crate::text::strip_ansi(&nord_row),
-            crate::text::strip_ansi(&default_row)
+            ov_text::strip_ansi(&nord_row),
+            ov_text::strip_ansi(&default_row)
         );
         assert_ne!(foregrounds(&nord_row), foregrounds(&default_row));
         assert!(foregrounds(&nord_row).len() > 2, "{nord_row:?}");
@@ -1653,7 +1653,7 @@ mod tests {
         }
         let coloured = cache.line(FENCED, 2).unwrap();
         let words = |row: &str| {
-            crate::text::strip_ansi(row)
+            ov_text::strip_ansi(row)
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ")

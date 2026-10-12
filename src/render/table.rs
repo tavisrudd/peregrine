@@ -1357,7 +1357,7 @@ mod tests {
                     layout,
                     section.literals().view(0..section.len()),
                 );
-                let text = crate::text::strip_ansi(&view.text);
+                let text = ov_text::strip_ansi(&view.text);
                 let rows: Vec<_> = text.lines().filter(|line| line.contains('│')).collect();
                 assert!(rows.iter().any(|line| line.contains("Form")), "{text}");
                 assert!(

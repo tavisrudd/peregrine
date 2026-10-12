@@ -205,7 +205,7 @@ fn location(query: &XrefQuery, source: &[u8], byte: usize) -> Location {
                 .count()
                 + 1,
         ),
-        snippet: crate::text::sanitize_label(text.trim())
+        snippet: ov_text::sanitize_label(text.trim())
             .chars()
             .take(180)
             .collect(),

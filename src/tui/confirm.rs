@@ -25,8 +25,8 @@ use super::{
     keymap::Command,
     ScreenSize,
 };
-use crate::text::sanitize_label;
 use crossterm::event::{Event, KeyEvent, MouseButton, MouseEventKind};
+use ov_text::sanitize_label;
 use std::{
     ops::Range,
     time::{Duration, Instant},

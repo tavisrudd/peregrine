@@ -381,9 +381,7 @@ fn right_notice_fit_keeps_strict_gap_and_nonempty_zero_cell_text() {
         "界 R"
     );
     assert_eq!(
-        crate::text::strip_ansi(
-            &crate::tui::echo_with_right(Some("L"), Some("\x1b[0m"), 3).unwrap()
-        ),
+        ov_text::strip_ansi(&crate::tui::echo_with_right(Some("L"), Some("\x1b[0m"), 3).unwrap()),
         "L "
     );
     assert_eq!(

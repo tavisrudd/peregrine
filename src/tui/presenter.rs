@@ -858,7 +858,7 @@ mod tests {
         // Row 1 is everything between its cursor move and the next one.
         let row = text.split("\x1b[1;1H").nth(1).unwrap();
         let row = row.split("\x1b[2;1H").next().unwrap();
-        let shown = crate::text::strip_ansi(row);
+        let shown = ov_text::strip_ansi(row);
         assert!(shown.width() <= 30, "{} columns: {shown:?}", shown.width());
         assert!(text.contains("fn x() {}"));
     }

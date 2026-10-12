@@ -52,10 +52,15 @@ Gate: the crate builds with no dependency on the main crate; the source, guard
 and route scans cover =crates/*/src/=; a control/candidate release comparison
 of the affected hot paths shows no instruction-count regression.
 
-* TODO First leaf workspace crate
+* DONE First leaf workspace crate
 :PROPERTIES:
 :ID: org:01a12913-a116-7690-b8de-dac3b58c5896
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 01:29] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 1. Choose a boundary whose import-guard entries are gone.
@@ -82,6 +87,75 @@ mode selection is rejected there, and missing routes are reported. The embedded
 fixture includes the existing cell crate's actual source. Independent review
 found no new scan exemption or production behavior change. Workspace formatting,
 tests and clippy checks pass before extraction.
+
+** Text leaf boundary
+:PROPERTIES:
+:ID: org:01a12f2d-97c5-77eb-a098-bc5618844239
+:ADDED: [2026-10-12 Mon 01:14]
+:END:
+=ov-text= owns pure ANSI interpretation, binary-sample admission, UTF-8 repair
+and source and label sanitation. Its small public API exposes the existing consumer
+functions; private parsers remain private. The crate depends only on the standard
+library, so it cannot reach the application or TUI. Bounded reads remain with
+the application loader.
+
+Consumers import the crate directly; the main text module and its declaration
+are gone. Workspace default members include the leaf, and source embedding and
+context routes prove its actual Rust source is covered. Independent comparison
+confirmed function bodies and tests are unchanged apart from public visibility.
+Clean borrowed labels and byte-preserving sanitation retain their existing
+contracts. Full workspace tests, formatting and clippy checks pass.
+
+The clean control is [[file-rev:39a151ad:src/tui/document_view.rs][the committed interpretation boundary]],
+retained with tests before source edits using Rust 1.99 release builds. The
+cross-crate move should add no parsing, allocation or per-row work; thin LTO must
+preserve its existing hot-path cost. The final retained comparison uses the same
+README, window plan and fixed source-scroll fixture as the preceding refactors.
+
+** Retained comparison and terminal gate
+:PROPERTIES:
+:ID: org:01a12f3b-8283-7768-8b14-fe9f6a6208a5
+:ADDED: [2026-10-12 Mon 01:29]
+:END:
+The clean control is 39a151ad; the candidate was retained from a dirty tree on
+9c842923 with the text extraction and its docs. The unrelated C516 card was
+preserved and excluded from the commits. Both arms use Rust 1.99 release builds
+from the same retained target. The comparison completes within the hourly cadence.
+
+Six interleaved control, candidate and A/A orders, six input-path layouts and
+CPU 18 preserve colored print output hashes at widths 100 and 54. Median
+instruction ratios are 0.99675–1.00236, within null/control layout variation;
+cycle ratios vary across rounds and supply no independent regression or speed
+claim. The frozen documents come from 39a151ad, preserving the preceding
+refactors' corpus. README's SHA-256 is
+=6db762e8ecbbe15eadc8f654242a0799a6a9494e12624d2217bac9d7196c4dd3=;
+the window plan's is
+=169fb77ffc578727be48a121527cf933dfa2c5994f642a3fc6170683259d0d28=.
+
+Cold source scrolling preserves visited-line parity and completes every arm.
+The initial phone candidate medians were 42–45 microseconds against control
+medians of 24–37; control/null timings also widened within the same runs. A
+narrow follow-up uses the same retained binaries with six interleaved A/A orders:
+all arms have median arrow/wheel frames of 24 microseconds and page frames of
+26–27. This supplies no consistent cross-crate cost increase. Cold drawing may
+use ANSI rows before typed syntax arrives; its scheduling and isolated frames
+over eight milliseconds prevent an absolute latency claim. Cold harness parity
+checks visited lines; it does not require identical asynchronous syntax emission.
+
+All picker arms complete final selection and preview at desktop and phone sizes;
+timing ratios remain within null variation. The real event checker passes both
+widths. Opened private-terminal screenshots verify aligned Unicode, visible
+control replacement, Rust code coloring and wrapped rows. Existing warm-path
+allocation regressions and the moved text tests pass without changed ceilings.
+
+Reproduction uses [[file-rev:9c842923:scripts/retain-bin.sh][release retention with tests]]
+and [[file-rev:9c842923:scripts/bench_ab.py][the comparison harness]]. Use the README
+and window plan from 39a151ad as document inputs, no synthetic blocks, widths 100
+and 54, six rounds and CPU 18. Source scrolling uses
+[[file-rev:c6416e1d:src/tui.rs][the fixed source snapshot]] at 100x30 and 54x30 for
+three rounds; the follow-up invokes the same harness's =run_scroll= for six rounds
+at 54x30. Picker cases use 200 files, 100 lines, 30 keys and a twelve millisecond
+interval at both sizes. No extra retained rebuild is needed for the diagnostic.
 
 * COMMENT grooming
 :PROPERTIES:

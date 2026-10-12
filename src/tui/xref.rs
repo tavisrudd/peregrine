@@ -674,7 +674,7 @@ mod tests {
             picker.draw(&mut canvas, layout).unwrap();
             for row in 0..expected_rows {
                 assert!(
-                    crate::text::strip_ansi(&canvas.row_text(panel.candidates.y + row))
+                    ov_text::strip_ansi(&canvas.row_text(panel.candidates.y + row))
                         .contains(&format!("symbol_{row}")),
                     "candidate row {row} was not drawn in the resolved panel at height {height}"
                 );

@@ -2422,7 +2422,7 @@ dropped and reported in `*log*`.
 
 ```sh
 cargo fmt --check
-scripts/guarded-cargo test  # both crates; one build at a time, under choom
+scripts/guarded-cargo test  # workspace crates; one build at a time, under choom
 scripts/guarded-cargo clippy --all-targets -- -D warnings
 scripts/guarded-cargo build --profile profiling  # release code with line tables
 nix flake check --no-build --all-systems  # evaluates every exposed system

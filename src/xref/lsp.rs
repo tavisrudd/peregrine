@@ -591,7 +591,7 @@ fn raw_line(text: &[u8], line: usize) -> String {
 
 /// `line` trimmed and safe to display.
 fn display_line(line: &str) -> String {
-    crate::text::sanitize_label(line.trim())
+    ov_text::sanitize_label(line.trim())
         .chars()
         .take(180)
         .collect()

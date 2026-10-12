@@ -846,7 +846,7 @@ mod tests {
                             let mut start = 0;
                             for (row, text) in output.text.split_inclusive('\n').enumerate() {
                                 let end = start + text.len();
-                                if !crate::text::strip_ansi(text).trim().is_empty() {
+                                if !ov_text::strip_ansi(text).trim().is_empty() {
                                     assert!(
                                         crate::render::conversion::Conversion::validates_window(
                                             &output.text,
