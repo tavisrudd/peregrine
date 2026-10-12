@@ -237,11 +237,13 @@ qualify only when their prepared text supplies actual metadata facts.
   part of every embedded source except the TUI itself, =src/main.rs= and =src/cli.rs=
   (the application layer that starts the TUI) and the test-only files, and compares
   the =crate::tui= items each names (use items, groups, globs, re-exports and fully
-  qualified uses) with =ALLOWED=, one entry per file and imported name. A new edge
-  fails, and so does an entry whose edge is gone. Entries are only ever removed,
+  qualified uses) with =ALLOWED=, one entry per file and imported name. Root and
+  workspace-crate sources use the same scan and exemptions. A new
+  edge fails, and so does an entry whose edge is gone. Entries are only ever removed,
   never added: each extraction card deletes its own, and a new need moves the item
   to a neutral module. It shares the embedded sources, the production-part cut and
-  the test-only file list with the file-type guard (=src/test_fixtures.rs=).
+  the test-only file list with the file-type guard (=src/test_fixtures.rs=),
+  which also checks embedded workspace-crate sources.
   ANSI stripping is owned by the neutral text module; its former directory-summary
   allowlist entry is removed, and renderer tests also use the neutral owner.
   Qualified name values also have a neutral owner; mode and xref name allowances

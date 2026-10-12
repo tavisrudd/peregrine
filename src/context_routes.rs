@@ -65,9 +65,9 @@ fn every_source_file_matches_a_context_doc_route() {
 }
 
 #[test]
-fn every_src_route_matches_a_source_file() {
+fn every_source_route_matches_a_source_file() {
     for route in all_routes() {
-        if route.starts_with("src/") {
+        if route.starts_with("src/") || route.starts_with("crates/") {
             assert!(
                 SOURCES.iter().any(|(path, _)| route_matches(route, path)),
                 "route {route} matches no source file"
@@ -89,13 +89,28 @@ fn every_context_doc_is_checked() {
 
 #[test]
 fn the_route_check_reports_an_unrouted_path() {
-    let routes = routes_of("#+title: x\n#+routes: src/a.rs src/b/*\n");
-    assert_eq!(routes, ["src/a.rs", "src/b/*"]);
-    let paths = ["src/a.rs", "src/b/c.rs", "src/d.rs", "src/ab.rs"];
+    let routes = routes_of("#+title: x\n#+routes: src/a.rs src/b/* crates/ov-render/src/*\n");
+    assert_eq!(routes, ["src/a.rs", "src/b/*", "crates/ov-render/src/*"]);
+    let paths = [
+        "src/a.rs",
+        "src/b/c.rs",
+        "src/d.rs",
+        "src/ab.rs",
+        "crates/ov-render/src/lib.rs",
+        "crates/ov-text/src/lib.rs",
+    ];
     assert_eq!(
         unrouted(paths.into_iter(), &routes),
-        ["src/d.rs", "src/ab.rs"]
+        ["src/d.rs", "src/ab.rs", "crates/ov-text/src/lib.rs"]
     );
+}
+
+#[test]
+fn workspace_crate_sources_are_embedded_and_routed() {
+    assert!(SOURCES
+        .iter()
+        .any(|(path, _)| *path == "crates/ov-render/src/lib.rs"));
+    assert!(unrouted(SOURCES.iter().map(|(path, _)| *path), &all_routes()).is_empty());
 }
 
 #[test]

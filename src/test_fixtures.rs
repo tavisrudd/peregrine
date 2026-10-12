@@ -21,7 +21,7 @@ macro_rules! fixture {
 }
 pub(crate) use fixture;
 
-/// Every Rust source file under `src/`, as `(repository-relative path,
+/// Every Rust source file under `src/` and `crates/*/src/`, as `(repository-relative path,
 /// contents)`, embedded by `build.rs` for tests that scan the production
 /// source.
 pub(crate) const SOURCES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/sources.rs"));
@@ -64,7 +64,7 @@ pub(crate) fn is_tui_test_suite(path: &str, sources: &[(&str, &str)]) -> bool {
 
 /// Every Org file of the repository, as `(repository-relative path,
 /// contents)`, copied by `build.rs` when it last ran (a change under
-/// `src/`), for the render parity test.
+/// `src/` or `crates/`), for the render parity test.
 pub(crate) const ORG_FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/org_corpus.rs"));
 
 /// A temporary directory holding fixture files at their repository-relative

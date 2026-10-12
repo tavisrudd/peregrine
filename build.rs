@@ -1,4 +1,4 @@
-//! Embeds every Rust source file under `src/` for the tests that scan the
+//! Embeds every Rust source file under `src/` and `crates/*/src/` for tests that scan the
 //! production source (such as the mode loader's guard), and a copy of every
 //! Org file of the repository for the render parity test, so they pass from
 //! a test executable run away from its checkout, as a retained control is.
@@ -87,8 +87,8 @@ fn org_files(directory: &Path, found: &mut Vec<PathBuf>) {
 }
 
 /// Copies the repository's Org files into `OUT_DIR` and lists them. The
-/// copies are taken whenever this script runs (a change under `src/`), not
-/// on every edit of a note, which would rebuild the crate each time.
+/// copies are taken whenever this script runs (a change under `src/` or
+/// `crates/`), not on every edit of a note, which would rebuild the crate each time.
 fn org_corpus(root: &Path, out_dir: &Path) {
     let mut found = Vec::new();
     org_files(root, &mut found);
@@ -115,11 +115,19 @@ fn main() {
     // A directory makes cargo rerun this script when any file below it
     // changes, is added or is removed.
     println!("cargo:rerun-if-changed=src");
+    println!("cargo:rerun-if-changed=crates");
     println!("cargo:rerun-if-changed=build.rs");
     let root = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
     build_identity(&root);
     let mut found = Vec::new();
-    sources(&Path::new(&root).join("src"), &mut found);
+    let root_path = Path::new(&root);
+    sources(&root_path.join("src"), &mut found);
+    for entry in fs::read_dir(root_path.join("crates")).expect("read workspace crates") {
+        let source_dir = entry.expect("workspace crate entry").path().join("src");
+        if source_dir.is_dir() {
+            sources(&source_dir, &mut found);
+        }
+    }
     found.sort();
     let mut list = String::from("&[\n");
     for path in &found {

@@ -1961,6 +1961,9 @@ mod tests {
     fn only_the_loader_names_file_types_or_modes() {
         let sources = crate::test_fixtures::SOURCES;
         assert!(sources.len() > 10, "found {}", sources.len());
+        assert!(sources
+            .iter()
+            .any(|(path, _)| *path == "crates/ov-render/src/lib.rs"));
         for (path, text) in sources {
             // Test-only modules have no production code, and the loader is
             // the one place that may name file types.
@@ -1974,6 +1977,13 @@ mod tests {
                 panic!("{violation}");
             }
         }
+    }
+
+    #[test]
+    fn workspace_crate_sources_cannot_select_file_types_or_modes() {
+        let path = "crates/ov-render/src/lib.rs";
+        assert!(check_production_source(path, "let ext = path.extension();").is_err());
+        assert!(check_production_source(path, "if mode == &ORG_MODE {").is_err());
     }
 
     #[test]

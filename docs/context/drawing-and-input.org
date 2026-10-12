@@ -727,7 +727,8 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/frame_timing.rs=: =FRAME_BUDGET=, =STARTUP_BUDGET= and =FrameTimer=, the
   per-frame phase marks; a frame over budget becomes a =PERF= entry in =*log*=.
 - =crates/ov-render=: cell types, =WindowSurface= and =FrameComposer=, which the
-  canvas and presenter use for every row.
+  canvas and presenter use for every row. Its Rust sources have this context
+  route and participate in the shared source guards.
 - =src/tui/faces.rs=: the one face table. Every colour the renderer and the
   interface draw is a named face (Emacs's name where one exists) with a
   built-in default; nothing else names a colour

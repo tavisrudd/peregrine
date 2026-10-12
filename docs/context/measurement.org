@@ -27,11 +27,11 @@ canonical title preparation through the usual output-parity comparison.
   executable and =FixtureDir= writes them to a temporary directory, so tests pass from
   a retained test executable run away from its checkout. Ordinary regressions read
   no file through =CARGO_MANIFEST_DIR= or the working directory. =SOURCES= holds
-  every =src/**/*.rs=
+  every =src/**/*.rs= and =crates/*/src/**/*.rs=
   file, embedded by =build.rs=, for tests that scan the production source (such as
   the mode loader's guard), and =is_tui_test_suite= tells those scans which files
   are the TUI root's test suites; =ORG_FILES= holds a copy of every Org file of the
-  repository, taken when =build.rs= runs (a change under =src/=), for the render
+  repository, taken when =build.rs= runs (a change under =src/= or =crates/=), for the render
   parity test.
   =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
 - =rust-toolchain.toml= pins the compiler (1.99.0) for every build, test and retained
@@ -155,7 +155,7 @@ canonical title preparation through the usual output-parity comparison.
   cancellation, used-scroll resize, generated tree viewport reset and inactive
   window focus. Byte correspondence and unused bookkeeping allocations have
   separate code regressions; wall observations do not measure instructions.
-- =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when a =src/**/*.rs= path matches no route.
+- =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when an application or workspace-crate source path matches no route.
 
 =scripts/directory_path_check.py= uses the completed-frame PTY observer for
 current-directory path text, project faces, Unicode descent and root pointer

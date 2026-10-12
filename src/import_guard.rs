@@ -308,8 +308,31 @@ mod tests {
             ("src/alloc_count.rs", text),
             ("src/mode.rs", text),
             ("src/tuiish.rs", text),
+            ("crates/ov-render/src/lib.rs", text),
         ]);
         let files: Vec<_> = found.iter().map(|(file, _)| file.as_str()).collect();
-        assert_eq!(files, ["src/mode.rs", "src/tuiish.rs"]);
+        assert_eq!(
+            files,
+            [
+                "crates/ov-render/src/lib.rs",
+                "src/mode.rs",
+                "src/tuiish.rs"
+            ]
+        );
+    }
+
+    #[test]
+    fn workspace_crate_sources_are_embedded_and_checked() {
+        assert!(SOURCES
+            .iter()
+            .any(|(path, _)| *path == "crates/ov-render/src/lib.rs"));
+        let found = actual_edges(&[(
+            "crates/ov-render/src/lib.rs",
+            "use crate::tui::faces::FaceId;",
+        )]);
+        assert!(found.contains(&(
+            "crates/ov-render/src/lib.rs".to_owned(),
+            "faces::FaceId".to_owned()
+        )));
     }
 }

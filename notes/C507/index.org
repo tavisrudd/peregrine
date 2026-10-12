@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C507
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C501 follow-up card plan
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a12913-a116-7690-b8de-dac698db9be4
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 00:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C507 — First leaf workspace crate
 #+date: 2026-10-10
@@ -27,8 +32,8 @@ once their boundaries are clean, so the compiler keeps them apart. The
 [[id:org:01a128dc-d56c-769e-a860-deb5ed1cf28c][leaf workspace crates]] state of
 the [[id:org:01a12834-0316-7421-b59f-116ca46c2833][project architecture and TUI
 audit]] describes the first move. It waits for one candidate boundary to have
-an empty allowlist under [[file:notes/C502/index.org][the import-direction
-guard]], most likely the text module from [[file:notes/C503/index.org][the
+an empty allowlist under [[file:../C502/index.org][the import-direction
+guard]], most likely the text module from [[file:../C503/index.org][the
 strip_ansi move]].
 
 * Scope and gate
@@ -60,3 +65,46 @@ of the affected hot paths shows no instruction-count regression.
    consumers and delete the main-crate module.
 4. Compare release instruction counts on the affected hot paths per
    =performance.org=.
+
+** Workspace source coverage
+:PROPERTIES:
+:ID: org:01a12f21-e532-7444-99cd-39beed1b039f
+:ADDED: [2026-10-12 Mon 01:01]
+:END:
+Source embedding discovers Rust files below the application source directory and
+each workspace crate's source directory. Watching both roots refreshes the
+embedded source list when files are added or removed. Existing import and mode
+selection guards scan that expanded list; context routes cover the existing
+cell crate and reject stale workspace routes as well as unrouted sources.
+
+Regression cases prove workspace paths are retained by the import guard, forbidden
+mode selection is rejected there, and missing routes are reported. The embedded
+fixture includes the existing cell crate's actual source. Independent review
+found no new scan exemption or production behavior change. Workspace formatting,
+tests and clippy checks pass before extraction.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a12f10-8f81-72b0-be38-4071ac578594
+:ADDED: [2026-10-12 Mon 00:42]
+:END:
+2026-10-12. This card implements the user's workspace-crates decision and the
+[[file:../C501/index.org][architecture audit's leaf boundary]].
+[[file:../C503/index.org][The text sanitation boundary]] has removed its guard exceptions;
+[[file:../C506/index.org][explicit interpretation access]] precedes this card in
+execution but supplies no code dependency.
+
+Choose the entire pure text module, which uses only the standard library. First
+extend source embedding and guard/route coverage to workspace crate sources,
+including the existing ov-render crate. Synthetic crate-path cases must prove
+that forbidden imports and mode selection are checked, and actual embedded
+paths must prove discovery. Then move the text module and its tests intact to
+ov-text, expose the current consumer API, and replace every main-crate import
+with the crate path. Private parsers stay private; no forwarding module remains.
+
+Retain the committed C506 boundary as a clean control before editing source.
+Thin LTO should preserve the existing text/render work and borrowed Cow fast
+paths; a measured instruction regression requires an inlining or API correction.
+Full workspace checks, affected output parity and desktop/phone terminal checks
+complete the gate. Existing historical snapshot links remain valid evidence;
+current module maps and scan descriptions must name the workspace paths.
