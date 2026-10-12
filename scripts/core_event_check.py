@@ -170,11 +170,12 @@ class Viewer:
     def execute(self, name: str) -> None:
         self.send(b"\x1bx" + name.encode() + b"\r")
 
-    def click(self, text: str, button: int = 0) -> None:
+    def click(self, text: str, button: int = 0, *, min_column: int = 0,
+              max_column: int | None = None) -> None:
         self.wait_text(text)
         for row, line in enumerate(self.rows(), 1):
-            column = line.find(text)
-            if column >= 0:
+            column = line.find(text, min_column)
+            if column >= min_column and (max_column is None or column < max_column):
                 at = f"{column + 1};{row}".encode()
                 self.send(b"\x1b[<" + str(button).encode() + b";" + at + b"M")
                 self.send(b"\x1b[<" + str(button).encode() + b";" + at + b"m")
@@ -272,7 +273,44 @@ def active_document(screen: str, path: Path, marker: str) -> bool:
     )
 
 
+def tree_ctrl_click(binary: Path, width: int) -> None:
+    """Visit the painted node through the shared command at either tree layout."""
+    with tempfile.TemporaryDirectory(prefix="ov-tree-click-") as tmp:
+        root = Path(tmp)
+        for suffix in ("org", "rs"):
+            path = root / f"outline.{suffix}"
+            path.write_text("".join(
+                f"* node_{index:02d}\nlanding_{index:02d}\n" if suffix == "org"
+                else f'fn node_{index:02d}() {{ println!("landing_{index:02d}"); }}\n'
+                for index in range(45)))
+            for focused in ((False, True) if width == 100 else (True,)):
+                with Viewer(binary, [path], width, root) as view:
+                    view.wait_text("node_00")
+                    view.execute("toggle-tree")
+                    view.wait_text("Outline")
+                    if width == 100 and focused:
+                        view.execute("toggle-tree")
+                        view.wait_text("Outline")
+                    # Scroll a real tree, then address one of its painted labels.
+                    before = view.frames
+                    view.send(b"\x1b[<65;5;4M" * 12)
+                    view.wait_for(lambda _screen: view.frames > before,
+                                  "tree wheel presentation")
+                    view.wait_for(lambda screen: "node_30" in screen,
+                                  "scrolled tree labels")
+                    if focused:
+                        view.resize(54 if width == 100 else 100,
+                                    lambda screen: "Outline" in screen and "node_30" in screen)
+                    view.click("node_30", button=16,
+                               max_column=28 if view.width == 100 else view.width)
+                    view.wait_for(lambda screen: "Outline" not in screen
+                                  and "landing_30" in screen,
+                                  "Ctrl-click landing and hidden tree")
+                    assert view.process.poll() is None
+
+
 def run_checks(binary: Path, width: int) -> None:
+    tree_ctrl_click(binary, width)
     with tempfile.TemporaryDirectory(prefix="ov-core-events-") as tmp:
         root = Path(tmp)
         alpha, beta, source = fixture(root)

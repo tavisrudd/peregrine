@@ -85,7 +85,9 @@ $T kill-server                             # always stop the private server
 
 The PTY event check drives the real event loop and checks buffer switching,
 source return, external-link dispatch, picker acceptance, message-log routing,
-tree focus and resize at widths 100 and 54. It needs Python with =pyte=:
+tree focus and resize at widths 100 and 54. Its outline Ctrl-click cases visit
+painted labels after tree scrolling and resize in Org and source views, from
+both focused and inactive trees. It needs Python with =pyte=:
 
 #+begin_src sh
 python3 scripts/core_event_check.py --binary target/debug/org-view
@@ -176,7 +178,7 @@ choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CANDIDATE --out
     row of the pane, as numbered by =capture-pane -p | cat -n=.
   - Clicking before org-view has drawn: wait for the target text first.
   Send the press (=M=) and the release (=m=). Button 0 is a left click, 8 an
-  Alt+left click, 35 pointer motion (hover), 64 and 65 the wheel. Key release
+  Alt+left click, 16 Ctrl+left click, 35 pointer motion (hover), 64 and 65 the wheel. Key release
   is =$'\e[113;1:3u'=. =click= below finds text on screen and clicks it. The
   example's =links.org= holds =[[https://example.com/x][example site]]=, then
   =[[*Far target][far target heading]]=, enough filler to push the heading

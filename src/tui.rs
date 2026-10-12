@@ -7943,6 +7943,48 @@ fn run_core(
                 );
                 continue;
             }
+            if matches!(routed.target, window::MouseTarget::Companion(_))
+                && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && mouse.modifiers.contains(KeyModifiers::CONTROL)
+                && !runtime.frame.input.overlay.is_menu()
+            {
+                // A pending redraw means this event's screen coordinates no
+                // longer identify the tree rows the user saw. Consume the
+                // gesture before focus or selection changes, then present the
+                // current tree before accepting another click.
+                if runtime.frame.display.redraw {
+                    continue;
+                }
+                let command = runtime.frame.input.keymap.mouse_command_for(
+                    runtime.navigation.major_mode(),
+                    &[KeyMode::Tree],
+                    keymap::PointerArea::OutlineTree,
+                    routed.event,
+                );
+                let binding = if command == Some(ViewCommand::SelectAndHideTree) {
+                    window::companion_node_click(
+                        companion_view(&mut runtime.navigation),
+                        routed.event,
+                        runtime.frame.display.presented.body_input(routed.target),
+                    )
+                } else {
+                    None
+                };
+                if let Some(binding) = binding {
+                    select_input_window(
+                        &mut runtime.frame.selection,
+                        window::MouseTarget::Window(runtime.frame.display.presented.window),
+                        &mut runtime.frame.input.keymap,
+                        &mut runtime.frame.input.which_key_due,
+                        &mut runtime.frame.input.which_key_visible,
+                    );
+                    window::run_companion_mouse(companion_view(&mut runtime.navigation), binding);
+                    runtime.frame.display.redraw = true;
+                }
+                // An empty or stale Ctrl-click must not become an ordinary
+                // companion click that focuses or toggles the tree.
+                continue;
+            }
             runtime.overlay_motion(routed);
             if matches!(routed.target, window::MouseTarget::Window(_))
                 && runtime

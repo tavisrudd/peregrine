@@ -109,7 +109,9 @@ each removes its import-guard exceptions where applicable.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C433/index.org][C433]] — Ctrl-click selects an outline node and hides the tree.
+- [[file:../C523/index.org][C523]] — Preserve and resume shell picker locations.
+- [[file:../C524/index.org][C524]] — Open file arguments with line and column suffixes.
+- [[file:../C525/index.org][C525]] — Open links in the other window.
 - [[file:../C521/index.org][C521]] — Emacs-style which-key prefix menu.
 - [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).
 - [[file:../C329/index.org][C329]] — Previous versions and change-view spike.

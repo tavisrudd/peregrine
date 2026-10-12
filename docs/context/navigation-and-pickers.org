@@ -14,9 +14,11 @@ same owner. Confirmation feasibility is resolved before its wrap cache changes;
 button hit records still come from the actual last drawing.
 
 Document link clicks and their post-jump hover refresh use the last-presented
-body allocation; inactive companion acceptance uses its addressed presented
-body and content-local label column. Header and blank companion clicks still
-focus the tree. Current data/position mappings retain their existing owners;
+body allocation; companion acceptance uses its addressed presented body and
+content-local label column. Ctrl-left-click selects the clicked node through the
+shared companion acceptance barrier, then hides the tree and focuses contents.
+Ordinary header and blank companion clicks still focus the tree; modified
+non-node or stale hits do not change selection or focus. Current data/position mappings retain their existing owners;
 geometry alone does not establish old painted candidate or buffer identity.
 
 The buffer-local =core/card-mode= identity is derived from the current mode's

@@ -6984,6 +6984,42 @@ mod tests {
     }
 
     #[test]
+    fn source_companion_ctrl_click_accepts_symbol_and_hides() {
+        use super::super::window::{self, CompanionView, MouseTarget};
+        let (mut view, path) = open_ready(
+            "source-ctrl-click",
+            "rs",
+            "// preamble\n\nfn first() {}\nfn second() {}\n",
+            None,
+        );
+        view.wait_for_outline();
+        view.resize(100, 30);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+        if !view.tree_only() {
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+        }
+        key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
+        view.tree.top = 2;
+        let layout = view.frame_layout();
+        let target = MouseTarget::Companion(layout.window);
+        let body = layout.body_input(target).unwrap();
+        let mut canvas = Canvas::new(100, 30);
+        view.draw_in(&mut canvas, layout, Instant::now()).unwrap();
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: view.companion_label_end(2).unwrap() as u16,
+            row: body.origin.1 as u16,
+            modifiers: KeyModifiers::CONTROL,
+        };
+        let binding = window::companion_node_click(&view, click, Some(body)).unwrap();
+        window::run_companion_mouse(&mut view, binding);
+        assert!(!view.companion().unwrap().shown);
+        assert!(!view.tree_only());
+        assert_eq!(view.point, 4);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn source_routed_clicks_select_front_matter_and_ignore_the_header() {
         for width in [100, 54] {
             let (mut view, path) = open_ready(

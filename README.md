@@ -1159,6 +1159,7 @@ same search window; accepting its first file establishes the viewer's root.
 |-----------------|--------------------------------------------------------------------------------------------------|
 | `t`             | Show the heading tree; focus it if only one pane fits or it is already open; in the tree, accept |
 | `T`             | Hide the visible heading or symbol tree, keeping the displayed contents position                 |
+| Ctrl-left-click | Visit the clicked heading or symbol, hide the tree and focus contents                            |
 | `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point     |
 | `w`             | `widen`: show the whole buffer                                                                   |
 | `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer                |
@@ -1200,6 +1201,10 @@ and `M-t`, including parent paths. Customize `outline-keyword` and
 over these faces.
 
 In source files, a position between symbols selects the following symbol; Org and Markdown retain section containment.
+
+Ctrl-left-click on a tree label selects that heading or symbol, accepts its
+contents position and hides the tree. It works from either pane’s focus. Header,
+blank and stale hits leave selection and focus alone.
 
 When a visible tree is inactive, clicking on or before a row’s text (including
 one trailing blank column) jumps the contents to that entry and keeps contents

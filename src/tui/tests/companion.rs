@@ -446,6 +446,89 @@ fn inactive_companion_mouse_bindings_preserve_contents_focus() {
 }
 
 #[test]
+fn companion_ctrl_click_requires_a_presented_node_label() {
+    use crate::tui::window::{self, CompanionView, MouseTarget};
+    let mut app = App::new(
+        "* First\nbody\n* Second\nbody\n* Third\nbody\n",
+        Path::new("ctrl-tree-hit.org"),
+        100,
+        24,
+    );
+    app.enter_tree();
+    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    app.companion_mut().unwrap().top = 1;
+    let layout = app.frame_layout();
+    let target = MouseTarget::Companion(layout.window);
+    let body = layout.body_input(target).unwrap();
+    let click = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: app.companion_label_end(1).unwrap() as u16,
+        row: body.origin.1 as u16,
+        modifiers: KeyModifiers::CONTROL,
+    };
+    let binding = window::companion_node_click(&app, click, Some(body)).unwrap();
+    assert_eq!(binding.command, ViewCommand::SelectAndHideTree);
+    for invalid in [
+        MouseEvent {
+            column: (app.companion_label_end(1).unwrap() + 1) as u16,
+            ..click
+        },
+        MouseEvent {
+            row: (body.origin.1 + body.visible.height) as u16,
+            ..click
+        },
+    ] {
+        assert!(window::companion_node_click(&app, invalid, Some(body)).is_none());
+    }
+    assert!(window::companion_node_click(&app, click, None).is_none());
+}
+
+#[test]
+fn companion_ctrl_click_accepts_clicked_node_and_hides_from_both_focus_states() {
+    use crate::tui::{
+        window::{self, CompanionView, MouseTarget},
+        Canvas,
+    };
+    for focused in [false, true] {
+        let mut app = App::new(
+            "* Origin\nbody\n* Target\nbody\n* Other\nbody\n",
+            Path::new("ctrl-tree-accept.org"),
+            100,
+            24,
+        );
+        app.set_point_row(1);
+        app.enter_tree();
+        let origin = app.current_mark().unwrap();
+        if !focused {
+            app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        }
+        app.companion_mut().unwrap().cursor = 0;
+        app.companion_mut().unwrap().top = 1;
+        let layout = app.frame_layout();
+        let target = MouseTarget::Companion(layout.window);
+        let body = layout.body_input(target).unwrap();
+        let mut canvas = Canvas::new(100, 24);
+        app.draw_in(&mut canvas, layout).unwrap();
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: app.companion_label_end(1).unwrap() as u16,
+            row: body.origin.1 as u16,
+            modifiers: KeyModifiers::CONTROL,
+        };
+        let binding = window::companion_node_click(&app, click, Some(body)).unwrap();
+        window::run_companion_mouse(&mut app, binding);
+        assert!(!app.companion().unwrap().shown);
+        assert!(!app.tree_only());
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Target");
+        assert!(app
+            .buffer
+            .marks()
+            .iter()
+            .any(|mark| mark.same_location(&origin)));
+    }
+}
+
+#[test]
 fn inactive_companion_visit_waits_for_a_fold_without_taking_focus() {
     use crate::tui::{navigation::Navigation, window};
     let path = Path::new("inactive-fold.org");
@@ -485,6 +568,55 @@ fn inactive_companion_visit_waits_for_a_fold_without_taking_focus() {
     window::synchronize_companion(&mut nav.app);
     assert!(!nav.app.tree_only());
     assert!(!nav.app.tree_cache.as_ref().unwrap().state.accepting);
+    assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Child");
+    assert_eq!(*nav.app.buffer.marks(), vec![origin]);
+}
+
+#[test]
+fn companion_ctrl_click_hides_after_a_folded_target_is_prepared() {
+    use crate::tui::{
+        navigation::Navigation,
+        window::{self, CompanionView},
+        Canvas,
+    };
+    let path = Path::new("inactive-fold.org");
+    let mut app = App::new(
+        "* Root\nbody\n** Child\nchild body\n* Last\nlast body\n",
+        path,
+        100,
+        30,
+    );
+    let held_tree = app.build_tree();
+    app.folded.insert(app.outline[0].offset);
+    app.reflow(100, 30);
+    app.tree_cache = Some(held_tree);
+    app.enter_tree();
+    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let mut canvas = Canvas::new(100, 30);
+    app.draw(&mut canvas).unwrap();
+    let origin = app.current_mark().unwrap();
+    let layout = app.frame_layout();
+    let target = crate::tui::window::MouseTarget::Companion(layout.window);
+    let body = layout.body_input(target).unwrap();
+    let click = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: app.companion_label_end(1).unwrap() as u16,
+        row: (body.origin.1 + 1) as u16,
+        modifiers: KeyModifiers::CONTROL,
+    };
+    let binding = window::companion_node_click(&app, click, Some(body)).unwrap();
+    let mut nav = Navigation::new(app, None, false, path.to_owned());
+    window::run_companion_mouse(&mut nav.app, binding);
+    assert!(nav.app.tree_only());
+    assert!(nav.app.companion().unwrap().accepting);
+    assert!(nav.app.companion().unwrap().hide_after_accept);
+    let change = nav.app.stage_start.take().unwrap();
+    crate::tui::preparation::stage_planned_view_change(&mut nav, change);
+    let next = nav.stage_rx.take().unwrap().recv().unwrap();
+    nav.app.adopt_stage(next);
+    window::synchronize_companion(&mut nav.app);
+    assert!(!nav.app.tree_only());
+    assert!(!nav.app.companion().unwrap().shown);
     assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Child");
     assert_eq!(*nav.app.buffer.marks(), vec![origin]);
 }

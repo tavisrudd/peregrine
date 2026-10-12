@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C433
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: C-<mouse click> in the outline tree selects the clicked node and hides the tree.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a119bf-afeb-7188-a228-9172d38beb32
 :ADDED: [2026-10-07 Wed 21:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 11:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C433 — Ctrl-click selects an outline node and hides the tree
 #+date: 2026-10-07
@@ -41,10 +46,15 @@ Read the [[file-rev:309fcc4f:docs/context/drawing-and-input.org][input context]]
 before implementation. Verify Org and source trees at desktop and phone widths,
 including scrolled trees and different focused windows.
 
-* TODO Ctrl-click selects an outline node and hides the tree
+* DONE Ctrl-click selects an outline node and hides the tree
 :PROPERTIES:
 :ID: org:01a119bf-afeb-7188-a228-916f8c2cb753
 :ADDED: [2026-10-07 Wed 21:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 11:48] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Bind Ctrl-left-click to a shared command that resolves the clicked node from the
@@ -56,3 +66,65 @@ Cover modifier decoding, selecting a node other than the current one, landing at
 that node after hiding, and clicks after tree scrolling or resizing. Update the
 key table and generated help, and check the action in a real terminal at both
 screen widths.
+
+Implementation route: add one named tree pointer command and bind Ctrl-left-click
+in the tree keymap. Resolve its node through the successfully presented tree
+body and shared companion controller before any ordinary focused-tree mouse
+adapter. Reuse the existing acceptance barrier and hide-after-accept state, so
+folded or staged targets land before hiding. Focused trees retain their captured
+origin; inactive trees capture the current contents mark. Invalid or stale hits
+must leave selection, focus, point and visibility unchanged.
+
+Keep one generic acceptance implementation for documents and source views;
+reuse the existing node mapping and synchronization primitives. The retained
+control is committed =171a7a18=, with identical runtime source to the later CLI
+help planning commit. No per-frame or per-row behavior is expected to change;
+the new route performs bounded hit admission on the requested pointer event.
+
+Delivered behavior: Ctrl-left-click on a presented tree label selects that
+heading or symbol, accepts its contents location, hides the tree and focuses
+contents. Header, trailing blank space, missing geometry and a dirty pending
+frame leave selection and focus unchanged. A click into another window's tree
+is admitted before selecting that window, then uses the existing presentation
+and replay transition. Ordinary mouse and keyboard acceptance remain unchanged.
+
+The named =core/tree-select-and-hide= command belongs to the tree minor map.
+Node/label mapping and acceptance are shared across document and source views;
+ordinary inactive clicks reuse the same hit mapping and acceptance primitive.
+There is no separate per-mode Ctrl-click implementation. Focused trees retain
+their original mark, inactive trees capture the current contents mark, and the
+existing acceptance barrier waits for a folded target before hiding.
+
+Formatting, workspace tests and warning-free workspace clippy pass. Focused
+coverage proves label bounds, selection different from the prior tree cursor,
+focused and inactive origins, source-symbol landing and acceptance after a fold
+stage. The other-window regression rejects invalid or dirty hits before focus
+or replay changes. Completed-frame checks pass after tree scrolling and resize
+in Org and source at 100 and 54 columns. Private tmux screens and opened
+screenshots confirm the clicked target's highlight and hidden tree at both
+widths; a 210-column split also lands the other window's node and hides only
+that window's tree. Independent review found no remaining duplicate behavior
+or admission defect.
+
+Retained release comparison against clean =171a7a18= uses Rust 1.99.0, six
+interleaved rounds, six input-path layouts, CPU 18 and address randomization
+turned off. The candidate contains this implementation and unrelated card prose
+in =notes/C516/index.org=, which changes no runtime source. Decorated notebook
+and Markdown output matches at widths 100 and 54. Instruction medians range
+from 0.9998 to 1.0008 of control, within the layout/null spread, with all counters
+fully enabled. The frozen =c6416e1d= Rust scroll corpus also has output parity;
+median frame costs remain 25 to 33 microseconds, with comparable cold outliers
+and the background worker sharing the pinned core. This is no improvement
+claim and does not measure physical terminal or SSH latency. The new pointer
+route adds bounded admission checks, with no new frame or row loop.
+
+Reproduce through the committed retention and interleaved comparison scripts,
+using the notebook and Markdown fixtures at widths 100 and 54, six rounds and
+six layouts, and both release test executables for the frozen Rust scroll
+corpus. The notebook and Markdown SHA-256 values are respectively
+=e38afc6102fb746771d402cf056c27c01ced2bf1b736f57f06e3b8d5b379a807= and
+=5d67bcfb69d36a44b9d2e09dcb6da06959cf6b7dfd0d2cb34d6a0ee1bf20ce4e=.
+
+The retained-release frame sweep has no findings in Org, Markdown and source
+at either width, and no observed rows outside the reference. The retained
+release also passes the Ctrl-click scrolling/resize checker at both widths.

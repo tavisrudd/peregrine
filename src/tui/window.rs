@@ -1400,6 +1400,13 @@ pub(super) fn companion_command(view: &mut dyn CompanionView, command: Command) 
             }
             return true;
         }
+        Command::SelectAndHideTree if view.companion().is_some_and(|tree| tree.shown) => {
+            if !view.tree_focused() {
+                focus_companion(view, true, false);
+            }
+            view.companion_mut().unwrap().hide_after_accept = true;
+            focus_companion(view, false, false);
+        }
         Command::AcceptTree | Command::CancelTree if view.tree_focused() => {
             focus_companion(view, false, command == Command::CancelTree);
         }
@@ -1446,12 +1453,53 @@ fn record_companion_jump(view: &mut dyn CompanionView, origin: Mark) {
     }
 }
 
-/// Geometry binds an inactive companion click to an existing named command.
+/// Geometry binds companion label hits to named acceptance commands.
 /// Label hits include leading space and one trailing blank column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct CompanionMouseBinding {
     pub command: super::keymap::Command,
     entry: Option<usize>,
+}
+
+/// Resolve a Ctrl-click against a node label in the currently presented tree.
+/// Text and its one trailing blank column count; chrome and blank rows do not.
+pub(super) fn companion_node_click(
+    view: &dyn CompanionView,
+    mouse: MouseEvent,
+    body: Option<InputRegion>,
+) -> Option<CompanionMouseBinding> {
+    use super::keymap::Command;
+    use crossterm::event::{MouseButton, MouseEventKind};
+    if mouse.kind != MouseEventKind::Down(MouseButton::Left)
+        || !mouse.modifiers.contains(KeyModifiers::CONTROL)
+    {
+        return None;
+    }
+    let (entry, column) = companion_hit(view, mouse, body)?;
+    companion_label_hit(view, entry, column).then_some(CompanionMouseBinding {
+        command: Command::SelectAndHideTree,
+        entry: Some(entry),
+    })
+}
+
+fn companion_hit(
+    view: &dyn CompanionView,
+    mouse: MouseEvent,
+    body: Option<InputRegion>,
+) -> Option<(usize, usize)> {
+    use crossterm::event::{MouseButton, MouseEventKind};
+    if view.companion_suspended() || mouse.kind != MouseEventKind::Down(MouseButton::Left) {
+        return None;
+    }
+    let tree = view.companion().filter(|tree| tree.shown)?;
+    let (column, row) = body?.content_offset(mouse.column as usize, mouse.row as usize)?;
+    let entry = tree.top.checked_add(row)?;
+    (entry >= tree.range_start && entry < tree.range_end).then_some((entry, column))
+}
+
+fn companion_label_hit(view: &dyn CompanionView, entry: usize, column: usize) -> bool {
+    view.companion_label_end(entry)
+        .is_some_and(|end| column <= end)
 }
 
 pub(super) fn inactive_companion_mouse_in(
@@ -1464,18 +1512,13 @@ pub(super) fn inactive_companion_mouse_in(
     if view.tree_focused()
         || view.companion_suspended()
         || mouse.kind != MouseEventKind::Down(MouseButton::Left)
+        || !view.companion().is_some_and(|tree| tree.shown)
     {
         return None;
     }
-    let tree = view.companion().filter(|tree| tree.shown)?;
-    let position =
-        body.and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize));
-    let entry = position
-        .map(|(_, row)| tree.top + row)
-        .filter(|entry| *entry < tree.range_end);
-    let label = entry
-        .and_then(|entry| view.companion_label_end(entry))
-        .is_some_and(|end| position.is_some_and(|(column, _)| column <= end));
+    let hit = companion_hit(view, mouse, body);
+    let entry = hit.map(|(entry, _)| entry);
+    let label = hit.is_some_and(|(entry, column)| companion_label_hit(view, entry, column));
     Some(CompanionMouseBinding {
         command: if label {
             Command::AcceptTree
@@ -1513,18 +1556,38 @@ pub(super) fn run_companion_mouse(view: &mut dyn CompanionView, binding: Compani
     match binding.command {
         Command::ToggleTree => focus_companion(view, true, false),
         Command::AcceptTree => {
-            let origin = view.contents_mark();
-            let tree = view.companion_mut().unwrap();
-            tree.origin = origin;
-            tree.cursor = binding.entry.unwrap();
-            tree.previewed = None;
-            tree.last_click = None;
-            // The same pending acceptance barrier queues later input while a
-            // folded target is prepared, with contents keeping keyboard focus.
-            tree.accepting = true;
-            synchronize_companion(view);
+            accept_companion_entry(view, binding.entry.unwrap(), false);
         }
-        _ => unreachable!("inactive companion bindings use accept or toggle"),
+        Command::SelectAndHideTree => {
+            accept_companion_entry(view, binding.entry.unwrap(), true);
+        }
+        _ => unreachable!("companion bindings use accept, select-and-hide or toggle"),
+    }
+}
+
+fn accept_companion_entry(view: &mut dyn CompanionView, entry: usize, hide: bool) {
+    let was_focused = view.tree_focused();
+    if hide && !was_focused {
+        // Entering tree focus records the current contents mark as the origin.
+        focus_companion(view, true, false);
+    }
+    let origin = (!was_focused && !hide)
+        .then(|| view.contents_mark())
+        .flatten();
+    let tree = view.companion_mut().unwrap();
+    if !was_focused && !hide {
+        tree.origin = origin;
+    }
+    tree.cursor = entry;
+    tree.previewed = None;
+    tree.last_click = None;
+    // The same pending acceptance barrier queues later input while a folded
+    // target is prepared; the named hide action consumes that accepted target.
+    tree.accepting = true;
+    if hide {
+        companion_command(view, super::keymap::Command::SelectAndHideTree);
+    } else {
+        synchronize_companion(view);
     }
 }
 

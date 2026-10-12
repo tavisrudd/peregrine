@@ -749,6 +749,35 @@ impl SessionRuntime {
         if !matches!(mouse.kind, MouseEventKind::Down(_)) {
             return OtherWindowInput::Consumed;
         }
+        if matches!(routed.target, window::MouseTarget::Companion(_))
+            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+            && mouse.modifiers.contains(KeyModifiers::CONTROL)
+        {
+            // Reject an unproved tree visit before selecting its window. A
+            // valid press still uses the ordinary focus-and-replay transition.
+            if self.frame.display.redraw {
+                return OtherWindowInput::Consumed;
+            }
+            let reference = self.reference(other.window);
+            let Some(view) = self.navigation.parked_view_mut(reference) else {
+                return OtherWindowInput::Consumed;
+            };
+            if self.frame.input.keymap.mouse_command_for(
+                view.major_mode(),
+                &[keymap::Mode::Tree],
+                keymap::PointerArea::OutlineTree,
+                routed.event,
+            ) != Some(ViewCommand::SelectAndHideTree)
+                || window::companion_node_click(
+                    view.companion_view(),
+                    routed.event,
+                    other.body_input(routed.target),
+                )
+                .is_none()
+            {
+                return OtherWindowInput::Consumed;
+            }
+        }
         self.select_other_press(other.window, mouse)
     }
 
@@ -4944,6 +4973,67 @@ mod tests {
             session.frame.display.redraw,
             "the cleared hover is repainted"
         );
+    }
+
+    #[test]
+    fn ctrl_click_on_another_trees_chrome_or_dirty_frame_keeps_focus() {
+        let fixture = Fixture::new("ctrl-tree-focus");
+        let mut session = session(&fixture, 210);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let origin = session.frame.selection.selected();
+        let other = session.frame.selection.windows().next(origin).unwrap();
+        let reference = session.reference(other);
+        let view = session.navigation.parked_view_mut(reference).unwrap();
+        window::companion_command(view.companion_view(), ViewCommand::ToggleTree);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: 0,
+                frame_width: 210,
+            });
+        session.frame.display.canvas = Canvas::new(210, 30);
+        session.draw_other_windows(layout).unwrap();
+        let tree = session.frame.display.others[0].companion.unwrap();
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: (tree.body.x + 2) as u16,
+            row: (tree.body.y + 1) as u16,
+            modifiers: KeyModifiers::CONTROL,
+        };
+        session.frame.display.redraw = false;
+        for invalid in [
+            MouseEvent {
+                row: tree.header.y as u16,
+                ..click
+            },
+            MouseEvent {
+                column: (tree.body.x + tree.body.width - 1) as u16,
+                ..click
+            },
+        ] {
+            assert!(matches!(
+                session.other_window_input(invalid),
+                OtherWindowInput::Consumed
+            ));
+            assert_eq!(session.frame.selection.selected(), origin);
+            assert!(session.frame.input.replay_after_present.is_none());
+        }
+        session.frame.display.redraw = true;
+        assert!(matches!(
+            session.other_window_input(click),
+            OtherWindowInput::Consumed
+        ));
+        assert_eq!(session.frame.selection.selected(), origin);
+        session.frame.display.redraw = false;
+        assert!(matches!(
+            session.other_window_input(click),
+            OtherWindowInput::Selected
+        ));
+        assert_eq!(session.frame.selection.selected(), other);
+        assert!(session.frame.input.replay_after_present.is_some());
     }
 
     #[test]

@@ -74,6 +74,8 @@ enum ChordKey {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum PointerArea {
     DocumentLink,
+    /// A node label in an outline companion.
+    OutlineTree,
     /// The divider between two side-by-side windows.
     VerticalLine,
     /// A selectable row in a generated directory tree.
@@ -148,6 +150,7 @@ pub(crate) enum Command {
     ToggleTree,
     CancelTree,
     AcceptTree,
+    SelectAndHideTree,
     HideTree,
     ShowMarks,
     ShowFileMarks,
@@ -808,6 +811,17 @@ impl Keymap {
             map.bind_kbd_in(Scope::Minor(Mode::Tree), key, command)
                 .unwrap();
         }
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::CONTROL,
+        };
+        map.bind_in(
+            Scope::Minor(Mode::Tree),
+            &Self::pointer_keys(PointerArea::OutlineTree, click).unwrap(),
+            Command::SelectAndHideTree,
+        );
         map
     }
 
@@ -1225,6 +1239,7 @@ impl Command {
             Self::ToggleTree => "tree",
             Self::CancelTree => "leave tree",
             Self::AcceptTree => "accept tree selection",
+            Self::SelectAndHideTree => "select tree node and hide tree",
             Self::HideTree => "hide tree",
             Self::ShowMarks => "marks",
             Self::ShowFileMarks => "marks in this buffer",
@@ -1376,6 +1391,7 @@ impl Command {
             Self::ToggleTree => "Show the heading or symbol tree; focus it when only one pane fits or it is already open.",
             Self::CancelTree => "Restore the contents position from before tree focus, then focus the contents.",
             Self::AcceptTree => "Keep the tree selection's contents position and focus the contents.",
+            Self::SelectAndHideTree => "Accept the selected outline node's contents position and hide the tree.",
             Self::HideTree => "Hide the visible outline tree. From tree focus, keep its previewed position; from contents, keep its current position.",
             Self::ShowMarks => {
                 "Search the global mark ring, previewing each mark; marks in *log* and *help* are left out."
@@ -1542,6 +1558,7 @@ impl Command {
         Self::ToggleTree,
         Self::CancelTree,
         Self::AcceptTree,
+        Self::SelectAndHideTree,
         Self::HideTree,
         Self::ShowMarks,
         Self::ToggleDrawers,
@@ -1761,6 +1778,7 @@ impl Command {
             Self::SetMajorMode(mode) => Id::of_mode(mode.name),
             Self::CancelTree => Id::in_mode(Mode::Tree, "leave"),
             Self::AcceptTree => Id::in_mode(Mode::Tree, "accept"),
+            Self::SelectAndHideTree => Id::in_mode(Mode::Tree, "select-and-hide"),
             Self::HideTree => Id::in_mode(Mode::Tree, "hide"),
             Self::InputStart => Id::in_mode(Mode::Minibuffer, "start-of-input"),
             Self::InputEnd => Id::in_mode(Mode::Minibuffer, "end-of-input"),
@@ -1839,7 +1857,11 @@ impl Command {
     pub(super) fn companion_action(self) -> bool {
         matches!(
             self,
-            Self::ToggleTree | Self::CancelTree | Self::AcceptTree | Self::HideTree
+            Self::ToggleTree
+                | Self::CancelTree
+                | Self::AcceptTree
+                | Self::SelectAndHideTree
+                | Self::HideTree
         )
     }
 
@@ -2144,7 +2166,7 @@ impl Command {
             | Self::NarrowToSubtree
             | Self::NarrowToSubtreeToggle => outline,
             Self::CancelTree | Self::AcceptTree => outline && context.tree_focused,
-            Self::HideTree => outline && context.tree_visible,
+            Self::SelectAndHideTree | Self::HideTree => outline && context.tree_visible,
             Self::OrgCycle | Self::OrgShifttab | Self::NextItem | Self::PreviousItem => {
                 document && mode.elements().is_some()
             }
@@ -2264,6 +2286,10 @@ impl KeyChord {
             ChordKey::Key(code) => code,
             ChordKey::Area(PointerArea::DocumentLink) => {
                 out.push_str("<document-link>");
+                return out;
+            }
+            ChordKey::Area(PointerArea::OutlineTree) => {
+                out.push_str("<outline-tree>");
                 return out;
             }
             ChordKey::Area(PointerArea::VerticalLine) => {
@@ -2422,6 +2448,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
     if lower == "document-link" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::DocumentLink),
+            modifiers,
+        });
+    }
+    if lower == "outline-tree" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::OutlineTree),
             modifiers,
         });
     }
@@ -3890,6 +3922,42 @@ mod tests {
                 Resolution::Command(Command::KillBuffer)
             );
         }
+    }
+
+    #[test]
+    fn outline_tree_control_click_is_a_named_tree_command() {
+        let map = Keymap::document_defaults();
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::CONTROL,
+        };
+        assert_eq!(
+            map.mouse_command_for(&ORG_MODE, &[Mode::Tree], PointerArea::OutlineTree, click,),
+            Some(Command::SelectAndHideTree)
+        );
+        assert_eq!(
+            Command::SelectAndHideTree
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/tree-select-and-hide"
+        );
+        for modifiers in [KeyModifiers::NONE, KeyModifiers::SHIFT, KeyModifiers::ALT] {
+            assert_eq!(
+                map.mouse_command_for(
+                    &ORG_MODE,
+                    &[Mode::Tree],
+                    PointerArea::OutlineTree,
+                    MouseEvent { modifiers, ..click },
+                ),
+                None
+            );
+        }
+        assert_eq!(
+            map.mouse_command_for(&ORG_MODE, &[], PointerArea::OutlineTree, click),
+            None
+        );
     }
 
     #[test]

@@ -117,6 +117,7 @@ const AREAS: &[Area] = &[
             Command::ToggleTree,
             Command::CancelTree,
             Command::AcceptTree,
+            Command::SelectAndHideTree,
             Command::HideTree,
             Command::NarrowToSubtreeToggle,
             Command::NarrowToSubtree,

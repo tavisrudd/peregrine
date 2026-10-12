@@ -542,7 +542,7 @@ wake. Tree-only views and viewport previews always answer with point.
   selected tree row without moving contents; only subsequent tree selection
   changes preview into contents. Hiding accepts the preview
   before changing geometry, including when a folded target is still being
-  prepared. Headers remain visible. Accept and hide wait for an unfinished
+  prepared. Headers keep their ordinary window allocation. Accept and hide wait for an unfinished
   fold render, land the selected row after viewport adoption, and queue later
   input; cancel drops its landing and restores the
   origin even while the fold render is running. The tree minor map owns =t=,
@@ -565,6 +565,11 @@ wake. Tree-only views and viewport previews always answer with point.
   viewport. The frame resolves these bindings before ordinary window focus
   dispatch. A pending contents-only visit uses the existing acceptance hold;
   synchronization lands it and records the origin without giving tree focus.
+  Ctrl-left-click resolves =core/tree-select-and-hide= through the tree minor
+  keymap and the same label hit bounds. The shared acceptance primitive selects
+  the clicked entry and keeps the existing preview/stage barrier before hiding.
+  A dirty pending frame, non-node hit or suspended companion cannot admit the
+  click; dispatch consumes it before ordinary focus or click handling.
   Wheel bursts cannot cross window rectangles.
   The layout reserves the frame panel and echo area,
   then returns header/body/modeline and prompt/candidate rectangles without
