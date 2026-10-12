@@ -41,6 +41,18 @@ help regressions, README and the
 formatting facilities rather than maintaining copied option inventories. Read
 the measurement context if startup parsing or dispatch changes.
 
+Allowed implementation paths are [[file-rev:72d5bb58:src/cli.rs][CLI parser/help metadata]] and its focused tests.
+README, this card and the CLI context remain coordinator-owned. Reuse Clap
+metadata and the existing manual subcommand admission; do not replace dispatch
+or create copied option inventories. Organize human options as output,
+navigation, layout and stdin input, with internal/developer options last.
+A concise command overview and examples expose =peek=, =pick= and
+=fix-org-links= with their own help invocations. Subcommand usage names are
+explicit; =peek= help reuses the viewer parser with a target-first usage override.
+Literal subcommand filenames and parsing/exit semantics remain unchanged.
+This bounded help patch may be prepared independently, with final integration
+after the earlier user requests.
+
 Gate on readable root and subcommand help at desktop and phone widths, accurate
 usage names and examples, clear discoverability of subcommands and their own
 help, and a distinct internal/developer options section. Keep parsing, literal
