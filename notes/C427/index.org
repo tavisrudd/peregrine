@@ -138,7 +138,7 @@ find-file previews create no search worker or occurrence preparation.
 :ID: org:01a119b0-f682-7661-9928-6d63e77fc42a
 :ADDED: [2026-10-07 Wed 21:06]
 :END:
-A six-round interleaved release comparison against the [[file-rev:becc662a9512:scripts/bench_ab.py][retained control]] includes an
+A six-round interleaved release comparison against the [[file-rev:becc662a:scripts/bench_ab.py][retained control]] includes an
 A/A null, rotating input layouts, instruction counts, output parity, the source
 scroll harness and ordinary find-file preview latency. Printed output and warm
 scroll output agree. Print instruction medians change by at most about 0.1%,

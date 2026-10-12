@@ -85,7 +85,7 @@ checks verify excerpt presentation, prompt styling and underline removal.
 :ID: org:01a119b0-f68f-7367-8765-d0368c6c26e9
 :ADDED: [2026-10-07 Wed 21:06]
 :END:
-A six-round interleaved release comparison against the [[file-rev:becc662a9512:scripts/bench_ab.py][retained control]] includes an
+A six-round interleaved release comparison against the [[file-rev:becc662a:scripts/bench_ab.py][retained control]] includes an
 A/A null, rotating input layouts, instruction counts, output parity, the source
 scroll harness and ordinary find-file preview latency. Printed output and warm
 scroll output agree. Print instruction medians change by at most about 0.1%,

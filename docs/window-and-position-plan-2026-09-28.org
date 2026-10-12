@@ -835,7 +835,9 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-fix-org-links>> =ov fix-org-links= follows the contract on card
   C336: tracked =.org= files by default, three unambiguous repair kinds
   (patch-ID successor, single rename, hash shortening), one output line per
-  link, and exit codes 0, 1 and 2 (user decision 2026-10-05).
+  link, and exit codes 0, 1 and 2 (user decision 2026-10-05). The shared parser,
+  bounded inspection and checked CLI application are recorded on
+  [[file:../notes/C336/index.org][the link maintenance card]].
 - <<decision-isearch-landing-unfold>> Enter after incremental search keeps
   only the landing match's context unfolded, as Emacs does; other matches'
   reveals are undone (user decision 2026-10-05,

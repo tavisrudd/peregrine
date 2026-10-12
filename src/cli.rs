@@ -53,7 +53,7 @@ const HELP_STYLES: Styles = Styles::styled()
     version,
     styles = HELP_STYLES,
     about = "Read-only terminal viewer for Org, Markdown, and source files",
-    after_help = "Peek: ov peek TARGET [FILE] [OPTIONS] narrows to TARGET. Only an Org ID may omit FILE; lookup starts at the current Git root, or current directory outside Git. Pick: ov pick [DIR] [--query QUERY] [--single] [--types file,directory,location] [--format text|jsonl|paths0] returns selected targets. Use ./peek or ./pick to open literal files with those names."
+    after_help = "Peek: ov peek TARGET [FILE] [OPTIONS] narrows to TARGET. Only an Org ID may omit FILE; lookup starts at the current Git root, or current directory outside Git. Pick: ov pick [DIR] [--query QUERY] [--single] [--types file,directory,location] [--format text|jsonl|paths0] returns selected targets. Fix links: ov fix-org-links [--dry-run] [PATH...] repairs tracked Org revision links. Use ./peek, ./pick or ./fix-org-links to open literal files with those names."
 )]
 struct Cli {
     /// Inherited duplex JSONL controller socket; terminal input remains separate
@@ -119,6 +119,17 @@ struct Cli {
     /// Time N plain renders (default: 1000)
     #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "1000", conflicts_with = "tui")]
     bench: Option<usize>,
+}
+
+#[derive(Debug, Parser)]
+#[command(name = "ov fix-org-links", bin_name = "ov fix-org-links", styles = HELP_STYLES,
+    about = "Repair unambiguous revision-pinned Org links without changing Git history")]
+struct FixOrgLinksCli {
+    /// Report the same repairs without writing files
+    #[arg(long)]
+    dry_run: bool,
+    /// Files or directories to inspect (default: all tracked Org files)
+    paths: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
@@ -535,6 +546,22 @@ const DEFAULT_MIME: &str = "text/x-org";
 pub(crate) fn run() {
     install_worker_panic_hook();
     let arguments: Vec<_> = env::args_os().collect();
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "fix-org-links")
+    {
+        let args = FixOrgLinksCli::parse_from(arguments[..1].iter().chain(arguments[2..].iter()));
+        let status = crate::fix_org_links::run(args.paths, args.dry_run, |source, path, search| {
+            tui::org_file_search_target(source, path, search)
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        })
+        .unwrap_or_else(|error| {
+            eprintln!("org-view: {error}");
+            2
+        });
+        process::exit(status);
+    }
     if let Some(pick) = parse_pick_invocation(&arguments).unwrap_or_else(|error| error.exit()) {
         let status = pick.run().unwrap_or_else(|error| {
             eprintln!("org-view: {error}");

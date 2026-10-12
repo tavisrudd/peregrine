@@ -32,7 +32,7 @@
 The user requests an experiment with mouse-wheel scrolling over picker preview
 content. Scrolling should change the preview viewport under the pointer, while
 ordinary preview stays extremely fast. Resolve this through
-[[file-rev:b7131c0d2e6c:src/tui/preview.rs][the shared preview pipeline]] and existing
+[[file-rev:b7131c0d:src/tui/preview.rs][the shared preview pipeline]] and existing
 window movement capabilities. Clicking a point in preview content should open
 the previewed file in the invoking window and land at that point, including
 after manual preview scrolling. Use the shared acceptance and source-position
@@ -162,7 +162,7 @@ regression. This is a neutral result, not a speed improvement. Used wheel and
 click behavior passed the separate correspondence and terminal checks.
 
 The control is clean revision =f48bcb703d8d=. The candidate was that revision
-plus [[file-rev:b7131c0d2e6c:src/tui/preview.rs][this implementation]], retained before commit with the same Rust 1.99.0
+plus [[file-rev:b7131c0d:src/tui/preview.rs][this implementation]], retained before commit with the same Rust 1.99.0
 compiler and release profile. Foreign untracked cards C342–C345 and C347–C350
 and their lane links were present in the candidate manifest; they were excluded
 from the implementation and do not enter the Rust build. Both arms used
@@ -222,7 +222,7 @@ The Markdown corpus SHA256 is
 =4647d2de7b25d49796c9f72416d80f1af483445f760cd3fc3b2ce3810cb03b06=;
 the generated 400-block Org corpus is
 =c43f7e56c65b13a478ce2c05bee6fe35778588cdf6e84d3d8e6451366213bf75=.
-The source scrolling corpus is [[file-rev:b7131c0d2e6c:src/tui/source_view.rs][source_view.rs]] at
+The source scrolling corpus is [[file-rev:b7131c0d:src/tui/source_view.rs][source_view.rs]] at
 SHA256 =93291304433ff489e355921e1e62455ffa20d96cabc0c00f954c70707bd3e6da=.
 
 ** Validation

@@ -1,0 +1,654 @@
+//! Conservative maintenance of revision-pinned links in tracked Org files.
+//! Git facts are read on one bounded worker; only a completed plan may write.
+
+use crate::file_link::{map_path, parsed_file_target};
+use crate::worker::{run_command, WorkerJob, WorkerPermit};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+pub(crate) type SearchValidator = fn(&str, &Path, &str) -> Result<(), String>;
+
+const GIT_LIMIT: Duration = Duration::from_secs(20);
+const OUTPUT_LIMIT: usize = 64 * 1024 * 1024;
+const FILE_LIMIT: u64 = 16 * 1024 * 1024;
+
+fn git(
+    root: &Path,
+    args: &[&str],
+    input: Option<Vec<u8>>,
+    permit: &WorkerPermit,
+) -> Result<crate::worker::ProcessOutput, String> {
+    permit.check()?;
+    let mut command = Command::new("git");
+    command.arg("-C").arg(root).args(args);
+    command.env("GIT_OPTIONAL_LOCKS", "0");
+    let mut bytes = 0usize;
+    let output = run_command(
+        &mut command,
+        input.map(Arc::new),
+        Instant::now() + GIT_LIMIT,
+        None,
+        |chunk| {
+            bytes = bytes.saturating_add(chunk.len());
+            bytes <= OUTPUT_LIMIT
+        },
+    )
+    .map_err(|error| format!("git {}: {error}", args[0]))?;
+    permit.check()?;
+    if output.code().is_none() {
+        return Err(format!("git {} exceeded its time or output limit", args[0]));
+    }
+    Ok(output)
+}
+
+fn git_bytes(root: &Path, args: &[&str], permit: &WorkerPermit) -> Result<Vec<u8>, String> {
+    let output = git(root, args, None, permit)?;
+    if !output.success() {
+        return Err(format!(
+            "git {}: {}",
+            args[0],
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(output.stdout)
+}
+
+fn utf8(bytes: Vec<u8>) -> Result<String, String> {
+    String::from_utf8(bytes).map_err(|_| "Git returned a non-UTF-8 path or record".to_owned())
+}
+
+struct Repository {
+    validate: SearchValidator,
+    root: PathBuf,
+    reachable: HashSet<String>,
+    commits: HashMap<String, Option<String>>,
+    names: HashMap<String, HashSet<String>>,
+    patches: Option<HashMap<String, Vec<String>>>,
+    renames: Option<HashMap<String, HashSet<String>>>,
+}
+
+enum Repair {
+    Target(String),
+    Unresolved(String),
+}
+
+impl Repository {
+    fn new(
+        root: PathBuf,
+        validate: SearchValidator,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
+        let reachable = utf8(git_bytes(&root, &["rev-list", "--all", "HEAD"], permit)?)?
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        Ok(Self {
+            validate,
+            root,
+            reachable,
+            commits: HashMap::new(),
+            names: HashMap::new(),
+            patches: None,
+            renames: None,
+        })
+    }
+
+    fn commit(&mut self, revision: &str, permit: &WorkerPermit) -> Result<Option<String>, String> {
+        if let Some(found) = self.commits.get(revision) {
+            return Ok(found.clone());
+        }
+        let object = format!("{revision}^{{commit}}");
+        let output = git(
+            &self.root,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "--end-of-options",
+                &object,
+            ],
+            None,
+            permit,
+        )?;
+        let found = if output.success() {
+            Some(utf8(output.stdout)?.trim().to_owned())
+        } else if output.code() == Some(1) {
+            None
+        } else {
+            return Err(format!(
+                "git rev-parse: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        };
+        self.commits.insert(revision.to_owned(), found.clone());
+        Ok(found)
+    }
+
+    fn names(&mut self, revision: &str, permit: &WorkerPermit) -> Result<&HashSet<String>, String> {
+        if !self.names.contains_key(revision) {
+            let mut names: HashSet<String> = utf8(git_bytes(
+                &self.root,
+                &[
+                    "ls-tree",
+                    "-r",
+                    "-t",
+                    "-z",
+                    "--name-only",
+                    "--full-tree",
+                    revision,
+                ],
+                permit,
+            )?)?
+            .split('\0')
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect();
+            // ls-tree lists descendants, while the commit itself also names its root tree.
+            names.insert(String::new());
+            self.names.insert(revision.to_owned(), names);
+        }
+        Ok(&self.names[revision])
+    }
+
+    fn successor(&mut self, revision: &str, permit: &WorkerPermit) -> Result<Repair, String> {
+        let patch = git_bytes(
+            &self.root,
+            &[
+                "show",
+                "--format=",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--binary",
+                revision,
+            ],
+            permit,
+        )?;
+        let output = git(&self.root, &["patch-id", "--stable"], Some(patch), permit)?;
+        if !output.success() {
+            return Err("git patch-id failed".to_owned());
+        }
+        let patch = utf8(output.stdout)?;
+        let Some(id) = patch.split_whitespace().next() else {
+            return Ok(Repair::Unresolved(
+                "unreachable commit has no patch ID".to_owned(),
+            ));
+        };
+        if self.patches.is_none() {
+            let history = git_bytes(
+                &self.root,
+                &[
+                    "log",
+                    "--all",
+                    "HEAD",
+                    "--no-merges",
+                    "--format=%H",
+                    "--patch",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--binary",
+                ],
+                permit,
+            )?;
+            let output = git(&self.root, &["patch-id", "--stable"], Some(history), permit)?;
+            if !output.success() {
+                return Err("git patch-id failed".to_owned());
+            }
+            let mut patches: HashMap<String, Vec<String>> = HashMap::new();
+            for line in utf8(output.stdout)?.lines() {
+                permit.check()?;
+                if let Some((id, commit)) = line.split_once(' ') {
+                    patches
+                        .entry(id.to_owned())
+                        .or_default()
+                        .push(commit.to_owned());
+                }
+            }
+            self.patches = Some(patches);
+        }
+        match self.patches.as_ref().unwrap().get(id).map(Vec::as_slice) {
+            Some([only]) => Ok(Repair::Target(only.clone())),
+            Some(matches) => Ok(Repair::Unresolved(format!(
+                "unreachable commit has {} patch-ID successors",
+                matches.len()
+            ))),
+            None => Ok(Repair::Unresolved(
+                "unreachable commit has no reachable patch-ID successor".to_owned(),
+            )),
+        }
+    }
+
+    fn renamed_path(
+        &mut self,
+        name: &str,
+        revision: &str,
+        permit: &WorkerPermit,
+    ) -> Result<Repair, String> {
+        if self.renames.is_none() {
+            let history = utf8(git_bytes(
+                &self.root,
+                &[
+                    "log",
+                    "--all",
+                    "HEAD",
+                    "--format=",
+                    "--name-status",
+                    "-z",
+                    "--find-renames",
+                    "--diff-filter=R",
+                ],
+                permit,
+            )?)?;
+            let mut records = history.split('\0');
+            let mut renames: HashMap<String, HashSet<String>> = HashMap::new();
+            while let Some(status) = records.next() {
+                permit.check()?;
+                if status.trim_start_matches('\n').starts_with('R') {
+                    let old = records.next().ok_or("incomplete Git rename record")?;
+                    let new = records.next().ok_or("incomplete Git rename record")?;
+                    renames
+                        .entry(old.to_owned())
+                        .or_default()
+                        .insert(new.to_owned());
+                    renames
+                        .entry(new.to_owned())
+                        .or_default()
+                        .insert(old.to_owned());
+                }
+            }
+            self.renames = Some(renames);
+        }
+        let mut visited = HashSet::from([name.to_owned()]);
+        let mut pending = VecDeque::from([name.to_owned()]);
+        while let Some(path) = pending.pop_front() {
+            permit.check()?;
+            if let Some(neighbors) = self.renames.as_ref().unwrap().get(&path) {
+                for neighbor in neighbors {
+                    if visited.insert(neighbor.clone()) {
+                        pending.push_back(neighbor.clone());
+                    }
+                }
+            }
+        }
+        let mut matches: Vec<_> = visited
+            .intersection(self.names(revision, permit)?)
+            .cloned()
+            .collect();
+        matches.sort();
+        match matches.as_slice() {
+            [only] => Ok(Repair::Target(only.clone())),
+            [] => Ok(Repair::Unresolved(
+                "path is absent at the pinned commit with no renamed target".to_owned(),
+            )),
+            _ => Ok(Repair::Unresolved(format!(
+                "path has {} renamed targets at the pinned commit",
+                matches.len()
+            ))),
+        }
+    }
+
+    fn repair(
+        &mut self,
+        revision: &str,
+        filename: &str,
+        search: &str,
+        path: &Path,
+        source_root: &Path,
+        permit: &WorkerPermit,
+    ) -> Result<Repair, String> {
+        let Some(mut commit) = self.commit(revision, permit)? else {
+            return Ok(Repair::Unresolved(
+                "commit is unavailable or ambiguous".to_owned(),
+            ));
+        };
+        let replaced = !self.reachable.contains(&commit);
+        if replaced {
+            commit = match self.successor(&commit, permit)? {
+                Repair::Target(commit) => commit,
+                unresolved => return Ok(unresolved),
+            };
+        }
+        let name = path
+            .strip_prefix(&self.root)
+            .map_err(|_| "link path escaped its repository")?
+            .to_str()
+            .ok_or("link path is not UTF-8")?;
+        let renamed = !self.names(&commit, permit)?.contains(name);
+        let name = if renamed {
+            match self.renamed_path(name, &commit, permit)? {
+                Repair::Target(name) => name,
+                unresolved => return Ok(unresolved),
+            }
+        } else {
+            name.to_owned()
+        };
+        if !search.is_empty() {
+            let object = format!("{commit}:{name}");
+            let content = git_bytes(&self.root, &["show", "--no-ext-diff", &object], permit)?;
+            let source = match std::str::from_utf8(&content) {
+                Ok(source) => source,
+                Err(_) => {
+                    return Ok(Repair::Unresolved(
+                        "search target is not UTF-8 text".to_owned(),
+                    ))
+                }
+            };
+            if let Ok(line) = search
+                .strip_prefix("line:")
+                .unwrap_or(search)
+                .parse::<usize>()
+            {
+                if line == 0 || line > source.lines().count() {
+                    return Ok(Repair::Unresolved(
+                        "line target is outside the pinned file".to_owned(),
+                    ));
+                }
+            }
+            if let Err(error) = (self.validate)(source, path, search) {
+                return Ok(Repair::Unresolved(format!(
+                    "missing or invalid search target: {error}"
+                )));
+            }
+        }
+        let revision = if replaced || revision.len() > 8 {
+            utf8(git_bytes(
+                &self.root,
+                &["rev-parse", "--short=8", &commit],
+                permit,
+            )?)?
+            .trim()
+            .to_owned()
+        } else {
+            revision.to_owned()
+        };
+        let filename = if !renamed {
+            filename.to_owned()
+        } else if self.root == source_root
+            && !Path::new(filename).is_absolute()
+            && !filename.starts_with("~/")
+        {
+            name
+        } else {
+            self.root.join(name).to_string_lossy().into_owned()
+        };
+        Ok(Repair::Target(format!(
+            "file-rev:{revision}:{filename}{}",
+            if search.is_empty() {
+                String::new()
+            } else {
+                format!("::{search}")
+            }
+        )))
+    }
+}
+
+struct Auditor<'a> {
+    validate: SearchValidator,
+    root: PathBuf,
+    repositories: HashMap<PathBuf, Repository>,
+    permit: &'a WorkerPermit,
+}
+
+impl Auditor<'_> {
+    fn repair(&mut self, current: &Path, target: &str) -> Result<Repair, String> {
+        let Some((Some(revision), filename, search)) = parsed_file_target(target) else {
+            return Ok(Repair::Unresolved(
+                "malformed revision-pinned link".to_owned(),
+            ));
+        };
+        let mut candidates = Vec::new();
+        for base in [current.parent().unwrap_or(&self.root), &self.root] {
+            if let Some(path) = map_path(base, filename) {
+                if !candidates.contains(&path) {
+                    candidates.push(path);
+                }
+            }
+        }
+        let mut reason = Repair::Unresolved("target repository is unavailable".to_owned());
+        for path in candidates {
+            let Some(root) = path.ancestors().find(|root| root.join(".git").exists()) else {
+                continue;
+            };
+            let root = root.canonicalize().map_err(|error| error.to_string())?;
+            if !self.repositories.contains_key(&root) {
+                self.repositories.insert(
+                    root.clone(),
+                    Repository::new(root.clone(), self.validate, self.permit)?,
+                );
+            }
+            let repair = self.repositories.get_mut(&root).unwrap().repair(
+                &revision,
+                filename,
+                search,
+                &path,
+                &self.root,
+                self.permit,
+            )?;
+            if let Repair::Target(mut updated) = repair {
+                // An empty search suffix is valid syntax, not a fourth repair kind.
+                if search.is_empty() && target.ends_with("::") {
+                    updated.push_str("::");
+                }
+                return Ok(Repair::Target(updated));
+            }
+            reason = repair;
+        }
+        Ok(reason)
+    }
+}
+
+struct FileEdit {
+    path: PathBuf,
+    original: Vec<u8>,
+    replacement: Vec<u8>,
+}
+struct Plan {
+    edits: Vec<FileEdit>,
+    output: String,
+    unresolved: usize,
+}
+
+fn fixture(path: &Path) -> bool {
+    path.starts_with("tests")
+        || path.starts_with("examples/link-test")
+        || path
+            .components()
+            .any(|part| matches!(part.as_os_str().to_str(), Some("fixtures" | "corpus")))
+}
+
+fn placeholder(target: &str) -> bool {
+    let revision = target
+        .strip_prefix("file-rev:")
+        .and_then(|s| s.split_once(':'))
+        .map(|s| s.0)
+        .unwrap_or("");
+    matches!(
+        revision
+            .trim_matches(['<', '>'])
+            .to_ascii_uppercase()
+            .as_str(),
+        "SHA" | "REV" | "COMMIT" | "HASH"
+    )
+}
+
+fn escaped(text: &str) -> String {
+    text.chars()
+        .map(|ch| {
+            if ch.is_control() {
+                ch.escape_default().to_string()
+            } else {
+                ch.to_string()
+            }
+        })
+        .collect()
+}
+
+fn plan(
+    cwd: PathBuf,
+    paths: Vec<PathBuf>,
+    validate: SearchValidator,
+    permit: &WorkerPermit,
+) -> Result<Plan, String> {
+    let root = PathBuf::from(
+        utf8(git_bytes(&cwd, &["rev-parse", "--show-toplevel"], permit)?)?.trim_end_matches('\n'),
+    );
+    let tracked = utf8(git_bytes(
+        &root,
+        &["ls-files", "-z", "--", crate::mode::ORG_FILE_GLOB],
+        permit,
+    )?)?;
+    let mut selections = Vec::new();
+    for path in paths {
+        let path = cwd
+            .join(path)
+            .canonicalize()
+            .map_err(|error| error.to_string())?;
+        if !path.starts_with(&root) {
+            return Err("selected path is outside the current Git repository".to_owned());
+        }
+        selections.push(path);
+    }
+    let mut auditor = Auditor {
+        validate,
+        root: root.clone(),
+        repositories: HashMap::new(),
+        permit,
+    };
+    let mut edits = Vec::new();
+    let mut output = String::new();
+    let (mut repaired, mut unchanged, mut unresolved, mut skipped, mut placeholders) =
+        (0, 0, 0, 0, 0);
+    let mut selected = HashSet::new();
+    for name in tracked.split('\0').filter(|s| !s.is_empty()) {
+        permit.check()?;
+        let path = root.join(name);
+        if !selections.is_empty()
+            && !selections.iter().any(|selection| {
+                path == *selection || (selection.is_dir() && path.starts_with(selection))
+            })
+        {
+            continue;
+        }
+        selected.extend(
+            selections
+                .iter()
+                .filter(|selection| path == **selection || path.starts_with(selection))
+                .cloned(),
+        );
+        if fixture(Path::new(name)) {
+            output.push_str(&format!(
+                "{}: skipped: fixture or copied corpus\n",
+                escaped(name)
+            ));
+            skipped += 1;
+            continue;
+        }
+        let metadata =
+            std::fs::symlink_metadata(&path).map_err(|error| format!("{name}: {error}"))?;
+        if !metadata.is_file() || metadata.len() > FILE_LIMIT {
+            return Err(format!(
+                "{name}: needs a regular Org file of at most 16 MiB"
+            ));
+        }
+        let original = std::fs::read(&path).map_err(|error| format!("{name}: {error}"))?;
+        let source =
+            std::str::from_utf8(&original).map_err(|_| format!("{name}: Org file is not UTF-8"))?;
+        let mut changes = Vec::new();
+        for (start, _) in source.match_indices("[[file-rev:") {
+            permit.check()?;
+            let start = start + 2;
+            let rest = &source[start..];
+            let Some(close) = crate::render::org_link_close(rest) else {
+                continue;
+            };
+            let end = rest[..close].find("][").unwrap_or(close);
+            let target = &rest[..end];
+            let line = source[..start]
+                .bytes()
+                .filter(|byte| *byte == b'\n')
+                .count()
+                + 1;
+            let prefix = format!("{}:{line}", escaped(name));
+            if placeholder(target) {
+                output.push_str(&format!("{prefix}: skipped: placeholder\n"));
+                placeholders += 1;
+                continue;
+            }
+            match auditor.repair(&path, target)? {
+                Repair::Target(new) => {
+                    output.push_str(&format!(
+                        "{prefix}: {} -> {}\n",
+                        escaped(target),
+                        escaped(&new)
+                    ));
+                    if target == new {
+                        unchanged += 1;
+                    } else {
+                        repaired += 1;
+                        changes.push((start..start + end, new));
+                    }
+                }
+                Repair::Unresolved(reason) => {
+                    unresolved += 1;
+                    output.push_str(&format!("{prefix}: unresolved: {}\n", escaped(&reason)));
+                }
+            }
+        }
+        if !changes.is_empty() {
+            let mut replacement = source.to_owned();
+            for (range, target) in changes.into_iter().rev() {
+                replacement.replace_range(range, &target);
+            }
+            edits.push(FileEdit {
+                path,
+                original,
+                replacement: replacement.into_bytes(),
+            });
+        }
+    }
+    if selections.iter().any(|path| !selected.contains(path)) {
+        return Err("selected path contains no tracked Org files".to_owned());
+    }
+    output.push_str(&format!("summary: {repaired} repaired, {unchanged} unchanged, {unresolved} unresolved, {skipped} files skipped, {placeholders} placeholders skipped\n"));
+    Ok(Plan {
+        edits,
+        output,
+        unresolved,
+    })
+}
+
+pub(crate) fn run(
+    paths: Vec<PathBuf>,
+    dry_run: bool,
+    validate: SearchValidator,
+) -> Result<i32, String> {
+    let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
+    let plan = WorkerJob::spawn_with_deadline(
+        "Org link repair",
+        Duration::from_secs(300),
+        move |permit| plan(cwd, paths, validate, permit),
+    )
+    .wait_result()?;
+    if !dry_run {
+        // Check all inputs before any write so a concurrent edit cannot be overwritten.
+        for edit in &plan.edits {
+            if std::fs::read(&edit.path).map_err(|error| error.to_string())? != edit.original {
+                return Err(format!(
+                    "{} changed during link inspection",
+                    edit.path.display()
+                ));
+            }
+        }
+        for edit in &plan.edits {
+            std::fs::write(&edit.path, &edit.replacement).map_err(|error| error.to_string())?;
+        }
+    }
+    io::stdout()
+        .lock()
+        .write_all(plan.output.as_bytes())
+        .map_err(|error| error.to_string())?;
+    Ok(i32::from(plan.unresolved != 0))
+}

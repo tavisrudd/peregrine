@@ -8,6 +8,8 @@ mod commit_outline;
 mod context_routes;
 mod directory;
 mod document;
+mod file_link;
+mod fix_org_links;
 mod folds;
 mod frontend;
 #[cfg(test)]

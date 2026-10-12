@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/main.rs src/cli.rs src/pick.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py
+#+routes: src/main.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -38,6 +38,13 @@ represent expanded blocks from several documents.
 
 - =src/loading.rs=: the shared immutable resource envelope and metadata-driven
   mode selection described in =docs/context/resource-providers.org=.
+- =src/file_link.rs=: shared file/revision target grammar and lexical path mapping,
+  used unchanged by the viewer and standalone link maintenance.
+- =src/fix_org_links.rs=: tracked-file selection, cached Git facts, conservative
+  repair planning and checked application. The CLI supplies the existing viewer
+  search validator as a callback, retaining the application-layer import boundary.
+  Git children run through =run_command=
+  on one bounded WorkerJob.
 - =src/main.rs=: module list and =main=, which calls =cli::run=.
 - =src/cli.rs=: reads document bytes into an owned ResourceData snapshot and
   prepares a shared OutlineDocument; it does not keep a redundant raw String
@@ -58,6 +65,34 @@ represent expanded blocks from several documents.
   consume retained resource and point correspondence rather than attempting
   launch, metadata reads or clipboard formatting. Opaque resources without a
   physical origin and stdin are excluded from those file operations.
+
+* Org link maintenance
+:PROPERTIES:
+:ID: org:01a12d98-3902-7296-a333-598841275c42
+:ADDED: [2026-10-11 Sun 17:51]
+:END:
+=ov fix-org-links [--dry-run] [PATH...]= inspects tracked Org files in the
+invocation's Git repository. Explicit directories restrict that tracked set;
+untracked files and outside-repository paths are usage errors. Fixtures and
+copied corpus files are reported once and excluded. The shared target parser
+keeps ordinary viewing and repair on the same grammar. Search destinations are
+validated against pinned bytes with the viewer's existing search-target resolver.
+
+Reachability comes from current refs and HEAD. An unavailable object is reported;
+an available unreachable commit requires exactly one reachable stable patch-ID
+match. A missing path requires exactly one existing pinned target connected by
+Git rename history. Existing historical paths keep their meaning, even when the
+working file has moved. Valid long hashes use Git's unique abbreviation with an
+eight-character minimum. An unresolved destination prevents that link's repair,
+including otherwise possible hash shortening.
+
+One worker plans all changes before application. Each Git command has a
+20-second deadline and 64 MiB stdout cap; inspection has five minutes. Regular
+UTF-8 input files are limited to 16 MiB. A Git or file error prevents writes.
+Application verifies every changed file still matches its inspected bytes before
+writing. Safe repairs may coexist with unresolved links; exit statuses distinguish
+success (0), unresolved links (1) and usage/Git/file errors (2). Dry-run emits the
+same per-link records and summary without application. Ref history is never edited.
 
 * Standalone picker results
 :PROPERTIES:

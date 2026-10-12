@@ -98,7 +98,7 @@ counts; final-preview arrival medians remained about 103 ms, within the null
 variation. These timings include terminal replay and scheduling.
 
 A comparison across the preceding cwd selection and wheel slice against
-[[file-rev:0fda04025c14:src/tui/source_view.rs][the retained source-scroll control]]
+[[file-rev:0fda0402:src/tui/source_view.rs][the retained source-scroll control]]
 had matching output and no failed or over-budget frames at either width. Warm
 wheel frame medians were about 33 microseconds wide and 29 microseconds narrow.
 That source harness preceded the final parked-preview readiness correction; the

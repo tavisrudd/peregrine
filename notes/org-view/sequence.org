@@ -95,7 +95,6 @@ Stage waiting (one group):
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C336/index.org][C336]] — ov fix-org-links (decided contract).
 - [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose stay plain (decided).
 - [[file:../C340/index.org][C340]] — Sticky header instead of an empty header line (decided).
 - [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).

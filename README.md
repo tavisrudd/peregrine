@@ -1,9 +1,9 @@
 # org-view
 
 `org-view` (`ov`) is a read-only terminal viewer for Org, Markdown, and source
-files; its one exception is survey mode, which writes answers back to the
-surveyed file. Org and Markdown share folding, an outline tree, incremental text search,
-and heading search. Source files use bat colors and a tree-sitter imenu outline.
+files. Survey mode writes answers back to its file; `fix-org-links` repairs Org links.
+Org and Markdown share folding, an outline tree, incremental text search, and
+heading search. Source files use bat colors and a tree-sitter imenu outline.
 
 ## Install
 
@@ -36,7 +36,7 @@ such as the `x f` scan after `C-l` or `ESC`.
 | Program                     | Used for                                                         | When it is missing                          |
 | --------------------------- | ---------------------------------------------------------------- | ------------------------------------------- |
 | `rg`                        | Directory ID lookup, the `x f` project file list, `M-.`, `M-k`   | Those features report an error              |
-| `git`                       | `file-rev:` fallback, commit views, file info history            | Those features report an error              |
+| `git`                       | `file-rev:` fallback and repair, commit views, file info history            | Those features report an error              |
 | `delta`                     | Coloring commit views                                            | Commit views show plain `git show` output   |
 | `xdg-open` (`open` macOS)   | Opening `http` and `https` links after the confirmation window   | The echo area reports the error             |
 | `emacsclient`               | Alt-click links, and the default `M-RET` editor                  | The echo area reports the error             |
@@ -67,6 +67,33 @@ ov peek 'line:42' src/main.rs --plain
 ov README.md
 ov src/main.rs --tree
 ```
+
+`ov fix-org-links [--dry-run] [PATH...]` maintains revision-pinned `file-rev:`
+links. With no paths it inspects every tracked `.org` file in the current Git
+repository, including when invoked from a subdirectory. A directory selects
+tracked Org files beneath it; an explicit file must be tracked. Use
+`./fix-org-links` or `-- fix-org-links` to view a literal file with that name.
+
+It repairs only an unreachable commit with exactly one reachable stable patch-ID
+successor, a missing pinned path with exactly one target connected by Git rename
+history, or a hash longer than eight characters that can use a shorter unique
+abbreviation of at least eight. Valid historical pins stay at their original
+commits. Missing anchors, unavailable commits and ambiguous replacements are
+reported and left unchanged. There is no fallback to HEAD. Adjacent repositories
+may supply targets, but only selected files in the current repository are edited.
+
+Each link prints `FILE:LINE: old -> new` (with identical targets for unchanged
+links), or `FILE:LINE: unresolved: reason`, followed by a summary. `--dry-run`
+prints the same plan and writes nothing. Exit status is 0 with no unresolved
+links, 1 with unresolved links, and 2 on usage, Git or file errors. Safe repairs
+are applied even when other links remain unresolved; Git history is unchanged.
+
+Files under `tests/`, directories named `fixtures` or `corpus`, and
+`examples/link-test/` are reported once per file as skipped. Template revisions
+such as `SHA` and `REV` are reported as skipped placeholders. Files must be
+regular UTF-8 Org files of at most 16 MiB. Git operations have a 20-second deadline
+and a 64 MiB stdout limit; the complete inspection has a five-minute deadline.
+Inspection errors prevent writes, and changed input files abort application.
 
 An Org file opens interactively. These flags change what `ov` does:
 

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C336
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: ov fix-org-links [--dry-run]; keep short SHAs.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a1077b-6182-7e9b-9aff-eaf8dcef973d
 :ADDED: [2026-10-04 Sun 08:14]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-11 Sun 17:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C336 — Repair Org revision links with ov fix-org-links
 #+date: 2026-10-04
@@ -80,16 +85,114 @@ Gate:
   reference is never silently repinned to HEAD.
 - README documents the command and its limits.
 
-* TODO Link repair command
+* DONE Link repair command
 :PROPERTIES:
 :ID: org:01a1077b-617f-7e86-a4f7-976fd5e51a96
 :ADDED: [2026-10-04 Sun 08:14]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-11 Sun 18:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Define a bounded command contract from the audit findings, then implement and
 verify dry-run parity, unambiguous rebased successors, missing paths, ambiguous
 replacements, negative fixtures, short hashes and idempotence. Document the
 command and its limits for a reader arriving without this session's context.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a12d9e-922b-75a2-b871-0db4d70c52a3
+:ADDED: [2026-10-11 Sun 17:58]
+:END:
+The command plans repairs on one bounded worker and applies only completed plans.
+Viewer and maintenance share file-link parsing and lexical path mapping; the CLI
+supplies the existing search-target validator through the application boundary.
+The mode loader owns the tracked Org filename pattern. Historical content, refs
+and unresolved links retain their meaning.
+
+Dry-run and application emit identical records. Rebased successors require one
+reachable stable patch-ID match, and path corrections require one pinned target
+connected by rename history. Safe repairs may coexist with unresolved links.
+Inspection errors prevent application, and changed inputs are checked before
+writing. Fixtures, copied corpus and known placeholders are reported as excluded.
+
+** Repository baseline
+:PROPERTIES:
+:ID: org:01a12d9e-922b-75a2-b871-0db375c5d1a6
+:ADDED: [2026-10-11 Sun 17:58]
+:END:
+The initial repository audit found eight valid twelve-character pins added since
+the one-off sweep. On 2026-10-11, the user authorized including their hash-only
+shortening in this card. The resolved commits and paths are identical before and
+after repair. The changes affect these existing files:
+
+- [[file-rev:2ee202f9:docs/context/navigation-and-pickers.org][Navigation context]].
+- [[file-rev:2ee202f9:docs/context/ui-testing.org][UI testing context]].
+- [[file:../C414/index.org][Preview navigation card]].
+- [[file:../C420/index.org][Preview scrolling card]].
+- [[file:../C427/index.org][Find-file occurrence search card]].
+- [[file:../C429/index.org][Picker prompt faces card]].
+
+The repository rerun reports no repairs or unresolved targets. It checks pinned
+bytes rather than current-file fallback, including adjacent repository targets.
+Actual application and a second dry-run report the same no-change result, and
+preserve the complete working-tree diff.
+
+** Review and validation
+:PROPERTIES:
+:ID: org:01a12da3-bd4e-7624-b76e-aaa4aa9f8ca8
+:ADDED: [2026-10-11 Sun 18:04]
+:END:
+Temporary Git repositories exercise a unique rebased patch, two reachable
+successors, renames in both directions, ambiguous rename paths, historical pins,
+missing destinations and unavailable commits. Dry-run matches application,
+idempotence preserves remaining unresolved links, and refs are unchanged.
+Selection checks cover tracked directories from a subdirectory, overlapping
+selectors, untracked exclusions, placeholders, negative fixtures and adjacent
+repository targets. A planning error leaves earlier eligible repairs untouched.
+
+The shared parser and path helpers retain their existing implementations. Search
+validation is supplied by the CLI, so the maintenance module adds no lower-layer
+TUI import. The tracked filename pattern stays in the mode loader. Existing
+import-direction and mode-selection guards pass without exemptions.
+
+Private terminal checks at 100 and 54 columns inspect dry-run records and help.
+Opened screenshots show the proposal and summary, and the fixture file retains
+its original full hash during dry-run. The private server is stopped. The
+repository audit also checks actual application and a second dry-run without
+changing the working-tree diff.
+
+** Performance
+:PROPERTIES:
+:ID: org:01a12daa-609c-71f9-a85c-6dec4cd20b97
+:ADDED: [2026-10-11 Sun 18:11]
+:END:
+The retained release comparison uses clean control =2ee202f9= and this final
+implementation under Rust 1.99.0. Six interleaved control, candidate and A/A-null
+rounds use CPU 18, ASLR disabled and rotating corpus layouts. Colored output
+matches for [[file-rev:2ee202f9:README.md][README.md]] and the
+[[file-rev:2ee202f9:docs/window-and-position-plan-2026-09-28.org][window plan]]
+at 100 and 54 columns. Median candidate/control instruction ratios range from
+0.99930 to 1.00038, within null and layout variation. Cycle results remain within
+round variation. The comparison shows no shared-path regression or speed claim.
+
+The extraction preserves the viewer's parser and path functions and adds no
+frame-loop work. New scans, history caches and rename traversal run only in the
+explicit maintenance worker; no draw path changes. The candidate checkout also
+contained the unrelated C516 card edit, which was excluded from this commit.
+
+Reproduce with [[file-rev:2ee202f9:scripts/retain-bin.sh][retain-bin.sh]] for the
+control and fix revisions, then [[file-rev:2ee202f9:scripts/bench_ab.py][bench_ab.py]]
+using both documents and =--synthetic-blocks 0 --widths 100,54 --rounds 6=.
+The input SHA-256 values are
+=6db762e8ecbbe15eadc8f654242a0799a6a9494e12624d2217bac9d7196c4dd3=
+and =169fb77ffc578727be48a121527cf933dfa2c5994f642a3fc6170683259d0d28=.
+
+Workspace tests, clippy with warnings denied, formatting, card validation and
+whitespace checks pass. The final retained candidate also preserves an empty
+search suffix without treating it as an additional repair kind.
 
 * COMMENT grooming
 :PROPERTIES:

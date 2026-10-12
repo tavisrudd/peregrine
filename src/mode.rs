@@ -15,6 +15,9 @@
 
 pub(crate) mod runtime;
 
+/// Tracked Org selection for the explicit link-maintenance command.
+pub(crate) const ORG_FILE_GLOB: &str = "*.org";
+
 use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Grammar, Symbol};

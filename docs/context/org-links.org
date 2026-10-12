@@ -46,3 +46,22 @@ Link descriptions may span source lines. Ordinary prose can keep links on one
 source line for easy editing, but paragraph reflow must preserve their targets
 and label text. The renderer joins description fragments before wrapping the
 paragraph; [[file:../../notes/C327/index.org][the multiline link cases]] exercise that behavior.
+
+* Repair command
+:PROPERTIES:
+:ID: org:01a12d98-3912-7669-9539-fd1f205750fc
+:ADDED: [2026-10-11 Sun 17:51]
+:END:
+=ov fix-org-links [--dry-run] [PATH...]= checks tracked Org files in the current
+repository. It preserves valid historical pins, repairs only a unique stable
+patch-ID successor or unique renamed target, and shortens long hashes to a unique
+abbreviation of at least eight characters. Missing search destinations and
+ambiguous or unavailable history remain unresolved; the command never substitutes
+HEAD. Dry-run and application produce the same per-link records and summary.
+
+Test and copied corpus directories, including =examples/link-test/=, are excluded
+and reported once per file. Known template revision tokens are reported as
+placeholders. Exit statuses are 0 for no unresolved links, 1 for unresolved links
+and 2 for usage, Git or file errors. Regular UTF-8 files, bounded inspection and
+input revalidation are required before application. The complete CLI contract is
+in [[file-rev:2ee202f9:README.md][README.md]].

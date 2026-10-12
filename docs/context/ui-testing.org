@@ -311,7 +311,7 @@ review and retained instruction comparisons remain separate evidence.
 :ADDED: [2026-10-07 Wed 18:07]
 :END:
 
-[[file-rev:b7131c0d2e6c:scripts/picker_preview_pointer_check.py][The preview pointer checker]] drives the real event loop at desktop
+[[file-rev:b7131c0d:scripts/picker_preview_pointer_check.py][The preview pointer checker]] drives the real event loop at desktop
 and phone widths for Org, Markdown and Rust previews in find-file and directory
 mode. It verifies preview wheel movement, cancellation, ordinary Enter landing,
 click-to-open after scrolling and resize. Directory tree previews exercise

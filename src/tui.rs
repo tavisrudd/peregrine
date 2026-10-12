@@ -1,6 +1,7 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use crate::document::OutlineDocument;
+use crate::file_link::{map_path, normalize_path, parsed_file_target};
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
 use crate::org_scan::list_item_indent;
@@ -21,7 +22,7 @@ use regex::Regex;
 use std::{
     collections::{HashMap, VecDeque},
     io::{self, IsTerminal},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     process::Command,
     sync::{mpsc, Arc},
     time::{Duration, Instant},
@@ -4172,37 +4173,6 @@ struct FileLink {
     column: Option<usize>,
 }
 
-fn normalize_path(path: &Path) -> PathBuf {
-    let mut normalized = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                normalized.pop();
-            }
-            other => normalized.push(other.as_os_str()),
-        }
-    }
-    normalized
-}
-
-fn parsed_file_target(target: &str) -> Option<(Option<String>, &str, &str)> {
-    let (revision, file) = if let Some(rest) = target.strip_prefix("file-rev:") {
-        let (revision, file) = rest.split_once(':')?;
-        if revision.len() < 4 || !revision.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return None;
-        }
-        (Some(revision.to_owned()), file)
-    } else {
-        (None, target.strip_prefix("file:")?)
-    };
-    let (filename, search) = file.split_once("::").unwrap_or((file, ""));
-    if filename.is_empty() {
-        return None;
-    }
-    Some((revision, filename, search))
-}
-
 fn link_needs_source_base(target: &str) -> bool {
     if target.starts_with("file:") || target.starts_with("file-rev:") {
         return parsed_file_target(target).is_none_or(|(_, filename, _)| {
@@ -4313,21 +4283,6 @@ fn link_repo_roots(current: &Path) -> Vec<PathBuf> {
         }
     }
     roots
-}
-
-fn map_path(base: &Path, value: &str) -> Option<PathBuf> {
-    let value = value.trim();
-    if value.is_empty() {
-        return None;
-    }
-    let path = if let Some(rest) = value.strip_prefix("~/") {
-        PathBuf::from(std::env::var_os("HOME")?).join(rest)
-    } else if Path::new(value).is_absolute() {
-        PathBuf::from(value)
-    } else {
-        base.join(value)
-    };
-    Some(normalize_path(&path))
 }
 
 fn related_map(current: &Path, roots: &[PathBuf]) -> RelatedMap {
@@ -4620,7 +4575,11 @@ fn search_line_in_bytes(content: &[u8], search: &str) -> io::Result<usize> {
     })
 }
 
-fn org_file_search_target(source: &str, path: &Path, search: &str) -> io::Result<InitialTarget> {
+pub(crate) fn org_file_search_target(
+    source: &str,
+    path: &Path,
+    search: &str,
+) -> io::Result<InitialTarget> {
     if let Ok(line) = search.parse::<usize>() {
         if line > 0 {
             return Ok(InitialTarget::Jump(JumpTarget::Line(line)));
