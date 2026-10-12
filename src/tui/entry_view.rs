@@ -939,7 +939,7 @@ impl EntryWindow {
         root_policy: Option<super::root_policy::RootPolicy>,
     ) -> Self {
         let root_label =
-            crate::input_safety::sanitize_label_owned(crate::paths::display_path(snapshot.root()));
+            crate::text::sanitize_label_owned(crate::paths::display_path(snapshot.root()));
         let root_path = crate::paths::DirectoryPathLabel::new(
             snapshot.root(),
             root_policy
@@ -1270,7 +1270,7 @@ impl EntryWindow {
         self.selection_label.clear();
         if let Some(path) = &path {
             self.selection_label =
-                crate::input_safety::sanitize_label_owned(crate::paths::display_path(path));
+                crate::text::sanitize_label_owned(crate::paths::display_path(path));
             if has_metadata && self.refresh.is_none() {
                 let target = path.clone();
                 self.metadata_job =
@@ -2441,9 +2441,7 @@ fn assemble_entry_provider(
         mode,
         Projection::plain(Cow::Owned(format!(
             "{}\n",
-            crate::input_safety::sanitize_label_owned(
-                snapshot.root().to_string_lossy().into_owned()
-            )
+            crate::text::sanitize_label_owned(snapshot.root().to_string_lossy().into_owned())
         ))),
     )?;
     let mut app = App::from_document(&document, &path, size.width, size.height);

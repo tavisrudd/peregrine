@@ -108,8 +108,7 @@ impl Scanner {
                 continue;
             }
             let raw = name.as_bytes();
-            let label =
-                crate::input_safety::sanitize_label_owned(name.to_string_lossy().into_owned());
+            let label = crate::text::sanitize_label_owned(name.to_string_lossy().into_owned());
             if facts.nodes.len() >= limits.nodes {
                 facts.limit = Some(Limit::Nodes);
                 break;

@@ -790,7 +790,7 @@ impl Client {
         data.mime = result["mime"].as_str().map(Arc::from);
         data.name = result["name"]
             .as_str()
-            .map(|name| Arc::from(crate::input_safety::sanitize_label(name).as_ref()));
+            .map(|name| Arc::from(crate::text::sanitize_label(name).as_ref()));
         slot.canonical = Some(canonical.clone());
         slot.snapshot = Some(snapshot.clone());
         let canonical_slot = resources.get_mut(&canonical_key).expect("canonical slot");

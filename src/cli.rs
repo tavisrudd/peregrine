@@ -2,11 +2,11 @@
 //! interactive mode, and hands the file to the renderer or the viewer.
 
 use crate::document;
-use crate::input_safety;
 use crate::mode;
 use crate::paths::{display_home_path, resolve_input_path, Resolved};
 use crate::render::{install_worker_panic_hook, render, Decorations, FillColumns, FILL_COLUMNS};
 use crate::tui;
+use crate::{input_safety, text};
 use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::Parser;
 use std::io::{self, IsTerminal, Write};
@@ -844,7 +844,7 @@ pub(crate) fn run() {
             eprintln!("org-view: {diagnostic}");
         }
         let mut bytes = resource.bytes.to_vec();
-        input_safety::sanitize_bytes(&mut bytes);
+        text::sanitize_bytes(&mut bytes);
         if args.tree || args.zoom && style.to_stdout {
             let jump = match &initial_target {
                 Some(tui::InitialTarget::Jump(jump)) => Some(jump),

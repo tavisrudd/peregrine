@@ -106,7 +106,7 @@ impl Candidate {
                     byte: position.byte(),
                 },
             },
-            label: crate::input_safety::sanitize_label_owned(format!(
+            label: crate::text::sanitize_label_owned(format!(
                 "{}:{line}:{column}",
                 crate::paths::display_path(path)
             )),
@@ -122,7 +122,7 @@ impl Candidate {
                 producer: "core/picker-mode",
                 key: Arc::from(path.as_os_str().as_encoded_bytes()),
             },
-            label: crate::input_safety::sanitize_label_owned(crate::paths::display_path(&path)),
+            label: crate::text::sanitize_label_owned(crate::paths::display_path(&path)),
             target: Target::File(path),
         })
     }

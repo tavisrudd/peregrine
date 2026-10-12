@@ -498,7 +498,7 @@ impl OutlineDocument {
         {
             return Err("Transformed mode content requires explicit source origins".into());
         }
-        let sanitized = crate::input_safety::sanitize_text(Cow::Borrowed(text.as_ref()));
+        let sanitized = crate::text::sanitize_text(Cow::Borrowed(text.as_ref()));
         if origins.is_some() && sanitized != text {
             return Err("Source mappings require sanitized prepared text".into());
         }
@@ -627,11 +627,11 @@ impl OutlineDocument {
             .expect("new generated resource")
             .navigation = navigation;
         let raw = resource.text().expect("projection is UTF-8");
-        if origins.is_some() && crate::input_safety::sanitize_text(Cow::Borrowed(raw)) != raw {
+        if origins.is_some() && crate::text::sanitize_text(Cow::Borrowed(raw)) != raw {
             return Err("Source mappings require sanitized prepared text".into());
         }
         let text = crate::resource::SharedText::prepared(
-            crate::input_safety::sanitize_text(Cow::Borrowed(
+            crate::text::sanitize_text(Cow::Borrowed(
                 resource.text().expect("projection is UTF-8"),
             )),
             resource.clone(),
@@ -653,7 +653,7 @@ impl OutlineDocument {
         content: &crate::mode::runtime::Content,
         path: &Path,
     ) -> Result<Self, String> {
-        let text = crate::input_safety::sanitize_text(content.projection.text.clone());
+        let text = crate::text::sanitize_text(content.projection.text.clone());
         if text != content.projection.text {
             return Err("prepared update contains terminal controls".into());
         }

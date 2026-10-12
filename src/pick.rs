@@ -201,8 +201,8 @@ pub(crate) fn validate_and_encode(
 
 fn member_error(path: &Path, message: &str) -> String {
     let name = path.file_name().unwrap_or(path.as_os_str());
-    let label = crate::input_safety::sanitize_label_owned(name.to_string_lossy().into_owned());
-    let message = crate::input_safety::sanitize_label_owned(message.to_owned());
+    let label = crate::text::sanitize_label_owned(name.to_string_lossy().into_owned());
+    let message = crate::text::sanitize_label_owned(message.to_owned());
     format!("{message}: {label}")
 }
 

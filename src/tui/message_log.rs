@@ -253,7 +253,7 @@ impl MessageLog {
 
     /// Records a link being followed or opened, or the answer to opening it.
     pub(super) fn push_link(&mut self, target: &str, event: LinkEvent) {
-        let target = crate::input_safety::sanitize_label(target).into_owned();
+        let target = crate::text::sanitize_label(target).into_owned();
         self.push_entry(event.level(), EntryKind::Link { target, event });
     }
 

@@ -661,7 +661,7 @@ impl<'a> LiteralEvidence<'a> {
         let (start, raw_ch) = self.current.expect("raw character covers display byte");
         let end = start + raw_ch.len_utf8();
         if raw_ch != ch {
-            let changed = crate::input_safety::unsafe_control(self.raw.as_bytes(), start);
+            let changed = crate::text::unsafe_control(self.raw.as_bytes(), start);
             let proved = match changed {
                 1 | 2 => ch == '?',
                 3 => ch == '\u{fffd}' && self.at == start,
@@ -1104,7 +1104,7 @@ mod literal_projection_tests {
     fn literal_positions_prove_wrapped_unicode_tabs_and_sanitized_controls() {
         use crate::render::provenance::Kind;
         let raw = "α界e\u{301}\t\u{80}\u{202e} tail\r";
-        let display = crate::input_safety::sanitize_text(std::borrow::Cow::Borrowed(raw));
+        let display = crate::text::sanitize_text(std::borrow::Cow::Borrowed(raw));
         let styled = format!("\x1b[1m{display}\x1b[0m");
         for width in [1, 5, 54] {
             let line = LiteralLine::project_with_source(&styled, width, raw, &display);

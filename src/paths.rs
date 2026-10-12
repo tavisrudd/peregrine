@@ -2,7 +2,7 @@
 //! terminal controls replaced) and resolving an input path, including the
 //! Org ID lookup below a directory.
 
-use crate::input_safety;
+use crate::text;
 use crate::tui;
 use std::ffi::OsString;
 use std::io;
@@ -68,7 +68,7 @@ pub(crate) fn display_path(path: &Path) -> String {
             || (candidate.join("notes").is_dir() && candidate.join("AGENTS.md").is_file())
     }) {
         if let Ok(relative) = absolute.strip_prefix(root) {
-            return input_safety::sanitize_label_owned(relative.display().to_string());
+            return text::sanitize_label_owned(relative.display().to_string());
         }
     }
     display_home_path(&absolute)
@@ -77,7 +77,7 @@ pub(crate) fn display_path(path: &Path) -> String {
 /// The buffer standard input fills: its text, the virtual path (see
 /// [`crate::mode::stdin_path`]) and the name shown for it. Standard input is
 /// read once, so the process holds at most one; every file read goes through
-/// [`input_safety::read_text_bytes`], which answers that path from here, so
+/// [`crate::input_safety::read_text_bytes`], which answers that path from here, so
 /// a stdin buffer is opened, buried and visited again like a file.
 pub(crate) struct StdinBuffer {
     pub(crate) path: PathBuf,
@@ -104,7 +104,7 @@ static STDIN_BUFFER: std::sync::OnceLock<StdinBuffer> = std::sync::OnceLock::new
 /// Keep `buffer` as the stdin buffer. Its name is shown in the UI, so
 /// terminal controls in it are replaced.
 pub(crate) fn install_stdin_buffer(mut buffer: StdinBuffer) {
-    buffer.name = input_safety::sanitize_label_owned(buffer.name);
+    buffer.name = text::sanitize_label_owned(buffer.name);
     let _ = STDIN_BUFFER.set(buffer);
 }
 
@@ -139,12 +139,12 @@ pub(crate) fn is_stdin_buffer(path: &Path) -> bool {
 /// Abbreviate only absolute paths. This is for display; keep the original
 /// `Path` for loading, links, and history.
 /// A path for display: relative to `$HOME` when below it, with terminal
-/// controls in file names replaced (see `input_safety::sanitize_label`).
+/// controls in file names replaced (see `text::sanitize_label`).
 pub(crate) fn display_home_path(path: &Path) -> String {
     if let Some(uri) = crate::frontend::label(path) {
         return uri;
     }
-    input_safety::sanitize_label_owned(home_relative_path(path))
+    text::sanitize_label_owned(home_relative_path(path))
 }
 
 pub(crate) fn home_relative_path(path: &Path) -> String {
@@ -181,10 +181,9 @@ impl DirectoryPathLabel {
     }
 
     fn with_home(path: &Path, project: Option<&Path>, home: Option<&Path>) -> Self {
-        let text = crate::frontend::label(path).unwrap_or_else(|| {
-            input_safety::sanitize_label_owned(home_relative_path_in(path, home))
-        });
-        let basename = input_safety::sanitize_label_owned(
+        let text = crate::frontend::label(path)
+            .unwrap_or_else(|| text::sanitize_label_owned(home_relative_path_in(path, home)));
+        let basename = text::sanitize_label_owned(
             path.file_name()
                 .unwrap_or(path.as_os_str())
                 .to_string_lossy()
@@ -195,11 +194,9 @@ impl DirectoryPathLabel {
             .filter(|root| path != *root && path.starts_with(root))
             .and_then(|root| {
                 // A home abbreviation must not invent a visible project component.
-                let root_label =
-                    input_safety::sanitize_label_owned(home_relative_path_in(root, home));
-                let basename = input_safety::sanitize_label_owned(
-                    root.file_name()?.to_string_lossy().into_owned(),
-                );
+                let root_label = text::sanitize_label_owned(home_relative_path_in(root, home));
+                let basename =
+                    text::sanitize_label_owned(root.file_name()?.to_string_lossy().into_owned());
                 let start = root_label.len().checked_sub(basename.len())?;
                 (root_label.ends_with(&basename) && text.starts_with(&format!("{root_label}/")))
                     .then_some(start..root_label.len())
@@ -284,7 +281,7 @@ pub(crate) fn resolve_input_path(
         return Err(io::Error::other(format!(
             "rg failed while searching {}: {}",
             display_home_path(path),
-            input_safety::external_message(&output.stderr)
+            text::external_message(&output.stderr)
         )));
     }
     let permit = crate::worker::WorkerPermit::current();
@@ -370,7 +367,7 @@ pub(crate) struct DuplicateId {
 impl DuplicateId {
     fn new(id: &str, root: &Path, chosen: &Path, others: &[PathBuf]) -> Self {
         let label = |file: &Path| {
-            input_safety::sanitize_label_owned(
+            text::sanitize_label_owned(
                 file.strip_prefix(root)
                     .unwrap_or(file)
                     .display()
@@ -385,7 +382,7 @@ impl DuplicateId {
             .join(", ");
         let details = format!(
             "Org ID {} is in {count} files below {}: {files}",
-            input_safety::sanitize_label_owned(format!("{id:?}")),
+            text::sanitize_label_owned(format!("{id:?}")),
             display_home_path(root)
         );
         Self {

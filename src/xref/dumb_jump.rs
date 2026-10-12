@@ -338,11 +338,11 @@ fn hit_from_json(line: &str, root: &Path, name: &str, mode: &'static MajorMode) 
         Some(text) => text.to_owned(),
         None => {
             let mut decoded = base64_decode(lines.get("bytes")?.as_str()?)?;
-            crate::input_safety::replace_invalid_utf8(&mut decoded);
+            crate::text::replace_invalid_utf8(&mut decoded);
             String::from_utf8(decoded).ok()?
         }
     };
-    let snippet: String = crate::input_safety::sanitize_label(text.trim())
+    let snippet: String = crate::text::sanitize_label(text.trim())
         .chars()
         .take(180)
         .collect();

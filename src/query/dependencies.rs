@@ -42,7 +42,7 @@ pub(super) fn scan(permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, S
     if !output.success() && output.code() != Some(1) {
         return Err(format!(
             "scope scan failed: {}",
-            crate::input_safety::external_message(&output.stderr)
+            crate::text::external_message(&output.stderr)
         ));
     }
     #[cfg(unix)]

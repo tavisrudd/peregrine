@@ -1312,6 +1312,9 @@ Small steps:
 Gate: Pure reducers and text contracts have no UI or I/O dependency and their import-guard
 entries are gone; existing coordinate, sanitation and search behavior is unchanged.
 
+The ANSI and sanitation extraction is superseded by the delivered ownership
+evidence on [[file:../C503/index.org][the neutral text card]]. The remaining families keep their separate cards.
+
 ** Cohesive App implementation placement
 :PROPERTIES:
 :ID: org:01a1283f-8341-7276-8217-298b7a1504bb

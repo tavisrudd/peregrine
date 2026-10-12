@@ -1019,7 +1019,7 @@ impl FilePicker {
         match (self.kind, ResponsivePolicy::location_scope(width)) {
             (PickerKind::ProjectFiles, LocationScope::Basename) => {
                 let name = self.root.file_name().unwrap_or_default().to_string_lossy();
-                format!("Find file ({})", crate::input_safety::sanitize_label(&name))
+                format!("Find file ({})", crate::text::sanitize_label(&name))
             }
             (PickerKind::ProjectFiles, LocationScope::Compact { path_cells }) => format!(
                 "Find file {}",
@@ -1367,7 +1367,7 @@ fn rg_files(
     // ripgrep still writes the files it found; keep those usable results.
     let partial_listing = output.code() == Some(2) && !output.stdout.is_empty();
     if !timed_out && !output.success() && output.code() != Some(1) && !partial_listing {
-        return Err(crate::input_safety::external_message(&output.stderr));
+        return Err(crate::text::external_message(&output.stderr));
     }
     let mut files = listed_paths(root, &output.stdout, timed_out);
     if !paths.is_empty() {

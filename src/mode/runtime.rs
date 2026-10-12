@@ -29,7 +29,7 @@ impl From<Vec<String>> for Diagnostics {
         Self(Some(Arc::new(DiagnosticMessages {
             messages: messages
                 .into_iter()
-                .map(crate::input_safety::sanitize_label_owned)
+                .map(crate::text::sanitize_label_owned)
                 .collect(),
             reported: AtomicBool::new(false),
         })))

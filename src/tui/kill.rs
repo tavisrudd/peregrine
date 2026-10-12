@@ -61,11 +61,7 @@ pub(super) fn kill_new(
 /// copied text never reaches the terminal as escape sequences.
 fn echo_text(kind: CopyKind, text: &str, sent: std::io::Result<bool>) -> String {
     match sent {
-        Ok(true) => format!(
-            "{}: {}",
-            kind.verb(),
-            crate::input_safety::sanitize_label(text)
-        ),
+        Ok(true) => format!("{}: {}", kind.verb(), crate::text::sanitize_label(text)),
         Ok(false) => format!(
             "Not copied: {} bytes is too long for the terminal clipboard",
             text.len()

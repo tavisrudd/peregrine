@@ -56,7 +56,7 @@ fn make_candidate(
             key: key.into(),
         },
         target,
-        label: crate::input_safety::sanitize_label_owned(label),
+        label: crate::text::sanitize_label_owned(label),
     })
 }
 

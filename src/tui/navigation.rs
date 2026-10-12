@@ -974,7 +974,7 @@ pub(super) fn startup_notice(paths: &[PathBuf], width: usize) -> String {
     use unicode_width::UnicodeWidthStr;
     let mut message = "other files opened in bg".to_owned();
     for path in paths {
-        let name = crate::input_safety::sanitize_label_owned(
+        let name = crate::text::sanitize_label_owned(
             path.file_name()
                 .unwrap_or(path.as_os_str())
                 .to_string_lossy()

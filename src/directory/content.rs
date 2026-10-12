@@ -190,8 +190,7 @@ fn listing_paths(
         if raw.is_empty() {
             continue;
         }
-        let label =
-            crate::input_safety::sanitize_label_owned(String::from_utf8_lossy(raw).into_owned());
+        let label = crate::text::sanitize_label_owned(String::from_utf8_lossy(raw).into_owned());
         if files.matches(&label) {
             paths.push(PathBuf::from(std::ffi::OsString::from_vec(raw.to_vec())));
         }
@@ -234,7 +233,7 @@ fn verify_paths(
             }
         };
         verified += resource.bytes.len();
-        if crate::input_safety::looks_binary(&resource.bytes)
+        if crate::text::looks_binary(&resource.bytes)
             || resource
                 .bytes
                 .chunks(64 * 1024)
@@ -667,7 +666,7 @@ fn bounded_output(
     if !partial && !matches!(output.code(), Some(0 | 1)) {
         return Err(format!(
             "Content search: {}",
-            crate::input_safety::sanitize_label_owned(
+            crate::text::sanitize_label_owned(
                 String::from_utf8_lossy(&output.stderr).trim().to_owned()
             )
         ));
@@ -764,7 +763,7 @@ fn extract(text: &str, byte: usize) -> Extract {
         .nth(EXTRACT_CHARS)
         .map_or(line.len(), |(at, _)| window_start + at);
     let raw = &line[window_start..window_end];
-    let sanitized = crate::input_safety::sanitize_label(raw);
+    let sanitized = crate::text::sanitize_label(raw);
     let highlights_safe = matches!(sanitized, std::borrow::Cow::Borrowed(_));
     let mut snippet = String::new();
     if skip != 0 {

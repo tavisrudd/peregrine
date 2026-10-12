@@ -25,7 +25,7 @@ use super::{
     keymap::Command,
     ScreenSize,
 };
-use crate::input_safety::sanitize_label;
+use crate::text::sanitize_label;
 use crossterm::event::{Event, KeyEvent, MouseButton, MouseEventKind};
 use std::{
     ops::Range,

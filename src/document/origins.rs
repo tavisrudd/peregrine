@@ -192,12 +192,12 @@ impl Origins {
                 permit.check()?;
                 checkpoint = index.saturating_add(65536);
             }
-            let count = crate::input_safety::unsafe_control(&bytes, index);
+            let count = crate::text::unsafe_control(&bytes, index);
             if count == 0 {
                 index += 1;
             } else {
                 changes.push(index..index + count);
-                crate::input_safety::sanitize_bytes(&mut bytes[index..index + count]);
+                crate::text::sanitize_bytes(&mut bytes[index..index + count]);
                 index += count;
             }
         }

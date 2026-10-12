@@ -5703,10 +5703,8 @@ impl buffer::LineLinks for SourceView {
             .iter()
             .find(|link| link.source.contains(&byte))
             .map(|link| buffer::SelectedLink {
-                target: crate::input_safety::sanitize_text(std::borrow::Cow::Borrowed(
-                    &link.target,
-                ))
-                .into_owned(),
+                target: crate::text::sanitize_text(std::borrow::Cow::Borrowed(&link.target))
+                    .into_owned(),
                 prepared_offset: None,
             })
     }
@@ -5733,10 +5731,8 @@ impl buffer::LineLinks for SourceView {
                 link.columns.start < row_columns.end && row_columns.start < link.columns.end
             })
             .map(|link| buffer::SelectedLink {
-                target: crate::input_safety::sanitize_text(std::borrow::Cow::Borrowed(
-                    &link.target,
-                ))
-                .into_owned(),
+                target: crate::text::sanitize_text(std::borrow::Cow::Borrowed(&link.target))
+                    .into_owned(),
                 prepared_offset: None,
             })
     }

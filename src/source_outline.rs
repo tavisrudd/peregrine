@@ -404,7 +404,7 @@ pub(crate) fn parse(mode: &'static MajorMode, source: &[u8]) -> Vec<Symbol> {
 }
 
 fn sanitize_symbol_text(text: &mut String) -> bool {
-    if let std::borrow::Cow::Owned(safe) = crate::input_safety::sanitize_label(text) {
+    if let std::borrow::Cow::Owned(safe) = crate::text::sanitize_label(text) {
         *text = safe;
         return true;
     }

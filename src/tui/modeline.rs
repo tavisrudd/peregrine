@@ -23,7 +23,7 @@ pub(crate) fn buffer_label(
     } else {
         display_path(path)
     };
-    crate::input_safety::sanitize_label_owned(label)
+    crate::text::sanitize_label_owned(label)
 }
 
 /// Capture provider naming with the immutable resource, not a UI-time lookup.

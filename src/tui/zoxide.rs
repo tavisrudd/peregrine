@@ -40,7 +40,7 @@ impl EntrySource for ZoxideSource {
             .run_bounded(&mut command, PROCESS_LIMIT, OUTPUT_BYTES, 16 * 1024)
             .map_err(|error| format!("Zoxide query failed: {error}"))?;
         if !output.success() {
-            let message = crate::input_safety::sanitize_label_owned(
+            let message = crate::text::sanitize_label_owned(
                 String::from_utf8_lossy(&output.stderr).trim().to_owned(),
             );
             return Err(if message.is_empty() {

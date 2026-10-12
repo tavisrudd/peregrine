@@ -25,12 +25,12 @@
 :ADDED: [2026-10-10 Sat 20:48]
 :END:
 
-=strip_ansi= lives in the TUI root and is the most common reason the renderer
-and other lower modules import =crate::tui=. Step one of
+The neutral text extraction removes =strip_ansi= as a reason for the renderer
+and other lower modules to import =crate::tui=. Step one of
 [[id:org:01a1283f-8340-73f4-a841-a3eb0f2eb868][neutral text and fold values]]
 in the [[id:org:01a12834-0316-7421-b59f-116ca46c2833][project architecture and
 TUI audit]] moves it to a neutral text module. Depends on
-[[file:notes/C502/index.org][the import-direction guard]], whose allowlist
+[[file:../C502/index.org][the import-direction guard]], whose allowlist
 entries this card deletes.
 
 * Scope and gate
@@ -51,10 +51,15 @@ Gate: no caller imports =strip_ansi= or the moved utilities from =crate::tui=;
 their allowlist entries are gone; sanitation behaviour is unchanged and the
 workspace checks pass.
 
-* TODO Move strip_ansi to a neutral text module
+* DONE Move strip_ansi to a neutral text module
 :PROPERTIES:
 :ID: org:01a12913-a03e-77c3-9a4b-9b5e1043feef
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-11 Sun 20:44] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 1. Move =strip_ansi= to the neutral text module with all callers; delete its
@@ -82,3 +87,65 @@ uses the same retained control before its card comparison.
 This module owns pure text interpretation only. It retains no buffer, window,
 frame, revision or mutable cache, and grants no file or UI authority. File reads
 and document source-line facts retain their existing owners.
+
+** Text sanitation
+:PROPERTIES:
+:ID: org:01a12e2c-8aff-754f-b114-6458463f87db
+:ADDED: [2026-10-11 Sun 20:33]
+:END:
+
+Pure binary-sample admission, UTF-8 repair, source-offset-preserving control
+sanitation and one-line label sanitation now share the
+[[file-rev:5602bdb8:src/text.rs][neutral text owner]]. Consumers call it directly. The bounded readers remain
+in =src/input_safety.rs=, with cancellation and filesystem access unchanged.
+Pure regression cases move with their algorithms; reader regressions retain
+their existing boundary. No new scans, allocations or mutable state are added.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a12e34-9daf-710a-972a-c4c4cb7837e9
+:ADDED: [2026-10-11 Sun 20:42]
+:END:
+
+Workspace tests, formatting, clippy and the import guard pass. Review confirms
+that the moved algorithm bodies and bounded reader bodies are unchanged;
+consumer changes consist only of utility ownership and formatting. The existing
+regressions cover escape termination, UTF-8 repair, binary thresholds, source
+offsets and clean borrowed storage. No new per-row or per-frame loop is added.
+
+The real event-loop checks pass at 100 and 54 columns. Private terminal screen
+text and opened screenshots verify Org, Markdown and Rust text containing ESC
+and bidi controls, Unicode, wrapping and syntax colors. Core routes additionally
+cover switching, source return, picker acceptance, external dispatch, message
+log, tree focus and resize.
+
+*** Release comparison
+:PROPERTIES:
+:ID: org:01a12e35-d18f-7581-b5ec-3cc1d62e554e
+:ADDED: [2026-10-11 Sun 20:44]
+:END:
+
+The combined extraction has neutral measured cost, matching the prediction of
+zero removed frame events. The retained clean control is =e583b4a7=; the
+candidate includes the ANSI commit =5602bdb8= and this sanitation family. Both
+use Rust 1.99.0 and the release profile, retained with
+[[file-rev:5602bdb8:scripts/retain-bin.sh][retain-bin.sh --tests]]; the candidate uses =--tree=. Its foreign dirty input is
+[[file:../C516/index.org][the separate source-mode card]], which remains uncommitted here.
+
+The [[file-rev:5602bdb8:scripts/bench_ab.py][interleaved comparison]] uses six rotating control, candidate and control-null
+orders, six path layouts, CPU 18 and disabled address randomization. Coloured
+README and window-plan output at widths 100 and 54 is byte-identical; the corpus
+digest is =cda18239a08e5428=. Median candidate instruction ratios range from
+0.99910 to 1.00019. Null medians range from 0.99999 to 1.00001, with wider
+README round variation from source highlighting. Counters are fully enabled.
+Median cycle ratios range from 0.98771 to 1.00457; a wide README round reaches
+2.91 under load averages around 18. These wall and cycle tails do not establish
+an improvement or regression.
+
+Arrow, page and wheel source-scroll frames use the fixed
+[[file-rev:c6416e1d:src/tui.rs][source fixture]] at 100×30 and 54×30. Frame parity holds and every arm has no
+harness failures. Median frame times remain 24–32 microseconds, with candidate
+changes between zero and one microsecond. Cold frames over eight milliseconds
+occur in all arms. The comparison covers this coherent two-family slice within
+the session's hourly measurement cadence; it supports ownership cleanup rather
+than a speed claim.

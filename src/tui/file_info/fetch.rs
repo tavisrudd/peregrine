@@ -4,8 +4,8 @@ use super::{
     model::{FileFacts, GitEntry},
     SelectionInfo,
 };
-use crate::input_safety::sanitize_label_owned;
 use crate::paths::display_home_path;
+use crate::text::sanitize_label_owned;
 use crate::tui::async_open::WorkerPermit;
 use chrono::{DateTime, Local};
 use std::{
