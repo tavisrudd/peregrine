@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C521
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: make prefix-key next options resemble the supplied Emacs which-key screenshot
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13113-ee4a-72bd-8ec0-8df788322975
+:ADDED: [2026-10-12 Mon 10:05]
+:END:
+#+title: C521 — Emacs-style which-key prefix menu
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13113-ee4a-72bd-8ec0-8df6e85af601
+:ADDED: [2026-10-12 Mon 10:05]
+:END:
+
+The user requests a prefix-options display resembling Emacs which-key. Their
+reference shows several aligned columns of next keys and command names, distinct
+colors for key labels, commands and nested prefixes, and a footer naming the
+active prefix with a page counter and paging/help hint.
+
+The current display is one delayed echo-row string. It groups keys sharing a
+command and truncates whole entries with an ellipsis. This request replaces that
+presentation with a readable menu while retaining the active keymaps as the
+source of available next keys. It follows the requested
+[[file:../C479/index.org][inline shell picker]] and
+[[file:../C433/index.org][outline Ctrl-click]] work.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13113-ee4a-72bd-8ec0-8df5f6b0287e
+:ADDED: [2026-10-12 Mon 10:05]
+:END:
+
+Inspect the shared prefix resolver, frame-owned which-key timing/state,
+responsive panel allocation, command-name rendering and help before selecting
+allowed paths. Expected areas are the keymap, shared which-key presentation,
+frame input/display, responsive layout, faces, focused tests, README and the
+[[file-rev:95997bc8:docs/context/drawing-and-input.org][drawing and input context]].
+Read performance, measurement and UI-testing context before implementation.
+
+Gate:
+- Show the next keys actually accepted under the pending prefix, respecting
+  active-map precedence and shadowing. Keep one authority for resolution and
+  display; include nested prefixes as recognizable entries.
+- Fit aligned key/description columns to the available terminal width and
+  height, with Unicode cell widths and readable clipping on a phone.
+- Distinguish key labels, command descriptions and prefix groups with existing
+  face/theme interfaces. Keep the reference's colon-separated visual structure.
+- Show the active prefix and a page counter when needed. Provide discoverable
+  paging/help through named commands and keymaps; paging must not invoke or
+  discard the pending prefix's commands accidentally.
+- Preserve prefix delay, cancellation, command dispatch, focus changes and
+  minibuffer precedence. Avoid stale menus after mode or window replacement.
+- Exercise nested prefixes, many choices, paging, cancellation, resize and
+  actual next-key dispatch in private desktop and phone terminals; inspect
+  screenshots. Pass code/docs checks and allocation/performance validation.
+
+* TODO Prefix options menu
+:PROPERTIES:
+:ID: org:01a13113-ee4a-72bd-8ec0-8df465b6776b
+:ADDED: [2026-10-12 Mon 10:05]
+:END:
+
+Define the responsive multi-column menu and its paging contract from the
+reference, then implement it through shared frame presentation and keymap
+capabilities. Record any material behavior choice here before implementation.
+Update generated help and README with the delivered controls and retain
+acceptance evidence under this task.
