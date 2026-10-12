@@ -109,7 +109,6 @@ each removes its import-guard exceptions where applicable.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C524/index.org][C524]] — Open file arguments with line and column suffixes.
 - [[file:../C525/index.org][C525]] — Open links in the other window.
 - [[file:../C521/index.org][C521]] — Emacs-style which-key prefix menu.
 - [[file:../C522/index.org][C522]] — Clear command-line help and internal options.

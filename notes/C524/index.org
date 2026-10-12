@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C524
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: support ov docs/context/background-work.org:396:19 and file:line arguments; take this immediately after the preceding shell location preservation/resume fix.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a1316d-d516-72fd-a728-06f170b8327d
 :ADDED: [2026-10-12 Mon 11:44]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 12:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C524 — Open file arguments with line and column suffixes
 #+date: 2026-10-12
@@ -42,6 +47,28 @@ initial navigation target application, focused tests, README/help and the
 landing capability changed. Select allowed paths before implementation. Reuse
 existing target parsing and producer-proved source-position landing rather than
 adding separate Org, Markdown and source jump implementations.
+
+Allowed Rust paths:
+- [[file-rev:c657ffb2:src/cli.rs][CLI admission]] and [[file-rev:c657ffb2:src/navigation_target.rs][neutral initial intents]].
+- [[file-rev:c657ffb2:src/tui.rs][Startup coordination]].
+- [[file-rev:c657ffb2:src/tui/async_open.rs][Loading workers]] and [[file-rev:c657ffb2:src/tui/navigation.rs][navigation admission]].
+- Focused existing tests under =src/tui/tests/= and tests in these modules.
+
+The shared parser runs before directory and mode routing. An existing whole
+filename wins; otherwise the longest existing file prefix receives positive,
+one-based Unicode scalar coordinates. Valid out-of-range positions clamp as in
+picker resume. Unrecognized or invalid suffixes retain ordinary filename errors.
+All admitted file arguments retain their actual paths; only the first file uses
+its coordinate as a startup target, consistent with existing jump/search scope.
+Explicit =--jump= or =--search= takes precedence over the suffix coordinate.
+Printable and tree output use the normalized file without implicit navigation;
+explicit jump, zoom and tree semantics remain unchanged.
+
+Loading workers resolve coordinates against their actual immutable snapshot.
+The existing generic =LandOnMark= capability owns landing and hidden-target
+reveal. The window retains validated source point and affinity; the intent does
+not grant source authority. Cancellation and replacement use existing startup
+and provider guards, with no additional window, parser or preview owner.
 
 Gate:
 - Both suffix forms open the actual file and land at the requested source
