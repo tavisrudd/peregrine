@@ -445,13 +445,15 @@ impl App {
         } else {
             self.link_preview_space
         };
-        window::ResponsivePolicy::resolve(request).with_preview_chrome(
-            (external_menu && self.picker_contents_only)
-                || self
-                    .entries
-                    .as_ref()
-                    .is_some_and(super::super::entry_view::EntryWindow::headerless),
-        )
+        window::ResponsivePolicy::resolve(request)
+            .with_preamble_header(self.initial_preamble_end(), self.top)
+            .with_preview_chrome(
+                (external_menu && self.picker_contents_only)
+                    || self
+                        .entries
+                        .as_ref()
+                        .is_some_and(super::super::entry_view::EntryWindow::headerless),
+            )
     }
 
     pub(in crate::tui) fn viewport_height(&self) -> usize {

@@ -658,7 +658,7 @@ impl window::WindowPaint for App {
             self.source_byte_base,
             position,
         )?;
-        let relative = row.checked_sub(self.top)?;
+        let relative = row.checked_sub(layout.content_top(self.top))?;
         if relative >= layout.rects.body.height {
             return None;
         }

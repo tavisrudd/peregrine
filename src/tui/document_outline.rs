@@ -1050,7 +1050,7 @@ impl App {
         let layout = self.frame_layout().focused(true);
         self.tree_mouse_in(
             mouse,
-            layout.body_input(window::MouseTarget::Window(layout.window)),
+            layout.body_input(window::MouseTarget::Companion(layout.window)),
         )
     }
 

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C340
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: hide the header line if it is empty
 :CREATED_BY: gpt-6.1-sol-medium
@@ -17,6 +17,9 @@
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 - Card tag -parked [2026-10-12 Mon 08:27]
   Note: User narrowed the gate to initial Front Matter header allocation, after C520.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state TODO → STARTED [2026-10-12 Mon 08:43]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -51,9 +54,11 @@ label text or file-type branches.
 :END:
 Allowed paths: the shared header policy and frame layout under =src/tui/window.rs=
 and =src/tui/window/=, document viewport/header adapters under
-=src/tui/document_view/=, =src/tui/header_line.rs=, source viewport/header adapters
-in =src/tui/source_view.rs=, focused header, layout and allocation tests, README,
-affected drawing/input, source and navigation context documentation, the window
+=src/tui/document_view/=, =src/tui/header_line.rs=, the shared cursor projection in =src/tui.rs= and
+origin reveal in =src/tui/cursor_dispatch.rs=, source viewport/header adapters
+in =src/tui/source_view.rs=, the document tree test adapter in =src/tui/document_outline.rs=, focused header,
+layout, pointer, generated-buffer and allocation tests, README,
+affected drawing/input, source, background and navigation context documentation, the window
 plan's header decision and this card.
 
 Gate:
@@ -77,10 +82,15 @@ Gate:
   Run the affected-path retained performance comparison and frame checker;
   record observer limitations rather than expanding unrelated checker scope.
 
-* TODO Preamble header allocation
+* DONE Preamble header allocation
 :PROPERTIES:
 :ID: org:01a10a06-d7b0-709c-b33e-b544b3bd1e6b
 :ADDED: [2026-10-04 Sun 20:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 09:58] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 Implement preamble-only header allocation after C520. Resolve the initial
 preamble boundary before frame allocation and keep viewport compensation and
@@ -89,6 +99,84 @@ Verify the boundary in both directions, real headings named Front Matter,
 no-preamble buffers, folded/narrowed views, tree focus, previews and resizing.
 Update the current header decision and context documentation with the narrower
 policy and record acceptance evidence here.
+
+** Geometry contract
+:PROPERTIES:
+:ID: org:01a130cb-0de3-77e2-b60c-5912d300040f
+:ADDED: [2026-10-12 Mon 08:46]
+:END:
+The window's stored top remains the full-height logical viewport origin. Shared
+frame layout resolves the initial preamble boundary and carries whether the
+header covers its first logical row. Body painting and accepted position
+witnesses use the same visible-content top. Movement converts its visible top
+back to the logical origin through shared layout queries, with wheel movement
+retaining the scroll delta across the boundary. Headerless previews and whole
+window trees retain their own chrome policy. This adds scalar arithmetic per
+layout and visible row, with no new source scan, worker, arena or allocation.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a13103-eff6-70ce-a1ff-ece07f939790
+:ADDED: [2026-10-12 Mon 09:48]
+:END:
+The initial preamble fills the reclaimed header row in Org, Markdown and source
+windows. Scrolling beyond it restores the header over the first logical body
+row; returning reveals that row again. Point, lower text rows, modeline and
+frame input panels retain their positions across this transition. The shared
+layout supplies painting, syntax demand, accepted cursor positions and mouse
+regions, so the restored header cannot leave stale body or header hits.
+
+The outline remains the authority for the boundary. Source contents hide their
+unresolved header while the existing outline worker runs, without holding the
+first usable frame for a complete symbol parse. A resolved initial preamble
+keeps this geometry. A buffer without one restores its ordinary header after
+preparation. Headerless previews, narrowing and whole-window trees retain their
+existing policies. [[file:../C520/index.org][Preamble header exclusion]] keeps the
+synthetic label confined to the outline tree.
+
+** Acceptance evidence
+:PROPERTIES:
+:ID: org:01a13103-eff5-76de-a313-863f975b5ae1
+:ADDED: [2026-10-12 Mon 09:48]
+:END:
+The workspace tests, formatting and warning-free Clippy checks pass. Regression
+coverage verifies both wheel directions with unchanged source point, stable
+physical text rows, input routing, pending source outlines, ordinary headings,
+previews and peer layouts. Warm header drawing and layout remain allocation-free.
+Independent review found no remaining code defect.
+
+Private-terminal screen text and opened screenshots pass at widths 100 and 54
+in Org, Markdown and Rust. The checks exercise initial text, restored headers,
+return scrolling, tree focus and clicks on the revealed first row. The scroll
+frame checker reports no findings or unrecognized text rows in those modes at
+both widths.
+
+Source startup was measured separately against the C520 implementation
+([[file-rev:8f0802ee:src/tui/source_view.rs][source readiness control]]), with
+six interleaved rounds and a repeated-control arm on one pinned core. The
+large Rust fixture is the committed [[file-rev:c6416e1d:src/tui.rs][TUI source]].
+Median first usable frame times remain about 41 ms at both widths; the small
+preamble fixture remains about 25 ms at width 100 and 42 ms at width 54.
+Differences fall within the repeated-control variation. These wall times
+include terminal observation and scheduling; they do not measure pure drawing
+cost or establish a frame-budget result.
+
+The release comparison uses the clean [[file-rev:6482c01c:src/tui/window.rs][header
+control]] and this implementation, with six interleaved rounds, a repeated
+control, instruction counts and output checks. Org and Markdown print output
+matches at widths 100 and 54. Instruction differences stay within the observed
+layout variation; no performance improvement is claimed. The large Rust cold
+scroll median frame costs differ by about 1–2 microseconds, with occasional
+frames over 8 ms in all arms. The host was busy, so elapsed-cycle results are
+noisy and do not establish warmed syntax performance.
+
+Arrow and page visited-line ranges match. Cold wheel ranges differ by exactly
+one upper endpoint line at both widths: suppressing the pending header gives
+contents one extra row, changing the existing wheel edge clamp. Independent
+review confirms this expected geometry effect; all harness cases complete
+without failures. The harness's cache-miss diagnostic still starts at logical
+top rather than visible-content top, so it cannot prove exact sticky viewport
+syntax coverage. The regression tests and frame checker cover that boundary.
 
 * COMMENT grooming
 :PROPERTIES:

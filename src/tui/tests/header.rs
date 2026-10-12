@@ -296,7 +296,8 @@ fn header_breadcrumb_fits_and_clicks_ancestors() {
         .source_lines
         .iter()
         .position(|line| *line == Some(4))
-        .unwrap();
+        .unwrap()
+        .saturating_sub(1);
     assert!(app.show_breadcrumb());
     let header = app.breadcrumb(80).0;
     assert!(ov_text::strip_ansi(&header).contains("Root decision"));
@@ -446,4 +447,77 @@ fn contents_header_stays_anchored_to_contents_with_tree_focus() {
     tree.top = 1;
     assert!(app.show_breadcrumb());
     assert_eq!(ov_text::strip_ansi(&app.breadcrumb(60).0), before);
+}
+
+#[test]
+fn preamble_header_allocation_preserves_point_and_rows_below_the_cover() {
+    use crate::tui::canvas::Canvas;
+    for width in [100, 54] {
+        for (path, marker) in [("sticky.org", "*"), ("sticky.md", "#")] {
+            let source = format!(
+                "Intro one.\n\nIntro two.\n\n{marker} Root\n{}",
+                "Heading body.\n\n".repeat(40)
+            );
+            let mut app = App::new(&source, Path::new(path), width, 30);
+            let boundary = app.view.headings[0].row;
+            assert!(boundary > 0);
+            let initial = app.frame_layout();
+            assert_eq!(initial.rects.header.height, 0);
+            assert_eq!(initial.rects.body.y, 0);
+            let mut first = Canvas::new(width, 30);
+            app.draw(&mut first).unwrap();
+            assert!(first.row_text(0).contains("Intro one"));
+            app.set_point_row(boundary + 4);
+            app.top = boundary - 1;
+            let scroll_point = app.source_point().cloned();
+            app.scroll(1);
+            assert_eq!(app.top, boundary);
+            assert_eq!(app.frame_layout().rects.header.height, 1);
+            assert_eq!(app.source_point().cloned(), scroll_point);
+            app.scroll(-1);
+            assert_eq!(app.top, boundary - 1);
+            assert_eq!(app.frame_layout().rects.header.height, 0);
+            assert_eq!(app.source_point().cloned(), scroll_point);
+            app.top = boundary;
+            let point = app.source_point().cloned();
+            let shown = app.frame_layout();
+            assert_eq!(shown.rects.header.height, 1);
+            assert_eq!(shown.rects.modeline.y, initial.rects.modeline.y);
+            assert_eq!(shown.echo.y, initial.echo.y);
+            let mut full = Canvas::new(width, 30);
+            app.draw_in(&mut full, shown.with_preview_chrome(true))
+                .unwrap();
+            let mut covered = Canvas::new(width, 30);
+            app.draw_in(&mut covered, shown).unwrap();
+            assert!(covered.row_text(0).contains("Root"));
+            for row in 1..shown.rects.modeline.y {
+                assert_eq!(covered.row_text(row), full.row_text(row));
+            }
+            assert_eq!(app.source_point().cloned(), point);
+            app.top = boundary - 1;
+            assert_eq!(app.frame_layout().rects.header.height, 0);
+            app.top = boundary;
+            app.keep_point_visible();
+            assert!(app.frame_layout().rects.header.height > 0);
+            let mut frame = Canvas::new(width, 30);
+            for _ in 0..2 {
+                app.draw(&mut frame).unwrap();
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    app.draw(&mut frame).unwrap();
+                }
+            });
+            assert_eq!(allocations, 0);
+            app.narrowed_to = Some(app.outline[1].offset);
+            let narrow = app.frame_layout();
+            assert_eq!(narrow.rects.header.height, 1);
+            assert_eq!(narrow.content_top(app.top), app.top);
+        }
+        for text in ["* Root\nBody.\n", "Just plain prose.\n"] {
+            let app = App::new(text, Path::new("ordinary.org"), width, 30);
+            assert_eq!(app.frame_layout().rects.header.height, 1);
+            assert_eq!(app.frame_layout().content_top(0), 0);
+        }
+    }
 }

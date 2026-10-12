@@ -75,6 +75,12 @@ pub(super) trait HeaderOutline {
         false
     }
 
+    /// First real outline row following an initial displayed preamble.
+    /// This is independent of point, tree selection and breadcrumb holds.
+    fn initial_preamble_end(&self) -> Option<usize> {
+        None
+    }
+
     /// Whether the entry's own row is on screen. The visibility policy
     /// decides whether to omit it.
     fn entry_on_screen(&self, entry: usize) -> bool;
@@ -325,6 +331,9 @@ impl HeaderLine {
         now: Instant,
     ) {
         if rect.height == 0 {
+            self.hits.clear();
+            self.embedded_hits.clear();
+            self.laid_out = None;
             return;
         }
         let mut region = canvas.region(rect);

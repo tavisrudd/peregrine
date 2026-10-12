@@ -3,7 +3,7 @@
 use super::support::app;
 use crate::folds::Folds;
 use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
-use crate::tui::{App, Canvas, HEADER_ROWS};
+use crate::tui::{App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::{
     path::Path,
@@ -132,7 +132,10 @@ fn every_document_buffer_draws_one_current_line() {
             app.draw(&mut frame).unwrap();
             frame
         };
-        let y = |app: &App| app.cursor - app.top + HEADER_ROWS;
+        let y = |app: &App| {
+            let layout = app.frame_layout();
+            app.cursor - layout.content_top(app.top) + layout.rects.body.y
+        };
         let frame = draw(&mut app);
         let row = y(&app);
         assert_eq!(cell_background(&frame, row, 0), None, "{path}");

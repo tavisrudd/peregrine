@@ -81,7 +81,7 @@ impl App {
             buffer,
             snapshot: cell_map::Snapshot::Prepared(self.buffer.prepared_document().revision()),
             body: layout.rects.body,
-            top: self.top,
+            top: layout.content_top(self.top),
             layout: self.view.position_layout(),
             folds: self.fold_generation,
             scope: self.narrowed_to,

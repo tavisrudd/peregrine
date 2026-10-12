@@ -490,6 +490,8 @@ pub(super) struct FrameLayout {
     link_preview_min_columns: usize,
     pub divider: Option<Rect>,
     pub tree: bool,
+    /// End of the displayed initial preamble in full-height viewport rows.
+    preamble_end: Option<usize>,
     surface: Rect,
 }
 
@@ -505,14 +507,63 @@ pub(super) struct Placement {
 }
 
 impl FrameLayout {
+    /// Only initial preambles suppress the contents header. When present, the
+    /// header covers the first logical viewport row instead of shifting text.
+    pub(super) fn with_preamble_header(mut self, end: Option<usize>, top: usize) -> Self {
+        if !self.tree {
+            self.preamble_end = end.filter(|end| *end > 0);
+            if self.preamble_end.is_some_and(|end| top < end) {
+                self = self.without_header();
+            }
+        }
+        self
+    }
+
+    /// An unresolved outline cannot supply a contents header yet. Its worker
+    /// may finish after the first frame; do not hold visible text for it.
+    pub(super) fn with_pending_header(self, pending: bool) -> Self {
+        if pending && !self.tree {
+            self.without_header()
+        } else {
+            self
+        }
+    }
+
+    fn without_header(mut self) -> Self {
+        let rows = self.rects.header.height;
+        self.rects.body.y = self.rects.body.y.saturating_sub(rows);
+        self.rects.body.height = self.rects.body.height.saturating_add(rows);
+        self.rects.header.height = 0;
+        self
+    }
+
+    pub(super) fn content_top(self, top: usize) -> usize {
+        top.saturating_add(self.covered_rows())
+    }
+
+    fn covered_rows(self) -> usize {
+        if self.tree || self.preamble_end.is_none() {
+            0
+        } else {
+            self.rects.header.height
+        }
+    }
+
+    /// Point reveal may expose the covered heading by returning to the last
+    /// preamble row. Wheels retain the logical scroll delta across that gap.
+    pub(super) fn logical_top(self, top: usize, moved: super::motion::Moved) -> usize {
+        match (self.preamble_end, moved) {
+            (Some(end), super::motion::Moved::Point) => top.saturating_sub(usize::from(top >= end)),
+            _ => top.saturating_sub(self.covered_rows()),
+        }
+    }
+
     /// Preview chrome reclaims the header row for content. Applying this to an
     /// already fitted preview is idempotent; modeline and frame panels stay put.
     pub(super) fn with_preview_chrome(mut self, preview: bool) -> Self {
         if preview {
-            let rows = self.rects.header.height;
-            self.rects.body.y = self.rects.body.y.saturating_sub(rows);
-            self.rects.body.height = self.rects.body.height.saturating_add(rows);
-            self.rects.header.height = 0;
+            self.preamble_end = None;
+            self = self.without_header();
         }
         self
     }
@@ -680,7 +731,11 @@ impl FrameLayout {
 
     pub(super) fn body_input(self, target: MouseTarget) -> Option<InputRegion> {
         let rects = self.addressed_window(target)?;
-        InputRegion::from_allocation(rects.body, rects.total, self.surface)
+        let mut region = InputRegion::from_allocation(rects.body, rects.total, self.surface)?;
+        if target == MouseTarget::Window(self.window) {
+            region.origin.1 = region.origin.1.saturating_sub(self.covered_rows());
+        }
+        Some(region)
     }
 
     pub(super) fn header_input(self, target: MouseTarget) -> Option<InputRegion> {
@@ -879,6 +934,7 @@ pub(super) fn draw_windows(
             canvas,
             FrameLayout {
                 rects: tree,
+                preamble_end: None,
                 companion: None,
                 link_preview: None,
                 link_preview_space: LinkPreviewSpace::Disabled,
@@ -2506,5 +2562,58 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0);
+    }
+    #[test]
+    fn preamble_chrome_maps_input_and_movement_without_shifting_frame_rows() {
+        for width in [100, 54] {
+            let normal =
+                FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
+            let hidden = normal.with_preamble_header(Some(10), 9);
+            let shown = normal.with_preamble_header(Some(10), 10);
+            assert_eq!(hidden.rects.header.height, 0);
+            assert_eq!(hidden.content_top(9), 9);
+            assert_eq!(shown.content_top(10), 11);
+            assert_eq!(shown.rects.modeline, hidden.rects.modeline);
+            assert_eq!(shown.echo, hidden.echo);
+            let target = MouseTarget::Window(shown.window);
+            assert_eq!(
+                hidden.body_input(target).unwrap().content_offset(2, 0),
+                Some((2, 0))
+            );
+            assert_eq!(
+                shown.body_input(target).unwrap().content_offset(2, 1),
+                Some((2, 1))
+            );
+            assert!(!shown.body_input(target).unwrap().contains(2, 0));
+            assert_eq!(hidden.logical_top(10, Moved::Wheel), 10);
+            assert_eq!(shown.logical_top(10, Moved::Wheel), 9);
+            assert_eq!(shown.logical_top(10, Moved::Point), 9);
+            assert_eq!(shown.logical_top(11, Moved::Point), 10);
+            let preview = shown.with_preview_chrome(true);
+            assert_eq!(preview.rects.header.height, 0);
+            assert_eq!(preview.content_top(10), 10);
+            assert_eq!(preview.logical_top(10, Moved::Point), 10);
+            let peer = normal.sharing_rows(hidden);
+            assert_eq!(peer.rects.header.height, 1);
+            assert_eq!(peer.content_top(10), 10);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for top in 0..100 {
+                    let layout = normal.with_preamble_header(Some(10), top);
+                    std::hint::black_box(layout.content_top(top));
+                    std::hint::black_box(layout.body_input(target));
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
+        for height in 0..6 {
+            let normal =
+                FrameLayout::single(ScreenSize { width: 1, height }, PanelRequest::default(), 1);
+            let hidden = normal.with_preamble_header(Some(10), 0);
+            let body = hidden
+                .body_input(MouseTarget::Window(hidden.window))
+                .unwrap();
+            assert!(body.visible.height <= height);
+            assert_eq!(hidden.rects.modeline, normal.rects.modeline);
+        }
     }
 }

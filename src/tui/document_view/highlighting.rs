@@ -93,11 +93,8 @@ impl App {
             let end = (preview.top + viewport as isize).max(0) as usize;
             return preview.visible_code_waiting(&self.source, first, end);
         }
-        let first = self.top;
-        let end = self
-            .top
-            .saturating_add(viewport)
-            .min(self.content_range().1);
+        let first = self.frame_layout().content_top(self.top);
+        let end = first.saturating_add(viewport).min(self.content_range().1);
         let mut index = self
             .view
             .code_blocks

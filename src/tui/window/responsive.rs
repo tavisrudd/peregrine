@@ -310,6 +310,7 @@ impl ResponsivePolicy {
             link_preview_min_columns: 40,
             divider: None,
             tree: false,
+            preamble_end: None,
             surface: rect,
             rects: WindowRects {
                 total: Rect {

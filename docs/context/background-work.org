@@ -5,6 +5,11 @@ This document covers background jobs, the threads and child processes they run, 
 places where a frame waits for a result (document stages and code highlighting holds).
 Read it before any change that spawns a thread or child process, adds a worker, or makes
 a frame wait for a result.
+Source contents omit the unresolved header while their existing outline worker
+runs. Initial frame readiness still waits only for visible syntax; a large
+outline must not delay the first usable frame. Once its facts arrive, shared
+layout resolves the initial preamble boundary. Headerless picker previews
+continue to defer outline work until acceptance.
 
 Source-mode preparation copies a resource/stamp snapshot on UI, then validates
 its mtime and loads changed bytes inside the existing WorkerJob. It does not

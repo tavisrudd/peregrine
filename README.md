@@ -749,6 +749,11 @@ links use `core/mouse-follow-link`; Alt-click opens the target in the editor.
 
 The outline tree's synthetic `Front Matter` entry never appears in the header
 breadcrumb. An actual heading named `Front Matter` keeps its ordinary breadcrumb.
+While the viewport starts in the initial Front Matter, the header row is hidden
+and its space belongs to contents. Once you scroll past that preamble, the
+header covers the top contents row; the rows below keep their screen positions.
+Scrolling back into the preamble reveals the covered row. Other empty headers
+keep their row.
 
 Keywords declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are
 recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED,

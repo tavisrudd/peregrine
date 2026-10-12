@@ -321,6 +321,21 @@ pub(super) fn run(
     // An unproved source anchor may have a producer-proven visible proxy only
     // after the next frame. Refresh once, never interpret arbitrary source bytes.
     if !cells.current(&witness) || state.is_none() {
+        if state.is_none() {
+            // A sticky header can cover the source row containing point. Reveal
+            // that origin without moving point, then let the next frame prove it.
+            let reveal = |view: &mut dyn motion::PointMotion| {
+                let rows = view.window_rows();
+                if rows.point < rows.top.max(0) as usize {
+                    view.keep_point_visible();
+                }
+            };
+            if let Some(view) = runtime.navigation.source_view.as_mut() {
+                reveal(view);
+            } else {
+                reveal(&mut runtime.navigation.app);
+            }
+        }
         if pending.as_ref().is_some_and(|pending| pending.refreshed) && cells.current(&witness) {
             runtime
                 .navigation

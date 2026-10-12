@@ -1358,6 +1358,13 @@ impl HeaderOutline for SourceView {
         self.buffer.outline[entry].preamble
     }
 
+    fn initial_preamble_end(&self) -> Option<usize> {
+        if self.zoom.is_some() || !self.buffer.outline.first()?.preamble {
+            return None;
+        }
+        self.visible.row_of(self.buffer.outline.get(1)?.line)
+    }
+
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
         let symbol = &self.buffer.outline[entry];
         label.push_str(&symbol.label);
@@ -2058,6 +2065,8 @@ impl SourceView {
         request.frame = self.frame_id;
         request.tree_share = self.tree_share;
         super::window::ResponsivePolicy::resolve(request)
+            .with_preamble_header(self.initial_preamble_end(), self.top)
+            .with_pending_header(!self.outline_ready)
             .with_preview_chrome(external_menu && self.picker_contents_only)
     }
 
@@ -2126,7 +2135,7 @@ impl SourceView {
                 raw: self.buffer.resource.clone(),
             },
             body: layout.rects.body,
-            top: self.top,
+            top: layout.content_top(self.top),
             layout: self.projection_width as u64,
             folds: self.fold_generation,
             scope: self.zoom,
@@ -3740,17 +3749,17 @@ impl SourceView {
         let viewport_only = self.previewing();
         let scope_changed = self.worker_setup.viewport_only != viewport_only;
         self.worker_setup.viewport_only = viewport_only;
-        if !self.highlighting || self.buffer.total == 0 || self.visible.line_at(self.top).is_none()
-        {
+        let first = self.frame_layout().content_top(self.top);
+        if !self.highlighting || self.buffer.total == 0 || self.visible.line_at(first).is_none() {
             return;
         }
         let mut needed: Vec<usize> = Vec::new();
         let mut visible = viewport_only.then(Vec::<Vec<usize>>::new);
-        let end = (self.top + self.viewport()).min(self.visible.len);
+        let end = (first + self.viewport()).min(self.visible.len);
         if let Some(offsets) = &mut visible {
             // Demand only visible, missing rows. Group them by chunk for one
             // result per request; folded-out rows are not emitted.
-            for row in self.top..end {
+            for row in first..end {
                 if let Some(line) = self.visible.line_at(row) {
                     if self.row_styled(line) {
                         continue;
@@ -3772,7 +3781,7 @@ impl SourceView {
             let prefetch = self.viewport().clamp(8, 32);
             let nearby = self.top.saturating_sub(prefetch)..self.top;
             let ahead = end..(end + prefetch).min(self.visible.len);
-            for row in (self.top..end).chain(ahead).chain(nearby.rev()) {
+            for row in (first..end).chain(ahead).chain(nearby.rev()) {
                 if let Some(line) = self.visible.line_at(row) {
                     let chunk = (line - 1) / CHUNK;
                     if !self.chunk_styled(chunk) && !needed.contains(&chunk) {
@@ -3809,8 +3818,9 @@ impl SourceView {
         if self.tree_only() && self.frame_layout().companion.is_none() {
             return true;
         }
-        let end = (self.top + self.viewport()).min(self.visible.len);
-        (self.top..end).all(|row| {
+        let first = self.frame_layout().content_top(self.top);
+        let end = (first + self.viewport()).min(self.visible.len);
+        (first..end).all(|row| {
             self.visible
                 .line_at(row)
                 .is_none_or(|line| self.row_styled(line))
@@ -3819,8 +3829,9 @@ impl SourceView {
 
     #[cfg(test)]
     pub(super) fn first_viewport_has_syntax_color(&self) -> bool {
-        let end = (self.top + self.viewport()).min(self.visible.len);
-        (self.top..end)
+        let first = self.frame_layout().content_top(self.top);
+        let end = (first + self.viewport()).min(self.visible.len);
+        (first..end)
             .filter_map(|row| self.visible.line_at(row))
             .any(|line| {
                 self.cache
@@ -4027,9 +4038,10 @@ impl SourceView {
                         Some(typed) => self.typed_cache.insert(chunk, typed),
                         None => self.typed_cache.remove(&chunk),
                     };
-                    let end = (self.top + self.viewport()).min(self.visible.len);
+                    let first = self.frame_layout().content_top(self.top);
+                    let end = (first + self.viewport()).min(self.visible.len);
                     changed |= requested
-                        || (self.top..end).any(|row| {
+                        || (first..end).any(|row| {
                             self.visible
                                 .line_at(row)
                                 .is_some_and(|line| (line - 1) / CHUNK == chunk)
@@ -4045,8 +4057,9 @@ impl SourceView {
                 .saturating_sub(1)
                 / CHUNK;
             let mark_chunks = self.visible_mark_chunks();
-            let visible_chunks: HashSet<_> = (self.top
-                ..(self.top + self.viewport()).min(self.visible.len))
+            let first = self.frame_layout().content_top(self.top);
+            let visible_chunks: HashSet<_> = (first
+                ..(first + self.viewport()).min(self.visible.len))
                 .filter_map(|row| self.visible.line_at(row))
                 .map(|line| (line - 1) / CHUNK)
                 .collect();
@@ -4948,16 +4961,17 @@ impl SourceView {
             .search()
             .filter(|_| self.external_picker_rows.is_none())
             .map(|search| Orderless::new(&search.query));
+        let content_top = layout.content_top(self.top);
         {
             let mut body = canvas.region(layout.rects.body);
             let canvas = &mut body;
             let body_start = layout.rects.body.y - layout.rects.total.y;
             for row in 0..layout.rects.body.height {
-                let Some(line_number) = self.visible.line_at(self.top + row) else {
+                let Some(line_number) = self.visible.line_at(content_top + row) else {
                     break;
                 };
                 self.prepare_literal_line(line_number);
-                let part = self.visible.part_at(self.top + row);
+                let part = self.visible.part_at(content_top + row);
                 let screen_row = row;
                 let local_row = body_start + row;
                 let index = line_number - 1;
@@ -5069,7 +5083,7 @@ impl SourceView {
                     self.link_text = visible;
                     end
                 };
-                let selected = self.top + row == point_row;
+                let selected = content_top + row == point_row;
                 if let (Some(_), Some(matcher)) = (matched, &search_matcher) {
                     let identity_search =
                         literal.is_none() && self.search_identity_fact(line_number) == Some(true);
@@ -5583,17 +5597,20 @@ impl PointMotion for SourceView {
     fn window_rows(&self) -> WindowRows {
         WindowRows {
             point: self.visible_row(),
-            top: self.top as isize,
+            top: self.frame_layout().content_top(self.top) as isize,
             start: 0,
             end: self.visible.len,
             height: self.viewport(),
         }
     }
 
-    fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
-        let changed = rows.top.max(0) as usize != self.top || rows.point != self.visible_row();
+    fn set_window_rows(&mut self, rows: WindowRows, moved: Moved) {
+        let top = self
+            .frame_layout()
+            .logical_top(rows.top.max(0) as usize, moved);
+        let changed = top != self.top || rows.point != self.visible_row();
         self.clear_hover();
-        self.top = rows.top.max(0) as usize;
+        self.top = top;
         if rows.point != self.visible_row() {
             self.point = self.visible.line_at(rows.point).unwrap_or(1);
             let part = self.visible.part_at(rows.point);
@@ -5974,7 +5991,7 @@ impl super::window::WindowPaint for SourceView {
             return None;
         }
         let row = self.visible_row();
-        let relative = row.checked_sub(self.top)?;
+        let relative = row.checked_sub(layout.content_top(self.top))?;
         if relative >= layout.rects.body.height {
             return None;
         }
@@ -6765,18 +6782,19 @@ mod tests {
             },
             PanelRequest::default(),
             0,
-        );
+        )
+        .with_preamble_header(view.initial_preamble_end(), view.top);
         let mut frame = Canvas::new(60, 18);
         view.draw_in(&mut frame, layout, Instant::now()).unwrap();
         let hit = view.visible_links[0].clone();
-        assert_eq!((hit.row, hit.start), (1, 7));
+        assert_eq!((hit.row, hit.start), (0, 7));
         let at = |kind, row: usize, column: usize| {
             Event::Mouse(
                 layout
                     .route_mouse(MouseEvent {
                         kind,
-                        row: (3 + row) as u16,
-                        column: (7 + column) as u16,
+                        row: (layout.rects.total.y + row) as u16,
+                        column: (layout.rects.total.x + column) as u16,
                         modifiers: KeyModifiers::NONE,
                     })
                     .unwrap()
@@ -6786,7 +6804,7 @@ mod tests {
         view.handle(at(MouseEventKind::Moved, hit.row, hit.start));
         assert_eq!(view.hovered_link, Some((hit.row, hit.start, hit.end)));
         view.draw_in(&mut frame, layout, Instant::now()).unwrap();
-        let cell = frame.row(3 + hit.row)[7 + hit.start];
+        let cell = frame.row(layout.rects.total.y + hit.row)[layout.rects.total.x + hit.start];
         assert_eq!(frame.palette.rgb_of(cell.bg), faces::LINK_HOVER.get().bg);
         view.handle(at(
             MouseEventKind::Down(MouseButton::Left),
@@ -6797,7 +6815,7 @@ mod tests {
             view.take_pending_link(),
             Some(("https://example.com".to_owned(), false))
         );
-        view.handle(at(MouseEventKind::Down(MouseButton::Left), 2, 4));
+        view.handle(at(MouseEventKind::Down(MouseButton::Left), hit.row + 1, 4));
         assert_eq!((view.point, view.editor_column()), (2, 5));
         assert!(view.hovered_link.is_none());
         std::fs::remove_file(path).unwrap();
@@ -6818,19 +6836,24 @@ mod tests {
         window::focus_companion(&mut view, false, true);
         view.draw(&mut Canvas::new(100, 30)).unwrap();
         let hit = view.visible_links[0].clone();
+        let layout = view.frame_layout();
         let pointer = |kind| {
-            Event::Mouse(MouseEvent {
-                kind,
-                row: hit.row as u16,
-                column: hit.start as u16,
-                modifiers: KeyModifiers::NONE,
-            })
+            layout
+                .route_mouse(MouseEvent {
+                    kind,
+                    row: (layout.rects.total.y + hit.row) as u16,
+                    column: (layout.rects.body.x + hit.start) as u16,
+                    modifiers: KeyModifiers::NONE,
+                })
+                .unwrap()
         };
-        view.handle(pointer(MouseEventKind::Moved));
+        let routed = pointer(MouseEventKind::Moved);
+        view.handle_in(Event::Mouse(routed.event), Some((layout, routed.target)));
         assert!(view.hovered_link.is_some());
         view.pointer_window(Some(true));
         assert!(view.hovered_link.is_none());
-        view.handle(pointer(MouseEventKind::Down(MouseButton::Left)));
+        let routed = pointer(MouseEventKind::Down(MouseButton::Left));
+        view.handle_in(Event::Mouse(routed.event), Some((layout, routed.target)));
         assert!(view.take_pending_link().is_none());
         view.pointer_window(None);
         assert!(
@@ -7122,6 +7145,108 @@ mod tests {
     }
 
     #[test]
+    fn initial_source_frame_does_not_wait_for_the_outline() {
+        use super::super::buffer::StyledRows;
+        for text in ["// initial text\nfn first() {}\n", "fn first() {}\n"] {
+            let path =
+                std::env::temp_dir().join(format!("ov-preamble-ready-{}.rs", std::process::id()));
+            std::fs::write(&path, text).unwrap();
+            let link = FileLink {
+                path: path.clone(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            let mut view = SourceView::open(&link, 80, 24).unwrap();
+            assert!(!view.outline_ready);
+            assert!(!view.geometry_pending());
+            let pending = view.frame_layout();
+            assert_eq!(pending.rects.header.height, 0);
+            assert_eq!(pending.content_top(view.top), view.top);
+            let point = view.point;
+            let top = view.top;
+            view.wait_for_outline();
+            let resolved = view.frame_layout();
+            assert_eq!(view.point, point);
+            assert_eq!(view.top, top);
+            assert_eq!(resolved.rects.modeline, pending.rects.modeline);
+            assert_eq!(resolved.echo, pending.echo);
+            if text.starts_with("//") {
+                assert_eq!(resolved.rects.body, pending.rects.body);
+                assert_eq!(resolved.rects.header.height, 0);
+            } else {
+                assert_eq!(resolved.rects.header.height, 1);
+                assert_eq!(resolved.rects.body.y, pending.rects.body.y + 1);
+            }
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn source_preamble_header_covers_the_first_symbol_row() {
+        for width in [100, 54] {
+            let text = format!(
+                "{}fn first() {{\n{} }}\n",
+                (0..12)
+                    .map(|line| format!("// initial comment line {line:02} with enough text\n"))
+                    .collect::<String>(),
+                (0..24)
+                    .map(|line| format!("    let value_{line} = {line};\n"))
+                    .collect::<String>(),
+            );
+            let (mut view, path) = open_ready("source-preamble-geometry", "rs", &text, None);
+            view.wait_for_outline();
+            view.resize(width, 18);
+            let initial = view.frame_layout();
+            assert_eq!(initial.rects.header.height, 0);
+            let mut frame = Canvas::new(width, 18);
+            view.draw_in(&mut frame, initial, Instant::now()).unwrap();
+            assert!(frame.row_text(0).contains("initial comment line 00"));
+
+            let symbol = view.outline.iter().find(|entry| !entry.preamble).unwrap();
+            let boundary = view.visible.row_of(symbol.line).unwrap();
+            view.go_to(symbol.line + 3);
+            view.top = boundary - 1;
+            let scroll_point = view.source_point();
+            view.scroll(1);
+            assert_eq!(view.top, boundary);
+            assert_eq!(view.frame_layout().rects.header.height, 1);
+            assert_eq!(view.source_point(), scroll_point);
+            view.scroll(-1);
+            assert_eq!(view.top, boundary - 1);
+            assert_eq!(view.frame_layout().rects.header.height, 0);
+            assert_eq!(view.source_point(), scroll_point);
+            view.top = boundary;
+            let covered = view.frame_layout();
+            assert_eq!(covered.rects.header.height, 1);
+            assert_eq!(covered.content_top(view.top), view.top + 1);
+            let source_point = view.source_point();
+            assert!(source_point.is_some());
+            let mut covered_frame = Canvas::new(width, 18);
+            view.draw_in(&mut covered_frame, covered, Instant::now())
+                .unwrap();
+
+            let full_body = covered.with_preview_chrome(true);
+            let mut control = Canvas::new(width, 18);
+            view.draw_in(&mut control, full_body, Instant::now())
+                .unwrap();
+            for row in covered.rects.body.y..covered.rects.body.y + covered.rects.body.height {
+                assert_eq!(
+                    covered_frame.row_text(row),
+                    control.row_text(row),
+                    "row {row}"
+                );
+            }
+            assert_eq!(view.source_point(), source_point);
+
+            view.top = 0;
+            assert_eq!(view.frame_layout().rects.header.height, 0);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
     fn source_front_matter_and_gaps_use_outline_entries() {
         use super::super::window::{self, CompanionView};
         let text = "// preamble\n\nfn first() {}\n\n// between\nfn second() {}\n\n";
@@ -7400,6 +7525,7 @@ mod tests {
                     usize::from(tree),
                 );
                 layout.tree = tree;
+                let layout = layout.with_preamble_header(view.initial_preamble_end(), view.top);
                 let mut frame = Canvas::new(60, 18);
                 for y in 0..18 {
                     frame.text(y, 0, &"X".repeat(60), 60);
@@ -7582,10 +7708,11 @@ mod tests {
             None,
         );
         view.draw(&mut Canvas::new(80, 24)).unwrap();
+        let row = view.visible_links[0].row as u16;
         view.handle(Event::Mouse(MouseEvent {
             kind: MouseEventKind::Moved,
             column: 9,
-            row: 1,
+            row,
             modifiers: KeyModifiers::NONE,
         }));
         let (text, kind) = view.echo().expect("the hover echoes");
@@ -10247,10 +10374,12 @@ mod tests {
         )));
         assert_eq!(view.point, 2);
         assert_eq!(view.marks.last().unwrap().line, 1);
+        let layout = view.frame_layout();
+        let mouse_row = layout.rects.body.y + (2usize.saturating_sub(layout.content_top(view.top)));
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 1,
-            row: 3,
+            row: mouse_row as u16,
             modifiers: KeyModifiers::NONE,
         }));
         assert_eq!(view.point, 3);
@@ -11240,7 +11369,8 @@ mod tests {
             search: None,
             column: None,
         };
-        let view = SourceView::open(&link, 80, 24).unwrap();
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        view.wait_for_outline();
         (path, view)
     }
 
@@ -11660,6 +11790,8 @@ mod tests {
             column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
+        view.wait_for_outline();
+        let first_row = view.frame_layout().rects.body.y;
         let hits: Vec<LinkHit> = view.comment_link_line(1).unwrap().hits(1, 0).collect();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].target, "file:other.org::*Target");
@@ -11720,7 +11852,7 @@ mod tests {
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: hits[0].start as u16,
-            row: 1,
+            row: first_row as u16,
             modifiers: KeyModifiers::NONE,
         }));
         assert_eq!(
@@ -11730,7 +11862,7 @@ mod tests {
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: (hits[0].end - 1) as u16,
-            row: 1,
+            row: first_row as u16,
             modifiers: KeyModifiers::ALT,
         }));
         assert_eq!(
@@ -11740,7 +11872,7 @@ mod tests {
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: hits[0].end as u16,
-            row: 1,
+            row: first_row as u16,
             modifiers: KeyModifiers::NONE,
         }));
         assert_eq!(view.take_pending_link(), None);
@@ -11763,8 +11895,11 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             })
         };
-        view.handle(at(MouseEventKind::Moved, hits[0].start, 1));
-        assert_eq!(view.hovered_link, Some((1, hits[0].start, hits[0].end)));
+        view.handle(at(MouseEventKind::Moved, hits[0].start, first_row));
+        assert_eq!(
+            view.hovered_link,
+            Some((first_row, hits[0].start, hits[0].end))
+        );
         view.handle(at(MouseEventKind::Down(MouseButton::Left), 12, 2));
         assert_eq!(view.hovered_link, Some((2, 10, 20)));
         assert_eq!(view.take_pending_link().unwrap().0, "file:y.org");
@@ -11892,24 +12027,29 @@ mod tests {
         layout.active = false;
         let mut canvas = Canvas::new(61 + 80, 24);
         view.draw_in(&mut canvas, layout, Instant::now()).unwrap();
+        let hit = view.visible_links[0].clone();
         let routed = |column: usize| {
             layout
                 .route_mouse(MouseEvent {
                     kind: MouseEventKind::Moved,
                     column: (61 + column) as u16,
-                    row: 1,
+                    row: (layout.rects.total.y + hit.row) as u16,
                     modifiers: KeyModifiers::NONE,
                 })
                 .unwrap()
         };
         let on = routed(9);
         assert!(view.hover_link(on.event, layout, on.target));
-        assert_eq!(view.hovered_link, Some((1, 7, 12)));
+        assert_eq!(view.hovered_link, Some((hit.row, 7, 12)));
         assert_eq!(view.link_hover_echo(), Some("file:o.org"));
         // The highlight is drawn in the unselected window.
         view.draw_in(&mut canvas, layout, Instant::now()).unwrap();
         assert_eq!(
-            super::super::current_line::cell_background(&canvas, 1, 61 + 9),
+            super::super::current_line::cell_background(
+                &canvas,
+                layout.rects.total.y + hit.row,
+                61 + 9,
+            ),
             faces::LINK_HOVER.bg
         );
         // Motion along the hovered link changes nothing and allocates
@@ -11954,17 +12094,19 @@ mod tests {
         let (mut view, path) =
             open_ready("label-click", "rs", &format!("{raw}\nfn a() {{}}\n"), None);
         view.draw(&mut Canvas::new(80, 24)).unwrap();
+        let layout = view.frame_layout();
+        let click_row = view.visible_links[0].row;
         let click = |kind, column: u16| {
             Event::Mouse(MouseEvent {
                 kind,
                 column,
-                row: 1,
+                row: (layout.rects.total.y + click_row) as u16,
                 modifiers: KeyModifiers::NONE,
             })
         };
         // Hover echoes the hidden target and clicks follow it.
         view.handle(click(MouseEventKind::Moved, 9));
-        assert_eq!(view.hovered_link, Some((1, 7, 12)));
+        assert_eq!(view.hovered_link, Some((0, 7, 12)));
         assert_eq!(view.echo_message(), Some("file:o.org"));
         view.handle(click(MouseEventKind::Moved, 14));
         assert_eq!(view.hovered_link, None);
@@ -12315,6 +12457,7 @@ mod tests {
             column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
+        view.wait_for_outline();
         let click = |row| {
             Event::Mouse(crossterm::event::MouseEvent {
                 kind: MouseEventKind::Down(MouseButton::Left),

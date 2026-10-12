@@ -369,18 +369,21 @@ impl PointMotion for App {
         let (start, end) = self.content_range();
         WindowRows {
             point: self.cursor,
-            top: self.top as isize,
+            top: self.frame_layout().content_top(self.top) as isize,
             start,
             end,
             height: self.viewport_height(),
         }
     }
 
-    fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
+    fn set_window_rows(&mut self, rows: WindowRows, moved: Moved) {
+        let top = self
+            .frame_layout()
+            .logical_top(rows.top.max(0) as usize, moved);
         if self.cursor != rows.point {
             self.set_point_row(rows.point);
         }
-        self.top = rows.top.max(0) as usize;
+        self.top = top;
     }
 
     fn recenter_cycle(&mut self) -> &mut RecenterCycle {

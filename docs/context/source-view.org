@@ -135,6 +135,14 @@ document facade. Resize continues to retain source caches and native owners.
 - Source windows expose an explicit always-visible policy to the shared header.
   Synthetic preamble entries are excluded by the generic header collector using
   their preamble flag; tree and imenu navigation keep their labels and anchors.
+  The initial preamble's first symbol supplies the shared header-allocation
+  boundary. Source painting, cursor witnesses and visible syntax demand account
+  for the row covered by a restored header; zoomed and headerless preview windows
+  retain their existing chrome.
+  While the initial outline worker is pending, contents omit the unresolved
+  header without delaying the first usable frame. A resolved preamble keeps
+  this geometry; a buffer without a preamble restores its ordinary header.
+  Headerless picker previews still defer outline work until acceptance.
   The enclosing symbol and its parents remain in the breadcrumb when their
   declarations are visible. The same chain survives tree focus; on a phone,
   the whole-window tree retains its own Outline header and returning to contents

@@ -23,7 +23,10 @@ impl App {
         let (source_lines, top) = if let Some(preview) = &self.viewport_preview {
             (&preview.source_lines, preview.top.max(0) as usize)
         } else {
-            (&self.view.source_lines, self.top)
+            (
+                &self.view.source_lines,
+                self.frame_layout().content_top(self.top),
+            )
         };
         source_lines
             .get(
@@ -182,6 +185,16 @@ impl HeaderOutline for App {
 
     fn entry_is_preamble(&self, entry: usize) -> bool {
         self.outline[entry].preamble
+    }
+
+    fn initial_preamble_end(&self) -> Option<usize> {
+        if self.narrowed_to.is_some()
+            || self.viewport_preview.is_some()
+            || !self.outline.first()?.preamble
+        {
+            return None;
+        }
+        self.view.headings.first().map(|heading| heading.row)
     }
 
     fn entry_on_screen(&self, entry: usize) -> bool {

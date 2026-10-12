@@ -43,6 +43,19 @@ The shared =HeaderOutline= interface supplies one visibility policy per refresh.
 Its =entry_is_preamble= query excludes synthetic preamble entries from the shared
 collector before label and link preparation. The outline tree and heading picker
 retain those entries; actual headings named Front Matter remain eligible.
+The =initial_preamble_end= capability supplies the first real outline row in the
+displayed projection, independently of point or held breadcrumbs. =FrameLayout=
+hides the contents header while the logical viewport top precedes that boundary.
+After it, the header covers one logical row. Body paint, position witnesses and
+cursor projection use =content_top=; =body_input= retains the logical row origin
+for pointer offsets. Movement converts visible tops through =logical_top=, while
+wheels keep their logical scroll delta across the covered-row gap. Preview chrome,
+narrowing and whole-window trees retain their existing policies; each peer keeps
+its own header allocation. Ordinary empty breadcrumbs do not remove their row.
+Source contents suppress the unresolved header while their outline worker is
+pending, without delaying initial syntax-only readiness. The resolved outline
+then supplies the preamble boundary or restores the ordinary header. Headerless
+picker previews continue to defer outline work until acceptance.
 Source windows retain their enclosing-symbol chain regardless of declaration
 visibility; document windows omit entries whose headings are on screen. The
 header selects the policy before collecting segments and retains one layout,

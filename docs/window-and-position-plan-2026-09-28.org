@@ -771,10 +771,14 @@ Zoom is per window, including when two windows display the same buffer.
   2026-10-05, card C360). The user answers yes, no or other on Org list
   items that carry links to explore, and each answer is written to the file
   as it is given. No other command edits files.
-- <<decision-sticky-header>> When the header line appears it covers the
-  body's top row, and when it empties it hides and reveals that row, so text
-  never moves on screen; the body does not shift by a row as in Emacs (user
-  decision 2026-10-05, backlog survey, card C340).
+- <<decision-sticky-header>> The header covers the body's top row when it
+  appears and reveals that row when hidden, so the rows below do not move on
+  screen (user decision 2026-10-05). The user narrowed visibility on 2026-10-12:
+  hide the header row only while the viewport starts in initial Front Matter,
+  then restore it at the first real heading or symbol. Ordinary empty
+  breadcrumbs retain their row. [[file:../notes/C340/index.org][Preamble header allocation]]
+  owns this behavior. The synthetic Front Matter label remains in the outline
+  tree and is excluded from headers by [[file:../notes/C520/index.org][preamble header exclusion]].
 - <<implementation-link-preview>> The passive link companion uses the
   shared auxiliary preview controller and frame policy. The window supplies
   borrowed link facts and immutable origin snapshots; the controller owns

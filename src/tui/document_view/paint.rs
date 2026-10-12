@@ -60,6 +60,7 @@ impl App {
         });
         let body_start = 0;
         let viewport = layout.rects.body.height;
+        let content_top = layout.content_top(self.top);
         let now = Instant::now();
         let pulse = self
             .link_flash
@@ -100,7 +101,7 @@ impl App {
                     .hovered_link
                     .filter(|_| self.viewport_preview.is_none());
                 for screen_row in 0..viewport {
-                    let row = self.top + screen_row;
+                    let row = content_top + screen_row;
                     if self.viewport_preview.is_none() && row >= self.content_range().1 {
                         break;
                     }

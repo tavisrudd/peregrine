@@ -1,5 +1,6 @@
 //! Generated and help links and registered context authority.
 
+use crate::tui::motion::PointMotion;
 use crate::tui::App;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
@@ -91,13 +92,15 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                         crate::document::Affinity::Before,
                     );
                     nav.app.top = hit.row;
+                    nav.app.keep_point_visible();
                     let layout = nav.app.frame_layout();
                     let body =
                         layout.body_input(crate::tui::window::MouseTarget::Window(layout.window));
                     let mouse = MouseEvent {
                         kind: MouseEventKind::Down(MouseButton::Left),
                         column: hit.start as u16,
-                        row: crate::tui::HEADER_ROWS as u16,
+                        row: (hit.row - layout.content_top(nav.app.top) + layout.rects.body.y)
+                            as u16,
                         modifiers: KeyModifiers::NONE,
                     };
                     let activation = nav.app.link_hit_at_in(mouse, body).unwrap();
