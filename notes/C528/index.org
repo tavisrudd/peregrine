@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C528
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C525 retained frame sweep: identical missing current-line observations in clean 94fc301e and the candidate at desktop and phone widths; classify outside link-opening scope.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a1321b-7c21-7145-ab9f-e466832653c9
+:ADDED: [2026-10-12 Mon 14:53]
+:END:
+#+title: C528 — Classify missing current-line frame findings
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1321b-7c21-7145-ab9f-e46537b9fede
+:ADDED: [2026-10-12 Mon 14:53]
+:END:
+
+The broad frame sweep for [[file:../C525/index.org][other-window links]] reports
+missing current-line highlights in Rust jumps and Org folds, jumps and staged
+resize/fold sequences. Clean =94fc301e= and the candidate reproduce the same
+observations at widths 100 and 54. The linked feature is not their cause.
+
+The source workload is [[file-rev:c6416e1d:src/tui.rs][the frozen TUI root]];
+Org uses the deterministic fixture from
+[[file-rev:1afff641:scripts/frame_check.py][the frame checker]].
+[[file:../C516/index.org][Folded-point placement]] is a related accepted policy,
+but no shared cause has been established.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1321b-7c21-7145-ab9f-e46407327cff
+:ADDED: [2026-10-12 Mon 14:53]
+:END:
+
+Classification may change the frame checker and its focused tests. Inspect
+point, fold and source correspondence without changing runtime behavior until a
+concrete cause is established. Separate expected unmapped positions or observer
+assumptions from a viewer defect; retain a bounded regression for each verdict.
+A confirmed runtime defect gets its own admitted repair scope.
+
+Gate: every missing-line category has a reproducible viewer or observer verdict,
+with the relevant point and displayed-row authority made explicit. Do not infer
+a fix from one clean or differently timed capture.
+
+* TODO Missing-line classification
+:PROPERTIES:
+:ID: org:01a1321b-7c21-7145-ab9f-e4635155c397
+:ADDED: [2026-10-12 Mon 14:53]
+:END:
+
+Compare physical and prepared point, visible row mapping and current-line face
+at the first failing transition. Include end-of-buffer jumps, hidden folded
+point and staged resize/fold sequences. Check the observer against the accepted
+producer correspondence before changing the cursor or highlight contract.
