@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C525
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: C-enter opens the link at point or on its line in a new window or the existing other window; Ctrl-left-click on a link does the same.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13170-81de-7795-98c6-0a65580f199e
 :ADDED: [2026-10-12 Mon 11:46]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 13:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C525 — Open links in the other window
 #+date: 2026-10-12
@@ -44,6 +49,29 @@ and the
 contexts for the paths selected. Define allowed paths and focus/fit behavior
 before implementation. Keep one named interactive command and one navigation
 implementation for the keyboard and mouse routes; modes only expose link facts.
+
+Allowed paths are the existing shared link command and event-loop adapters in
+[[file-rev:72d5bb58:src/tui.rs][src/tui.rs]], named keymaps in [[file-rev:72d5bb58:src/tui/keymap.rs][keymap.rs]], frame split/select/input in
+[[file-rev:72d5bb58:src/tui/frame_state.rs][frame_state.rs]], and the shared [[file-rev:72d5bb58:src/tui/buffer.rs][buffer capabilities]]. Navigation may change
+[[file-rev:72d5bb58:src/tui/navigation.rs][navigation.rs]] and its [[file-rev:72d5bb58:src/tui/navigation/windows.rs][window adapter]] to retain origin interpretation and
+route placement through existing admission. Source mode may answer a small
+presented-link capability in [[file-rev:72d5bb58:src/tui/source_view.rs][source_view.rs]], without owning other-window behavior.
+Focused existing tests, generated help, README, the navigation/drawing/source
+contexts and the existing core terminal checker complete the scope.
+
+Resolve the link against its origin before changing windows. One placement
+option routes the resolved target to the existing other live window or creates
+and selects a side-by-side window through the existing split/focus primitives.
+A refused split preserves origin focus and echoes the existing fit reason.
+Accepted viewer navigation selects the destination; an asynchronous failure
+leaves the destination selected and the origin intact. Origin window point,
+viewport and history remain unchanged; buffer folds keep their existing shared
+ownership. A destination may replace its current buffer through ordinary history.
+Same-buffer targets retain the original interpretation and generated mode identity.
+URL/editor handoffs, unsupported targets and directory picker policy remain in
+the origin without splitting. Ctrl-click must prove the presented hit before
+any focus or placement change, including a click in an inactive window.
+Keyboard and pointer activation share one resolved target and navigation path.
 
 Gate:
 - =C-Enter= uses the existing link-at-point then link-on-line resolution policy.
