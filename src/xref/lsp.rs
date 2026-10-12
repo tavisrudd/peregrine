@@ -14,8 +14,8 @@
 //! requests.
 
 use super::{Answer, Location, Search, XrefBackend, XrefQuery};
+use crate::command_name::Name;
 use crate::mode::MajorMode;
-use crate::tui::keymap::Name;
 use crate::worker::{ServiceChild, WorkerPermit};
 use serde_json::{json, Value};
 use std::{

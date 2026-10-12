@@ -101,7 +101,6 @@ Stage waiting (one group):
 Follow-ups of the C501 audit, in dependency order. One card active at a time;
 each deletes its own import-guard allowlist entries.
 
-- [[file:../C505/index.org][C505]] — Neutral command names and selection contracts.
 - [[file:../C504/index.org][C504]] — App method ledger and window adapter placement.
 - [[file:../C506/index.org][C506]] — Explicit buffer interpretation access.
 - [[file:../C507/index.org][C507]] — First leaf workspace crate, after C503 empties a boundary's allowlist.

@@ -13,7 +13,8 @@ pub(crate) mod lsp;
 
 use crate::mode::MajorMode;
 use crate::resource::ResourceBytes;
-use crate::tui::keymap::{Name, NameDisplay};
+
+use crate::command_name::{Name, NameDisplay};
 use crate::worker::{WorkerJob, WorkerPermit};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 

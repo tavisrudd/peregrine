@@ -44,7 +44,7 @@ fn request_with_client(
         link: link.target,
         fallback: fallback.clone(),
         identity: PreparationIdentity {
-            producer: crate::tui::keymap::Name::core("org-link-preview"),
+            producer: crate::command_name::Name::core("org-link-preview"),
             revision: generation,
             options: link.prepared_offset.map_or(0, |offset| offset as u64),
         },

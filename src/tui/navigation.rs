@@ -21,7 +21,7 @@ use super::buffer_store::{
 };
 #[cfg(test)]
 use super::file_link_bytes;
-use super::keymap::{Command, NameDisplay};
+use super::keymap::Command;
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
     buffer::{PickerPanel, PreviewView},
@@ -33,6 +33,7 @@ use super::{
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
     SourceMark, SourceView, ViewMode,
 };
+use crate::command_name::NameDisplay;
 mod windows;
 #[cfg(test)]
 use std::sync::mpsc;

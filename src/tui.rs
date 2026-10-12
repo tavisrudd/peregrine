@@ -1,5 +1,6 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
+use crate::command_name::NameDisplay;
 use crate::document::OutlineDocument;
 use crate::file_link::{map_path, normalize_path, parsed_file_target};
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
@@ -139,8 +140,7 @@ use input_orchestration::{
 };
 use input_pace::{InputPace, Motion};
 use keymap::{
-    typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, NameDisplay,
-    Resolution as KeyResolution,
+    typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
 use label::{label_width, push_elided, shorten_label};
 use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};

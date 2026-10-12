@@ -44,8 +44,6 @@ const ALLOWED: &[(&str, &str)] = &[
     ("src/mode.rs", "keymap::Command"),
     ("src/mode.rs", "keymap::Keymap"),
     ("src/mode.rs", "keymap::Keymap::document_defaults"),
-    ("src/mode.rs", "keymap::Name"),
-    ("src/mode.rs", "keymap::NameDisplay"),
     ("src/mode.rs", "message_log::LogBuffer"),
     ("src/mode.rs", "message_log::MessageLog"),
     ("src/paths.rs", "self"),
@@ -58,12 +56,6 @@ const ALLOWED: &[(&str, &str)] = &[
     ("src/render/code.rs", "faces::SyntaxTheme"),
     ("src/render/fused.rs", "faces"),
     ("src/render/table.rs", "faces"),
-    ("src/xref.rs", "keymap::Name"),
-    ("src/xref.rs", "keymap::NameDisplay"),
-    ("src/xref/dumb_jump.rs", "keymap::Name"),
-    ("src/xref/dumb_jump.rs", "keymap::NameDisplay"),
-    ("src/xref/locals.rs", "keymap::Name"),
-    ("src/xref/lsp.rs", "keymap::Name"),
 ];
 
 /// Files of the application layer, which starts the TUI.

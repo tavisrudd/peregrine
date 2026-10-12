@@ -18,14 +18,11 @@ pub(crate) mod runtime;
 /// Tracked Org selection for the explicit link-maintenance command.
 pub(crate) const ORG_FILE_GLOB: &str = "*.org";
 
+use crate::command_name::{Name, NameDisplay};
 use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Grammar, Symbol};
-use crate::tui::{
-    faces,
-    faces::FaceId,
-    keymap::{Command, Name, NameDisplay},
-};
+use crate::tui::{faces, faces::FaceId, keymap::Command};
 use crate::xref::{
     dumb_jump::{rules as definition_rules, rules::DefinitionRules, DumbJump},
     locals::{Locals, LocalsGrammar},

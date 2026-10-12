@@ -154,7 +154,7 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
     assert_eq!(
         crate::tui::KeyMode::Card
             .name()
-            .render(crate::tui::keymap::NameDisplay::Qualified),
+            .render(crate::command_name::NameDisplay::Qualified),
         "core/card-mode"
     );
     assert_eq!(

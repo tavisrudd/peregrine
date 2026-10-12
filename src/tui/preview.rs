@@ -229,7 +229,7 @@ fn land_retained(
 /// An immutable producer request, independent of the window that displays it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct PreparationIdentity {
-    pub(super) producer: super::keymap::Name,
+    pub(super) producer: crate::command_name::Name,
     pub(super) revision: u64,
     pub(super) options: u64,
 }
@@ -2281,7 +2281,7 @@ mod auxiliary_tests {
                 preparation: prepared.then(|| {
                     Arc::new(PreparedFixture {
                         identity: PreparationIdentity {
-                            producer: super::super::keymap::Name::core("resume-source-fixture"),
+                            producer: crate::command_name::Name::core("resume-source-fixture"),
                             revision: 1,
                             options: 0,
                         },
@@ -2681,7 +2681,7 @@ mod auxiliary_tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let loads = Arc::new(AtomicUsize::new(0));
         let identity = PreparationIdentity {
-            producer: super::super::keymap::Name::core("preview-fixture"),
+            producer: crate::command_name::Name::core("preview-fixture"),
             revision: 1,
             options: 0,
         };
@@ -2717,7 +2717,7 @@ mod auxiliary_tests {
                 ..identity
             },
             PreparationIdentity {
-                producer: super::super::keymap::Name::core("other-fixture"),
+                producer: crate::command_name::Name::core("other-fixture"),
                 ..identity
             },
         ] {
@@ -2832,7 +2832,7 @@ mod auxiliary_tests {
             );
             first.preparation = Some(Arc::new(PreparedFixture {
                 identity: PreparationIdentity {
-                    producer: super::super::keymap::Name::core("source-preview-fixture"),
+                    producer: crate::command_name::Name::core("source-preview-fixture"),
                     revision: 1,
                     options: 0,
                 },

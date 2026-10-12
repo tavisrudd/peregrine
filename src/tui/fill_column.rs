@@ -227,11 +227,9 @@ mod tests {
 
     #[test]
     fn both_commands_are_in_m_x_and_have_no_key() {
+        use crate::command_name::{NameDisplay, Namespace};
         use crate::mode::{MARKDOWN_MODE, ORG_MODE};
-        use crate::tui::{
-            help::keys_of,
-            keymap::{Keymap, NameDisplay, Namespace},
-        };
+        use crate::tui::{help::keys_of, keymap::Keymap};
         let map = Keymap::document_defaults();
         for (command, name) in [
             (Command::SetFillColumn, "core/set-fill-column"),

@@ -24,8 +24,8 @@
 //!   the outer `x` on its right-hand side.
 
 use super::{Answer, Location, XrefBackend, XrefQuery};
+use crate::command_name::Name;
 use crate::mode::MajorMode;
-use crate::tui::keymap::Name;
 use crate::worker::WorkerPermit;
 use std::{ops::ControlFlow, sync::OnceLock};
 use tree_sitter::{

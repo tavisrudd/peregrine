@@ -7,7 +7,8 @@
 //! string ([`Command::doc`]). The buffer is shown by the shared window code
 //! like any Org buffer; nothing here draws.
 
-use super::keymap::{key_order, Command, Keymap, Mode, Name, NameDisplay, Scope};
+use super::keymap::{key_order, Command, Keymap, Mode, Scope};
+use crate::command_name::{Name, NameDisplay};
 use crate::document::Projection;
 use crate::mode::{Generator, MajorMode, SessionData, Special};
 use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText, Spacing};

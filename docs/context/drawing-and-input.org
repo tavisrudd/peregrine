@@ -259,7 +259,9 @@ wake. Tree-only views and viewport previews always answer with point.
   its fold-only mutation permits one reflow after restoration and reveal.
 
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
-  maps. =Command::available= evaluates explicit requirements against immutable
+  maps. Qualified namespace and name values come from =src/command_name.rs=;
+  command identities retain their mode association and dispatch here.
+  =Command::available= evaluates explicit requirements against immutable
   =CommandContext= facts. M-x constructs this snapshot from the selected window,
   its visible companion, buffer interpretation and frame when opening, then
   revalidates owner and

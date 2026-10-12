@@ -744,13 +744,13 @@ pub(crate) mod test_provider {
         }
     }
     pub(crate) static MODE: MajorMode = MajorMode {
-        name: crate::tui::keymap::Name::core("test-preparation-mode"),
+        name: crate::command_name::Name::core("test-preparation-mode"),
         parent: Some(&super::super::ORG_MODE),
         preparation: Some(&Factory),
         ..MajorMode::BASE
     };
     pub(crate) static DERIVED: MajorMode = MajorMode {
-        name: crate::tui::keymap::Name::core("test-derived-mode"),
+        name: crate::command_name::Name::core("test-derived-mode"),
         parent: Some(&MODE),
         ..MajorMode::BASE
     };

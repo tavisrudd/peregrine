@@ -2,7 +2,7 @@
 
 use super::buffer::{PickerPanel, PickerRows};
 use super::help::keys_of;
-use super::keymap::{CommandContext, CommandName, Keymap, NameDisplay, Namespace};
+use super::keymap::{CommandContext, CommandName, Keymap};
 use super::orderless::Candidate;
 use super::search_ui::SearchSelection;
 use super::window::{FrameLayout, ResponsivePolicy};
@@ -12,6 +12,7 @@ use super::{
     selection_counter, App, Orderless, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view};
+use crate::command_name::{NameDisplay, Namespace};
 #[cfg(test)]
 use crate::mode::MajorMode;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
@@ -337,8 +338,9 @@ mod tests {
     }
 
     use super::{Action, CommandPalette, Entry, SearchSelection, ViewCommand};
+    use crate::command_name::{NameDisplay, Namespace};
     use crate::mode::{MARKDOWN_MODE, ORG_MODE};
-    use crate::tui::keymap::{CommandName, Keymap, Mode, NameDisplay, Namespace, Resolution};
+    use crate::tui::keymap::{CommandName, Keymap, Mode, Resolution};
     use crate::tui::App;
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::path::Path;

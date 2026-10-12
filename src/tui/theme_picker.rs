@@ -12,7 +12,6 @@
 
 use super::buffer::{PickerPanel, PickerRows};
 use super::faces::{self, FacesFile, ThemeStack};
-use super::keymap::NameDisplay;
 use super::orderless::Candidate;
 use super::search_ui::{self, draw_blank_results, draw_query_prompt, draw_result, SearchSelection};
 use super::window::FrameLayout;
@@ -20,6 +19,7 @@ use super::{
     canvas::Canvas, first_visible_match, selection_counter, source_view, App, Orderless,
     ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
+use crate::command_name::NameDisplay;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 
 /// Which command opened the picker, and so what a choice does to the stack.

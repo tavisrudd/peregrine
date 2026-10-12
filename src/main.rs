@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod alloc_count;
 mod cli;
+mod command_name;
 mod commit_outline;
 #[cfg(test)]
 mod context_routes;

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C505
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C501 follow-up card plan
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 22f1a375-4ecc-4c37-88d9-e26e1801b001
 :ID: org:01a12913-a0a8-757f-9074-77048c72ccd8
 :ADDED: [2026-10-10 Sat 20:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-11 Sun 21:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C505 — Neutral command names and selection contracts
 #+date: 2026-10-10
@@ -25,7 +30,7 @@ records and invocation targets from the TUI. The
 [[id:org:01a1283f-8340-73f4-a841-a3ec4f20f983][neutral names and selection
 contracts]] state of the [[id:org:01a12834-0316-7421-b59f-116ca46c2833][project
 architecture and TUI audit]] moves these value families to neutral contract
-modules. Depends on [[file:notes/C502/index.org][the import-direction guard]].
+modules. Depends on [[file:../C502/index.org][the import-direction guard]].
 
 * Scope and gate
 :PROPERTIES:
@@ -38,7 +43,7 @@ and target records, invocation target values, their neutral owner modules,
 verified consumers and the import-guard allowlist. One value family per commit;
 no type move grants new mutation authority.
 
-Owner overlaps: [[file:notes/C362/index.org][one command routing]] owns
+Owner overlaps: [[file:../C362/index.org][one command routing]] owns
 dispatch; this card moves values only.
 
 Gate: mode, xref, pick, directory and paths no longer import these families
@@ -58,3 +63,42 @@ from the TUI; their allowlist entries are gone; qualified command rendering in
 3. Move invocation target values into neutral position and navigation contracts
    with the paths and CLI consumers.
 4. Remove the transitional aliases per family once callers have migrated.
+
+** Qualified names
+:PROPERTIES:
+:ID: org:01a12e6e-cfdb-72f8-b126-6891f410f70f
+:ADDED: [2026-10-11 Sun 21:46]
+:END:
+
+The qualified name family has one neutral owner, =src/command_name.rs=.
+=Namespace= moves with =Name= and =NameDisplay= because it is part of each name's
+identity. Formatting and comparison are unchanged; command enumeration remains
+in the keymap, along with =CommandName= and its mode/dispatch association. All
+consumers import the values directly, without transitional TUI aliases. Mode
+and xref name allowlist entries are removed. Existing name, palette and help
+regressions continue to exercise the shared rendering policy.
+
+These values retain static identity only, with no revision, cache, mutable
+window state or cancellation owner. No producer, buffer, frame or window gains
+mutation authority. The extraction removes zero per-frame events and adds no
+loops or allocations, predicting neutral cost. One retained control covers the
+three family commits; the combined comparison runs after the coherent slice.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a12e6e-cfdb-72f8-b126-6890f8a4cace
+:ADDED: [2026-10-11 Sun 21:46]
+:END:
+
+2026-10-11. The bounded route uses three commits: qualified names, immutable
+selection records and source-location proof, then initial navigation targets.
+=Namespace= and =SourceHint= are dependencies of the named families. Dispatch,
+selection sessions, window authority, preview validation and target application
+retain their existing owners. The paths import allowance remains for unrelated
+process and Org-ID services after its target types move. No value migration
+widens mutation or publication authority.
+
+The lane guide names a desired-state glossary anchor
+=org:01a0fe6f-c777-7126-a4ab-091cb7d4c987= that is absent from this checkout.
+Ownership review here uses the standing agent guide and the linked audit state;
+the stale lane reference is recorded for later documentation repair.

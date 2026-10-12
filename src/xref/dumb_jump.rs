@@ -16,7 +16,8 @@ pub(crate) mod rules;
 use self::rules::{CharLiteral, DefinitionRules, LineSyntax};
 use super::{Answer, Location, XrefBackend, XrefQuery, SEARCH_DEADLINE};
 use crate::mode::MajorMode;
-use crate::tui::keymap::{Name, NameDisplay};
+
+use crate::command_name::{Name, NameDisplay};
 use crate::worker::{Ended, WorkerPermit};
 use regex::bytes::Regex;
 use serde_json::Value;

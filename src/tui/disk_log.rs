@@ -15,8 +15,8 @@
 //! reported once in `*log*`; the writer then stops and later records are
 //! dropped.
 
-use super::keymap::NameDisplay;
 use super::message_log::{EntryKind, Level, LogEntry};
+use crate::command_name::NameDisplay;
 use crate::mode::MajorMode;
 use serde_json::{json, Map, Value};
 use std::io::Write;
