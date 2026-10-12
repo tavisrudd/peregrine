@@ -18,7 +18,7 @@ nothing below depends on them. The
 
 The user-directed priority is to continue the [[file:../C501/index.org][C501]]
 cleanup and refactoring after the stage-wait fixes. Take the TUI module-boundary
-cards before feature work, beginning with [[file:../C503/index.org][C503]].
+cards before feature work.
 
 The core stream works on one card at a time. Review and test each coherent change, integrate
 frequently, and use roughly an hour as a checkpoint against rabbit holes.

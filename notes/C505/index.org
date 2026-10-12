@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C505
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C501 follow-up card plan
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-11 Sun 21:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-11 Sun 22:16]
+  Note: a62d1bc2, bdc93022 and 09400925; workspace, qualified-name UI and retained release gates pass; standalone checker limits recorded.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -25,8 +29,8 @@
 :ADDED: [2026-10-10 Sat 20:48]
 :END:
 
-Mode, xref, picker, directory and path modules import command names, selection
-records and invocation targets from the TUI. The
+Command names, selection records and initial navigation targets now have neutral
+owners shared by mode, xref, picker, directory and path consumers. The
 [[id:org:01a1283f-8340-73f4-a841-a3ec4f20f983][neutral names and selection
 contracts]] state of the [[id:org:01a12834-0316-7421-b59f-116ca46c2833][project
 architecture and TUI audit]] moves these value families to neutral contract
@@ -75,7 +79,8 @@ from the TUI; their allowlist entries are gone; qualified command rendering in
 :ADDED: [2026-10-11 Sun 21:46]
 :END:
 
-The qualified name family has one neutral owner, =src/command_name.rs=.
+The qualified name family has one neutral owner,
+[[file-rev:a62d1bc2:src/command_name.rs][the name contract]].
 =Namespace= moves with =Name= and =NameDisplay= because it is part of each name's
 identity. Formatting and comparison are unchanged; command enumeration remains
 in the keymap, along with =CommandName= and its mode/dispatch association. All
@@ -87,7 +92,7 @@ These values retain static identity only, with no revision, cache, mutable
 window state or cancellation owner. No producer, buffer, frame or window gains
 mutation authority. The extraction removes zero per-frame events and adds no
 loops or allocations, predicting neutral cost. One retained control covers the
-three family commits; the combined comparison runs after the coherent slice.
+three family commits; the combined comparison below covers the coherent slice.
 
 
 ** Selection values
@@ -96,7 +101,8 @@ three family commits; the combined comparison runs after the coherent slice.
 :ADDED: [2026-10-11 Sun 21:54]
 :END:
 
-=src/selection.rs= owns =CandidateId=, =Candidate= and =Target=. Producer names,
+[[file-rev:bdc93022:src/selection.rs][The selection contract]] owns =CandidateId=, =Candidate= and =Target=.
+Producer names,
 opaque raw keys, lookup path spelling, labels, derives and exact equality/hash
 rules are preserved. =SourceHint= moves unchanged into the position contract:
 its file stamp is proof to check against a newly loaded snapshot, not a source
@@ -118,7 +124,8 @@ allowlist entries are removed, without a TUI reexport.
 :ADDED: [2026-10-11 Sun 21:58]
 :END:
 
-=InitialTarget= and =JumpTarget= now belong to =src/navigation_target.rs=.
+=InitialTarget= and =JumpTarget= now belong to
+[[file-rev:09400925:src/navigation_target.rs][the initial navigation contract]].
 Their variants, payloads and crate visibility are unchanged. CLI, paths, source
 narrowing, link and mark consumers import that owner directly. Parsing and
 application stay in their existing adapters; these values remain unvalidated
@@ -166,8 +173,8 @@ later test hygiene rather than changing unrelated behavior in this card.
 
 The combined extraction is accepted as an ownership cleanup, with no speed
 claim. The clean retained control is =8839278a=; the candidate contains the
-qualified-name commit =a62d1bc2=, selection commit =bdc93022= and this target
-family. Both use Rust 1.99.0, release profile and
+qualified-name commit =a62d1bc2=, selection commit =bdc93022= and target commit
+=09400925=. Both use Rust 1.99.0, release profile and
 [[file-rev:a62d1bc2:scripts/retain-bin.sh][retain-bin.sh --tests]]; the candidate uses =--tree= and retains unrelated dirty
 [[file:../C516/index.org][source-mode notes]] as its only foreign input. These values remove no frame
 events and add no loops, matching the neutral-cost prediction.

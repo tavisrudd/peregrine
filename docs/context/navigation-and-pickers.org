@@ -28,7 +28,7 @@ installed facts authoritative. Generated Org modes inherit the capability and
 qualify only when their prepared text supplies actual metadata facts.
 
 * Modules
-- =src/navigation_target.rs=: initial jump/search intents shared by CLI, paths
+- [[file-rev:09400925:src/navigation_target.rs][src/navigation_target.rs]]: initial jump/search intents shared by CLI, paths
   and viewer consumers. Parsing, file/ID lookup, source narrowing and target
   application retain their existing owners; these values prove no position or
   installation authority.

@@ -396,6 +396,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-11 Sun 17:22] [[file:../C517/index.org][C517]] — c282f1be: both stage publications wake; latency, terminal and retained comparison gates pass
 - [2026-10-11 Sun 18:12] [[file:../C336/index.org][C336]] — 2e44cb87: repair, dry-run, history, no-change repository and validation gates pass
 - [2026-10-11 Sun 20:44] [[file:../C503/index.org][C503]] — ANSI extraction 5602bdb8 and sanitation extraction verified with workspace, terminal and retained release checks.
+- [2026-10-11 Sun 22:16] [[file:../C505/index.org][C505]] — a62d1bc2, bdc93022 and 09400925; workspace, qualified-name UI and retained release gates pass; standalone checker limits recorded.
 * meta
 :PROPERTIES:
 :LANE:     org-view
