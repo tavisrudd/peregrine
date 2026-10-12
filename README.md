@@ -747,6 +747,9 @@ targets; clicking the surrounding heading label visits that heading. Hidden
 link text and an elision marker do not follow a link. Document body and header
 links use `core/mouse-follow-link`; Alt-click opens the target in the editor.
 
+The outline tree's synthetic `Front Matter` entry never appears in the header
+breadcrumb. An actual heading named `Front Matter` keeps its ordinary breadcrumb.
+
 Keywords declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are
 recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED,
 throughout the file: a `--zoom` section or a jump into a large file shows them

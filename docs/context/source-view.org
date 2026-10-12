@@ -133,6 +133,8 @@ document facade. Resize continues to retain source caches and native owners.
   that selection. =run_source= still parses the file itself for a plain
   heading jump without =--zoom=, a second parse beside the worker's.
 - Source windows expose an explicit always-visible policy to the shared header.
+  Synthetic preamble entries are excluded by the generic header collector using
+  their preamble flag; tree and imenu navigation keep their labels and anchors.
   The enclosing symbol and its parents remain in the breadcrumb when their
   declarations are visible. The same chain survives tree focus; on a phone,
   the whole-window tree retains its own Outline header and returning to contents

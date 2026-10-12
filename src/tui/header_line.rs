@@ -70,6 +70,11 @@ pub(super) trait HeaderOutline {
     /// The entry that encloses `entry`.
     fn outline_parent(&self, entry: usize) -> Option<usize>;
 
+    /// Synthetic preamble entries are navigable outline data, not breadcrumbs.
+    fn entry_is_preamble(&self, _entry: usize) -> bool {
+        false
+    }
+
     /// Whether the entry's own row is on screen. The visibility policy
     /// decides whether to omit it.
     fn entry_on_screen(&self, entry: usize) -> bool;
@@ -301,7 +306,8 @@ impl HeaderLine {
     fn collect<const HIDE_VISIBLE: bool>(&mut self, outline: &dyn HeaderOutline) {
         self.next.clear();
         for &entry in self.chain.iter().rev() {
-            if HIDE_VISIBLE && outline.entry_on_screen(entry) {
+            if outline.entry_is_preamble(entry) || (HIDE_VISIBLE && outline.entry_on_screen(entry))
+            {
                 continue;
             }
             let segment = self.next.push();

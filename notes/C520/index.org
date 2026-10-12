@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C520
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: Front Matter should remain visible in the outline tree and never appear in the header.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a130b7-ebbc-71d7-b36c-19e9c6f32bcc
 :ADDED: [2026-10-12 Mon 08:25]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 08:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C520 — Exclude Front Matter from headers
 #+date: 2026-10-12
@@ -55,10 +60,15 @@ which is deferred. Excluding the preamble label does not change header height.
   text and opened screenshots. Follow the standing performance comparison and
   warm allocation requirements for header changes, and pass workspace checks.
 
-* TODO Exclude Front Matter from headers
+* DONE Exclude Front Matter from headers
 :PROPERTIES:
 :ID: org:01a130b7-ebbc-71d7-b36c-19e6274aa70c
 :ADDED: [2026-10-12 Mon 08:25]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 08:42] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Read the drawing/input, navigation/picker, source-view, measurement and UI-testing
@@ -67,3 +77,43 @@ Expose the small preamble eligibility question through the shared header
 interface and apply it in the generic breadcrumb collector. Add regression
 coverage for both synthetic preambles and real headings with the same name.
 Update the user-facing header behavior and affected context documentation.
+
+** Implementation route
+:PROPERTIES:
+:ID: org:01a130bc-390d-749d-bdd7-5ab92fd6cc1b
+:ADDED: [2026-10-12 Mon 08:30]
+:END:
+The shared collector will ask whether each enclosing entry is a preamble before
+reading its label or links. Document and source adapters answer from their existing
+preamble flags. This adds one boolean check per breadcrumb entry, with no source
+scan or new allocation; the expected warm cost is negligible relative to label
+fitting and painting. Existing tree and picker data remain unchanged.
+
+** Header exclusion outcome
+:PROPERTIES:
+:ID: org:01a130c7-b9aa-73a7-8a15-19a0db6ee107
+:ADDED: [2026-10-12 Mon 08:42]
+:END:
+The generic collector excludes synthetic preamble entries before preparing labels
+or targets. Org, Markdown and source retain Front Matter in the tree and heading
+picker, while real headings with that name keep their breadcrumbs.
+
+Workspace tests, formatting, clippy and card validation pass. Regressions cover
+preamble text and targets, real heading identity, fast-scroll hold expiry and
+source tree focus at desktop and phone widths. Repeated warm document header
+painting allocates nothing. Private-terminal screen text and opened screenshots
+verify the retained tree entry, focus and resize round trips, and empty contents
+headers in all three modes at widths 100 and 54. The scrolling frame checker
+reports no findings and no unrecognized reference rows at both widths.
+
+The retained release comparison against =6482c01c= uses Rust 1.99.0, six
+interleaved rounds, an A/A null, address randomization disabled and CPU 18.
+Decorated print output matches for the notebook and Markdown literal fixtures.
+Instruction ratios remain within their input-layout and null variation; this is
+not a performance improvement. The frozen large Rust scrolling workload retains
+visited-line parity. Median frame times differ by at most one microsecond across
+arrow, page and wheel cases; occasional cold frames exceed eight milliseconds in
+candidate and null arms. The large fixture reports cold cases only, so these
+figures do not establish warmed syntax cost. The candidate was retained from the
+working tree containing this fix; its unrelated C516 card edits were excluded
+from this commit.

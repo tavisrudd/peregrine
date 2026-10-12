@@ -180,6 +180,10 @@ impl HeaderOutline for App {
         self.outline[entry].parent
     }
 
+    fn entry_is_preamble(&self, entry: usize) -> bool {
+        self.outline[entry].preamble
+    }
+
     fn entry_on_screen(&self, entry: usize) -> bool {
         self.visible_heading(self.outline[entry].offset)
     }

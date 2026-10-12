@@ -1354,6 +1354,10 @@ impl HeaderOutline for SourceView {
             .is_some_and(|row| row >= self.top && row < self.top + self.viewport())
     }
 
+    fn entry_is_preamble(&self, entry: usize) -> bool {
+        self.buffer.outline[entry].preamble
+    }
+
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
         let symbol = &self.buffer.outline[entry];
         label.push_str(&symbol.label);
@@ -7075,6 +7079,44 @@ mod tests {
             assert_eq!(view.tree.cursor, 0);
             key(&mut view, KeyCode::Esc, KeyModifiers::NONE);
             assert_eq!(view.tree.cursor, 2);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn source_preamble_has_no_header_text_or_targets() {
+        use super::super::header_line::{WithHeader, HEADER_HOLD};
+        for width in [100, 54] {
+            let (mut view, path) = open_ready(
+                "preamble-header",
+                "rs",
+                "// preamble\n\nfn first() {}\nfn last() {}\n",
+                None,
+            );
+            view.wait_for_outline();
+            view.resize(width, 30);
+            let now = Instant::now();
+            assert!(view.outline[0].preamble);
+            view.go_to(1);
+            let (text, hits) = view.with_header(|header, view| header.row(view, width, now));
+            assert!(ov_text::strip_ansi(&text).is_empty());
+            assert!(hits.is_empty());
+            view.go_to(3);
+            let (text, hits) = view.with_header(|header, view| header.row(view, width, now));
+            assert!(ov_text::strip_ansi(&text).contains("first"));
+            assert_eq!(hits.len(), 1);
+            view.header.note_pace(Some(now + Duration::from_secs(1)));
+            view.go_to(1);
+            view.with_header(|header, view| header.refresh(view, now));
+            let (text, hits) =
+                view.with_header(|header, view| header.row(view, width, now + HEADER_HOLD));
+            assert!(ov_text::strip_ansi(&text).is_empty());
+            assert!(hits.is_empty());
+            super::super::window::focus_companion(&mut view, true, false);
+            let (text, hits) = view
+                .with_header(|header, view| header.row(view, width, now + Duration::from_secs(2)));
+            assert!(ov_text::strip_ansi(&text).is_empty());
+            assert!(hits.is_empty());
             std::fs::remove_file(path).unwrap();
         }
     }

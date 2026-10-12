@@ -9,6 +9,52 @@ use std::{
 };
 
 #[test]
+fn document_preamble_never_labels_the_header_but_a_named_heading_does() {
+    use crate::tui::header_line::{WithHeader, HEADER_HOLD};
+    for width in [100, 54] {
+        for (path, marker) in [("preamble.org", "*"), ("preamble.md", "#")] {
+            let source = format!(
+                "Preamble.\n\n{marker} Front Matter\n{}",
+                "Heading body.\n".repeat(80)
+            );
+            let mut app = App::new(&source, Path::new(path), width, 30);
+            assert!(app.outline[0].preamble);
+            let now = Instant::now();
+            app.cursor = 0;
+            app.top = 20;
+            let (text, hits) = app.with_header(|header, app| header.row(app, width, now));
+            assert!(ov_text::strip_ansi(&text).is_empty());
+            assert!(hits.is_empty());
+            app.cursor = 40;
+            let (text, hits) = app.with_header(|header, app| header.row(app, width, now));
+            assert!(ov_text::strip_ansi(&text).contains("Front Matter"));
+            assert_eq!(hits.len(), 1);
+            app.header.note_pace(Some(now + Duration::from_secs(1)));
+            app.top = 0;
+            app.cursor = 0;
+            app.with_header(|header, app| header.refresh(app, now));
+            let (text, hits) =
+                app.with_header(|header, app| header.row(app, width, now + HEADER_HOLD));
+            assert!(ov_text::strip_ansi(&text).is_empty());
+            assert!(hits.is_empty());
+            app.header.note_pace(None);
+            let mut canvas = crate::tui::canvas::Canvas::new(width, 30);
+            for _ in 0..2 {
+                app.draw(&mut canvas).unwrap();
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    app.with_header(|header, app| {
+                        header.draw(app, &mut canvas, app.frame_layout().rects.header, now)
+                    });
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
+    }
+}
+
+#[test]
 fn document_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
     use crate::tui::header_line::{WithHeader, HEADER_HOLD};
     for (path, heading) in [("hold.org", "* "), ("hold.md", "# ")] {

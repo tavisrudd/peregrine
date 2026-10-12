@@ -40,6 +40,9 @@ interpretations, while explicit session and frame owners coordinate their lifeti
 
 * Modules
 The shared =HeaderOutline= interface supplies one visibility policy per refresh.
+Its =entry_is_preamble= query excludes synthetic preamble entries from the shared
+collector before label and link preparation. The outline tree and heading picker
+retain those entries; actual headings named Front Matter remain eligible.
 Source windows retain their enclosing-symbol chain regardless of declaration
 visibility; document windows omit entries whose headings are on screen. The
 header selects the policy before collecting segments and retains one layout,
