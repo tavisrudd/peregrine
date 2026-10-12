@@ -1459,7 +1459,7 @@ mod tests {
                 path,
                 80,
                 24,
-                partial.buffer.runtime.clone(),
+                partial.buffer.runtime().clone(),
             );
             let map = Map::new(&state, &document, &[], permit)?;
             state.restore_with_map(&mut whole, &map, permit, true)?;
@@ -1489,7 +1489,7 @@ mod tests {
             path,
             54,
             12,
-            primary.buffer.runtime.clone(),
+            primary.buffer.runtime().clone(),
         );
         let state = State::capture(&mut primary, false);
         let peer_state = State::capture_window(&mut peer, false, &state);

@@ -77,7 +77,9 @@ document facade. Resize continues to retain source caches and native owners.
   retire with their interpretation. Width-dependent literal geometry remains
   window-owned.
   It also owns the generic mode runtime, separately from the shared syntax
-  service. Literal-mode preparation uses the same provider contract as document
+  service. It lends the runtime to the shared =ModeRuntimeOwner= lifecycle;
+  each window releases syntax demand separately.
+  Literal-mode preparation uses the same provider contract as document
   preparation, but must preserve source bytes; a transformed projection is
   rejected. Reload and geometry rebuilding retain an existing runtime instead
   of creating a temporary provider.

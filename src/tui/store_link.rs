@@ -25,7 +25,7 @@ impl buffer::StorePoint for App {
     fn link_supported(&self) -> bool {
         self.source_origin(self.cursor).is_some_and(|origin| {
             source_supported(
-                self.major_mode,
+                self.buffer.major_mode(),
                 &origin.source.path,
                 &origin.source.resource,
             )
@@ -464,9 +464,12 @@ mod tests {
             .find(|row| app.view.plain_row(*row).contains(text))
             .unwrap_or_else(|| panic!("no row shows {text:?}"));
         app.set_point_row(row);
-        store_link(app.major_mode, buffer::StorePoint::point_place(app))
-            .unwrap()
-            .0
+        store_link(
+            app.buffer.major_mode(),
+            buffer::StorePoint::point_place(app),
+        )
+        .unwrap()
+        .0
     }
 
     #[test]

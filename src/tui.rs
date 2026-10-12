@@ -1612,7 +1612,7 @@ impl App {
     /// other text it moves point to the heading above, as Org's
     /// `org-back-to-heading`.
     fn cycle_at_point(&self) -> CycleAt {
-        let Some(elements) = self.buffer.major_mode.elements() else {
+        let Some(elements) = self.buffer.major_mode().elements() else {
             return CycleAt::Message("No outline for this buffer");
         };
         let line = self
@@ -4317,7 +4317,7 @@ fn widen_from_partial_zoom(
         &nav.current_path,
         width,
         height,
-        nav.app.buffer.runtime.clone(),
+        nav.app.buffer.runtime().clone(),
     );
     full.marks = nav.app.marks.clone();
     if let Some(target) = target {
@@ -4792,7 +4792,7 @@ fn activate_document_link(
                     &nav.current_path,
                     screen.width,
                     screen.height,
-                    nav.app.buffer.runtime.clone(),
+                    nav.app.buffer.runtime().clone(),
                 );
                 full.marks = std::mem::take(&mut nav.app.marks);
                 nav.app = full;
@@ -5221,7 +5221,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
     context.update_supported = nav
         .source_view
         .as_ref()
-        .map_or(&nav.app.buffer.runtime, |view| &view.buffer.runtime)
+        .map_or(nav.app.buffer.runtime(), |view| &view.buffer.runtime)
         .supports_update();
     context.multiple_windows = runtime.frame.selection.windows().len() > 1;
     context.can_split = nav.permits_split()
@@ -6112,7 +6112,7 @@ fn run_core(
             if let Some((what, line)) = runtime.navigation.app.take_render_fallback() {
                 runtime.messages.push_render_fallback(
                     &runtime.navigation.app.path,
-                    runtime.navigation.app.major_mode,
+                    runtime.navigation.app.buffer.major_mode(),
                     line,
                     what,
                 );

@@ -270,7 +270,7 @@ pub(super) fn support(nav: &Navigation) -> Support {
         return Support::default();
     }
     Support::for_document(
-        nav.app.major_mode,
+        nav.app.buffer.major_mode(),
         nav.app.buffer.prepared_document(),
         nav.app.buffer.resource(),
     )
@@ -280,7 +280,7 @@ pub(super) fn support(nav: &Navigation) -> Support {
 /// hand, else asked for by the file. Cheap: it runs for every input.
 pub(super) fn active(nav: &Navigation) -> bool {
     nav.source_view.is_none()
-        && nav.app.major_mode.survey().is_some()
+        && nav.app.buffer.major_mode().survey().is_some()
         && nav
             .selected_id
             .and_then(|id| nav.survey.toggled.get(&id).copied())
@@ -292,7 +292,8 @@ pub(super) fn active(nav: &Navigation) -> bool {
 /// projection), so source bytes and prepared positions agree.
 fn buffer_facts(app: &App) -> Result<(Arc<ResourceData>, SurveyFacts), String> {
     let survey = app
-        .major_mode
+        .buffer
+        .major_mode()
         .survey()
         .ok_or_else(|| "core/survey-mode needs an Org buffer".to_owned())?;
     let resource = app.buffer.resource().clone();
@@ -462,7 +463,7 @@ pub(super) fn save(nav: &mut Navigation, question: usize, answer: Option<Answer>
         return Outcome::Done;
     };
     let text = edit(source, &facts, index, answer.as_ref());
-    let after = match nav.app.major_mode.survey() {
+    let after = match nav.app.buffer.major_mode().survey() {
         Some(survey) => survey.facts(&text),
         None => return Outcome::Done,
     };
@@ -545,7 +546,7 @@ pub(super) fn reload(nav: &mut Navigation, size: ScreenSize, pending: &mut Optio
 }
 
 fn toggle(nav: &mut Navigation) {
-    if nav.source_view.is_some() || nav.app.major_mode.survey().is_none() {
+    if nav.source_view.is_some() || nav.app.buffer.major_mode().survey().is_none() {
         nav.echo("core/survey-mode needs an Org buffer".to_owned());
         return;
     }

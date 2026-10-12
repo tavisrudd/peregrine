@@ -219,7 +219,7 @@ impl ModelineData for App {
     }
 
     fn modeline_mode(&self) -> &'static MajorMode {
-        self.buffer.major_mode
+        self.buffer.major_mode()
     }
 }
 
@@ -285,7 +285,7 @@ pub(in crate::tui) fn org_title_row(
     max_width: usize,
 ) -> Option<String> {
     const LABEL: &str = "Title: ";
-    if !starts_document || !app.major_mode.org_source() {
+    if !starts_document || !app.buffer.major_mode().org_source() {
         return None;
     }
     let title = distinct_org_title(app)?;
@@ -300,7 +300,8 @@ pub(in crate::tui) fn org_title_row(
     let label_face = faces::ORG_DOCUMENT_INFO_KEYWORD;
     let title_face = faces::ORG_DOCUMENT_TITLE;
     if let Some(state) = state.filter(|_| available > 0) {
-        let face = crate::render::ParagraphLayout::for_mode(app.major_mode).keyword_face(state);
+        let face =
+            crate::render::ParagraphLayout::for_mode(app.buffer.major_mode()).keyword_face(state);
         let separator = if available > 1 { " " } else { "" };
         let display = shorten_label(state, available.saturating_sub(separator.len()));
         Some(format!(

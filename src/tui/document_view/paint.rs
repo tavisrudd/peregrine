@@ -372,7 +372,7 @@ impl App {
         let rect = layout.rects.modeline;
         let status = self.modeline.text(
             &self.buffer.path_label,
-            self.buffer.major_mode,
+            self.buffer.major_mode(),
             rect.width,
             self.buffer.prepared_document().resource().stale(),
             self.survey_lighter.text.as_deref().unwrap_or(""),

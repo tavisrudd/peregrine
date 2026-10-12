@@ -256,6 +256,24 @@ pub(super) trait Highlighting {
     fn restart_highlighting(&mut self) {}
 }
 
+/// Shared mode-provider lifecycle for either buffer interpretation owner.
+/// The owner lends its exact runtime; Runtime keeps activation and cancellation policy.
+pub(super) trait ModeRuntimeOwner {
+    fn mode_runtime(&self) -> &crate::mode::runtime::Runtime;
+
+    fn suspend_runtime(&self) {
+        self.mode_runtime().suspend();
+    }
+
+    fn resume_runtime(&self) {
+        self.mode_runtime().activate();
+    }
+
+    fn retire_runtime(&self) {
+        self.mode_runtime().suspend();
+    }
+}
+
 /// The interpretation runtime is a buffer fact; demand changes use one shared
 /// lifecycle for provisional preview providers.
 pub(super) trait PreviewDemand: Highlighting {

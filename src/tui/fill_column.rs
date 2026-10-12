@@ -10,7 +10,7 @@ use super::{
 /// of the buffer on screen, which every window of it follows and no other
 /// buffer does. Setting asks for the column in the minibuffer.
 pub(super) fn dispatch(nav: &mut Navigation, overlay: &mut Overlay, command: Command) {
-    if nav.source_view.is_some() || nav.app.buffer.major_mode.document().is_none() {
+    if nav.source_view.is_some() || nav.app.buffer.major_mode().document().is_none() {
         nav.echo("This buffer is not filled".to_owned());
         return;
     }

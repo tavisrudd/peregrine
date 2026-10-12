@@ -196,7 +196,12 @@ wake. Tree-only views and viewport previews always answer with point.
   installed preparation and the same resource =Arc= without cloning either handle;
   window, navigation and reload callers use those queries when checking revision
   or resource identity. Constructors install the prepared document within the
-  interpretation owner. =document_view/shared.rs= owns canonical document folds
+  interpretation owner. The borrowed =major_mode= and =runtime= queries expose
+  its descriptor and installed provider handle without changing their identity.
+  Runtime carry-over during stage adoption stays on the interpretation owner.
+  The shared =ModeRuntimeOwner= capability lends its runtime for suspend, resume
+  and retire operations. =document_view/shared.rs=
+  owns canonical document folds
   and drawer visibility, and the buffer's optional fill-column override
   (=src/tui/fill_column.rs= sets it); window snapshots merge actual deltas at
   layout changes, and a changed override is such a delta: the window takes it

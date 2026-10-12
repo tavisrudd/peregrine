@@ -210,7 +210,7 @@ fn a_background_reflow_keeps_the_companion_shown_or_hidden() {
             Path::new("stage.org"),
             100,
             30,
-            app.buffer.runtime.clone(),
+            app.buffer.runtime().clone(),
         );
         next.folded.insert(0);
         next.reflow(100, 30);

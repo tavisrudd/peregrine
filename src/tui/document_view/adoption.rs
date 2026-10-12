@@ -22,7 +22,7 @@ impl App {
         self.frame_id = previous.frame_id;
         self.window_id = previous.window_id;
         self.buffer.marks = previous.buffer.marks.clone();
-        self.buffer.runtime = previous.buffer.runtime.clone();
+        self.buffer.carry_runtime_from(&previous.buffer);
         self.buffer.shared = previous.buffer.shared.clone();
         self.fold_snapshot = baseline;
         self.drawer_snapshot = previous.show_drawers;
@@ -129,7 +129,7 @@ mod tests {
             path,
             100,
             30,
-            app.buffer.runtime.clone(),
+            app.buffer.runtime().clone(),
         );
         app.adopt_stage(stage);
         assert!(app.hovered_link.is_some());
@@ -149,7 +149,7 @@ mod tests {
             path,
             54,
             30,
-            app.buffer.runtime.clone(),
+            app.buffer.runtime().clone(),
         );
         app.adopt_stage(stage);
         assert_eq!(
@@ -227,7 +227,7 @@ mod tests {
             path,
             54,
             30,
-            app.buffer.runtime.clone(),
+            app.buffer.runtime().clone(),
         );
         app.adopt_stage(stage);
         assert!(app.current_line_frame().background().is_some());

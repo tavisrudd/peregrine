@@ -23,7 +23,7 @@ fn current_line_survives_a_background_render_with_new_drawers_or_folds() {
     };
     let mut app = App::new(source, path, 80, 18);
     let document = app.buffer.prepared_document().clone();
-    let runtime = app.buffer.runtime.clone();
+    let runtime = app.buffer.runtime().clone();
     assert!(!highlighted(&mut app));
     // Not shown yet: a new render keeps it off until point moves.
     app.adopt_stage(App::with_literals(

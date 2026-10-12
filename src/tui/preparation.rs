@@ -11,7 +11,7 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
         .buffer
         .prepared_document()
         .section(app.source_byte_base..app.source_byte_base + app.source.len());
-    let runtime = app.buffer.runtime.clone();
+    let runtime = app.buffer.runtime().clone();
     let path = app.path.clone();
     let width = app.width;
     let height = app.height;

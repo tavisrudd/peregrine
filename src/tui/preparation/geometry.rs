@@ -44,7 +44,7 @@ impl Capture {
         Self {
             state: document_view::reload::State::capture_geometry(app),
             resource: app.buffer.resource().clone(),
-            runtime: app.buffer.runtime.clone(),
+            runtime: app.buffer.runtime().clone(),
             size: ScreenSize {
                 width: app.width,
                 height: app.height,
@@ -63,7 +63,7 @@ impl Capture {
     }
     fn same_owner(&self, app: &App) -> bool {
         Arc::ptr_eq(&self.resource, app.buffer.resource())
-            && self.runtime.same(&app.buffer.runtime)
+            && self.runtime.same(app.buffer.runtime())
             && self.state.same_preparation(app)
     }
     fn still_current(&self, app: &mut App) -> bool {
@@ -136,7 +136,7 @@ impl PreparedStage {
 impl StageSlot {
     fn start(&mut self, next: App, app: &mut App) {
         if !Arc::ptr_eq(next.buffer.resource(), app.buffer.resource())
-            || !next.buffer.runtime.same(&app.buffer.runtime)
+            || !next.buffer.runtime().same(app.buffer.runtime())
             || !next
                 .buffer
                 .prepared_document()
@@ -247,7 +247,7 @@ mod tests {
             &app.path,
             width,
             app.height,
-            app.buffer.runtime.clone(),
+            app.buffer.runtime().clone(),
         )
     }
     fn wait_worker(slot: &StageSlot) {
@@ -403,7 +403,7 @@ mod tests {
             }
             let new = replacement(&app);
             assert!(Arc::ptr_eq(new.buffer.resource(), app.buffer.resource()));
-            assert!(new.buffer.runtime.same(&app.buffer.runtime));
+            assert!(new.buffer.runtime().same(app.buffer.runtime()));
             assert!(!new
                 .buffer
                 .prepared_document()

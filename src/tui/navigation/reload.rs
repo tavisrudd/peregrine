@@ -117,10 +117,16 @@ fn read_resource(
 }
 
 impl Navigation {
+    pub(super) fn mode_runtime_owner(&self) -> &dyn crate::tui::buffer::ModeRuntimeOwner {
+        if let Some(view) = &self.source_view {
+            &view.buffer
+        } else {
+            &self.app.buffer
+        }
+    }
+
     pub(super) fn mode_runtime(&self) -> &crate::mode::runtime::Runtime {
-        self.source_view
-            .as_ref()
-            .map_or_else(|| &self.app.buffer.runtime, |view| &view.buffer.runtime)
+        self.mode_runtime_owner().mode_runtime()
     }
     pub(in crate::tui) fn request_mode_update(&self) -> crate::mode::runtime::RequestUpdate {
         let displayed = self
@@ -452,7 +458,7 @@ impl Navigation {
             .as_ref()
             .is_none_or(|update| update.replaces_host())
         {
-            self.mode_runtime().suspend();
+            self.mode_runtime_owner().retire_runtime();
         }
         drop(self.take_shown_with_runtime(true));
         self.show(key, next);
@@ -1590,7 +1596,7 @@ mod tests {
         fs::write(&member_path, member).unwrap();
         let mut nav = file.nav();
         let resource = nav.app.buffer.resource().clone();
-        let runtime = nav.app.buffer.runtime.clone();
+        let runtime = nav.app.buffer.runtime().clone();
         let results = nav.app.source.find("* Results").unwrap();
         nav.app
             .folded
@@ -1638,7 +1644,7 @@ mod tests {
         assert!(finish(&mut nav, pending));
         assert!(nav.app.source.contains("needle updated"));
         assert!(Arc::ptr_eq(&resource, nav.app.buffer.resource()));
-        assert!(runtime.same(&nav.app.buffer.runtime));
+        assert!(runtime.same(nav.app.buffer.runtime()));
         assert_eq!(nav.app.search().unwrap().query, "needle");
         nav.app.cancel_search();
         assert_eq!(
@@ -1657,7 +1663,7 @@ mod tests {
         let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
             panic!("document peer");
         };
-        assert!(runtime.same(&peer.app.buffer.runtime));
+        assert!(runtime.same(peer.app.buffer.runtime()));
         assert!(peer.app.source.contains("needle updated"));
     }
     #[test]
@@ -1678,7 +1684,7 @@ mod tests {
         fs::write(&member_path, member).unwrap();
         let mut nav = file.nav();
         let resource = nav.app.buffer.resource().clone();
-        let runtime = nav.app.buffer.runtime.clone();
+        let runtime = nav.app.buffer.runtime().clone();
         fs::write(
             &file.path,
             text.replace("original host", "uninstalled disk host"),
@@ -1686,7 +1692,7 @@ mod tests {
         .unwrap();
         let cancelled = pending(&mut nav);
         drop(cancelled); // Cancellation cannot mint a ticket on the old runtime.
-        assert!(runtime.same(&nav.app.buffer.runtime));
+        assert!(runtime.same(nav.app.buffer.runtime()));
         let rejected = pending(&mut nav);
         let opened = result(&rejected).unwrap();
         nav.app.select_line_for_stage(2);
@@ -1708,10 +1714,10 @@ mod tests {
         assert!(nav.app.source.contains("original host"));
         assert!(!nav.app.source.contains("uninstalled disk host"));
         assert!(Arc::ptr_eq(&resource, nav.app.buffer.resource()));
-        assert!(runtime.same(&nav.app.buffer.runtime));
+        assert!(runtime.same(nav.app.buffer.runtime()));
         let accepted = pending(&mut nav);
         assert!(finish(&mut nav, accepted));
-        assert!(!runtime.same(&nav.app.buffer.runtime));
+        assert!(!runtime.same(nav.app.buffer.runtime()));
         assert!(nav.app.source.contains("uninstalled disk host"));
     }
 
@@ -1724,7 +1730,7 @@ mod tests {
         );
         let (mut nav, fixture) = provider_nav(&file);
         let resource = nav.app.buffer.resource().clone();
-        let runtime = nav.app.buffer.runtime.clone();
+        let runtime = nav.app.buffer.runtime().clone();
         let reference = WindowRef {
             frame: FrameId(0),
             window: WindowId::at(2),
@@ -1742,12 +1748,12 @@ mod tests {
         let pending = provider_pending(&mut nav);
         assert!(finish(&mut nav, pending));
         assert!(Arc::ptr_eq(&resource, nav.app.buffer.resource()));
-        assert!(runtime.same(&nav.app.buffer.runtime));
+        assert!(runtime.same(nav.app.buffer.runtime()));
         assert_eq!(nav.app.current_mark().unwrap().source_line, 5);
         let Buffer::Document(peer) = &nav.attached_window_mut(reference).unwrap().view else {
             panic!("document peer");
         };
-        assert!(runtime.same(&peer.app.buffer.runtime));
+        assert!(runtime.same(peer.app.buffer.runtime()));
         assert!(peer.app.source.starts_with("preamble"));
         assert_eq!(
             fixture.suspended.load(std::sync::atomic::Ordering::Relaxed),
@@ -1828,7 +1834,7 @@ mod tests {
             fixture.generation(),
             Ok(effect(&nav, "* Updated\nnew body\n")),
         );
-        let owner = nav.app.buffer.runtime.clone();
+        let owner = nav.app.buffer.runtime().clone();
         let pending = provider_pending(&mut nav);
         let prepared = result(&pending).unwrap();
         let other = File::new("provider-preview-other.org", "* Other\nother body\n");
@@ -1866,7 +1872,7 @@ mod tests {
             window: WindowId::at(8),
         };
         nav.attach_window(reference, 54, 12).unwrap();
-        let owner = nav.app.buffer.runtime.clone();
+        let owner = nav.app.buffer.runtime().clone();
         let saved = nav.location();
         let ticket = fixture.generation();
         fixture.send(ticket, Ok(effect(&nav, "* Updated\nnew body\n")));
@@ -1886,7 +1892,7 @@ mod tests {
             nav.visit(saved, Return::History, 100, 30),
             Visit::Shown
         ));
-        assert!(owner.same(&nav.app.buffer.runtime));
+        assert!(owner.same(nav.app.buffer.runtime()));
         let retry = provider_pending(&mut nav);
         assert!(finish(&mut nav, retry));
         assert!(nav.app.source.contains("new body"));
@@ -1997,13 +2003,14 @@ mod tests {
             diagnostics: Default::default(),
         };
         let document =
-            OutlineDocument::from_content(nav.app.major_mode, &content, &file.path).unwrap();
+            OutlineDocument::from_content(nav.app.buffer.major_mode(), &content, &file.path)
+                .unwrap();
         nav.app = App::from_document_with_runtime(
             &document,
             &file.path,
             100,
             30,
-            nav.app.buffer.runtime.clone(),
+            nav.app.buffer.runtime().clone(),
         );
         nav.app.select_line_for_stage(7);
         let location = super::super::super::file_location(&nav.app, None, &file.path, None);
@@ -2098,7 +2105,7 @@ mod tests {
             .buffer
             .prepared_document()
             .shares_prepared(second.buffer.prepared_document()));
-        assert!(!first.buffer.runtime.same(&second.buffer.runtime));
+        assert!(!first.buffer.runtime().same(second.buffer.runtime()));
         let created = crate::mode::runtime::test_provider::created(&file.path);
         let attached = first.attached_view(54, 12, Some(0..first.source.len()));
         let prepared = crate::tui::preparation::spawn_view_update(&attached)
@@ -2108,8 +2115,8 @@ mod tests {
             crate::mode::runtime::test_provider::created(&file.path),
             created
         );
-        assert!(first.buffer.runtime.same(&prepared.buffer.runtime));
-        assert!(first.buffer.runtime.same(&attached.buffer.runtime));
+        assert!(first.buffer.runtime().same(prepared.buffer.runtime()));
+        assert!(first.buffer.runtime().same(attached.buffer.runtime()));
         assert!(first
             .buffer
             .prepared_document()
@@ -2144,7 +2151,7 @@ mod tests {
         assert!(!ordinary
             .payload
             .buffer
-            .runtime
-            .same(&indirect.payload.buffer.runtime));
+            .runtime()
+            .same(indirect.payload.buffer.runtime()));
     }
 }

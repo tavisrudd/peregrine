@@ -2375,7 +2375,7 @@ mod auxiliary_tests {
             panic!("document fixture");
         };
         runtime.initialize(document.app.buffer.prepared_document().resource());
-        document.app.buffer.runtime = runtime;
+        document.app.buffer.replace_runtime_for_test(runtime);
         preview.suspend();
         preview.suspend();
         assert_eq!(fixture.suspended.load(Ordering::Relaxed), 1);

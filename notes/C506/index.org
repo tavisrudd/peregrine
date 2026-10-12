@@ -86,6 +86,25 @@ clones. Existing stage tests cover rejecting a changed preparation even when
 resource and runtime identity match. The workspace tests, formatting and
 clippy checks pass for this family.
 
+** Mode and runtime authority
+:PROPERTIES:
+:ID: org:01a12ee4-fdf1-77cc-972e-6aa7d307bc92
+:ADDED: [2026-10-11 Sun 23:55]
+:END:
+Document interpretation queries lend the installed mode descriptor and runtime;
+external callers cannot reach those fields directly. Stage adoption carries
+its original runtime handle through a named owner operation. The generic
+=ModeRuntimeOwner= capability owns lifecycle delegation once; interpretation
+implementations only lend their runtime. Selected and attached buffers each
+have one owner selector rather than repeating source/document lifecycle branches.
+
+Suspension, resumption and retirement retain their previous guard points,
+call order and Runtime activation/cancellation rules. Registry and lease
+retirement remains with Navigation. Preview and syntax demand release remain
+separate. Independent review found no added handle clones or allocations;
+the shared capability introduces a trait call on selected-runtime queries,
+which the retained affected-path comparison must assess.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a12ec4-a202-73c6-8286-31e499374efc

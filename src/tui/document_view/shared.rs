@@ -121,7 +121,7 @@ impl App {
         }
         let folded = state.folded.window(range.clone());
         let fill_column = state.fill_column.unwrap_or_else(|| {
-            crate::render::ParagraphLayout::default_fill_column(self.buffer.major_mode)
+            crate::render::ParagraphLayout::default_fill_column(self.buffer.major_mode())
         });
         let filled = fill_column != self.paragraph_layout.fill_column();
         if filled {
@@ -162,7 +162,7 @@ impl App {
             &self.buffer.path,
             width,
             height,
-            self.buffer.runtime.clone(),
+            self.buffer.runtime().clone(),
         );
         if let Some(range) = range {
             view.source_byte_base = range.start;

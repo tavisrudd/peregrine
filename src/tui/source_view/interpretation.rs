@@ -38,3 +38,9 @@ impl SourceInterpretation {
             && self.marks.shares_storage(&other.marks)
     }
 }
+
+impl crate::tui::buffer::ModeRuntimeOwner for SourceInterpretation {
+    fn mode_runtime(&self) -> &crate::mode::runtime::Runtime {
+        &self.runtime
+    }
+}

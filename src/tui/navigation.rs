@@ -130,7 +130,7 @@ impl DocumentBuffer {
                 path.to_owned(),
                 width,
                 height,
-                app.buffer.runtime.clone(),
+                app.buffer.runtime().clone(),
             )
         });
         Self {
@@ -206,9 +206,16 @@ pub(super) fn modified_now(key: &BufferKey) -> io::Result<Option<SystemTime>> {
 }
 
 impl Buffer {
+    pub(super) fn mode_runtime_owner(&self) -> &dyn super::buffer::ModeRuntimeOwner {
+        match self {
+            Self::Document(document) => &document.app.buffer,
+            Self::Source(view) => &view.buffer,
+        }
+    }
+
     pub(super) fn major_mode(&self) -> &'static MajorMode {
         match self {
-            Buffer::Document(document) => document.app.major_mode,
+            Buffer::Document(document) => document.app.buffer.major_mode(),
             Buffer::Source(view) => view.major_mode,
         }
     }
@@ -1030,7 +1037,7 @@ pub(super) fn refresh_generated_view(
     if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
         return false;
     }
-    let source = match OutlineDocument::from_generated(app.major_mode, generate()) {
+    let source = match OutlineDocument::from_generated(app.buffer.major_mode(), generate()) {
         Ok(source) => source,
         Err(error) => {
             app.echo_message = Some(error.into());
@@ -1046,7 +1053,7 @@ pub(super) fn refresh_generated_view(
     let (cursor, top) = (app.cursor, app.top);
     let mut next = App::with_literals(
         source.clone(),
-        app.buffer.runtime.clone(),
+        app.buffer.runtime().clone(),
         &app.path,
         app.width,
         app.height,
@@ -1151,7 +1158,7 @@ impl Navigation {
                         key: ResourceKey(current_path.clone(), current_revision.clone()),
                         payload: (),
                     },
-                    app.major_mode,
+                    app.buffer.major_mode(),
                 )
                 .expect("empty registry has identity capacity");
             store
@@ -1324,7 +1331,7 @@ impl Navigation {
     pub(super) fn major_mode(&self) -> &'static MajorMode {
         self.source_view
             .as_ref()
-            .map_or(self.app.major_mode, |view| view.major_mode)
+            .map_or(self.app.buffer.major_mode(), |view| view.major_mode)
     }
 
     pub(super) fn key(&self) -> BufferKey {
@@ -1507,11 +1514,7 @@ impl Navigation {
             .values()
             .any(|window| window.state.selected_id == self.selected_id);
         if !preserve_runtime && !has_peers {
-            if let Some(view) = &self.source_view {
-                view.buffer.runtime.suspend();
-            } else {
-                self.app.buffer.runtime.suspend();
-            }
+            self.mode_runtime_owner().suspend_runtime();
         }
         let transient = self.shows_transient();
         let placeholder = App::placeholder(&self.current_path, self.app.width, self.app.height);
@@ -1628,7 +1631,7 @@ impl Navigation {
             view.frame_id = self.selected.frame;
             view.window_id = self.selected.window;
         }
-        self.mode_runtime().activate();
+        self.mode_runtime_owner().resume_runtime();
         self.displayed_identity = Some(identity);
         if let Some(ProviderIdentity::Returned(_)) = &self.displayed_identity {
             let ProviderIdentity::Returned(lease) = self.displayed_identity.take().unwrap() else {
@@ -1687,7 +1690,7 @@ impl Navigation {
                     self.current_path.clone(),
                     self.app.width,
                     self.app.height,
-                    self.app.buffer.runtime.clone(),
+                    self.app.buffer.runtime().clone(),
                 ));
                 self.fold_return = None;
             }
@@ -1760,7 +1763,7 @@ impl Navigation {
     }
 
     fn exchange_mode(&mut self, next: impl IntoOwnedBuffer) {
-        self.mode_runtime().suspend();
+        self.mode_runtime_owner().retire_runtime();
         let key = self.key();
         let next = self.mode_provider(next.into_owned(&key));
         if let Some((old_key, previous)) = self.take_shown() {
@@ -1961,7 +1964,7 @@ impl Navigation {
     /// the buffer shown is dropped, not buried, and the history and buffer
     /// order stay as they are. Its marks move to the global ring.
     fn replace_shown(&mut self, next: impl IntoOwnedBuffer) {
-        self.mode_runtime().suspend();
+        self.mode_runtime_owner().retire_runtime();
         let key = self.key();
         let next = self.mode_provider(next.into_owned(&key));
         self.leave_marks(false);
@@ -2392,10 +2395,7 @@ impl Navigation {
                 .values()
                 .filter(|window| window.state.selected_id == Some(id))
             {
-                match &window.view {
-                    Buffer::Document(document) => document.app.buffer.runtime.suspend(),
-                    Buffer::Source(source) => source.buffer.runtime.suspend(),
-                }
+                window.view.mode_runtime_owner().retire_runtime();
             }
             // Windows that showed it stay; the next buffer shown adopts them.
             let _ = self.store.kill(id);
@@ -2828,7 +2828,7 @@ impl Navigation {
             &path,
             width,
             height,
-            self.app.buffer.runtime.clone(),
+            self.app.buffer.runtime().clone(),
         );
         land_on_link(&mut next, target.as_ref().map(|t| (t, true)), &pulse)?;
         next.marks = std::mem::take(&mut self.app.marks);
@@ -4286,7 +4286,7 @@ mod tests {
         let Buffer::Document(doc) = &window.view else {
             panic!("return to the buffer's active Org mode")
         };
-        assert_eq!(doc.app.buffer.major_mode, &crate::mode::ORG_MODE);
+        assert_eq!(doc.app.buffer.major_mode(), &crate::mode::ORG_MODE);
         assert_eq!(doc.app.frame_layout().window, WindowId::at(2));
         assert_eq!(window.state.file_history.len(), 1);
     }

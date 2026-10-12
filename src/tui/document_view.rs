@@ -265,7 +265,7 @@ impl App {
     pub(super) fn set_revision(&mut self, revision: Option<&str>) {
         if revision.is_some() {
             self.buffer.path_label = modeline::resource_label(
-                self.buffer.major_mode,
+                self.buffer.major_mode(),
                 &self.buffer.path,
                 revision,
                 self.buffer.resource(),

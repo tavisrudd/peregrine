@@ -170,7 +170,7 @@ impl buffer::StyledRows for App {
 
 impl buffer::PreviewDemand for App {
     fn preview_runtime(&self) -> &crate::mode::runtime::Runtime {
-        &self.buffer.runtime
+        self.buffer.runtime()
     }
 }
 
