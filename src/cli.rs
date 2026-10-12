@@ -8,7 +8,7 @@ use crate::paths::{display_home_path, resolve_input_path, Resolved};
 use crate::render::{install_worker_panic_hook, render, Decorations, FillColumns, FILL_COLUMNS};
 use crate::tui;
 use clap::builder::styling::{AnsiColor, Effects, Styles};
-use clap::Parser;
+use clap::{FromArgMatches, Parser};
 use std::io::{self, IsTerminal, Write};
 use std::{
     env,
@@ -92,72 +92,78 @@ const HELP_STYLES: Styles = Styles::styled()
     version,
     styles = HELP_STYLES,
     about = "Read-only terminal viewer for Org, Markdown, and source files",
-    after_help = "Peek: ov peek TARGET [FILE] [OPTIONS] narrows to TARGET. Only an Org ID may omit FILE; lookup starts at the current Git root, or current directory outside Git. Pick: ov pick [DIR] [--query QUERY] [--single] [--types file,directory,location] [--format text|jsonl|paths0] returns selected targets. Fix links: ov fix-org-links [--dry-run] [PATH...] repairs tracked Org revision links. Use ./peek, ./pick or ./fix-org-links to open literal files with those names."
+    before_help = "Commands:\n  ov FILE... Open files in the interactive viewer\n  ov peek TARGET [FILE] [OPTIONS] Narrow a document to a line, heading, anchor or Org ID\n  ov pick [DIR] [OPTIONS] Pick files, directories or locations\n  ov fix-org-links [OPTIONS] [PATH...] Repair revision-pinned Org links",
+    after_help = "Examples:\n  ov notes.org\n  ov peek id:org:example notes.org\n  ov pick --types file,directory\n  ov fix-org-links --dry-run\n\nUse ov peek --help, ov pick --help or ov fix-org-links --help for command options. Use ./peek, ./pick or ./fix-org-links to open literal files with those names."
 )]
 struct Cli {
-    /// Inherited duplex JSONL controller socket; terminal input remains separate
-    #[arg(long, value_name = "FD", conflicts_with_all = ["tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width", "fill_column", "org_fill_column", "markdown_fill_column"])]
-    frontend_fd: Option<i32>,
     /// Org, Markdown, or source files to open; FILE:LINE[:COLUMN] starts at a source position in the viewer
     #[arg(value_name = "FILE")]
     files: Vec<PathBuf>,
-    /// Directory that relative links resolve against for `-` (default: the current directory)
-    #[arg(long, value_name = "DIR")]
-    cwd: Option<PathBuf>,
-    /// Document type of `-`: a MIME type such as text/markdown or a short name such as md (default: text/x-org)
-    #[arg(long, value_name = "TYPE")]
-    mime: Option<String>,
-    /// Read standard input; the same as `-` as the FILE
-    #[arg(long)]
-    stdin: bool,
-    /// Name of the `-` buffer wherever `*stdin*` would show (default: *stdin*, or the base name of --as)
-    #[arg(long, value_name = "NAME")]
-    name: Option<String>,
-    /// Treat `-` as this file: its extension picks the type, its directory resolves links, its base name is the name
-    #[arg(long = "as", value_name = "PATH")]
-    as_path: Option<PathBuf>,
-    /// Version-1 sidecar identifying the original containing document of stdin
-    #[arg(long, value_name = "PATH")]
-    source_context: Option<PathBuf>,
     /// Write to stdout instead of opening the interactive explorer (the style defaults to pretty on a terminal)
-    #[arg(long, conflicts_with = "tui")]
+    #[arg(long, help_heading = "Output", conflicts_with = "tui")]
     print: bool,
     /// Token-lean style, no colour; writes to stdout. The default without a terminal
-    #[arg(long, visible_alias = "no-pretty", conflicts_with_all = ["tui", "pretty"])]
+    #[arg(long, visible_alias = "no-pretty", help_heading = "Output", conflicts_with_all = ["tui", "pretty"])]
     plain: bool,
     /// Decorated style, coloured by the CLICOLOR rules; writes to stdout
-    #[arg(long, conflicts_with = "tui")]
+    #[arg(long, help_heading = "Output", conflicts_with = "tui")]
     pretty: bool,
     /// Open the interactive explorer, including through c-org-preview
-    #[arg(long, conflicts_with_all = ["print", "plain", "pretty", "bench"])]
+    #[arg(long, help_heading = "Output", conflicts_with_all = ["print", "plain", "pretty", "bench"])]
     tui: bool,
     /// Start at a raw line, Org ID, <<anchor>>, or matching heading (use line:, id:, heading: to disambiguate)
-    #[arg(long, value_name = "TARGET", conflicts_with_all = ["search", "bench"])]
+    #[arg(long, value_name = "TARGET", help_heading = "Navigation", conflicts_with_all = ["search", "bench"])]
     jump: Option<String>,
     /// Open with incremental search active and this query entered
-    #[arg(long, value_name = "QUERY", conflicts_with_all = ["jump", "print", "plain", "pretty", "bench"])]
+    #[arg(long, value_name = "QUERY", help_heading = "Navigation", conflicts_with_all = ["jump", "print", "plain", "pretty", "bench"])]
     search: Option<String>,
     /// Print the heading or source-symbol tree and exit
-    #[arg(long, conflicts_with_all = ["tui", "search", "bench"])]
+    #[arg(long, help_heading = "Navigation", conflicts_with_all = ["tui", "search", "bench"])]
     tree: bool,
     /// Narrow to the jump target's heading; interactive or printable
-    #[arg(long, requires = "jump", conflicts_with = "bench")]
+    #[arg(
+        long,
+        requires = "jump",
+        help_heading = "Navigation",
+        conflicts_with = "bench"
+    )]
     zoom: bool,
     /// Static preview width in terminal columns
-    #[arg(long, value_name = "COLUMNS")]
+    #[arg(long, value_name = "COLUMNS", help_heading = "Layout")]
     width: Option<usize>,
     /// Preferred paragraph width for Org and Markdown (capped at the viewport)
-    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column)]
+    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column, help_heading = "Layout")]
     fill_column: Option<usize>,
     /// Org paragraph width, overriding --fill-column
-    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column)]
+    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column, help_heading = "Layout")]
     org_fill_column: Option<usize>,
     /// Markdown paragraph width, overriding --fill-column
-    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column)]
+    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column, help_heading = "Layout")]
     markdown_fill_column: Option<usize>,
+    /// Directory that relative links resolve against for `-` (default: the current directory)
+    #[arg(long, value_name = "DIR", help_heading = "Standard input")]
+    cwd: Option<PathBuf>,
+    /// Document type of `-`: a MIME type such as text/markdown or a short name such as md (default: text/x-org)
+    #[arg(long, value_name = "TYPE", help_heading = "Standard input")]
+    mime: Option<String>,
+    /// Read standard input; the same as `-` as the FILE
+    #[arg(long, help_heading = "Standard input")]
+    stdin: bool,
+    /// Name of the `-` buffer wherever `*stdin*` would show (default: *stdin*, or the base name of --as)
+    #[arg(long, value_name = "NAME", help_heading = "Standard input")]
+    name: Option<String>,
+    /// Treat `-` as this file: its extension picks the type, its directory resolves links, its base name is the name
+    #[arg(long = "as", value_name = "PATH", help_heading = "Standard input")]
+    as_path: Option<PathBuf>,
+    /// Version-1 sidecar identifying the original containing document of stdin
+    #[arg(long, value_name = "PATH", help_heading = "Internal / developer")]
+    source_context: Option<PathBuf>,
     /// Time N plain renders (default: 1000)
-    #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "1000", conflicts_with = "tui")]
+    #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "1000", conflicts_with = "tui", help_heading = "Internal / developer")]
     bench: Option<usize>,
+    /// Inherited duplex JSONL controller socket; terminal input remains separate
+    #[arg(long, value_name = "FD", conflicts_with_all = ["tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width", "fill_column", "org_fill_column", "markdown_fill_column"], help_heading = "Internal / developer")]
+    frontend_fd: Option<i32>,
 }
 
 #[derive(Debug, Parser)]
@@ -188,9 +194,10 @@ enum PickType {
 #[derive(Debug, Parser)]
 #[command(
     name = "ov pick",
+    bin_name = "ov pick",
     styles = HELP_STYLES,
     about = "Pick files, directories or content-search locations; accepted results go to stdout",
-    after_help = "The UI uses the controlling terminal, including when stdout is redirected. Standard input is left unread. Tab toggles allowed selections; Enter first descends a focused directory, then accepts it from the narrowed root. M-x picker-accept accepts explicitly. Escape cancels. Use ./pick or -- pick to view a literal file named pick."
+    after_help = "The UI uses the controlling terminal, including when stdout is redirected; standard input is left unread. Tab toggles eligible selections. Enter descends a focused directory, then accepts it from the narrowed root; M-x picker-accept accepts explicitly. Escape cancels. Use ./pick or -- pick to view a literal file named pick."
 )]
 struct PickCli {
     /// Local directory to search (default: the current project or invocation directory)
@@ -335,26 +342,42 @@ fn parse_invocation(
         .get(1)
         .is_some_and(|target| target == "--help" || target == "-h")
     {
-        return Cli::try_parse_from(arguments).map(|args| (args, false));
+        return match peek_command().try_get_matches_from(arguments) {
+            Ok(_) => unreachable!("peek help should exit from Clap"),
+            Err(error) => Err(error),
+        };
     }
     let Some(target) = arguments.get(1) else {
-        use clap::CommandFactory;
-        return Err(Cli::command().error(
+        return Err(peek_command().error(
             clap::error::ErrorKind::MissingRequiredArgument,
             "peek needs TARGET and optionally FILE: ov peek TARGET [FILE] [OPTIONS]",
         ));
     };
     if target.as_encoded_bytes().starts_with(b"-") {
-        use clap::CommandFactory;
-        return Err(Cli::command().error(
+        return Err(peek_command().error(
             clap::error::ErrorKind::InvalidValue,
             "peek needs TARGET before options: ov peek TARGET [FILE] [OPTIONS]",
         ));
     }
     arguments.insert(1, OsString::from("--jump"));
-    let mut args = Cli::try_parse_from(arguments)?;
+    let matches = peek_command().try_get_matches_from(arguments)?;
+    let mut args = Cli::from_arg_matches(&matches)?;
     args.zoom = true;
     Ok((args, true))
+}
+
+/// Peek shares viewer options, but presents the target-first invocation that
+/// its admission parser accepts instead of the underlying --jump spelling.
+fn peek_command() -> clap::Command {
+    use clap::CommandFactory;
+    Cli::command()
+        .bin_name("ov peek")
+        .about("Narrow a document to a line, heading, anchor or Org ID")
+        .override_usage("ov peek TARGET [FILE] [OPTIONS]")
+        .before_help(None::<&str>)
+        .after_help(
+            "TARGET supplies --jump, and peek always enables --zoom. Only an Org ID may omit FILE. Lookup starts at the current Git root, or the current directory outside Git. Use ./peek or -- peek to open a literal file named peek.",
+        )
 }
 
 /// Include cwd itself: project_root's ordinary callers pass a file path.
@@ -1088,7 +1111,126 @@ mod tests {
         OutputStyle,
     };
     use crate::render::Decorations;
-    use clap::Parser;
+    use clap::{Command, CommandFactory, Parser};
+
+    fn help_text(mut command: Command, width: usize, long: bool) -> String {
+        let mut output = Vec::new();
+        command = command.term_width(width).color(clap::ColorChoice::Never);
+        if long {
+            command.write_long_help(&mut output).unwrap();
+        } else {
+            command.write_help(&mut output).unwrap();
+        }
+        ov_text::strip_ansi(&String::from_utf8(output).unwrap())
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn cli_help_groups_options_and_displays_commands_at_desktop_and_phone_widths() {
+        for width in [100, 54] {
+            for long in [false, true] {
+                let help = help_text(Cli::command(), width, long);
+                for command in [
+                    "ov peek TARGET [FILE] [OPTIONS]",
+                    "ov pick [DIR] [OPTIONS]",
+                    "ov fix-org-links [OPTIONS] [PATH...]",
+                    "Use ov peek --help, ov pick --help or ov fix-org-links --help",
+                    "Use ./peek, ./pick or ./fix-org-links",
+                ] {
+                    assert!(
+                        help.contains(command),
+                        "width={width}: missing {command:?}\n{help}"
+                    );
+                }
+                let headings = [
+                    "Output:",
+                    "Navigation:",
+                    "Layout:",
+                    "Standard input:",
+                    "Internal / developer:",
+                ];
+                let positions: Vec<_> = headings
+                    .iter()
+                    .map(|heading| {
+                        help.find(heading)
+                            .unwrap_or_else(|| panic!("missing {heading}\n{help}"))
+                    })
+                    .collect();
+                assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "{help}");
+                assert!(help.find("Commands:").unwrap() < positions[0], "{help}");
+                let internal = positions[4];
+                for option in ["--source-context", "--bench", "--frontend-fd"] {
+                    assert!(
+                        help.find(option)
+                            .is_some_and(|position| position > internal),
+                        "{option} should follow the internal heading\n{help}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn subcommand_help_uses_its_invocation_and_keeps_shared_options() {
+        for width in [100, 54] {
+            for long in [false, true] {
+                let pick = help_text(super::PickCli::command(), width, long);
+                assert!(pick.contains("Usage: ov pick"), "{pick}");
+                assert!(pick.contains("--query"), "{pick}");
+                assert!(pick.contains("--format"), "{pick}");
+                let fix = help_text(super::FixOrgLinksCli::command(), width, long);
+                assert!(fix.contains("Usage: ov fix-org-links"), "{fix}");
+                assert!(fix.contains("--dry-run"), "{fix}");
+                let peek = help_text(super::peek_command(), width, long);
+                assert!(
+                    peek.contains("Usage: ov peek TARGET [FILE] [OPTIONS]"),
+                    "{peek}"
+                );
+                assert!(peek.contains("--jump"), "{peek}");
+                assert!(!peek.contains("ov pick [DIR]"), "{peek}");
+                assert!(peek.contains("Only an Org ID may omit FILE"), "{peek}");
+                let peek_words = peek.split_whitespace().collect::<Vec<_>>().join(" ");
+                assert!(
+                    peek_words.contains("TARGET supplies --jump, and peek always enables --zoom."),
+                    "{peek}"
+                );
+            }
+        }
+        for help_flag in ["-h", "--help"] {
+            let peek_error =
+                super::parse_invocation(["ov", "peek", help_flag].map(std::ffi::OsString::from))
+                    .unwrap_err();
+            assert_eq!(peek_error.kind(), clap::error::ErrorKind::DisplayHelp);
+            assert!(peek_error
+                .to_string()
+                .contains("Usage: ov peek TARGET [FILE] [OPTIONS]"));
+        }
+        for help_flag in ["-h", "--help"] {
+            let error = super::parse_invocation(
+                ["ov", "peek", "42", "notes.org", help_flag].map(std::ffi::OsString::from),
+            )
+            .unwrap_err();
+            assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
+            assert!(error
+                .to_string()
+                .contains("Usage: ov peek TARGET [FILE] [OPTIONS]"));
+        }
+        let (literal, peek) = super::parse_invocation(
+            ["ov", "peek", "42", "--", "--help"].map(std::ffi::OsString::from),
+        )
+        .unwrap();
+        assert!(peek && literal.zoom);
+        assert_eq!(literal.jump.as_deref(), Some("42"));
+        assert_eq!(literal.files, [std::path::PathBuf::from("--help")]);
+        let pick_error = pick_invocation(&["ov", "pick", "--help"]).unwrap_err();
+        assert_eq!(pick_error.kind(), clap::error::ErrorKind::DisplayHelp);
+        assert!(pick_error.to_string().contains("Usage: ov pick"));
+        let fix_error = super::FixOrgLinksCli::try_parse_from(["ov", "--help"]).unwrap_err();
+        assert_eq!(fix_error.kind(), clap::error::ErrorKind::DisplayHelp);
+        assert!(fix_error.to_string().contains("Usage: ov fix-org-links"));
+    }
 
     #[test]
     fn file_location_admission_normalizes_all_paths_and_respects_explicit_targets() {
@@ -1404,7 +1546,13 @@ mod tests {
             vec!["ov", "peek", "x", "a.org", "--bench"],
             vec!["ov", "peek", "x", "a.org", "--jump", "y"],
         ] {
-            assert!(invocation(&arguments).is_err(), "{arguments:?}");
+            let error = invocation(&arguments).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("Usage: ov peek TARGET [FILE] [OPTIONS]"),
+                "{arguments:?}: {error}"
+            );
         }
         assert_eq!(
             invocation(&["ov", "peek", "--help"]).unwrap_err().kind(),

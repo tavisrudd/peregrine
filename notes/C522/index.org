@@ -29,10 +29,9 @@ The user requests clearer formatting and explanations in =ov -h=, especially
 for subcommands. Internal options such as =--frontend-fd= and =--bench= should
 move into a separate section so the initial listing serves human users.
 
-Current help presents viewer options in one long list and describes =peek=,
-=pick= and =fix-org-links= in a trailing paragraph. Subcommand help currently
-prints usage as =ov= rather than naming the subcommand, making invocation less
-clear. Inspect the existing parser and help generation before choosing a route.
+Help groups human options by task, keeps internal options in their own final
+section, and presents a command overview with examples. Subcommand usage names
+are explicit. The shared parser metadata remains the source of option help.
 
 * Scope and gate
 :PROPERTIES:
@@ -54,7 +53,9 @@ navigation, layout and stdin input, with internal/developer options last.
 A concise command overview and examples expose =peek=, =pick= and
 =fix-org-links= with their own help invocations. Subcommand usage names are
 explicit; =peek= help reuses the viewer parser with a target-first usage override.
-Literal subcommand filenames and parsing/exit semantics remain unchanged.
+Peek's ordinary normalized arguments use that same command metadata so help
+flags after TARGET also name peek. Literal subcommand filenames, accepted
+arguments and exit semantics remain unchanged.
 This bounded help patch may be prepared independently, with final integration
 after the earlier user requests.
 
@@ -65,13 +66,34 @@ filenames named like subcommands, exit statuses and documented option behavior
 working. Check both short and long help and ANSI-stripped output. Record the
 chosen section layout before implementing it.
 
-* TODO Clearer CLI help and separate internal options
+* DONE Clearer CLI help and separate internal options
 :PROPERTIES:
 :ID: org:01a13158-aaaa-74d7-9960-ca8aa5875270
 :ADDED: [2026-10-12 Mon 11:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 15:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
-Organize viewer help around human tasks, give each subcommand an accurate
-invocation and concise purpose, and separate internal options from the initial
-user-facing listing. Add meaningful help-output coverage and update affected
-documentation without duplicating command or option definitions.
+Help presents the command overview before the option sections and keeps
+examples at the end. Output, navigation, layout and standard-input options each
+have a section; internal/developer options follow them. Pick and link-maintenance
+help name their invocations. Peek borrows the viewer metadata with target-first
+usage and explains that TARGET supplies jump and zoom is implied.
+
+Independent review retained one Clap option authority and the existing manual
+subcommand admission. Peek normalization still inserts the target as jump and
+enables zoom; only its command presentation metadata differs. Both initial and
+trailing help flags use that metadata, while a literal =--help= filename after
+=--= remains a file. The unrelated source-guard false positive is recorded on
+[[file:../C529/index.org][the thread-name guard card]].
+
+Root short and long help, peek, pick and link-maintenance help were checked in
+private terminals at 100 and 54 columns. Opened screenshots show readable
+wrapping, colored headings and option labels, the initial command overview and
+the separate final internal section. Both initial and trailing peek help flags
+exit successfully; missing targets retain exit status 2 and identify peek's
+usage. Literal filenames and ordinary argument admission remain covered.
+Formatting, workspace tests and Clippy pass with no warnings.

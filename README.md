@@ -119,6 +119,13 @@ For printed output, `--width N` selects the available columns. Without it,
 `FZF_PREVIEW_COLUMNS` supplies that width minus four columns; otherwise the
 default is 76. The resulting width has a minimum of 12 columns.
 
+`ov -h` groups options by output, navigation, layout and standard input.
+Internal options such as `--frontend-fd`, `--source-context` and `--bench` appear
+in a separate final section. The command overview gives examples and directs
+you to `ov peek --help`, `ov pick --help` and `ov fix-org-links --help` for each
+command's options. Peek's target supplies `--jump`, and peek always enables
+`--zoom`.
+
 `--help` and usage errors are colored like cargo's on a terminal, and plain when
 the output is piped or `NO_COLOR` is set.
 
