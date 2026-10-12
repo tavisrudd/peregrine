@@ -406,6 +406,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-12 Mon 11:17] [[file:../C479/index.org][C479]] — Implemented and verified in fcf77faa.
 - [2026-10-12 Mon 11:49] [[file:../C433/index.org][C433]] — Implemented and verified in 0251dcdb.
 - [2026-10-12 Mon 12:40] [[file:../C523/index.org][C523]] — Implemented and verified in c657ffb2; terminal and release comparisons passed.
+- [2026-10-12 Mon 13:11] [[file:../C526/index.org][C526]] — Fixed and verified in 24b0a049; shell and real-terminal handoff checks passed.
 * meta
 :PROPERTIES:
 :LANE:     org-view
