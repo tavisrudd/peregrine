@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C524
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: support ov docs/context/background-work.org:396:19 and file:line arguments; take this immediately after the preceding shell location preservation/resume fix.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a1316d-d516-72fd-a728-06f170b8327d
+:ADDED: [2026-10-12 Mon 11:44]
+:END:
+#+title: C524 — Open file arguments with line and column suffixes
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1316d-d516-72fd-a728-06f07d8e5326
+:ADDED: [2026-10-12 Mon 11:44]
+:END:
+
+The user requests direct opening of =file:line= and =file:line:col=
+arguments, including =ov docs/context/background-work.org:396:19=. The viewer
+should open the file and land at its supplied source location. Take this card
+immediately after
+[[file:../C523/index.org][shell location preservation and resume]].
+
+Use the same location syntax emitted by picker text results and the shared
+navigation target contracts. The parser must keep the file path separate from
+the requested position and let the mode loader select the ordinary major mode.
+:PROPERTIES:
+:ID: org:01a1316d-d516-72fd-a728-06efcb5655b4
+:ADDED: [2026-10-12 Mon 11:44]
+:END:
+
+Expected paths are CLI file-argument admission, shared file/location parsing and
+initial navigation target application, focused tests, README/help and the
+[[file-rev:171a7a18:docs/context/file-info-and-external.org][CLI context]]. Read the navigation, source and position contexts for any
+landing capability changed. Select allowed paths before implementation. Reuse
+existing target parsing and producer-proved source-position landing rather than
+adding separate Org, Markdown and source jump implementations.
+
+Gate:
+- Both suffix forms open the actual file and land at the requested source
+  line, with the supplied column honored when present. Define one-based column
+  units consistently with emitted picker locations.
+- Cover Org, Markdown and source files, including wrapped text, Unicode and
+  folded or hidden targets, through shared position/navigation capabilities.
+- Preserve literal filenames with numeric colon suffixes, absolute and
+  relative paths, spaces, non-UTF-8 paths, multiple-file startup and existing
+  --jump behavior. Define ambiguous, invalid and out-of-range cases explicitly.
+- Keep file-type selection in the mode loader and preserve validated source
+  byte/affinity ownership instead of guessing a painted row or byte offset.
+- Add meaningful parser and initial-landing coverage, current CLI documentation
+  and help examples, and desktop/phone terminal checks. Compare affected
+  startup/input paths against a retained control.
+
+* TODO Open file arguments with line and column suffixes
+:PROPERTIES:
+:ID: org:01a1316d-d516-72fd-a728-06eed95036b4
+:ADDED: [2026-10-12 Mon 11:44]
+:END:
+
+Define file-argument suffix admission and literal-filename precedence, parse
+the location into the shared initial-target model, and open and land through
+the existing mode capabilities. Keep the line-only and line/column forms
+aligned with shell picker tokens, with regression and terminal evidence.
