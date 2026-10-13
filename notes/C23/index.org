@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C23
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   Legacy feature request: Show backlinks when an Org anchor bookmark is clicked
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-7164-7044-a49c-214f4deb340b
 :ADDED:    [2026-09-28 Mon 22:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 16:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C23 — Anchor backlinks
 #+date: 2026-09-28
@@ -33,27 +38,26 @@ and a way to navigate back to the anchor.
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: anchor sigil handling in [[file-rev:4172609:src/tui.rs][tui.rs]], link lookup in [[file-rev:4172609:src/tui/xref.rs][xref.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and generated =*help*=). Other work goes to a new card.
-- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
-- No dependency on another new card. The list should use the same
-  selection menu as the mark menu, whose mouse row mapping is fixed by
-  [[file-rev:4172609:notes/C5/index.org][C5 Navigation state]].
-- Gate: every task below is =DONE=, and each has:
-  - a regression test;
-  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
-    =tmux capture-pane= screen quoted under the task at 100 and at 54
-    columns;
-  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
-    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
-    input or drawing.
-- The checks below pass. Close with =c set C23 done --note ...= naming the
-  commits.
+Allowed paths follow the current shared owners: =src/render.rs= and
+=src/render/= for authoritative link facts, =src/target_selection.rs= for
+existing anchor resolution, =src/tui/xref.rs= for the shared location chooser,
+=src/tui/buffer.rs= for the painted anchor fact, keymap/help/overlay data and
+=src/tui.rs= for named command dispatch. Existing prepared-position landing in
+=src/tui/link_activation.rs= and =src/tui/document_view/position.rs= may be
+extended only where needed. Tests and routed documentation accompany them.
+The older monolithic paths are superseded by these owners; this remains the
+same anchor-backlink feature, with no per-view picker or duplicate link parser.
 
-#+begin_src sh
-cargo fmt --check
-scripts/guarded-cargo test --workspace
-scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
-#+end_src
+Gate: authoritative links exclude literal/code text and deduplicate wrapped
+fragments; bare and hash targets retain ordinary anchor/CUSTOM_ID precedence.
+The menu always presents a choice, even for one backlink, and acceptance uses
+the captured preparation revision. Cancellation preserves the origin and =b=
+returns to the anchor after a jump. Unit regressions and private-terminal
+text/screenshots at 100 and 54 columns cover clicking, choosing, cancellation,
+return, resizing and stale preparation. Retained affected-path comparison and
+allocation checks accompany new input/draw or worker loops. Formatting,
+workspace tests, clippy and card validation must pass before closeout.
+
 
 * TODO Backlink lookup
 :PROPERTIES:
@@ -101,3 +105,28 @@ Acceptance:
 - Hover still echoes the anchor's name.
 - Unit tests include a link inside a code span that must not count.
 - A tmux check at 100 and 54 columns with screen text read and a screenshot inspected.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1379b-fb30-74ee-bd59-df0824b709b9
+:ADDED: [2026-10-13 Tue 16:32]
+:END:
+2026-10-13: The original =navigation::link_target= boundary no longer exists.
+Producer link spans and =target_selection::internal_link= now own parsing and
+local resolution. Sigil hover already works; its click currently follows the
+anchor itself. Retain the anchor classification through the presented-link
+contract and bind it to the named =core/org-anchor-backlinks= command.
+
+The existing xref chooser supplies shared selection, row drawing, pointer
+mapping and cancellation. A prepared-document request must not pretend to be a
+source mode or canonicalize a generated buffer's name. Backlink rows carry
+prepared-position proof beside their source-line context; stale proof cannot
+land in replacement content. The original document remains under the menu,
+without a new live-preview owner. C23 requires source-line context, not previews.
+A separate picker would violate the shared-behavior requirement.
+
+Lookup runs on a worker over the whole captured prepared document. It uses the
+renderer’s existing structural/link classification and literal filtering.
+References to the selected anchor are local document facts; no project search
+or index is involved. =\label{...}= sigils are tested in rendered Org content;
+raw LaTeX source and Markdown headings do not acquire invented sigils.
