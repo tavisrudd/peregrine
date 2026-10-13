@@ -86,6 +86,50 @@ pub(crate) enum JumpTarget {
     Anchor(String),
 }
 
+pub(crate) fn parse_jump(input: &str) -> Result<JumpTarget, String> {
+    let input = input.trim();
+    if input.is_empty() {
+        return Err("--jump needs a line, Org ID, or heading".to_owned());
+    }
+    if input.starts_with("<<") && input.ends_with(">>") {
+        return (input.len() > 4)
+            .then(|| JumpTarget::Anchor(input[2..input.len() - 2].to_owned()))
+            .ok_or_else(|| "--jump <<anchor>> needs a name".to_owned());
+    }
+    if let Some(line) = input.strip_prefix("line:") {
+        return line
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|line| *line > 0)
+            .map(JumpTarget::Line)
+            .ok_or_else(|| "--jump line: needs a positive raw line number".to_owned());
+    }
+    if let Some(id) = input.strip_prefix("id:") {
+        let id = id.trim();
+        return (!id.is_empty())
+            .then(|| JumpTarget::Id(id.to_owned()))
+            .ok_or_else(|| "--jump id: needs an Org ID".to_owned());
+    }
+    if let Some(heading) = input.strip_prefix("heading:") {
+        let heading = heading.trim();
+        return (!heading.is_empty())
+            .then(|| JumpTarget::Heading(heading.to_owned()))
+            .ok_or_else(|| "--jump heading: needs text".to_owned());
+    }
+    if let Ok(line) = input.parse::<usize>() {
+        return (line > 0)
+            .then_some(JumpTarget::Line(line))
+            .ok_or_else(|| "--jump needs a positive raw line number".to_owned());
+    }
+    if input.starts_with("org:") {
+        return (input.len() > 4)
+            .then(|| JumpTarget::Id(input.to_owned()))
+            .ok_or_else(|| "--jump needs an Org ID after org:".to_owned());
+    }
+    Ok(JumpTarget::Heading(input.to_owned()))
+}
+
 /// A physical source location parsed from a file argument. Columns count
 /// Unicode scalar values, as picker text and JSONL results do.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -134,6 +178,40 @@ mod tests {
     use super::*;
     use crate::test_fixtures::FixtureDir;
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
+
+    #[test]
+    fn jump_parser_preserves_explicit_target_errors() {
+        for (query, message) in [
+            ("  ", "--jump needs a line, Org ID, or heading"),
+            ("<<>>", "--jump <<anchor>> needs a name"),
+            ("line:0", "--jump line: needs a positive raw line number"),
+            ("line:-1", "--jump line: needs a positive raw line number"),
+            ("id:  ", "--jump id: needs an Org ID"),
+            ("heading:  ", "--jump heading: needs text"),
+            ("org:", "--jump needs an Org ID after org:"),
+        ] {
+            assert_eq!(parse_jump(query).err().as_deref(), Some(message));
+        }
+        assert!(matches!(parse_jump(" line: 7 "), Ok(JumpTarget::Line(7))));
+    }
+
+    #[test]
+    fn jump_parser_supports_unambiguous_and_explicit_targets() {
+        assert!(matches!(parse_jump("42"), Ok(JumpTarget::Line(42))));
+        assert!(matches!(parse_jump("line:42"), Ok(JumpTarget::Line(42))));
+        assert!(matches!(parse_jump("org:abc"), Ok(JumpTarget::Id(id)) if id == "org:abc"));
+        assert!(matches!(parse_jump("id:custom"), Ok(JumpTarget::Id(id)) if id == "custom"));
+        assert!(
+            matches!(parse_jump("viewer TODO"), Ok(JumpTarget::Heading(text)) if text == "viewer TODO")
+        );
+        assert!(matches!(parse_jump("heading:42"), Ok(JumpTarget::Heading(text)) if text == "42"));
+        assert!(
+            matches!(parse_jump("<<needle>>"), Ok(JumpTarget::Anchor(anchor)) if anchor == "needle")
+        );
+        assert!(parse_jump("<<>>").is_err());
+        assert!(parse_jump("0").is_err());
+        assert!(parse_jump("id:").is_err());
+    }
 
     #[test]
     fn numeric_suffixes_defer_to_literal_files_and_keep_raw_path_bytes() {

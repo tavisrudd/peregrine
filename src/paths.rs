@@ -2,6 +2,7 @@
 //! terminal controls replaced) and resolving an input path, including the
 //! Org ID lookup below a directory.
 
+use crate::org_scan::org_id_in_file;
 use crate::tui;
 use std::ffi::OsString;
 use std::io;
@@ -311,7 +312,7 @@ pub(crate) fn resolve_input_path(
                 format!("{}: {error}", display_home_path(&candidate)),
             )
         })?;
-        if tui::org_id_in_file(&String::from_utf8_lossy(&bytes), id)? {
+        if org_id_in_file(&String::from_utf8_lossy(&bytes), id)? {
             found.push(candidate);
         }
         check()?;

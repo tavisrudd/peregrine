@@ -1,7 +1,7 @@
 //! Jump parsing and outline-ID interpretation.
 
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
-use crate::tui::{buffer::LandOnMark, initial_source_mark, parse_jump, App, SearchMode};
+use crate::tui::{buffer::LandOnMark, initial_source_mark, App, SearchMode};
 use std::path::Path;
 
 #[test]
@@ -96,24 +96,6 @@ fn initial_source_mark_at_virtual_eof_anchors_last_row_and_keeps_exact_end() {
         app.source_point().unwrap().byte(),
         app.buffer.prepared_document().len()
     );
-}
-
-#[test]
-fn jump_parser_supports_unambiguous_and_explicit_targets() {
-    assert!(matches!(parse_jump("42"), Ok(JumpTarget::Line(42))));
-    assert!(matches!(parse_jump("line:42"), Ok(JumpTarget::Line(42))));
-    assert!(matches!(parse_jump("org:abc"), Ok(JumpTarget::Id(id)) if id == "org:abc"));
-    assert!(matches!(parse_jump("id:custom"), Ok(JumpTarget::Id(id)) if id == "custom"));
-    assert!(
-        matches!(parse_jump("viewer TODO"), Ok(JumpTarget::Heading(text)) if text == "viewer TODO")
-    );
-    assert!(matches!(parse_jump("heading:42"), Ok(JumpTarget::Heading(text)) if text == "42"));
-    assert!(
-        matches!(parse_jump("<<needle>>"), Ok(JumpTarget::Anchor(anchor)) if anchor == "needle")
-    );
-    assert!(parse_jump("<<>>").is_err());
-    assert!(parse_jump("0").is_err());
-    assert!(parse_jump("id:").is_err());
 }
 
 #[test]

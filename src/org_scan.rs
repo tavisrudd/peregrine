@@ -21,6 +21,56 @@ use crate::folds::{DepthText, Fold, Folds};
 use crate::render::{starts_ascii_ci, TodoKeywords};
 use std::borrow::Cow;
 
+pub(crate) fn id_source_section<'a>(
+    source: &'a str,
+    wanted: &str,
+) -> std::io::Result<Option<&'a str>> {
+    property_source_section(source, "ID", wanted)
+}
+
+/// The section whose property drawer sets `property` to `wanted`: the
+/// heading's subtree, or the whole file for a drawer before the first
+/// heading (an org-roam file node). A value set twice is an error.
+pub(crate) fn property_source_section<'a>(
+    source: &'a str,
+    property: &str,
+    wanted: &str,
+) -> std::io::Result<Option<&'a str>> {
+    // The file itself is level 0: no heading closes its section.
+    let mut current = (0, 0);
+    let mut selected: Option<(usize, usize, Option<usize>)> = None;
+    for line in lines(source) {
+        match line.kind {
+            LineKind::Heading(heading) => {
+                if let Some((_, level, end)) = &mut selected {
+                    if end.is_none() && heading.level <= *level {
+                        *end = Some(line.offset);
+                    }
+                }
+                current = (line.offset, heading.level);
+            }
+            LineKind::Property { key, value }
+                if key.eq_ignore_ascii_case(property) && value == wanted =>
+            {
+                if selected.is_some() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        format!("Org ID {wanted:?} occurs more than once"),
+                    ));
+                }
+                selected = Some((current.0, current.1, None));
+            }
+            _ => {}
+        }
+    }
+    Ok(selected.map(|(start, _, end)| &source[start..end.unwrap_or(source.len())]))
+}
+
+/// Whether the canonical property scan finds one unambiguous Org ID.
+pub(crate) fn org_id_in_file(source: &str, wanted: &str) -> std::io::Result<bool> {
+    Ok(id_source_section(source, wanted)?.is_some())
+}
+
 /// What one source line is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LineKind<'a> {
@@ -1176,14 +1226,50 @@ pub(crate) fn block_ranges(source: &str) -> Vec<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::{
-        element_at, entry_shows_text, fold_hides, lines, list_items, startup_visibility, Heading,
-        LineKind, ListItem,
+        element_at, entry_shows_text, fold_hides, id_source_section, lines, list_items,
+        startup_visibility, Heading, LineKind, ListItem,
     };
     use crate::folds::Fold;
     use crate::mode::Element;
 
     fn kinds(source: &str) -> Vec<LineKind<'_>> {
         lines(source).map(|line| line.kind).collect()
+    }
+
+    #[test]
+    fn property_sections_preserve_file_nodes_and_unicode_subtree_boundaries() {
+        let source = ":PROPERTIES:\n:id: file-node\n:END:\n* Café\n:PROPERTIES:\n:CUSTOM_ID: café\n:END:\nBody.\n** Child\nText.\n* After\n";
+        assert_eq!(
+            id_source_section(source, "file-node").unwrap(),
+            Some(source)
+        );
+        assert_eq!(
+            super::property_source_section(source, "custom_id", "café").unwrap(),
+            Some("* Café\n:PROPERTIES:\n:CUSTOM_ID: café\n:END:\nBody.\n** Child\nText.\n")
+        );
+        let duplicate = format!("{source}:PROPERTIES:\n:ID: file-node\n:END:\n");
+        assert_eq!(
+            super::org_id_in_file(&duplicate, "file-node")
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+    }
+
+    #[test]
+    fn fast_id_lookup_uses_properties_and_rejects_duplicate_ids() {
+        let source = "* Literal\n#+begin_src org\n:PROPERTIES:\n:ID: org:wanted\n:END:\n#+end_src  \n* Real\n:PROPERTIES:\n:ID: org:wanted\n:END:  \nBody.\n* Later\nOther.\n";
+        let section = id_source_section(source, "org:wanted").unwrap().unwrap();
+        assert_eq!(
+            section,
+            "* Real\n:PROPERTIES:\n:ID: org:wanted\n:END:  \nBody.\n"
+        );
+        assert!(id_source_section(source, "org:missing").unwrap().is_none());
+        let duplicate = format!("{source}* Duplicate\n:PROPERTIES:\n:ID: org:wanted\n:END:\n");
+        assert!(id_source_section(&duplicate, "org:wanted")
+            .unwrap_err()
+            .to_string()
+            .contains("more than once"));
     }
 
     #[test]

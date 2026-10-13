@@ -539,10 +539,6 @@ pub(super) fn buffer_outline_items(
     items
 }
 
-pub(crate) fn org_id_in_file(source: &str, wanted: &str) -> io::Result<bool> {
-    Ok(id_source_section(source, wanted)?.is_some())
-}
-
 /// The tree of `source`'s `outline`. Each heading line renders with its
 /// literal spans from `literals` and the document's TODO keywords `todo`,
 /// so a title shows as it does in the view.

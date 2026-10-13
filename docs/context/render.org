@@ -477,7 +477,10 @@ inputs count toward the query byte budget.
   unresolved and relative external targets retain their origin gate. Registered
   provider resolution retains precedence.
 - =src/org_scan.rs=: the one Org line scanner (headings, property drawers, blocks) for
-  every text lookup that runs without a full parse; follows the renderer's rules. Also
+  every text lookup that runs without a full parse; follows the renderer's rules.
+  =property_source_section= and =id_source_section= select a heading subtree or
+  file-level property node and reject duplicate values. =org_id_in_file= uses
+  that same scan for filesystem candidate validation without preparing a view. Also
   =startup_visibility=, a buffer's first folds from =#+STARTUP:= and =:VISIBILITY:=,
   and =element_at= and =list_items=, the element on a line and a plain list item's
   extent and sub-items, which Org and Markdown answer through the =Elements=

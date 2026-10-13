@@ -106,7 +106,7 @@ The order below combines bounded extractions with their existing semantic
 prerequisites. Predecessor gates must pass before dependent work starts;
 parked ownership redesigns retain their current status.
 
-- [[file:../C532/index.org][C532]] — Separate prepared target selection and headless output.
+- [[file:../C532/index.org][C532]] — Separate prepared target selection and headless output; shared tree extraction awaits scope approval.
 - [[file:../C533/index.org][C533]] — Extract shared pulse and frame echo composition.
 - [[file:../C534/index.org][C534]] — Separate session bootstrap and terminal cleanup.
 - [[file:../C535/index.org][C535]] — Extract complete-frame presentation transaction; after C533 and C534.

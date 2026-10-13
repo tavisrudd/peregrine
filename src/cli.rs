@@ -51,7 +51,7 @@ fn initial_target(
     Ok(args
         .jump
         .as_deref()
-        .map(tui::parse_jump)
+        .map(crate::navigation_target::parse_jump)
         .transpose()?
         .map(InitialTarget::Jump)
         .or_else(|| args.search.clone().map(InitialTarget::Search))
@@ -415,7 +415,9 @@ impl Cli {
         if self.files.len() > 1 {
             return Err("peek accepts one FILE: ov peek TARGET [FILE] [OPTIONS]".to_owned());
         }
-        let target = tui::parse_jump(self.jump.as_deref().expect("peek supplies --jump"))?;
+        let target = crate::navigation_target::parse_jump(
+            self.jump.as_deref().expect("peek supplies --jump"),
+        )?;
         if self.files.is_empty() {
             if let Some(option) = self.stdin_only_option() {
                 return Err(format!("{option} needs - or --stdin (standard input)"));
@@ -752,7 +754,9 @@ pub(crate) fn run() {
     if input_file != Path::new("-") && args.stdin_only_option().is_none() {
         let directory = std::path::absolute(input_file).unwrap_or_else(|_| input_file.clone());
         let id_lookup = matches!(
-            args.jump.as_deref().map(tui::parse_jump),
+            args.jump
+                .as_deref()
+                .map(crate::navigation_target::parse_jump),
             Some(Ok(crate::navigation_target::JumpTarget::Id(_)))
         );
         if directory.is_dir() && args.files.len() > 1 {

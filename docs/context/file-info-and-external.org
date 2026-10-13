@@ -67,7 +67,9 @@ argument definitions and enables zoom after successful typed conversion.
   correspondence before the generic mark landing capability admits them.
   Initial jump/search values come from
   [[file-rev:09400925:src/navigation_target.rs][src/navigation_target.rs]]; the existing
-  parser, input resolver and viewer adapters keep their behavior and authority.
+  module owns the jump parser. The input resolver validates raw Org IDs through
+  =org_scan::org_id_in_file=; filesystem policy and viewer adapters retain their
+  behavior and authority.
   Viewer and printed documents use the mode preparation envelope. Interactive
   viewing, including TTY =peek=, and =--tree= request canonical structural facts
   on the initial worker. Ordinary printed output and noninteractive =peek=

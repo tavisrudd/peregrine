@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C532
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13267-1152-725f-8e77-4c07923cb937
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 17:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → WAITING [2026-10-12 Mon 18:03]
+  Note: Shared tree extraction needs approval for five dependency files; neutral jump grammar and raw ID queries are verified.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C532 — Separate prepared target selection and headless output
 #+date: 2026-10-12
@@ -80,3 +89,36 @@ IDs, code references, zoom, Unicode boundaries and relative origins. Exercise
 interactive target landing against the same prepared facts. Stop when headless
 selection and output can run without TUI state. This does not redesign filesystem
 resolution, C344 admission, or the already delivered location suffix parser.
+
+The remaining extraction needs shared tree contracts outside the original
+scope: =src/render.rs=, =src/tui/outline_tree.rs=, =src/tui/motion.rs= and
+=src/tui/window.rs=. Removing the worker forwarding chain also needs
+=src/tui/async_open.rs= to remove its unused re-export. The existing worker
+forwarding and import allowance remain until that scope decision is answered.
+Do not copy tree containment, tree row formatting or the window width rule
+into the headless adapter to avoid these dependencies.
+
+** DONE Jump grammar and raw ID queries
+:PROPERTIES:
+:ID: org:01a132c7-314d-7234-b717-a485db974d90
+:ADDED: [2026-10-12 Mon 18:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 18:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+The jump grammar and raw Org property selection now have neutral owners.
+CLI parses through =navigation_target::parse_jump=; filesystem ID validation
+and viewer link selection share the existing =org_scan= property query.
+These moves retain parser errors, file-level IDs, literal-block exclusion and
+duplicate-ID rejection without constructing a prepared view per candidate.
+Independent review found no behavior change or additional scan work.
+
+
+Retained-control output and error comparisons agree for tree output, heading
+zoom, file-level IDs and absent IDs at widths 54 and 100. This slice moves
+existing parsing and scan bodies without changing the rendering or application
+path; the affected-path performance comparison remains at the shared-tree gate.
+
+Workspace tests, formatting and warning-free Clippy pass for this slice.

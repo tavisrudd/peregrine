@@ -7,6 +7,7 @@ use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::list_item_indent;
+use crate::org_scan::{id_source_section, property_source_section};
 use crate::paths::display_home_path;
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view_with_source_highlighting,
@@ -128,7 +129,6 @@ use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
 use confirm::{Answer, ConfirmAction, Confirmation, Response as ConfirmResponse, Tick};
 use current_line::{CurrentLine, CurrentLineHighlight, CurrentLineOptions, LineContext};
-pub(crate) use document_outline::org_id_in_file;
 use document_outline::{
     buffer_outline_items, build_tree_outline, colored_outline_path, outline_items,
     prepared_outline_items, prepared_outline_items_checked, OutlineItem, TreeOutline,
@@ -209,50 +209,6 @@ fn eof_max_top(start: usize, end: usize, viewport: usize) -> usize {
     end.saturating_sub(viewport.saturating_sub(blank))
         .max(start)
         .min(end.saturating_sub(1).max(start))
-}
-
-pub(super) fn parse_jump(input: &str) -> Result<JumpTarget, String> {
-    let input = input.trim();
-    if input.is_empty() {
-        return Err("--jump needs a line, Org ID, or heading".to_owned());
-    }
-    if input.starts_with("<<") && input.ends_with(">>") {
-        return (input.len() > 4)
-            .then(|| JumpTarget::Anchor(input[2..input.len() - 2].to_owned()))
-            .ok_or_else(|| "--jump <<anchor>> needs a name".to_owned());
-    }
-    if let Some(line) = input.strip_prefix("line:") {
-        return line
-            .trim()
-            .parse::<usize>()
-            .ok()
-            .filter(|line| *line > 0)
-            .map(JumpTarget::Line)
-            .ok_or_else(|| "--jump line: needs a positive raw line number".to_owned());
-    }
-    if let Some(id) = input.strip_prefix("id:") {
-        let id = id.trim();
-        return (!id.is_empty())
-            .then(|| JumpTarget::Id(id.to_owned()))
-            .ok_or_else(|| "--jump id: needs an Org ID".to_owned());
-    }
-    if let Some(heading) = input.strip_prefix("heading:") {
-        let heading = heading.trim();
-        return (!heading.is_empty())
-            .then(|| JumpTarget::Heading(heading.to_owned()))
-            .ok_or_else(|| "--jump heading: needs text".to_owned());
-    }
-    if let Ok(line) = input.parse::<usize>() {
-        return (line > 0)
-            .then_some(JumpTarget::Line(line))
-            .ok_or_else(|| "--jump needs a positive raw line number".to_owned());
-    }
-    if input.starts_with("org:") {
-        return (input.len() > 4)
-            .then(|| JumpTarget::Id(input.to_owned()))
-            .ok_or_else(|| "--jump needs an Org ID after org:".to_owned());
-    }
-    Ok(JumpTarget::Heading(input.to_owned()))
 }
 
 #[derive(Clone, Copy)]
@@ -3323,49 +3279,6 @@ pub(crate) fn org_file_search_target(
             search,
         )?))),
     }
-}
-
-fn id_source_section<'a>(source: &'a str, wanted: &str) -> io::Result<Option<&'a str>> {
-    property_source_section(source, "ID", wanted)
-}
-
-/// The section whose property drawer sets `property` to `wanted`: the
-/// heading's subtree, or the whole file for a drawer before the first
-/// heading (an org-roam file node). A value set twice is an error.
-fn property_source_section<'a>(
-    source: &'a str,
-    property: &str,
-    wanted: &str,
-) -> io::Result<Option<&'a str>> {
-    use crate::org_scan::LineKind;
-    // The file itself is level 0: no heading closes its section.
-    let mut current = (0, 0);
-    let mut selected: Option<(usize, usize, Option<usize>)> = None;
-    for line in crate::org_scan::lines(source) {
-        match line.kind {
-            LineKind::Heading(heading) => {
-                if let Some((_, level, end)) = &mut selected {
-                    if end.is_none() && heading.level <= *level {
-                        *end = Some(line.offset);
-                    }
-                }
-                current = (line.offset, heading.level);
-            }
-            LineKind::Property { key, value }
-                if key.eq_ignore_ascii_case(property) && value == wanted =>
-            {
-                if selected.is_some() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("Org ID {wanted:?} occurs more than once"),
-                    ));
-                }
-                selected = Some((current.0, current.1, None));
-            }
-            _ => {}
-        }
-    }
-    Ok(selected.map(|(start, _, end)| &source[start..end.unwrap_or(source.len())]))
 }
 
 /// The subtree of the first heading matching `query`. Titles are split as

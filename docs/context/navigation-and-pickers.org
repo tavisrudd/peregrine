@@ -43,8 +43,9 @@ URL, editor and unsupported-link policies retain the origin.
 
 * Modules
 - [[file-rev:09400925:src/navigation_target.rs][src/navigation_target.rs]]: initial jump/search/source intents shared by CLI, paths
-  and viewer consumers. Parsing, file/ID lookup, source narrowing and target
-  application retain their existing owners. Unresolved intents prove no position
+  and viewer consumers, including the shared =parse_jump= grammar. Raw Org ID
+  lookup uses the canonical =org_scan= property query; filesystem resolution,
+  source narrowing and target application retain their existing owners. Unresolved intents prove no position
   or installation authority. Loading workers return =ResolvedSource= with an
   exact resource position and, for documents, producer-proved prepared
   correspondence. Startup converts this proof to the existing =FileMark= and

@@ -13,7 +13,7 @@ fn text_scanners_agree_with_the_renderer_on_drawers_blocks_and_titles() {
     assert_eq!(section, "* B\nB body\n");
     // A file-level drawer (an org-roam file node) names the whole file.
     let roam = ":PROPERTIES:\n:ID: file-node\n:END:\n#+title: Node\n* H\n";
-    assert!(crate::tui::org_id_in_file(roam, "file-node").unwrap());
+    assert!(crate::org_scan::org_id_in_file(roam, "file-node").unwrap());
     assert_eq!(
         crate::tui::zoom_source_section(roam, &jump(JumpTarget::Id("file-node".into()))).unwrap(),
         roam
@@ -245,26 +245,6 @@ fn zoom_section_finds_anchor_and_ignores_heading_text_inside_blocks() {
 }
 
 #[test]
-fn fast_id_lookup_uses_properties_and_rejects_duplicate_ids() {
-    let source = "* Literal\n#+begin_src org\n:PROPERTIES:\n:ID: org:wanted\n:END:\n#+end_src  \n* Real\n:PROPERTIES:\n:ID: org:wanted\n:END:  \nBody.\n* Later\nOther.\n";
-    let section = crate::tui::id_source_section(source, "org:wanted")
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        section,
-        "* Real\n:PROPERTIES:\n:ID: org:wanted\n:END:  \nBody.\n"
-    );
-    assert!(crate::tui::id_source_section(source, "org:missing")
-        .unwrap()
-        .is_none());
-    let duplicate = format!("{source}* Duplicate\n:PROPERTIES:\n:ID: org:wanted\n:END:\n");
-    assert!(crate::tui::id_source_section(&duplicate, "org:wanted")
-        .unwrap_err()
-        .to_string()
-        .contains("more than once"));
-}
-
-#[test]
 fn targeted_first_view_preserves_source_position_and_fold_on_full_stage() {
     let mut source = String::new();
     for index in 0..120 {
@@ -322,13 +302,15 @@ fn unterminated_block_ends_at_next_heading_everywhere() {
 
 #[test]
 fn jump_prefixes_ignore_spaces_after_the_colon() {
-    assert!(matches!(crate::tui::parse_jump("id: org:x"), Ok(JumpTarget::Id(id)) if id == "org:x"));
+    assert!(
+        matches!(crate::navigation_target::parse_jump("id: org:x"), Ok(JumpTarget::Id(id)) if id == "org:x")
+    );
     assert!(matches!(
-        crate::tui::parse_jump("line: 7"),
+        crate::navigation_target::parse_jump("line: 7"),
         Ok(JumpTarget::Line(7))
     ));
     assert!(matches!(
-        crate::tui::parse_jump("heading: B"),
+        crate::navigation_target::parse_jump("heading: B"),
         Ok(JumpTarget::Heading(text)) if text == "B"
     ));
 }
