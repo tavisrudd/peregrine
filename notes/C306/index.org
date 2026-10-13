@@ -164,11 +164,39 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Zoxide menu and suspended caller                         | Frame overlay with initiating WindowRef         | Guards reject stale work; cancellation restores caller. Standalone policy and collection stay on the window.        |
 | Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                    | Input, display and echo state belong to the explicit frame.                                                         |
 | Prefix menu text, measured layout, page and help state   | FrameDisplay                                    | Keymap generation, WindowRef, dimensions and faces invalidate the cache; cancellation revokes panel eligibility.    |
-| Pending file-link resolution and editor handoff          | Frame runner through its owned OpenJob          | Immutable window/runtime/content guards admit effects; input, replacement and close cancel owned work.              |
+| Pending file-link resolution and editor handoff          | Navigation through its owned OpenJob            | Immutable window/runtime/content guards admit effects; input, replacement and close cancel owned work.              |
 | Accepted other-window link replay                        | FrameInput                                      | Captured link, runtime and projection proof apply once; replacement and failed presentation revoke eligibility.     |
 | Accepted parked-window link witnesses                    | FrameDisplay                                    | Successful presentation commits runtime and projection proof; replacement, geometry changes and close revoke it.    |
 | Buffer retention, global marks, log and file observation | SessionRuntime                                  | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                        |
 | Launch filesystem defaults                               | SessionRuntime and immutable generated resource | Captured once; opening, refresh and file/mark previews preserve directory policy independently of physical origins. |
+
+The [[file:../C536/index.org][readiness extraction]] retains the existing session
+and selected-window constraints. Navigation owns the initial-source job, ordered
+background CLI admission and latest OpenJob slot. Only the currently held
+WorkerJob slot is polled; replacing it drops and cancels the old worker. Prepared
+resources, link origins and reload guards retain their existing revision/runtime
+checks. The UI applies each eligible result once; Navigation closure also drops
+and cancels its jobs. Initial source
+geometry retries preserve the prepared resource and mark before installation.
+Background admission preserves reservation order and never selects a window.
+
+The PendingVisit slot remains a root selected-window coordinator under C383;
+Navigation owns its collection, resize retry, guarded publication and return
+restoration. Entry Opening retains its root coordinator under C383 and C405,
+because it can precede an EntryWindow. Its BufferKey and WindowRef authorize
+collection; overlay replacement or owner mismatch drops its worker. No new
+request generation or parked-window job owner is introduced. FrameDisplay owns
+the selected-source styling hold clock, preserving reset and timeout policy;
+frame replacement drops it. FrameRuntime composes owner deadlines without
+another clock, queue, cache, input stream or publication authority.
+
+#+begin_example
+SessionRuntime
+  Navigation: initial-source, startup buffers, latest OpenJob
+  FrameRuntime: composition of existing owner deadlines
+    FrameDisplay: selected-source styling hold clock
+Runner coordinators: PendingVisit -> Navigation; Opening -> entry owner
+#+end_example
 
 The [[file:../C362/index.org][shared command route]] retains frame-owned input
 admission and delayed FIFO state. Its resolved invocation is temporary command

@@ -461,14 +461,8 @@ mod tests {
             run_waiting_command(&mut nav, &document, None, screen),
             (true, Some((ViewCommand::PopMark, None)))
         );
-        let mut pending_source_open = None;
         let mut pending_visit = None;
-        crate::tui::run_pop_mark(
-            &mut nav,
-            &mut pending_source_open,
-            &mut pending_visit,
-            screen,
-        );
+        crate::tui::run_pop_mark(&mut nav, &mut pending_visit, screen);
         assert_eq!(nav.app.current_mark(), Some(first));
         assert_eq!(nav.app.folded, folded, "late fold was not reinterpreted");
     }

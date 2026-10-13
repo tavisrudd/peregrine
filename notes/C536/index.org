@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C536
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13267-158f-7251-bfb0-c147fc37b5ed
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 11:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C536 — Place pending operations and readiness with their owners
 #+date: 2026-10-12
@@ -63,10 +68,15 @@ input comparison, warm-path allocation regressions and desktop/phone terminal
 checks with opened screenshots. Owner changes may update the C306 ledger and
 routing updates may touch AGENTS.md and performance.org.
 
-* TODO Place pending operations and readiness with their owners
+* DONE Place pending operations and readiness with their owners
 :PROPERTIES:
 :ID: org:01a13267-158f-7251-bfb0-c14470f11da7
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 11:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Finish in at most three domain batches after reviewing a field inventory:
@@ -82,3 +92,144 @@ or resurrects a dead owner. New warm polling must not allocate. Stop when the
 runner calls owner-specific readiness operations and no longer owns the migrated
 records; any retained C383/C405 coordinator record has an explicit debt note.
 Scheduler redesign and a second queue are out of scope.
+
+** Owner boundaries
+:PROPERTIES:
+:ID: org:01a1368c-a75f-77de-a783-d25041f3f5f1
+:ADDED: [2026-10-13 Tue 11:35]
+:END:
+
+Navigation owns the initial-source job, ordered background CLI buffers and the
+latest OpenJob slot. Its private readiness child collects each result once;
+initial source geometry retries retain the prepared view and mark. OpenReady
+carries the existing note through chained opens, while link classification,
+frame placement and controller admission stay at their previous runner site.
+
+The pending visit and entry opening remain explicit runner coordinators under
+[[file:../C383/index.org][equal window ownership]] and
+[[file:../C405/index.org][directory integration]]. Navigation owns visit
+collection, geometry retry and guarded return/reload publication; the runner
+keeps survey continuation, frame fitting and controller notices. Opening owns
+collection and cancellation for overlay replacement or an invalid origin/window.
+Neither retained coordinator is claimed as a migrated per-window field.
+
+FrameDisplay owns the selected-source styling hold clock. The existing styling
+policy is written once and borrows that clock; documents retain their own code
+highlighting hold. Covering overlays preserve the selected-source clock, and
+selecting a document resets it. FrameRuntime composes existing owner deadlines.
+The frontend adapter supplies backlog and shutdown-drain facts; busy, stale-target
+and single-request policy stay in the session runner. No second queue, generic
+pending bag, new worker, cache owner or scheduling phase is introduced.
+
+The [[file:../C306/index.org][ownership ledger]] records mutation authority,
+identities and lifetimes. WorkerJob replacement cancels the previous request;
+Navigation closure drops its owned jobs. Link origins and reload guards retain
+the existing resource/runtime checks. Entry collection validates BufferKey and
+WindowRef, with no new request generation or parked-window job state.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a1368c-a75f-77de-a783-d24f0c40d1c0
+:ADDED: [2026-10-13 Tue 11:35]
+:END:
+
+Independent field-authority and source reviews found no material issue.
+Formatting, full workspace tests and Clippy pass with zero warnings. New
+regressions cover allocation-free idle owner polling, empty and one-shot
+completion, latest-open cancellation, failed return publication and overdue
+owner deadlines. Existing stage wake, original-key replay and held-follower
+regressions remain intact. No polling or continue boundary changes order.
+
+Controller and event-loop checks pass at widths 100 and 54, including startup
+busy/ready transitions, source/Org/Markdown admission, cancellation, disconnect,
+shutdown, failed reads and timeouts. Private-terminal checks with opened
+screenshots verify multi-file source startup, ordered background admissions,
+buffer switch and return, document/source links, search through resize, folding
+and the directory launcher. All private viewers and the terminal server stopped
+when validation finished.
+
+** Retained comparison
+:PROPERTIES:
+:ID: org:01a13692-09da-7262-a0a2-1e9c7c871d2a
+:ADDED: [2026-10-13 Tue 11:41]
+:END:
+
+The affected readiness and input comparison is neutral. Both release arms use
+Rust 1.99.0 and the same retained build directory: clean control =67af737a= and
+this source change on that revision. The dirty candidate includes unrelated
+=notes/C516/index.org=, preserved and excluded from this task's commits.
+
+Six interleaved rounds with an A/A null, six path layouts, CPU 18, ASLR disabled
+and all counters fully enabled compared decorated default-face output at widths
+100 and 54. The [[file-rev:67af737a:tests/corpus/performance.org][frozen performance corpus]] has SHA-256
+=31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=.
+Instruction medians are 1.00052 and 1.00044, inside the control's layout variation;
+null medians are 1.00003 and 0.99966. Output matches. Cycle ranges vary with
+scheduling and do not establish a change.
+
+The retained source-scroll sweep uses [[file-rev:c6416e1d:src/tui.rs][the frozen source baseline]] at
+100 by 30 and 54 by 30. All arms retain parity with no failures. Median frame
+costs remain comparable, from 25 to 33 microseconds; occasional cold frames over
+budget also occur in the null. This guards adjacent drawing, rather than timing
+controller or return publication directly.
+
+The picker workload uses 200 files, 100 repeated lines per file and 30 Down keys
+at twelve-millisecond intervals. All arms coalesce 18 selections and display ten
+intermediate previews at each width. Paired p95 key-latency medians are 0.99331 at
+100 columns and 0.92928 at 54; their ranges overlap null medians 0.97139 and
+0.98238. Final-preview ranges also overlap the null. Desktop listing readiness
+is 36.48 to 37.07 milliseconds, a small observed increase; phone readiness is
+70.89 to 70.64 milliseconds. These wall observations include scheduling and
+observer cost and establish neither a speedup nor a material regression.
+
+Release scroll and stage replay at widths 100 and 54 recognized every row and
+found no row mismatches. Markdown and ordinary scrolling have no findings.
+Org staging retains the control's 49 missing current-line markers at desktop
+width and 46 at phone width, with no other findings or held stage headers.
+Candidate scrolling records one permitted held header at each width; the control
+records none. This is baseline observer coverage, not a clean all-stage pass.
+
+The comparison completed within the first hour of the bounded owner extraction.
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1367a-5523-73e3-95af-61a4ddd4a048
+:ADDED: [2026-10-13 Tue 11:15]
+:END:
+[2026-10-13 Tue] Current-code authority review after C367.
+
+The finite inventory can finish in three bounded domain batches. Navigation
+owns the launch source job, extra-file admission and the latest OpenJob slot.
+Its operations collect immutable worker results without moving their current
+runner admission points. Source opening remains a single session-coordinated
+slot; it does not become a job on every parked window.
+
+The pending visit stays an explicit selected-window coordinator under C383.
+Navigation will own its polling, resize retry, return restoration and reload
+publication through one bounded operation. Moving the slot would require
+changing survey's caller contract or adding forwarding shims without improving
+its authority. Entry opening likewise keeps its coordinator slot under C383
+and C405; its existing owner will collect or cancel at the same early poll site.
+FrameDisplay owns the selected-source styling hold timer, including its existing
+reset and timeout rules. No per-source hold timer is introduced.
+
+The last batch extracts frontend shutdown and backlog facts and composes owner
+deadlines at the existing late-readiness site. Busy, stale-target and single-request
+admission remain session policy. No polling site, continue boundary, worker,
+queue, stage wait or original-key replay changes ordering.
+
+Acceptance reuses the C517/C518 ordering and existing startup, return, reload,
+entry and controller lifecycle regressions. Add coverage for owner idle and
+empty-result polling without allocation, supersession or invalid owners, and
+actual controller/terminal behavior at widths 100 and 54. Retain the clean
+67af737a control for all batches; expected hot-path cost is neutral, with the
+same polls and deadlines and no extra scan or allocation.
+
+The FrameDisplay constructor in src/tui/bootstrap.rs needs only the new timer's
+None initialization; this is wiring for the inventoried frame field, with no
+change to bootstrap behavior or admission. The pending initial-source transfer
+remains immediately after bootstrap in the runner.
+
+Readiness regression callers in src/tui/tests/highlight.rs and the test section
+of src/tui/visibility_dispatch.rs follow the moved owner APIs. No visibility
+command production behavior changes. The implementation uses one coherent
+integration of the three planned domain batches.

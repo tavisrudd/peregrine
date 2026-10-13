@@ -365,7 +365,7 @@ fn a_source_frame_is_held_after_a_jump_until_its_rows_are_coloured() {
     let wait =
         |nav: &mut crate::tui::navigation::Navigation, since: &mut Option<Instant>, at: Instant| {
             let deadline = Instant::now() + Duration::from_secs(30);
-            while crate::tui::hold_window_frame(nav, &Overlay::None, since, at) {
+            while crate::tui::frame_state::hold_window_frame(nav, &Overlay::None, since, at) {
                 assert!(Instant::now() < deadline, "the rows were never coloured");
                 std::thread::sleep(Duration::from_millis(1));
             }
@@ -384,10 +384,10 @@ fn a_source_frame_is_held_after_a_jump_until_its_rows_are_coloured() {
     assert!(!view.previewing());
     assert!(!view.first_viewport_ready(), "the end is not coloured yet");
     let now = Instant::now();
-    assert!(crate::tui::hold_window_frame(
+    assert!(crate::tui::frame_state::hold_window_frame(
         &mut nav, &overlay, &mut since, now
     ));
-    assert!(crate::tui::hold_window_frame(
+    assert!(crate::tui::frame_state::hold_window_frame(
         &mut nav,
         &overlay,
         &mut since,
@@ -395,7 +395,7 @@ fn a_source_frame_is_held_after_a_jump_until_its_rows_are_coloured() {
     ));
     // The file info page covers the window: nothing to hold.
     let info = Overlay::FileInfo(crate::tui::file_info::FileInfo::open(path.clone(), None));
-    assert!(!crate::tui::hold_window_frame(
+    assert!(!crate::tui::frame_state::hold_window_frame(
         &mut nav, &info, &mut since, now
     ));
     wait(&mut nav, &mut since, now);
@@ -410,10 +410,10 @@ fn a_source_frame_is_held_after_a_jump_until_its_rows_are_coloured() {
     // for at most the limit.
     view.go_to(8_000);
     let now = Instant::now();
-    assert!(crate::tui::hold_window_frame(
+    assert!(crate::tui::frame_state::hold_window_frame(
         &mut nav, &overlay, &mut since, now
     ));
-    assert!(!crate::tui::hold_window_frame(
+    assert!(!crate::tui::frame_state::hold_window_frame(
         &mut nav,
         &overlay,
         &mut since,
@@ -421,7 +421,7 @@ fn a_source_frame_is_held_after_a_jump_until_its_rows_are_coloured() {
     ));
     // Once coloured, the hold forgets when it started.
     wait(&mut nav, &mut since, now);
-    assert!(!crate::tui::hold_window_frame(
+    assert!(!crate::tui::frame_state::hold_window_frame(
         &mut nav,
         &overlay,
         &mut since,
@@ -432,7 +432,8 @@ fn a_source_frame_is_held_after_a_jump_until_its_rows_are_coloured() {
     // A document shown in the window forgets the source view's hold.
     since = Some(now);
     nav.source_view = None;
-    let _ = crate::tui::hold_window_frame(&mut nav, &overlay, &mut since, Instant::now());
+    let _ =
+        crate::tui::frame_state::hold_window_frame(&mut nav, &overlay, &mut since, Instant::now());
     assert_eq!(since, None);
     let _ = std::fs::remove_file(&path);
 }

@@ -142,8 +142,11 @@ window owners.
   independently of window geometry and selection.
 - [[file-rev:42da4454:src/directory/content.rs][src/directory/content.rs]]: bounded scoped ripgrep prefiltering, shared-predicate
   verification, source locations and full-context extract highlighting.
-- [[file-rev:f549b00c:src/tui/entry_view.rs][src/tui/entry_view.rs]]: the generic generated-entry controller. Shared buffer
-  facts and refresh generation are separate from each window's query, selection,
+- [[file-rev:f549b00c:src/tui/entry_view.rs][src/tui/entry_view.rs]]: the generic generated-entry controller.
+  Opening::poll_or_cancel owns collection and overlay/origin/window rejection.
+  Its root coordinator can precede an EntryWindow and remains explicit under
+  C383 and C405; completion consumes once, and dropping cancels its worker.
+  Shared buffer facts and refresh generation are separate from each window's query, selection,
   query preparation, geometry projection and auxiliary preview. Opening admits a memory-only carrier
   through ordinary navigation; synthetic rows have entry identity without
   fabricated source-byte correspondence. The shared entry buffer retains its
@@ -633,6 +636,13 @@ window owners.
   =visible_file_resource= exposes the provider actually displayed, including
   provisional picker previews whose buffer differs from =selected_id=. File
   monitoring uses this snapshot rather than the selected buffer's stored resource.
+- =src/tui/navigation/readiness.rs=: bounded collection of the initial source,
+  background CLI buffers, latest OpenJob and selected-window visit. Navigation
+  owns the first three slots. A consumed OpenReady retains the optional landing
+  note; the runner keeps classification, frame placement and controller policy.
+  VisitUpdate retains resize retry, reload guards and return publication without
+  moving the selected-window coordinator slot. That slot remains under C383.
+  Polling stays at its previous runner sites; no queue or scheduler is added.
 - =src/tui/navigation.rs=: what the window shows, return history, the global mark ring
   and buried buffers. Every file switch goes through =Navigation::switch_buffer=.
   Moving a document interpretation carries its mark-ring handle so attached

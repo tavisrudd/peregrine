@@ -277,7 +277,12 @@ wake. Tree-only views and viewport previews always answer with point.
   focus plus separate input, display and echo state. FrameInput owns the one
   overlay/minibuffer dispatch, keymap/prefix, held input and movement ramps.
   FrameDisplay owns requested size, last-presented layout, canvas/presenter and
-  timing; only a successful present advances accepted mouse geometry. FrameEcho
+  timing; only a successful present advances accepted mouse geometry.
+  The selected-source styling hold clock belongs to FrameDisplay, with the same
+  timeout, covering-overlay preservation and reset when a document is selected.
+  FrameRuntime composes existing owner deadlines at the runner's late-readiness
+  site; it does not own another timer or move polling or input order. Warm
+  composition and ready-frame hold checks allocate nothing. FrameEcho
   owns the composed echo line and notices. App/SourceView still provide their
   window-local search and message intents; those are not shared frame state.
 - =src/tui/fold_state.rs=: one reducer for canonical fold edits and reversible

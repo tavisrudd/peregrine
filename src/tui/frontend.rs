@@ -39,6 +39,23 @@ pub(super) struct Service {
     session: String,
 }
 impl Service {
+    /// Shutdown keeps its bounded drain and disconnect policy on the adapter.
+    pub(super) fn shutdown_ready(&self) -> bool {
+        self.shutdown_deadline.is_some_and(|deadline| {
+            self.client.drained() || !self.client.connected() || Instant::now() >= deadline
+        })
+    }
+
+    pub(super) fn needs_poll(&self) -> bool {
+        self.client.needs_poll()
+    }
+
+    /// A pending drain is observed at most every twenty milliseconds.
+    pub(super) fn readiness_deadline(&self) -> Option<Instant> {
+        self.shutdown_deadline
+            .map(|deadline| deadline.min(Instant::now() + Duration::from_millis(20)))
+    }
+
     pub fn new(client: Arc<Client>) -> Self {
         Self {
             client,
@@ -127,6 +144,32 @@ impl Service {
 mod tests {
     use super::*;
     use std::os::unix::net::UnixStream;
+    #[test]
+    fn readiness_facts_are_idle_without_allocation_and_retain_shutdown_deadline() {
+        let (socket, _peer) = UnixStream::pair().unwrap();
+        let connection = crate::frontend::Connection::from_socket(socket).unwrap();
+        let mut service = Service::new(connection.client.clone());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!service.needs_poll());
+                assert!(!service.shutdown_ready());
+                assert_eq!(service.readiness_deadline(), None);
+            }
+        });
+        assert_eq!(allocations, 0);
+        let expired = Instant::now() - Duration::from_secs(1);
+        service.shutdown_deadline = Some(expired);
+        assert!(service.shutdown_ready());
+        assert_eq!(service.readiness_deadline(), Some(expired));
+        service.shutdown_deadline = Some(Instant::now() + Duration::from_secs(60));
+        let before = Instant::now();
+        let due = service.readiness_deadline().unwrap();
+        let after = Instant::now();
+        assert!(
+            (before + Duration::from_millis(20)..=after + Duration::from_millis(20)).contains(&due)
+        );
+    }
+
     #[test]
     fn snapshot_target_uses_live_session_connection_and_registry_identity() {
         let (socket, _peer) = UnixStream::pair().unwrap();

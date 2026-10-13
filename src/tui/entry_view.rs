@@ -2662,6 +2662,32 @@ pub(super) struct Opening {
     preserve_query: bool,
 }
 impl Opening {
+    /// Poll a pending entry replacement only while its originating buffer and
+    /// window remain selected and no overlay owns the frame. A completed
+    /// result is consumed once; cancellation does not request a redraw.
+    pub(super) fn poll_or_cancel(
+        slot: &mut Option<Self>,
+        nav: &mut Navigation,
+        overlay_active: bool,
+    ) -> bool {
+        let Some(opening) = slot.as_ref() else {
+            return false;
+        };
+        if overlay_active || !opening.applicable(nav) {
+            *slot = None;
+            if let Some(entries) = &mut nav.app.entries {
+                entries.cancel_opening();
+            }
+            return false;
+        }
+        if opening.poll(nav).is_some() {
+            *slot = None;
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn start_launcher(
         nav: &Navigation,
         launch: EntryLaunch,
@@ -5131,6 +5157,103 @@ mod tests {
             assert!(Instant::now() < due);
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    #[test]
+    fn opening_owner_poll_is_allocation_free_when_idle_and_consumes_completion_once() {
+        let fixture = FileFixture::new("opening-owner-poll");
+        let origin = fixture.0.join("origin.org");
+        std::fs::write(&origin, "* Origin\n").unwrap();
+        let mut nav = Navigation::new(App::new("* Origin\n", &origin, 54, 30), None, false, origin);
+        let mut empty = None;
+        let (_, allocations) = count_allocations(|| {
+            for _ in 0..8 {
+                assert!(!Opening::poll_or_cancel(&mut empty, &mut nav, false));
+            }
+        });
+        assert_eq!(allocations, 0, "idle opening-owner poll");
+
+        let size = ScreenSize {
+            width: 54,
+            height: 30,
+        };
+        let mut opening = Some(
+            Opening::start(&nav, &crate::mode::DIRECTORY_MODE, fixture.0.clone(), size).unwrap(),
+        );
+        let due = Instant::now() + Duration::from_secs(3);
+        loop {
+            if Opening::poll_or_cancel(&mut opening, &mut nav, false) {
+                break;
+            }
+            assert!(Instant::now() < due, "entry opening did not complete");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(opening.is_none());
+        assert!(nav.app.entries.is_some());
+        assert!(!Opening::poll_or_cancel(&mut opening, &mut nav, false));
+    }
+
+    #[test]
+    fn opening_owner_discards_overlay_and_stale_window_results() {
+        let fixture = FileFixture::new("opening-owner-cancel");
+        let origin = fixture.0.join("origin.org");
+        std::fs::write(&origin, "* Origin\n").unwrap();
+        let size = ScreenSize {
+            width: 54,
+            height: 30,
+        };
+
+        let mut overlay_nav = Navigation::new(
+            App::new("* Origin\n", &origin, 54, 30),
+            None,
+            false,
+            origin.clone(),
+        );
+        let mut overlay_opening = Some(
+            Opening::start(
+                &overlay_nav,
+                &crate::mode::DIRECTORY_MODE,
+                fixture.0.clone(),
+                size,
+            )
+            .unwrap(),
+        );
+        assert!(!Opening::poll_or_cancel(
+            &mut overlay_opening,
+            &mut overlay_nav,
+            true,
+        ));
+        assert!(overlay_opening.is_none());
+        assert_eq!(overlay_nav.current_path, origin);
+
+        let mut stale_nav =
+            Navigation::new(App::new("* Origin\n", &origin, 54, 30), None, false, origin);
+        let mut stale_opening = Some(
+            Opening::start(
+                &stale_nav,
+                &crate::mode::DIRECTORY_MODE,
+                fixture.0.clone(),
+                size,
+            )
+            .unwrap(),
+        );
+        let replacement = fixture.0.join("replacement.org");
+        let text = "* Replacement\n";
+        std::fs::write(&replacement, text).unwrap();
+        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, &replacement);
+        let buffer = Buffer::Document(Box::new(DocumentBuffer::new(
+            App::from_document(&document, &replacement, size.width, size.height),
+            document,
+        )));
+        assert!(stale_nav.switch_buffer((replacement.clone(), None), buffer, Leave::BACK,));
+        assert!(!Opening::poll_or_cancel(
+            &mut stale_opening,
+            &mut stale_nav,
+            false,
+        ));
+        assert!(stale_opening.is_none());
+        assert_eq!(stale_nav.current_path, replacement);
+        assert!(stale_nav.app.entries.is_none());
     }
 
     #[test]

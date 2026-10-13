@@ -142,10 +142,7 @@ mod xref;
 mod zoxide;
 #[cfg(test)]
 use crate::target_selection::org_file_search_target;
-use async_open::{
-    prepare_existing_source, prepare_initial_source, prepare_resized_visit, spawn_named, OpenJob,
-    WorkerJob, WorkerPermit,
-};
+use async_open::{prepare_initial_source, spawn_named, OpenJob, WorkerJob, WorkerPermit};
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
 use confirm::{Answer, ConfirmAction, Confirmation, Response as ConfirmResponse, Tick};
@@ -384,31 +381,6 @@ enum ViewMode {
 /// A frame is held while its rows on screen are not styled yet, at most
 /// `buffer::STYLE_HOLD_LIMIT` (see `buffer::hold_for_styling`).
 const CODE_HOLD_POLL: Duration = Duration::from_millis(1);
-
-/// Whether to hold the window's next frame, keeping the previous screen
-/// whole, because rows on screen are not styled yet, so they are never
-/// drawn plain first: a document's code blocks, and a source view's rows
-/// after any jump (search, `g e`, marks, links, pages, a picker moving it in
-/// place). `source_hold_since` is when a source view's frame was first held
-/// (see `buffer::hold_for_styling`); a document keeps its own.
-fn hold_window_frame(
-    nav: &mut Navigation,
-    overlay: &Overlay,
-    source_hold_since: &mut Option<Instant>,
-    now: Instant,
-) -> bool {
-    if matches!(overlay, Overlay::FileInfo(_) | Overlay::Zoxide(_)) {
-        // These overlays cover the window and own their frame preparation.
-        return false;
-    }
-    match &mut nav.source_view {
-        Some(view) => buffer::hold_for_styling(view, source_hold_since, now),
-        None => {
-            *source_hold_since = None;
-            nav.app.hold_for_code_highlighting(now)
-        }
-    }
-}
 
 impl App {
     fn preview_link_fact(&self, hit: &crate::render::RowLink) -> Option<buffer::PreviewLink<'_>> {
@@ -2605,7 +2577,6 @@ fn pop_mark_unfolds_fold(app: &App, saved: Option<&FoldReturn>) -> bool {
 /// admission. Local marks belong to the view; the session ring owns visits.
 fn run_pop_mark(
     nav: &mut Navigation,
-    pending_source_open: &mut Option<OpenJob>,
     pending_visit: &mut Option<PendingVisit>,
     screen: ScreenSize,
 ) {
@@ -2621,7 +2592,7 @@ fn run_pop_mark(
             .discard_current_at(&path, revision.as_deref(), view.mark());
         if let Some(saved) = nav.global_marks.take() {
             let visit = nav.visit(saved, Return::MarkRing, screen.width, screen.height);
-            *pending_source_open = None;
+            nav.pending_source_open = None;
             nav.settle(visit, Return::MarkRing, pending_visit);
         }
         return;
@@ -2632,7 +2603,7 @@ fn run_pop_mark(
         if nav.app.buffer.marks().is_empty() && !nav.global_marks.earlier_files.is_empty() {
             let saved = nav.global_marks.take().unwrap();
             let visit = nav.visit(saved, Return::MarkRing, screen.width, screen.height);
-            *pending_source_open = None;
+            nav.pending_source_open = None;
             nav.settle(visit, Return::MarkRing, pending_visit);
             return;
         }
@@ -3592,17 +3563,13 @@ fn open_xref_result(
 
 /// Acts on a finished `M-.` search that has not shown anything: follows a
 /// single result, opens the picker for several, and only echoes otherwise.
-fn settle_xref_search(
-    runtime: &mut frame_state::SessionRuntime,
-    pending_open: &mut Option<OpenJob>,
-    picker: XrefPicker,
-) {
+fn settle_xref_search(runtime: &mut frame_state::SessionRuntime, picker: XrefPicker) {
     match picker.settled() {
         xref::Settled::Jump(result) => {
             if let Some(job) =
                 open_xref_result(runtime, &result, picker.query(), picker.jump_note())
             {
-                *pending_open = Some(job);
+                runtime.navigation.pending_source_open = Some(job);
             }
         }
         xref::Settled::Choose => show_xref_picker(runtime, picker),
@@ -3854,17 +3821,14 @@ fn run_core(
         start_path,
         mut root_path,
         mut recent_files,
-        mut pending_initial_source,
+        pending_initial_source,
         mut pending_entries,
         mut frontend_uri,
         mut extras,
     } = bootstrap::initialize(source, path, target.as_ref(), zoom, startup, output)?;
-    let mut startup_buffers: Option<navigation::StartupBuffers> = None;
-    let mut pending_source_open: Option<OpenJob> = None;
+    runtime.navigation.pending_initial_source = pending_initial_source;
     // A return by `q` or `b` to a source file that is being read again.
     let mut pending_visit: Option<PendingVisit> = None;
-    // When the source frame was first held for its rows' colour.
-    let mut source_hold_since: Option<Instant> = None;
     #[derive(Clone, Copy)]
     enum CommandOrigin {
         Key(KeyEvent),
@@ -3950,19 +3914,11 @@ fn run_core(
             );
         }
         survey::refresh_lighter(&mut runtime.navigation);
-        if pending_entries.as_ref().is_some_and(|opening| {
-            !runtime.frame.input.overlay.is_none() || !opening.applicable(&runtime.navigation)
-        }) {
-            pending_entries = None;
-            if let Some(entries) = &mut runtime.navigation.app.entries {
-                entries.cancel_opening();
-            }
-        }
-        if pending_entries
-            .as_ref()
-            .is_some_and(|opening| opening.poll(&mut runtime.navigation).is_some())
-        {
-            pending_entries = None;
+        if entry_view::Opening::poll_or_cancel(
+            &mut pending_entries,
+            &mut runtime.navigation,
+            !runtime.frame.input.overlay.is_none(),
+        ) {
             runtime.frame.display.redraw = true;
         }
         pick_invocation::configure(&mut runtime.navigation);
@@ -4069,7 +4025,6 @@ fn run_core(
                     // reclassify it as a fold-return command.
                     run_pop_mark(
                         &mut runtime.navigation,
-                        &mut pending_source_open,
                         &mut pending_visit,
                         runtime.frame.display.requested,
                     );
@@ -4081,7 +4036,7 @@ fn run_core(
             runtime.frame.display.redraw |= ran;
         }
         if runtime.frame.input.window_wait.is_some()
-            && pending_source_open.is_none()
+            && runtime.navigation.pending_source_open.is_none()
             && pending_visit.is_none()
             && !runtime.navigation.staging()
             && !runtime.frame.input.has_deferred_input()
@@ -4103,7 +4058,7 @@ fn run_core(
         if !launcher_opening
             && !selection_pending
             && !runtime.frame.display.initial_resource.pending()
-            && pending_initial_source.is_none()
+            && runtime.navigation.pending_initial_source.is_none()
             && runtime.navigation.stage_wait.is_none()
             && runtime.frame.input.window_wait.is_none()
             && runtime.frame.input.pending_cursor.is_none()
@@ -4210,57 +4165,51 @@ fn run_core(
             }
             continue;
         }
-        if let Some(startup) = &mut startup_buffers {
-            if let Some(update) = startup.poll(
-                &mut runtime.navigation,
-                runtime.frame.display.requested.width,
-                runtime.frame.display.requested.height,
-            ) {
-                let list_changed = matches!(
-                    &update,
-                    navigation::StartupUpdate::Reserved | navigation::StartupUpdate::Failed(_)
-                );
-                match update {
-                    navigation::StartupUpdate::Reserved => {}
-                    navigation::StartupUpdate::Opened(path) => runtime.messages.push_opened(&path),
-                    navigation::StartupUpdate::Failed(error) => {
-                        runtime.messages.push_error(error.clone());
+        if let Some(update) = runtime
+            .navigation
+            .poll_startup_buffers(runtime.frame.display.requested)
+        {
+            let list_changed = matches!(
+                &update,
+                navigation::StartupUpdate::Reserved | navigation::StartupUpdate::Failed(_)
+            );
+            match update {
+                navigation::StartupUpdate::Reserved => {}
+                navigation::StartupUpdate::Opened(path) => runtime.messages.push_opened(&path),
+                navigation::StartupUpdate::Failed(error) => {
+                    runtime.messages.push_error(error.clone());
+                    runtime.frame.echo.notice =
+                        Some((error, Some(Instant::now() + Duration::from_secs(5))));
+                    runtime.frame.display.redraw = true;
+                }
+                navigation::StartupUpdate::Finished(paths) => {
+                    if !paths.is_empty() {
+                        let message =
+                            navigation::startup_notice(&paths, runtime.frame.display.surface.width);
+                        runtime.messages.push(message.clone());
+                        runtime.messages.mark_echo_logged(&message);
+                        runtime.frame.echo.pulse = Some(LinkPulse::echo(&message));
                         runtime.frame.echo.notice =
-                            Some((error, Some(Instant::now() + Duration::from_secs(5))));
+                            Some((message, Some(Instant::now() + Duration::from_secs(5))));
                         runtime.frame.display.redraw = true;
                     }
-                    navigation::StartupUpdate::Finished(paths) => {
-                        if !paths.is_empty() {
-                            let message = navigation::startup_notice(
-                                &paths,
-                                runtime.frame.display.surface.width,
-                            );
-                            runtime.messages.push(message.clone());
-                            runtime.messages.mark_echo_logged(&message);
-                            runtime.frame.echo.pulse = Some(LinkPulse::echo(&message));
-                            runtime.frame.echo.notice =
-                                Some((message, Some(Instant::now() + Duration::from_secs(5))));
-                            runtime.frame.display.redraw = true;
-                        }
-                        startup_buffers = None;
-                    }
                 }
-                if list_changed {
-                    if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
-                        if picker.refresh_buffers(&runtime.navigation.buffer_paths()) {
-                            let session = session_data(
-                                &runtime.messages,
-                                &runtime.frame.input.keymap,
-                                runtime.navigation.major_mode(),
-                                &runtime.navigation_defaults,
-                            );
-                            picker.show_selection(
-                                &mut runtime.navigation,
-                                &session,
-                                runtime.frame.display.requested.height,
-                            );
-                            runtime.frame.display.redraw = true;
-                        }
+            }
+            if list_changed {
+                if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
+                    if picker.refresh_buffers(&runtime.navigation.buffer_paths()) {
+                        let session = session_data(
+                            &runtime.messages,
+                            &runtime.frame.input.keymap,
+                            runtime.navigation.major_mode(),
+                            &runtime.navigation_defaults,
+                        );
+                        picker.show_selection(
+                            &mut runtime.navigation,
+                            &session,
+                            runtime.frame.display.requested.height,
+                        );
+                        runtime.frame.display.redraw = true;
                     }
                 }
             }
@@ -4419,7 +4368,7 @@ fn run_core(
             if logs_open(
                 runtime.frame.echo.last_path.is_none(),
                 runtime.navigation.is_virtual(),
-                pending_source_open.is_some(),
+                runtime.navigation.pending_source_open.is_some(),
                 &recent_files,
                 &runtime.navigation.current_path,
             ) {
@@ -4598,10 +4547,9 @@ fn run_core(
                         !ghosting
                             && (companion_pending
                                 || geometry_pending
-                                || hold_window_frame(
+                                || runtime.frame.display.hold_window_frame(
                                     &mut runtime.navigation,
                                     &runtime.frame.input.overlay,
-                                    &mut source_hold_since,
                                     Instant::now(),
                                 ))
                     }
@@ -4621,6 +4569,7 @@ fn run_core(
             if early_event.is_none() {
                 runtime.frame.display.timer.drawing(now);
                 runtime.frame.display.timer.canvas(Instant::now());
+                let initial_source_ready = runtime.navigation.pending_initial_source.is_none();
                 let presented = frame_present::present(
                     frame_present::PresentFacets {
                         navigation: &mut runtime.navigation,
@@ -4632,12 +4581,12 @@ fn run_core(
                     menu_active,
                     Some(frame_present::StartupAdmission {
                         extras: &mut extras,
-                        initial_source_ready: pending_initial_source.is_none(),
+                        initial_source_ready,
                         path: &start_path,
                     }),
                 )?;
                 if let Some(loading) = presented.startup_buffers {
-                    startup_buffers = Some(loading);
+                    runtime.navigation.startup_buffers = Some(loading);
                 }
                 if let Some(link) = presented.link {
                     let activation = LinkActivation {
@@ -4650,7 +4599,7 @@ fn run_core(
                         activate_selected_link_other(&mut runtime, source, activation)
                     {
                         runtime.frame.echo.notice = None;
-                        pending_source_open = Some(job);
+                        runtime.navigation.pending_source_open = Some(job);
                     }
                     runtime.frame.display.redraw = true;
                 }
@@ -4664,22 +4613,18 @@ fn run_core(
             runtime.frame.display.timer = FrameTimer::default();
         }
         if let Some(service) = &mut runtime.frontend {
-            if service.shutdown_deadline.is_some_and(|deadline| {
-                service.client.drained()
-                    || !service.client.connected()
-                    || Instant::now() >= deadline
-            }) {
+            if service.shutdown_ready() {
                 return Ok(crate::pick::Outcome::Cancelled);
             }
             if !service.client.connected() && service.pending.is_some() {
-                pending_source_open = None;
+                runtime.navigation.pending_source_open = None;
                 pending_visit = None;
                 runtime.frame.input.deferred_command = None;
                 runtime.frame.input.deferred_event = None;
                 service.cancel();
             }
             if service.pending.is_some()
-                && pending_source_open.is_none()
+                && runtime.navigation.pending_source_open.is_none()
                 && pending_visit.is_none()
                 && !runtime.frame.input.has_deferred_input()
                 && runtime.frame.input.deferred_command.is_none()
@@ -4710,7 +4655,7 @@ fn run_core(
                             service.snapshot(&runtime.navigation, &runtime.frame.selection);
                         snapshot["busy"] = serde_json::json!(
                             runtime.frame.display.initial_resource.pending()
-                                || pending_source_open.is_some()
+                                || runtime.navigation.pending_source_open.is_some()
                                 || pending_visit.is_some()
                         );
                         service.reply(&request.id, Ok(snapshot));
@@ -4719,7 +4664,7 @@ fn run_core(
                         service.reply(&request.id, Ok(serde_json::json!({"status":"shutdown"})));
                         service.shutdown_deadline = Some(Instant::now() + Duration::from_secs(2));
                         if runtime.frame.display.initial_resource.pending() {
-                            pending_source_open = None;
+                            runtime.navigation.pending_source_open = None;
                             frontend_uri = None;
                             runtime.frame.display.initial_resource.initialized();
                         }
@@ -4737,7 +4682,7 @@ fn run_core(
                             .as_ref()
                             .is_some_and(|pending| pending.id == id)
                         {
-                            pending_source_open = None;
+                            runtime.navigation.pending_source_open = None;
                             pending_visit = None;
                             runtime.frame.input.deferred_command = None;
                             runtime.frame.input.deferred_event = None;
@@ -4761,7 +4706,7 @@ fn run_core(
                         if !available {
                             service.reply(&request.id, Err("stale target".into()));
                         } else if runtime.frame.display.initial_resource.pending()
-                            || pending_source_open.is_some()
+                            || runtime.navigation.pending_source_open.is_some()
                             || pending_visit.is_some()
                             || service.pending.is_some()
                             || runtime.frame.input.overlay.is_menu()
@@ -4775,14 +4720,15 @@ fn run_core(
                             } else {
                                 uri
                             };
-                            pending_source_open = Some(runtime.navigation.resolve_resource(
-                                uri,
-                                None,
-                                revision,
-                                search,
-                                line,
-                                runtime.frame.display.requested.width,
-                            ));
+                            runtime.navigation.pending_source_open =
+                                Some(runtime.navigation.resolve_resource(
+                                    uri,
+                                    None,
+                                    revision,
+                                    search,
+                                    line,
+                                    runtime.frame.display.requested.width,
+                                ));
                             service.begin(request.id, true);
                         }
                     }
@@ -4796,7 +4742,7 @@ fn run_core(
                         {
                             service.reply(&request.id, Err("stale target".into()));
                         } else if runtime.frame.display.initial_resource.pending()
-                            || pending_source_open.is_some()
+                            || runtime.navigation.pending_source_open.is_some()
                             || pending_visit.is_some()
                             || runtime.navigation.input_mode().is_some()
                             || runtime.frame.input.overlay.is_menu()
@@ -4819,22 +4765,26 @@ fn run_core(
                     }
                 }
             }
-            if service.initialized && pending_source_open.is_none() && service.pending.is_none() {
+            if service.initialized
+                && runtime.navigation.pending_source_open.is_none()
+                && service.pending.is_none()
+            {
                 if let Some(uri) = frontend_uri.take() {
-                    pending_source_open = Some(runtime.navigation.resolve_resource(
-                        uri,
-                        None,
-                        None,
-                        None,
-                        None,
-                        runtime.frame.display.requested.width,
-                    ));
+                    runtime.navigation.pending_source_open =
+                        Some(runtime.navigation.resolve_resource(
+                            uri,
+                            None,
+                            None,
+                            None,
+                            None,
+                            runtime.frame.display.requested.width,
+                        ));
                 }
             }
         }
         let mut mode_updates_allowed = pending_visit.is_none()
             && runtime.frame.input.overlay.is_none()
-            && pending_source_open.is_none();
+            && runtime.navigation.pending_source_open.is_none();
         if mode_updates_allowed {
             if let Some(visit) = runtime.navigation.poll_mode_update(
                 runtime.frame.display.requested.width,
@@ -4849,37 +4799,15 @@ fn run_core(
         let controller_backlog = runtime
             .frontend
             .as_ref()
-            .is_some_and(|service| service.client.needs_poll());
+            .is_some_and(|service| service.needs_poll());
         let mut deadline_frame = false;
         if early_event.is_none() && !runtime.frame.input.has_deferred_input() && !controller_backlog
         {
-            let pulse_due = runtime.navigation.source_view.as_ref().map_or_else(
-                || runtime.navigation.app.link_flash_deadline(),
-                SourceView::link_flash_deadline,
+            let pulse_due = runtime.frame.readiness_deadline(
+                &mut runtime.navigation,
+                runtime.frontend.as_ref(),
+                mode_updates_allowed,
             );
-            let pulse_due = [
-                pulse_due,
-                runtime.frame.display.initial_resource.deadline(),
-                runtime.frontend.as_ref().and_then(|service| {
-                    service
-                        .shutdown_deadline
-                        .map(|deadline| deadline.min(Instant::now() + Duration::from_millis(20)))
-                }),
-                runtime
-                    .frame
-                    .echo
-                    .pulse
-                    .as_ref()
-                    .map(LinkPulse::next_deadline),
-                runtime.navigation.header().due(),
-                mode_updates_allowed
-                    .then(|| runtime.navigation.mode_update_due())
-                    .flatten(),
-                runtime.frame.input.overlay.due(),
-            ]
-            .into_iter()
-            .flatten()
-            .min();
             // A visible preview still loading must reach result collection
             // before a header hold or pulse deadline can put the loop to sleep.
             let companion_waiting = runtime.navigation.source_view.is_none()
@@ -4892,70 +4820,53 @@ fn run_core(
                     deadline_frame = true;
                 }
             }
-            if let Some(job) = &pending_initial_source {
-                if let Some(result) = job.poll() {
-                    pending_initial_source = None;
-                    match result {
-                        Ok(view) => {
-                            let (width, height, _, _) = view.panel_geometry();
-                            if (width, height)
-                                != (
-                                    runtime.frame.display.requested.width,
-                                    runtime.frame.display.requested.height,
-                                )
-                            {
-                                let mark = view.mark();
-                                pending_initial_source = Some(prepare_existing_source(
-                                    view,
-                                    mark,
-                                    runtime.frame.display.requested.width,
-                                    runtime.frame.display.requested.height,
-                                    None,
-                                ));
-                            } else {
-                                runtime.navigation.install_initial_source(view);
-                                runtime
-                                    .messages
-                                    .push_opened(&runtime.navigation.current_path);
-                            }
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        Err(error) => return Err(io::Error::other(error)),
+            if runtime.navigation.pending_initial_source.is_some() {
+                if runtime
+                    .navigation
+                    .poll_initial_source(runtime.frame.display.requested)?
+                {
+                    if runtime.navigation.pending_initial_source.is_none() {
+                        runtime
+                            .messages
+                            .push_opened(&runtime.navigation.current_path);
                     }
+                    runtime.frame.display.redraw = true;
+                    continue;
                 }
                 if !deadline_frame && !key_input::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
-            if let Some(job) = &pending_source_open {
-                if let Some(opened) = job.poll() {
-                    let note = job.note().map(str::to_owned);
-                    pending_source_open = None;
-                    let opened = match opened {
-                        Ok(Opened::LinkResolved(completion)) => {
-                            let destination = matches!(runtime.frame.input.overlay, Overlay::None)
-                                .then(|| {
-                                    link_transaction::admit(
-                                        &mut runtime.navigation,
-                                        &mut runtime.messages,
-                                        *completion,
-                                    )
-                                })
-                                .flatten();
-                            let Some(destination) = destination else {
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            };
-                            Ok(Opened::LinkDestination(Box::new(destination)))
-                        }
-                        other => other,
-                    };
-                    match opened {
-                        Ok(Opened::LinkDestination(destination)) => {
-                            runtime.navigation.app.echo_message = None;
-                            pending_source_open = place_classified_link(&mut runtime, *destination)
-                                .and_then(|destination| {
+            if let Some(async_open::OpenReady {
+                result: opened,
+                note,
+            }) = runtime.navigation.poll_open_job()
+            {
+                let opened = match opened {
+                    Ok(Opened::LinkResolved(completion)) => {
+                        let destination = matches!(runtime.frame.input.overlay, Overlay::None)
+                            .then(|| {
+                                link_transaction::admit(
+                                    &mut runtime.navigation,
+                                    &mut runtime.messages,
+                                    *completion,
+                                )
+                            })
+                            .flatten();
+                        let Some(destination) = destination else {
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        };
+                        Ok(Opened::LinkDestination(Box::new(destination)))
+                    }
+                    other => other,
+                };
+                match opened {
+                    Ok(Opened::LinkDestination(destination)) => {
+                        runtime.navigation.app.echo_message = None;
+                        runtime.navigation.pending_source_open =
+                            place_classified_link(&mut runtime, *destination).and_then(
+                                |destination| {
                                     finish_link_destination(
                                         &mut runtime.navigation,
                                         &mut runtime.messages,
@@ -4964,254 +4875,145 @@ fn run_core(
                                         runtime.frame.display.requested,
                                         note,
                                     )
-                                });
-                            if let Some(job) = &pending_source_open {
-                                runtime.messages.push(job.opening_status());
-                            }
-                            runtime.frame.echo.notice = None;
-                            runtime.frame.display.redraw = true;
-                            continue;
+                                },
+                            );
+                        if let Some(job) = &runtime.navigation.pending_source_open {
+                            runtime.messages.push(job.opening_status());
                         }
-                        Ok(opened) => {
-                            runtime.navigation.app.echo_message = None;
-                            if let Some(service) = &mut runtime.frontend {
-                                if service.pending.is_some() {
-                                    match &opened {
-                                        Opened::Resolved(resolved) => service.resolved((
-                                            resolved.link.path.clone(),
-                                            resolved.link.revision.clone(),
-                                        )),
-                                        Opened::Failed(_) => {
-                                            service.fail("resource open failed".into())
-                                        }
-                                        _ => {}
-                                    }
-                                }
-                            }
-                            // The switch to it is logged like any other open.
-                            let mut failed = false;
-                            pending_source_open = match finish_open(
-                                &mut runtime.navigation,
-                                &mut runtime.messages,
-                                opened,
-                                runtime.frame.display.requested,
-                            ) {
-                                Ok(next) => next,
-                                Err(error) if runtime.frame.display.initial_resource.pending() => {
-                                    return Err(error);
-                                }
-                                Err(error) => {
-                                    report_link_failure(
-                                        &mut runtime.navigation,
-                                        &mut runtime.messages,
-                                        &error,
-                                    );
-                                    failed = true;
-                                    None
-                                }
-                            };
-                            if let Some(job) = &pending_source_open {
-                                runtime.messages.push(job.opening_status());
-                            }
-                            runtime.frame.echo.notice = None;
-                            // The note waits for a chained open to land and
-                            // is dropped with a failure.
-                            match (note, pending_source_open.take()) {
-                                (note, Some(job)) => {
-                                    pending_source_open = Some(job.with_note(note))
-                                }
-                                (Some(note), None) if !failed => {
-                                    show_xref_jump_note(&mut runtime, note);
-                                }
-                                _ => {}
-                            }
-                        }
-                        Err(error) => {
-                            if runtime.frame.display.initial_resource.pending() {
-                                return Err(io::Error::other(error));
-                            }
-                            if let Some(service) = &mut runtime.frontend {
-                                if service.pending.is_some() {
-                                    service.fail(error.clone());
-                                }
-                            }
-                            runtime.frame.echo.notice =
-                                Some((error, Some(Instant::now() + Duration::from_secs(5))));
-                        }
-                    }
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-            }
-            if let Some(pending) = &pending_visit {
-                if let Some(result) = pending.job.poll() {
-                    let failure = result
-                        .as_ref()
-                        .err()
-                        .map(|error| pending.failure_message(error));
-                    let PendingVisit {
-                        saved,
-                        route,
-                        reload,
-                        ..
-                    } = pending_visit.take().unwrap();
-                    if route == Return::Reload {
-                        let result = match result {
-                            Ok(Opened::Reload(reloaded)) => {
-                                let resize = match &reloaded.primary {
-                                    Opened::Source(view) => {
-                                        let (width, height, _, _) = view.panel_geometry();
-                                        (width, height)
-                                            != (
-                                                runtime.frame.display.requested.width,
-                                                runtime.frame.display.requested.height,
-                                            )
-                                    }
-                                    _ => false,
-                                };
-                                if resize {
-                                    pending_visit = Some(PendingVisit {
-                                        saved,
-                                        route,
-                                        reload,
-                                        job: async_open::prepare_resized_reload(
-                                            *reloaded,
-                                            runtime.frame.display.requested.width,
-                                            runtime.frame.display.requested.height,
-                                        ),
-                                    });
-                                    continue;
-                                }
-                                Ok(Opened::Reload(reloaded))
-                            }
-                            other => other,
-                        };
-                        let result = match result {
-                            Ok(Opened::Source(view)) => {
-                                let (width, height, _, _) = view.panel_geometry();
-                                if (width, height)
-                                    != (
-                                        runtime.frame.display.requested.width,
-                                        runtime.frame.display.requested.height,
-                                    )
-                                {
-                                    let mark = view.mark();
-                                    pending_visit = Some(PendingVisit {
-                                        saved,
-                                        route,
-                                        reload,
-                                        job: prepare_resized_visit(
-                                            view,
-                                            mark,
-                                            runtime.frame.display.requested.width,
-                                            runtime.frame.display.requested.height,
-                                        ),
-                                    });
-                                    continue;
-                                }
-                                Ok(Opened::Source(view))
-                            }
-                            other => other,
-                        };
-                        match result {
-                            Ok(opened) => {
-                                if runtime.navigation.finish_reload(
-                                    *reload.expect("reload publication guard"),
-                                    opened,
-                                ) {
-                                    fit_shown_document(
-                                        &mut runtime.navigation,
-                                        runtime.frame.display.requested,
-                                    );
-                                    if let Some(command) =
-                                        survey::after_reload(&mut runtime.navigation)
-                                    {
-                                        runtime.frame.input.deferred_command = Some(command);
-                                        runtime.frame.input.deferred_event = Some(Event::Key(
-                                            KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
-                                        ));
-                                    }
-                                    runtime.frame.echo.notice = None;
-                                } else if let Some(service) = &mut runtime.frontend {
-                                    service.visit_failed(
-                                        "prepared resource was superseded before installation"
-                                            .into(),
-                                    );
-                                }
-                            }
-                            Err(_) => {
-                                if let Some(service) = &mut runtime.frontend {
-                                    service.visit_failed(failure.clone().unwrap_or_default());
-                                }
-                                runtime.navigation.fail_reload(
-                                    *reload.expect("reload publication guard"),
-                                    failure.unwrap_or_default(),
-                                );
-                                runtime.frame.echo.notice = None;
-                            }
-                        }
+                        runtime.frame.echo.notice = None;
                         runtime.frame.display.redraw = true;
                         continue;
                     }
-                    match result {
-                        Ok(Opened::Source(view)) => {
-                            let (width, height, _, _) = view.panel_geometry();
-                            if (width, height)
-                                != (
-                                    runtime.frame.display.requested.width,
-                                    runtime.frame.display.requested.height,
-                                )
-                            {
-                                let mark = saved.source_mark();
-                                pending_visit = Some(PendingVisit {
-                                    saved,
-                                    route,
-                                    reload,
-                                    job: prepare_resized_visit(
-                                        view,
-                                        mark,
-                                        runtime.frame.display.requested.width,
-                                        runtime.frame.display.requested.height,
-                                    ),
-                                });
-                            } else {
-                                runtime.navigation.finish_visit(route, view);
+                    Ok(opened) => {
+                        runtime.navigation.app.echo_message = None;
+                        if let Some(service) = &mut runtime.frontend {
+                            if service.pending.is_some() {
+                                match &opened {
+                                    Opened::Resolved(resolved) => service.resolved((
+                                        resolved.link.path.clone(),
+                                        resolved.link.revision.clone(),
+                                    )),
+                                    Opened::Failed(_) => {
+                                        service.fail("resource open failed".into())
+                                    }
+                                    _ => {}
+                                }
                             }
                         }
-                        Ok(Opened::Document(opened)) => {
-                            runtime.navigation.finish_visit_document(route, *opened);
+                        // The switch to it is logged like any other open.
+                        let mut failed = false;
+                        runtime.navigation.pending_source_open = match finish_open(
+                            &mut runtime.navigation,
+                            &mut runtime.messages,
+                            opened,
+                            runtime.frame.display.requested,
+                        ) {
+                            Ok(next) => next,
+                            Err(error) if runtime.frame.display.initial_resource.pending() => {
+                                return Err(error);
+                            }
+                            Err(error) => {
+                                report_link_failure(
+                                    &mut runtime.navigation,
+                                    &mut runtime.messages,
+                                    &error,
+                                );
+                                failed = true;
+                                None
+                            }
+                        };
+                        if let Some(job) = &runtime.navigation.pending_source_open {
+                            runtime.messages.push(job.opening_status());
+                        }
+                        runtime.frame.echo.notice = None;
+                        // The note waits for a chained open to land and
+                        // is dropped with a failure.
+                        match (note, runtime.navigation.pending_source_open.take()) {
+                            (note, Some(job)) => {
+                                runtime.navigation.pending_source_open = Some(job.with_note(note))
+                            }
+                            (Some(note), None) if !failed => {
+                                show_xref_jump_note(&mut runtime, note);
+                            }
+                            _ => {}
+                        }
+                    }
+                    Err(error) => {
+                        if runtime.frame.display.initial_resource.pending() {
+                            return Err(io::Error::other(error));
+                        }
+                        if let Some(service) = &mut runtime.frontend {
+                            if service.pending.is_some() {
+                                service.fail(error.clone());
+                            }
+                        }
+                        runtime.frame.echo.notice =
+                            Some((error, Some(Instant::now() + Duration::from_secs(5))));
+                    }
+                }
+                runtime.frame.display.redraw = true;
+                continue;
+            }
+            if let Some(update) = runtime
+                .navigation
+                .poll_visit(&mut pending_visit, runtime.frame.display.requested)
+            {
+                use navigation::VisitUpdate;
+                match update {
+                    VisitUpdate::Retrying { redraw } => {
+                        runtime.frame.display.redraw |= redraw;
+                        continue;
+                    }
+                    VisitUpdate::Reloaded { installed } => {
+                        if installed {
+                            fit_shown_document(
+                                &mut runtime.navigation,
+                                runtime.frame.display.requested,
+                            );
+                            if let Some(command) = survey::after_reload(&mut runtime.navigation) {
+                                runtime.frame.input.deferred_command = Some(command);
+                                runtime.frame.input.deferred_event = Some(Event::Key(
+                                    KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+                                ));
+                            }
+                            runtime.frame.echo.notice = None;
+                        } else if let Some(service) = &mut runtime.frontend {
+                            service.visit_failed(
+                                "prepared resource was superseded before installation".into(),
+                            );
+                        }
+                    }
+                    VisitUpdate::ReloadFailed { guard, message } => {
+                        if let Some(service) = &mut runtime.frontend {
+                            service.visit_failed(message.clone());
+                        }
+                        runtime.navigation.fail_reload(*guard, message);
+                        runtime.frame.echo.notice = None;
+                    }
+                    VisitUpdate::Returned { document } => {
+                        if document {
                             fit_shown_document(
                                 &mut runtime.navigation,
                                 runtime.frame.display.requested,
                             );
                         }
-                        Ok(_) => {
-                            if let Some(service) = &mut runtime.frontend {
-                                service.visit_failed("Could not reopen file".into());
-                            }
-                            runtime.navigation.return_failed(saved, route);
-                            runtime.frame.echo.notice = Some((
-                                "Could not reopen file".to_owned(),
-                                Some(Instant::now() + Duration::from_secs(5)),
-                            ));
-                        }
-                        Err(_) => {
-                            if let Some(service) = &mut runtime.frontend {
-                                service.visit_failed(failure.clone().unwrap_or_default());
-                            }
-                            runtime.navigation.return_failed(saved, route);
-                            runtime.frame.echo.notice = Some((
-                                failure.unwrap_or_default(),
-                                Some(Instant::now() + Duration::from_secs(5)),
-                            ));
-                        }
                     }
-                    runtime.frame.display.redraw = true;
-                    continue;
+                    VisitUpdate::ReturnFailed(message) => {
+                        if let Some(service) = &mut runtime.frontend {
+                            service.visit_failed(message.clone());
+                        }
+                        runtime.frame.echo.notice =
+                            Some((message, Some(Instant::now() + Duration::from_secs(5))));
+                    }
                 }
-                if !deadline_frame && !key_input::poll(Duration::from_millis(16))? {
-                    continue;
-                }
+                runtime.frame.display.redraw = true;
+                continue;
+            }
+            if pending_visit.is_some()
+                && !deadline_frame
+                && !key_input::poll(Duration::from_millis(16))?
+            {
+                continue;
             }
             if matches!(&runtime.frame.input.overlay, Overlay::Zoxide(menu) if menu.waiting())
                 && !deadline_frame
@@ -5278,7 +5080,7 @@ fn run_core(
                     continue;
                 }
             }
-            if pending_source_open.is_some()
+            if runtime.navigation.pending_source_open.is_some()
                 && !deadline_frame
                 && !key_input::poll(Duration::from_millis(16))?
             {
@@ -5295,7 +5097,7 @@ fn run_core(
                         .xref_pending
                         .take()
                         .expect("pending search was just polled");
-                    settle_xref_search(&mut runtime, &mut pending_source_open, picker);
+                    settle_xref_search(&mut runtime, picker);
                     runtime.frame.display.redraw = true;
                     continue;
                 }
@@ -5320,7 +5122,7 @@ fn run_core(
                         let note = picker.jump_note();
                         runtime.frame.input.overlay = Overlay::None;
                         if let Some(job) = open_xref_result(&mut runtime, &candidate, &name, note) {
-                            pending_source_open = Some(job);
+                            runtime.navigation.pending_source_open = Some(job);
                         }
                     }
                     runtime.frame.display.redraw = true;
@@ -5459,7 +5261,7 @@ fn run_core(
                 continue;
             }
         }
-        if startup_buffers.is_some()
+        if runtime.navigation.startup_buffers.is_some()
             && early_event.is_none()
             && !runtime.frame.input.has_deferred_input()
             && !key_input::poll(Duration::from_millis(16))?
@@ -5490,7 +5292,7 @@ fn run_core(
             && runtime
                 .frontend
                 .as_ref()
-                .is_some_and(|service| service.client.needs_poll())
+                .is_some_and(|service| service.needs_poll())
             && !key_input::poll(Duration::ZERO)?
         {
             continue;
@@ -5663,8 +5465,10 @@ fn run_core(
                 ) && matches!(input, Event::Key(_) | Event::Mouse(_))
                 {
                     if let Some(service) = &mut runtime.frontend {
-                        if service.pending.is_some() && pending_source_open.is_some() {
-                            pending_source_open = None;
+                        if service.pending.is_some()
+                            && runtime.navigation.pending_source_open.is_some()
+                        {
+                            runtime.navigation.pending_source_open = None;
                             service.fail("superseded by terminal input".into());
                         }
                     }
@@ -5839,7 +5643,7 @@ fn run_core(
                 }
                 if selection_pending && !cancel_selection
                     || runtime.frame.display.initial_resource.pending()
-                    || pending_initial_source.is_some()
+                    || runtime.navigation.pending_initial_source.is_some()
                     || runtime.navigation.stage_wait.is_some()
                     || runtime.frame.input.window_wait.is_some()
                     || runtime.frame.input.pending_cursor.is_some()
@@ -5849,7 +5653,7 @@ fn run_core(
                 {
                     match typeahead_input(&input) {
                         TypeaheadInput::Quit
-                            if pending_initial_source.is_some()
+                            if runtime.navigation.pending_initial_source.is_some()
                                 || runtime.frame.display.initial_resource.pending() =>
                         {
                             return Ok(crate::pick::Outcome::Cancelled);
@@ -5883,7 +5687,7 @@ fn run_core(
                     }
                     // A press in another window selects it, then lands there once
                     // the frame showing it selected is presented.
-                    if (pending_source_open.is_some() || pending_visit.is_some())
+                    if (runtime.navigation.pending_source_open.is_some() || pending_visit.is_some())
                         && !runtime.frame.input.overlay.is_menu()
                         && runtime.presses_other_window(mouse)
                     {
@@ -6188,8 +5992,14 @@ fn run_core(
                 {
                     runtime.frame.echo.notice = None;
                 }
-                if pending_source_open.is_some() && cancels_pending_open(&input) {
-                    let cancelled = pending_source_open.take().unwrap().cancelled_status();
+                if runtime.navigation.pending_source_open.is_some() && cancels_pending_open(&input)
+                {
+                    let cancelled = runtime
+                        .navigation
+                        .pending_source_open
+                        .take()
+                        .unwrap()
+                        .cancelled_status();
                     runtime.frame.echo.notice =
                         Some((cancelled, Some(Instant::now() + Duration::from_secs(2))));
                     runtime.frame.display.redraw = true;
@@ -6701,7 +6511,9 @@ fn run_core(
                         return Ok(crate::pick::Outcome::Cancelled)
                     }
                     KeyResolution::Command(command) if command.is_window_command() => {
-                        if pending_source_open.is_some() || pending_visit.is_some() {
+                        if runtime.navigation.pending_source_open.is_some()
+                            || pending_visit.is_some()
+                        {
                             // The open lands in the window that asked for it.
                             runtime.frame.input.window_wait =
                                 Some(frame_state::WindowWait::Command(command, original_key));
@@ -6812,7 +6624,7 @@ fn run_core(
                             runtime.frame.display.requested,
                         ) {
                             runtime.frame.echo.notice = None;
-                            pending_source_open = Some(job);
+                            runtime.navigation.pending_source_open = Some(job);
                         }
                         runtime.frame.display.redraw = true;
                         continue;
@@ -6820,7 +6632,7 @@ fn run_core(
                     KeyResolution::Command(ViewCommand::OpenLinkOtherWindow) => {
                         if let Some(job) = run_org_enter_other(&mut runtime, source) {
                             runtime.frame.echo.notice = None;
-                            pending_source_open = Some(job);
+                            runtime.navigation.pending_source_open = Some(job);
                         }
                         runtime.frame.display.redraw = true;
                         continue;
@@ -6881,7 +6693,6 @@ fn run_core(
                         if remainder == Some(ViewCommand::PopMark) {
                             run_pop_mark(
                                 &mut runtime.navigation,
-                                &mut pending_source_open,
                                 &mut pending_visit,
                                 runtime.frame.display.requested,
                             );
@@ -6950,7 +6761,7 @@ fn run_core(
                             if picker.waiting() {
                                 runtime.frame.input.xref_pending = Some(picker);
                             } else {
-                                settle_xref_search(&mut runtime, &mut pending_source_open, picker);
+                                settle_xref_search(&mut runtime, picker);
                             }
                         } else {
                             runtime.navigation.app.echo_message =
@@ -7216,7 +7027,7 @@ fn run_core(
                             runtime.frame.display.redraw = true;
                             continue;
                         };
-                        pending_source_open = None;
+                        runtime.navigation.pending_source_open = None;
                         runtime.navigation.settle(visit, route, &mut pending_visit);
                         runtime.frame.display.redraw = true;
                         continue;
@@ -7238,7 +7049,7 @@ fn run_core(
                             runtime.frame.display.requested.height,
                         ) {
                             // A return supersedes a link still opening.
-                            pending_source_open = None;
+                            runtime.navigation.pending_source_open = None;
                             runtime
                                 .navigation
                                 .settle(visit, Return::Step, &mut pending_visit);
@@ -7437,7 +7248,7 @@ fn run_core(
                     if let Some(job) =
                         open_xref_result(&mut runtime, &candidate, picker.query(), None)
                     {
-                        pending_source_open = Some(job);
+                        runtime.navigation.pending_source_open = Some(job);
                     }
                     runtime.frame.display.redraw = true;
                     continue;
@@ -7527,7 +7338,7 @@ fn run_core(
                             activate_source_link_other(&mut runtime, &origin, &link.target)
                         {
                             runtime.frame.echo.notice = None;
-                            pending_source_open = Some(job);
+                            runtime.navigation.pending_source_open = Some(job);
                         }
                         runtime.frame.display.redraw = true;
                     }
@@ -7562,7 +7373,7 @@ fn run_core(
                     runtime.frame.display.requested,
                 ) {
                     runtime.frame.echo.notice = None;
-                    pending_source_open = Some(job);
+                    runtime.navigation.pending_source_open = Some(job);
                     runtime.frame.display.redraw = true;
                     continue;
                 }
@@ -7577,7 +7388,7 @@ fn run_core(
                     return Ok(crate::pick::Outcome::Cancelled);
                 };
                 // A return supersedes a link still opening.
-                pending_source_open = None;
+                runtime.navigation.pending_source_open = None;
                 runtime
                     .navigation
                     .settle(visit, Return::Kill, &mut pending_visit);
@@ -7688,7 +7499,7 @@ fn run_core(
                 MarkPickerAction::Accepted(visit) => {
                     runtime.navigation.clear_echo();
                     // A return supersedes a link still opening.
-                    pending_source_open = None;
+                    runtime.navigation.pending_source_open = None;
                     runtime
                         .navigation
                         .settle(visit, Return::MarkRing, &mut pending_visit);
@@ -7822,7 +7633,7 @@ fn run_core(
                         };
                         if let Some(job) = job {
                             runtime.frame.echo.notice = None;
-                            pending_source_open = Some(job);
+                            runtime.navigation.pending_source_open = Some(job);
                         }
                         runtime.frame.display.redraw = true;
                         continue;

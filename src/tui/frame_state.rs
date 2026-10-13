@@ -155,6 +155,9 @@ impl InitialResource {
 
 pub(super) struct FrameDisplay {
     pub initial_resource: InitialResource,
+    /// When the selected source view first needed a styling hold. This clock
+    /// belongs to the frame because it bounds publication of that window.
+    pub source_hold_since: Option<Instant>,
     /// The terminal: the frame's whole surface.
     pub surface: ScreenSize,
     /// The selected window's allocation, which every view sizing reads.
@@ -243,7 +246,38 @@ pub(super) enum WindowChange {
     Refit,
 }
 
+/// The selected-window styling policy, with a clock lent by FrameDisplay.
+/// Borrowed-clock fixtures exercise the same operation without creating a canvas.
+pub(super) fn hold_window_frame(
+    nav: &mut Navigation,
+    overlay: &Overlay,
+    source_hold_since: &mut Option<Instant>,
+    now: Instant,
+) -> bool {
+    if matches!(overlay, Overlay::FileInfo(_) | Overlay::Zoxide(_)) {
+        // These overlays cover the window and own their frame preparation.
+        return false;
+    }
+    match &mut nav.source_view {
+        Some(view) => buffer::hold_for_styling(view, source_hold_since, now),
+        None => {
+            *source_hold_since = None;
+            nav.app.hold_for_code_highlighting(now)
+        }
+    }
+}
+
 impl FrameDisplay {
+    /// Keep the selected window's complete frame while visible styling prepares.
+    pub(super) fn hold_window_frame(
+        &mut self,
+        nav: &mut Navigation,
+        overlay: &Overlay,
+        now: Instant,
+    ) -> bool {
+        hold_window_frame(nav, overlay, &mut self.source_hold_since, now)
+    }
+
     /// A resize of the frame to its own size, replayed so the one resize path
     /// fits the selected window to a changed allocation.
     pub(super) fn refit_event(&self) -> Event {
@@ -1382,6 +1416,29 @@ impl SessionRuntime {
 
 /// Complete-frame operations borrow only their navigation producers.
 impl FrameRuntime {
+    /// Compose existing owner clocks without changing their polling phase.
+    pub(super) fn readiness_deadline(
+        &self,
+        navigation: &mut Navigation,
+        frontend: Option<&frontend::Service>,
+        mode_updates_allowed: bool,
+    ) -> Option<Instant> {
+        [
+            navigation.landing_deadline(),
+            self.display.initial_resource.deadline(),
+            frontend.and_then(frontend::Service::readiness_deadline),
+            self.echo.pulse.as_ref().map(LinkPulse::next_deadline),
+            navigation.header().due(),
+            mode_updates_allowed
+                .then(|| navigation.mode_update_due())
+                .flatten(),
+            self.input.overlay.due(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
     pub(super) fn selected_column(&self) -> usize {
         let selected = self.selection.selected();
         self.display
@@ -1953,6 +2010,7 @@ mod tests {
             },
             display: FrameDisplay {
                 initial_resource: InitialResource::default(),
+                source_hold_since: None,
                 surface: screen,
                 requested: screen,
                 leaves: Vec::new(),
@@ -1983,6 +2041,62 @@ mod tests {
                 line: String::new(),
             },
         }
+    }
+
+    #[test]
+    fn readiness_deadlines_keep_overdue_owner_work_and_allocate_nothing() {
+        let fixture = Fixture::new("readiness-deadline");
+        let mut session = session(&fixture, 100);
+        let due = Instant::now() - Duration::from_secs(30);
+        session.frame.display.initial_resource.initialize_due = Some(due);
+        assert_eq!(
+            session
+                .frame
+                .readiness_deadline(&mut session.navigation, None, false),
+            Some(due)
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert_eq!(
+                    session
+                        .frame
+                        .readiness_deadline(&mut session.navigation, None, false),
+                    Some(due)
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn frame_owns_styling_clock_and_preserves_it_under_covering_overlay() {
+        let fixture = Fixture::new("frame-styling-owner");
+        let mut session = session(&fixture, 100);
+        let now = Instant::now();
+        let started = now - Duration::from_millis(20);
+        session.frame.display.source_hold_since = Some(started);
+
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            assert!(!session.frame.display.hold_window_frame(
+                &mut session.navigation,
+                &Overlay::None,
+                now,
+            ));
+        });
+        assert_eq!(allocations, 0, "ready document hold check");
+        assert_eq!(session.frame.display.source_hold_since, None);
+
+        session.frame.display.source_hold_since = Some(started);
+        let overlay = Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None));
+        assert!(!session
+            .frame
+            .display
+            .hold_window_frame(&mut session.navigation, &overlay, now,));
+        assert_eq!(
+            session.frame.display.source_hold_since,
+            Some(started),
+            "a covering overlay keeps the selected window's clock untouched"
+        );
     }
 
     struct Fixture {

@@ -24,6 +24,10 @@ It does not own buffer interpretation, window state or command execution.
   reads run on workers.
 - =src/tui/frontend.rs= adapts controller commands and snapshots to the existing
   session, frame, window and buffer registry. It does not keep a second registry.
+  The adapter supplies backlog, shutdown-drain completion and bounded shutdown
+  deadline facts to the frame. Busy, stale-target and single-request admission
+  remain session policy at the existing runner site; resource worker ownership
+  and response sequencing do not change.
 - =src/loading.rs= returns one resource envelope for CLI document loading,
   navigation and preview consumers. It selects the major mode from explicit mode metadata or ordinary
   file-type rules at this boundary. Ordinary disk snapshots are read from one

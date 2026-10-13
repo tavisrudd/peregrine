@@ -44,6 +44,12 @@ pub(super) struct OpenJob {
     note: Option<String>,
 }
 
+/// A consumed open completion. Chained opens keep its optional landing note.
+pub(super) struct OpenReady {
+    pub result: Result<Opened, String>,
+    pub note: Option<String>,
+}
+
 impl OpenJob {
     /// Run `work` on a worker named `label`, for the file or link shown as
     /// `target` in the statuses.

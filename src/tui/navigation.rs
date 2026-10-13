@@ -34,7 +34,9 @@ use super::{
 };
 use crate::command_name::NameDisplay;
 use crate::navigation_target::{InitialTarget, JumpTarget};
+mod readiness;
 mod windows;
+pub(super) use readiness::VisitUpdate;
 #[cfg(test)]
 use std::sync::mpsc;
 
@@ -803,6 +805,12 @@ pub(super) struct DisplayedParts {
 }
 
 pub(super) struct Navigation {
+    /// Launch-only source admission, before ordinary navigation is enabled.
+    pub(super) pending_initial_source: Option<WorkerJob<SourceView>>,
+    /// Extra CLI buffers admitted after the first successful presentation.
+    pub(super) startup_buffers: Option<StartupBuffers>,
+    /// The existing single latest-open slot; parked windows do not own jobs.
+    pub(super) pending_source_open: Option<OpenJob>,
     pub(super) store: BufferStore,
     pub(super) primary: WindowState,
     /// The window whose state the live fields hold: the selected window.
@@ -1199,6 +1207,9 @@ impl Navigation {
             (Some(id), ProviderIdentity::Registered(initial.lease))
         };
         let mut nav = Self {
+            pending_initial_source: None,
+            startup_buffers: None,
+            pending_source_open: None,
             store,
             primary: WindowState {
                 selected_id,
@@ -4569,6 +4580,140 @@ mod tests {
     }
 
     #[test]
+    fn readiness_owner_idle_polls_allocate_nothing() {
+        let files = Files::new("readiness-idle-poll");
+        let mut nav = navigation_at(&files.a);
+        let mut visit = None;
+        let size = crate::tui::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        };
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..8 {
+                assert!(!nav.poll_initial_source(size).unwrap());
+                assert!(nav.poll_startup_buffers(size).is_none());
+                assert!(nav.poll_open_job().is_none());
+                assert!(nav.poll_visit(&mut visit, size).is_none());
+            }
+        });
+        assert_eq!(allocations, 0, "idle navigation readiness polls");
+    }
+
+    #[test]
+    fn readiness_consumes_initial_source_and_empty_startup_once() {
+        let files = Files::new("readiness-empty-completion");
+        let size = crate::tui::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        };
+        let mut initial = Navigation::new_initial(
+            App::new("", &files.rust, WIDTH, HEIGHT),
+            None,
+            false,
+            files.rust.clone(),
+            true,
+        );
+        let (job, sender) = crate::worker::WorkerJob::expired_for_test();
+        sender.send(Ok(open_source(&files.rust))).unwrap();
+        initial.pending_initial_source = Some(job);
+        assert!(initial.poll_initial_source(size).unwrap());
+        assert!(initial.source_view.is_some());
+        assert!(!initial.poll_initial_source(size).unwrap());
+
+        let mut startup = navigation_at(&files.a);
+        startup.startup_buffers = Some(StartupBuffers::start(&[], &files.a));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            if let Some(StartupUpdate::Finished(paths)) = startup.poll_startup_buffers(size) {
+                assert!(paths.is_empty(), "empty argument list has no successes");
+                break;
+            }
+            assert!(Instant::now() < deadline, "empty startup did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(startup.startup_buffers.is_none());
+        assert!(startup.poll_startup_buffers(size).is_none());
+    }
+
+    #[test]
+    fn replacing_latest_open_cancels_the_old_worker_and_returns_only_current_result() {
+        let files = Files::new("readiness-open-supersession");
+        let mut nav = navigation_at(&files.a);
+        let origin = nav.location();
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (cancelled_tx, cancelled_rx) = std::sync::mpsc::channel();
+        nav.pending_source_open = Some(super::super::async_open::OpenJob::spawn(
+            "older".to_owned(),
+            "test-old-open",
+            move |permit| {
+                started_tx.send(()).unwrap();
+                while !permit.cancelled() {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                cancelled_tx.send(()).unwrap();
+                Err("superseded worker completed late".to_owned())
+            },
+        ));
+        started_rx
+            .recv_timeout(Duration::from_secs(3))
+            .expect("older worker started");
+        nav.pending_source_open = Some(super::super::async_open::OpenJob::spawn(
+            "current".to_owned(),
+            "test-current-open",
+            |_| Err("current failure".to_owned()),
+        ));
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let ready = loop {
+            if let Some(ready) = nav.poll_open_job() {
+                break ready;
+            }
+            assert!(Instant::now() < deadline, "current open did not complete");
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let error = ready.result.err().unwrap();
+        assert!(error.contains("current failure"));
+        assert!(nav.pending_source_open.is_none());
+        assert_eq!(nav.location(), origin, "polling does not install or focus");
+        cancelled_rx
+            .recv_timeout(Duration::from_secs(3))
+            .expect("replacing the slot cancels the older worker");
+        assert!(nav.poll_open_job().is_none());
+    }
+
+    #[test]
+    fn failed_pending_visit_is_published_once_without_changing_origin() {
+        let files = Files::new("readiness-visit-failure");
+        let mut nav = navigation_at(&files.a);
+        let origin = nav.location();
+        let (job, sender) = crate::worker::WorkerJob::expired_for_test();
+        sender
+            .send(Err("fixture visit failure".to_owned()))
+            .unwrap();
+        let mut pending = Some(PendingVisit {
+            saved: origin.clone(),
+            route: Return::History,
+            job,
+            reload: None,
+        });
+        let size = crate::tui::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        };
+
+        let update = nav.poll_visit(&mut pending, size).unwrap();
+        match update {
+            VisitUpdate::ReturnFailed(message) => {
+                assert!(message.contains("fixture visit failure"));
+            }
+            _ => panic!("failed visit should report a return failure"),
+        }
+        assert!(pending.is_none());
+        assert_eq!(nav.location(), origin);
+        assert!(nav.poll_visit(&mut pending, size).is_none());
+    }
+
+    #[test]
     fn startup_reserved_order_survives_out_of_order_results_and_kills() {
         let files = Files::new("startup-completion");
         let mut nav = navigation_at(&files.a);
@@ -5536,19 +5681,13 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert_eq!(nav.current_path, files.b);
-        let mut pending_source_open = None;
         let mut pending_visit = None;
         let screen = crate::tui::ScreenSize {
             width: WIDTH,
             height: HEIGHT,
         };
-        crate::tui::run_pop_mark(
-            &mut nav,
-            &mut pending_source_open,
-            &mut pending_visit,
-            screen,
-        );
-        assert!(pending_source_open.is_none());
+        crate::tui::run_pop_mark(&mut nav, &mut pending_visit, screen);
+        assert!(nav.pending_source_open.is_none());
         assert!(pending_visit.is_none());
         assert_eq!(nav.current_path, files.a);
 
@@ -5557,12 +5696,7 @@ mod tests {
             .key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
         assert_ne!(nav.app.current_mark(), Some(before.clone()));
         let global_count = nav.global_marks.earlier_files.len();
-        crate::tui::run_pop_mark(
-            &mut nav,
-            &mut pending_source_open,
-            &mut pending_visit,
-            screen,
-        );
+        crate::tui::run_pop_mark(&mut nav, &mut pending_visit, screen);
         assert_eq!(nav.current_path, files.a);
         assert_eq!(nav.app.current_mark(), Some(before));
         assert_eq!(nav.global_marks.earlier_files.len(), global_count);
