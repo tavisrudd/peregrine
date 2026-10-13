@@ -169,6 +169,13 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Buffer retention, global marks, log and file observation | SessionRuntime                                  | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                        |
 | Launch filesystem defaults                               | SessionRuntime and immutable generated resource | Captured once; opening, refresh and file/mark previews preserve directory policy independently of physical origins. |
 
+[[file:../C535/index.org][Complete-frame publication]] lends the existing frame
+owner and Navigation producers to one transaction. FrameDisplay retains accepted
+layout, canvas and parked proof; preview and entry producers retain their serial
+and row authorities. FrameInput retains replay and the held input queue. Output
+failure revokes unaccepted proof; post-commit pointer failure does not erase an
+already accepted frame. The transport retains terminal-region ownership.
+
 [[file:../C533/index.org][Pulse and echo composition]] retains window landing
 slots and frame notice slots on their existing owners. Shared timing and cell
 compositing mutate only a slot or canvas lent by that owner. Prepared-document

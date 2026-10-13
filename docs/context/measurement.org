@@ -21,6 +21,13 @@ canonical title preparation through the usual output-parity comparison.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+Complete-frame allocation coverage enters the real presentation transaction with
+retained canvas, echo and output storage at desktop and phone widths, including
+parked split-window drawing. Failure injection checks write and flush rejection,
+layout and replay retention, captured-link validation and the later pointer-write
+failure boundary. The transport facet retains ordinary inline-region authority;
+real inline picker checks cover its physical origin, resize and restoration.
+
 Frame echo allocation coverage paints ordinary notices, query prompts and prefix
 footers at desktop and phone widths using retained scratch. Pulse regressions
 exercise independent deadlines and caller-mapped cell spans after palette warm-up.

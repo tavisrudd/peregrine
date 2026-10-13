@@ -1,0 +1,241 @@
+use super::super::{
+    frame_present::{self, PresentFacets},
+    presenter::FrameOutput,
+};
+use std::io::{self, Write};
+
+struct TestOutput {
+    bytes: Vec<u8>,
+    fail_flush: bool,
+    fail_after_mark: bool,
+    marked: bool,
+    marks: usize,
+}
+
+impl TestOutput {
+    fn new() -> Self {
+        Self {
+            bytes: Vec::new(),
+            fail_flush: false,
+            fail_after_mark: false,
+            marked: false,
+            marks: 0,
+        }
+    }
+}
+
+impl Write for TestOutput {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.fail_after_mark && self.marked {
+            return Err(io::Error::other("injected pointer write failure"));
+        }
+        self.bytes.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if self.fail_flush {
+            Err(io::Error::other("injected frame flush failure"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl FrameOutput for TestOutput {
+    fn origin(&self) -> usize {
+        0
+    }
+
+    fn inline(&self) -> bool {
+        false
+    }
+
+    fn region_changed(&self) -> bool {
+        false
+    }
+
+    fn mark_presented(&mut self, _cursor: Option<(usize, usize)>) {
+        self.marked = true;
+        self.marks += 1;
+    }
+}
+
+fn present(
+    session: &mut SessionRuntime,
+    output: &mut TestOutput,
+) -> io::Result<frame_present::PresentedOutcome> {
+    frame_present::present(
+        PresentFacets {
+            navigation: &mut session.navigation,
+            frame: &mut session.frame,
+            messages: &mut session.messages,
+        },
+        output,
+        false,
+        false,
+        None,
+    )
+}
+
+#[test]
+fn failed_complete_present_keeps_layout_and_press_replay_uncommitted() {
+    let fixture = Fixture::new("frame-present-failure");
+    let mut session = session(&fixture, 100);
+    let previous_layout = session.frame.display.presented;
+    let press = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+    session.frame.input.replay_after_present = Some(ReplayAfterPresent::Press(press.clone()));
+    let mut output = TestOutput::new();
+    output.fail_flush = true;
+
+    assert!(present(&mut session, &mut output).is_err());
+    assert_eq!(session.frame.display.presented.rects.total, previous_layout.rects.total);
+    assert!(session.frame.display.presenter.presented_serial().is_none());
+    let failed_witness = session.navigation
+        .position_witness(session.navigation.app.frame_layout())
+        .unwrap();
+    assert!(!session.frame.display.canvas.positions.current(&failed_witness));
+    assert!(session.frame.input.deferred_event.is_none());
+    assert!(matches!(
+        session.frame.input.replay_after_present,
+        Some(ReplayAfterPresent::Press(_))
+    ));
+    assert_eq!(output.marks, 0);
+}
+
+#[test]
+fn successful_present_commits_layout_and_releases_ordinary_press() {
+    let fixture = Fixture::new("frame-present-success");
+    let mut session = session(&fixture, 100);
+    let press = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+    session.frame.input.replay_after_present = Some(ReplayAfterPresent::Press(press.clone()));
+    let mut output = TestOutput::new();
+
+    let outcome = present(&mut session, &mut output).unwrap();
+    assert!(outcome.link.is_none());
+    assert!(session.frame.display.presenter.presented_serial().is_some());
+    assert_eq!(session.frame.display.presented.rects.total.width, 100);
+    assert_eq!(session.frame.input.deferred_event, Some(press));
+    assert!(session.frame.input.replay_after_present.is_none());
+    assert_eq!(output.marks, 1);
+}
+
+#[test]
+fn captured_parked_link_is_consumed_only_after_its_origin_is_presented() {
+    for changed in [false, true] {
+        let LinkSplit {
+            mut session,
+            selected,
+            other,
+            left,
+            row,
+            _fixture,
+            ..
+        } = link_split(&format!("frame-present-link-{changed}"));
+        let mut output = TestOutput::new();
+        present(&mut session, &mut output).unwrap();
+
+        assert!(session.select_window(other));
+        present(&mut session, &mut output).unwrap();
+        let press = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: left as u16,
+            row: row as u16,
+            modifiers: KeyModifiers::CONTROL,
+        };
+        let accepted = session.accepted_other_link(press).unwrap();
+        if changed {
+            parked_app(&mut session, selected).top += 1;
+        }
+        assert!(matches!(
+            session.select_other_link_press(accepted),
+            OtherWindowInput::Selected
+        ));
+
+        let accepted_layout = session.frame.display.presented;
+        output.fail_flush = true;
+        assert!(present(&mut session, &mut output).is_err());
+        assert_eq!(session.frame.display.presented.rects.total, accepted_layout.rects.total);
+        assert!(session.frame.display.accepted_parked.is_empty());
+        assert!(matches!(
+            session.frame.input.replay_after_present,
+            Some(ReplayAfterPresent::Link(_))
+        ));
+        output.fail_flush = false;
+
+        let outcome = present(&mut session, &mut output).unwrap();
+        if changed {
+            assert!(
+                outcome.link.is_none(),
+                "changed source proof must revoke link"
+            );
+        } else {
+            let link = outcome.link.expect("the captured link remains eligible");
+            assert_eq!(link.target, "https://example.com/x");
+        }
+        assert!(session.frame.input.replay_after_present.is_none());
+    }
+}
+
+#[test]
+fn pointer_write_failure_reports_partial_present_after_geometry_commit() {
+    let fixture = Fixture::new("frame-present-pointer-failure");
+    let mut session = session(&fixture, 100);
+    let mut output = TestOutput::new();
+    session
+        .frame
+        .display
+        .presenter
+        .set_pointer_shape(&mut output, true)
+        .unwrap();
+    output.marked = false;
+    output.fail_after_mark = true;
+    let press = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+    session.frame.input.replay_after_present = Some(ReplayAfterPresent::Press(press.clone()));
+
+    assert!(present(&mut session, &mut output).is_err());
+    assert!(session.frame.display.presenter.presented_serial().is_some());
+    assert_eq!(session.frame.display.presented.rects.total.width, 100);
+    assert_eq!(session.frame.input.deferred_event, Some(press));
+    assert!(session.frame.input.replay_after_present.is_none());
+    assert_eq!(output.marks, 1);
+}
+
+#[test]
+fn warm_complete_frame_presentation_allocates_nothing() {
+    for width in [100, 54] {
+        let fixture = Fixture::new(&format!("frame-present-alloc-{width}"));
+        let mut session = session(&fixture, width);
+        let mut output = TestOutput::new();
+        for _ in 0..5 {
+            present(&mut session, &mut output).unwrap();
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..5 {
+                present(&mut session, &mut output).unwrap();
+            }
+        });
+        assert_eq!(
+            allocations, 0,
+            "warm complete presentation at width {width}"
+        );
+    }
+
+    let fixture = Fixture::new("frame-present-alloc-split");
+    let mut session = session(&fixture, 100);
+    assert_eq!(
+        session.run_window_command(ViewCommand::SplitWindowRight),
+        WindowChange::Refit
+    );
+    refit(&mut session);
+    let mut output = TestOutput::new();
+    for _ in 0..5 {
+        present(&mut session, &mut output).unwrap();
+    }
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..5 {
+            present(&mut session, &mut output).unwrap();
+        }
+    });
+    assert_eq!(allocations, 0, "warm split complete presentation");
+}

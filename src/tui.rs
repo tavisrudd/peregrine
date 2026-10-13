@@ -74,6 +74,7 @@ mod file_monitor;
 mod file_picker;
 mod fill_column;
 mod frame_echo;
+mod frame_present;
 mod frame_state;
 #[cfg(test)]
 use frame_echo::{draw_echo_area, echo_with_right};
@@ -5143,274 +5144,25 @@ fn run_core(
             if early_event.is_none() {
                 runtime.frame.display.timer.drawing(now);
                 runtime.frame.display.timer.canvas(Instant::now());
-                // Build a complete frame before touching the terminal, then
-                // paint only changed body rows. Fixed rows remain intact.
-                let ScreenSize {
-                    width: screen_width,
-                    height: screen_height,
-                } = runtime.frame.display.surface;
-                let mut layout = runtime
-                    .navigation
-                    .source_view
-                    .as_ref()
-                    .map_or_else(
-                        || runtime.navigation.app.frame_layout(),
-                        SourceView::frame_layout,
-                    )
-                    .placed(window::Placement {
-                        x: runtime.selected_column(),
-                        frame_width: screen_width,
-                    });
-                if let Overlay::Zoxide(menu) = &runtime.frame.input.overlay {
-                    layout = menu.layout(runtime.frame.display.surface);
-                }
-                layout.prefix_menu = runtime.frame.display.prefix_menu.refresh(
-                    &runtime.frame.input.keymap,
-                    window::WindowRef {
-                        frame: layout.frame,
-                        window: layout.window,
+                let presented = frame_present::present(
+                    frame_present::PresentFacets {
+                        navigation: &mut runtime.navigation,
+                        frame: &mut runtime.frame,
+                        messages: &mut runtime.messages,
                     },
-                    runtime.frame.display.surface,
-                    layout.echo.y,
-                    runtime.frame.input.which_key_visible
-                        && runtime.frame.input.overlay.is_none()
-                        && layout.panel.prompt.height == 0
-                        && layout.panel.candidates.height == 0
-                        && runtime.navigation.window().minibuffer_prompt().is_none(),
-                );
-                runtime
-                    .frame
-                    .display
-                    .canvas
-                    .begin_frame(screen_width, screen_height);
-                if ghosting {
-                    // Ghost rows are not the window's projection: a click
-                    // waits for the real rows.
-                    runtime.frame.display.canvas.positions.buffer = None;
-                } else if !menu_active {
-                    runtime.frame.display.canvas.positions.buffer = runtime
-                        .navigation
-                        .displayed_identity
-                        .as_ref()
-                        .and_then(|identity| identity.runtime())
-                        .map(|runtime| runtime.buffer);
-                }
-                if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
-                    // The page covers every window.
-                    runtime.frame.display.others.clear();
-                    runtime
-                        .frame
-                        .display
-                        .canvas
-                        .copy_from(info.cached_canvas(screen_width, screen_height)?);
-                } else if let Overlay::Zoxide(menu) = &mut runtime.frame.input.overlay {
-                    runtime.frame.display.others.clear();
-                    menu.draw(&mut runtime.frame.display.canvas, layout)?;
-                    if let Some(identity) = runtime
-                        .navigation
-                        .displayed_identity
-                        .as_ref()
-                        .and_then(|identity| identity.runtime())
-                    {
-                        entry_pointer::stage_window(menu.entries_mut(), identity, layout);
-                    }
-                } else {
-                    let mut layout = layout;
-                    layout.input_active = runtime.frame.input.overlay.is_none();
-                    let fast_until = runtime
-                        .navigation
-                        .pace
-                        .fast_until(header_line::FAST_SCROLL_GAP);
-                    runtime.navigation.header_mut().note_pace(fast_until);
-                    // A picker's preview highlights its search in the window.
-                    runtime.frame.display.canvas.source_search = runtime
-                        .frame
-                        .input
-                        .overlay
-                        .preview_mut()
-                        .and_then(|preview| preview.window_highlights());
-                    let drawn = if let Some(view) = runtime.navigation.source_view.as_mut() {
-                        view.draw_in(&mut runtime.frame.display.canvas, layout, Instant::now())
-                    } else {
-                        runtime
-                            .navigation
-                            .app
-                            .draw_in(&mut runtime.frame.display.canvas, layout)
-                    };
-                    runtime.frame.display.canvas.source_search = None;
-                    drawn?;
-                    runtime.draw_other_windows(layout)?;
-                    runtime.frame.input.overlay.draw(
-                        &mut runtime.frame.display.canvas,
-                        runtime.frame.display.surface,
-                        layout,
-                    )?;
-                }
-                runtime
-                    .frame
-                    .display
-                    .prefix_menu
-                    .paint(&mut runtime.frame.display.canvas);
-                let overlay_echo = match &runtime.frame.input.overlay {
-                    Overlay::FilePicker(picker) => {
-                        frame_echo::OverlayEcho::Exclusive(picker.echo())
-                    }
-                    Overlay::Zoxide(menu) => frame_echo::OverlayEcho::Exclusive(menu.error()),
-                    Overlay::Xref(picker) => frame_echo::OverlayEcho::Exclusive(
-                        picker.echo().or(picker.preview.error.as_deref()),
-                    ),
-                    Overlay::MarkPicker(picker) => {
-                        frame_echo::OverlayEcho::Exclusive(picker.preview.error.as_deref())
-                    }
-                    Overlay::CommandPalette(_)
-                    | Overlay::ThemePicker(_)
-                    | Overlay::Confirm(_)
-                    | Overlay::TextPrompt(_) => frame_echo::OverlayEcho::Exclusive(None),
-                    Overlay::None | Overlay::FileInfo(_) => frame_echo::OverlayEcho::Ordinary,
-                };
-                let prompt = match &runtime.frame.input.overlay {
-                    Overlay::Zoxide(menu) => menu.minibuffer_prompt(),
-                    Overlay::None => runtime.navigation.window().minibuffer_prompt(),
-                    _ => None,
-                };
-                let sources = frame_echo::EchoSources {
-                    overlay: overlay_echo,
-                    other_hover: frame_state::other_hover_echo(&runtime.navigation, &runtime.frame),
-                    source: runtime
-                        .navigation
-                        .source_view
-                        .as_ref()
-                        .and_then(SourceView::echo_message),
-                    document: runtime.navigation.app.echo_message.as_deref(),
-                    overlay_menu_active: menu_active,
-                };
-                let prompt = frame_echo::PromptDisplay {
-                    prompt,
-                    fallback_notice: runtime.navigation.window().minibuffer_notice(),
-                    prefix_footer: runtime.frame.display.prefix_menu.footer(),
-                };
-                runtime.frame.echo.paint(
-                    &mut runtime.frame.display.canvas,
-                    layout.echo,
-                    Instant::now(),
-                    sources,
-                    prompt,
-                );
-                let writing = Instant::now();
-                // Covered entry rows cannot authorize a later click after the
-                // overlay closes but before the directory is painted again.
-                if runtime.frame.input.overlay.is_none() {
-                    entry_pointer::stage(&mut runtime.navigation, layout);
-                    if let Some(owner) = runtime
-                        .navigation
-                        .displayed_identity
-                        .as_ref()
-                        .and_then(|identity| identity.runtime())
-                        .map(|runtime| runtime.buffer)
-                    {
-                        runtime
-                            .navigation
-                            .window_mut()
-                            .stage_auxiliary_paint(owner, layout);
-                    }
-                    runtime.stage_other_entry_rows();
-                }
-                if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
-                    preview.stage_window_paint(&runtime.navigation, layout);
-                }
-                if output.region_changed() {
-                    runtime.frame.display.presenter.invalidate();
-                }
-                runtime
-                    .frame
-                    .display
-                    .presenter
-                    .set_region(output.origin(), output.inline());
-                let presented = runtime
-                    .frame
-                    .display
-                    .presenter
-                    .present(&mut output, &mut runtime.frame.display.canvas);
-                if presented.is_err() {
-                    key_input::invalidate_terminal_region();
-                    runtime.frame.display.accepted_parked.clear();
-                }
-                presented?;
-                runtime.commit_parked_link_witnesses();
-                key_input::accept_terminal_region(
-                    output.origin(),
-                    runtime.frame.display.canvas.height(),
-                );
-                output.mark_presented(runtime.frame.display.canvas.cursor());
-                let serial = runtime.frame.display.presenter.presented_serial();
-                if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
-                    preview.commit_paint(serial);
-                }
-                if runtime.frame.input.overlay.is_none() {
-                    if let Some(entries) = &mut runtime.navigation.app.entries {
-                        entries.commit_preview_paint(serial);
-                    }
-                }
-
-                if let Overlay::Zoxide(menu) = &mut runtime.frame.input.overlay {
-                    entry_pointer::commit_window(menu.entries_mut(), serial);
-                    menu.entries_mut().commit_preview_paint(serial);
-                }
-                entry_pointer::commit(
-                    &mut runtime.navigation,
-                    runtime.frame.display.presenter.presented_serial(),
-                );
-                runtime
-                    .navigation
-                    .window_mut()
-                    .commit_auxiliary_paint(serial);
-                runtime.commit_other_entry_rows();
-                runtime.frame.display.presented = layout;
-                if runtime.frame.input.deferred_event.is_none()
-                    && matches!(
-                        runtime.frame.input.replay_after_present.as_ref(),
-                        Some(frame_state::ReplayAfterPresent::Press(_))
-                    )
-                {
-                    if let Some(frame_state::ReplayAfterPresent::Press(event)) =
-                        runtime.frame.input.replay_after_present.take()
-                    {
-                        runtime.frame.input.deferred_event = Some(event);
-                    }
-                }
-                if let Some(outlier) = runtime
-                    .frame
-                    .display
-                    .timer
-                    .presented(writing, Instant::now())
-                {
-                    // Over budget: to `*log*` only, never the echo area.
-                    runtime.messages.push_frame(frame_report(
-                        outlier,
-                        &runtime.navigation,
-                        &runtime.frame.input.keymap,
-                        runtime.frame.display.surface,
-                        runtime.frame.display.presenter.last_written(),
-                    ));
-                }
-                let hand_pointer = runtime.frame.input.overlay.is_none()
-                    && runtime.navigation.source_view.as_ref().map_or_else(
-                        || runtime.navigation.app.hovering_link(),
-                        SourceView::hovering_link,
-                    );
-                runtime
-                    .frame
-                    .display
-                    .presenter
-                    .set_pointer_shape(&mut output, hand_pointer)?;
-                runtime.frame.display.last_frame = Some(Instant::now());
-                if let Some(loading) =
-                    extras.after_present(pending_initial_source.is_none(), &start_path)
-                {
+                    output,
+                    ghosting,
+                    menu_active,
+                    Some(frame_present::StartupAdmission {
+                        extras: &mut extras,
+                        initial_source_ready: pending_initial_source.is_none(),
+                        path: &start_path,
+                    }),
+                )?;
+                if let Some(loading) = presented.startup_buffers {
                     startup_buffers = Some(loading);
                 }
-                runtime.frame.display.redraw = false;
-                if let Some(link) = runtime.take_presented_link(layout) {
+                if let Some(link) = presented.link {
                     let activation = LinkActivation {
                         link: link.target,
                         prepared_offset: link.prepared_offset,

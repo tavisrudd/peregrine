@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C535
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13267-147d-769c-84be-8f2d1c3f7d0d
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 21:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C535 — Extract complete-frame presentation transaction
 #+date: 2026-10-12
@@ -59,10 +64,15 @@ comparison, warm-path allocation regressions and desktop/phone terminal checks
 with opened screenshots. Owner changes may update the C306 ledger; new-module
 routing may update AGENTS.md and performance.org.
 
-* TODO Extract complete-frame presentation transaction
+* DONE Extract complete-frame presentation transaction
 :PROPERTIES:
 :ID: org:01a13267-147d-769c-84be-8f2a032d3edb
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 22:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Finish in two batches: establish regression coverage for the transaction and
@@ -77,3 +87,124 @@ parked selection, deferred cursor and link replay. Verify replay only follows a
 successful complete present. Compare draw paths and allocations. Stop when the
 runner invokes one cohesive transaction; this is not a second renderer or a
 place to absorb input dispatch.
+
+** Transaction boundary
+:PROPERTIES:
+:ID: org:01a133a2-71ee-7393-acb6-3f1cf62e041f
+:ADDED: [2026-10-12 Mon 22:00]
+:END:
+The new presentation operation borrows Navigation producers, FrameRuntime and
+MessageLog for the existing frame-budget report. It accepts no SessionRuntime
+or callbacks that can mutate one. Frame selection, display, input, echo and
+producer witnesses remain with their current owners. Test-only session adapters
+forward to the same frame operations; production has one implementation.
+
+The output facet exposes writing, region origin and change, inline status and
+cursor acknowledgment. UiOutput retains its terminal-region policy; the facet
+adds no buffer or hit map. The runner retains pacing and readiness, then invokes
+one transaction and applies its bounded navigation effects.
+
+Presentation failure revokes terminal mouse eligibility and parked witnesses,
+before producer commits or replay. Success commits parked proof, terminal region,
+output cursor, producer serials and accepted layout before ordinary press replay.
+A later pointer-shape write failure preserves that already accepted geometry but
+prevents extras and captured-link consumption. Extra admission retains its
+once-only token, and accepted link replay retains its original target and origin.
+The runner activates the link before checking deferred cursor eligibility.
+
+The expected cost is unchanged frame work: no producer pass, row loop or buffer
+is added or removed. The optional startup borrow adds one bounded check, while
+transport calls remain monomorphized. Warm allocation regressions and retained
+shared draw and real-frame observations bound the extraction cost; no speedup
+is expected.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a133a8-959a-7468-b962-cbb718ff8b3d
+:ADDED: [2026-10-12 Mon 22:07]
+:END:
+Independent transaction review found no geometry or ordering blocker. It checked
+staged producer facts, failed-write revocation, terminal-region admission,
+producer serials, accepted layout, press replay, reporting, pointer shape and
+startup admission against the prior contiguous block.
+
+New regressions exercise failed flush, unchanged accepted geometry and retained
+press replay; successful layout commit; captured link retention through failed
+output and acceptance or rejection against its current origin proof; and the
+post-commit pointer-write failure. Warm complete-frame checks allocate nothing
+at widths 100 and 54, including split-window drawing at width 100. Existing
+producer and presented-point regressions remain the authority for stale runtime,
+source revision, preview and entry eligibility.
+
+Real event routes pass at both widths. Preview pointer checks pass Org, Markdown
+and source wheel movement, cancellation, Enter, clicking and resize, including
+an inactive window preview. Inline picker checks pass region height, physical
+pointer origin, resize, cursor-report fallback and terminal cleanup at both
+widths. These checks exercise the shared transaction rather than replacing its
+failure regressions with screen observations.
+
+Link-companion completed-frame checks pass hover, retained preview, top placement,
+wheel browsing, clicking exact positions in Org, Markdown and source, and a
+parked companion. The bare PTY observer runs without inherited TMUX: both clean
+control and candidate showed identical parser contamination from tmux pointer
+passthrough before that fixture correction. No viewer repair is inferred.
+
+Private-tmux screenshots were opened and inspected for document and source
+contents, prefix menu, split focus and file-picker target preview at desktop and
+phone widths. Resize retains fitted text and active/inactive modelines. The
+manual link-companion fixture did not establish content coverage; the separate
+completed-frame checker supplies that evidence. All private sessions were stopped.
+
+Release frame replay reports no findings in Rust, Org and Markdown scrolling,
+or Org and Markdown narrowing, at both widths. Held headers and unknown reference
+rows are zero in those cases. Existing jump and staged missing-line categories
+remain with [[file:../C528/index.org][current-line classification]]; this bounded
+sweep does not claim to close that independent investigation.
+
+*** Retained comparison
+:PROPERTIES:
+:ID: org:01a133b5-f1e7-7496-835c-e73fe1a8c71e
+:ADDED: [2026-10-12 Mon 22:22]
+:END:
+The comparison completed within the first hour of implementation. Control is
+clean =7b1206d7=; the final candidate was retained from that revision's working
+tree with =scripts/retain-bin.sh --tree --tests=. Both arms use release Rust
+1.99.0. The foreign C516 note was retained but is excluded from this commit.
+Later edits are evidence and context wording only.
+
+Six interleaved rounds rotate control, candidate and a control null across six
+path layouts, on CPU 18 with address randomization off, private default faces
+and fully enabled counters. Print-round one-minute load is 0.96–1.05; picker
+rounds observe 1.65–1.96. The frozen performance corpus SHA-256 is
+=31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=.
+Pretty colored print parity passes at widths 100 and 54. Per-copy instruction
+ratios are 1.00107 and 0.99901, inside or near the control's layout spread,
+with null medians 1.00003 and 1.00024. This is an unchanged serialization
+control, not an isolated measurement of the frame transaction.
+
+The retained source-scroll comparison uses the frozen =c6416e1d= TUI root,
+SHA-256 =723e2431f1ac961454e3056d88a72538b79b30182898d6fe900add9092cdb268=.
+Arrow, page and wheel output matches at 100×30 and 54×30 with no harness
+failures. Frame medians are 25–33 microseconds and upper percentiles 29–41;
+most medians differ by zero or one microsecond. Desktop cold arrows show median
+miss counts of 0.5 for control and 1 for candidate; the syntax worker shares
+the pinned core. These observations cover shared drawing and presenter paths,
+while full-transaction warm allocations are checked separately.
+
+The real-frame picker workload uses 40 files, 30 lines per file, 15 keys and
+a 12 ms interval. Every round reaches its final selection and preview. Phone
+final-preview medians are 36.7 ms for control and 36.9 ms for candidate. The
+pooled phone key upper percentile rises from 13.3 to 34.3 ms, while both arms'
+maximum is about 34 ms and paired round ratios vary with coalescing and frame
+phase. Desktop final-preview medians are lower on candidate, but the null is
+also broad. These arrival timings do not establish an improvement or isolate
+transaction CPU cost. The bounded extraction is accepted with those limits;
+no zero-cost or broad responsiveness claim is made.
+
+Reproduction uses retained release and test executables from the control and
+this committed extraction with =scripts/bench_ab.py=, =--doc
+tests/corpus/performance.org --synthetic-blocks 0 --rounds 6 --layouts 6=,
+both retained test arms, the frozen source as =--scroll-file=, and =--picker
+--picker-files 40 --picker-lines 30 --picker-keys 15=. Run the plain PTY observer
+without inherited TMUX and with Python supplying pyte. Workspace tests,
+formatting, warning-free Clippy, card validation and whitespace checks pass.

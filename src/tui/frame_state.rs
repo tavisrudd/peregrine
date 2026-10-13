@@ -597,34 +597,12 @@ impl SessionRuntime {
 
     /// The freshly presented selected view must still be the link's original
     /// interpretation and projection; its new link hit is never consulted.
+    #[cfg(test)]
     pub(super) fn take_presented_link(
         &mut self,
         layout: window::FrameLayout,
     ) -> Option<buffer::SelectedLink> {
-        if !matches!(
-            self.frame.input.replay_after_present.as_ref(),
-            Some(ReplayAfterPresent::Link(_))
-        ) {
-            return None;
-        }
-        let Some(ReplayAfterPresent::Link(press)) = self.frame.input.replay_after_present.take()
-        else {
-            unreachable!("the replay kind was checked above")
-        };
-        if !self.frame.input.overlay.is_none()
-            || self.navigation.selected_window_ref() != press.origin
-            || self
-                .navigation
-                .displayed_identity
-                .as_ref()
-                .and_then(|identity| identity.runtime())
-                != Some(press.runtime)
-        {
-            return None;
-        }
-        let witness = self.navigation.position_witness(layout)?;
-        (witness == press.witness && self.frame.display.canvas.positions.current(&witness))
-            .then_some(press.link)
+        self.frame.take_presented_link(&self.navigation, layout)
     }
 
     /// Companion input uses the same named preview commands and completed-frame
@@ -1091,168 +1069,37 @@ impl SessionRuntime {
     }
 
     /// The selected window's first column on the surface.
+    #[cfg(test)]
     pub(super) fn selected_column(&self) -> usize {
-        let selected = self.frame.selection.selected();
-        self.frame
-            .display
-            .leaves
-            .iter()
-            .find(|(id, _)| *id == selected)
-            .map_or(0, |(_, rect)| rect.x)
+        self.frame.selected_column()
     }
 
     /// Paint every other visible window into its columns beside the
     /// selected window's `layout`, sharing its frame rows, then the dividers.
     /// Only the selected window owns the cursor and presented positions.
+    #[cfg(test)]
     pub(super) fn stage_other_entry_rows(&mut self) {
-        for index in 0..self.frame.display.others.len() {
-            let layout = self.frame.display.others[index];
-            let reference = self.reference(layout.window);
-            if let Some(owner) = self.navigation.parked_runtime(reference) {
-                if let Some(view) = self.navigation.parked_view_mut(reference) {
-                    view.view_mut().stage_auxiliary_paint(owner.buffer, layout);
-                }
-            }
-            if let Some((runtime, _, entries)) = self.navigation.parked_entry_window(reference) {
-                entry_pointer::stage_window(entries, runtime, layout);
-            }
-        }
+        self.frame.stage_other_entry_rows(&mut self.navigation)
     }
 
+    #[cfg(test)]
     pub(super) fn commit_other_entry_rows(&mut self) {
-        let serial = self.frame.display.presenter.presented_serial();
-        for index in 0..self.frame.display.others.len() {
-            let layout = self.frame.display.others[index];
-            let reference = self.reference(layout.window);
-            if let Some(view) = self.navigation.parked_view_mut(reference) {
-                view.view_mut().commit_auxiliary_paint(serial);
-            }
-            if let Some((_, _, entries)) = self.navigation.parked_entry_window(reference) {
-                entry_pointer::commit_window(entries, serial);
-                entries.commit_preview_paint(serial);
-            }
-        }
+        self.frame.commit_other_entry_rows(&mut self.navigation)
     }
 
+    #[cfg(test)]
     pub(super) fn draw_other_windows(&mut self, layout: window::FrameLayout) -> io::Result<()> {
-        self.frame.display.others.clear();
-        let selected = self.frame.selection.selected();
-        let positions = self.frame.display.canvas.positions.buffer.take();
-        for index in 0..self.frame.display.leaves.len() {
-            let (id, rect) = self.frame.display.leaves[index];
-            if id == selected {
-                continue;
-            }
-            let reference = self.reference(id);
-            let Some(view) = self.navigation.parked_view_mut(reference) else {
-                continue;
-            };
-            let mut placed = view
-                .frame_layout()
-                .placed(window::Placement {
-                    x: rect.x,
-                    frame_width: layout.surface_width(),
-                })
-                .sharing_rows(layout);
-            placed.active = false;
-            placed.window = id;
-            view.draw_in(&mut self.frame.display.canvas, placed)?;
-            self.frame.display.others.push(placed);
-        }
-        self.frame.display.canvas.positions.buffer = positions;
-        // Dividers run down to the modelines, which meet as in Emacs. The
-        // one dragged, or else the one under the pointer, is highlighted.
-        let bottom = layout.rects.modeline.y;
-        let hot_line = self
-            .frame
-            .input
-            .divider_drag
-            .map(|drag| drag.line)
-            .or(self.frame.input.divider_hover);
-        let hot = match hot_line {
-            Some(window::MouseTarget::VerticalLine(hot)) => self
-                .frame
-                .display
-                .leaves
-                .iter()
-                .find(|(id, _)| *id == hot)
-                .map(|(_, rect)| rect.x + rect.width),
-            _ => None,
-        };
-        for index in 0..self.frame.display.dividers.len() {
-            let divider = canvas::Rect {
-                height: bottom.saturating_sub(layout.rects.total.y),
-                y: layout.rects.total.y,
-                ..self.frame.display.dividers[index]
-            };
-            window::draw_vertical_line(
-                &mut self.frame.display.canvas,
-                divider,
-                if hot != Some(divider.x) {
-                    &faces::VERTICAL_BORDER
-                } else {
-                    &faces::VERTICAL_BORDER_HIGHLIGHT
-                },
-            );
-            // On the modeline row the divider column belongs to the window
-            // on its left: its mode line band runs on to the next window's.
-            let left_active = self
-                .frame
-                .display
-                .leaves
-                .iter()
-                .find(|(_, rect)| rect.x + rect.width == divider.x)
-                .is_some_and(|(id, _)| *id == selected);
-            let mut region = self.frame.display.canvas.region(canvas::Rect {
-                y: bottom,
-                height: layout.rects.modeline.height.min(1),
-                ..divider
-            });
-            region.text(0, 0, " ", 1);
-            region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_BAR));
-            if !left_active {
-                region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_INACTIVE));
-            }
-        }
-        // A tree's divider is painted with its window; a hot one is lit here.
-        if let Some(window::MouseTarget::CompanionLine(hot)) = hot_line {
-            let divider = std::iter::once(&layout)
-                .chain(self.frame.display.others.iter())
-                .find(|placed| placed.window == hot)
-                .and_then(|placed| placed.divider);
-            if let Some(divider) = divider {
-                let style = canvas::Patch::face(&faces::VERTICAL_BORDER_HIGHLIGHT);
-                let mut region = self.frame.display.canvas.region(divider);
-                for row in 0..divider.height {
-                    region.patch(row, 0, 1, style);
-                }
-            }
-        }
-        Ok(())
+        self.frame.draw_other_windows(&mut self.navigation, layout)
     }
 
     fn reference(&self, window: window::WindowId) -> window::WindowRef {
-        window::WindowRef {
-            frame: self.frame.selection.id(),
-            window,
-        }
+        self.frame.reference(window)
     }
 
     /// Commit only the parked content geometries that reached the terminal.
+    #[cfg(test)]
     pub(super) fn commit_parked_link_witnesses(&mut self) {
-        self.frame.display.accepted_parked.clear();
-        for layout in &self.frame.display.others {
-            let reference = self.reference(layout.window);
-            if let (Some(runtime), Some(view)) = (
-                self.navigation.parked_runtime(reference),
-                self.navigation.parked_view(reference),
-            ) {
-                self.frame
-                    .display
-                    .accepted_parked
-                    .push((runtime, view.position_witness(runtime.buffer, *layout)));
-            }
-        }
+        self.frame.commit_parked_link_witnesses(&self.navigation)
     }
 
     /// A link hit may use current rows only when their projection and
@@ -1515,6 +1362,197 @@ impl SessionRuntime {
         self.frame.display.accepted_parked.clear();
         self.lay_out_windows(self.frame.display.surface);
         true
+    }
+}
+
+/// Complete-frame operations borrow only their navigation producers.
+impl FrameRuntime {
+    pub(super) fn selected_column(&self) -> usize {
+        let selected = self.selection.selected();
+        self.display
+            .leaves
+            .iter()
+            .find(|(id, _)| *id == selected)
+            .map_or(0, |(_, rect)| rect.x)
+    }
+
+    pub(super) fn stage_other_entry_rows(&mut self, navigation: &mut Navigation) {
+        for index in 0..self.display.others.len() {
+            let layout = self.display.others[index];
+            let reference = self.reference(layout.window);
+            if let Some(owner) = navigation.parked_runtime(reference) {
+                if let Some(view) = navigation.parked_view_mut(reference) {
+                    view.view_mut().stage_auxiliary_paint(owner.buffer, layout);
+                }
+            }
+            if let Some((runtime, _, entries)) = navigation.parked_entry_window(reference) {
+                entry_pointer::stage_window(entries, runtime, layout);
+            }
+        }
+    }
+
+    pub(super) fn commit_other_entry_rows(&mut self, navigation: &mut Navigation) {
+        let serial = self.display.presenter.presented_serial();
+        for index in 0..self.display.others.len() {
+            let layout = self.display.others[index];
+            let reference = self.reference(layout.window);
+            if let Some(view) = navigation.parked_view_mut(reference) {
+                view.view_mut().commit_auxiliary_paint(serial);
+            }
+            if let Some((_, _, entries)) = navigation.parked_entry_window(reference) {
+                entry_pointer::commit_window(entries, serial);
+                entries.commit_preview_paint(serial);
+            }
+        }
+    }
+
+    pub(super) fn draw_other_windows(
+        &mut self,
+        navigation: &mut Navigation,
+        layout: window::FrameLayout,
+    ) -> io::Result<()> {
+        self.display.others.clear();
+        let selected = self.selection.selected();
+        let positions = self.display.canvas.positions.buffer.take();
+        for index in 0..self.display.leaves.len() {
+            let (id, rect) = self.display.leaves[index];
+            if id == selected {
+                continue;
+            }
+            let reference = self.reference(id);
+            let Some(view) = navigation.parked_view_mut(reference) else {
+                continue;
+            };
+            let mut placed = view
+                .frame_layout()
+                .placed(window::Placement {
+                    x: rect.x,
+                    frame_width: layout.surface_width(),
+                })
+                .sharing_rows(layout);
+            placed.active = false;
+            placed.window = id;
+            view.draw_in(&mut self.display.canvas, placed)?;
+            self.display.others.push(placed);
+        }
+        self.display.canvas.positions.buffer = positions;
+        // Dividers run down to the modelines, which meet as in Emacs. The
+        // one dragged, or else the one under the pointer, is highlighted.
+        let bottom = layout.rects.modeline.y;
+        let hot_line = self
+            .input
+            .divider_drag
+            .map(|drag| drag.line)
+            .or(self.input.divider_hover);
+        let hot = match hot_line {
+            Some(window::MouseTarget::VerticalLine(hot)) => self
+                .display
+                .leaves
+                .iter()
+                .find(|(id, _)| *id == hot)
+                .map(|(_, rect)| rect.x + rect.width),
+            _ => None,
+        };
+        for index in 0..self.display.dividers.len() {
+            let divider = canvas::Rect {
+                height: bottom.saturating_sub(layout.rects.total.y),
+                y: layout.rects.total.y,
+                ..self.display.dividers[index]
+            };
+            window::draw_vertical_line(
+                &mut self.display.canvas,
+                divider,
+                if hot != Some(divider.x) {
+                    &faces::VERTICAL_BORDER
+                } else {
+                    &faces::VERTICAL_BORDER_HIGHLIGHT
+                },
+            );
+            // On the modeline row the divider column belongs to the window
+            // on its left: its mode line band runs on to the next window's.
+            let left_active = self
+                .display
+                .leaves
+                .iter()
+                .find(|(_, rect)| rect.x + rect.width == divider.x)
+                .is_some_and(|(id, _)| *id == selected);
+            let mut region = self.display.canvas.region(canvas::Rect {
+                y: bottom,
+                height: layout.rects.modeline.height.min(1),
+                ..divider
+            });
+            region.text(0, 0, " ", 1);
+            region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_BAR));
+            if !left_active {
+                region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_INACTIVE));
+            }
+        }
+        // A tree's divider is painted with its window; a hot one is lit here.
+        if let Some(window::MouseTarget::CompanionLine(hot)) = hot_line {
+            let divider = std::iter::once(&layout)
+                .chain(self.display.others.iter())
+                .find(|placed| placed.window == hot)
+                .and_then(|placed| placed.divider);
+            if let Some(divider) = divider {
+                let style = canvas::Patch::face(&faces::VERTICAL_BORDER_HIGHLIGHT);
+                let mut region = self.display.canvas.region(divider);
+                for row in 0..divider.height {
+                    region.patch(row, 0, 1, style);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn commit_parked_link_witnesses(&mut self, navigation: &Navigation) {
+        self.display.accepted_parked.clear();
+        for layout in &self.display.others {
+            let reference = self.reference(layout.window);
+            if let (Some(runtime), Some(view)) = (
+                navigation.parked_runtime(reference),
+                navigation.parked_view(reference),
+            ) {
+                self.display
+                    .accepted_parked
+                    .push((runtime, view.position_witness(runtime.buffer, *layout)));
+            }
+        }
+    }
+
+    pub(super) fn take_presented_link(
+        &mut self,
+        navigation: &Navigation,
+        layout: window::FrameLayout,
+    ) -> Option<buffer::SelectedLink> {
+        if !matches!(
+            self.input.replay_after_present.as_ref(),
+            Some(ReplayAfterPresent::Link(_))
+        ) {
+            return None;
+        }
+        let Some(ReplayAfterPresent::Link(press)) = self.input.replay_after_present.take() else {
+            unreachable!("the replay kind was checked above")
+        };
+        if !self.input.overlay.is_none()
+            || navigation.selected_window_ref() != press.origin
+            || navigation
+                .displayed_identity
+                .as_ref()
+                .and_then(|identity| identity.runtime())
+                != Some(press.runtime)
+        {
+            return None;
+        }
+        let witness = navigation.position_witness(layout)?;
+        (witness == press.witness && self.display.canvas.positions.current(&witness))
+            .then_some(press.link)
+    }
+
+    fn reference(&self, window: window::WindowId) -> window::WindowRef {
+        window::WindowRef {
+            frame: self.selection.id(),
+            window,
+        }
     }
 }
 
@@ -6028,4 +6066,6 @@ mod tests {
             "composed echo changes only when repainted"
         );
     }
+
+    include!("tests/frame_present.rs");
 }

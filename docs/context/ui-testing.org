@@ -125,6 +125,16 @@ the original heading. The observer installs logging opener stubs before clicks.
 choom -n 1000 -- python3 scripts/header_link_check.py --binary CANDIDATE --provider-root "$PWD"
 #+end_src
 
+Complete-frame regressions inject failed frame output and a later pointer-shape
+write failure through the shared output facet. They verify the different witness,
+layout and replay outcomes. Real preview pointer and inline picker checks cover
+producer serials, retained origins, resize and terminal restoration at both widths.
+
+Run plain-PTY hover observers without inherited =TMUX= when the virtual-screen
+parser does not implement tmux passthrough. Pointer-shape controls otherwise
+appear as text and corrupt later text predicates. Real private-tmux screenshots
+use their actual transport and remain separate visual evidence.
+
 The event check asserts on completed terminal frames. It complements the
 manual screenshot review above; it does not replace visual review for a UI
 change.

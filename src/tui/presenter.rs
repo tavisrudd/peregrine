@@ -232,6 +232,30 @@ impl Write for UiOutput {
     }
 }
 
+/// Terminal facts used by the complete-frame transaction. The transport keeps
+/// inline-region ownership; tests can inject output failures at the same seam.
+pub(super) trait FrameOutput: Write {
+    fn origin(&self) -> usize;
+    fn inline(&self) -> bool;
+    fn region_changed(&self) -> bool;
+    fn mark_presented(&mut self, cursor: Option<(usize, usize)>);
+}
+
+impl FrameOutput for UiOutput {
+    fn origin(&self) -> usize {
+        UiOutput::origin(self)
+    }
+    fn inline(&self) -> bool {
+        UiOutput::inline(self)
+    }
+    fn region_changed(&self) -> bool {
+        UiOutput::region_changed(self)
+    }
+    fn mark_presented(&mut self, cursor: Option<(usize, usize)>) {
+        UiOutput::mark_presented(self, cursor);
+    }
+}
+
 pub(super) struct TerminalGuard {
     output: UiOutput,
     active: bool,
