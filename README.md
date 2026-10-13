@@ -1905,7 +1905,8 @@ exists only at that revision. Historical files continue to open from the pinned
 revision when no current file exists.
 
 After a link lands, its target line pulses briefly. Background opens, buffer
-returns and previews continue during the animation.
+returns and previews continue during the animation. Resizing preserves the
+animation; reloading or replacing the document ends it.
 
 When following a link fails, the echo area identifies the cause, such as a
 missing local anchor, an empty file path, an unsupported link type or a malformed

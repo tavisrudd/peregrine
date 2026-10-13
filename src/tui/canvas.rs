@@ -261,6 +261,21 @@ pub(super) struct Canvas {
     remap: Vec<u16>,
 }
 
+/// Cell compositing shared by full frames and clipped window regions.
+pub(super) trait PulseCanvas {
+    fn pulse(&mut self, row: usize, from: usize, to: usize, rgb: [u8; 3], strength: f32);
+}
+impl PulseCanvas for Canvas {
+    fn pulse(&mut self, row: usize, from: usize, to: usize, rgb: [u8; 3], strength: f32) {
+        Canvas::pulse(self, row, from, to, rgb, strength);
+    }
+}
+impl PulseCanvas for CanvasRegion<'_> {
+    fn pulse(&mut self, row: usize, from: usize, to: usize, rgb: [u8; 3], strength: f32) {
+        CanvasRegion::pulse(self, row, from, to, rgb, strength);
+    }
+}
+
 /// The row operations shared window behaviours need. Full-frame callers and
 /// clipped windows use the same highlight and tree implementations.
 pub(super) trait RowCanvas {

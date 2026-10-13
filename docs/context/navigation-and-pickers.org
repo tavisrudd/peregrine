@@ -42,6 +42,13 @@ replaced input. Supersession, focus changes and closed owners reject old work.
 URL, editor and unsupported-link policies retain the origin.
 
 * Modules
+Landing-pulse state belongs to each window; frame notices retain their separate
+pulse. The shared =pulse= module accepts already-mapped spans and applies one
+clock and compositor. Reflow within the same preparation preserves the landing
+pulse; a document preparation replacement clears it instead of reusing a source
+line number. Position, marks, history and needle selection keep their existing
+window owners.
+
 - [[file-rev:dea493ad:src/target_selection.rs][src/target_selection.rs]]: shared immutable heading, ID, anchor, code-reference
   and source-symbol queries. =HeadingQuery= owns the depth and orderless predicate;
   callers retain their existing visibility and path facts. =PreparedSelection=

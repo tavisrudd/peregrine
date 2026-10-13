@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/*
+#+routes: src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -55,6 +55,23 @@ replay rejects a changed runtime or projection and consumes the captured target
 instead of hit-testing the original mouse coordinates again.
 
 * Modules
+- =src/tui/pulse.rs=: one landing-pulse clock, slot reducer and compositor.
+  Window and frame owners retain their pulse slots and choose when to start,
+  replace or clear them. Geometry comes from the caller's proved rendered cell
+  span; =PulseCanvas= shares compositing between a full canvas and clipped window
+  regions. Source literal-line mapping and document row mapping remain adapters.
+  Document-stage adoption retains a pulse only within the same prepared revision;
+  replacement revokes its line geometry. Frame closure drops its pulse and notices.
+- =src/tui/frame_echo.rs=: =FrameEcho= owns notice clocks, fitting scratch and
+  composition. It borrows =EchoSources= and =PromptDisplay= instead of a session
+  or mutable view. Ordinary priority is frame notice, parked hover, source echo,
+  document echo, then position. An exclusive overlay supplies its own text, with
+  the existing frame-notice fallback. Overlay menus suppress mtime; prefix footers
+  supersede the composed echo without restarting notice clocks. Query prompts
+  retain their own cursor and use the same footer and fallback notice policy.
+  Echo pulses require the selected notice text, and never cover a prefix footer
+  or query prompt. The frame-state module retains the FrameEcho type re-export.
+
 The neutral =target_selection::OutlineLevels= and =OutlineExtents= contracts
 supply structural queries to motion and tree adapters. Window state application
 stays in those adapters. =render::outline_rows= owns heading row formatting for

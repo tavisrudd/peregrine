@@ -1,0 +1,238 @@
+//! Frame-owned notices and echo composition over borrowed window intents.
+//! Painting borrows text and prompt descriptors; it never mutates a view or
+//! becomes another message owner.
+use super::canvas::{self, Canvas};
+use super::label::push_elided;
+use super::position_notice::PositionNotice;
+use super::pulse::{draw_link_pulse, LinkPulse};
+#[cfg(test)]
+use super::ScreenSize;
+use super::{search_ui, visible_width, window};
+use std::{path::PathBuf, time::Instant};
+
+pub(super) struct FrameEcho {
+    pub last_path: Option<PathBuf>,
+    pub notice: Option<(String, Option<Instant>)>,
+    pub pulse: Option<LinkPulse>,
+    pub last_position_key: Option<(PathBuf, bool, usize)>,
+    pub position_notice: Option<PositionNotice>,
+    pub last_position_phase: usize,
+    pub mtime_notice: Option<PositionNotice>,
+    pub last_mtime_phase: usize,
+    pub position: String,
+    pub mtime: String,
+    pub line: String,
+}
+
+/// An overlay either selects its own echo or permits the ordinary priority.
+#[derive(Clone, Copy)]
+pub(super) enum OverlayEcho<'a> {
+    Ordinary,
+    Exclusive(Option<&'a str>),
+}
+
+/// Borrowed message intents; their owners retain logging and lifetime policy.
+#[derive(Clone, Copy)]
+pub(super) struct EchoSources<'a> {
+    pub overlay: OverlayEcho<'a>,
+    pub other_hover: Option<&'a str>,
+    pub source: Option<&'a str>,
+    pub document: Option<&'a str>,
+    pub overlay_menu_active: bool,
+}
+
+/// Borrowed frame footer and window query; the window retains its cursor.
+#[derive(Clone, Copy)]
+pub(super) struct PromptDisplay<'a> {
+    pub prompt: Option<window::MinibufferPrompt<'a>>,
+    pub fallback_notice: Option<window::MinibufferNotice<'a>>,
+    pub prefix_footer: Option<&'a str>,
+}
+
+impl FrameEcho {
+    pub(super) fn paint(
+        &mut self,
+        canvas: &mut Canvas,
+        rect: canvas::Rect,
+        now: Instant,
+        sources: EchoSources<'_>,
+        prompt: PromptDisplay<'_>,
+    ) {
+        let position_visible = self
+            .position_notice
+            .as_ref()
+            .is_some_and(|notice| notice.render_into(now, &mut self.position));
+        let mtime_visible = self.mtime_notice.as_ref().is_some_and(|notice| {
+            !sources.overlay_menu_active && notice.render_into(now, &mut self.mtime)
+        });
+        let notice = self.notice.as_ref().map(|(message, _)| message.as_str());
+        let left = match sources.overlay {
+            OverlayEcho::Exclusive(echo) => echo,
+            OverlayEcho::Ordinary => notice
+                .or(sources.other_hover)
+                .or(sources.source)
+                .or(sources.document)
+                .or(position_visible.then_some(self.position.as_str())),
+        }
+        .or(notice);
+        let visible = echo_with_right_into(
+            &mut self.line,
+            left,
+            mtime_visible.then_some(self.mtime.as_str()),
+            rect.width,
+        );
+        let pulse = self.pulse.as_ref().filter(|pulse| {
+            notice.is_some_and(|message| left == Some(message)) && pulse.active(now)
+        });
+        let echo = visible.then_some(self.line.as_str());
+        let prompt_echo = prompt.prefix_footer.or(echo);
+        let prompt_notice = prompt_echo
+            .map(window::MinibufferNotice::echo)
+            .or(prompt.fallback_notice);
+        if let Some(query) = prompt.prompt {
+            draw_minibuffer_prompt(canvas, rect, query, prompt_notice);
+        } else {
+            draw_echo_area_in(canvas, rect, prompt.prefix_footer, echo, pulse, now);
+        }
+    }
+
+    pub(super) fn expire_pulse(&mut self, now: Instant) -> bool {
+        super::pulse::tick(&mut self.pulse, now)
+    }
+
+    pub(super) fn expire_notice(&mut self, now: Instant) -> bool {
+        let expired = self
+            .notice
+            .as_ref()
+            .and_then(|(_, until)| *until)
+            .is_some_and(|until| now >= until);
+        if expired {
+            self.notice = None;
+        }
+        expired
+    }
+}
+
+#[cfg(test)]
+pub(super) fn echo_with_right(
+    left: Option<&str>,
+    right: Option<&str>,
+    columns: usize,
+) -> Option<String> {
+    let mut output = String::new();
+    echo_with_right_into(&mut output, left, right, columns).then_some(output)
+}
+
+fn echo_with_right_into(
+    output: &mut String,
+    left: Option<&str>,
+    right: Option<&str>,
+    columns: usize,
+) -> bool {
+    output.clear();
+    let left = left.unwrap_or("");
+    let right = right.unwrap_or("");
+    // Empty right notices do not require measuring either text.
+    let decision = window::ResponsivePolicy::right_notice(window::RightNoticeRequest {
+        allocated_columns: columns,
+        left_cells: if right.is_empty() {
+            0
+        } else {
+            visible_width(left)
+        },
+        right_cells: if right.is_empty() {
+            0
+        } else {
+            visible_width(right)
+        },
+        has_right: !right.is_empty(),
+    });
+    let gap = match decision {
+        window::RightNoticeDecision::LeftOnly { usable_cells } => {
+            push_elided(output, left, usable_cells);
+            return !left.is_empty();
+        }
+        window::RightNoticeDecision::Paired { gap_cells } => gap_cells,
+    };
+    output.push_str(left);
+    for _ in 0..gap {
+        output.push(' ');
+    }
+    output.push_str(right);
+    true
+}
+
+/// The selected window lends its persistent query to the frame's last row.
+/// Overlays replace this draw without taking or copying the window's state.
+pub(super) fn draw_minibuffer_prompt(
+    canvas: &mut Canvas,
+    rect: canvas::Rect,
+    prompt: window::MinibufferPrompt<'_>,
+    notice: Option<window::MinibufferNotice<'_>>,
+) {
+    if rect.height == 0 {
+        return;
+    }
+    canvas.without_attributes(prompt.suppressed_attrs, |canvas| {
+        let mut row = canvas.region(rect);
+        let occupied = search_ui::draw_query_prompt_focused(
+            &mut row,
+            0,
+            prompt.label,
+            prompt.query,
+            prompt.cursor_byte,
+            rect.width,
+            true,
+        );
+        let label_columns = window::ResponsivePolicy::query_prompt(window::QueryPromptRequest {
+            allocated_columns: rect.width,
+            label_columns: visible_width(prompt.label),
+        })
+        .label_columns;
+        row.patch(0, 0, label_columns, canvas::Patch::face(&prompt.label_face));
+        if let Some(notice) = notice {
+            let tail =
+                window::ResponsivePolicy::minibuffer_echo(rect.width, occupied, notice.query_gap);
+            row.text_face(0, tail.start, notice.text, tail.len(), notice.face.get());
+        }
+    });
+}
+
+/// Draw the echo area, the frame's last row: the which-key hint while one
+/// is shown, else `echo` with its landing pulse, else an empty minibuffer.
+#[cfg(test)]
+pub(super) fn draw_echo_area(
+    canvas: &mut Canvas,
+    which_key: Option<&str>,
+    echo: Option<&str>,
+    pulse: Option<&LinkPulse>,
+) {
+    let layout = window::FrameLayout::single(
+        ScreenSize {
+            width: canvas.width(),
+            height: canvas.height(),
+        },
+        window::PanelRequest::default(),
+        0,
+    );
+    draw_echo_area_in(canvas, layout.echo, which_key, echo, pulse, Instant::now());
+}
+
+fn draw_echo_area_in(
+    canvas: &mut Canvas,
+    rect: canvas::Rect,
+    which_key: Option<&str>,
+    echo: Option<&str>,
+    pulse: Option<&LinkPulse>,
+    now: Instant,
+) {
+    if rect.height == 0 {
+        return;
+    }
+    let row = rect.y;
+    let width = rect.width;
+    search_ui::draw_prompt(canvas, row, which_key.or(echo).unwrap_or(""), width);
+    if let Some(pulse) = pulse.filter(|_| which_key.is_none() && echo.is_some()) {
+        draw_link_pulse(canvas, row, pulse, now, None);
+    }
+}

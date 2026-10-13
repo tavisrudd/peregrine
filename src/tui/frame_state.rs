@@ -3,41 +3,9 @@
 //! presentation, minibuffer dispatch and the echo line composed from those intents.
 use super::*;
 
-/// The selected window lends its persistent query to the frame's last row.
-/// Overlays replace this draw without taking or copying the window's state.
-pub(super) fn draw_minibuffer_prompt(
-    canvas: &mut Canvas,
-    rect: canvas::Rect,
-    prompt: window::MinibufferPrompt<'_>,
-    notice: Option<window::MinibufferNotice<'_>>,
-) {
-    if rect.height == 0 {
-        return;
-    }
-    canvas.without_attributes(prompt.suppressed_attrs, |canvas| {
-        let mut row = canvas.region(rect);
-        let occupied = search_ui::draw_query_prompt_focused(
-            &mut row,
-            0,
-            prompt.label,
-            prompt.query,
-            prompt.cursor_byte,
-            rect.width,
-            true,
-        );
-        let label_columns = window::ResponsivePolicy::query_prompt(window::QueryPromptRequest {
-            allocated_columns: rect.width,
-            label_columns: visible_width(prompt.label),
-        })
-        .label_columns;
-        row.patch(0, 0, label_columns, canvas::Patch::face(&prompt.label_face));
-        if let Some(notice) = notice {
-            let tail =
-                window::ResponsivePolicy::minibuffer_echo(rect.width, occupied, notice.query_gap);
-            row.text_face(0, tail.start, notice.text, tail.len(), notice.face.get());
-        }
-    });
-}
+#[cfg(test)]
+use super::frame_echo::draw_minibuffer_prompt;
+pub(super) use super::frame_echo::FrameEcho;
 
 pub(super) struct SessionRuntime {
     pub navigation_defaults: std::sync::Arc<crate::resource::NavigationContext>,
@@ -196,20 +164,6 @@ pub(super) struct FrameDisplay {
     /// decision-drag-ghost).
     pub ghost: bool,
 }
-pub(super) struct FrameEcho {
-    pub last_path: Option<PathBuf>,
-    pub notice: Option<(String, Option<Instant>)>,
-    pub pulse: Option<LinkPulse>,
-    pub last_position_key: Option<(PathBuf, bool, usize)>,
-    pub position_notice: Option<PositionNotice>,
-    pub last_position_phase: usize,
-    pub mtime_notice: Option<PositionNotice>,
-    pub last_mtime_phase: usize,
-    pub position: String,
-    pub mtime: String,
-    pub line: String,
-}
-
 /// The target of the link the pointer hovers in a window other than the
 /// selected one, which the echo area shows as for the selected window.
 pub(super) fn other_hover_echo<'a>(

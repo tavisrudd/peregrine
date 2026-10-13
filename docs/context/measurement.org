@@ -21,6 +21,14 @@ canonical title preparation through the usual output-parity comparison.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+Frame echo allocation coverage paints ordinary notices, query prompts and prefix
+footers at desktop and phone widths using retained scratch. Pulse regressions
+exercise independent deadlines and caller-mapped cell spans after palette warm-up.
+Document-stage replacement tests revoke a pulse across preparation identity while
+retaining its timing through same-preparation reflow. These tests complement the
+source scroll and real-terminal prompt observers; cold palette insertion remains
+outside the warm compositing claim.
+
 - =src/alloc_count.rs= (test only): per-thread counting allocator, =count_allocations=, and
   =assert_linear_time=, which checks that work takes linear CPU time.
 - =src/test_fixtures.rs= (test only): =fixture!= embeds repository files in the test

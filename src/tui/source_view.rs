@@ -3077,14 +3077,7 @@ impl SourceView {
     }
 
     pub(super) fn expire_link_flash(&mut self, now: Instant) -> bool {
-        if let Some(pulse) = &mut self.link_flash {
-            if pulse.finished(now) {
-                self.link_flash = None;
-                return true;
-            }
-            return pulse.advance(now);
-        }
-        false
+        super::pulse::tick(&mut self.link_flash, now)
     }
 
     #[cfg(test)]
@@ -5241,14 +5234,8 @@ impl SourceView {
                 } else {
                     None
                 };
-                if let Some((pulse, (from, to))) = pulse {
-                    canvas.pulse(
-                        screen_row,
-                        from,
-                        to,
-                        pulse.background_rgb(now, under),
-                        pulse.strength(now),
-                    );
+                if let Some((pulse, columns)) = pulse {
+                    super::pulse::paint(canvas, screen_row, pulse, now, under, Some(columns));
                 }
                 if let Some((hover_row, start, end)) = self.hovered_link {
                     if hover_row == local_row

@@ -433,3 +433,173 @@ fn commands_clear_the_buffer_echo_but_motion_and_releases_keep_it() {
     assert_eq!(view.echo_message(), None);
     let _ = std::fs::remove_file(&path);
 }
+
+fn composed_echo(now: Instant) -> crate::tui::frame_echo::FrameEcho {
+    crate::tui::frame_echo::FrameEcho {
+        last_path: None,
+        notice: Some(("frame notice".into(), Some(now + Duration::from_secs(2)))),
+        pulse: None,
+        last_position_key: None,
+        position_notice: Some(crate::tui::PositionNotice {
+            label: "position".into(),
+            since: now,
+            fade: crate::tui::NoticeFade::Position,
+        }),
+        last_position_phase: 0,
+        mtime_notice: None,
+        last_mtime_phase: 0,
+        position: String::with_capacity(256),
+        mtime: String::with_capacity(256),
+        line: String::with_capacity(256),
+    }
+}
+
+fn ordinary_echo_sources() -> crate::tui::frame_echo::EchoSources<'static> {
+    crate::tui::frame_echo::EchoSources {
+        overlay: crate::tui::frame_echo::OverlayEcho::Ordinary,
+        other_hover: Some("parked hover"),
+        source: Some("source echo"),
+        document: Some("document echo"),
+        overlay_menu_active: false,
+    }
+}
+
+fn empty_prompt() -> crate::tui::frame_echo::PromptDisplay<'static> {
+    crate::tui::frame_echo::PromptDisplay {
+        prompt: None,
+        fallback_notice: None,
+        prefix_footer: None,
+    }
+}
+
+#[test]
+fn composed_frame_echo_preserves_overlay_and_view_priority() {
+    use crate::tui::frame_echo::OverlayEcho;
+    let now = Instant::now();
+    let mut echo = composed_echo(now);
+    let mut frame = Canvas::new(100, 3);
+    let rect = canvas::Rect {
+        x: 0,
+        y: 2,
+        width: 100,
+        height: 1,
+    };
+    let mut sources = ordinary_echo_sources();
+    for expected in [
+        "frame notice",
+        "parked hover",
+        "source echo",
+        "document echo",
+        "position",
+    ] {
+        echo.paint(&mut frame, rect, now, sources, empty_prompt());
+        assert_eq!(frame.row_text(2).trim_end(), expected);
+        match expected {
+            "frame notice" => echo.notice = None,
+            "parked hover" => sources.other_hover = None,
+            "source echo" => sources.source = None,
+            "document echo" => sources.document = None,
+            _ => {}
+        }
+    }
+    echo.notice = Some(("fallback frame notice".into(), None));
+    for (overlay, expected) in [
+        (OverlayEcho::Exclusive(Some("picker error")), "picker error"),
+        (OverlayEcho::Exclusive(None), "fallback frame notice"),
+    ] {
+        sources.overlay = overlay;
+        echo.paint(&mut frame, rect, now, sources, empty_prompt());
+        assert_eq!(frame.row_text(2).trim_end(), expected);
+    }
+}
+
+#[test]
+fn prefix_and_query_hide_echo_pulse_without_resetting_its_owner() {
+    use crate::tui::{faces, frame_echo::OverlayEcho};
+    let mut echo = composed_echo(Instant::now());
+    echo.pulse = Some(crate::tui::LinkPulse::echo("frame notice"));
+    let now = echo.pulse.as_ref().unwrap().started + Duration::from_millis(300);
+    echo.mtime_notice = Some(crate::tui::PositionNotice {
+        label: "mtime".into(),
+        since: now,
+        fade: crate::tui::NoticeFade::Mtime,
+    });
+    let mut frame = Canvas::new(100, 3);
+    let rect = canvas::Rect {
+        x: 0,
+        y: 2,
+        width: 100,
+        height: 1,
+    };
+    let mut sources = ordinary_echo_sources();
+    sources.overlay = OverlayEcho::Exclusive(Some("frame notice"));
+    echo.paint(&mut frame, rect, now, sources, empty_prompt());
+    assert!(frame.row(2)[0].bg != canvas::DEFAULT_COLOR);
+    assert_eq!(frame.row(2)[99].bg, canvas::DEFAULT_COLOR);
+    let mut prompt = empty_prompt();
+    prompt.prefix_footer = Some("C-x (1 of 2) [C-h help]");
+    echo.paint(&mut frame, rect, now, sources, prompt);
+    assert!(frame.row_text(2).contains("C-x (1 of 2)"));
+    assert!(frame
+        .row(2)
+        .iter()
+        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    assert!(echo.pulse.is_some() && echo.mtime_notice.is_some());
+    prompt.prompt = Some(crate::tui::window::MinibufferPrompt {
+        label: "Find: ",
+        query: "café",
+        cursor_byte: "café".len(),
+        label_face: faces::DIRECTORY_SEARCH_PROMPT,
+        suppressed_attrs: 0,
+    });
+    echo.paint(&mut frame, rect, now, sources, prompt);
+    assert!(frame.row_text(2).starts_with("Find: café"));
+    assert!(frame.row_text(2).contains("C-x (1 of 2)"));
+    assert!(echo.pulse.is_some());
+    assert!(echo.expire_pulse(now + Duration::from_millis(500)));
+    assert!(echo.pulse.is_none() && echo.notice.is_some());
+}
+
+#[test]
+fn warm_frame_echo_composition_and_prompt_paint_allocate_nothing() {
+    use crate::tui::faces;
+    let now = Instant::now();
+    for width in [100, 54] {
+        let mut echo = composed_echo(now);
+        echo.pulse = Some(crate::tui::LinkPulse::echo("frame notice"));
+        let time = echo.pulse.as_ref().unwrap().started + Duration::from_millis(300);
+        echo.mtime_notice = Some(crate::tui::PositionNotice {
+            label: "mtime".into(),
+            since: time,
+            fade: crate::tui::NoticeFade::Mtime,
+        });
+        let mut frame = Canvas::new(width, 3);
+        let rect = canvas::Rect {
+            x: 0,
+            y: 2,
+            width,
+            height: 1,
+        };
+        let mut query = empty_prompt();
+        query.prompt = Some(crate::tui::window::MinibufferPrompt {
+            label: "Find: ",
+            query: "café long query",
+            cursor_byte: 5,
+            label_face: faces::DIRECTORY_SEARCH_PROMPT,
+            suppressed_attrs: 0,
+        });
+        let mut prefix = empty_prompt();
+        prefix.prefix_footer = Some("C-x (1 of 2) [C-h help]");
+        for prompt in [empty_prompt(), query, prefix] {
+            echo.paint(&mut frame, rect, time, ordinary_echo_sources(), prompt);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                for prompt in [empty_prompt(), query, prefix] {
+                    echo.paint(&mut frame, rect, time, ordinary_echo_sources(), prompt);
+                }
+            }
+        });
+        assert_eq!(allocations, 0, "width {width}");
+    }
+}

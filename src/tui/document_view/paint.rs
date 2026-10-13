@@ -213,14 +213,8 @@ impl App {
                     } else {
                         None
                     };
-                    if let (Some(pulse), Some((from, to))) = (pulse, pulse_columns) {
-                        canvas.pulse(
-                            y,
-                            from,
-                            to,
-                            pulse.background_rgb(now, under),
-                            pulse.strength(now),
-                        );
+                    if let (Some(pulse), Some(columns)) = (pulse, pulse_columns) {
+                        super::super::pulse::paint(canvas, y, pulse, now, under, Some(columns));
                     }
                     if let Some((_, start, end)) =
                         hovered.filter(|(hover_row, _, _)| *hover_row == row)

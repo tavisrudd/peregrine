@@ -72,7 +72,10 @@ mod file_info;
 mod file_monitor;
 mod file_picker;
 mod fill_column;
+mod frame_echo;
 mod frame_state;
+#[cfg(test)]
+use frame_echo::{draw_echo_area, echo_with_right};
 mod frame_timing;
 mod frontend;
 mod header_line;
@@ -95,6 +98,10 @@ mod overlay;
 pub(crate) mod root_policy;
 use crate::panic_report;
 mod pick_invocation;
+mod pulse;
+#[cfg(test)]
+use pulse::draw_link_pulse;
+use pulse::LinkPulse;
 mod position_notice;
 mod preparation;
 mod presenter;
@@ -155,7 +162,9 @@ use input_pace::{InputPace, Motion};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
-use label::{label_width, push_elided, shorten_label};
+#[cfg(test)]
+use label::push_elided;
+use label::{label_width, shorten_label};
 use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
 use message_log::{Echo, EchoKind, LinkEvent, MessageLog};
 #[cfg(test)]
@@ -1153,14 +1162,7 @@ impl App {
     }
 
     fn expire_link_flash(&mut self, now: Instant) -> bool {
-        if let Some(pulse) = &mut self.link_flash {
-            if pulse.finished(now) {
-                self.link_flash = None;
-                return true;
-            }
-            return pulse.advance(now);
-        }
-        false
+        pulse::tick(&mut self.link_flash, now)
     }
 
     fn record_link_jump(&mut self, before: Option<Mark>) {
@@ -2282,51 +2284,6 @@ fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
     }
 }
 
-#[cfg(test)]
-fn echo_with_right(left: Option<&str>, right: Option<&str>, columns: usize) -> Option<String> {
-    let mut output = String::new();
-    echo_with_right_into(&mut output, left, right, columns).then_some(output)
-}
-
-fn echo_with_right_into(
-    output: &mut String,
-    left: Option<&str>,
-    right: Option<&str>,
-    columns: usize,
-) -> bool {
-    output.clear();
-    let left = left.unwrap_or("");
-    let right = right.unwrap_or("");
-    // Empty right notices do not require measuring either text.
-    let decision = window::ResponsivePolicy::right_notice(window::RightNoticeRequest {
-        allocated_columns: columns,
-        left_cells: if right.is_empty() {
-            0
-        } else {
-            visible_width(left)
-        },
-        right_cells: if right.is_empty() {
-            0
-        } else {
-            visible_width(right)
-        },
-        has_right: !right.is_empty(),
-    });
-    let gap = match decision {
-        window::RightNoticeDecision::LeftOnly { usable_cells } => {
-            push_elided(output, left, usable_cells);
-            return !left.is_empty();
-        }
-        window::RightNoticeDecision::Paired { gap_cells } => gap_cells,
-    };
-    output.push_str(left);
-    for _ in 0..gap {
-        output.push(' ');
-    }
-    output.push_str(right);
-    true
-}
-
 fn elisp_string(text: &str) -> String {
     let mut result = String::from("\"");
     for ch in text.chars() {
@@ -2340,158 +2297,6 @@ fn elisp_string(text: &str) -> String {
     }
     result.push('"');
     result
-}
-
-const LINK_PULSE_DURATION: Duration = Duration::from_millis(800);
-const LINK_PULSE_FRAME: Duration = Duration::from_millis(16);
-
-/// Draw the echo area, the frame's last row: the which-key hint while one
-/// is shown, else `echo` with its landing pulse, else an empty minibuffer.
-#[cfg(test)]
-fn draw_echo_area(
-    canvas: &mut Canvas,
-    which_key: Option<&str>,
-    echo: Option<&str>,
-    pulse: Option<&LinkPulse>,
-) {
-    let layout = window::FrameLayout::single(
-        ScreenSize {
-            width: canvas.width(),
-            height: canvas.height(),
-        },
-        window::PanelRequest::default(),
-        0,
-    );
-    draw_echo_area_in(canvas, layout.echo, which_key, echo, pulse);
-}
-
-fn draw_echo_area_in(
-    canvas: &mut Canvas,
-    rect: canvas::Rect,
-    which_key: Option<&str>,
-    echo: Option<&str>,
-    pulse: Option<&LinkPulse>,
-) {
-    if rect.height == 0 {
-        return;
-    }
-    let row = rect.y;
-    let width = rect.width;
-    search_ui::draw_prompt(canvas, row, which_key.or(echo).unwrap_or(""), width);
-    if let Some(pulse) = pulse.filter(|_| which_key.is_none() && echo.is_some()) {
-        draw_link_pulse(canvas, row, pulse, Instant::now(), None);
-    }
-}
-
-/// Paint `pulse` over the text last written on `row` of `canvas`.
-fn draw_link_pulse(
-    canvas: &mut Canvas,
-    row: usize,
-    pulse: &LinkPulse,
-    now: Instant,
-    under: Option<[u8; 3]>,
-) {
-    if let Some((from, to)) = canvas.pulse_columns(&pulse.needle) {
-        let to = pulse.max_columns.map_or(to, |limit| to.min(from + limit));
-        canvas.pulse(
-            row,
-            from,
-            to,
-            pulse.background_rgb(now, under),
-            pulse.strength(now),
-        );
-    }
-}
-
-#[derive(Clone)]
-struct LinkPulse {
-    line: usize,
-    needle: String,
-    /// Caps the pulse at this many columns from where it starts; `None`
-    /// pulses the whole needle, or the whole trimmed row for an empty one.
-    max_columns: Option<usize>,
-    /// The character offset in the line where the needle to pulse starts,
-    /// when known; otherwise its first occurrence.
-    at: Option<usize>,
-    started: Instant,
-    frame: u8,
-}
-
-impl LinkPulse {
-    fn new(line: usize, needle: String) -> Self {
-        Self {
-            line,
-            needle,
-            max_columns: None,
-            at: None,
-            started: Instant::now(),
-            frame: 0,
-        }
-    }
-
-    /// The pulse with its needle at character offset `at` of the line.
-    fn at(mut self, at: Option<usize>) -> Self {
-        self.at = at;
-        self
-    }
-
-    /// The pulse of an echo-area `message`: it covers the message only, not
-    /// the file time the row may also show at the right.
-    fn echo(message: &str) -> Self {
-        Self {
-            max_columns: Some(visible_width(message)),
-            ..Self::new(0, String::new())
-        }
-    }
-
-    fn active(&self, now: Instant) -> bool {
-        now >= self.started && !self.finished(now)
-    }
-
-    fn finished(&self, now: Instant) -> bool {
-        now.saturating_duration_since(self.started) >= LINK_PULSE_DURATION
-    }
-
-    fn next_deadline(&self) -> Instant {
-        (self.started + LINK_PULSE_FRAME * (u32::from(self.frame) + 1))
-            .min(self.started + LINK_PULSE_DURATION)
-    }
-
-    fn advance(&mut self, now: Instant) -> bool {
-        let frame = (now.saturating_duration_since(self.started).as_millis() / 16)
-            .min(u128::from(u8::MAX)) as u8;
-        if frame > self.frame {
-            self.frame = frame;
-            true
-        } else {
-            false
-        }
-    }
-
-    fn strength(&self, now: Instant) -> f32 {
-        let elapsed = now.saturating_duration_since(self.started).as_secs_f32();
-        let phase = if elapsed < 0.3 {
-            elapsed / 0.3
-        } else {
-            (0.8 - elapsed).max(0.0) / 0.5
-        }
-        .clamp(0.0, 1.0);
-        phase * phase * (3.0 - 2.0 * phase)
-    }
-
-    /// The pulse's background at `now`, fading into `under`, the row's own
-    /// background (the current line's), or the pulse's resting colour.
-    fn background_rgb(&self, now: Instant, under: Option<[u8; 3]>) -> [u8; 3] {
-        let strength = self.strength(now);
-        let base = under
-            .or(faces::PULSE_REST.bg)
-            .unwrap_or_default()
-            .map(f32::from);
-        let peak = faces::PULSE_START.bg.unwrap_or_default().map(f32::from);
-        let channel =
-            |index: usize| (base[index] + (peak[index] - base[index]) * strength).round() as u8;
-        [channel(0), channel(1), channel(2)]
-    }
 }
 
 fn link_target_needle(target: &str) -> Option<String> {
@@ -5460,13 +5265,8 @@ fn run_core(
         if runtime.navigation.header_mut().expire(now) {
             runtime.frame.display.redraw = true;
         }
-        if let Some(pulse) = &mut runtime.frame.echo.pulse {
-            if pulse.finished(now) {
-                runtime.frame.echo.pulse = None;
-                runtime.frame.display.redraw = true;
-            } else if pulse.advance(now) {
-                runtime.frame.display.redraw = true;
-            }
+        if runtime.frame.echo.expire_pulse(now) {
+            runtime.frame.display.redraw = true;
         }
         if let Some(amount) = runtime
             .frame
@@ -5578,15 +5378,7 @@ fn run_core(
                 );
             }
         }
-        if runtime
-            .frame
-            .echo
-            .notice
-            .as_ref()
-            .and_then(|(_, until)| *until)
-            .is_some_and(|until| Instant::now() >= until)
-        {
-            runtime.frame.echo.notice = None;
+        if runtime.frame.echo.expire_notice(Instant::now()) {
             runtime.frame.display.redraw = true;
         }
         if runtime.frame.echo.last_path.as_ref() != Some(&runtime.navigation.current_path) {
@@ -5915,107 +5707,51 @@ fn run_core(
                     .display
                     .prefix_menu
                     .paint(&mut runtime.frame.display.canvas);
-                let position_visible =
-                    runtime
-                        .frame
-                        .echo
-                        .position_notice
-                        .as_ref()
-                        .is_some_and(|notice| {
-                            notice.render_into(Instant::now(), &mut runtime.frame.echo.position)
-                        });
-                let mtime_visible =
-                    runtime
-                        .frame
-                        .echo
-                        .mtime_notice
-                        .as_ref()
-                        .is_some_and(|notice| {
-                            !menu_active
-                                && notice.render_into(Instant::now(), &mut runtime.frame.echo.mtime)
-                        });
-                let left_echo = match &runtime.frame.input.overlay {
-                    Overlay::FilePicker(picker) => picker.echo(),
-                    Overlay::Zoxide(menu) => menu.error(),
-                    Overlay::Xref(picker) => picker.echo().or(picker.preview.error.as_deref()),
-                    Overlay::MarkPicker(picker) => picker.preview.error.as_deref(),
+                let overlay_echo = match &runtime.frame.input.overlay {
+                    Overlay::FilePicker(picker) => {
+                        frame_echo::OverlayEcho::Exclusive(picker.echo())
+                    }
+                    Overlay::Zoxide(menu) => frame_echo::OverlayEcho::Exclusive(menu.error()),
+                    Overlay::Xref(picker) => frame_echo::OverlayEcho::Exclusive(
+                        picker.echo().or(picker.preview.error.as_deref()),
+                    ),
+                    Overlay::MarkPicker(picker) => {
+                        frame_echo::OverlayEcho::Exclusive(picker.preview.error.as_deref())
+                    }
                     Overlay::CommandPalette(_)
                     | Overlay::ThemePicker(_)
                     | Overlay::Confirm(_)
-                    | Overlay::TextPrompt(_) => None,
-                    Overlay::None | Overlay::FileInfo(_) => runtime
-                        .frame
-                        .echo
-                        .notice
-                        .as_ref()
-                        .map(|(message, _)| message.as_str())
-                        .or_else(|| {
-                            frame_state::other_hover_echo(&runtime.navigation, &runtime.frame)
-                        })
-                        .or_else(|| {
-                            runtime
-                                .navigation
-                                .source_view
-                                .as_ref()
-                                .and_then(SourceView::echo_message)
-                        })
-                        .or(runtime.navigation.app.echo_message.as_deref())
-                        .or(position_visible.then_some(runtime.frame.echo.position.as_str())),
-                }
-                .or_else(|| {
-                    runtime
-                        .frame
-                        .echo
-                        .notice
-                        .as_ref()
-                        .map(|(message, _)| message.as_str())
-                });
-                let echo_visible = echo_with_right_into(
-                    &mut runtime.frame.echo.line,
-                    left_echo,
-                    mtime_visible.then_some(runtime.frame.echo.mtime.as_str()),
-                    screen_width,
-                );
-                let shown_echo_pulse = runtime.frame.echo.pulse.as_ref().filter(|pulse| {
-                    runtime
-                        .frame
-                        .echo
-                        .notice
-                        .as_ref()
-                        .is_some_and(|(message, _)| left_echo == Some(message.as_str()))
-                        && pulse.active(Instant::now())
-                });
+                    | Overlay::TextPrompt(_) => frame_echo::OverlayEcho::Exclusive(None),
+                    Overlay::None | Overlay::FileInfo(_) => frame_echo::OverlayEcho::Ordinary,
+                };
                 let prompt = match &runtime.frame.input.overlay {
                     Overlay::Zoxide(menu) => menu.minibuffer_prompt(),
                     Overlay::None => runtime.navigation.window().minibuffer_prompt(),
                     _ => None,
                 };
-                let prompt_echo = runtime
-                    .frame
-                    .display
-                    .prefix_menu
-                    .footer()
-                    .or(echo_visible.then_some(runtime.frame.echo.line.as_str()));
-                let prompt_notice = prompt_echo.map_or_else(
-                    || runtime.navigation.window().minibuffer_notice(),
-                    |echo| Some(window::MinibufferNotice::echo(echo)),
+                let sources = frame_echo::EchoSources {
+                    overlay: overlay_echo,
+                    other_hover: frame_state::other_hover_echo(&runtime.navigation, &runtime.frame),
+                    source: runtime
+                        .navigation
+                        .source_view
+                        .as_ref()
+                        .and_then(SourceView::echo_message),
+                    document: runtime.navigation.app.echo_message.as_deref(),
+                    overlay_menu_active: menu_active,
+                };
+                let prompt = frame_echo::PromptDisplay {
+                    prompt,
+                    fallback_notice: runtime.navigation.window().minibuffer_notice(),
+                    prefix_footer: runtime.frame.display.prefix_menu.footer(),
+                };
+                runtime.frame.echo.paint(
+                    &mut runtime.frame.display.canvas,
+                    layout.echo,
+                    Instant::now(),
+                    sources,
+                    prompt,
                 );
-                if let Some(prompt) = prompt {
-                    frame_state::draw_minibuffer_prompt(
-                        &mut runtime.frame.display.canvas,
-                        layout.echo,
-                        prompt,
-                        prompt_notice,
-                    );
-                } else {
-                    draw_echo_area_in(
-                        &mut runtime.frame.display.canvas,
-                        layout.echo,
-                        runtime.frame.display.prefix_menu.footer(),
-                        echo_visible.then_some(runtime.frame.echo.line.as_str()),
-                        shown_echo_pulse,
-                    );
-                }
                 let writing = Instant::now();
                 // Covered entry rows cannot authorize a later click after the
                 // overlay closes but before the directory is painted again.

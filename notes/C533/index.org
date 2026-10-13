@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C533
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13267-1269-7219-bb29-a7997ae37ea8
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 19:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C533 — Extract shared pulse and frame echo composition
 #+date: 2026-10-12
@@ -55,10 +60,15 @@ comparison, warm-path allocation regressions and desktop/phone terminal checks
 with opened screenshots. Owner changes may update the C306 ledger; new-module
 routing may update AGENTS.md and performance.org.
 
-* TODO Extract shared pulse and frame echo composition
+* DONE Extract shared pulse and frame echo composition
 :PROPERTIES:
 :ID: org:01a13267-1269-7219-bb29-a796ff76bbea
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 21:08] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Finish in two batches: place the shared pulse operation with its explicit state
@@ -72,3 +82,100 @@ search and picker prompts, prefix paging, narrow terminals and expired deadlines
 New warm composition and paint paths must not allocate. Stop when these helpers
 have one owner and root call sites use bounded interfaces, without a catch-all
 frame context or a new per-view painter.
+
+** Pulse and echo boundaries
+:PROPERTIES:
+:ID: org:01a13343-9a7d-7685-9621-87333d5192f0
+:ADDED: [2026-10-12 Mon 20:17]
+:END:
+The shared compositor consumes caller-proved cell spans through =PulseCanvas=;
+window adapters keep source mapping and current-line backgrounds. Each window
+and frame retains its pulse slot, while one reducer advances or expires it.
+FrameEcho owns notice fitting and painting over borrowed message and prompt
+facts. Overlay-menu suppression remains separate from prefix-footer priority.
+No cache, worker or message owner is added.
+
+Review found that document adoption carried landing geometry across preparation
+replacement. The adapter now retains the pulse only for the same preparation.
+Its regression preserves the original clock across width changes and rejects
+reuse against a new revision, even when source text and line numbers agree.
+
+The expected performance result is a wash: the timing and pixel operations are
+unchanged. Composition uses one explicit paint timestamp; the extra descriptor
+reads are bounded and allocate no storage. Existing selected-window routing and
+notice lifetime remain unchanged.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1335c-5bd1-772f-b4ef-a30cae76b5ef
+:ADDED: [2026-10-12 Mon 20:44]
+:END:
+Workspace tests, formatting and warning-free Clippy pass. New regressions cover
+ordinary and exclusive echo priority, matching notice pulses, prefix and query
+suppression, independent deadlines, preparation replacement and zero-allocation
+warm composition. Existing document and source allocation regressions also pass.
+Independent owner review found no correctness blocker; it identified bounded
+eager descriptor reads that the retained comparison includes.
+
+Real-terminal event and prefix checks pass at widths 100 and 54 for Org,
+Markdown and source. Private terminal screenshots were opened and inspected for
+echo notices, prefix footers and search prompts at both widths. Message fitting,
+cell alignment, cancellation and modeline separation remain intact.
+
+
+The broad frame sweep has no findings in scrolling, Markdown or narrowing.
+Missing current-line findings remain in Rust jumps and Org folds, jumps and
+staged sequences. Focused clean-control checks reproduce the same categories;
+the retained release candidate and control each report 14 missing-line findings
+in the desktop Rust jump case. The phone Org staged case reports 46 on both.
+These observations remain assigned to [[file:../C528/index.org][current-line
+classification]] and are not classified as an extraction regression.
+
+The debug Rust jump capture also reports delayed syntax colouring. The release
+candidate omits that category at both widths; the desktop control agrees. This
+matches the
+[[file:../C512/index.org][previous debug-versus-release triage]]. The sweep is
+therefore not a clean global frame-check gate; the focused comparisons and
+pulse regressions bound the evidence for this extraction.
+
+*** Retained comparison
+:PROPERTIES:
+:ID: org:01a1335c-5bd1-772f-b4ef-a30b8540322e
+:ADDED: [2026-10-12 Mon 20:44]
+:END:
+The comparison completed within the first hour of the implementation batch.
+Control is clean =705d003c=; the candidate was retained from that revision's
+working tree with this extraction through =scripts/retain-bin.sh --tree --tests=.
+The foreign =notes/C516/index.org= change was retained but is excluded from this
+commit. Both arms use release Rust 1.99.0. The later README wording update changes
+no executable behavior.
+
+The interleaved comparison used six rounds and six path layouts on core 18,
+address randomization off, fully enabled counters, private default faces and
+=--print --pretty= with forced color. The frozen performance corpus SHA-256 is
+=31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=.
+Print parity passes; per-copy instruction ratios are 1.00021 at width 100 and
+1.00123 at width 54, inside the control's layout spread. This is an unchanged
+serialization control, not a measurement of the echo composition itself.
+
+Source scroll parity passes at 100×30 and 54×30. Several phone warm draw medians
+and upper percentiles increase by 1–2 microseconds; these small costs are accepted
+for the shared boundary. No warm frames exceed 8 ms. Occasional cold misses occur
+on all arms while the syntax worker shares the pinned core. This result is not
+an instruction or latency improvement claim.
+
+The picker comparison exercises real frame composition with 40 files, 30 lines
+per file, 15 keys and a 12 ms key interval. Key upper percentiles remain about
+34–35 ms on all arms. Candidate final-preview medians are slower in the pooled
+samples, especially at phone width (66.9 ms versus 37.5 ms), while paired round
+ratios and null samples vary substantially with coalescing and frame phase.
+Those arrival observations do not resolve the descriptor lookup cost. The
+independent warm allocation test does establish that composition adds no heap
+allocation. No broad responsiveness improvement is claimed.
+
+Reproduction uses retained release and test executables from the control and
+this code commit, with =scripts/bench_ab.py --doc tests/corpus/performance.org
+--synthetic-blocks 0 --rounds 6 --layouts 6 --picker --picker-files 40
+--picker-lines 30 --picker-keys 15= and both retained test arms. Default widths
+and key interval reproduce the measured cases; the harness needs Python with
+pyte for its picker observer.

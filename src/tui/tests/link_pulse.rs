@@ -76,6 +76,25 @@ fn file_link_custom_id_pulses_remote_headline() {
     );
 }
 
+#[test]
+fn stage_adoption_keeps_a_pulse_only_for_the_same_prepared_text() {
+    let source = "* Target\nbody\n";
+    let path = Path::new("pulse-stage.org");
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let mut app = App::from_document(&document, path, 80, 20);
+    app.link_flash = Some(LinkPulse::new(1, "Target".to_owned()));
+    let started = app.link_flash.as_ref().unwrap().started;
+
+    app.adopt_stage(App::from_document(&document, path, 54, 20));
+    assert_eq!(app.link_flash.as_ref().unwrap().started, started);
+
+    let replacement =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    app.adopt_stage(App::from_document(&replacement, path, 54, 20));
+    assert!(app.link_flash.is_none());
+}
+
 /// `line` on a one-row canvas with `pulse` painted over it at `at`.
 fn pulsed(line: &str, pulse: &LinkPulse, at: std::time::Instant) -> Canvas {
     let mut canvas = Canvas::new(40, 1);
@@ -86,7 +105,7 @@ fn pulsed(line: &str, pulse: &LinkPulse, at: std::time::Instant) -> Canvas {
 
 #[test]
 fn link_pulse_eases_up_and_down_on_only_the_target_span() {
-    let mut pulse = LinkPulse::new(1, "target".into());
+    let pulse = LinkPulse::new(1, "target".into());
     let start = pulse.started;
     let line = "before target after";
     let painted = pulsed(line, &pulse, start + Duration::from_millis(300));
@@ -105,9 +124,50 @@ fn link_pulse_eases_up_and_down_on_only_the_target_span() {
     assert_ne!(start_bg, rising);
     assert_ne!(rising, peak);
     assert_eq!(pulse.next_deadline(), start + Duration::from_millis(16));
-    assert!(pulse.advance(start + Duration::from_millis(16)));
+    let mut slot = Some(pulse);
+    assert!(crate::tui::pulse::tick(
+        &mut slot,
+        start + Duration::from_millis(16)
+    ));
+    let pulse = slot.as_ref().unwrap();
     assert_eq!(pulse.next_deadline(), start + Duration::from_millis(32));
     assert!(pulse.active(start));
+}
+
+#[test]
+fn pulse_slots_tick_without_allocation_and_clear_at_the_deadline() {
+    let mut slots = [
+        Some(LinkPulse::new(1, "first".to_owned())),
+        Some(LinkPulse::new(2, "second".to_owned())),
+    ];
+    let start = slots[0].as_ref().unwrap().started;
+    let second_start = slots[1].as_ref().unwrap().started;
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        assert!(!crate::tui::pulse::tick(
+            &mut slots[0],
+            start + Duration::from_millis(15)
+        ));
+        assert!(!crate::tui::pulse::tick(
+            &mut slots[1],
+            start + Duration::from_millis(15)
+        ));
+        assert!(crate::tui::pulse::tick(
+            &mut slots[0],
+            start + Duration::from_millis(16)
+        ));
+        assert!(crate::tui::pulse::tick(
+            &mut slots[0],
+            start + Duration::from_millis(800)
+        ));
+        assert!(slots[0].is_none());
+        assert!(slots[1].is_some());
+        assert!(crate::tui::pulse::tick(
+            &mut slots[1],
+            second_start + Duration::from_millis(800)
+        ));
+        assert!(slots[1].is_none());
+    });
+    assert_eq!(allocations, 0);
 }
 
 #[test]
@@ -128,6 +188,26 @@ fn pulse_composites_over_each_syntax_frame_without_resetting_foreground() {
         assert!((0..6).all(|column| rgb(&painted, row[column].bg) == Some([44, 93, 164])));
         assert_eq!(rgb(&painted, row[7].bg), None);
     }
+}
+
+#[test]
+fn shared_painter_uses_the_callers_cell_span_and_under_color_without_allocation() {
+    let pulse = LinkPulse::new(1, "not-used-for-geometry".to_owned());
+    let now = pulse.started + Duration::from_millis(300);
+    let mut canvas = Canvas::new(40, 1);
+    canvas.text_mapped(0, 0, "before target after", 40);
+    let under = Some([12, 34, 56]);
+    crate::tui::pulse::paint(&mut canvas, 0, &pulse, now, under, Some((7, 13)));
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        crate::tui::pulse::paint(&mut canvas, 0, &pulse, now, under, Some((7, 13)));
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!(canvas.row_text(0).trim_end(), "before target after");
+    let row = canvas.row(0);
+    let expected = pulse.background_rgb(now, under);
+    assert_eq!(rgb(&canvas, row[6].bg), None);
+    assert!((7..13).all(|column| rgb(&canvas, row[column].bg) == Some(expected)));
+    assert_eq!(rgb(&canvas, row[13].bg), None);
 }
 
 #[test]

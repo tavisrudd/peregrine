@@ -62,7 +62,13 @@ impl App {
             }
         }
         self.link_landing = previous.link_landing.clone();
-        self.link_flash = previous.link_flash.clone();
+        // Landing geometry belongs to this preparation, not a reused line number.
+        self.link_flash = self
+            .buffer
+            .prepared_document()
+            .shares_prepared(previous.buffer.prepared_document())
+            .then(|| previous.link_flash.clone())
+            .flatten();
         self.echo_message = previous.echo_message.clone();
         self.hovered_link = previous.hovered_link;
         self.hover_pointer = previous.hover_pointer;
