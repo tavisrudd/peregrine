@@ -115,7 +115,6 @@ parked ownership redesigns retain their current status.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C543/index.org][C543]] — Optional indexed xref backends and symbol commands.
 - [[file:../C23/index.org][C23]] — Anchor backlinks.
 - [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
 - [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).
