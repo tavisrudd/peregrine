@@ -55,7 +55,7 @@ replay rejects a changed runtime or projection and consumes the captured target
 instead of hit-testing the original mouse coordinates again.
 
 * Modules
-- =src/tui/frame_present.rs=: one complete-frame transaction over borrowed
+- [[file-rev:de5f254d:src/tui/frame_present.rs][src/tui/frame_present.rs]]: one complete-frame transaction over borrowed
   Navigation producers, FrameRuntime and the frame-budget message sink. The
   runner retains pacing and readiness admission. Drawing, producer staging,
   terminal output and witness publication use the existing owners and one canvas.

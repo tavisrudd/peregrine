@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C535
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 21:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 22:22]
+  Note: Frame transaction landed in de5f254d; independent review, checks, terminal validation and retained comparison complete.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -93,7 +97,8 @@ place to absorb input dispatch.
 :ID: org:01a133a2-71ee-7393-acb6-3f1cf62e041f
 :ADDED: [2026-10-12 Mon 22:00]
 :END:
-The new presentation operation borrows Navigation producers, FrameRuntime and
+The [[file-rev:de5f254d:src/tui/frame_present.rs][presentation operation]] borrows
+Navigation producers, FrameRuntime and
 MessageLog for the existing frame-budget report. It accepts no SessionRuntime
 or callbacks that can mutate one. Frame selection, display, input, echo and
 producer witnesses remain with their current owners. Test-only session adapters
@@ -202,7 +207,7 @@ transaction CPU cost. The bounded extraction is accepted with those limits;
 no zero-cost or broad responsiveness claim is made.
 
 Reproduction uses retained release and test executables from the control and
-this committed extraction with =scripts/bench_ab.py=, =--doc
+[[file-rev:de5f254d:src/tui.rs][this committed extraction]] with =scripts/bench_ab.py=, =--doc
 tests/corpus/performance.org --synthetic-blocks 0 --rounds 6 --layouts 6=,
 both retained test arms, the frozen source as =--scroll-file=, and =--picker
 --picker-files 40 --picker-lines 30 --picker-keys 15=. Run the plain PTY observer

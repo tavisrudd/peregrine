@@ -42,7 +42,8 @@ replaced input. Supersession, focus changes and closed owners reject old work.
 URL, editor and unsupported-link policies retain the origin.
 
 * Modules
-Complete-frame presentation stages and commits preview, entry and auxiliary
+[[file-rev:de5f254d:src/tui/frame_present.rs][Complete-frame presentation]] stages
+and commits preview, entry and auxiliary
 witnesses through their existing Navigation producers. FrameRuntime owns parked
 proof and captured-link validation. A failed frame write leaves replay queued;
 a successful frame still checks the captured origin, runtime and projection
