@@ -21,8 +21,96 @@ pub(in crate::tui) fn edit_query(
         modifiers.remove(KeyModifiers::META);
         modifiers.insert(KeyModifiers::ALT);
     }
-    match (modifiers, key.code) {
-        (_, KeyCode::Backspace) => {
+    let operation = match (modifiers, key.code) {
+        (_, KeyCode::Backspace) => QueryEditCommand::Backspace,
+        (KeyModifiers::NONE, KeyCode::Delete) | (KeyModifiers::CONTROL, KeyCode::Char('d')) => {
+            QueryEditCommand::DeleteForward
+        }
+        (KeyModifiers::NONE, KeyCode::Left) => QueryEditCommand::BackwardChar,
+        (KeyModifiers::NONE, KeyCode::Right) => QueryEditCommand::ForwardChar,
+        (KeyModifiers::CONTROL, KeyCode::Char('a')) => QueryEditCommand::Start,
+        (KeyModifiers::CONTROL, KeyCode::Char('e')) => QueryEditCommand::End,
+        (KeyModifiers::CONTROL, KeyCode::Char('b')) => QueryEditCommand::BackwardChar,
+        (KeyModifiers::CONTROL, KeyCode::Char('f')) => QueryEditCommand::ForwardChar,
+        (KeyModifiers::CONTROL, KeyCode::Char('k')) => QueryEditCommand::KillLine,
+        (KeyModifiers::CONTROL, KeyCode::Char('u')) => QueryEditCommand::KillAll,
+        (KeyModifiers::CONTROL, KeyCode::Char('w')) => QueryEditCommand::KillBackwardWord,
+        (KeyModifiers::ALT, KeyCode::Char('b')) => QueryEditCommand::BackwardWord,
+        (KeyModifiers::ALT, KeyCode::Char('f')) => QueryEditCommand::ForwardWord,
+        (KeyModifiers::ALT, KeyCode::Char('d')) => QueryEditCommand::DeleteWord,
+        (KeyModifiers::ALT, KeyCode::Char('c')) => {
+            QueryEditCommand::ChangeWordCase(WordCase::Capitalize)
+        }
+        (KeyModifiers::ALT, KeyCode::Char('l')) => {
+            QueryEditCommand::ChangeWordCase(WordCase::Lower)
+        }
+        (KeyModifiers::ALT, KeyCode::Char('u')) => {
+            QueryEditCommand::ChangeWordCase(WordCase::Upper)
+        }
+        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
+            let Some(ch) = crate::tui::keymap::typed_char(key) else {
+                return QueryEdit::Ignored;
+            };
+            QueryEditCommand::Insert(ch)
+        }
+        _ => return QueryEdit::Ignored,
+    };
+    apply_query_edit(query, cursor, operation)
+}
+
+#[derive(Clone, Copy)]
+enum QueryEditCommand {
+    Backspace,
+    DeleteForward,
+    BackwardChar,
+    ForwardChar,
+    Start,
+    End,
+    KillLine,
+    KillAll,
+    KillBackwardWord,
+    BackwardWord,
+    ForwardWord,
+    DeleteWord,
+    ChangeWordCase(WordCase),
+    Insert(char),
+}
+
+/// Execute a named query-edit command without translating it to a key event.
+pub(in crate::tui) fn edit_query_command(
+    query: &mut String,
+    cursor: &mut usize,
+    command: crate::tui::keymap::Command,
+) -> QueryEdit {
+    use crate::tui::keymap::Command as C;
+    let operation = match command {
+        C::InputStart => QueryEditCommand::Start,
+        C::InputEnd => QueryEditCommand::End,
+        C::InputBackwardChar => QueryEditCommand::BackwardChar,
+        C::InputForwardChar => QueryEditCommand::ForwardChar,
+        C::InputBackwardWord => QueryEditCommand::BackwardWord,
+        C::InputForwardWord => QueryEditCommand::ForwardWord,
+        C::InputDeleteWord => QueryEditCommand::DeleteWord,
+        C::InputCapitalizeWord => QueryEditCommand::ChangeWordCase(WordCase::Capitalize),
+        C::InputLowercaseWord => QueryEditCommand::ChangeWordCase(WordCase::Lower),
+        C::InputUppercaseWord => QueryEditCommand::ChangeWordCase(WordCase::Upper),
+        C::InputKillLine => QueryEditCommand::KillLine,
+        C::InputKillAll => QueryEditCommand::KillAll,
+        C::InputKillBackwardWord => QueryEditCommand::KillBackwardWord,
+        C::InputDeleteBackward => QueryEditCommand::Backspace,
+        C::InputDeleteForward => QueryEditCommand::DeleteForward,
+        _ => return QueryEdit::Ignored,
+    };
+    apply_query_edit(query, cursor, operation)
+}
+
+fn apply_query_edit(
+    query: &mut String,
+    cursor: &mut usize,
+    operation: QueryEditCommand,
+) -> QueryEdit {
+    match operation {
+        QueryEditCommand::Backspace => {
             let start = previous_char_boundary(query, *cursor);
             if start == *cursor {
                 return QueryEdit::Ignored;
@@ -31,7 +119,7 @@ pub(in crate::tui) fn edit_query(
             *cursor = start;
             QueryEdit::Changed
         }
-        (KeyModifiers::NONE, KeyCode::Delete) | (KeyModifiers::CONTROL, KeyCode::Char('d')) => {
+        QueryEditCommand::DeleteForward => {
             if *cursor == query.len() {
                 return QueryEdit::Ignored;
             }
@@ -42,44 +130,33 @@ pub(in crate::tui) fn edit_query(
             query.replace_range(*cursor..end, "");
             QueryEdit::Changed
         }
-        (KeyModifiers::NONE, KeyCode::Left) => {
+        QueryEditCommand::BackwardChar => {
             *cursor = previous_char_boundary(query, *cursor);
             QueryEdit::Moved
         }
-        (KeyModifiers::NONE, KeyCode::Right) => {
+        QueryEditCommand::ForwardChar => {
             *cursor = query[*cursor..]
                 .char_indices()
                 .nth(1)
                 .map_or(query.len(), |(index, _)| *cursor + index);
             QueryEdit::Moved
         }
-        (KeyModifiers::CONTROL, KeyCode::Char('a')) => {
+        QueryEditCommand::Start => {
             *cursor = 0;
             QueryEdit::Moved
         }
-        (KeyModifiers::CONTROL, KeyCode::Char('e')) => {
+        QueryEditCommand::End => {
             *cursor = query.len();
             QueryEdit::Moved
         }
-        (KeyModifiers::CONTROL, KeyCode::Char('b')) => {
-            *cursor = previous_char_boundary(query, *cursor);
-            QueryEdit::Moved
-        }
-        (KeyModifiers::CONTROL, KeyCode::Char('f')) => {
-            *cursor = query[*cursor..]
-                .char_indices()
-                .nth(1)
-                .map_or(query.len(), |(index, _)| *cursor + index);
-            QueryEdit::Moved
-        }
-        (KeyModifiers::CONTROL, KeyCode::Char('k')) => {
+        QueryEditCommand::KillLine => {
             if *cursor == query.len() {
                 return QueryEdit::Ignored;
             }
             query.truncate(*cursor);
             QueryEdit::Changed
         }
-        (KeyModifiers::CONTROL, KeyCode::Char('u')) => {
+        QueryEditCommand::KillAll => {
             if query.is_empty() {
                 return QueryEdit::Ignored;
             }
@@ -87,7 +164,7 @@ pub(in crate::tui) fn edit_query(
             *cursor = 0;
             QueryEdit::Changed
         }
-        (KeyModifiers::CONTROL, KeyCode::Char('w')) => {
+        QueryEditCommand::KillBackwardWord => {
             let start = char_to_byte(
                 query,
                 previous_word_start(query, query[..*cursor].chars().count()),
@@ -99,21 +176,21 @@ pub(in crate::tui) fn edit_query(
             *cursor = start;
             QueryEdit::Changed
         }
-        (KeyModifiers::ALT, KeyCode::Char('b')) => {
+        QueryEditCommand::BackwardWord => {
             *cursor = char_to_byte(
                 query,
                 previous_word_start(query, query[..*cursor].chars().count()),
             );
             QueryEdit::Moved
         }
-        (KeyModifiers::ALT, KeyCode::Char('f')) => {
+        QueryEditCommand::ForwardWord => {
             *cursor = char_to_byte(
                 query,
                 next_word_end(query, query[..*cursor].chars().count()),
             );
             QueryEdit::Moved
         }
-        (KeyModifiers::ALT, KeyCode::Char('d')) => {
+        QueryEditCommand::DeleteWord => {
             let end = char_to_byte(
                 query,
                 next_word_end(query, query[..*cursor].chars().count()),
@@ -124,12 +201,7 @@ pub(in crate::tui) fn edit_query(
             query.replace_range(*cursor..end, "");
             QueryEdit::Changed
         }
-        (KeyModifiers::ALT, KeyCode::Char('c' | 'l' | 'u')) => {
-            let case = match key.code {
-                KeyCode::Char('c') => WordCase::Capitalize,
-                KeyCode::Char('l') => WordCase::Lower,
-                _ => WordCase::Upper,
-            };
+        QueryEditCommand::ChangeWordCase(case) => {
             let Some(chars) = change_next_word_case(query, query[..*cursor].chars().count(), case)
             else {
                 return QueryEdit::Ignored;
@@ -137,15 +209,11 @@ pub(in crate::tui) fn edit_query(
             *cursor = char_to_byte(query, chars);
             QueryEdit::Changed
         }
-        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
-            let Some(ch) = crate::tui::keymap::typed_char(key) else {
-                return QueryEdit::Ignored;
-            };
+        QueryEditCommand::Insert(ch) => {
             query.insert(*cursor, ch);
             *cursor += ch.len_utf8();
             QueryEdit::Changed
         }
-        _ => QueryEdit::Ignored,
     }
 }
 

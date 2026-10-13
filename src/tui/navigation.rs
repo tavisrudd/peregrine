@@ -5531,6 +5531,44 @@ mod tests {
     }
 
     #[test]
+    fn named_mark_pop_returns_across_files_then_uses_local_marks() {
+        let files = Files::new("named-mark-pop");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        assert_eq!(nav.current_path, files.b);
+        let mut pending_source_open = None;
+        let mut pending_visit = None;
+        let screen = crate::tui::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        };
+        crate::tui::run_pop_mark(
+            &mut nav,
+            &mut pending_source_open,
+            &mut pending_visit,
+            screen,
+        );
+        assert!(pending_source_open.is_none());
+        assert!(pending_visit.is_none());
+        assert_eq!(nav.current_path, files.a);
+
+        let before = nav.app.current_mark().unwrap();
+        nav.app
+            .key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+        assert_ne!(nav.app.current_mark(), Some(before.clone()));
+        let global_count = nav.global_marks.earlier_files.len();
+        crate::tui::run_pop_mark(
+            &mut nav,
+            &mut pending_source_open,
+            &mut pending_visit,
+            screen,
+        );
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(nav.app.current_mark(), Some(before));
+        assert_eq!(nav.global_marks.earlier_files.len(), global_count);
+    }
+
+    #[test]
     fn mark_picker_accept_reuses_the_buried_buffer() {
         let files = Files::new("picker-mark");
         let mut nav = navigation_at(&files.a);

@@ -499,7 +499,8 @@ fn named_toggle_fold_remains_independent_of_org_enter() {
             ScreenSize {
                 width: 54,
                 height: 30
-            }
+            },
+            None
         )
         .is_none());
         assert_eq!(nav.app.folded.contains(&offset), folded);

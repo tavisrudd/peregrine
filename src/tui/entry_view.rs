@@ -11,7 +11,7 @@ use super::{
         AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, Target,
         TargetPreparation,
     },
-    search_ui::{edit_query, QueryEdit, SearchSelection},
+    search_ui::{edit_query, edit_query_command, QueryEdit, SearchSelection},
     window::{
         AuxiliaryAllocation, EntryPreviewPlacement, FrameLayout, ResponsivePolicy, WindowRef,
     },
@@ -1872,6 +1872,15 @@ impl EntryWindow {
         self.cancel_accept();
     }
     pub(super) fn command(&mut self, command: Command, key: KeyEvent) -> Action {
+        self.command_with_key(command, Some(key))
+    }
+
+    /// Run a named entry command without manufacturing a key event.
+    pub(super) fn named_command(&mut self, command: Command) -> Action {
+        self.command_with_key(command, None)
+    }
+
+    fn command_with_key(&mut self, command: Command, key: Option<KeyEvent>) -> Action {
         match command {
             Command::EntrySelectRow => return Action::Handled,
             Command::EntryNextMatch | Command::IsearchForward => {
@@ -1901,7 +1910,15 @@ impl EntryWindow {
             | Command::InputDeleteBackward
             | Command::InputDeleteForward => {
                 let had_query = !self.query.is_empty();
-                if edit_query(&mut self.query, &mut self.input_cursor, key) == QueryEdit::Changed {
+                let edit = if command == Command::EntrySelfInsert {
+                    let Some(key) = key else {
+                        return Action::Pass;
+                    };
+                    edit_query(&mut self.query, &mut self.input_cursor, key)
+                } else {
+                    edit_query_command(&mut self.query, &mut self.input_cursor, command)
+                };
+                if edit == QueryEdit::Changed {
                     self.startup_location = None;
                     self.keep_initial_focus = false;
                     self.previewing = true;
@@ -3152,6 +3169,75 @@ mod tests {
 
         assert_eq!(window.query, "az");
         assert_eq!(window.input_cursor, 1);
+    }
+
+    #[test]
+    fn named_entry_commands_use_command_identity_without_a_physical_key() {
+        let mut named = window();
+        let mut keyed = window();
+        named.query = "a界z".to_owned();
+        named.input_cursor = 1;
+        keyed.query = named.query.clone();
+        keyed.input_cursor = named.input_cursor;
+
+        assert!(matches!(
+            named.named_command(Command::InputDeleteForward),
+            Action::Handled
+        ));
+        assert!(matches!(
+            keyed.command(Command::InputDeleteForward, key(KeyCode::Up)),
+            Action::Handled
+        ));
+        assert_eq!(named.query, "az");
+        assert_eq!(
+            (&named.query, named.input_cursor),
+            (&keyed.query, keyed.input_cursor)
+        );
+
+        assert!(matches!(
+            named.named_command(Command::InputStart),
+            Action::Handled
+        ));
+        assert!(matches!(
+            keyed.command(Command::InputStart, key(KeyCode::Right)),
+            Action::Handled
+        ));
+        assert_eq!((named.input_cursor, keyed.input_cursor), (0, 0));
+
+        let query = named.query.clone();
+        assert!(matches!(
+            named.named_command(Command::EntrySelfInsert),
+            Action::Pass
+        ));
+        assert_eq!(named.query, query);
+    }
+
+    #[test]
+    fn named_entry_selection_and_paging_match_the_owner_operations() {
+        let mut named = window();
+        let mut direct = window();
+
+        assert!(matches!(
+            named.named_command(Command::SelectionEnd),
+            Action::Handled
+        ));
+        assert!(matches!(
+            direct.command(Command::SelectionEnd, key(KeyCode::Null)),
+            Action::Handled
+        ));
+        assert_eq!(named.selected, direct.selected);
+        assert_eq!(named.selected_target(), direct.selected_target());
+
+        assert!(matches!(
+            named.named_command(Command::PageDown),
+            Action::Handled
+        ));
+        assert!(matches!(
+            direct.command(Command::PageDown, key(KeyCode::Null)),
+            Action::Handled
+        ));
+        assert_eq!(named.tree.cursor, direct.tree.cursor);
+        assert_eq!(named.tree.top, direct.tree.top);
     }
 
     #[test]

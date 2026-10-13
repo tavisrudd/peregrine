@@ -188,14 +188,14 @@ impl CommandPalette {
     /// action.
     pub(super) fn handle(
         &mut self,
-        input: Event,
+        input: impl std::borrow::Borrow<Event>,
         app: &mut App,
         source_view: &mut Option<SourceView>,
         screen_height: usize,
         presented_layout: FrameLayout,
     ) -> Action {
         let mut changed = false;
-        match input {
+        match input.borrow() {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
                 if key.code == KeyCode::Esc
                     || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
@@ -209,15 +209,15 @@ impl CommandPalette {
                         return Action::Run(command);
                     }
                 }
-                if let Some(last) = search_ui::selection_key_endpoint(key) {
+                if let Some(last) = search_ui::selection_key_endpoint(*key) {
                     changed = self.select_endpoint(last);
-                } else if let Some(pages) = search_ui::page_key_direction(key) {
+                } else if let Some(pages) = search_ui::page_key_direction(*key) {
                     self.page(pages, self.rows(screen_height));
                     changed = true;
-                } else if let Some(direction) = search_ui::selection_key_direction(key) {
-                    self.step(direction, search_ui::selection_key_wrap(key));
+                } else if let Some(direction) = search_ui::selection_key_direction(*key) {
+                    self.step(direction, search_ui::selection_key_wrap(*key));
                     changed = true;
-                } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
+                } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, *key)
                     == source_view::QueryEdit::Changed
                 {
                     self.refresh();
@@ -235,9 +235,9 @@ impl CommandPalette {
             }
             Event::Resize(width, height) => {
                 if let Some(view) = source_view {
-                    view.resize(width as usize, height as usize);
+                    view.resize(*width as usize, *height as usize);
                 } else {
-                    app.reflow(width as usize, height as usize);
+                    app.reflow(*width as usize, *height as usize);
                 }
                 changed = true;
             }
@@ -697,17 +697,17 @@ mod tests {
         assert!(half > 1 && palette.match_count() > 3 * half);
         let mut keymap = Keymap::document_defaults();
         keymap.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette], &[]);
-        let mut alias_event = |code, modifiers, command| {
+        let mut resolved_event = |code, modifiers, command| {
             assert_eq!(
                 keymap.feed(KeyEvent::new(code, modifiers)),
                 Resolution::Command(command)
             );
-            crate::tui::palette_event(command).unwrap()
+            Event::Key(KeyEvent::new(code, modifiers))
         };
         palette.handle(
-            alias_event(
-                KeyCode::Char('v'),
-                KeyModifiers::CONTROL,
+            resolved_event(
+                KeyCode::PageDown,
+                KeyModifiers::NONE,
                 ViewCommand::HalfPageDown,
             ),
             &mut app,
@@ -719,7 +719,7 @@ mod tests {
         let query = palette.query.clone();
         let last = palette.match_count() - 1;
         palette.handle(
-            alias_event(
+            resolved_event(
                 KeyCode::Home,
                 KeyModifiers::NONE,
                 ViewCommand::SelectionStart,
@@ -732,7 +732,7 @@ mod tests {
         assert_eq!(palette.selected, 0);
         assert_eq!(palette.query, query);
         palette.handle(
-            alias_event(KeyCode::End, KeyModifiers::NONE, ViewCommand::SelectionEnd),
+            resolved_event(KeyCode::End, KeyModifiers::NONE, ViewCommand::SelectionEnd),
             &mut app,
             &mut view,
             24,
@@ -750,11 +750,7 @@ mod tests {
         );
         assert_eq!(palette.selected, 2 * half);
         palette.handle(
-            alias_event(
-                KeyCode::Char('v'),
-                KeyModifiers::ALT,
-                ViewCommand::HalfPageUp,
-            ),
+            resolved_event(KeyCode::PageUp, KeyModifiers::NONE, ViewCommand::HalfPageUp),
             &mut app,
             &mut view,
             24,

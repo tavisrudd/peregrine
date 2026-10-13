@@ -3,7 +3,8 @@ use super::canvas::{Patch, RowCanvas};
 use super::current_line::{CurrentLineFrame, CurrentLineOptions};
 use super::faces;
 use super::motion::{
-    MotionOptions, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle, WindowRows,
+    MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
+    WindowRows,
 };
 use super::search_ui::{match_patch, SearchSelection};
 #[cfg(test)]
@@ -629,6 +630,34 @@ impl OutlineMotion for TreeWindow<'_> {
     fn go_to_entry(&mut self, entry: usize) {
         self.point_to_row(entry);
     }
+}
+
+/// Apply the shared row motions available while a companion tree has focus.
+/// Views keep their own companion state, while this adapter owns the motion
+/// semantics for both document and source trees.
+pub(super) fn named_tree_motion(
+    tree: &mut TreeWindow<'_>,
+    command: super::keymap::Command,
+) -> bool {
+    use super::keymap::Command as C;
+    match command {
+        C::NextItem | C::LineDown => tree.move_point(1),
+        C::PreviousItem | C::LineUp => tree.move_point(-1),
+        C::NextSibling => tree.sibling_entry(true),
+        C::PreviousSibling => tree.sibling_entry(false),
+        C::UpHeading => tree.up_entry(),
+        C::Start => tree.point_to_start(),
+        C::End => tree.point_to_end(),
+        C::PageDown => tree.apply_move(Move::Page),
+        C::HalfPageDown => tree.apply_move(Move::HalfPages(1)),
+        C::HalfPageUp => tree.apply_move(Move::HalfPages(-1)),
+        C::Recenter => tree.recenter(),
+        _ => return false,
+    }
+    if command != C::Recenter {
+        tree.tree.recenter.reset();
+    }
+    true
 }
 
 impl TreeEntries for Vec<crate::source_outline::Symbol> {

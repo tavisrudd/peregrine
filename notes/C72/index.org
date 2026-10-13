@@ -108,3 +108,7 @@ Existing paging allocation coverage applies: command normalization introduces
 no row/frame work or allocation. The retained comparison measures unchanged
 paging/drawing paths; alias semantics are covered by dispatch tests and terminal
 checks rather than a command the older control does not contain.
+
+The default C-v and M-v bindings are superseded by the user's 2026-10-13
+paging decision, implemented on [[file:../C362/index.org][the command-routing card]].
+PageDown, PageUp and the named half-page commands remain.

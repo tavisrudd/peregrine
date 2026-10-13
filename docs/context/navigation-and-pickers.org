@@ -149,6 +149,10 @@ window owners.
   fabricated source-byte correspondence. The shared entry buffer retains its
   immutable filesystem root policy across attached windows and explicit reroots.
   See the directory prototype below.
+  Named entry commands take an optional actual key for payload-bearing input;
+  M-x supplies no key. Resolved query edits use the shared named text-input
+  operation; only self-insertion reads the actual typed character,
+  and closing the palette reveals the retained entry prompt and query cursor.
 - =src/tui/root_policy.rs=: the immutable invocation/project endpoints shared by
   file-picker initialization/toggle and directory-mode opening/reroot. Its
   resolver keeps published navigation metadata ahead of frontend roots and local

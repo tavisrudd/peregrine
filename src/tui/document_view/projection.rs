@@ -1,6 +1,7 @@
 //! Existing bounded viewport preparation, geometry and relayout methods.
 //! Frame policy remains in the existing layout dependencies.
 
+use super::super::keymap::Command;
 use super::*;
 
 /// The largest block a viewport preview extends to keep whole; a larger one
@@ -291,44 +292,58 @@ impl App {
         &mut self,
         key: KeyEvent,
     ) -> Option<(bool, Folds, Option<usize>)> {
-        self.refresh_buffer_state();
-        if self.source.len() <= STAGED_FOLD_BYTES
-            || self.search().is_some()
-            || key.kind == KeyEventKind::Release
-        {
+        if key.kind == KeyEventKind::Release {
             return None;
         }
-        if key.modifiers == KeyModifiers::ALT
-            && matches!(key.code, KeyCode::Left | KeyCode::Right)
-            && !self.tree_only()
-        {
-            // A nested heading without children falls through to `key`,
-            // which says so.
-            let folded =
-                self.child_folds(self.outline_index_at_cursor(), key.code == KeyCode::Right)?;
+        let command = match (key.modifiers, key.code) {
+            (KeyModifiers::ALT, KeyCode::Left) => Command::UnfoldChildren,
+            (KeyModifiers::ALT, KeyCode::Right) => Command::FoldChildren,
+            (KeyModifiers::NONE, KeyCode::Char('d')) => Command::ToggleDrawers,
+            (KeyModifiers::NONE, KeyCode::Enter) => Command::ToggleFold,
+            (KeyModifiers::NONE, KeyCode::Left) => Command::FoldEntry,
+            (KeyModifiers::NONE, KeyCode::Right) => Command::UnfoldEntry,
+            _ => return None,
+        };
+        self.viewport_command(command)
+    }
+
+    /// Return a staged visibility change for a named command, using the same
+    /// fold and drawer calculations as the key adapter above.
+    pub(in crate::tui) fn viewport_command(
+        &mut self,
+        command: Command,
+    ) -> Option<(bool, Folds, Option<usize>)> {
+        self.refresh_buffer_state();
+        if self.source.len() <= STAGED_FOLD_BYTES || self.search().is_some() {
+            return None;
+        }
+        if matches!(command, Command::FoldChildren | Command::UnfoldChildren) {
+            if self.tree_only() {
+                return None;
+            }
+            let folded = self.child_folds(
+                self.outline_index_at_cursor(),
+                command == Command::FoldChildren,
+            )?;
             return self.staged_fold_change(folded, FoldLanding::Heading);
         }
-        if !key.modifiers.is_empty() {
-            return None;
+        if command == Command::ToggleDrawers {
+            let (show, folded) = self.toggled_drawers();
+            return Some((show, folded, None));
         }
+        let fold = match command {
+            Command::ToggleFold => None,
+            Command::FoldEntry => Some(true),
+            Command::UnfoldEntry => Some(false),
+            _ => return None,
+        };
         let mut folded = self.folded.clone();
-        match key.code {
-            KeyCode::Char('d') => {
-                let (show, folded) = self.toggled_drawers();
-                Some((show, folded, None))
-            }
-            KeyCode::Enter | KeyCode::Left | KeyCode::Right => {
-                let heading = self.heading_at_cursor()?;
-                let offset = heading.offset;
-                let source_line = self.view.source_lines.get(heading.row).copied().flatten();
-                folded.toggle(offset, fold_key(key.code)).then_some((
-                    self.show_drawers,
-                    folded,
-                    source_line,
-                ))
-            }
-            _ => None,
-        }
+        let heading = self.heading_at_cursor()?;
+        let offset = heading.offset;
+        let source_line = self.view.source_lines.get(heading.row).copied().flatten();
+        folded
+            .toggle(offset, fold)
+            .then_some((self.show_drawers, folded, source_line))
     }
 
     pub(in crate::tui) fn preview_key(&mut self, key: KeyEvent) -> bool {

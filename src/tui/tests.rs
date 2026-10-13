@@ -27,6 +27,7 @@ mod mark_picker;
 mod marks;
 mod meta_minus_quits;
 mod modeline;
+mod named_commands;
 mod native_panel;
 mod navigation_fit;
 mod outline_motion;

@@ -51,13 +51,7 @@ pub(super) fn replay_stage_command(runtime: &mut SessionRuntime) {
     }
     let (command, key) = runtime.navigation.take_stage_wait().unwrap();
     runtime.frame.input.deferred_command = Some(command);
-    runtime.frame.input.deferred_event =
-        Some(crossterm::event::Event::Key(key.unwrap_or_else(|| {
-            crossterm::event::KeyEvent::new(
-                crossterm::event::KeyCode::Null,
-                crossterm::event::KeyModifiers::NONE,
-            )
-        })));
+    runtime.frame.input.deferred_event = key.map(crossterm::event::Event::Key);
 }
 
 fn same_owner(a: &Witness, b: &Witness) -> bool {

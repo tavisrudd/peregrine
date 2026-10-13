@@ -3666,6 +3666,224 @@ impl SourceView {
         }
     }
 
+    fn start_symbol_picker(&mut self) {
+        if let Some(message) = self.no_outline_message() {
+            self.echo_message = Some(message.to_owned().into());
+            return;
+        }
+        self.picker = Some(SymbolPicker {
+            query: String::new(),
+            input_cursor: 0,
+            matches: Vec::new(),
+            selected: 0,
+            origin: self.current_mark(),
+            layout: self.fold_layout(),
+        });
+        self.refresh_picker();
+    }
+
+    /// Execute a named window command using SourceView's existing motion,
+    /// search, tree and mark primitives. Shared session commands return false
+    /// so their owner can handle them.
+    pub(super) fn named_input_command(&mut self, command: super::keymap::Command) -> bool {
+        use super::keymap::Command as C;
+        match command {
+            C::ToggleTree => {
+                if let Some(message) = self.tree_unavailable_message() {
+                    self.echo_message = Some(message.to_owned().into());
+                    return true;
+                }
+                return super::window::companion_command(self, command);
+            }
+            C::CancelTree | C::AcceptTree | C::SelectAndHideTree | C::HideTree => {
+                return super::window::companion_command(self, command)
+            }
+            C::IsearchForward | C::IsearchReverse if self.tree_only() => {
+                self.tree.recenter.reset();
+                let direction = if command == C::IsearchReverse { -1 } else { 1 };
+                if self.tree_search().is_some() {
+                    if let Some(search) = self.tree_search_mut() {
+                        search.direction = direction;
+                    }
+                    self.step_tree_search(direction, false);
+                } else {
+                    self.start_tree_search(direction < 0);
+                }
+                super::window::synchronize_companion(self);
+                return true;
+            }
+            C::PageDown | C::HalfPageDown | C::HalfPageUp
+                if self.tree_only() && self.tree_search().is_some() =>
+            {
+                self.tree.recenter.reset();
+                let direction = if command == C::HalfPageUp { -1 } else { 1 };
+                let rows = self.tree_rows();
+                let index = {
+                    let search = self.tree_search_mut().unwrap();
+                    if !search.page(direction, rows) {
+                        None
+                    } else {
+                        search.matches.get(search.selected).copied()
+                    }
+                };
+                if let Some(index) = index {
+                    self.select_tree_match(index);
+                }
+                super::window::synchronize_companion(self);
+                return true;
+            }
+            _ => {}
+        }
+        if self.tree_only()
+            && super::outline_tree::named_tree_motion(&mut self.symbol_tree(), command)
+        {
+            super::window::synchronize_companion(self);
+            return true;
+        }
+        match command {
+            C::IsearchForward => {
+                if self.tree_only() {
+                    self.start_tree_search(false);
+                } else {
+                    self.start_search(false);
+                }
+            }
+            C::IsearchReverse => {
+                if self.tree_only() {
+                    self.start_tree_search(true);
+                } else {
+                    self.start_search(true);
+                }
+            }
+            C::SearchHeadings => self.start_symbol_picker(),
+            C::Recenter => {
+                self.recenter();
+            }
+            C::PopMark => {
+                if !self.pop_source_mark() {
+                    self.recenter.reset();
+                    return false;
+                }
+            }
+            C::FoldEntry | C::UnfoldEntry | C::ToggleFold => {
+                if self.tree_only() {
+                    if let Some(node) = self.tree_projection.node(self.tree.cursor) {
+                        let fold = match command {
+                            C::FoldEntry => Some(true),
+                            C::UnfoldEntry => Some(false),
+                            _ => None,
+                        };
+                        self.set_fold(node, fold);
+                    }
+                } else if let Some(index) = self.current_symbol_index() {
+                    let fold = match command {
+                        C::FoldEntry => Some(true),
+                        C::UnfoldEntry => Some(false),
+                        _ => None,
+                    };
+                    self.set_fold(index, fold);
+                }
+            }
+            C::FoldChildren | C::UnfoldChildren => {
+                if !self.set_child_folds(command == C::FoldChildren) {
+                    self.echo_message = Some("No nested symbols".to_owned().into());
+                }
+            }
+            C::PageDown | C::HalfPageDown | C::HalfPageUp
+                if self.search().is_some() || self.picker.is_some() =>
+            {
+                let direction = if command == C::HalfPageUp { -1 } else { 1 };
+                let rows = self.picker_rows();
+                let moved = if let Some(search) = self.search_mut() {
+                    let moved = search.page(direction, rows);
+                    if moved {
+                        search.rebase_if_wrapped();
+                    }
+                    moved
+                } else if let Some(picker) = self.picker.as_mut() {
+                    picker.page(direction, rows)
+                } else {
+                    false
+                };
+                if moved {
+                    if self.search().is_some() {
+                        self.preview_search();
+                    } else {
+                        self.preview_picker();
+                    }
+                }
+            }
+            C::NextSibling => {
+                self.sibling_entry(true);
+            }
+            C::PreviousSibling => {
+                self.sibling_entry(false);
+            }
+            C::UpHeading => {
+                self.up_entry();
+            }
+            C::Start => {
+                self.edge_with_mark(Move::Start);
+            }
+            C::End => {
+                self.edge_with_mark(Move::End);
+            }
+            C::LineDown => {
+                self.apply_move(Move::Lines(1));
+            }
+            C::LineUp => {
+                self.apply_move(Move::Lines(-1));
+            }
+            C::PageDown => {
+                self.apply_move(Move::Page);
+            }
+            C::HalfPageDown => {
+                self.apply_move(Move::HalfPages(1));
+            }
+            C::HalfPageUp => {
+                self.apply_move(Move::HalfPages(-1));
+            }
+            _ => return false,
+        }
+        if command != C::Recenter {
+            if self.tree_only() {
+                self.tree.recenter.reset();
+            } else {
+                self.recenter.reset();
+            }
+        }
+        if self.tree_only() {
+            super::window::synchronize_companion(self);
+        }
+        true
+    }
+
+    fn pop_source_mark(&mut self) -> bool {
+        if self.buffer.marks.last().is_some_and(|mark| {
+            self.link_landing
+                .clone()
+                .is_some_and(|landing| landing.line == mark.line)
+                && mark.line == self.point
+        }) {
+            self.buffer.marks.pop();
+            self.link_landing = None;
+        }
+        if let Some(mark) = self.buffer.marks.pop() {
+            if self
+                .link_landing
+                .clone()
+                .is_some_and(|landing| landing.line == mark.line)
+            {
+                self.link_landing = None;
+            }
+            self.restore_mark(mark);
+            self.pulse_current_line();
+            true
+        } else {
+            false
+        }
+    }
+
     fn refresh_picker(&mut self) {
         let Some(picker) = &mut self.picker else {
             return;
@@ -4257,7 +4475,7 @@ impl SourceView {
             match input {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
                     if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
-                        self.symbol_tree().recenter();
+                        self.named_input_command(super::keymap::Command::Recenter);
                         return false;
                     }
                     self.tree.recenter.reset();
@@ -4265,13 +4483,17 @@ impl SourceView {
                         && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
                         || key.modifiers.is_empty() && key.code == KeyCode::Char('/')
                     {
-                        self.start_tree_search(key.code == KeyCode::Char('r'));
+                        self.named_input_command(if key.code == KeyCode::Char('r') {
+                            super::keymap::Command::IsearchReverse
+                        } else {
+                            super::keymap::Command::IsearchForward
+                        });
                         return false;
                     }
                     if key.modifiers.contains(KeyModifiers::CONTROL)
                         && key.code == KeyCode::Char('g')
                     {
-                        self.set_tree_only(false);
+                        self.named_input_command(super::keymap::Command::CancelTree);
                         return false;
                     }
                     // Shift only makes another character, so S-<down> is not <down>.
@@ -4281,12 +4503,18 @@ impl SourceView {
                     {
                         return false;
                     }
-                    if matches!(key.code, KeyCode::Esc | KeyCode::Char('t')) {
-                        self.set_tree_only(false);
+                    if key.code == KeyCode::Esc {
+                        self.named_input_command(super::keymap::Command::CancelTree);
+                        return false;
+                    }
+                    if key.code == KeyCode::Char('t') {
+                        self.named_input_command(super::keymap::Command::AcceptTree);
                         return false;
                     }
                     match key.code {
-                        KeyCode::Enter => self.accept_tree(),
+                        KeyCode::Enter => {
+                            self.named_input_command(super::keymap::Command::AcceptTree);
+                        }
                         KeyCode::Tab => {
                             if let Some(node) = self.tree_projection.node(self.tree.cursor) {
                                 self.set_fold(node, None);
@@ -4446,7 +4674,7 @@ impl SourceView {
                     return false;
                 }
                 if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
-                    self.recenter();
+                    self.named_input_command(super::keymap::Command::Recenter);
                     return false;
                 }
                 if key.code == KeyCode::Esc
@@ -4522,56 +4750,23 @@ impl SourceView {
                     && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
                     || key.modifiers.is_empty() && key.code == KeyCode::Char('/')
                 {
-                    self.start_search(key.code == KeyCode::Char('r'));
+                    self.named_input_command(if key.code == KeyCode::Char('r') {
+                        super::keymap::Command::IsearchReverse
+                    } else {
+                        super::keymap::Command::IsearchForward
+                    });
                     return false;
                 }
                 if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('t') {
-                    if let Some(message) = self.no_outline_message() {
-                        self.echo_message = Some(message.to_owned().into());
-                        return false;
-                    }
-                    self.picker = Some(SymbolPicker {
-                        query: String::new(),
-                        input_cursor: 0,
-                        matches: Vec::new(),
-                        selected: 0,
-                        origin: self.current_mark(),
-                        layout: self.fold_layout(),
-                    });
-                    self.refresh_picker();
+                    self.named_input_command(super::keymap::Command::SearchHeadings);
                     return false;
                 }
                 if key.modifiers.is_empty() && key.code == KeyCode::Char('t') {
-                    if let Some(message) = self.tree_unavailable_message() {
-                        self.echo_message = Some(message.to_owned().into());
-                    } else {
-                        self.set_tree_only(true);
-                        self.select_current_symbol();
-                    }
+                    self.named_input_command(super::keymap::Command::ToggleTree);
                     return false;
                 }
                 if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
-                    if self.buffer.marks.last().is_some_and(|mark| {
-                        self.link_landing
-                            .clone()
-                            .is_some_and(|landing| landing.line == mark.line)
-                            && mark.line == self.point
-                    }) {
-                        self.buffer.marks.pop();
-                        self.link_landing = None;
-                    }
-                    if let Some(mark) = self.buffer.marks.pop() {
-                        if self
-                            .link_landing
-                            .clone()
-                            .is_some_and(|landing| landing.line == mark.line)
-                        {
-                            self.link_landing = None;
-                        }
-                        self.restore_mark(mark);
-                        self.pulse_current_line();
-                        return false;
-                    }
+                    return !self.named_input_command(super::keymap::Command::PopMark);
                 }
                 if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
                     return false;
@@ -4579,9 +4774,11 @@ impl SourceView {
                 if key.modifiers == KeyModifiers::ALT
                     && matches!(key.code, KeyCode::Left | KeyCode::Right)
                 {
-                    if !self.set_child_folds(key.code == KeyCode::Right) {
-                        self.echo_message = Some("No nested symbols".to_owned().into());
-                    }
+                    self.named_input_command(if key.code == KeyCode::Right {
+                        super::keymap::Command::FoldChildren
+                    } else {
+                        super::keymap::Command::UnfoldChildren
+                    });
                     return false;
                 }
                 // Shift only makes another character, so S-<down> is not <down>.
@@ -4598,18 +4795,29 @@ impl SourceView {
                     return false;
                 }
                 match key.code {
-                    KeyCode::Left | KeyCode::Right => {
-                        if let Some(index) = self.current_symbol_index() {
-                            self.set_fold(index, Some(key.code == KeyCode::Left));
-                        }
+                    KeyCode::Left => {
+                        self.named_input_command(super::keymap::Command::FoldEntry);
+                    }
+                    KeyCode::Right => {
+                        self.named_input_command(super::keymap::Command::UnfoldEntry);
                     }
                     KeyCode::Char('j') => self.move_point(-1),
                     KeyCode::Char('k') => self.move_point(1),
-                    KeyCode::Char('g') => self.edge_with_mark(Move::Start),
-                    KeyCode::Char('G') => self.edge_with_mark(Move::End),
-                    KeyCode::Char('l') | KeyCode::Char('n') => self.sibling_entry(true),
-                    KeyCode::Char('h') | KeyCode::Char('p') => self.sibling_entry(false),
-                    KeyCode::Char('u') => self.up_entry(),
+                    KeyCode::Char('g') => {
+                        self.named_input_command(super::keymap::Command::Start);
+                    }
+                    KeyCode::Char('G') => {
+                        self.named_input_command(super::keymap::Command::End);
+                    }
+                    KeyCode::Char('l') | KeyCode::Char('n') => {
+                        self.named_input_command(super::keymap::Command::NextSibling);
+                    }
+                    KeyCode::Char('h') | KeyCode::Char('p') => {
+                        self.named_input_command(super::keymap::Command::PreviousSibling);
+                    }
+                    KeyCode::Char('u') => {
+                        self.named_input_command(super::keymap::Command::UpHeading);
+                    }
                     code => {
                         if let Some(motion) = scroll_key_move(code) {
                             self.apply_move(motion);
@@ -11436,6 +11644,48 @@ mod tests {
     }
 
     #[test]
+    fn named_source_motion_and_search_match_the_raw_key_adapters() {
+        let (named_path, mut named) = numbered_source_view("named-commands", 80);
+        let (raw_path, mut raw) = numbered_source_view("raw-commands", 80);
+        let down = Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        assert!(named.named_input_command(super::super::keymap::Command::LineDown));
+        raw.handle(down);
+        assert_eq!((named.point, named.top), (raw.point, raw.top));
+
+        let space = Event::Key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+        assert!(named.named_input_command(super::super::keymap::Command::PageDown));
+        raw.handle(space);
+        assert_eq!((named.point, named.top), (raw.point, raw.top));
+
+        let control_s = Event::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert!(named.named_input_command(super::super::keymap::Command::IsearchForward));
+        raw.handle(control_s);
+        assert_eq!(named.search().is_some(), raw.search().is_some());
+        assert_eq!(named.point, raw.point);
+        std::fs::remove_file(named_path).unwrap();
+        std::fs::remove_file(raw_path).unwrap();
+    }
+
+    #[test]
+    fn named_source_motion_restarts_the_recenter_cycle() {
+        let (path, mut view) = numbered_source_view("named-recenter", 80);
+        let control_l = Event::Key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+        view.go_to(40);
+        view.named_input_command(super::super::keymap::Command::Recenter);
+        assert_ne!(view.recenter, RecenterCycle::default());
+        view.named_input_command(super::super::keymap::Command::LineDown);
+        assert_eq!(view.recenter, RecenterCycle::default());
+        let after_motion = view.point;
+        view.named_input_command(super::super::keymap::Command::Recenter);
+        let named_top = view.top;
+        view.recenter.reset();
+        view.go_to(after_motion);
+        view.handle(control_l);
+        assert_eq!(view.top, named_top);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn arrow_keys_move_point_within_the_viewport_and_scroll_at_the_edges() {
         let (path, mut view) = numbered_source_view("point-edges", 200);
         let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
@@ -11604,13 +11854,10 @@ mod tests {
     fn source_search_and_symbol_picker_page_half_the_list() {
         let source = "fn line() {}\n".repeat(60);
         let (mut view, path) = open_ready("page-keys", "rs", &source, Some(1));
-        let event_for = |minor, key, command| {
+        let event_for = |minor, key: KeyEvent, command| {
             let mut keymap = Keymap::document_defaults();
             keymap.set_modes(&crate::mode::RUST_MODE, &[Mode::Minibuffer, minor], &[]);
             assert_eq!(keymap.feed(key), Resolution::Command(command));
-            let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
-                panic!("half-page command did not adapt to a key event");
-            };
             key
         };
         view.start_search(false);
@@ -11625,9 +11872,13 @@ mod tests {
         };
         let start = search(&view);
         let query = view.search().unwrap().query.clone();
+        assert!(view.named_input_command(Command::HalfPageDown));
+        assert_eq!(search(&view), start + half);
+        assert!(view.named_input_command(Command::HalfPageUp));
+        assert_eq!(search(&view), start);
         let down = event_for(
             Mode::Isearch,
-            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE),
             Command::HalfPageDown,
         );
         view.handle(Event::Key(down));
@@ -11635,7 +11886,7 @@ mod tests {
         assert_eq!(view.search().unwrap().query, query);
         let up = event_for(
             Mode::Isearch,
-            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+            KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE),
             Command::HalfPageUp,
         );
         view.handle(Event::Key(up));
@@ -11686,9 +11937,13 @@ mod tests {
         let half = half_page(view.picker_rows());
         assert!(view.picker.as_ref().unwrap().matches.len() > 3 * half);
         let query = view.picker.as_ref().unwrap().query.clone();
+        assert!(view.named_input_command(Command::HalfPageDown));
+        assert_eq!(view.picker.as_ref().unwrap().selected, half);
+        assert!(view.named_input_command(Command::HalfPageUp));
+        assert_eq!(view.picker.as_ref().unwrap().selected, 0);
         let down = event_for(
             Mode::HeadingSearch,
-            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE),
             Command::HalfPageDown,
         );
         view.handle(Event::Key(down));
@@ -11696,7 +11951,7 @@ mod tests {
         assert_eq!(view.picker.as_ref().unwrap().query, query);
         let up = event_for(
             Mode::HeadingSearch,
-            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+            KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE),
             Command::HalfPageUp,
         );
         view.handle(Event::Key(up));
@@ -12384,13 +12639,8 @@ mod tests {
             &[],
         );
         let press_endpoint = |view: &mut SourceView, map: &mut Keymap, code, command| {
-            assert_eq!(
-                map.feed(KeyEvent::new(code, KeyModifiers::NONE)),
-                Resolution::Command(command)
-            );
-            let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
-                panic!("tree endpoint did not adapt to a key event");
-            };
+            let key = KeyEvent::new(code, KeyModifiers::NONE);
+            assert_eq!(map.feed(key), Resolution::Command(command));
             view.handle(Event::Key(key));
         };
         let query = view.tree_search().unwrap().query.clone();
@@ -12410,16 +12660,8 @@ mod tests {
             ('a', Command::InputStart, 0),
             ('e', Command::InputEnd, query.chars().count()),
         ] {
-            assert_eq!(
-                keymap.feed(KeyEvent::new(
-                    KeyCode::Char(character),
-                    KeyModifiers::CONTROL,
-                )),
-                Resolution::Command(command)
-            );
-            let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
-                panic!("query point command did not adapt to a key event");
-            };
+            let key = KeyEvent::new(KeyCode::Char(character), KeyModifiers::CONTROL);
+            assert_eq!(keymap.feed(key), Resolution::Command(command));
             view.handle(Event::Key(key));
             assert_eq!(search(&view), 1);
             assert_eq!(view.tree_search().unwrap().input_cursor, expected_cursor);

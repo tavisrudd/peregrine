@@ -1,4 +1,4 @@
-//! Existing fold, cycle, visibility-wait and palette dispatch adapters.
+//! Named fold, cycle and visibility-wait adapters.
 //! Navigation retains stage state; the parent event loop retains phase order.
 
 use super::*;
@@ -149,15 +149,16 @@ pub(super) fn run_org_cycle(nav: &mut Navigation, command: ViewCommand) {
 /// acting on the view the stage replaces; the event loop runs it here once
 /// the stage lands, and holds the input given after it until then, so
 /// every command runs, in the order given, on the whole buffer. Returns the
-/// key to handle for a command the window's key handler carries out
-/// ([`palette_event`]: `RET`, `d`, `M-<right>` and the like).
+/// named action for a command delegated to the window owner, without
+/// translating it back into a key binding.
 pub(super) fn run_visibility_command(
     nav: &mut Navigation,
     startup: &OutlineDocument,
     target: Option<&InitialTarget>,
     command: ViewCommand,
     screen: ScreenSize,
-) -> Option<Event> {
+    original_key: Option<KeyEvent>,
+) -> Option<ViewCommand> {
     // Resolve `b`'s fold-return action before a stage can hold the command.
     // The queued command then remains an ordinary named unfold action when
     // replayed against the adopted view.
@@ -171,7 +172,7 @@ pub(super) fn run_visibility_command(
     if nav.staging() {
         // Input is held while a command waits, so none waits already.
         debug_assert!(nav.stage_wait.is_none());
-        nav.stage_wait = Some(command);
+        nav.wait_for_stage(command, original_key);
         return None;
     }
     if let Some(view) = nav.source_view.as_mut() {
@@ -185,39 +186,19 @@ pub(super) fn run_visibility_command(
         companion_view(nav).set_tree_focus(false);
     }
     match command {
-        ViewCommand::ForwardChar | ViewCommand::BackwardChar => {
-            return palette_event(command);
-        }
-        ViewCommand::ForwardWord
-        | ViewCommand::BackwardWord
-        | ViewCommand::LineDown
-        | ViewCommand::LineUp => {
-            return palette_event(command);
-        }
-        ViewCommand::BeginningOfLine | ViewCommand::EndOfLine => {
-            return palette_event(command);
-        }
         ViewCommand::FoldLevel(_) | ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels => {
             run_fold_depth(nav, command);
         }
         ViewCommand::OrgCycle | ViewCommand::OrgShifttab => run_org_cycle(nav, command),
         ViewCommand::ToggleFold | ViewCommand::FoldEntry | ViewCommand::UnfoldEntry => {
-            // Execute the resolved action directly. Its legacy event belongs
-            // to the window adapter, not to the current keymap's bindings.
-            let code = match command {
-                ViewCommand::FoldEntry => KeyCode::Left,
-                ViewCommand::UnfoldEntry => KeyCode::Right,
-                _ => KeyCode::Enter,
-            };
-            let key = KeyEvent::new(code, KeyModifiers::NONE);
             if let Some(view) = nav.source_view.as_mut() {
-                view.handle_in(Event::Key(key), None);
+                view.named_input_command(command);
             } else {
                 let before = FoldCommandState::capture(&nav.app);
-                if let Some(change) = nav.app.viewport_change(key) {
+                if let Some(change) = nav.app.viewport_command(command) {
                     stage_view_change(nav, change);
                 } else {
-                    nav.app.key(key);
+                    nav.app.named_input_command(command);
                 }
                 before.finish(nav);
             }
@@ -226,20 +207,22 @@ pub(super) fn run_visibility_command(
             run_narrowing(nav, startup, target, command, screen);
         }
         _ => {
-            let event = palette_event(command);
-            if !companion {
-                return event;
+            if !companion
+                && !matches!(
+                    command,
+                    ViewCommand::ToggleDrawers
+                        | ViewCommand::FoldChildren
+                        | ViewCommand::UnfoldChildren
+                )
+            {
+                return Some(command);
             }
-            if let Some(event) = event {
-                if let Some(view) = nav.source_view.as_mut() {
-                    view.handle_in(event, None);
-                } else if let Event::Key(key) = event {
-                    if let Some(change) = nav.app.viewport_change(key) {
-                        stage_view_change(nav, change);
-                    } else {
-                        nav.app.key(key);
-                    }
-                }
+            if let Some(view) = nav.source_view.as_mut() {
+                view.named_input_command(command);
+            } else if let Some(change) = nav.app.viewport_command(command) {
+                stage_view_change(nav, change);
+            } else {
+                nav.app.named_input_command(command);
             }
         }
     }
@@ -252,107 +235,122 @@ pub(super) fn run_visibility_command(
 }
 
 /// The command waiting for the stage ([`run_visibility_command`]), run
-/// once the stage has landed. Returns whether one ran, and the key to
-/// handle for it, if any.
+/// once the stage has landed. Returns whether one ran, and a delegated
+/// named command with its original key, if any.
 pub(super) fn run_waiting_command(
     nav: &mut Navigation,
     startup: &OutlineDocument,
     target: Option<&InitialTarget>,
     screen: ScreenSize,
-) -> (bool, Option<Event>) {
+) -> (bool, Option<(ViewCommand, Option<KeyEvent>)>) {
     if nav.staging() {
         return (false, None);
     }
-    match nav.stage_wait.take() {
-        Some(command) if command.companion_action() => {
+    match nav.take_stage_wait() {
+        Some((command, _)) if command.companion_action() => {
             window::companion_command(companion_view(nav), command);
             (true, None)
         }
         // An ordinary pop was already resolved as a mark action before the
         // wait. Do not reinterpret it against the adopted view.
-        Some(ViewCommand::PopMark) => (true, palette_event(ViewCommand::PopMark)),
-        Some(command) => (
+        Some((ViewCommand::PopMark, key)) => (true, Some((ViewCommand::PopMark, key))),
+        Some((command, key)) => (
             true,
-            run_visibility_command(nav, startup, target, command, screen),
+            run_visibility_command(nav, startup, target, command, screen, key)
+                .map(|command| (command, key)),
         ),
         None => (false, None),
     }
 }
 
-pub(super) fn palette_event(command: ViewCommand) -> Option<Event> {
-    let (code, modifiers) = match command {
-        ViewCommand::SearchHeadings => (KeyCode::Char('t'), KeyModifiers::ALT),
-        ViewCommand::IsearchForward => (KeyCode::Char('s'), KeyModifiers::CONTROL),
-        ViewCommand::IsearchReverse => (KeyCode::Char('r'), KeyModifiers::CONTROL),
-        ViewCommand::ToggleTree => (KeyCode::Char('t'), KeyModifiers::NONE),
-        ViewCommand::AcceptTree => (KeyCode::Enter, KeyModifiers::NONE),
-        ViewCommand::CancelTree => (KeyCode::Esc, KeyModifiers::NONE),
-        ViewCommand::ShowMarks => (KeyCode::Char('r'), KeyModifiers::NONE),
-        ViewCommand::ToggleDrawers => (KeyCode::Char('d'), KeyModifiers::NONE),
-        ViewCommand::FoldChildren => (KeyCode::Right, KeyModifiers::ALT),
-        ViewCommand::UnfoldChildren => (KeyCode::Left, KeyModifiers::ALT),
-        ViewCommand::ToggleFold => (KeyCode::Enter, KeyModifiers::NONE),
-        ViewCommand::RecenterOrReload | ViewCommand::Recenter => {
-            (KeyCode::Char('l'), KeyModifiers::CONTROL)
-        }
-        ViewCommand::PreviousBuffer => (KeyCode::Char('['), KeyModifiers::NONE),
-        ViewCommand::NextBuffer => (KeyCode::Char(']'), KeyModifiers::NONE),
-        ViewCommand::FindDefinition => (KeyCode::Char('.'), KeyModifiers::ALT),
-        ViewCommand::FindReferences => (KeyCode::Char('k'), KeyModifiers::ALT),
-        ViewCommand::Suspend => (KeyCode::Char('z'), KeyModifiers::CONTROL),
-        ViewCommand::MenuNext => (KeyCode::Down, KeyModifiers::NONE),
-        ViewCommand::MenuPrevious => (KeyCode::Up, KeyModifiers::NONE),
-        ViewCommand::MenuNextWrap => (KeyCode::Down, KeyModifiers::ALT),
-        ViewCommand::MenuPreviousWrap => (KeyCode::Up, KeyModifiers::ALT),
-        ViewCommand::MenuAccept => (KeyCode::Enter, KeyModifiers::NONE),
-        ViewCommand::MenuCancel => (KeyCode::Esc, KeyModifiers::NONE),
-        ViewCommand::BeginningOfLine | ViewCommand::InputStart => {
-            (KeyCode::Char('a'), KeyModifiers::CONTROL)
-        }
-        ViewCommand::EndOfLine | ViewCommand::InputEnd => {
-            (KeyCode::Char('e'), KeyModifiers::CONTROL)
-        }
-        ViewCommand::SelectionStart => (KeyCode::Home, KeyModifiers::NONE),
-        ViewCommand::SelectionEnd => (KeyCode::End, KeyModifiers::NONE),
-        ViewCommand::BackwardChar | ViewCommand::InputBackwardChar => {
-            (KeyCode::Char('b'), KeyModifiers::CONTROL)
-        }
-        ViewCommand::ForwardChar | ViewCommand::InputForwardChar => {
-            (KeyCode::Char('f'), KeyModifiers::CONTROL)
-        }
-        ViewCommand::BackwardWord | ViewCommand::InputBackwardWord => {
-            (KeyCode::Char('b'), KeyModifiers::ALT)
-        }
-        ViewCommand::ForwardWord | ViewCommand::InputForwardWord => {
-            (KeyCode::Char('f'), KeyModifiers::ALT)
-        }
-        ViewCommand::InputDeleteWord => (KeyCode::Char('d'), KeyModifiers::ALT),
-        ViewCommand::InputCapitalizeWord => (KeyCode::Char('c'), KeyModifiers::ALT),
-        ViewCommand::InputLowercaseWord => (KeyCode::Char('l'), KeyModifiers::ALT),
-        ViewCommand::InputUppercaseWord => (KeyCode::Char('u'), KeyModifiers::ALT),
-        ViewCommand::InputKillLine => (KeyCode::Char('k'), KeyModifiers::CONTROL),
-        ViewCommand::InputKillAll => (KeyCode::Char('u'), KeyModifiers::CONTROL),
-        ViewCommand::InputKillBackwardWord => (KeyCode::Char('w'), KeyModifiers::CONTROL),
-        ViewCommand::InputDeleteBackward => (KeyCode::Backspace, KeyModifiers::NONE),
-        ViewCommand::InputDeleteForward => (KeyCode::Delete, KeyModifiers::NONE),
-        // The window's own keys, the same in every major mode.
-        ViewCommand::LineDown => (KeyCode::Down, KeyModifiers::NONE),
-        ViewCommand::LineUp => (KeyCode::Up, KeyModifiers::NONE),
-        ViewCommand::PageDown => (KeyCode::Char(' '), KeyModifiers::NONE),
-        ViewCommand::HalfPageDown => (KeyCode::PageDown, KeyModifiers::NONE),
-        ViewCommand::HalfPageUp => (KeyCode::PageUp, KeyModifiers::NONE),
-        ViewCommand::NextSibling => (KeyCode::Char('n'), KeyModifiers::NONE),
-        ViewCommand::PreviousSibling => (KeyCode::Char('p'), KeyModifiers::NONE),
-        ViewCommand::UpHeading => (KeyCode::Char('u'), KeyModifiers::NONE),
-        ViewCommand::PopMark => (KeyCode::Char('b'), KeyModifiers::NONE),
-        _ => return None,
-    };
-    Some(Event::Key(KeyEvent::new(code, modifiers)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staged_drawer_command_uses_its_name_with_a_key_or_palette_origin() {
+        let path = Path::new("stage.org");
+        let document =
+            OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Heading\nBody\n", path);
+        let app = App::from_document(&document, path, 100, 30);
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        let screen = ScreenSize {
+            width: 100,
+            height: 30,
+        };
+        // A rebound key is opaque input provenance. The named drawer action
+        // must not be reconstructed from its default physical binding.
+        let rebound = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT);
+        for original in [Some(rebound), None] {
+            let before = nav.app.show_drawers;
+            nav.stage_rx = Some(spawn_view_update(&nav.app));
+            assert_eq!(
+                run_visibility_command(
+                    &mut nav,
+                    &document,
+                    None,
+                    ViewCommand::ToggleDrawers,
+                    screen,
+                    original,
+                ),
+                None,
+            );
+            let stage = nav.stage_rx.take().unwrap().recv().unwrap();
+            nav.app.adopt_stage(stage);
+            assert_eq!(
+                run_waiting_command(&mut nav, &document, None, screen),
+                (true, None)
+            );
+            assert_ne!(nav.app.show_drawers, before);
+            assert_eq!(nav.take_stage_wait(), None);
+        }
+    }
+
+    #[test]
+    fn large_named_drawer_and_child_fold_commands_stage_before_reflow() {
+        let path = Path::new("large-stage.org");
+        let source = format!("* Root\n** Child\n{}", "body line\n".repeat(8_000));
+        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        for command in [
+            ViewCommand::ToggleDrawers,
+            ViewCommand::FoldChildren,
+            ViewCommand::UnfoldChildren,
+        ] {
+            let mut nav = Navigation::new(
+                App::from_document(&document, path, screen.width, screen.height),
+                None,
+                false,
+                path.to_owned(),
+            );
+            if command == ViewCommand::UnfoldChildren {
+                nav.app.folded.insert(nav.app.outline[1].offset);
+                nav.app.reflow(screen.width, screen.height);
+            }
+            let before_drawers = nav.app.show_drawers;
+            let before_folds = nav.app.folded.clone();
+            let before_reflows = nav.app.reflows;
+            assert_eq!(
+                run_visibility_command(&mut nav, &document, None, command, screen, None),
+                None
+            );
+            assert!(nav.stage_rx.is_some(), "{command:?} must stage");
+            assert_eq!(nav.app.reflows, before_reflows);
+            assert!(nav.app.pending_view.is_some());
+            // Staging publishes canonical intent and a bounded preview. It
+            // leaves whole-document rendering to the worker, as the key path did.
+            let stage = nav.stage_rx.take().unwrap().recv().unwrap();
+            nav.app.adopt_stage(stage);
+            if command == ViewCommand::ToggleDrawers {
+                assert_ne!(nav.app.show_drawers, before_drawers);
+            } else {
+                assert_ne!(nav.app.folded, before_folds);
+            }
+        }
+    }
 
     #[test]
     fn named_entry_folds_do_not_replay_rebound_arrows() {
@@ -380,14 +378,14 @@ mod tests {
                 let screen = ScreenSize { width, height: 24 };
                 for command in [ViewCommand::FoldEntry, ViewCommand::UnfoldEntry] {
                     assert!(ViewCommand::named().any(|named| named == command));
-                    assert!(palette_event(command).is_none());
                 }
                 assert!(run_visibility_command(
                     &mut nav,
                     &document,
                     None,
                     ViewCommand::FoldEntry,
-                    screen
+                    screen,
+                    None
                 )
                 .is_none());
                 assert!(nav.app.folded.contains(&offset));
@@ -402,7 +400,8 @@ mod tests {
                     &document,
                     None,
                     ViewCommand::PopMark,
-                    screen
+                    screen,
+                    None
                 )
                 .is_none());
                 assert_eq!(nav.stage_wait, Some(ViewCommand::UnfoldEntry));
@@ -418,5 +417,65 @@ mod tests {
                 assert!(nav.fold_return.is_none());
             }
         }
+    }
+
+    #[test]
+    fn staged_mark_pop_stays_a_mark_after_a_later_fold() {
+        let path = Path::new("staged-mark.org");
+        let document = OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            "* First\nBody\n* Second\nMore body\n",
+            path,
+        );
+        let mut app = App::from_document(&document, path, 80, 24);
+        let first = app.current_mark().unwrap();
+        app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        nav.stage_rx = Some(spawn_view_update(&nav.app));
+        assert_eq!(
+            run_visibility_command(
+                &mut nav,
+                &document,
+                None,
+                ViewCommand::PopMark,
+                screen,
+                None
+            ),
+            None
+        );
+        assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
+        let stage = nav.stage_rx.take().unwrap().recv().unwrap();
+        nav.app.adopt_stage(stage);
+        assert_eq!(
+            run_visibility_command(
+                &mut nav,
+                &document,
+                None,
+                ViewCommand::FoldEntry,
+                screen,
+                None
+            ),
+            None
+        );
+        let folded = nav.app.folded.clone();
+        assert!(nav.fold_return.is_some());
+        assert_eq!(
+            run_waiting_command(&mut nav, &document, None, screen),
+            (true, Some((ViewCommand::PopMark, None)))
+        );
+        let mut pending_source_open = None;
+        let mut pending_visit = None;
+        crate::tui::run_pop_mark(
+            &mut nav,
+            &mut pending_source_open,
+            &mut pending_visit,
+            screen,
+        );
+        assert_eq!(nav.app.current_mark(), Some(first));
+        assert_eq!(nav.app.folded, folded, "late fold was not reinterpreted");
     }
 }

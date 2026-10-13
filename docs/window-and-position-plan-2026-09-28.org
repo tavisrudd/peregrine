@@ -120,6 +120,10 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-paging-defaults>> User direction, 2026-10-13: remove C-v and M-v
+  from default window and minibuffer bindings. PageDown and PageUp remain the
+  half-page keys, and named half-page commands remain available.
+  [[file:../notes/C362/index.org][Command routing]] records this change.
 - <<decision-prefix-menu>> User direction, 2026-10-12: prefix options resemble
   Emacs which-key, with aligned next keys, command names and nested prefixes.
   [[file:../notes/C521/index.org][The prefix-menu card]] implements one cached

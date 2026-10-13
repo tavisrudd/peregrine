@@ -783,7 +783,6 @@ fn search_word_keys_work_in_both_modes() {
 #[test]
 fn named_endpoints_select_native_search_results_without_moving_query_point() {
     use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
-    use crossterm::event::Event;
     let source = (0..5)
         .map(|index| format!("* Row {index}\nneedle\n"))
         .collect::<String>();
@@ -808,9 +807,6 @@ fn named_endpoints_select_native_search_results_without_moving_query_point() {
             panic!("picker key did not resolve to a named command");
         };
         assert_eq!(command, expected);
-        let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
-            panic!("picker command did not adapt to a key event");
-        };
         app.key(key);
     };
     press_command(

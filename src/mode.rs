@@ -477,8 +477,6 @@ static WINDOW_KEYS: &[KeyBinding] = &[
     ("<up>", Command::LineUp),
     ("<next>", Command::HalfPageDown),
     ("<prior>", Command::HalfPageUp),
-    ("C-v", Command::HalfPageDown),
-    ("M-v", Command::HalfPageUp),
     ("k", Command::LineDown),
     ("j", Command::LineUp),
     ("M-t", Command::SearchHeadings),

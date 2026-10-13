@@ -38,6 +38,8 @@ pub(super) struct FrameInput {
     /// selected window's stage is pending waits for it to land in the window
     /// that asked for it; later input waits behind it in `typeahead`.
     pub window_wait: Option<WindowWait>,
+    /// One resolved continuation, optionally paired with its original event.
+    /// An unkeyed operation is ready without fabricating terminal input.
     pub deferred_command: Option<ViewCommand>,
     pub pending_cursor: Option<super::cursor_dispatch::Pending>,
     pub burst: usize,
@@ -54,6 +56,20 @@ pub(super) struct FrameInput {
 }
 
 impl FrameInput {
+    /// Deferred intent may be a named operation without a physical input event.
+    /// Both forms must run before held input or a new terminal read.
+    pub(super) fn has_deferred_input(&self) -> bool {
+        self.deferred_event.is_some() || self.deferred_command.is_some()
+    }
+
+    pub(super) fn take_unkeyed_command(&mut self) -> Option<ViewCommand> {
+        if self.deferred_event.is_none() {
+            self.deferred_command.take()
+        } else {
+            None
+        }
+    }
+
     /// A command belongs to its deferred event, never to terminal input that
     /// arrived first while the frame was waiting for drawing or readiness.
     pub(super) fn resolve_key(&mut self, key: KeyEvent, from_deferred: bool) -> KeyResolution {
@@ -192,7 +208,7 @@ pub(super) enum OtherWindowInput {
 /// A window change held until a pending open lands.
 #[derive(Debug)]
 pub(super) enum WindowWait {
-    Command(ViewCommand),
+    Command(ViewCommand, Option<KeyEvent>),
     Press(Event),
     Link(AcceptedLinkPress),
 }
@@ -475,10 +491,9 @@ impl SessionRuntime {
     /// Release a held window change once nothing is opening.
     pub(super) fn release_window_wait(&mut self) {
         match self.frame.input.window_wait.take() {
-            Some(WindowWait::Command(command)) => {
+            Some(WindowWait::Command(command, key)) => {
                 self.frame.input.deferred_command = Some(command);
-                self.frame.input.deferred_event =
-                    Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+                self.frame.input.deferred_event = key.map(Event::Key);
             }
             Some(WindowWait::Press(press)) => self.frame.input.deferred_event = Some(press),
             Some(WindowWait::Link(press)) if self.parked_link_current(&press) => {
@@ -1816,6 +1831,35 @@ mod tests {
         assert!(frame.input.deferred_command.is_none());
     }
 
+    #[test]
+    fn unkeyed_continuation_keeps_held_input_and_cancels_once() {
+        let mut frame = frame(0, 100);
+        let held = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+        frame.input.typeahead.push_back(held.clone());
+        frame.input.deferred_command = Some(ViewCommand::OtherWindow);
+        assert!(frame.input.has_deferred_input());
+        assert_eq!(frame.input.deferred_event, None);
+        let (command, allocations) =
+            crate::alloc_count::count_allocations(|| frame.input.take_unkeyed_command());
+        assert_eq!(command, Some(ViewCommand::OtherWindow));
+        assert_eq!(allocations, 0);
+        assert_eq!(frame.input.typeahead.front(), Some(&held));
+        assert_eq!(frame.input.take_unkeyed_command(), None);
+        frame.input.deferred_command = Some(ViewCommand::MenuAccept);
+        frame.input.cancel_deferred(ViewCommand::MenuAccept);
+        assert!(!frame.input.has_deferred_input());
+        assert_eq!(frame.input.typeahead.pop_front(), Some(held));
+
+        // A genuine key remains paired until event admission consumes it.
+        frame.input.deferred_command = Some(ViewCommand::OtherWindow);
+        frame.input.deferred_event = Some(Event::Key(KeyEvent::new(
+            KeyCode::Char('o'),
+            KeyModifiers::CONTROL,
+        )));
+        assert_eq!(frame.input.take_unkeyed_command(), None);
+        assert_eq!(frame.input.deferred_command, Some(ViewCommand::OtherWindow));
+    }
+
     /// Frames in most tests use a 40-column window minimum, a configured
     /// value, so their geometry stays round; the default has its own tests.
     const TEST_MINIMUM: usize = 40;
@@ -2710,10 +2754,13 @@ mod tests {
             .navigation
             .wait_for_stage(ViewCommand::OtherWindow, None);
         cursor_dispatch::replay_stage_command(&mut runtime);
-        assert_eq!(
-            runtime.frame.input.deferred_event.take(),
-            Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),))
-        );
+        assert!(runtime.frame.input.has_deferred_input());
+        assert_eq!(runtime.frame.input.deferred_event, None);
+        let (command, allocations) =
+            crate::alloc_count::count_allocations(|| runtime.frame.input.take_unkeyed_command());
+        assert_eq!(command, Some(ViewCommand::OtherWindow));
+        assert_eq!(allocations, 0);
+        assert!(!runtime.frame.input.has_deferred_input());
     }
 
     #[test]
@@ -2908,6 +2955,7 @@ mod tests {
             None,
             ViewCommand::OrgShifttab,
             screen,
+            None,
         );
         assert_eq!(echo(&session), "OVERVIEW");
         present_cursor_frame(&mut session, width);
@@ -2929,6 +2977,7 @@ mod tests {
                     None,
                     unfold,
                     screen,
+                    None,
                 );
                 present_cursor_frame(&mut apart, width);
                 let revealed = cursor_hit(&apart);
@@ -2946,6 +2995,7 @@ mod tests {
                     None,
                     unfold,
                     screen,
+                    None,
                 );
                 dispatch_and_drain(&mut batched, ViewCommand::LineDown, down);
                 assert_eq!(
@@ -3000,6 +3050,7 @@ mod tests {
                     None,
                     ViewCommand::OrgShifttab,
                     screen,
+                    None,
                 );
             };
             let overview = |shifttab: &dyn Fn(&mut SessionRuntime)| {
@@ -5752,20 +5803,30 @@ mod tests {
     }
 
     #[test]
-    fn a_window_change_waiting_for_an_open_replays_as_a_command() {
+    fn a_window_change_waiting_for_an_open_preserves_named_and_keyed_intent() {
         let fixture = Fixture::new("wait");
         let mut session = session(&fixture, 101);
-        session.frame.input.window_wait = Some(WindowWait::Command(ViewCommand::OtherWindow));
-        session.release_window_wait();
-        assert!(session.frame.input.window_wait.is_none());
-        assert_eq!(
-            session.frame.input.deferred_command,
-            Some(ViewCommand::OtherWindow)
-        );
-        assert!(matches!(
-            session.frame.input.deferred_event,
-            Some(Event::Key(key)) if key.code == KeyCode::Null
-        ));
+        let rebound =
+            KeyEvent::new_with_kind(KeyCode::Char('w'), KeyModifiers::ALT, KeyEventKind::Repeat);
+        for key in [None, Some(rebound)] {
+            session.frame.input.window_wait =
+                Some(WindowWait::Command(ViewCommand::OtherWindow, key));
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                session.release_window_wait();
+            });
+            assert_eq!(allocations, 0);
+            assert!(session.frame.input.window_wait.is_none());
+            assert_eq!(
+                session.frame.input.deferred_command,
+                Some(ViewCommand::OtherWindow)
+            );
+            assert_eq!(session.frame.input.deferred_event, key.map(Event::Key));
+            session
+                .frame
+                .input
+                .cancel_deferred(ViewCommand::OtherWindow);
+            assert!(!session.frame.input.has_deferred_input());
+        }
     }
 
     #[test]

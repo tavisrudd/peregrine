@@ -161,9 +161,7 @@ fn named_endpoints_select_document_tree_search_results() {
             map.feed(KeyEvent::new(code, KeyModifiers::NONE)),
             Resolution::Command(command)
         );
-        let crossterm::event::Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
-            panic!("tree endpoint did not adapt to a key event");
-        };
+        let key = KeyEvent::new(code, KeyModifiers::NONE);
         app.tree_key(key);
     };
     press(&mut app, KeyCode::Home, Command::SelectionStart);
@@ -261,15 +259,12 @@ fn document_edges_and_page_keys_share_the_window_rules() {
 }
 
 #[test]
-fn window_half_page_aliases_reach_the_document_page_handler() {
+fn named_half_page_commands_match_document_page_keys() {
     let event_for = |key, command| {
         let mut keymap = Keymap::document_defaults();
         keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         assert_eq!(keymap.feed(key), Resolution::Command(command));
-        let crossterm::event::Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
-            panic!("half-page command did not adapt to a key event");
-        };
-        key
+        command
     };
     let source = (0..100)
         .map(|index| format!("* Heading {index}\nBody {index}.\n"))
@@ -277,19 +272,19 @@ fn window_half_page_aliases_reach_the_document_page_handler() {
     let mut alias = App::new(&source, Path::new("paging.org"), 80, 20);
     let mut page_key = App::new(&source, Path::new("paging.org"), 80, 20);
     let down = event_for(
-        KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+        KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE),
         ViewCommand::HalfPageDown,
     );
-    assert!(!alias.key(down));
+    assert!(alias.named_input_command(down));
     assert!(!page_key.key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE)));
     assert_eq!((alias.cursor, alias.top), (page_key.cursor, page_key.top));
     assert_eq!(alias.cursor, half_page(alias.viewport_height()));
 
     let up = event_for(
-        KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+        KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE),
         ViewCommand::HalfPageUp,
     );
-    assert!(!alias.key(up));
+    assert!(alias.named_input_command(up));
     assert!(!page_key.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE)));
     assert_eq!((alias.cursor, alias.top), (page_key.cursor, page_key.top));
     assert_eq!((alias.cursor, alias.top), (0, 0));

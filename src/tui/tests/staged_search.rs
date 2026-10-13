@@ -330,7 +330,6 @@ fn stepping_to_the_next_match_during_a_pending_stage_lands_it_first() {
 #[test]
 fn endpoint_during_a_pending_search_stage_lands_and_previews_once() {
     use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
-    use crossterm::event::Event;
     let mut nav = folded_search_window();
     nav.app.start_search(1);
     type_query(&mut nav, "marker25");
@@ -348,10 +347,8 @@ fn endpoint_during_a_pending_search_stage_lands_and_previews_once() {
         panic!("End did not resolve to a named result command");
     };
     assert_eq!(command, Command::SelectionEnd);
-    let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
-        panic!("endpoint command did not adapt to the search handler");
-    };
-    nav.app.edit_search(key);
+    nav.app
+        .edit_search(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
     let search = nav.app.search().unwrap();
     assert!(search.matches.len() > 1);
     assert_eq!(
@@ -367,7 +364,6 @@ fn endpoint_during_a_pending_search_stage_lands_and_previews_once() {
 #[test]
 fn home_during_a_pending_single_match_stage_previews_the_match() {
     use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
-    use crossterm::event::Event;
     let mut nav = folded_search_window();
     nav.app.start_search(1);
     type_query(&mut nav, "marker250");
@@ -385,10 +381,8 @@ fn home_during_a_pending_single_match_stage_previews_the_match() {
         panic!("Home did not resolve to a named result command");
     };
     assert_eq!(command, Command::SelectionStart);
-    let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
-        panic!("endpoint command did not adapt to the search handler");
-    };
-    nav.app.edit_search(key);
+    nav.app
+        .edit_search(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
     let search = nav.app.search().unwrap();
     assert_eq!(search.matches.len(), 1);
     assert_eq!(search.selected, 0);
@@ -400,7 +394,6 @@ fn home_during_a_pending_single_match_stage_previews_the_match() {
 #[test]
 fn visibility_commands_wait_for_the_stage_then_run() {
     use crate::tui::{run_visibility_command, run_waiting_command, spawn_view_update, ScreenSize};
-    use crossterm::event::Event;
     let mut source = String::from("* Big\n** Inner\n");
     for line in 0..400 {
         source.push_str(&format!("Body line {line} {}\n", "x".repeat(200)));
@@ -422,7 +415,7 @@ fn visibility_commands_wait_for_the_stage_then_run() {
     nav.stage_rx = Some(spawn_view_update(&nav.app));
     let before = nav.app.folded.clone();
     let run = |nav: &mut crate::tui::navigation::Navigation, command| {
-        run_visibility_command(nav, &document, None, command, screen)
+        run_visibility_command(nav, &document, None, command, screen, None)
     };
     assert_eq!(run(&mut nav, ViewCommand::FoldLevel(1)), None);
     assert_eq!(nav.stage_wait, Some(ViewCommand::FoldLevel(1)));
@@ -458,20 +451,15 @@ fn visibility_commands_wait_for_the_stage_then_run() {
     land_stage(&mut nav);
     run_waiting_command(&mut nav, &document, None, screen);
     assert_eq!(nav.app.narrowed_to, Some(big));
-    // A command the key handler carries out (`d`) comes back as its key.
+    // The named drawer action starts its next worker stage without a fake key.
     nav.stage_rx = Some(spawn_view_update(&nav.app));
     assert_eq!(run(&mut nav, ViewCommand::ToggleDrawers), None);
     land_stage(&mut nav);
     assert_eq!(
         run_waiting_command(&mut nav, &document, None, screen),
-        (
-            true,
-            Some(Event::Key(KeyEvent::new(
-                KeyCode::Char('d'),
-                KeyModifiers::NONE
-            )))
-        )
+        (true, None)
     );
+    land_stage(&mut nav);
     // With no stage, a command runs at once.
     assert_eq!(run(&mut nav, ViewCommand::Widen), None);
     assert_eq!(nav.stage_wait, None);

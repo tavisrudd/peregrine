@@ -1824,9 +1824,9 @@ mod tests {
             &[Mode::Minibuffer, Mode::FindFile],
             &[],
         );
-        let mut alias_event = |key, command| {
+        let mut resolved_event = |key, command| {
             assert_eq!(keymap.feed(key), Resolution::Command(command));
-            crate::tui::palette_event(command).unwrap()
+            Event::Key(key)
         };
         let messages = MessageLog::default();
         let app = App::new("* Origin\n", &origin, 80, 24);
@@ -1857,8 +1857,8 @@ mod tests {
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
-                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            resolved_event(
+                KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE),
                 Command::HalfPageDown,
             ),
         );
@@ -1868,7 +1868,7 @@ mod tests {
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
+            resolved_event(
                 KeyEvent::new(KeyCode::Home, KeyModifiers::NONE),
                 Command::SelectionStart,
             ),
@@ -1880,7 +1880,7 @@ mod tests {
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
+            resolved_event(
                 KeyEvent::new(KeyCode::End, KeyModifiers::NONE),
                 Command::SelectionEnd,
             ),
@@ -1892,7 +1892,7 @@ mod tests {
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
+            resolved_event(
                 KeyEvent::new(KeyCode::End, KeyModifiers::NONE),
                 Command::SelectionEnd,
             ),
@@ -1907,7 +1907,7 @@ mod tests {
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
+            resolved_event(
                 KeyEvent::new(KeyCode::Home, KeyModifiers::NONE),
                 Command::SelectionStart,
             ),
@@ -1915,8 +1915,8 @@ mod tests {
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
-                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            resolved_event(
+                KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE),
                 Command::HalfPageDown,
             ),
         );
@@ -1931,8 +1931,8 @@ mod tests {
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
-                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+            resolved_event(
+                KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE),
                 Command::HalfPageUp,
             ),
         );
@@ -1980,16 +1980,16 @@ mod tests {
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
-                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            resolved_event(
+                KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE),
                 Command::HalfPageDown,
             ),
         );
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
-                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+            resolved_event(
+                KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE),
                 Command::HalfPageUp,
             ),
         );
@@ -2001,16 +2001,16 @@ mod tests {
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
-                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            resolved_event(
+                KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE),
                 Command::HalfPageDown,
             ),
         );
         press_event(
             &mut picker,
             &mut nav,
-            alias_event(
-                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+            resolved_event(
+                KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE),
                 Command::HalfPageUp,
             ),
         );

@@ -34,11 +34,11 @@ isearch and heading-search minor maps (a new named completion command with a
 doc string). Then retire =passes_key_through=: view handlers take the
 resolved =Command= and act on it, so one dispatch serves keys and =M-x=.
 
-Absorbed from [[file:../C164/index.org][C164]] on 2026-10-05: =M-x= still
-replays synthetic keys for the pass-through commands through
-[[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][palette_event]], so a
-rebound command, or a key meaning something else in the current mode, makes
-=M-x= run the wrong thing. Deleting =palette_event= is this card's final step.
+The synthetic-key portion absorbed from [[file:../C164/index.org][C164]] is
+implemented by [[file:../C362/index.org][the shared command route]]. Keys and
+M-x use one command match, and named owner operations do not invent keys.
+This card completes remaining raw-key admission and rebinding coverage; it
+must reuse that executor.
 
 Mouse input as named commands (clicks, Alt-click, header clicks, the wheel)
 moved to the parked card [[file:../C365/index.org][C365]] on 2026-10-05.
@@ -59,11 +59,10 @@ moved to the parked card [[file:../C365/index.org][C365]] on 2026-10-05.
     keeps only mouse rows; a test asserts both come from the keymap.
   - No command in =passes_key_through= remains; a test rebinds one former
     pass-through command (for example the tree's search) and it still works.
-  - =palette_event= and the deferred synthetic key are gone; =M-x= runs
-    every listed command through the dispatch its key uses. A test runs each
-    =Command::EXECUTABLE= command from the palette with its default key
-    rebound, and the command still acts. Picker-only commands are listed
-    only while their picker is open.
+  - Preserve the shared executor and absence of synthetic palette keys from
+    [[file:../C362/index.org][C362]]. Extend rebinding coverage for remaining native
+    input commands; named commands still act with their default key rebound.
+    Picker-only commands remain available only with their owner.
   - A retained comparison per the measurement recipe, since key dispatch is
     on the input path.
   - A tmux check at 100 and 54 columns of tree search, =M-/= and search
@@ -101,3 +100,12 @@ router and synthetic palette replay removal. This card retains its keymap,
 rebinding, help and raw-key bypass gates, verifying the delivered router rather
 than implementing another dispatcher. Mouse command redesign remains parked on
 C365. C537 waits for this convergence before assembling the thin runner.
+
+[2026-10-13 Tue] Command routing prerequisite.
+
+The [[file:../C362/index.org][shared command route]] removes palette key
+translation and routes immediate named commands through one executor. This
+supersedes the synthetic-key portion of the earlier scope. Remaining work is
+keymap admission for legacy raw input such as search TAB and M-/, removal of
+pass-through classification, and complete rebinding coverage. Do not rebuild the
+palette dispatcher or add another command executor.

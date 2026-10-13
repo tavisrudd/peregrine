@@ -3,7 +3,7 @@
 mod editing;
 pub(super) use editing::char_to_byte;
 use editing::complete_search_word_at;
-pub(super) use editing::{edit_query, insert_paste, QueryEdit};
+pub(super) use editing::{edit_query, edit_query_command, insert_paste, QueryEdit};
 
 use super::{
     canvas::{Patch, RowCanvas},
@@ -1100,12 +1100,9 @@ pub(super) fn mouse_selection(
 
 /// `PageDown` and `PageUp`, unmodified, as in the document view.
 pub(super) fn page_key_direction(key: KeyEvent) -> Option<isize> {
-    if !key.modifiers.is_empty() {
-        return None;
-    }
-    match key.code {
-        KeyCode::PageDown => Some(1),
-        KeyCode::PageUp => Some(-1),
+    match (key.modifiers, key.code) {
+        (KeyModifiers::NONE, KeyCode::PageDown) => Some(1),
+        (KeyModifiers::NONE, KeyCode::PageUp) => Some(-1),
         _ => None,
     }
 }

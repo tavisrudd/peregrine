@@ -151,13 +151,17 @@ projection receiver -> provenance check -> compact window capture
   receiver receives no wake. Ready view updates no longer wait for the stage
   polling timeout; initial loading producers retain their existing polling policy.
 - =src/tui/visibility_dispatch.rs=: existing visibility stage waits and their
-  one-time consumption, with fold/cycle and palette adapters. Navigation retains
+  one-time consumption, with named fold/cycle adapters. Navigation retains
   the wait slot; run_core retains live FIFO/deferred input, adoption and holds.
   =PopMark= checks canonical fold state without refreshing the window projection,
   then resolves an eligible fold return to =UnfoldEntry= before entering that
   wait. Resize adoption replays the named unfold action and the existing post-fold
   path restores its saved point without consuming a mark; an ordinary mark pop
-  stays resolved as such while queued.
+  stays resolved as such while queued. After adoption it uses the shared
+  mark-pop policy before later input; a new peer fold cannot reinterpret that
+  resolved action. Named drawer and child-fold commands use the existing
+  viewport plan before owner-local effects, preserving worker staging for large
+  documents.
 - Borrowed source/document opens move a registered provider into an explicit
   checked-out envelope before WorkerJob captures it. Opened results preserve that
   envelope through resizing and partial-to-whole rebuilding; send/poll alone
@@ -270,7 +274,9 @@ ordinary runner's ownership.
   command waits, the landing stage is adopted before further input is read.
   Key-driven cursor and window waits retain their original event beside the
   command; consuming the wait clears both before frame replay. Unkeyed named
-  actions retain their existing synthetic-event policy.
+  actions resume as named commands without a synthetic key. The same command
+  executor handles immediate and resumed invocations; delayed preparation does
+  not re-resolve a command through changed bindings.
   The command runs once rendering and window preparation finish. A burst of
   fold keys on a large file runs one stage per key; none is coalesced, since each
   lands point where the one before left it. =scripts/frame_check.py='s

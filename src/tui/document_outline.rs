@@ -919,20 +919,7 @@ impl App {
         ) && (key.modifiers.is_empty() && key.code == KeyCode::Char('/')
             || key.modifiers == KeyModifiers::CONTROL)
         {
-            let tree = self.tree_cache.as_ref().unwrap();
-            self.set_tree_search(Some(TreeSearch {
-                input_cursor: 0,
-                query: String::new(),
-                matches: Vec::new(),
-                selected: 0,
-                origin_cursor: tree.cursor,
-                origin_top: tree.top,
-                direction: if key.code == KeyCode::Char('r') {
-                    -1
-                } else {
-                    1
-                },
-            }));
+            self.start_tree_search(key.code == KeyCode::Char('r'));
             return false;
         }
         if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('/') {

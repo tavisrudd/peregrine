@@ -553,11 +553,7 @@ mod tests {
                 map.feed(KeyEvent::new(code, KeyModifiers::NONE)),
                 Resolution::Command(command)
             );
-            let Event::Key(key) =
-                super::super::visibility_dispatch::palette_event(command).unwrap()
-            else {
-                panic!("xref endpoint did not adapt to a key event");
-            };
+            let key = KeyEvent::new(code, KeyModifiers::NONE);
             picker.handle(Event::Key(key), picker_layout(&picker, 24));
             picker.selected
         };

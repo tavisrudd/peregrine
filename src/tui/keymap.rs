@@ -701,6 +701,8 @@ impl Keymap {
         }
 
         for (key, command) in [
+            ("<next>", Command::HalfPageDown),
+            ("<prior>", Command::HalfPageUp),
             ("<home>", Command::SelectionStart),
             ("<end>", Command::SelectionEnd),
             ("C-a", Command::InputStart),
@@ -711,8 +713,6 @@ impl Keymap {
             ("M-f", Command::InputForwardWord),
             ("C-<left>", Command::InputBackwardWord),
             ("C-<right>", Command::InputForwardWord),
-            ("C-v", Command::HalfPageDown),
-            ("M-v", Command::HalfPageUp),
             ("M-d", Command::InputDeleteWord),
             ("M-c", Command::InputCapitalizeWord),
             ("M-l", Command::InputLowercaseWord),
@@ -807,9 +807,9 @@ impl Keymap {
             map.bind_kbd_in(survey, key, command).unwrap();
         }
         // Each major mode's own map, from its descriptor; a buffer's mode
-        // and its parents are active, innermost first. Window keys resolve
-        // to a named command and then reach the window's key handler
-        // unchanged (see `Command::passes_key_through`).
+        // and its parents are active, innermost first. Resolved commands enter
+        // the shared executor; remaining native input adapters retain the
+        // genuine key where they need text or legacy input semantics.
         for mode in crate::mode::MODES {
             for &(key, command) in mode.keys {
                 map.bind_kbd_in(Scope::Major(mode.name), key, command)
@@ -1815,10 +1815,9 @@ impl Command {
         )
     }
 
-    /// Commands that the window's own key handler carries out from the key
-    /// itself. The loop resolves the key to name it (for which-key and
-    /// `where_is`), then passes the unchanged key on, so every key the window
-    /// understands goes through the keymap without changing what it does.
+    /// Legacy native-input classification used by visibility admission.
+    /// Named owners already execute supported commands directly; remaining raw
+    /// input admission is tracked on C141. This never maps an M-x name to a key.
     pub(super) fn passes_key_through(self) -> bool {
         matches!(
             self,
@@ -3659,68 +3658,34 @@ mod tests {
     }
 
     #[test]
-    fn half_page_aliases_resolve_in_windows_and_minibuffers() {
+    fn paging_keys_keep_named_commands_without_emacs_alias_defaults() {
         let mut map = Keymap::document_defaults();
         let aliases = [
-            (
-                Command::HalfPageDown,
-                KeyCode::Char('v'),
-                KeyModifiers::CONTROL,
-                KeyCode::PageDown,
-            ),
-            (
-                Command::HalfPageUp,
-                KeyCode::Char('v'),
-                KeyModifiers::ALT,
-                KeyCode::PageUp,
-            ),
+            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
         ];
         for major in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE, &FUNDAMENTAL_MODE] {
-            map.set_modes(major, &[], &[]);
-            for (command, code, modifiers, page_code) in aliases {
-                assert_eq!(
-                    map.feed(KeyEvent::new(code, modifiers)),
-                    Resolution::Command(command),
-                    "{command:?} in {major:?}"
-                );
-                assert_eq!(
-                    map.feed(KeyEvent::new(page_code, KeyModifiers::NONE)),
-                    Resolution::Command(command),
-                    "{page_code:?} in {major:?}"
-                );
-                assert!(!command.passes_key_through());
+            for minors in [
+                vec![],
+                vec![Mode::Minibuffer, Mode::FindFile],
+                vec![Mode::Minibuffer, Mode::CommandPalette],
+                vec![Mode::Minibuffer, Mode::Isearch],
+            ] {
+                map.set_modes(major, &minors, &[]);
+                for key in aliases {
+                    assert_eq!(map.feed(key), Resolution::Unbound);
+                }
+                for (code, command) in [
+                    (KeyCode::PageDown, Command::HalfPageDown),
+                    (KeyCode::PageUp, Command::HalfPageUp),
+                ] {
+                    assert_eq!(
+                        map.feed(KeyEvent::new(code, KeyModifiers::NONE)),
+                        Resolution::Command(command)
+                    );
+                }
             }
         }
-
-        for mode in [
-            Mode::EntrySearch,
-            Mode::Isearch,
-            Mode::HeadingSearch,
-            Mode::TreeSearch,
-            Mode::MarkSearch,
-            Mode::FindFile,
-            Mode::BufferSearch,
-            Mode::CommandPalette,
-            Mode::Xref,
-            Mode::ThemePicker,
-        ] {
-            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
-            for (command, code, modifiers, _) in aliases {
-                assert_eq!(
-                    map.feed(KeyEvent::new(code, modifiers)),
-                    Resolution::Command(command),
-                    "{command:?} in {mode:?}"
-                );
-            }
-        }
-
-        map.bind_kbd_in(Scope::Minor(Mode::FindFile), "C-v", Command::MenuNext)
-            .unwrap();
-        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
-        assert_eq!(
-            map.feed(KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL)),
-            Resolution::Command(Command::MenuNext)
-        );
     }
 
     #[test]

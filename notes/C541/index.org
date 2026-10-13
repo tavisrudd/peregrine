@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C541
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C362 validation: existing editor-handoff cancellation test observes the PID file after shell redirection creates it but before printf writes the PID, then parse fails on an empty string.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a1343c-0281-709a-acb7-a189a8ff1262
+:ADDED: [2026-10-13 Tue 00:48]
+:END:
+#+title: C541 — Wait for complete helper PID publication in cancellation tests
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1343c-0281-709a-acb7-a18872489851
+:ADDED: [2026-10-13 Tue 00:48]
+:END:
+
+The editor-handoff cancellation regression in
+[[file-rev:e73a907b:src/tui/external.rs][external.rs]] waits for the helper's PID
+file to exist, then parses it immediately. Shell redirection creates an empty
+file before printf writes the PID, so a concurrent test run can observe an empty
+string and fail with ParseIntError. The worker cancellation behavior is not
+implicated by this observation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1343c-0281-709a-acb7-a187cdf1cda6
+:ADDED: [2026-10-13 Tue 00:48]
+:END:
+
+Allowed paths: the helper-cancellation test in src/tui/external.rs, focused
+worker test support if necessary, this card and affected testing context.
+
+Gate: the test waits for a complete valid PID with a bounded deadline before
+cancelling its worker. It still proves kill and reap, and repeated concurrent
+workspace runs do not fail during empty or partial publication. Do not relax
+cancellation or helper deadlines.
+
+* TODO Wait for complete helper PID publication in cancellation tests
+:PROPERTIES:
+:ID: org:01a1343c-0281-709a-acb7-a186050197e8
+:ADDED: [2026-10-13 Tue 00:48]
+:END:
+
+Replace the existence-only PID readiness check with bounded complete-content
+publication or an atomic fixture write. Preserve the cancellation and reaping
+assertions. Reproduce with a deliberately delayed PID publication so the
+regression does not depend on scheduler luck.

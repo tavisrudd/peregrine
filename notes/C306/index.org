@@ -170,6 +170,13 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Buffer retention, global marks, log and file observation | SessionRuntime                                  | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                        |
 | Launch filesystem defaults                               | SessionRuntime and immutable generated resource | Captured once; opening, refresh and file/mark previews preserve directory policy independently of physical origins. |
 
+The [[file:../C362/index.org][shared command route]] retains frame-owned input
+admission and delayed FIFO state. Its resolved invocation is temporary command
+intent with an optional real key, not another state owner. Navigation retains
+visibility waits, while window, survey, cursor and entry owners apply effects.
+Closing the palette precedes current-owner eligibility checks; replacement does
+not authorize a stale palette selection.
+
 The [[file:../C179/index.org][activation executor]] borrows Navigation and the
 frame's existing owners. Its immutable action retains prepared source/member
 facts and original window identity before placement; it transfers worker work

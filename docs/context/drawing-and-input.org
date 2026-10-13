@@ -405,14 +405,19 @@ wake. Tree-only views and viewport previews always answer with point.
   eligibility before accepting. Bindings and command names do not grant support.
   Existing picker overlays keep ownership; M-x cannot replace them and strand
   their preview. Pointer or payload-dependent commands remain outside M-x.
+  Keys and accepted M-x commands enter one lexical command executor in
+  =run_core=. Invocation origin distinguishes a real key from palette or internal
+  intent. The palette closes before acceptance is checked against the current
+  owner. Window, cursor, survey and entry operations stay with their existing
+  owners; named execution never invents a physical key. Real input needed by a
+  delayed operation retains its event and FIFO position.
   Bind new keys here; a major mode's own keys are in its descriptor in
   =src/mode.rs=, and the keymap searches the maps of the mode and its parents.
-  The shared =C-v= and =M-v= aliases resolve to the existing half-page commands
-  in both window defaults and the minibuffer map. Those commands adapt back to
-  PageDown and PageUp before the existing view or result-list handler, keeping
-  canonical paging behavior and any more-local key binding.
-  Shared minibuffer =Home= and =End= commands adapt to the same result-list
-  handlers through =palette_event=; =C-a= and =C-e= still move the query cursor.
+  PageDown and PageUp resolve to half-page commands in ordinary windows and
+  minibuffer menus. C-v and M-v have no default binding. Named window movement
+  and native picker input share the existing half-page primitive.
+  Shared minibuffer =Home= and =End= commands select result-list boundaries;
+  =C-a= and =C-e= still move the query cursor.
   The shared minibuffer map provides character movement with =C-b=, =C-f=
   and plain arrows, and word movement with =M-b=, =M-f=, =C-<left>= and
   =C-<right>=. Search and picker maps inherit these bindings beneath their
@@ -717,14 +722,19 @@ wake. Tree-only views and viewport previews always answer with point.
   App/Navigation retain every state field and receiver; snapshot order, thread
   name, channel payload, companion synchronization and restyle/resize guards
   stay unchanged. Parent aliases retain sibling/test caller paths.
-- =src/tui/visibility_dispatch.rs=: depth/cycle commands, visibility staging
-  waits, waiting-command consumption and palette event translation. The named
+- =src/tui/visibility_dispatch.rs=: named depth/cycle commands, visibility
+  staging waits and waiting-command consumption. Delegated actions retain their
+  command identity and optional original key instead of translating names into
+  physical bindings. The named
   =PopMark= command resolves an eligible fold return to =UnfoldEntry= before a
   wait, so its replay uses the normal visibility action and restores point
   after adoption. Navigation owns stage_wait and companion focus; the parent
   retains ScreenSize, FoldLanding, CycleAt, narrowing and heading-display
   dispatch. run_core retains the live polling, input, draw and present phases,
-  queue and hold order.
+  queue and hold order. Named drawer and child-fold commands use the same
+  viewport stage plan as their keys. The shared mark-pop policy discards the
+  landing marker before choosing local marks or cross-buffer history; staged
+  ordinary pops keep their already resolved action.
 - =src/tui/input_orchestration.rs=: unchanged typeahead classification and cap,
   input/echo/repaint predicates, scroll burst collection, page/wheel ramps and
   tail polling, plus active minor-mode and focus-transition adapters. Parent
@@ -797,7 +807,10 @@ wake. Tree-only views and viewport previews always answer with point.
   companion capabilities here; buffer/window ownership extraction remains open.
 - =src/tui/outline_tree.rs=: =OutlineTree= owns selection, display start,
   recentring and click timing for document and source trees. =TreeWindow=
-  implements the shared movement traits once; =TreeEntries= supplies levels,
+  implements the shared movement traits once. =named_tree_motion= supplies
+  command admission for those same motions; document and source adapters
+  synchronize their existing companion after an accepted action.
+  =TreeEntries= supplies levels,
   styled rows with fold markers, source anchors and search labels.
   =PreambleEntry= supplies the data constructor, source start and outline level.
   The shared =include_preamble= adds Front Matter to the buffer's outline data

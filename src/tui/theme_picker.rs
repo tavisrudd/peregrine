@@ -609,9 +609,7 @@ org-level-1 = { italic = true }
                 keymap.feed(KeyEvent::new(code, KeyModifiers::NONE)),
                 Resolution::Command(command)
             );
-            let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
-                panic!("theme endpoint did not adapt to a key event");
-            };
+            let key = KeyEvent::new(code, KeyModifiers::NONE);
             picker.handle(Event::Key(key), &mut app, &mut view, 24, test_layout(24));
             picker.selected
         };

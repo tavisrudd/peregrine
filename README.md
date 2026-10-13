@@ -903,8 +903,8 @@ Completing a command, changing focus or entering a minibuffer closes the menu.
 | `C-<right>`, `C-<left>`    | Move forward or backward one displayed word                           |
 | `C-a`, `C-e`              | Move to the beginning or end of the displayed row                      |
 | Space                     | Scroll a page; point keeps its row on screen                           |
-| `C-v`, PageDown           | Move point down half a page                                           |
-| `M-v`, PageUp             | Move point up half a page                                              |
+| `PageDown`                | Move point down half a page                                           |
+| `PageUp`                  | Move point up half a page                                              |
 | `l` or `n`, `h` or `p`     | Next and previous sibling heading (Org and Markdown)                   |
 | `u`                       | The current heading, then its parent (Org and Markdown)                |
 | `g s`, `g e`              | Jump to the start and end                                              |
@@ -1608,8 +1608,8 @@ none, it says "No marks in this buffer" in the echo area.
 ### Pickers and the minibuffer
 
 In every picker and minibuffer menu (`x f`, `x b`, `r`, `g m`, `M-.`, `M-k`, `M-x`,
-the theme commands, text search and `M-t`), `C-v` and PageDown move the
-selection down half a page of the list on screen; `M-v` and PageUp move it up.
+the theme commands, text search and `M-t`), PageDown moves the selection down
+half a page of the list on screen; PageUp moves it up.
 Both stop at the ends. Home and End select the first and last result; `C-a` and
 `C-e` still move the query cursor to its start and end.
 In their query fields, `C-<left>` and `C-<right>` move by a word, like `M-b`
@@ -1692,8 +1692,8 @@ Type [search terms](#searching) to filter paths. These keys work in the picker, 
 |------------------------|---------------------------------------------------------------------------------------------------------------------------------|
 | Arrows, `C-n`, `C-p`   | Move the selection                                                                                                              |
 | `M-<down>`, `M-<up>`   | Move, wrapping around                                                                                                           |
-| `C-v`, PageDown        | Move half a page down the list, stopping at the end                                                                             |
-| `M-v`, PageUp          | Move half a page up the list, stopping at the start                                                                             |
+| `PageDown`             | Move half a page down the list, stopping at the end                                                                             |
+| `PageUp`               | Move half a page up the list, stopping at the start                                                                             |
 | `RET`                  | Keep the previewed file                                                                                                         |
 | `C-l` (within `x f`)   | Move to the parent directory (`find-file-parent-directory`)                                                                     |
 | `M-o`, `M-1` to `M-4`  | Move one directory, or that many, toward the selected file, keeping the query (`find-file-child-directory`)                     |

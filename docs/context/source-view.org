@@ -46,6 +46,12 @@ retain the captured revision, while current-file and directory classification
 use the existing worker path. Ctrl-click does not move the origin's source point.
 
 * Modules
+Named source window commands use existing motion, search, mark and fold
+operations directly. Focused-tree movement lends the existing TreeWindow to
+=outline_tree::named_tree_motion=, shared with documents; synchronization keeps
+the contents preview aligned with tree selection. Named execution does not
+invent a physical key or take ownership of mode state.
+
 Source link activation supplies immutable origin, target and local-search facts
 to the shared operation classifier and executor in =src/tui/link_activation.rs=.
 Its direct local search retains the loaded revision; explicit file forms use the

@@ -20,7 +20,10 @@
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
 
-Fold and unfold children is implemented twice, in =App::child_folds= and =SourceView::set_child_folds=, and both views receive it as a synthesized =Alt+arrow= key.
+Fold and unfold children is implemented twice, in =App::child_folds= and
+=SourceView::set_child_folds=. [[file:../C362/index.org][The shared command route]]
+invokes both by name and preserves their existing staging behavior; this card
+merges the remaining outline fold calculation.
 
 * Scope and gate
 :PROPERTIES:
@@ -28,7 +31,8 @@ Fold and unfold children is implemented twice, in =App::child_folds= and =Source
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
 
-Write one generic command over the outline interface and bind it in the keymap; remove the synthesized key. Check overlap with [[file:../C141/index.org][C141]] first. Gate: one implementation, the same behaviour in Org, Markdown and source views, regression tests for both.
+Write one generic command over the outline interface and reuse the named
+keymap route. Check overlap with [[file:../C141/index.org][C141]] first. Gate: one implementation, the same behaviour in Org, Markdown and source views, regression tests for both.
 
 * TODO One fold-children command
 :PROPERTIES:
@@ -56,3 +60,11 @@ fold-children command and removes its synthetic Alt-arrow path. Coordinate the
 outline fact interface with C169 without migrating all source fold storage as an
 incidental change. C169 retains authority over that separate state migration.
 Preserve buffer fold ownership and existing fold landing behavior.
+
+[2026-10-13 Tue] Command routing prerequisite.
+
+The [[file:../C362/index.org][shared command route]] supplies direct named
+fold-children invocation. The remaining duplication is the document and source
+outline fold calculation, which this card merges through the shared outline
+capability after [[file:../C141/index.org][keymap admission]]. No synthetic-key
+adapter needs to be reintroduced.

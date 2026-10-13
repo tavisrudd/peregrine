@@ -288,7 +288,7 @@ fn b_after_fold_uses_fold_return_and_preserves_mark_ring() {
 fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     use crate::tui::{
         navigation::Navigation, run_visibility_command, run_waiting_command, spawn_view_update,
-        Event, ScreenSize,
+        ScreenSize,
     };
     let source = format!(
         "* Parent\n** Child\n{}\n* Later\n{}",
@@ -332,7 +332,14 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     };
 
     assert_eq!(
-        run_visibility_command(&mut nav, &document, None, ViewCommand::PopMark, screen),
+        run_visibility_command(
+            &mut nav,
+            &document,
+            None,
+            ViewCommand::PopMark,
+            screen,
+            None
+        ),
         None
     );
     assert_eq!(nav.stage_wait, Some(ViewCommand::UnfoldEntry));
@@ -380,7 +387,14 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     nav.app.record_resize(50, 12);
     nav.stage_rx = Some(spawn_view_update(&nav.app));
     assert_eq!(
-        run_visibility_command(&mut nav, &document, None, ViewCommand::PopMark, screen),
+        run_visibility_command(
+            &mut nav,
+            &document,
+            None,
+            ViewCommand::PopMark,
+            screen,
+            None
+        ),
         None
     );
     assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
@@ -388,10 +402,12 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     land_stage(&mut nav);
     let (ran, mark_event) = run_waiting_command(&mut nav, &document, None, screen);
     assert!(ran);
-    let Some(Event::Key(mark_key)) = mark_event else {
-        panic!("ordinary mark pop should pass through to the window");
+    let Some((command, original_key)) = mark_event else {
+        panic!("ordinary mark pop should delegate its named action");
     };
-    assert!(!nav.app.key(mark_key));
+    assert_eq!(command, ViewCommand::PopMark);
+    assert_eq!(original_key, None);
+    assert!(nav.app.named_input_command(command));
     assert!(nav.app.buffer.marks().is_empty());
 }
 
@@ -399,7 +415,7 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
 fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
     use crate::tui::{
         navigation::Navigation, run_visibility_command, run_waiting_command, spawn_view_update,
-        Event, ScreenSize,
+        ScreenSize,
     };
     let source = format!(
         "* Parent\n** Child\n{}\n* Later\n{}",
@@ -468,7 +484,14 @@ fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
         height: 12,
     };
     assert_eq!(
-        run_visibility_command(&mut nav, &document, None, ViewCommand::PopMark, screen),
+        run_visibility_command(
+            &mut nav,
+            &document,
+            None,
+            ViewCommand::PopMark,
+            screen,
+            None
+        ),
         None
     );
     assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
@@ -481,12 +504,13 @@ fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
     land_stage(&mut nav);
     let (ran, event) = run_waiting_command(&mut nav, &document, None, screen);
     assert!(ran);
-    let Some(Event::Key(mark_key)) = event else {
-        panic!("the resolved ordinary pop should replay its mark key");
+    let Some((command, original_key)) = event else {
+        panic!("the resolved ordinary pop should retain its named action");
     };
-    assert_eq!(mark_key.code, KeyCode::Char('b'));
+    assert_eq!(command, ViewCommand::PopMark);
+    assert_eq!(original_key, None);
     assert_eq!(nav.app.buffer.marks().snapshot(), marks);
-    assert!(!nav.app.key(mark_key));
+    assert!(nav.app.named_input_command(command));
     assert!(nav.app.buffer.marks().is_empty());
 }
 

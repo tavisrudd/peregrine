@@ -2290,14 +2290,7 @@ mod tests {
                     Command::SelectionEnd
                 })
             );
-            let command = if code == KeyCode::Home {
-                Command::SelectionStart
-            } else {
-                Command::SelectionEnd
-            };
-            let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
-                panic!("mark endpoint did not adapt to a key event");
-            };
+            let key = KeyEvent::new(code, KeyModifiers::NONE);
             match picker.handle(Event::Key(key), &mut nav, screen, layout) {
                 Action::Keep(picker) => picker,
                 _ => panic!("mark endpoint closed the picker"),

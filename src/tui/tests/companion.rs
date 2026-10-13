@@ -39,7 +39,8 @@ fn companion_fold_commands_project_contents_visibility_and_keep_focus() {
                 (ViewCommand::FoldLevel(0), 5),
             ] {
                 assert!(
-                    run_visibility_command(&mut nav, &document, None, command, screen).is_none()
+                    run_visibility_command(&mut nav, &document, None, command, screen, None)
+                        .is_none()
                 );
                 assert!(nav.app.tree_only());
                 assert_eq!(nav.app.tree_cache.as_ref().unwrap().range_end, count);
@@ -56,7 +57,14 @@ fn companion_fold_commands_project_contents_visibility_and_keep_focus() {
             nav.app.tree_cache.as_mut().unwrap().cursor = 2;
             window::synchronize_companion(&mut nav.app);
             assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Leaf");
-            run_visibility_command(&mut nav, &document, None, ViewCommand::FoldLevel(1), screen);
+            run_visibility_command(
+                &mut nav,
+                &document,
+                None,
+                ViewCommand::FoldLevel(1),
+                screen,
+                None,
+            );
             window::synchronize_companion(&mut nav.app);
             assert_eq!(nav.app.tree_cache.as_ref().unwrap().cursor, 0);
             assert_eq!(nav.app.tree_cache.as_ref().unwrap().range_end, 2);
@@ -97,7 +105,7 @@ fn staged_companion_folds_adopt_the_new_projection() {
             (ViewCommand::FoldLevel(1), 2),
             (ViewCommand::FoldLevel(0), 4),
         ] {
-            run_visibility_command(&mut nav, &document, None, command, screen);
+            run_visibility_command(&mut nav, &document, None, command, screen, None);
             if let Some(stage) = nav.stage_rx.take() {
                 nav.app.adopt_stage(stage.recv().unwrap());
             }
@@ -847,6 +855,7 @@ fn named_companion_accept_waits_for_viewport_adoption_and_relands_selection() {
                 None,
                 command,
                 crate::tui::ScreenSize { width, height: 30 },
+                None,
             )
             .unwrap();
             assert_eq!(nav.stage_wait, Some(command));
@@ -902,6 +911,7 @@ fn contents_hide_waits_for_staged_geometry_before_hiding() {
             width: 100,
             height: 30,
         },
+        None
     )
     .unwrap());
     assert_eq!(nav.stage_wait, Some(ViewCommand::HideTree));
