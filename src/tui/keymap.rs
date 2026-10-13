@@ -2080,7 +2080,16 @@ impl Command {
                     || context.native_search == Some(Mode::HeadingSearch)
             }
             Self::FindDefinition | Self::FindReferences => {
-                ordinary && mode.document().is_none() && crate::xref::available(mode)
+                ordinary
+                    && mode.document().is_none()
+                    && crate::xref::available(
+                        mode,
+                        if self == Self::FindDefinition {
+                            crate::xref::Search::Definitions
+                        } else {
+                            crate::xref::Search::References
+                        },
+                    )
             }
             Self::ToggleTree
             | Self::NextSibling

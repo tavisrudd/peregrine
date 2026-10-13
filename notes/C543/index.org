@@ -51,13 +51,89 @@ Gate: fixture coverage for malformed and stale indexes, source-byte landing,
 worker cancellation and bounded input; real terminal checks at desktop and
 phone widths; retained affected-path measurement.
 
-* TODO Optional indexed xref backends and symbol commands
+* DONE Optional indexed xref backends and symbol commands
 :PROPERTIES:
 :ID: org:01a136e8-50a3-70b2-927a-c0c1d3e19426
 :ADDED: [2026-10-13 Tue 13:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 16:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Select the first useful capability against an actual user workflow, specify
 its immutable inputs and revision ownership, and deliver it through the shared
 backend and command interfaces. Keep index loading off the UI thread, and
 retain the single-result direct landing and multiple-result chooser contract.
+
+Delivered: =core/xref-ctags= reads an existing project index for source modes
+without a grammar. It uses the shared backend chain, chooser, previews, physical
+columns and landing pulse. A small shared search-kind capability keeps reference
+lookup absent when the only backend supplies definitions. No new picker, cache,
+language-specific navigation or indexing job was introduced.
+
+Index and source reads use the existing bounded coherent loader. Pattern matches
+must prove the name inside the matched literal, preventing a stale shortened
+pattern from landing on another use. Duplicate rows are removed before target
+reads; reference-only rows do not consume the definition-candidate budget.
+Numeric addresses still cannot detect every stale declaration, so regenerating
+an index after edits remains necessary.
+
+Workspace tests, formatting and clippy pass. Coverage includes malformed and
+stale addresses, ambiguity, Unicode columns, replacement, cancellation, bounds
+and allocation growth without per-record allocations on unmatched rows.
+Independent review found no remaining blocker. Private-terminal checks at
+100 and 54 columns verified unique landing, multiple choices, cancellation and
+back navigation; editor stubs proved the exact Unicode column. Opened screenshots
+confirmed the shared presentation. A real GNU Emacs ctags index also landed on
+the exact name after a Unicode comment. The private servers were stopped.
+
+Two index scans plus fresh bounded snapshots predict millisecond-scale lookup
+cost. Retained release measurements use Rust 1.99.0 on core 18 with ASLR off,
+six rotating orders and fully enabled counters. The clean control is =18137f7a=;
+the candidate is =cdbf9631= with this card's changes and the foreign, uncommitted
+[[file:../C516/index.org][C516]] edit. The candidate executable hash is
+=559db3a5eeeac5b229056f2bcae2f8c905cdbe09f5835a23fae9d73b3496d816=.
+The frozen =c6416e1d= syntax-search corpus retains identical behavior: median
+instruction ratio 1.0030, A/A 1.0012, with the candidate inside the null's
+observed range. Median wall ratio is 1.0009. Load ranges from 1.7 to 1.9.
+This component harness does not measure the complete UI command latency.
+
+For the new reader, differencing 100 and 200 lookups over 10,000 index rows
+measures about 0.55 ms and 10.7 million user-mode instructions per lookup with
+warm filesystem caches. Its repeated-executable instruction null is 1.0000;
+this establishes component cost, not a speedup over an older indexed backend.
+Opening-output parity passes at 100 and 54 columns. Timing subtraction on that
+tiny opening fixture is noisy and supplies no performance conclusion.
+Other optional capabilities remain outside this selected implementation.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a13786-7074-762f-b151-74338594e22c
+:ADDED: [2026-10-13 Tue 16:08]
+:END:
+2026-10-13: The selected capability is reading an existing Vi-format =tags=
+file at the resolved project root for source modes without a grammar. It
+extends the user's language-support workflow through the existing =M-.=
+command, not a new picker or per-language resolver. Other capabilities remain
+unselected and are outside this bounded implementation.
+
+The worker reads one fresh coherent index snapshot, capped at 8 MiB, and fresh
+source snapshots capped at 2 MiB. Numeric and literal anchored search addresses
+are supported; arbitrary Ex commands are never interpreted. Paths resolve from
+the index directory, or its explicit generator directory, and must remain within
+the project. Exact symbol bytes and Unicode columns are validated against the
+source. Pattern addresses may relocate only to an unambiguous matching line;
+numeric addresses with a missing or ambiguous symbol are skipped. At most 400 distinct matching records are examined; up to 80
+unique locations use the existing chooser and direct-landing contract.
+
+No index is built or retained on file opening, and no additional cache or UI
+owner is introduced. The shared backend contract reports supported search kinds,
+so a definitions-only index does not advertise reference lookup. Mode descriptors
+select the backend by capabilities, without extension branches in generic code.
+
+Fixtures cover malformed addresses, stale lines, ambiguous matches, escaped
+paths, bounds, cancellation and replacement. Real-terminal checks cover a unique
+result, multiple choices, cancellation and return at both widths. Retained
+comparisons cover the unchanged syntax-backed lookup path and index lookup cost.

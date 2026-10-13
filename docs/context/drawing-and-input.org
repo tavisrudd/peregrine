@@ -993,6 +993,9 @@ options. Byte hints are validated by the shared loading worker, never by drawing
 or pointer dispatch.
 
 * Current implementation and debt
+Xref command eligibility uses the shared backend search-kind capability. A
+definitions-only project index offers =M-.= without advertising =M-k=.
+
 :PROPERTIES:
 :ID:       org:01a0f3ca-75ed-7fdf-ab3c-1ccecfa44f2e
 :ADDED:    [2026-09-30 Wed 12:28]

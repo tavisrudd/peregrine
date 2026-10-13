@@ -842,7 +842,9 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   cancels them (killing =rg=), a pass moves to the next, and an error ends the
   search with the backend's qualified name before its message. So a name the
   locals pass cannot resolve does not wait for its parse before =rg= runs. The command is
-  available exactly when some backend applies to the mode.
+  available when an applicable backend supports the requested search kind.
+  =XrefBackend::supports= also filters worker dispatch; a definitions-only
+  index does not advertise or start a reference search.
 - Each =Location= carries the 1-based character column of the definition's
   name: locals from the binding's byte, the language server from its
   selection range (converted from its UTF-8 or UTF-16 units), dumb-jump from
@@ -929,6 +931,21 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   mode's extra symbol characters: =-= and friends for Emacs Lisp, =$= for
   JavaScript and TypeScript), and passes the buffer's text and point's byte in
   the query. With no known column it passes no point, and locals passes.
+- =core/xref-ctags= (=src/xref/ctags.rs=) reads an existing project-root
+  =tags= file for grammar-less source modes. Fundamental mode supplies it;
+  programming modes inherit it after their existing backends. Applicability
+  asks the mode's document and grammar capabilities, never a file extension.
+  It supports definitions only. One fresh coherent bounded index snapshot
+  provides metadata and matching records; each eligible target uses the shared
+  bounded source loader and =SourceIndex= physical-coordinate adapter. Literal
+  anchored addresses and numeric lines must prove a unique whole name; a valid
+  line hint can disambiguate an unchanged pattern. Missing, malformed and stale
+  entries pass. Index replacement is observed on the next lookup. The worker
+  polls during metadata, record and source-line traversal; no index cache or
+  source bytes survive the request, and no work starts on file opening.
+  Results reuse the existing pending search, picker, preview and landing owners.
+  This reader accepts the bounded address subset documented in the README;
+  arbitrary Ex commands and regex execution are not part of the contract.
 - =core/xref-dumb-jump= (=src/xref/dumb_jump.rs=) owns project search.
   Static mode data supplies a =TagsGrammar= and =Symbols::language=.
   Ripgrep streams NUL-delimited candidate paths from a literal name prefilter;

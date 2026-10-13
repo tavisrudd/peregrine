@@ -7,6 +7,7 @@
 //! picker in `tui::xref`) is written once over this interface and knows no
 //! backend.
 
+pub(crate) mod ctags;
 pub(crate) mod dumb_jump;
 pub(crate) mod locals;
 pub(crate) mod lsp;
@@ -219,6 +220,11 @@ pub(crate) trait XrefBackend: Sync {
         true
     }
 
+    /// Whether this backend implements this kind of search.
+    fn supports(&self, _search: Search) -> bool {
+        true
+    }
+
     /// Where `query.identifier` is defined. Runs on a worker; long work
     /// polls `permit`. An error stops the search and is shown to the user,
     /// after the backend's name.
@@ -252,9 +258,9 @@ pub(crate) fn backends(mode: &'static MajorMode) -> impl Iterator<Item = &'stati
         .filter(move |backend| backend.applies(mode))
 }
 
-/// Whether any backend can search for definitions in buffers of `mode`.
-pub(crate) fn available(mode: &'static MajorMode) -> bool {
-    backends(mode).next().is_some()
+/// Whether an applicable backend supports `search` in buffers of `mode`.
+pub(crate) fn available(mode: &'static MajorMode, search: Search) -> bool {
+    backends(mode).any(|backend| backend.supports(search))
 }
 
 /// What a search found: locations, and whether they only mention the
@@ -275,13 +281,18 @@ pub(crate) fn find(
     query: &XrefQuery,
     permit: &WorkerPermit,
 ) -> Result<Found, String> {
-    if !available(query.mode) {
+    if !available(query.mode, search) {
         return Err(format!(
             "No definition search for {}",
             query.mode.name.render(NameDisplay::Qualified)
         ));
     }
-    let mut found = ask(search, backends(query.mode), query, permit)?;
+    let mut found = ask(
+        search,
+        backends(query.mode).filter(|backend| backend.supports(search)),
+        query,
+        permit,
+    )?;
     if search == Search::References {
         // References read in order: the origin's file first, then by path.
         found.locations.sort_by(|a, b| {
@@ -369,8 +380,8 @@ mod tests {
             .map(|backend| backend.name())
             .collect();
         assert_eq!(python, [locals::Locals.name(), dumb_jump::DumbJump.name()]);
-        assert!(available(&TSX_MODE));
-        assert!(!available(&JSON_MODE));
+        assert!(available(&TSX_MODE, Search::Definitions));
+        assert!(!available(&JSON_MODE, Search::Definitions));
     }
 
     #[test]

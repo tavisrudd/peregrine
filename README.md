@@ -1891,6 +1891,21 @@ finds the symbol answers. Source modes ask these backends:
   lines mentioning the name appear under `Mentions:`; a single mention opens
   directly and says so in the echo area.
 
+- `core/xref-ctags` reads an existing `tags` file at the project root for source
+  modes without a grammar, including fundamental mode. It never runs ctags or
+  builds an index. Decimal line addresses and literal searches beginning with
+  `^` are supported; compound Ex commands and general regular expressions are
+  skipped. Relative paths use the index directory or its `TAG_PROC_CWD` field.
+  Targets must remain inside the project. A fresh source snapshot must contain
+  the name once on the indexed line; ambiguous or stale entries are skipped.
+  A literal pattern can relocate a moved declaration when it matches uniquely,
+  or its `line:` hint still identifies a matching line. The index is limited to
+  8 MiB, individual records to 64 KiB, and source files to 2 MiB. UTF-8 indexes
+  and source text are supported, with up to 400 distinct matching records
+  examined and 80 unique results. Regenerate the
+  index after source changes; numeric addresses alone cannot detect every stale
+  definition. This backend supplies definitions only.
+
 `M-k` (`core/xref-find-references`) lists the places that use the symbol at
 point, its definition included, with the same backends and the same rules: the
 uses of a local binding by scope, everything the warm language server knows for

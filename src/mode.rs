@@ -24,6 +24,7 @@ use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Grammar, Symbol, TagsOutline};
 use crate::tui::{faces, faces::FaceId, keymap::Command};
 use crate::xref::{
+    ctags::Ctags,
     dumb_jump::{rules as definition_rules, rules::DefinitionRules, DumbJump},
     locals::{Locals, LocalsGrammar},
     lsp::{LanguageServer, Lsp, RaMultiplex},
@@ -1030,7 +1031,8 @@ impl Special for CommitBuffer {
 pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     name: Name::core("fundamental-mode"),
     label: "Fundamental",
-    doc: Some("Raw text, with no mode features"),
+    doc: Some("Raw text, with optional project tags lookup"),
+    xref_backends: Some(&[&Ctags]),
     row_projection: Some(&WrappedRows),
     keys: WINDOW_KEYS,
     icon: Some(Icon {
@@ -1087,7 +1089,7 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
     label: "Prog",
     doc: Some("Raw text as a program in no particular language"),
     row_projection: Some(&ClippedRows),
-    xref_backends: Some(&[&Locals, &Lsp, &DumbJump]),
+    xref_backends: Some(&[&Locals, &Lsp, &DumbJump, &Ctags]),
     parent: Some(&FUNDAMENTAL_MODE),
     ..MajorMode::BASE
 };
