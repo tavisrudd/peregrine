@@ -136,11 +136,10 @@ impl TargetPreparation for LinkPreparation {
             }
             Some(InternalLink::IdElsewhere(id)) => {
                 let initial = InitialTarget::Jump(JumpTarget::Id(id));
-                let resolved = crate::paths::resolve_input_path(
-                    crate::tui::link_search_root(path),
-                    Some(&initial),
-                )
-                .map_err(|error| error.to_string())?;
+                let root = crate::tui::link_resolution::search_root(permit, path)
+                    .map_err(|error| error.to_string())?;
+                let resolved = crate::paths::resolve_input_path(&root, Some(&initial))
+                    .map_err(|error| error.to_string())?;
                 permit.check()?;
                 if resolved.duplicate.is_some() {
                     return Err(
@@ -170,11 +169,13 @@ impl TargetPreparation for LinkPreparation {
                 let base = resource
                     .and_then(|resource| resource.backing_path.as_deref())
                     .unwrap_or(path);
-                let file = crate::tui::file_link_target_in(
+                let file = crate::tui::link_resolution::resolve_file(
+                    permit,
                     base,
                     &self.link,
                     resource.and_then(|resource| resource.origin.as_deref()),
                 )
+                .map_err(|error| error.to_string())?
                 .ok_or_else(|| {
                     if crate::tui::unsupported_link_scheme(&self.link).is_some() {
                         "Unsupported link target has no passive preview".to_owned()

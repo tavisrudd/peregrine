@@ -109,10 +109,15 @@ and diagnostic storage. Confidence: high. Bound formatting before materializing
 large messages, and charge every final projection against one budget. Cover
 repeated errors and retained oversized diagnostics.
 
-** High: Blocking external link handoff
+** DONE High: Blocking external link handoff
 :PROPERTIES:
 :ID: org:01a10a45-adff-700a-a87c-415e0ca5588c
 :ADDED: [2026-10-04 Sun 21:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "" [2026-10-12 Mon 22:57] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 [[file-rev:21f28e59:src/tui.rs][follow_link_from_path]], around lines 2958–2978,
@@ -128,10 +133,15 @@ job machinery and normal completion notice path. Keep one implementation for
 documents and source. [[file:../C7/index.org][The detached-editor fix]] did not
 cover this separate helper.
 
-** High: Blocking file-link resolution
+** DONE High: Blocking file-link resolution
 :PROPERTIES:
 :ID: org:01a10a45-adff-78f9-b231-a12ad179dd48
 :ADDED: [2026-10-04 Sun 21:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "" [2026-10-12 Mon 22:57] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 [[file-rev:21f28e59:src/tui.rs][file_link_target_in and resolve_link_path_in]],

@@ -167,29 +167,3 @@ fn a_shown_git_failure_logs_gits_full_text_and_echoes_the_short_one() {
     crate::tui::report_link_failure(&mut nav, &mut messages, &other);
     assert_eq!(messages.entries().count(), 0);
 }
-
-#[test]
-fn synchronous_historical_adapter_preserves_typed_git_failure() {
-    assert!(crate::worker::WorkerPermit::current().is_none());
-    let error = crate::tui::with_historical_file(
-        Path::new("fixture.org"),
-        "c18f656",
-        |permit, _, _, revision| {
-            permit.check().unwrap();
-            assert!(crate::worker::WorkerPermit::current().is_some());
-            Err::<(), _>(crate::git_resource::git_failure(
-                b"fatal: path 'fixture.org' does not exist in 'c18f656'\n",
-                Some("fixture.org"),
-                revision,
-            ))
-        },
-    )
-    .unwrap_err();
-    assert_eq!(error.to_string(), "fixture.org not in c18f656");
-    let failure = error
-        .get_ref()
-        .unwrap()
-        .downcast_ref::<crate::git_resource::GitFailure>()
-        .unwrap();
-    assert!(failure.full.contains("fatal: path 'fixture.org'"));
-}

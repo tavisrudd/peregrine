@@ -106,7 +106,6 @@ The order below combines bounded extractions with their existing semantic
 prerequisites. Predecessor gates must pass before dependent work starts;
 parked ownership redesigns retain their current status.
 
-- [[file:../C344/index.org][C344]] — Move external link handoff and resolution off the UI; after C531.
 - [[file:../C179/index.org][C179]] — Shared hover state and link activation; after C344.
 - [[file:../C362/index.org][C362]] — One command routing for M-x and keys.
 - [[file:../C141/index.org][C141]] — Keys outside the keymap; after C362.

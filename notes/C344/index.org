@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C344
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C341 read-only review: Alt-click emacsclient waits and file link filesystem or Git resolution block input
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a10a50-fc6f-7e65-b071-2f0226a44af7
 :ADDED: [2026-10-04 Sun 21:27]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 22:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C344 — Move external link handoff and resolution off the UI
 #+date: 2026-10-04
@@ -20,12 +25,10 @@
 :ADDED: [2026-10-04 Sun 21:27]
 :END:
 
-Document and source Alt-click call
-[[file-rev:f440f2e3:src/tui.rs][follow_link_from_path]] on the event loop;
-its canonicalization and =emacsclient= wait are synchronous. File-link resolution
-also probes metadata, related maps and historical Git before starting
-[[file-rev:f440f2e3:src/tui/async_open.rs][OpenJob]].
-The sidecar size check does not bind the subsequent read to one regular file.
+Document and source links use one owned asynchronous transaction. Immutable
+origin, target and initiating-owner facts enter the existing OpenJob; worker
+resolution and editor handoff return through guarded frame admission. The review
+found synchronous filesystem, sidecar and editor waits before that boundary.
 
 Origin: user-requested whole-codebase review, confirmed by static inspection.
 [[file:../C179/index.org][Shared link activation]] already owns broader routing
@@ -53,10 +56,15 @@ performs all blocking resolution or handoff on a WorkerPermit, and publishes
 eligible results through existing owners. Documents and source use the same
 behavior. Supersession, cancellation and session close release owned jobs.
 
-* TODO Move external link handoff and resolution off the UI
+* DONE Move external link handoff and resolution off the UI
 :PROPERTIES:
 :ID: org:01a10a50-fc6d-784d-8d5d-1decaef05bdd
 :ADDED: [2026-10-04 Sun 21:27]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 22:57] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Land the shared transaction and both adapters as one ownership batch. Capture
@@ -86,6 +94,60 @@ unchanged history on failure, current-before-historical lookup, sidecar growth,
 atomic replacement and FIFO rejection. Verify that input and redraw proceed
 while jobs wait at phone and desktop widths. Check warm polling allocations and
 affected comparison costs; leave C179's remaining scope explicitly open.
+
+The delivered resolver requires WorkerPermit across filesystem and Git probes.
+It searches all current candidates before historical fallback and reads related
+maps through the existing bounded coherent regular-file reader. Document and
+source adapters supply immutable facts to one transaction; same-buffer local
+landing retains its in-memory path. Navigation still owns reuse, history and
+landing. The root module's duplicate resolver and direct pointer editor launch
+are removed; test adapters delegate to the shared implementation.
+
+Completion admission checks frame/window, buffer key, displayed runtime,
+resource snapshot and prepared content before clearing echo or applying effects.
+Typed resolver errors retain the short echo/full Git log contract. Editor waits
+are bounded and owned by the same cancellable job; eligible failures enter the
+existing external notice sink. Rejection leaves newer echo and history intact.
+
+Independent review corrected early echo clearing, typed-error loss and a redundant
+source directory probe. Regressions cover owner/content rejection, history-neutral
+admission, stale failures, editor arguments and cancellation/reaping. The coherent
+reader's existing growth, atomic-replacement and FIFO regressions cover the shared
+sidecar read boundary; resolver cases also cover oversized and nonregular maps.
+
+Desktop and phone terminal checks passed for document/source delayed editor waits
+and historical Git waits. Movement and resizing remained responsive; a replacement
+current-file link opened normally, killed the owned children and produced no stale
+completion. Opened screenshots were clean. The broader core event check passed at
+both widths. Picker initial-root discovery remains explicitly on
+[[file:../C539/index.org][the worker-preparation follow-up]]; C179 retains hover and
+remaining activation consolidation.
+
+The affected release comparison used clean control =4ef49200= and the candidate
+production code, Rust 1.99 on both arms, six rotating control/candidate/A-A
+orders, six corpus layouts, ASLR disabled and one pinned core. All counters had
+100 percent enabled time. Decorated print output over the frozen performance
+corpus was identical. Median candidate/control instruction ratios were 0.99957
+at width 100 and 1.00064 at width 54; A-A medians were 0.99998 and 1.00000.
+The phone instruction shift is small, but not claimed as a performance win;
+its cycle median was 1.01607 with broader scheduling variation.
+
+The frozen source scroll fixture preserved parity for arrow, page and wheel at
+both widths, with no harness failures. Median frames were 25–34 microseconds;
+phone candidate medians rose by at most one microsecond and tail differences
+were similarly small. Occasional cold misses occurred in all arms while their
+syntax worker shared the pinned core. These checks accept the affected draw
+boundary, rather than measuring resolver or editor CPU cost. Delayed-child
+responsiveness is established by the separate real-terminal checks. The existing
+pending WorkerJob polling allocation regression passes; the new transaction adds
+no per-frame scan or allocation. The comparison follows the previous card's
+measurement within roughly an hour of active work.
+
+The comparison used =scripts/bench_ab.py= with the frozen performance corpus,
+widths 100/54, six rounds/layouts and both retained test executables. Its scroll
+input was the committed =c6416e1d= version of src/tui.rs, held constant across
+arms. Reproduce from control =4ef49200= and this card's code commit with the same
+script and source fixture; do not substitute the enlarged current source file.
 
 * COMMENT grooming
 :PROPERTIES:

@@ -18,15 +18,21 @@ use crossterm::{
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use std::{
+    ffi::OsStr,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, ExitStatus, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex, PoisonError,
     },
     thread,
+    time::Duration,
 };
+
+const LINK_HANDOFF_LIMIT: Duration = Duration::from_secs(5);
+const LINK_HANDOFF_STDOUT_LIMIT: usize = 64 * 1024;
+const LINK_HANDOFF_STDERR_LIMIT: usize = 16 * 1024;
 
 /// The terminal operations beyond escape sequences, separate so tests can
 /// count them without touching the real terminal.
@@ -265,6 +271,101 @@ pub(super) fn open_url(url: &str) -> io::Result<()> {
     spawn_reaped(command, "Browser opener").map(drop)
 }
 
+/// The directory external link handlers resolve `path`'s links against. A
+/// bare relative name such as `x.org` has an empty parent: use `.`.
+pub(super) fn link_directory(
+    permit: &crate::worker::WorkerPermit,
+    path: &Path,
+) -> io::Result<PathBuf> {
+    check_link_permit(permit)?;
+    let directory = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+        .canonicalize()?;
+    check_link_permit(permit)?;
+    Ok(directory)
+}
+
+/// Hand an Org link to Emacs from a worker that owns the blocking operation.
+pub(super) fn follow_link(
+    permit: &crate::worker::WorkerPermit,
+    path: &Path,
+    target: &str,
+) -> io::Result<()> {
+    follow_link_with_program(permit, path, target, OsStr::new("emacsclient"))
+}
+
+fn follow_link_with_program(
+    permit: &crate::worker::WorkerPermit,
+    path: &Path,
+    target: &str,
+    program: &OsStr,
+) -> io::Result<()> {
+    let directory = link_directory(permit, path)?;
+    let mut directory = directory.to_string_lossy().into_owned();
+    directory.push('/');
+    let expression = format!(
+        "(progn (require 'org) (let ((default-directory {})) (org-link-open-from-string {})))",
+        elisp_string(&directory),
+        elisp_string(&format!("[[{target}]]"))
+    );
+    check_link_permit(permit)?;
+    let mut command = Command::new(program);
+    command.args(["-n", "--eval", &expression]);
+    let result = permit.run_bounded(
+        &mut command,
+        LINK_HANDOFF_LIMIT,
+        LINK_HANDOFF_STDOUT_LIMIT,
+        LINK_HANDOFF_STDERR_LIMIT,
+    )?;
+    match result.ended {
+        crate::worker::Ended::Exited(status) if status.success() => Ok(()),
+        crate::worker::Ended::Exited(_) => {
+            Err(io::Error::other(ov_text::external_message(&result.stderr)))
+        }
+        crate::worker::Ended::TimedOut => Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "emacsclient timed out",
+        )),
+        crate::worker::Ended::Cancelled => Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "emacsclient cancelled",
+        )),
+        crate::worker::Ended::Stopped => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "emacsclient output exceeded its limit",
+        )),
+    }
+}
+
+fn check_link_permit(permit: &crate::worker::WorkerPermit) -> io::Result<()> {
+    permit.check().map_err(|message| {
+        let kind = if message == "cancelled" {
+            io::ErrorKind::Interrupted
+        } else {
+            io::ErrorKind::TimedOut
+        };
+        io::Error::new(kind, message)
+    })
+}
+
+/// Escape text as one Elisp string literal.
+pub(super) fn elisp_string(text: &str) -> String {
+    let mut result = String::from("\"");
+    for ch in text.chars() {
+        match ch {
+            '\\' => result.push_str("\\\\"),
+            '"' => result.push_str("\\\""),
+            '\n' => result.push_str("\\n"),
+            '\r' => result.push_str("\\r"),
+            _ => result.push(ch),
+        }
+    }
+    result.push('"');
+    result
+}
+
 /// Messages from programs that ran without the terminal and failed after
 /// the viewer stopped waiting for them, for the echo area and `*log*`.
 static NOTICES: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -279,7 +380,7 @@ pub(super) fn take_notices() -> Vec<String> {
     std::mem::take(&mut *NOTICES.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-fn push_notice(notice: String) {
+pub(super) fn push_notice(notice: String) {
     NOTICES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -651,6 +752,184 @@ mod tests {
             ["code", "-r", "--goto", "/work/notes.org:12:3"]
         );
         assert!(!code.terminal);
+    }
+
+    #[cfg(unix)]
+    mod link_handoff {
+        use super::*;
+        use crate::worker::{WorkerJob, WorkerPermit};
+        use std::{
+            fs,
+            os::unix::fs::PermissionsExt,
+            sync::{
+                atomic::{AtomicUsize, Ordering},
+                mpsc,
+            },
+            time::{Duration, Instant},
+        };
+
+        static NEXT_FIXTURE: AtomicUsize = AtomicUsize::new(0);
+
+        struct Fixture(PathBuf);
+
+        impl Fixture {
+            fn new(name: &str) -> Self {
+                let id = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
+                let root = std::env::temp_dir().join(format!(
+                    "ov-link-handoff-{name}-{}-{id}",
+                    std::process::id()
+                ));
+                fs::create_dir_all(&root).unwrap();
+                Self(root)
+            }
+
+            fn path(&self, name: &str) -> PathBuf {
+                self.0.join(name)
+            }
+
+            fn script(&self, name: &str, body: &str) -> PathBuf {
+                let path = self.path(name);
+                fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+                let mut permissions = fs::metadata(&path).unwrap().permissions();
+                permissions.set_mode(0o700);
+                fs::set_permissions(&path, permissions).unwrap();
+                path
+            }
+        }
+
+        impl Drop for Fixture {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        fn wait_for(path: &Path) {
+            let due = Instant::now() + Duration::from_secs(5);
+            while !path.exists() && Instant::now() < due {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(path.exists(), "{} was not created", path.display());
+        }
+
+        #[test]
+        fn delayed_emacsclient_waits_off_worker_caller_and_keeps_expression() {
+            let fixture = Fixture::new("delayed");
+            let args = fixture.path("args");
+            let started = fixture.path("started");
+            let release = fixture.path("release");
+            let script = fixture.script(
+                "client",
+                &format!(
+                    "printf '%s\\n' \"$@\" > {}\n: > {}\nwhile [ ! -e {} ]; do sleep 0.01; done",
+                    args.display(),
+                    started.display(),
+                    release.display()
+                ),
+            );
+            let document = fixture.path("notes.org");
+            let program = script.clone();
+            let path = document.clone();
+            let target = "file:target.org::Heading \"quoted\"\\tail\nnext".to_owned();
+            let worker_target = target.clone();
+            let job = WorkerJob::spawn("Link handoff", move |permit| {
+                follow_link_with_program(permit, &path, &worker_target, program.as_os_str())
+                    .map_err(|error| error.to_string())
+            });
+
+            wait_for(&started);
+            assert!(
+                job.poll().is_none(),
+                "the emacsclient wait is still pending"
+            );
+            fs::write(&release, []).unwrap();
+            assert_eq!(job.wait_result(), Ok(()));
+
+            let directory = fixture
+                .0
+                .canonicalize()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+                + "/";
+            let expression = format!(
+                "(progn (require 'org) (let ((default-directory {})) (org-link-open-from-string {})))",
+                elisp_string(&directory),
+                elisp_string(&format!("[[{target}]]"))
+            );
+            assert_eq!(
+                fs::read_to_string(args).unwrap(),
+                format!("-n\n--eval\n{expression}\n")
+            );
+        }
+
+        #[test]
+        fn emacsclient_failure_returns_the_sanitized_short_error() {
+            let fixture = Fixture::new("failure");
+            let script = fixture.script(
+                "client",
+                "printf 'server is busy\\nhint: retry later\\n' >&2\nexit 7",
+            );
+            let permit = WorkerPermit::for_test();
+            let error = follow_link_with_program(
+                &permit,
+                &fixture.path("notes.org"),
+                "file:target.org",
+                script.as_os_str(),
+            )
+            .unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::Other);
+            assert_eq!(error.to_string(), "server is busy hint: retry later");
+        }
+
+        #[test]
+        fn dropping_link_worker_cancels_and_reaps_the_client() {
+            let fixture = Fixture::new("cancel");
+            let started = fixture.path("started");
+            let pid_file = fixture.path("pid");
+            let script = fixture.script(
+                "client",
+                &format!(
+                    ": > {}\nprintf '%s' \"$$\" > {}\nexec sleep 30",
+                    started.display(),
+                    pid_file.display()
+                ),
+            );
+            let (result_tx, result_rx) = mpsc::channel();
+            let path = fixture.path("notes.org");
+            let program = script.clone();
+            let job = WorkerJob::spawn("Link handoff", move |permit| {
+                let result =
+                    follow_link_with_program(permit, &path, "file:target.org", program.as_os_str());
+                result_tx
+                    .send(result.as_ref().copied().map_err(io::Error::kind))
+                    .unwrap();
+                result.map_err(|error| error.to_string())
+            });
+
+            wait_for(&started);
+            wait_for(&pid_file);
+            let pid: libc::pid_t = fs::read_to_string(pid_file).unwrap().parse().unwrap();
+            drop(job);
+            assert_eq!(
+                result_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+                Err(io::ErrorKind::Interrupted)
+            );
+            // The worker publishes its result only after run_bounded has
+            // killed and reaped the process group.
+            assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+            assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+        }
+
+        #[test]
+        fn link_directory_requires_a_live_permit_and_uses_the_source_parent() {
+            let fixture = Fixture::new("directory");
+            let permit = WorkerPermit::for_test();
+            assert_eq!(
+                link_directory(&permit, &fixture.path("notes.org")).unwrap(),
+                fixture.0.canonicalize().unwrap()
+            );
+            assert_eq!(elisp_string("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
+        }
     }
 
     #[derive(Default)]

@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C539
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C344 resolver migration: FilePicker::starting_at retains synchronous project and related-map root lookup before spawn_scan.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a133c5-b33e-70dd-abd9-b755df860853
+:ADDED: [2026-10-12 Mon 22:39]
+:END:
+#+title: C539 — Prepare file-picker project roots on a worker
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a133c5-b33e-70dd-abd9-b7541953e248
+:ADDED: [2026-10-12 Mon 22:39]
+:END:
+
+The [[file:../C344/index.org][link transaction]] moves followed-link resolution
+onto a bounded worker. FilePicker construction still discovers project roots
+and reads the related-root sidecar before its scan worker starts. A slow
+filesystem or nonregular sidecar can therefore delay opening the picker.
+
+The picker-only alt-root parser temporarily remains separate from the followed
+link resolver. Merge sidecar interpretation through the permit-required service
+when this card supplies worker-owned initial root preparation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a133c5-b33e-70dd-abd9-b753f850c7e2
+:ADDED: [2026-10-12 Mon 22:39]
+:END:
+
+Allowed paths: src/tui/file_picker.rs, its scan and release helpers,
+src/tui/link_resolution.rs, focused tests, and navigation/background context.
+
+Gate: Initial project and related-map root discovery performs no filesystem
+work on the UI. One worker prepares an immutable root before candidate labels,
+ranks and scan publication. Cancellation, query input, root history and explicit
+roots keep their existing owner and precedence. Shared sidecar reads use one
+bounded regular-file interpretation without duplicate parsers.
+
+* TODO Prepare file-picker project roots on a worker
+:PROPERTIES:
+:ID: org:01a133c5-b33e-70dd-abd9-b752954616b9
+:ADDED: [2026-10-12 Mon 22:39]
+:END:
+
+Capture invocation, navigation metadata, explicit-root policy and recent paths
+without probing disk. Prepare the initial root and seeded candidate facts on
+the existing scan worker, then publish through the picker owner. Preserve user
+query and selection intent while root preparation is pending; do not rebuild
+or reset an already edited picker when a late result arrives.
+
+Regressions cover explicit and navigation roots, related alt-root precedence,
+slow or cancelled discovery, malformed/oversize/FIFO sidecars, immediate typing
+and acceptance, and owner closure. Verify complete frames at phone and desktop
+widths and measure warm polling allocations.

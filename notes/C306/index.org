@@ -164,6 +164,7 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Zoxide menu and suspended caller                         | Frame overlay with initiating WindowRef         | Guards reject stale work; cancellation restores caller. Standalone policy and collection stay on the window.        |
 | Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                    | Input, display and echo state belong to the explicit frame.                                                         |
 | Prefix menu text, measured layout, page and help state   | FrameDisplay                                    | Keymap generation, WindowRef, dimensions and faces invalidate the cache; cancellation revokes panel eligibility.    |
+| Pending file-link resolution and editor handoff          | Frame runner through its owned OpenJob          | Immutable window/runtime/content guards admit effects; input, replacement and close cancel owned work.              |
 | Accepted other-window link replay                        | FrameInput                                      | Captured link, runtime and projection proof apply once; replacement and failed presentation revoke eligibility.     |
 | Accepted parked-window link witnesses                    | FrameDisplay                                    | Successful presentation commits runtime and projection proof; replacement, geometry changes and close revoke it.    |
 | Buffer retention, global marks, log and file observation | SessionRuntime                                  | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                        |
@@ -199,8 +200,8 @@ construction to a neutral service. The calling WorkerJob retains generation,
 deadline and cancellation. Requests contain resolved repository/revision/path
 facts and copied appearance only; the service has no mutable UI or cache owner.
 Navigation retains buffer admission and close/replacement, and the viewer retains
-short echo/full log disposition. Legacy synchronous probes preserve this typed
-result across a worker hop; their asynchronous admission remains on C344.
+short echo/full log disposition. Followed-link probes use the shared asynchronous transaction and preserve typed
+errors through eligible UI admission. No production synchronous worker hop remains.
 
 [[file:../C525/index.org][Other-window link opening]] retains accepted parked-view runtime and projection
 witnesses in the existing frame display owner. Only successful presentation

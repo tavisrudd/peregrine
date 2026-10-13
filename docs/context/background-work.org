@@ -35,6 +35,13 @@ peer fold/drawer edits, rather than restoring the window's old whole snapshot.
 The last successfully rendered rows remain until another layout is prepared.
 
 * Modules
+Followed file resolution and editor-link evaluation use the existing owned
+OpenJob completion path. Workers retain immutable origins and target intent,
+with one permit across all resolver candidates. Frame admission validates the
+initiating window, displayed runtime and immutable content before navigation or
+notices. Cancellation, supersession and session teardown drop the same job;
+there is no detached editor-link waiter or synchronous UI fallback.
+
 - [[file-rev:2e44cb87:src/fix_org_links.rs][src/fix_org_links.rs]]: standalone Org link maintenance uses one five-minute
   worker for inspection and cached Git facts. Each Git child uses =run_command=
   with a 20-second deadline and bounded stdout. Only a completed plan returns to
@@ -166,8 +173,8 @@ projection receiver -> provenance check -> compact window capture
 - Git resource execution lives in [[file-rev:ee0d9b60:src/git_resource.rs][src/git_resource.rs]] under the calling
   WorkerPermit. The service returns immutable bytes/probes and typed errors;
   Navigation still owns eligibility, focus and replacement. Historical fallback
-  adapters preserve typed errors across their synchronous worker hop. Their UI
-  blocking debt remains on [[file:../../notes/C344/index.org][C344]].
+  runs inside the [[file:../../notes/C344/index.org][shared link transaction]];
+  eligible completion preserves short echo and full typed-error logging.
 - =src/worker.rs=: =WorkerJob=, =LatestWorker= and =WorkerPermit= own cancellable
   background jobs. A long-lived socket pump uses an owner-cancelled service job;
   each resource operation still has a bounded deadline. Stage transfer and host

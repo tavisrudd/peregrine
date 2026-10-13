@@ -87,6 +87,11 @@ argument definitions and enables zoom after successful typed conversion.
   sanitization remains a separate display step.
 - =src/tui/external.rs=: terminal enter/leave, the editor handoff and =C-z= suspend
   that share it, editor command parsing, and the URL opener.
+  Alt-click link evaluation uses the shared link transaction and permit-bound
+  canonicalization and emacsclient execution. The child has a five-second limit,
+  bounded output and cancellation/reaping through WorkerPermit. Eligible failures
+  enter the existing external notice sink; success echoes only for its initiating
+  owner. Cancellation ends the wait, but cannot retract a request Emacs accepted.
   M-x eligibility uses shared pure source support questions for editor handoff
   and stored links, and =FileInfo::supported= for filesystem metadata. These
   consume retained resource and point correspondence rather than attempting

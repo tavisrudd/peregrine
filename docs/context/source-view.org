@@ -46,6 +46,12 @@ retain the captured revision, while current-file and directory classification
 use the existing worker path. Ctrl-click does not move the origin's source point.
 
 * Modules
+Source link activation supplies immutable origin and target facts to the same
+OpenJob transaction as documents. File resolution and editor evaluation run on
+WorkerPermit; eligible completion continues through shared navigation and notices.
+Same-buffer local target landing stays in memory. Source continuation relies on
+worker file classification and does not repeat a directory probe on the UI.
+
 :PROPERTIES:
 :ID:       org:01a0f3ca-7cc3-759d-b30a-b6c91cef0850
 :ADDED:    [2026-09-30 Wed 12:28]

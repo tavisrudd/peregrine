@@ -10,12 +10,12 @@ use super::visit_ring::{RingEntry, VisitRing};
 use super::window::{FrameLayout, IconLabelRequest, LocationScope, ResponsivePolicy};
 use super::{
     canvas::Canvas,
-    related_map,
     search_ui::{begin_result, draw_query_prompt, end_result, match_patch, SearchSelection},
     selection_counter, visible_width, Orderless, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::project_root;
+use crate::file_link::map_path;
 use crate::mode::{mode_for, SessionData};
 use crate::paths::display_home_path;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
@@ -152,6 +152,54 @@ pub(super) enum Action {
     /// The selected file is open in the window. `new_root` is the file the
     /// directory launcher picked, which becomes the root that `q` returns to.
     Accepted { new_root: Option<PathBuf> },
+}
+
+/// The picker's existing initial-root sidecar remains a synchronous startup
+/// query until its root and provisional candidates can be prepared together
+/// by a worker. Link activation uses the permit-required resolver instead.
+fn picker_related_alt_root(current: &Path) -> Option<PathBuf> {
+    let absolute = if current.is_absolute() {
+        current.to_owned()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(current)
+    };
+    let nearest = absolute
+        .ancestors()
+        .find(|candidate| {
+            candidate.join(".git").exists()
+                || (candidate.join("notes").is_dir() && candidate.join("AGENTS.md").is_file())
+        })
+        .or_else(|| absolute.parent())
+        .unwrap_or(&absolute);
+    let outermost = absolute
+        .parent()
+        .into_iter()
+        .flat_map(Path::ancestors)
+        .filter(|ancestor| ancestor.join(".git").exists())
+        .last()
+        .unwrap_or(nearest);
+    for directory in absolute.parent().into_iter().flat_map(Path::ancestors) {
+        let file = directory.join(".ov-related-map");
+        if file
+            .metadata()
+            .is_ok_and(|metadata| metadata.len() <= 64 * 1024)
+        {
+            let contents = std::fs::read_to_string(file).unwrap_or_default();
+            for line in contents.lines().map(str::trim) {
+                if let Some(path) = line
+                    .strip_prefix("alt-root:")
+                    .and_then(|value| map_path(directory, value))
+                    .filter(|path| path.is_dir())
+                {
+                    return Some(path);
+                }
+            }
+        }
+        if directory == outermost {
+            break;
+        }
+    }
+    None
 }
 
 pub(super) struct FilePicker {
@@ -484,7 +532,7 @@ impl FilePicker {
         .expect("infallible root discovery");
         let root = root
             .or_else(|| navigation.map(|context| context.search_root().to_owned()))
-            .or_else(|| related_map(current, &super::link_repo_roots(current)).alt_root)
+            .or_else(|| picker_related_alt_root(current))
             .or_else(|| root_policy.project_root.clone())
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));

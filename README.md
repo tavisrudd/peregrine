@@ -787,6 +787,8 @@ heading's name. Embedded links in an Org breadcrumb keep their own clickable
 targets; clicking the surrounding heading label visits that heading. Hidden
 link text and an elision marker do not follow a link. Document body and header
 links use `core/mouse-follow-link`; Alt-click opens the target in the editor.
+Resolution and editor waits run in cancellable background work; new input can
+cancel a pending wait.
 
 The outline tree's synthetic `Front Matter` entry never appears in the header
 breadcrumb. An actual heading named `Front Matter` keeps its ordinary breadcrumb.

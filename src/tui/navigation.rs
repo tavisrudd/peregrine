@@ -718,6 +718,7 @@ pub(super) enum Opened {
     Failed(Box<LinkFailure>),
     /// A file-link destination classified on a worker before mode dispatch.
     LinkDestination(Box<LinkDestination>),
+    LinkResolved(Box<super::link_transaction::Completion>),
 }
 
 impl Opened {
@@ -1846,7 +1847,7 @@ impl Navigation {
         self.resource_snapshot()?.0.navigation.clone()
     }
 
-    fn resource_snapshot(
+    pub(super) fn resource_snapshot(
         &self,
     ) -> Option<(
         std::sync::Arc<crate::resource::ResourceData>,
@@ -2808,7 +2809,7 @@ impl Navigation {
                 }
                 Err(error)
             }
-            Opened::LinkDestination(_) => Err(io::Error::other(
+            Opened::LinkDestination(_) | Opened::LinkResolved(_) => Err(io::Error::other(
                 "Link destination classification must be handled by the frame",
             )),
         }
@@ -2874,10 +2875,6 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> io::Result<Follow> {
-        // Before any open starts, so the view stays in place.
-        if link.revision.is_none() && link.path.is_dir() {
-            return Err(super::directory_link_error(&link.path));
-        }
         let key = (link.path.clone(), link.revision.clone());
         let has_target = link.line.is_some() || link.search.is_some();
         let preserve = self.has_attached_current();
@@ -5383,11 +5380,16 @@ mod tests {
             search: None,
             column: None,
         };
-        let error = match nav.follow_source_link(link, WIDTH, HEIGHT) {
-            Ok(_) => panic!("a directory opened"),
-            Err(error) => error.to_string(),
+        let Follow::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
+            panic!("a directory opened without worker validation");
         };
-        assert!(error.starts_with("target is a directory: "), "{error}");
+        let error = loop {
+            if let Some(result) = job.poll() {
+                break result.err().expect("a directory is not a source buffer");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        assert!(error.contains("target is a directory: "), "{error}");
         assert_eq!(nav.current_path, files.a);
         assert!(nav.source_view.is_none());
         let read = super::file_link_bytes(&FileLink {
@@ -5398,7 +5400,7 @@ mod tests {
             column: None,
         })
         .unwrap_err();
-        assert_eq!(read.to_string(), error);
+        assert!(error.ends_with(&read.to_string()));
     }
 
     #[test]

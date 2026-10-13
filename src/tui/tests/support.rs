@@ -28,7 +28,21 @@ pub(super) fn finish_classified_link_job(
     screen: crate::tui::ScreenSize,
 ) -> Result<crate::tui::Opened, String> {
     loop {
-        match wait_for_open_result(&job)? {
+        let opened = match wait_for_open_result(&job)? {
+            crate::tui::Opened::LinkResolved(completion) => {
+                let destination = crate::tui::link_transaction::admit(nav, messages, *completion)
+                    .ok_or_else(|| {
+                    nav.app
+                        .echo_message
+                        .as_deref()
+                        .unwrap_or("link rejected")
+                        .to_owned()
+                })?;
+                crate::tui::Opened::LinkDestination(Box::new(destination))
+            }
+            opened => opened,
+        };
+        match opened {
             crate::tui::Opened::LinkDestination(destination) => {
                 job = crate::tui::finish_link_destination(
                     nav,

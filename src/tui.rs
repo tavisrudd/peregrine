@@ -2,7 +2,7 @@
 
 use crate::command_name::NameDisplay;
 use crate::document::OutlineDocument;
-use crate::file_link::{map_path, normalize_path, parsed_file_target};
+use crate::file_link::{normalize_path, parsed_file_target};
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
@@ -24,7 +24,6 @@ use std::{
     collections::{HashMap, VecDeque},
     io,
     path::{Path, PathBuf},
-    process::Command,
     sync::{mpsc, Arc},
     time::{Duration, Instant},
 };
@@ -110,6 +109,8 @@ mod presenter;
 pub(crate) mod terminal_region;
 pub(crate) use presenter::base64 as encode_base64;
 mod link_preview;
+mod link_resolution;
+mod link_transaction;
 mod preview;
 mod preview_point;
 mod resize_events;
@@ -2007,7 +2008,6 @@ impl App {
         let offset =
             body.and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize));
         let y = mouse.row as usize;
-        let link = self.link_at_in(mouse, body);
         match mouse.kind {
             MouseEventKind::Moved => return self.update_hover_in(mouse, body),
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
@@ -2021,13 +2021,6 @@ impl App {
             MouseEventKind::Down(MouseButton::Left) => {
                 // A click is a position too: the hover follows it.
                 self.update_hover_in(mouse, body);
-                if let Some(target) = link {
-                    self.echo_message = Some(Echo::from(match self.follow_link(&target) {
-                        Ok(()) => format!("Opened {target}"),
-                        Err(error) => format!("Link failed: {error}"),
-                    }));
-                    return true;
-                }
                 self.echo_message = None;
                 if let Some((_column, offset)) = offset {
                     let row = self.top + offset;
@@ -2137,6 +2130,7 @@ impl App {
         changed
     }
 
+    #[cfg(test)]
     fn link_at_in(&self, mouse: MouseEvent, body: Option<window::InputRegion>) -> Option<String> {
         self.link_hit_at_in(mouse, body).map(|hit| hit.target)
     }
@@ -2241,6 +2235,7 @@ impl App {
             .collect()
     }
 
+    #[cfg(test)]
     fn follow_link(&self, target: &str) -> io::Result<()> {
         let origin = self.source_origin(self.cursor);
         if origin.is_none() && link_needs_source_base(target) {
@@ -2258,47 +2253,19 @@ impl App {
     }
 }
 
-/// The directory external link handlers resolve `path`'s links against. A
-/// bare relative name such as `x.org` has an empty parent: use `.`.
+#[cfg(test)]
 fn link_directory(path: &Path) -> io::Result<PathBuf> {
-    path.parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."))
-        .canonicalize()
+    external::link_directory(&WorkerPermit::for_test(), path)
 }
 
+#[cfg(test)]
 fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
-    let directory = link_directory(path)?;
-    let mut directory = directory.to_string_lossy().into_owned();
-    directory.push('/');
-    let expression = format!(
-        "(progn (require 'org) (let ((default-directory {})) (org-link-open-from-string {})))",
-        elisp_string(&directory),
-        elisp_string(&format!("[[{target}]]"))
-    );
-    let result = Command::new("emacsclient")
-        .args(["-n", "--eval", &expression])
-        .output()?;
-    if result.status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other(ov_text::external_message(&result.stderr)))
-    }
+    external::follow_link(&WorkerPermit::for_test(), path, target)
 }
 
+#[cfg(test)]
 fn elisp_string(text: &str) -> String {
-    let mut result = String::from("\"");
-    for ch in text.chars() {
-        match ch {
-            '\\' => result.push_str("\\\\"),
-            '"' => result.push_str("\\\""),
-            '\n' => result.push_str("\\n"),
-            '\r' => result.push_str("\\r"),
-            _ => result.push(ch),
-        }
-    }
-    result.push('"');
-    result
+    external::elisp_string(text)
 }
 
 fn link_target_needle(target: &str) -> Option<String> {
@@ -2395,51 +2362,12 @@ fn link_needs_source_base(target: &str) -> bool {
     link_scheme(target).is_none_or(|scheme| matches!(scheme, "id" | "coderef" | "fuzzy" | "radio"))
 }
 
-/// A `file-rev:REV:PATH` link names the file at `PATH`: it opens the current
-/// file whenever one resolves, and reads `PATH` at `REV` only when none does.
-/// The revision keeps the link working after the file moves or goes away; it
-/// never asks for historical content in place of a file that exists.
+/// A file-link spelling resolved by the worker-owned link resolver.
+#[cfg(test)]
 fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
-    file_link_target_in(current, target, None)
-}
-fn file_link_target_in(
-    current: &Path,
-    target: &str,
-    origin: Option<&crate::resource::OriginDescriptor>,
-) -> Option<FileLink> {
-    let (revision, filename, search) = parsed_file_target(target)?;
-    // Mounted resources retain their presented namespace as the link base.
-    // The physical origin remains available for source-relative snapshots.
-    let physical_base = origin
-        .filter(|origin| current == origin.path)
-        .map(|origin| origin.cwd.join(origin.path.file_name().unwrap_or_default()));
-    let path = resolve_link_path_in(
-        physical_base.as_deref().unwrap_or(current),
-        filename,
-        revision.as_deref(),
-        origin.and_then(|origin| {
-            origin
-                .link_repository
-                .as_deref()
-                .or(origin.repository.as_deref())
-        }),
-    )?;
-
-    let line = search
-        .strip_prefix("line:")
-        .unwrap_or(search)
-        .parse::<usize>()
+    link_resolution::resolve_file(&WorkerPermit::for_test(), current, target, None)
         .ok()
-        .filter(|line| *line > 0);
-    // The worker classifies this path before mode dispatch and drops the pin
-    // when a working-tree file or directory exists.
-    Some(FileLink {
-        path: normalize_path(&path),
-        revision,
-        line,
-        search: (!search.is_empty()).then(|| search.to_owned()),
-        column: None,
-    })
+        .flatten()
 }
 
 fn empty_file_link_path(target: &str) -> bool {
@@ -2474,145 +2402,11 @@ fn link_scheme(target: &str) -> Option<&str> {
     .then_some(scheme)
 }
 
-#[derive(Default)]
-struct RelatedMap {
-    repos: Vec<PathBuf>,
-    paths: Vec<(PathBuf, PathBuf)>,
-    alt_root: Option<PathBuf>,
-}
-
-fn link_repo_roots(current: &Path) -> Vec<PathBuf> {
-    let absolute = if current.is_absolute() {
-        current.to_owned()
-    } else {
-        std::env::current_dir().unwrap_or_default().join(current)
-    };
-    let mut roots = Vec::new();
-    let nearest = link_search_root(&absolute).to_owned();
-    roots.push(nearest);
-    for ancestor in absolute.parent().into_iter().flat_map(Path::ancestors) {
-        if ancestor.join(".git").exists() && !roots.iter().any(|root| root == ancestor) {
-            roots.push(ancestor.to_owned());
-        }
-    }
-    roots
-}
-
-fn related_map(current: &Path, roots: &[PathBuf]) -> RelatedMap {
-    let mut map = RelatedMap::default();
-    let absolute = if current.is_absolute() {
-        current.to_owned()
-    } else {
-        std::env::current_dir().unwrap_or_default().join(current)
-    };
-    let outermost = roots.last().map(PathBuf::as_path);
-    for directory in absolute.parent().into_iter().flat_map(Path::ancestors) {
-        let file = directory.join(".ov-related-map");
-        if !file
-            .metadata()
-            .is_ok_and(|metadata| metadata.len() <= 64 * 1024)
-        {
-            if Some(directory) == outermost {
-                break;
-            }
-            continue;
-        }
-        let contents = std::fs::read_to_string(file).unwrap_or_default();
-        for line in contents.lines().map(str::trim) {
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            if let Some(path) = line
-                .strip_prefix("alt-root:")
-                .and_then(|value| map_path(directory, value))
-                .filter(|path| path.is_dir())
-            {
-                if map.alt_root.is_none() {
-                    map.alt_root = Some(path);
-                }
-                continue;
-            }
-            if let Some(path) = line
-                .strip_prefix("repo ")
-                .and_then(|value| map_path(directory, value))
-            {
-                if !map.repos.contains(&path) {
-                    map.repos.push(path);
-                }
-            } else if let Some((from, to)) = line
-                .strip_prefix("map ")
-                .and_then(|value| value.split_once(" => "))
-            {
-                if let (Some(from), Some(to)) = (map_path(directory, from), map_path(directory, to))
-                {
-                    map.paths.push((from, to));
-                }
-            }
-        }
-        if Some(directory) == outermost {
-            break;
-        }
-    }
-    map
-}
-
 #[cfg(test)]
 fn resolve_link_path(current: &Path, filename: &str, revision: Option<&str>) -> Option<PathBuf> {
-    resolve_link_path_in(current, filename, revision, None)
-}
-fn resolve_link_path_in(
-    current: &Path,
-    filename: &str,
-    revision: Option<&str>,
-    repository: Option<&Path>,
-) -> Option<PathBuf> {
-    let mut roots = link_repo_roots(current);
-    if let Some(repository) = repository {
-        roots.insert(0, repository.to_owned());
-    }
-    let related = related_map(current, &roots);
-    let mut candidates = Vec::new();
-    if filename.starts_with("~/") || Path::new(filename).is_absolute() {
-        let original = map_path(Path::new("/"), filename)?;
-        candidates.push(original.clone());
-        for (from, to) in &related.paths {
-            if let Ok(suffix) = original.strip_prefix(from) {
-                let mapped = normalize_path(&to.join(suffix));
-                if !candidates.contains(&mapped) {
-                    candidates.push(mapped);
-                }
-            }
-        }
-    } else {
-        let absolute = if current.is_absolute() {
-            current.to_owned()
-        } else {
-            std::env::current_dir().ok()?.join(current)
-        };
-        let parent = absolute.parent().unwrap_or(Path::new("."));
-        candidates.push(normalize_path(&parent.join(filename)));
-        for root in roots.iter().chain(&related.repos) {
-            let candidate = normalize_path(&root.join(filename));
-            if !candidates.contains(&candidate) {
-                candidates.push(candidate);
-            }
-        }
-    }
-    // Use the ordinary file-link search across all current candidates first.
-    // Historical probes are only needed when that search finds no file.
-    candidates
-        .iter()
-        .find(|path| path.is_file() || path.is_dir())
-        .cloned()
-        .or_else(|| {
-            revision.and_then(|revision| {
-                candidates
-                    .iter()
-                    .find(|path| historical_file_exists(path, revision))
-                    .cloned()
-            })
-        })
-        .or_else(|| candidates.into_iter().next())
+    link_resolution::resolve_path(&WorkerPermit::for_test(), current, filename, revision, None)
+        .ok()
+        .flatten()
 }
 
 /// The section a jump into a large file loads alone, without `--zoom`: the
@@ -2998,9 +2792,11 @@ fn logs_open(
 /// copy, with a short warning in the echo area and the full list in the
 /// message log.
 fn follow_id_elsewhere(origin: &Path, id: &str) -> OpenJob {
-    let root = link_search_root(origin).to_owned();
+    let origin = origin.to_owned();
     let wanted = id.to_owned();
     OpenJob::spawn(format!("id:{id}"), "Org ID lookup", move |permit| {
+        let root =
+            link_resolution::search_root(permit, &origin).map_err(|error| error.to_string())?;
         navigation::lookup_id(permit, &root, &wanted)
     })
 }
@@ -3054,16 +2850,6 @@ fn announce_duplicate_id(
     nav.echo(echo);
 }
 
-fn link_search_root(path: &Path) -> &Path {
-    path.ancestors()
-        .find(|candidate| {
-            candidate.join(".git").exists()
-                || (candidate.join("notes").is_dir() && candidate.join("AGENTS.md").is_file())
-        })
-        .or_else(|| path.parent())
-        .unwrap_or(path)
-}
-
 /// Show a failed link in the echo area. When git failed in a way the echo
 /// shortens, git's full text goes to `*log*`; only failures the user sees
 /// are logged, never those of background previews.
@@ -3077,42 +2863,19 @@ fn report_link_failure(nav: &mut Navigation, messages: &mut MessageLog, error: &
     nav.echo(format!("Link failed: {error}"));
 }
 
-/// Keep the legacy synchronous route until C344 moves link resolution onto
-/// its open worker. Preserve the inner typed error across the worker hop.
-fn with_historical_file<T: Send + 'static>(
+fn historical_file_bytes(
+    permit: &WorkerPermit,
     path: &Path,
     revision: &str,
-    read: impl FnOnce(&WorkerPermit, &Path, &Path, &str) -> io::Result<T> + Send + 'static,
-) -> io::Result<T> {
-    let root = link_search_root(path);
-    let relative = path.strip_prefix(root).map_err(|_| {
+) -> io::Result<Vec<u8>> {
+    let root = link_resolution::search_root(permit, path)?;
+    let relative = path.strip_prefix(&root).map_err(|_| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
             "file-rev path is outside its repository",
         )
     })?;
-    if let Some(permit) = WorkerPermit::current() {
-        return read(&permit, root, relative, revision);
-    }
-    let (root, relative, revision) = (root.to_owned(), relative.to_owned(), revision.to_owned());
-    WorkerJob::spawn("Historical Git resource", move |permit| {
-        Ok(read(permit, &root, &relative, &revision))
-    })
-    .wait_result()
-    .map_err(io::Error::other)?
-}
-
-fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
-    with_historical_file(path, revision, crate::git_resource::file_bytes)
-}
-
-fn historical_file_exists(path: &Path, revision: &str) -> bool {
-    with_historical_file(path, revision, |permit, root, relative, revision| {
-        Ok(crate::git_resource::file_exists(
-            permit, root, relative, revision,
-        ))
-    })
-    .unwrap_or(false)
+    crate::git_resource::file_bytes(permit, &root, relative, revision)
 }
 
 /// The error for a link whose target is a directory. The reason comes first,
@@ -3212,7 +2975,9 @@ fn load_buffer_text(
         styled: None,
     };
     if let Some(revision) = &link.revision {
-        let bytes = historical_file_bytes(&link.path, revision)?;
+        let permit = WorkerPermit::current()
+            .ok_or_else(|| io::Error::other("Historical loading requires a worker permit"))?;
+        let bytes = historical_file_bytes(&permit, &link.path, revision)?;
         if ov_text::looks_binary(&bytes) {
             Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -3503,14 +3268,14 @@ fn historical_object_is_tree(
     revision: &str,
 ) -> Result<bool, String> {
     permit.check()?;
-    let root = link_search_root(path);
-    let relative = path.strip_prefix(root).map_err(|_| {
+    let root = link_resolution::search_root(permit, path).map_err(|error| error.to_string())?;
+    let relative = path.strip_prefix(&root).map_err(|_| {
         format!(
             "file-rev path is outside its repository: {}",
             display_home_path(path)
         )
     })?;
-    crate::git_resource::object_is_tree(permit, root, relative, revision)
+    crate::git_resource::object_is_tree(permit, &root, relative, revision)
 }
 
 /// Continue the established document or source route after classification.
@@ -3641,7 +3406,7 @@ struct ResolvedDocumentLink {
     origin_window: window::WindowRef,
     full_source: OutlineDocument,
     local: io::Result<Option<InternalLink>>,
-    file: Option<FileLink>,
+    file: bool,
     uri: Option<String>,
     other: bool,
 }
@@ -3687,20 +3452,10 @@ fn resolve_document_link(
     } else {
         internal_link(member_source.unwrap_or(&full_source), &origin_path, link)
     };
-    let file = if !activation.external && uri.is_none() && matches!(&local, Ok(None)) {
-        file_link_target_in(
-            origin
-                .as_ref()
-                .and_then(|origin| origin.source.resource.backing_path.as_deref())
-                .unwrap_or(&origin_path),
-            link,
-            origin
-                .as_ref()
-                .and_then(|origin| origin.source.resource.origin.as_deref()),
-        )
-    } else {
-        None
-    };
+    let file = !activation.external
+        && uri.is_none()
+        && matches!(&local, Ok(None))
+        && crate::file_link::parsed_file_target(link).is_some();
     ResolvedDocumentLink {
         activation,
         origin,
@@ -3804,9 +3559,8 @@ enum SourceLinkAction {
     Editor,
     Web,
     Id(String),
-    File(FileLink),
+    File,
     Local(FileLink),
-    Invalid,
 }
 
 struct ResolvedSourceLink {
@@ -3828,9 +3582,7 @@ fn resolve_source_link(
     } else if let Some(id) = link.strip_prefix("id:") {
         SourceLinkAction::Id(id.to_owned())
     } else if link.starts_with("file:") || link.starts_with("file-rev:") {
-        file_link_target(origin, link)
-            .map(SourceLinkAction::File)
-            .unwrap_or(SourceLinkAction::Invalid)
+        SourceLinkAction::File
     } else {
         SourceLinkAction::Local(FileLink {
             path: origin.to_owned(),
@@ -3863,11 +3615,9 @@ fn activate_resolved_source_link(
     match action {
         SourceLinkAction::Editor => {
             messages.push_link(&link, LinkEvent::Editor);
-            nav.echo(match follow_link_from_path(&origin, &link) {
-                Ok(()) => format!("Opened {link}"),
-                Err(error) => format!("Link failed: {error}"),
-            });
-            None
+            Some(link_transaction::start(
+                nav, origin, link, None, true, false,
+            ))
         }
         SourceLinkAction::Web => {
             ask_to_open_url(nav, overlay, messages, link);
@@ -3877,17 +3627,15 @@ fn activate_resolved_source_link(
             messages.push_link(&link, LinkEvent::Follow);
             Some(follow_id_elsewhere(&origin, &id))
         }
-        SourceLinkAction::File(file) => {
+        SourceLinkAction::File => {
             messages.push_link(&link, LinkEvent::Follow);
-            open_file_link_placed(nav, messages, file, screen, other)
+            Some(link_transaction::start(
+                nav, origin, link, None, false, other,
+            ))
         }
         SourceLinkAction::Local(file) => {
             messages.push_link(&link, LinkEvent::Follow);
             open_classified_file_link(nav, messages, file, screen, None)
-        }
-        SourceLinkAction::Invalid => {
-            nav.echo(format!("Cannot follow {link}"));
-            None
         }
     }
 }
@@ -3904,7 +3652,7 @@ fn activate_source_link_other(
     if place_now && !runtime.select_other_for_link() {
         return None;
     }
-    let deferred_file = matches!(&plan.action, SourceLinkAction::File(_));
+    let deferred_file = matches!(&plan.action, SourceLinkAction::File);
     activate_resolved_source_link(
         &mut runtime.navigation,
         &mut runtime.messages,
@@ -3937,9 +3685,7 @@ fn activate_document_link_other(
 ) -> Option<OpenJob> {
     let mut resolved = resolve_document_link(&runtime.navigation, startup, activation);
     let eligible = !resolved.activation.external
-        && (resolved.uri.is_some()
-            || matches!(&resolved.local, Ok(Some(_)))
-            || resolved.file.is_some());
+        && (resolved.uri.is_some() || matches!(&resolved.local, Ok(Some(_))) || resolved.file);
     if eligible {
         // File destinations wait for the worker classifier, so directories
         // never split. The other navigable targets are already resolved.
@@ -3999,13 +3745,14 @@ fn activate_resolved_document_link(
     }
     if external {
         messages.push_link(&link, LinkEvent::Editor);
-        nav.app.echo_message = Some(Echo::from(
-            match follow_link_from_path(&origin_path, &link) {
-                Ok(()) => format!("Opened {link}"),
-                Err(error) => format!("Link failed: {error}"),
-            },
+        return Some(link_transaction::start(
+            nav,
+            origin_path,
+            link,
+            None,
+            true,
+            false,
         ));
-        return None;
     }
     let job = match local {
         Ok(Some(InternalLink::Here(target))) if origin_path != origin_key.0 => {
@@ -4078,9 +3825,18 @@ fn activate_resolved_document_link(
             if empty_file_link_path(&link) {
                 nav.app.echo_message = Some("Link failed: file path is empty".to_owned().into());
                 None
-            } else if let Some(file) = file {
+            } else if file {
                 messages.push_link(&link, LinkEvent::Follow);
-                open_file_link_placed(nav, messages, file, screen, other)
+                let physical = origin
+                    .as_ref()
+                    .and_then(|origin| origin.source.resource.backing_path.clone())
+                    .unwrap_or(origin_path);
+                let descriptor = origin
+                    .as_ref()
+                    .and_then(|origin| origin.source.resource.origin.clone());
+                Some(link_transaction::start(
+                    nav, physical, link, descriptor, false, other,
+                ))
             } else {
                 if is_web_link(&link) {
                     ask_to_open_url(nav, overlay, messages, link);
@@ -5459,9 +5215,28 @@ fn run_core(
                 if let Some(opened) = job.poll() {
                     let note = job.note().map(str::to_owned);
                     pending_source_open = None;
-                    runtime.navigation.app.echo_message = None;
+                    let opened = match opened {
+                        Ok(Opened::LinkResolved(completion)) => {
+                            let destination = matches!(runtime.frame.input.overlay, Overlay::None)
+                                .then(|| {
+                                    link_transaction::admit(
+                                        &mut runtime.navigation,
+                                        &mut runtime.messages,
+                                        *completion,
+                                    )
+                                })
+                                .flatten();
+                            let Some(destination) = destination else {
+                                runtime.frame.display.redraw = true;
+                                continue;
+                            };
+                            Ok(Opened::LinkDestination(Box::new(destination)))
+                        }
+                        other => other,
+                    };
                     match opened {
                         Ok(Opened::LinkDestination(destination)) => {
+                            runtime.navigation.app.echo_message = None;
                             pending_source_open = place_classified_link(&mut runtime, *destination)
                                 .and_then(|destination| {
                                     finish_link_destination(
@@ -5481,6 +5256,7 @@ fn run_core(
                             continue;
                         }
                         Ok(opened) => {
+                            runtime.navigation.app.echo_message = None;
                             if let Some(service) = &mut runtime.frontend {
                                 if service.pending.is_some() {
                                     match &opened {
