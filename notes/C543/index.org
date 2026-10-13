@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C543
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C487 series review: ctags and SCIP readers, apropos and identifier completion are separate follow-up capabilities; references already ship as M-k
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-13 Tue 16:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-13 Tue 16:25]
+  Note: Verified in c5b05961: bounded index lookup, shared UI and search-kind capability.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -67,7 +71,7 @@ its immutable inputs and revision ownership, and deliver it through the shared
 backend and command interfaces. Keep index loading off the UI thread, and
 retain the single-result direct landing and multiple-result chooser contract.
 
-Delivered: =core/xref-ctags= reads an existing project index for source modes
+Delivered: [[file-rev:c5b05961:src/xref/ctags.rs][core/xref-ctags]] reads an existing project index for source modes
 without a grammar. It uses the shared backend chain, chooser, previews, physical
 columns and landing pulse. A small shared search-kind capability keeps reference
 lookup absent when the only backend supplies definitions. No new picker, cache,
