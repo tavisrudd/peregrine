@@ -50,6 +50,11 @@ use the existing worker path. Ctrl-click does not move the origin's source point
 :ID:       org:01a0f3ca-7cc3-759d-b30a-b6c91cef0850
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+Commit mode resolves its canonical Git address and copies its header color before
+calling the neutral Git resource service on the current worker. The plain bytes
+are derived from the same decorated rows used by the source view, retaining
+outline correspondence. Mode selection and UI admission keep their existing owners.
+
 Visible copied source cells use the shared frame arena and Canvas glyph geometry.
 The witness retains both raw ResourceData and sanitized display storage. Unchanged
 storage is exact by identity; sanitized rows validate only the painted prefix.

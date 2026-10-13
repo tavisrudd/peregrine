@@ -13,6 +13,7 @@ mod file_link;
 mod fix_org_links;
 mod folds;
 mod frontend;
+mod git_resource;
 #[cfg(test)]
 mod import_guard;
 mod input_safety;

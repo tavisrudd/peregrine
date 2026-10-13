@@ -373,7 +373,24 @@ fn commit_target_renders_git_show_and_draws_current_line() {
     let output = git(&["rev-parse", "--short", "HEAD"]).output().unwrap();
     let sha = String::from_utf8(output.stdout).unwrap().trim().to_owned();
     let path = crate::mode::git_show_virtual_path(&root, &sha);
-    let (plain, colored) = crate::tui::git_show_content(&path, 80).unwrap();
+    let load_path = path.clone();
+    let loaded = crate::worker::WorkerJob::spawn("Commit fixture", move |_| {
+        Ok(crate::mode::GIT_SHOW_MODE
+            .load_special(&load_path, 80)
+            .unwrap())
+    })
+    .wait_result()
+    .unwrap()
+    .unwrap();
+    let (plain, colored) = (loaded.plain, loaded.styled.unwrap());
+    assert_eq!(
+        plain,
+        colored
+            .iter()
+            .map(|row| format!("{}\n", ov_text::strip_ansi(row)))
+            .collect::<String>()
+            .into_bytes()
+    );
     assert!(String::from_utf8_lossy(&plain).contains("preview fixture"));
     assert!(String::from_utf8_lossy(&plain).contains("record 1999"));
     assert!(colored.iter().any(|line| line.contains("example.txt")));
@@ -383,7 +400,7 @@ fn commit_target_renders_git_show_and_draws_current_line() {
         .output()
         .is_ok_and(|output| output.status.success());
     if delta_available {
-        // The input file is plain text and git_show_content requests
+        // The input file is plain text and commit loading requests
         // --color=never; these escape codes can only come from delta.
         assert!(colored.iter().any(|line| line.contains("\x1b[")));
     } else {

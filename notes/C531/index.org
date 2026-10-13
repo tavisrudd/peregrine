@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C531
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13267-1014-7423-9369-88957b686453
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 16:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C531 — Extract Git revision resource loading
 #+date: 2026-10-12
@@ -56,11 +61,23 @@ of historical and styled resource loading, and plain/styled output parity. Owner
 changes may update the C306 ledger; new-module routing may update AGENTS.md and
 performance.org. Record remaining fallback or cancellation limits on this card.
 
-* TODO Extract Git revision resource loading
+* DONE Extract Git revision resource loading
 :PROPERTIES:
 :ID: org:01a13267-1014-7423-9369-8892df152970
 :ADDED: [2026-10-12 Mon 16:16]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 17:09] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+
+The neutral Git service now owns historical bytes, object probes, commit output,
+delta decoration and typed process errors. The mode-to-TUI Git import exception
+is removed. Existing neutral regressions moved with the service; additional
+coverage checks absent appearance, installed-tool failure, worker deadlines,
+cancellation during a silent child and typed errors across the synchronous hop.
+Plain commit bytes still match the decorated rows used for outlines.
 
 Finish in at most two batches: first define and review the immutable request and
 result boundary; then move the Git and delta implementation and wire all existing
@@ -74,3 +91,59 @@ worker input/output draining and the current fallback behavior. Stop when Git
 loading no longer depends on TUI. Moving external handoff onto a worker remains
 C344; changing resource policy or introducing a generic provider registry is out
 of scope.
+
+Implementation contract: the neutral service accepts resolved repository, revision,
+relative path, width and copied header color together with a WorkerPermit. The
+mode retains canonical commit-address parsing and resolves appearance before
+calling it. The service owns no buffer/window registry, cache or job slot. The
+calling job retains generation, deadline and cancellation; Navigation retains
+publication and replacement. Closing or superseding an open still drops that job.
+
+Historical adapters retain repository search policy and the existing synchronous
+fallback until C344. A fallback worker returns the inner typed io::Result intact,
+so GitFailure still supports short echo and full log reporting. Delta retains the
+shared piped-input runner under the same current worker token and deadline.
+
+Fermi estimate: no rendering, input or per-frame events change. Git and delta
+commands, pipe reads and sanitization passes remain the same. Existing workers
+make the same service calls; legacy synchronous probes add a bounded worker hop.
+Expect a wash in ordinary loading and a small fixed cost on that deferred route.
+
+
+
+Independent resource and runner reviews found no remaining production defect.
+Documentation placement findings are corrected. Formatting, workspace tests,
+warning-free clippy and card checks pass. Real terminal checks at 100 and 54
+columns cover commit body/outline, a file present only in Git history, return
+navigation and unknown-revision echo. Opened screenshots confirm colors and
+layout; the private servers and viewers are stopped.
+
+C344 retains the synchronous historical candidate search, including its temporary
+worker per probe when no worker scope exists. It must move that search into its
+existing open transaction rather than treat this extraction as async admission.
+
+Retained release comparison: control =59ac1f16= and the candidate source in this
+implementation, both built by retain-bin with Rust 1.99.0. The candidate tree
+also contained the foreign [[file:../C516/index.org][C516]] documentation change;
+no foreign Rust change was included. The comparison used bench_ab.run_print and
+its existing perf runner with real Git commit addresses, default faces, CPU 18,
+ASLR disabled, six interleaved rounds including A/A, and six path lengths at
+100 and 54 columns. Every counter was fully enabled.
+
+First commits containing 20,000 and 40,000 records exercised Git show, delta,
+plain/styled conversion and CLI serialization. Each record was
+=record {i:04} = followed by 64 x characters and a newline; author and commit dates
+were fixed at 2000-01-01 UTC. Candidate/control instruction medians were 0.991
+at desktop width and 1.007 at phone width, within the respective A/A ranges
+0.975–1.005 and 0.992–1.038. Output hashes matched at both sizes and widths.
+Corpus SHA-256 values were =12303654587e6b576787e53cc797494b1c4098c57e01377fef5b08280ffe54cf=
+for N and =d6a068a44c24e8ffc0de1b77d0c461bf967c7da7a328b2d1cfa26426ff86f717= for 2N.
+This resolves no performance change. Wall-time ratios were mixed under load
+around 15.3–15.6 and do not establish latency. The earlier 2,000/4,000-record
+comparison had a displaced A/A null and was rejected; increasing the corpus
+reduced that subtraction noise.
+
+The measured workload does not isolate the temporary worker hop in legacy
+synchronous candidate probing; that fixed-cost limitation remains explicit for
+C344. No drawing, input or warm per-frame loops changed, so a source-scroll or
+new allocation harness would not exercise a changed path.

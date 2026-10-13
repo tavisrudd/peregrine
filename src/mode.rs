@@ -940,10 +940,23 @@ impl Special for CommitBuffer {
 
     fn load(&self, path: &Path, width: usize) -> Option<io::Result<LoadedText>> {
         Some(
-            crate::tui::git_show_content(path, width).map(|(plain, styled)| LoadedText {
-                plain,
-                styled: Some(styled),
-            }),
+            git_show_location(path)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))
+                .and_then(|(root, revision)| {
+                    let permit = crate::worker::WorkerPermit::current()
+                        .ok_or_else(|| io::Error::other("commit loading requires a worker"))?;
+                    crate::git_resource::show_commit(
+                        &permit,
+                        root,
+                        revision,
+                        width,
+                        faces::HUNK_HEADER.fg,
+                    )
+                })
+                .map(|(plain, styled)| LoadedText {
+                    plain,
+                    styled: Some(styled),
+                }),
         )
     }
 }

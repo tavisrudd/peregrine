@@ -163,6 +163,11 @@ projection receiver -> provenance check -> compact window capture
   WorkerJob cancellation, deadlines, channels and staged App publication remain
   unchanged. The identity owner is described in
   [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
+- Git resource execution lives in =src/git_resource.rs= under the calling
+  WorkerPermit. The service returns immutable bytes/probes and typed errors;
+  Navigation still owns eligibility, focus and replacement. Historical fallback
+  adapters preserve typed errors across their synchronous worker hop. Their UI
+  blocking debt remains on [[file:../../notes/C344/index.org][C344]].
 - =src/worker.rs=: =WorkerJob=, =LatestWorker= and =WorkerPermit= own cancellable
   background jobs. A long-lived socket pump uses an owner-cancelled service job;
   each resource operation still has a bounded deadline. Stage transfer and host

@@ -121,8 +121,8 @@ mod xref;
 mod zoxide;
 pub(crate) use async_open::run_command;
 use async_open::{
-    prepare_existing_source, prepare_initial_source, prepare_resized_visit, spawn_named, Ended,
-    OpenJob, WorkerJob, WorkerPermit,
+    prepare_existing_source, prepare_initial_source, prepare_resized_visit, spawn_named, OpenJob,
+    WorkerJob, WorkerPermit,
 };
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
@@ -3920,64 +3920,26 @@ fn link_search_root(path: &Path) -> &Path {
         .unwrap_or(path)
 }
 
-/// The short wording for a failed `git show` that git's stderr `message`
-/// explains in a few known ways, in the viewer's words; `None` for any other
-/// failure. `path` is the file asked for at `revision`, if any.
-fn short_git_failure(message: &str, path: Option<&str>, revision: &str) -> Option<String> {
-    if message.contains("does not exist in") || message.contains("exists on disk, but not in") {
-        path.map(|path| format!("{path} not in {revision}"))
-    } else if message.contains("invalid object name")
-        || message.contains("bad revision")
-        || message.contains("unknown revision")
-    {
-        Some(format!("unknown revision {revision}"))
-    } else if message.contains("not a git repository") {
-        Some("not a git repository".to_owned())
-    } else {
-        None
-    }
-}
-
-/// A failed `git show` that [`short_git_failure`] recognised: the echo area
-/// shows `short` (its `Display`), and `full` is git's own text for `*log*`.
-#[derive(Debug)]
-struct GitFailure {
-    short: String,
-    full: String,
-}
-
-impl std::fmt::Display for GitFailure {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.short)
-    }
-}
-
-impl std::error::Error for GitFailure {}
-
-/// The error for a failed `git show` with stderr `stderr`. A recognised
-/// failure is a [`GitFailure`]; any other keeps git's wording.
-fn git_failure(stderr: &[u8], path: Option<&str>, revision: &str) -> io::Error {
-    let full = format!("git show failed: {}", ov_text::external_message(stderr));
-    match short_git_failure(&full, path, revision) {
-        Some(short) => io::Error::other(GitFailure { short, full }),
-        None => io::Error::other(full),
-    }
-}
-
 /// Show a failed link in the echo area. When git failed in a way the echo
 /// shortens, git's full text goes to `*log*`; only failures the user sees
 /// are logged, never those of background previews.
 fn report_link_failure(nav: &mut Navigation, messages: &mut MessageLog, error: &io::Error) {
     if let Some(failure) = error
         .get_ref()
-        .and_then(|inner| inner.downcast_ref::<GitFailure>())
+        .and_then(|inner| inner.downcast_ref::<crate::git_resource::GitFailure>())
     {
         messages.push_error(failure.full.clone());
     }
     nav.echo(format!("Link failed: {error}"));
 }
 
-fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
+/// Keep the legacy synchronous route until C344 moves link resolution onto
+/// its open worker. Preserve the inner typed error across the worker hop.
+fn with_historical_file<T: Send + 'static>(
+    path: &Path,
+    revision: &str,
+    read: impl FnOnce(&WorkerPermit, &Path, &Path, &str) -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
     let root = link_search_root(path);
     let relative = path.strip_prefix(root).map_err(|_| {
         io::Error::new(
@@ -3985,51 +3947,28 @@ fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
             "file-rev path is outside its repository",
         )
     })?;
-    let object = format!("{revision}:{}", relative.display());
-    let mut command = Command::new("git");
-    command.arg("-C").arg(root).args(["show", &object]);
-    let output = run_command(
-        &mut command,
-        None,
-        Instant::now() + GIT_DEADLINE,
-        None,
-        |_| true,
-    )?;
-    if output.ended == Ended::TimedOut {
-        return Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "git show exceeded its deadline",
-        ));
+    if let Some(permit) = WorkerPermit::current() {
+        return read(&permit, root, relative, revision);
     }
-    if !output.success() {
-        return Err(git_failure(
-            &output.stderr,
-            Some(&relative.display().to_string()),
-            revision,
-        ));
-    }
-    Ok(output.stdout)
+    let (root, relative, revision) = (root.to_owned(), relative.to_owned(), revision.to_owned());
+    WorkerJob::spawn("Historical Git resource", move |permit| {
+        Ok(read(permit, &root, &relative, &revision))
+    })
+    .wait_result()
+    .map_err(io::Error::other)?
+}
+
+fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
+    with_historical_file(path, revision, crate::git_resource::file_bytes)
 }
 
 fn historical_file_exists(path: &Path, revision: &str) -> bool {
-    let root = link_search_root(path);
-    let Ok(relative) = path.strip_prefix(root) else {
-        return false;
-    };
-    let object = format!("{revision}:{}", relative.display());
-    let mut command = Command::new("git");
-    command
-        .arg("-C")
-        .arg(root)
-        .args(["cat-file", "-e", &object]);
-    run_command(
-        &mut command,
-        None,
-        Instant::now() + GIT_DEADLINE,
-        None,
-        |_| true,
-    )
-    .is_ok_and(|output| output.success())
+    with_historical_file(path, revision, |permit, root, relative, revision| {
+        Ok(crate::git_resource::file_exists(
+            permit, root, relative, revision,
+        ))
+    })
+    .unwrap_or(false)
 }
 
 /// The error for a link whose target is a directory. The reason comes first,
@@ -4150,128 +4089,6 @@ fn load_buffer_text(
             format!("{} does not exist", display_home_path(&link.path)),
         ))
     }
-}
-
-/// Environment variables that let a user turn on delta features which break
-/// the row layout (side-by-side, line numbers, hyperlinks, navigate markers)
-/// even with `--no-gitconfig`.
-const DELTA_LAYOUT_ENV: [&str; 3] = ["DELTA_FEATURES", "DELTA_NAVIGATE", "DELTA_PAGER"];
-
-/// Deadline for each `git` or `delta` run behind a view. These runs pass no
-/// cancel flag of their own: on a worker thread `run_command` also obeys the
-/// running job's cancellation and deadline, so cancelling an open kills them.
-const GIT_DEADLINE: Duration = Duration::from_secs(10);
-
-fn delta_command(width: usize) -> Command {
-    let mut command = Command::new("delta");
-    command.args([
-        // Ignore the user's [delta] gitconfig: hyperlinks, side-by-side
-        // and line numbers would break the row layout.
-        "--no-gitconfig",
-        "--paging=never",
-        "--width",
-        &width.max(20).to_string(),
-    ]);
-    // Delta's default file and hunk header colour is dark blue, unreadable
-    // here; keep its underline and box decorations in the viewer's colour.
-    if let Some([r, g, b]) = faces::HUNK_HEADER.fg {
-        let style = format!("#{r:02x}{g:02x}{b:02x}");
-        for (option, value) in [
-            ("--file-style", style.clone()),
-            ("--hunk-header-file-style", style.clone()),
-            ("--hunk-header-line-number-style", style.clone()),
-            ("--file-decoration-style", format!("{style} ul")),
-            ("--hunk-header-decoration-style", format!("{style} box")),
-        ] {
-            command.arg(option).arg(value);
-        }
-    }
-    for name in DELTA_LAYOUT_ENV {
-        command.env_remove(name);
-    }
-    command
-}
-
-pub(crate) fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
-    let (root, sha) = crate::mode::git_show_location(path)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))?;
-    let mut command = Command::new("git");
-    command.arg("-C").arg(root).args([
-        "show",
-        "--no-ext-diff",
-        "--format=fuller",
-        "--color=never",
-        &format!("--stat={}", width.max(40)),
-        "--patch",
-        sha,
-    ]);
-    let mut shown = run_command(
-        &mut command,
-        None,
-        Instant::now() + GIT_DEADLINE,
-        None,
-        |_| true,
-    )?;
-    if shown.ended == Ended::TimedOut {
-        return Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "git show exceeded its 10s deadline",
-        ));
-    }
-    if !shown.success() {
-        return Err(git_failure(&shown.stderr, None, sha));
-    }
-    ov_text::sanitize_bytes(&mut shown.stdout);
-    let shown = Arc::new(shown.stdout);
-    let colored = match colorize_with_delta(delta_command(width), Arc::clone(&shown))? {
-        Some(colored) => colored,
-        // Without delta the commit still shows, uncolored.
-        None => String::from_utf8_lossy(&shown)
-            .lines()
-            .map(str::to_owned)
-            .collect(),
-    };
-    let mut plain = String::new();
-    for row in &colored {
-        plain.push_str(&ov_text::strip_ansi(row));
-        plain.push('\n');
-    }
-    Ok((plain.into_bytes(), colored))
-}
-
-/// Pipe `input` through `delta` (as [`delta_command`] builds it) under a
-/// deadline and return its rows, or `None` when delta is not installed.
-fn colorize_with_delta(mut delta: Command, input: Arc<Vec<u8>>) -> io::Result<Option<Vec<String>>> {
-    // `run_command` feeds the input from its own thread while draining the
-    // output, so a large commit cannot fill delta's pipe and deadlock.
-    let rendered = match run_command(
-        &mut delta,
-        Some(input),
-        Instant::now() + GIT_DEADLINE,
-        None,
-        |_| true,
-    ) {
-        Ok(rendered) => rendered,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    if rendered.ended == Ended::TimedOut {
-        return Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "delta exceeded its 10s deadline",
-        ));
-    }
-    if !rendered.success() {
-        return Err(io::Error::other(ov_text::external_message(
-            &rendered.stderr,
-        )));
-    }
-    Ok(Some(
-        String::from_utf8_lossy(&rendered.stdout)
-            .lines()
-            .map(str::to_owned)
-            .collect(),
-    ))
 }
 
 #[cfg(test)]
@@ -4549,25 +4366,7 @@ fn historical_object_is_tree(
             display_home_path(path)
         )
     })?;
-    let object = format!("{revision}:{}", relative.display());
-    let mut command = Command::new("git");
-    command
-        .arg("-C")
-        .arg(root)
-        .args(["cat-file", "-t", &object]);
-    let output = run_command(
-        &mut command,
-        None,
-        Instant::now() + GIT_DEADLINE,
-        None,
-        |_| true,
-    )
-    .map_err(|error| error.to_string())?;
-    if output.ended == Ended::TimedOut {
-        return Err("git cat-file exceeded its deadline".to_owned());
-    }
-    permit.check()?;
-    Ok(output.success() && output.stdout.starts_with(b"tree\n"))
+    crate::git_resource::object_is_tree(permit, root, relative, revision)
 }
 
 /// Continue the established document or source route after classification.

@@ -1,7 +1,8 @@
 #+title: Controller resource providers
-#+routes: src/frontend.rs src/frontend/* src/loading.rs src/tui/frontend.rs
+#+routes: src/frontend.rs src/frontend/* src/loading.rs src/git_resource.rs src/tui/frontend.rs
 
-This area owns registered resource addresses and immutable loading envelopes.
+This area owns registered resource addresses, Git resource reads and immutable
+loading envelopes.
 It does not own buffer interpretation, window state or command execution.
 
 * Modules
@@ -9,6 +10,11 @@ It does not own buffer interpretation, window state or command execution.
 :ID: org:01a11a9a-34af-703e-9964-d272519772e2
 :ADDED: [2026-10-08 Thu 01:21]
 :END:
+- =src/git_resource.rs= owns historical file reads and probes, commit output and
+  delta decoration. Callers supply resolved repository/revision/path facts, width,
+  copied header color and the current WorkerPermit. It has no mode or TUI imports,
+  mutable cache or UI publication authority. The canonical commit address grammar
+  stays in the mode loader; repository search policy stays in navigation.
 - =src/frontend.rs= exposes the current connection and generic resource routing.
 - =src/frontend/protocol.rs= validates provider registration, bounded protocol
   records and resource addresses. Schemes are controller data; cards and lane
@@ -167,3 +173,19 @@ original under the same absolute operation deadline. Self-reference and nested
 context are rejected. Generated resource origins remain absent; original
 metadata never lends its source positions to packet text. Source =mtime_ns=
 is optional metadata, separate from a disk freshness stamp.
+
+* Git resource execution
+:PROPERTIES:
+:ID: org:01a13283-ae98-71d9-8f8d-7c61cc990062
+:ADDED: [2026-10-12 Mon 16:47]
+:END:
+Git resource work retains its calling job's generation, cancellation and deadline.
+No result replaces a buffer directly. Git commands use the permit; delta uses the
+shared piped-input runner in that same worker scope, retaining simultaneous input
+and output draining. Missing delta falls back to plain rows; present delta failures
+remain errors. Typed Git failures retain short display text and full diagnostic
+text for the viewer's existing reporting adapter.
+
+Legacy historical-link adapters synchronously await a bounded worker when no
+worker scope exists. This preserves their current blocking behavior; moving that
+admission off the UI thread remains on [[file:../../notes/C344/index.org][C344]].

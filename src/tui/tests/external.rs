@@ -139,44 +139,9 @@ fn a_stdin_buffer_resolves_relative_links_against_its_directory() {
 }
 
 #[test]
-fn missing_delta_falls_back_to_plain_rows() {
-    use std::{process::Command, sync::Arc};
-    let missing = Command::new("/nonexistent/ov-delta");
-    let input = Arc::new(b"commit abc\n+added line\n".repeat(20_000));
-    assert_eq!(
-        crate::tui::colorize_with_delta(missing, Arc::clone(&input)).unwrap(),
-        None
-    );
-    let cat = Command::new("cat");
-    let rows = crate::tui::colorize_with_delta(cat, input)
-        .unwrap()
-        .unwrap();
-    assert_eq!(rows.len(), 40_000);
-    assert_eq!(rows[1], "+added line");
-}
-
-#[test]
-fn git_failures_read_short_and_unknown_ones_keep_gits_words() {
-    let missing = b"fatal: path 'a/b.org' does not exist in 'c18f656'\n";
-    let error = crate::tui::git_failure(missing, Some("a/b.org"), "c18f656");
-    assert_eq!(error.to_string(), "a/b.org not in c18f656");
-    let unknown = b"fatal: invalid object name '0000000'.\n";
-    let error = crate::tui::git_failure(unknown, Some("a.org"), "0000000");
-    assert_eq!(error.to_string(), "unknown revision 0000000");
-    let error = crate::tui::git_failure(unknown, None, "0000000");
-    assert_eq!(error.to_string(), "unknown revision 0000000");
-    let none = b"fatal: not a git repository (or any parent up to mount point /)\nStopping.\n";
-    let error = crate::tui::git_failure(none, Some("a.org"), "HEAD");
-    assert_eq!(error.to_string(), "not a git repository");
-    let other = b"error: something odd\n";
-    let error = crate::tui::git_failure(other, Some("a.org"), "HEAD");
-    assert_eq!(error.to_string(), "git show failed: error: something odd");
-}
-
-#[test]
 fn a_shown_git_failure_logs_gits_full_text_and_echoes_the_short_one() {
     let stderr = b"fatal: path 'a/b.org' does not exist in 'c18f656'\n";
-    let error = crate::tui::git_failure(stderr, Some("a/b.org"), "c18f656");
+    let error = crate::git_resource::git_failure(stderr, Some("a/b.org"), "c18f656");
     let path = Path::new("/srv/notes/a.org");
     let app = App::from_document(
         &crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* One\n", path),
@@ -198,44 +163,33 @@ fn a_shown_git_failure_logs_gits_full_text_and_echoes_the_short_one() {
     );
     // Any other failure adds nothing but the echo.
     let mut messages = crate::tui::message_log::MessageLog::default();
-    let other = crate::tui::git_failure(b"error: odd\n", None, "HEAD");
+    let other = crate::git_resource::git_failure(b"error: odd\n", None, "HEAD");
     crate::tui::report_link_failure(&mut nav, &mut messages, &other);
     assert_eq!(messages.entries().count(), 0);
 }
 
 #[test]
-fn delta_ignores_user_features_from_the_environment() {
-    let command = crate::tui::delta_command(80);
-    let removed: Vec<_> = command
-        .get_envs()
-        .filter(|(_, value)| value.is_none())
-        .map(|(name, _)| name.to_owned())
-        .collect();
-    for name in ["DELTA_FEATURES", "DELTA_NAVIGATE", "DELTA_PAGER"] {
-        assert!(removed.iter().any(|removed| removed == name), "{name}");
-    }
-    assert!(command.get_args().any(|arg| arg == "--no-gitconfig"));
-}
-
-#[test]
-fn delta_hunk_headers_use_the_hunk_header_face() {
-    let args: Vec<_> = crate::tui::delta_command(80)
-        .get_args()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
-    let [r, g, b] = crate::tui::faces::HUNK_HEADER.fg.unwrap();
-    let colour = format!("#{r:02x}{g:02x}{b:02x}");
-    for option in [
-        "--hunk-header-line-number-style",
-        "--hunk-header-file-style",
-        "--file-style",
-    ] {
-        let at = args.iter().position(|arg| arg == option).unwrap();
-        assert_eq!(args[at + 1], colour, "{option}");
-    }
-    let at = args
-        .iter()
-        .position(|arg| arg == "--hunk-header-decoration-style")
+fn synchronous_historical_adapter_preserves_typed_git_failure() {
+    assert!(crate::worker::WorkerPermit::current().is_none());
+    let error = crate::tui::with_historical_file(
+        Path::new("fixture.org"),
+        "c18f656",
+        |permit, _, _, revision| {
+            permit.check().unwrap();
+            assert!(crate::worker::WorkerPermit::current().is_some());
+            Err::<(), _>(crate::git_resource::git_failure(
+                b"fatal: path 'fixture.org' does not exist in 'c18f656'\n",
+                Some("fixture.org"),
+                revision,
+            ))
+        },
+    )
+    .unwrap_err();
+    assert_eq!(error.to_string(), "fixture.org not in c18f656");
+    let failure = error
+        .get_ref()
+        .unwrap()
+        .downcast_ref::<crate::git_resource::GitFailure>()
         .unwrap();
-    assert_eq!(args[at + 1], format!("{colour} box"));
+    assert!(failure.full.contains("fatal: path 'fixture.org'"));
 }

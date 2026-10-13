@@ -169,6 +169,14 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Buffer retention, global marks, log and file observation | SessionRuntime                                  | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                        |
 | Launch filesystem defaults                               | SessionRuntime and immutable generated resource | Captured once; opening, refresh and file/mark previews preserve directory policy independently of physical origins. |
 
+[[file:../C531/index.org][Git resource loading]] moves process and typed-error
+construction to a neutral service. The calling WorkerJob retains generation,
+deadline and cancellation. Requests contain resolved repository/revision/path
+facts and copied appearance only; the service has no mutable UI or cache owner.
+Navigation retains buffer admission and close/replacement, and the viewer retains
+short echo/full log disposition. Legacy synchronous probes preserve this typed
+result across a worker hop; their asynchronous admission remains on C344.
+
 [[file:../C525/index.org][Other-window link opening]] retains accepted parked-view runtime and projection
 witnesses in the existing frame display owner. Only successful presentation
 commits them. They reuse the cursor model's identity, geometry, top, layout,
