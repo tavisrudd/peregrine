@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C179
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C66 agent 2026-09-29: App::update_hover and SourceView::update_hover are two copies
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f09e-9292-7514-96f5-72156b990870
 :ADDED:    [2026-09-29 Tue 21:41]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 23:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C179 — Shared hover state and link activation
 #+date: 2026-09-29
@@ -25,7 +30,7 @@ target echo and clear-on-scroll behavior. Hover belongs to the window over a
 buffer link-hit capability; modes supply positions, while one shared owner
 maintains state and lifetime.
 
-[[file:notes/C145/index.org][C145]] transfers its duplicate hover-state contract
+[[file:../C145/index.org][C145]] transfers its duplicate hover-state contract
 here. Document and source click activation also repeat web, ID, file and
 internal routing. Keep hover and activation as separate tasks using the same
 link-hit capability and named command dispatch.
@@ -48,13 +53,55 @@ origin, search and landing options. Verify both providers with regression
 and desktop/phone terminal checks; retain performance/allocation evidence.
 Hover and activation land separately.
 
-* TODO Merge the hover copies
+* DONE Merge the hover copies
 :PROPERTIES:
 :ID:       org:01a0f09e-92a3-7f52-8729-feb4fbaa553a
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 23:24] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
-Write hover once against a link-hit trait and delete the copies.
+Use the existing LinkHover and lent HoverState contracts. One reducer consumes
+small borrowed hit facts and owns span/echo transitions, allocating target text
+only when the hover changes. Adapters supply coordinates, target fragments and
+an explicit miss/leave policy. Preserve document pointer retention for projection
+revalidation, source inside/outside clearing differences, focus/header clearing
+and click refresh. FrameInput remains the pointer-window authority.
+
+The shared reducer consumes borrowed hit spans and target fragments, including
+anchor prefix facts. Both facades retain their existing window-owned fields;
+FrameInput retains pointer-window and focus routing. Source scroll leave and
+inside-body misses keep their distinct echo policies through explicit options.
+Unchanged hover allocates nothing. Source repaint now observes echo changes as
+well as span changes, so a restored hover target can replace a later notice or
+changed target at the same painted span immediately.
+
+Independent review passed. Existing warm document/source hover allocation
+regressions pass, and the source test covers same-span target/echo changes and
+later-notice clearing policy. Formatting, workspace tests and clippy pass.
+Core event, link-preview and generated/header-link checks passed at widths 100
+and 54. Opened private-terminal screenshots confirmed body/header backgrounds,
+peer hover, focus changes, source scroll clearing and click navigation.
+
+The hover release comparison used clean =bbd463e1= control, Rust 1.99 on both
+arms, six rotating control/candidate/A-A orders, six frozen corpus layouts,
+ASLR disabled and core 18 with all counters fully enabled. Decorated print
+parity passed. Median candidate/control instruction ratios were 1.00000 at
+width 100 and 0.99991 at width 54, against A-A medians 1.00009 and 1.00003.
+Frozen-source arrow/page/wheel parity passed without harness failures; frame
+medians were 25–34 microseconds, with candidate differences at most one
+microsecond. Occasional cold syntax-worker misses appeared in both arms.
+
+This comparison checks collateral print/draw costs, not hover target-comparison
+CPU cost. Hover acceptance rests on zero-allocation unchanged motion and the
+real-terminal pointer, header, preview and focus checks. No performance win is
+claimed. Reproduce with the [[file-rev:bbd463e1:scripts/bench_ab.py][comparison script]],
+frozen [[file-rev:bbd463e1:tests/corpus/performance.org][performance corpus]] and
+[[file-rev:c6416e1d:src/tui.rs][source scroll fixture]], retaining control and this
+hover batch's code commit. The card retains this same clean control for activation.
 
 * TODO Shared link activation
 :PROPERTIES:
@@ -98,3 +145,40 @@ than re-hit-testing or copying its open pipeline. C536 consumes the settled hove
 and activation readiness contract. Refine this card into bounded hover and
 activation batches before activation; source/document link facts answer small
 questions and one generic operation owns the effects.
+
+Groomed [2026-10-12 Mon] against the current C344 transaction work. C145's
+transfer card exists; the relative link above now resolves from this card.
+No user decision blocks either batch. C344 must close first so activation can
+reuse its permit-bound file resolver, editor handoff and guarded open admission.
+
+- Hover batch :: =App::update_hover_in=, =SourceView::update_hover= and
+  =SourceView::clear_hover= still update separate =hovered_link= tuples and
+  transient echoes. =buffer::LinkHover= already owns shared clearing through
+  a lent =HoverState=; =FrameInput= already chooses the addressed window and
+  ends hover on focus, wheel, divider and overlay transitions. Extend that
+  capability with one shared hover transition over the view's presented body
+  hit fact. Each view supplies only its coordinate translation and link span;
+  the reducer requests a target only after detecting a changed span or echo,
+  then owns state, echo replacement and change
+  detection. Keep header hover and frame echo priority with their present
+  owners. The App target is generated from prepared text, so defer that
+  allocation until the span or transient echo changes. Preserve the source
+  view's rule that leaving a link does not erase an unrelated message.
+  Painting reads the same per-window hover record in both views; generated
+  document buffers use the same App capability. Cover unchanged-motion zero
+  allocation, hover into a parked window, focus/scroll/overlay clearing,
+  click refresh and projection invalidation at both terminal widths.
+- Activation batch :: =LineLinks= and =PresentedLinks= already supply selected
+  targets; C433/C525 already guard presented pointer facts and other-window
+  focus/replay. C344 supplies file resolution, external handoff and guarded
+  worker completion. Keep those owners. Replace the remaining parallel
+  =resolve_source_link=/=resolve_document_link= and activation choices with
+  one selected-link operation carrying explicit physical origin, prepared
+  offset or source-search intent, and current/other-window placement. Modes
+  answer only link facts and local target queries. Same-preparation document
+  landing remains pure; source local search retains its existing landing
+  behavior; URLs, unsupported schemes, controller resources and directory
+  targets keep their current policy. Do not re-hit-test a captured C525 link
+  or introduce a second open pipeline. Test Org, Markdown, source and generated
+  links by Enter and pointer, including stale provider/focus rejection and
+  external stubs, then compare the affected warm path.

@@ -491,13 +491,15 @@ wake. Tree-only views and viewport previews always answer with point.
   Link hover follows the pointer into any window, as Emacs's =mouse-face=
   does: motion over another window clears the selected window's hover
   (=pointer_left=) and asks that window's view to hover the link under the
-  pointer (=buffer::LinkHover=, which both views implement over the hover
-  update their own mouse paths use, and through which =pointer_window=
-  clears; clearing is one default method over the =HoverState= each view
-  lends, and the source view maps the pointer to link columns with one
-  helper, =link_pointer=, in both paths; motion over the link already
-  hovered and echoed returns before building the echo text, so it allocates
-  nothing); =FrameInput::hover_window= names the window holding it, and
+  pointer (=buffer::LinkHover=, through which =pointer_window= clears). Both views
+  lend existing window fields to one =HoverState= reducer. Borrowed =HoverFact=
+  spans and target fragments supply the update; unchanged transient target echo
+  returns before allocation, including anchors. Explicit miss options preserve
+  document echo replacement and source no-hit notice retention. Source geometry
+  leave clears only an echo still owned by its prior target; focus/header clearing
+  keeps the shared transient-message rule. Echo-only changes request repaint.
+  Source maps the pointer to link columns with one =link_pointer= helper;
+  =FrameInput::hover_window= names the window holding it, and
   the echo area shows its target (=other_hover_echo=) ahead of the selected
   view's message. =SessionRuntime::pointer_at=, run first on every mouse
   event, ends that hover once the pointer is elsewhere, the wheel ends it,

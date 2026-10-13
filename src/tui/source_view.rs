@@ -2921,7 +2921,14 @@ impl SourceView {
 
     /// The link under the pointer in local input coordinates, if any.
     fn link_hit_at(&self, mouse: crossterm::event::MouseEvent) -> Option<&LinkHit> {
-        self.visible_links.iter().find(|hit| {
+        Self::link_hit_at_in(&self.visible_links, mouse)
+    }
+
+    fn link_hit_at_in(
+        visible_links: &[LinkHit],
+        mouse: crossterm::event::MouseEvent,
+    ) -> Option<&LinkHit> {
+        visible_links.iter().find(|hit| {
             hit.row == mouse.row as usize && (hit.start..hit.end).contains(&(mouse.column as usize))
         })
     }
@@ -2929,40 +2936,36 @@ impl SourceView {
     /// The one hover update: the link under the pointer (or none) is
     /// highlighted and its target, which a labelled link hides, echoed.
     /// Motion and clicks both call it.
-    fn update_hover(&mut self, mouse: crossterm::event::MouseEvent) {
-        let hit = self.link_hit_at(mouse);
-        let hovered = hit.map(|hit| (hit.row, hit.start, hit.end));
-        // Motion over the link already hovered and echoed builds no echo
-        // text.
-        if hit.is_some_and(|hit| {
-            hovered == self.hovered_link
-                && self
-                    .echo_message
-                    .as_ref()
-                    .is_some_and(|echo| echo.kind() == EchoKind::Transient && **echo == *hit.target)
-        }) {
-            return;
+    fn update_hover(&mut self, mouse: crossterm::event::MouseEvent) -> bool {
+        let fact = Self::link_hit_at_in(&self.visible_links, mouse).map(|hit| buffer::HoverFact {
+            span: (hit.row, hit.start, hit.end),
+            target: &hit.target,
+            anchor: false,
+        });
+        buffer::HoverState {
+            link: &mut self.hovered_link,
+            header: &mut self.header,
+            echo: &mut self.echo_message,
         }
-        let target = hit.map(|hit| Echo::transient(hit.target.clone()));
-        if hovered.is_some() || self.hovered_link.is_some() {
-            self.echo_message = target;
-        }
-        self.hovered_link = hovered;
+        .update(fact, buffer::HoverMiss::OnlyWhenHovered)
     }
 
     /// Drop the hover once the text moves under the pointer, and its echoed
     /// target unless a later message has replaced it.
-    fn clear_hover(&mut self) {
-        let Some((row, start, end)) = self.hovered_link.take() else {
-            return;
+    fn clear_hover(&mut self) -> bool {
+        let Some((row, start, end)) = self.hovered_link else {
+            return false;
         };
         let echoed = self.visible_links.iter().any(|hit| {
             (hit.row, hit.start, hit.end) == (row, start, end)
                 && self.echo_message.as_deref() == Some(hit.target.as_str())
         });
-        if echoed {
-            self.echo_message = None;
+        buffer::HoverState {
+            link: &mut self.hovered_link,
+            header: &mut self.header,
+            echo: &mut self.echo_message,
         }
+        .leave(echoed)
     }
 
     fn header_mouse(
@@ -6131,12 +6134,10 @@ impl buffer::LinkHover for SourceView {
         {
             return self.clear_link_hover();
         }
-        let before = self.hovered_link;
         match link_pointer(mouse, layout, target) {
             Some(mouse) => self.update_hover(mouse),
             None => self.clear_hover(),
         }
-        before != self.hovered_link
     }
     fn hover_state(&mut self) -> buffer::HoverState<'_> {
         buffer::HoverState {
@@ -7736,6 +7737,30 @@ mod tests {
         let (text, kind) = view.echo().unwrap();
         log.note_echo(text, kind);
         assert_eq!(log.entries().count(), 1);
+        view.clear_hover();
+        assert_eq!(view.echo_message(), Some("No nested symbols"));
+        assert!(view.hovered_link.is_none());
+        view.update_hover(MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: 20,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(view.echo_message(), Some("No nested symbols"));
+        view.update_hover(MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: 9,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+        view.set_echo_message("Later notice".to_owned());
+        view.update_hover(MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: 20,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(view.echo_message(), None);
     }
 
     #[test]
@@ -12098,6 +12123,16 @@ mod tests {
         });
         assert_eq!(allocations, 0);
         assert_eq!(view.link_hover_echo(), Some("file:o.org"));
+        view.set_echo_message("Later notice".to_owned());
+        assert!(view.hover_link(on.event, layout, on.target));
+        assert_eq!(view.link_hover_echo(), Some("file:o.org"));
+        assert!(!view.hover_link(on.event, layout, on.target));
+        view.visible_links[0].target = "file:new.org".to_owned();
+        assert!(view.hover_link(on.event, layout, on.target));
+        assert_eq!(view.link_hover_echo(), Some("file:new.org"));
+        assert!(!view.hover_link(on.event, layout, on.target));
+        view.visible_links[0].target = "file:o.org".to_owned();
+        assert!(view.hover_link(on.event, layout, on.target));
         let off = routed(14);
         assert!(view.hover_link(off.event, layout, off.target));
         assert_eq!(view.link_hover_echo(), None);

@@ -28,6 +28,79 @@ pub(super) struct HoverState<'a> {
     pub(super) echo: &'a mut Option<super::message_log::Echo>,
 }
 
+/// A painted link without an owned target. Anchors prepend `#` only when a
+/// changed hover needs an echo, so unchanged pointer motion stays allocation-free.
+pub(super) struct HoverFact<'a> {
+    pub(super) span: (usize, usize, usize),
+    pub(super) target: &'a str,
+    pub(super) anchor: bool,
+}
+
+impl HoverFact<'_> {
+    fn matches_echo(&self, echo: &str) -> bool {
+        let echo = if self.anchor {
+            echo.strip_prefix('#')
+        } else {
+            Some(echo)
+        };
+        echo == Some(self.target)
+    }
+
+    fn target_text(&self) -> String {
+        let mut target = String::with_capacity(self.target.len() + usize::from(self.anchor));
+        if self.anchor {
+            target.push('#');
+        }
+        target.push_str(self.target);
+        target
+    }
+}
+
+/// A body miss replaces echo in document windows, while source windows leave
+/// an unrelated echo alone when no link had been hovered.
+pub(super) enum HoverMiss {
+    ReplaceEcho,
+    OnlyWhenHovered,
+}
+
+impl HoverState<'_> {
+    /// One update for every displayed body or candidate link. The target is
+    /// materialized only when the span or actual transient target changes.
+    pub(super) fn update(&mut self, fact: Option<HoverFact<'_>>, miss: HoverMiss) -> bool {
+        let Some(fact) = fact else {
+            if matches!(miss, HoverMiss::OnlyWhenHovered) && self.link.is_none() {
+                return false;
+            }
+            let changed = self.link.is_some() || self.echo.is_some();
+            *self.link = None;
+            *self.echo = None;
+            return changed;
+        };
+        if *self.link == Some(fact.span)
+            && self.echo.as_ref().is_some_and(|echo| {
+                echo.kind() == super::message_log::EchoKind::Transient && fact.matches_echo(echo)
+            })
+        {
+            return false;
+        }
+        *self.link = Some(fact.span);
+        *self.echo = Some(super::message_log::Echo::transient(fact.target_text()));
+        true
+    }
+
+    /// Leaving source body geometry drops its link span and clears only an
+    /// echo still owned by that target; a later message keeps its authority.
+    pub(super) fn leave(&mut self, target_still_echoed: bool) -> bool {
+        if self.link.take().is_none() {
+            return false;
+        }
+        if target_still_echoed {
+            *self.echo = None;
+        }
+        true
+    }
+}
+
 /// Link hover, Emacs's `mouse-face` and `help-echo`: the link under the
 /// pointer is highlighted and its target echoed, in whichever window the
 /// pointer is over, selected or not. The frame decides which window the

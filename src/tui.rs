@@ -2110,24 +2110,22 @@ impl App {
     /// Returns true when the highlight or the echo changed.
     fn update_hover_in(&mut self, mouse: MouseEvent, body: Option<window::InputRegion>) -> bool {
         self.hover_pointer = Some(mouse);
-        let span = self.link_span_at_in(mouse, body);
-        let hovered = span.map(|hit| (hit.row, hit.start, hit.end));
-        // Motion over the link already hovered and echoed changes nothing,
-        // and builds no echo text.
-        if hovered.is_some()
-            && hovered == self.hovered_link
-            && self
-                .echo_message
-                .as_ref()
-                .is_some_and(|echo| echo.kind() == EchoKind::Transient)
-        {
-            return false;
+        let fact = self
+            .link_span_at_in(mouse, body)
+            .map(|hit| buffer::HoverFact {
+                span: (hit.row, hit.start, hit.end),
+                target: self
+                    .source
+                    .get(hit.drawn.target.0..hit.drawn.target.1)
+                    .unwrap_or(""),
+                anchor: hit.drawn.anchor,
+            });
+        buffer::HoverState {
+            link: &mut self.hovered_link,
+            header: &mut self.header,
+            echo: &mut self.echo_message,
         }
-        let next = span.map(|hit| Echo::transient(self.link_hit(hit).target));
-        let changed = self.echo_message != next || self.hovered_link != hovered;
-        self.echo_message = next;
-        self.hovered_link = hovered;
-        changed
+        .update(fact, buffer::HoverMiss::ReplaceEcho)
     }
 
     #[cfg(test)]

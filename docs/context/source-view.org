@@ -198,6 +198,10 @@ document facade. Resize continues to retain source caches and native owners.
   shared frame routing. Visible body link hits and hover spans are stored in
   window coordinates, so drawing and hit testing do not depend on the
   terminal origin; search-result link hits use frame-panel coordinates.
+  Body and candidate hover lend their existing fields and borrowed target facts
+  to the shared HoverState reducer. No-hit motion without an old hover preserves
+  another message; leaving body geometry clears only its still-owned target echo.
+  Span or echo changes request repaint, while unchanged motion allocates nothing.
 - Native panel Frame input bypasses header/body-link interception, including
   after current search state closes. Closed state ignores clicks but preserves
   ordinary unbounded wheel scrolling. Isearch hover/link activation is eligible
