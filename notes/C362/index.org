@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C362
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C360 implementer, 2026-10-05: M-x dispatch keeps its own copy of command routing beside key dispatch; survey and kill-buffer route through synthetic key events
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-13 Tue 00:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-13 Tue 08:31]
+  Note: 605fbc0c
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -86,6 +90,7 @@ kill/bury/store, survey, entries, mode switches and async replay order.
 :ID: org:01a135d4-c267-75b8-ae79-1a4d4cc78f4a
 :ADDED: [2026-10-13 Tue 08:14]
 :END:
+The implementation is [[file-rev:605fbc0c:src/tui.rs][605fbc0c]].
 Keys and accepted M-x commands use one command match with explicit key, palette
 or internal invocation origin. Palette acceptance closes its panel before
 checking the current window/runtime and command availability. The old palette
@@ -100,7 +105,8 @@ Named drawer and child-fold commands use the existing viewport plan and worker
 for large documents. Shared tree motion and query editing reuse one operation
 implementation, preserving tree synchronization, Unicode edits and rebinding.
 
-The user's 2026-10-13 paging decision removes C-v and M-v defaults in both window
+The [[file-rev:605fbc0c:docs/window-and-position-plan-2026-09-28.org::decision-paging-defaults][2026-10-13 paging decision]]
+removes C-v and M-v defaults in both window
 and minibuffer maps. PageDown, PageUp and named half-page commands remain.
 Physical page bursts retain their existing ramp, and named motions reset the
 same recenter cycle as keys. [[file:../C72/index.org][The earlier paging card]]
@@ -133,7 +139,7 @@ whole-document stage regression permits the existing bounded preview and
 canonical intent publication, while proving that main-window reflow is deferred.
 
 The retained release comparison uses clean control e73a907b and the production
-code in this change, both built with Rust 1.99.0 through retain-bin.sh --tests.
+code in 605fbc0c, both built with Rust 1.99.0 through retain-bin.sh --tests.
 The candidate was dirty; notes/C516/index.org was the only foreign file and
 has no runtime effect. Source stayed frozen during retention and measurement.
 Six rotating control/candidate/A/A rounds used core 18, ASLR off, fully enabled
