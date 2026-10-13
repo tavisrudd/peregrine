@@ -6,7 +6,7 @@ programs (the editor, suspend and the URL opener). Read it before any change to 
 the editor handoff, suspend, URL opening or the CLI output modes.
 
 * Modules
-- =src/headless.rs=: tree, source-outline and zoom output over immutable document
+- [[file-rev:dea493ad:src/headless.rs][src/headless.rs]]: tree, source-outline and zoom output over immutable document
   and source facts. It uses shared target selection and =render::outline_rows=
   without constructing App, SourceView or companion state. CLI supplies output
   style and the tree ID face. Tree loading requests canonical structural facts;

@@ -42,7 +42,7 @@ replaced input. Supersession, focus changes and closed owners reject old work.
 URL, editor and unsupported-link policies retain the origin.
 
 * Modules
-- =src/target_selection.rs=: shared immutable heading, ID, anchor, code-reference
+- [[file-rev:dea493ad:src/target_selection.rs][src/target_selection.rs]]: shared immutable heading, ID, anchor, code-reference
   and source-symbol queries. =HeadingQuery= owns the depth and orderless predicate;
   callers retain their existing visibility and path facts. =PreparedSelection=
   retains a prepared revision and canonical byte range; application validates

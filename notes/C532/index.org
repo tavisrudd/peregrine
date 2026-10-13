@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C532
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
@@ -19,6 +19,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 - Card state WAITING → STARTED [2026-10-12 Mon 18:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 18:32]
+  Note: 414bb8bc and dea493ad: shared target queries and headless output; checks, independent review, retained parity/performance and terminal gates pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -88,10 +92,12 @@ and performance.org.
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
-Shared target queries now live in =src/target_selection.rs=. Window adapters
-retain landing, point, folds and narrowing. =src/headless.rs= formats tree,
+Shared target queries now live in
+[[file-rev:dea493ad:src/target_selection.rs][target_selection.rs]]. Window adapters
+retain landing, point, folds and narrowing. [[file-rev:dea493ad:src/headless.rs][headless.rs]] formats tree,
 source-outline and zoom output without constructing a viewer or companion.
-Interactive and headless trees share =render::outline_rows= and the width rule.
+Interactive and headless trees share
+[[file-rev:dea493ad:src/render.rs][render::outline_rows]] and the width rule.
 Filesystem ID validation imports the worker runner directly; its whole-TUI
 import allowance and unused forwarding re-exports are removed.
 
@@ -163,7 +169,8 @@ the first hour of the implementation batch. Warm drawing and movement retain
 their existing loops and allocation regressions.
 
 Control is clean =447e8745=. Candidate was retained from the =414bb8bc= working
-tree with this extraction, using =scripts/retain-bin.sh --tree --tests=; the
+tree with the production extraction in =dea493ad=, using
+=scripts/retain-bin.sh --tree --tests=; the
 foreign =notes/C516/index.org= edit was retained but excluded from this commit.
 Both arms use release Rust 1.99.0. A final import visibility correction changed
 no runtime behavior after retention.
@@ -192,3 +199,10 @@ instructions, not a general startup or latency claim. Cycle intervals remain
 broad. Source scroll parity passes at 100×30 and 54×30; warm timing is a wash
 and no warm frames exceed 8 ms. Occasional cold misses occur on all arms with
 the syntax worker sharing the pinned core.
+
+To reproduce the measured corpus, use the navigation context and README from
+=dea493ad= with the harness's =--synthetic-blocks 80=. Compare retained release
+and test executables from =447e8745= and =dea493ad= through
+=scripts/bench_ab.py= with =--tree --rounds 6 --layouts 6=, those two =--doc=
+inputs, and both =--control-tests= and =--candidate-tests=. The default widths
+and source-scroll cases supply the desktop and phone sweep.
