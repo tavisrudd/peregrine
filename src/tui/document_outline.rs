@@ -45,6 +45,14 @@ impl OutlineLevels for Vec<OutlineItem> {
         self[entry].level
     }
 }
+impl outline_tree::OutlineFoldEntries for Vec<OutlineItem> {
+    fn fold_key(&self, entry: usize) -> usize {
+        self[entry].offset
+    }
+    fn has_parent(&self, entry: usize) -> bool {
+        self[entry].parent.is_some()
+    }
+}
 impl OutlineLevels for TreeOutline {
     fn entry_count(&self) -> usize {
         self.levels.len()

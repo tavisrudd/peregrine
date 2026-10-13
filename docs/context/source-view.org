@@ -46,6 +46,12 @@ retain the captured revision, while current-file and directory classification
 use the existing worker path. Ctrl-click does not move the origin's source point.
 
 * Modules
+Source child-fold commands use the shared outline operation. Symbol facts
+supply fold indices and multiline eligibility; fallback from a top-level leaf
+or outside every symbol still addresses the whole file, including while zoomed.
+SourceView keeps projection capture, canonical fold mutation, point clamping
+and visibility rebuilding in its existing UI owner.
+
 Named source window commands use existing motion, search, mark and fold
 operations directly. Focused-tree movement lends the existing TreeWindow to
 =outline_tree::named_tree_motion=, shared with documents; synchronization keeps

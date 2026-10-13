@@ -65,6 +65,44 @@ pub(super) fn fold_depth_plan(
     }
 }
 
+/// Fold coordinates and eligibility supplied by a buffer's outline.
+pub(super) trait OutlineFoldEntries: OutlineLevels {
+    fn fold_key(&self, entry: usize) -> usize;
+    fn has_parent(&self, entry: usize) -> bool {
+        self.parent(entry, 0..entry).is_some()
+    }
+    fn foldable(&self, _entry: usize) -> bool {
+        true
+    }
+}
+
+/// Fold every descendant, leaving its root open. A nested leaf has no
+/// children; a top-level leaf or absent selection applies to the supplied
+/// whole-outline scope. The UI owner applies edits to its existing fold store.
+pub(super) fn fold_children(
+    outline: &impl OutlineFoldEntries,
+    selected: Option<usize>,
+    fold: bool,
+    in_scope: impl Fn(usize) -> bool,
+    mut set: impl FnMut(usize, bool),
+) -> bool {
+    let subtree = selected.map(|index| (index, outline.subtree_end(index)));
+    let (root, entries) = match subtree {
+        Some((index, end)) if end > index + 1 => (Some(index), index + 1..end),
+        Some((index, _)) if outline.has_parent(index) => return false,
+        _ => (None, 0..outline.entry_count()),
+    };
+    if let Some(root) = root {
+        set(outline.fold_key(root), false);
+    }
+    for entry in entries {
+        if (root.is_some() || in_scope(entry)) && outline.foldable(entry) {
+            set(outline.fold_key(entry), fold);
+        }
+    }
+    true
+}
+
 /// Small data questions for adding a buffer's preamble to its outline.
 pub(super) trait PreambleEntry: Sized {
     fn start(&self) -> usize;

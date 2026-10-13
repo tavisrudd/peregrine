@@ -2699,26 +2699,23 @@ impl SourceView {
     fn set_child_folds(&mut self, fold: bool) -> bool {
         super::cursor_dispatch::capture_projection(self);
         let index = self.current_symbol_index();
-        let subtree = index.map(|index| (index, self.buffer.outline.subtree_end(index)));
-        let (root, range) = match subtree {
-            Some((index, end)) if end > index + 1 => (Some(index), index + 1..end),
-            Some((index, _)) if self.buffer.outline.parent(index, 0..index).is_some() => {
-                return false
-            }
-            _ => (None, 0..self.buffer.outline.len()),
-        };
         let screen_offset = self.visible_row().saturating_sub(self.top);
-        let mut changed = root.is_some_and(|root| self.folded.remove(&root));
-        for index in range {
-            let symbol = &self.buffer.outline[index];
-            if symbol.end_line <= symbol.line {
-                continue;
-            }
-            changed |= if fold {
-                self.folded.insert(index)
-            } else {
-                self.folded.remove(&index)
-            };
+        let mut changed = false;
+        let applicable = super::outline_tree::fold_children(
+            self.buffer.outline.as_ref(),
+            index,
+            fold,
+            |_| true,
+            |index, fold| {
+                changed |= if fold {
+                    self.folded.insert(index)
+                } else {
+                    self.folded.remove(&index)
+                };
+            },
+        );
+        if !applicable {
+            return false;
         }
         if !changed {
             return true;
@@ -6635,6 +6632,15 @@ struct SourceTreeEntries<'a> {
     lines: &'a [String],
     folded: &'a HashSet<usize>,
 }
+impl super::outline_tree::OutlineFoldEntries for Vec<crate::source_outline::Symbol> {
+    fn fold_key(&self, entry: usize) -> usize {
+        entry
+    }
+    fn foldable(&self, entry: usize) -> bool {
+        self[entry].end_line > self[entry].line
+    }
+}
+
 impl OutlineLevels for SourceTreeEntries<'_> {
     fn entry_count(&self) -> usize {
         self.projection.count(self.symbols.len())
@@ -8010,6 +8016,63 @@ mod tests {
             assert_eq!(allocations, 0);
             fs::remove_file(path).unwrap();
         }
+    }
+
+    #[test]
+    fn named_fold_children_preserves_source_depth_and_zoom_scope_rules() {
+        use super::super::keymap::Command;
+
+        let source = "fn root() {\n    fn nested() {\n        fn leaf() {}\n    }\n\
+                      fn branch() {\n        let value = 1;\n    }\n}\n\
+                      fn top_leaf() {}\n";
+        let (mut view, path) = open_ready("fold-children-depth", "rs", source, Some(1));
+        let index = |view: &SourceView, label: &str| {
+            view.outline
+                .iter()
+                .position(|symbol| symbol.label == label)
+                .unwrap_or_else(|| panic!("missing {label}: {:?}", view.outline))
+        };
+        let (root, nested, leaf, branch, top_leaf) = (
+            index(&view, "fn root"),
+            index(&view, "fn nested"),
+            index(&view, "fn leaf"),
+            index(&view, "fn branch"),
+            index(&view, "fn top_leaf"),
+        );
+
+        assert!(view.named_input_command(Command::FoldChildren));
+        assert!(!view.folded.contains(&root));
+        assert!(view.folded.contains(&nested));
+        assert!(
+            !view.folded.contains(&leaf),
+            "single-line symbol is not foldable"
+        );
+        assert!(view.folded.contains(&branch));
+        assert!(!view.folded.contains(&top_leaf));
+        assert!(view.named_input_command(Command::UnfoldChildren));
+        assert!(view.folded.is_empty());
+
+        let leaf_line = view.buffer.outline[leaf].line;
+        view.go_to(leaf_line);
+        assert!(view.named_input_command(Command::FoldChildren));
+        assert!(view.folded.is_empty());
+        assert_eq!(view.echo_message.as_deref(), Some("No nested symbols"));
+
+        let top_leaf_line = view.buffer.outline[top_leaf].line;
+        view.go_to(top_leaf_line);
+        view.narrow_to_subtree().unwrap();
+        assert_eq!(view.zoom, Some(top_leaf));
+        assert!(view.named_input_command(Command::FoldChildren));
+        assert!(view.folded.contains(&root));
+        assert!(view.folded.contains(&nested));
+        assert!(view.folded.contains(&branch));
+        assert!(!view.folded.contains(&leaf));
+        assert!(!view.folded.contains(&top_leaf));
+        assert_eq!(view.zoom, Some(top_leaf));
+        assert!(view.named_input_command(Command::UnfoldChildren));
+        assert!(view.folded.is_empty());
+        assert_eq!(view.zoom, Some(top_leaf));
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

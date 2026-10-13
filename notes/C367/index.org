@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C367
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found duplicate: App::child_folds and SourceView::set_child_folds
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :ID: org:01a10f10-2653-7361-b95d-df6903911c6d
 :ADDED: [2026-10-05 Mon 19:34]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 10:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C367 — One fold-children command
 #+date: 2026-10-05
@@ -34,18 +39,90 @@ merges the remaining outline fold calculation.
 Write one generic command over the outline interface and reuse the named
 keymap route. Check overlap with [[file:../C141/index.org][C141]] first. Gate: one implementation, the same behaviour in Org, Markdown and source views, regression tests for both.
 
-* TODO One fold-children command
+* DONE One fold-children command
 :PROPERTIES:
 :ID: org:01a10f10-2653-7361-b95d-df6630f6d90b
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 11:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+** Shared fold operation
+:PROPERTIES:
+:ID: org:01a1365d-27c9-7466-a153-34a608acbfd7
+:ADDED: [2026-10-13 Tue 10:43]
+:END:
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Document and source child-fold commands now use =outline_tree::fold_children=.
+=OutlineFoldEntries= supplies each entry's fold key, parent fact and whether it
+has foldable text. The generic operation owns descendant selection, nested-leaf refusal,
+root opening and fold edits. Its fallback scope is explicit: documents retain
+narrowing, while source retains its whole-file rule even when zoomed.
+
+The existing document plan serves both immediate and staged commands. Source
+keeps its projection witness, point clamping and visibility rebuild. Fold storage
+and buffer authority are unchanged; no new worker or cache owner is introduced.
+Independent review confirmed that document parent metadata agrees with the shared
+level-based parent lookup, including Front Matter. Documents retain their cached
+parent fact so the nested-leaf case does not add a backward scan.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a1365d-27c8-7459-9f11-07379e3dd31b
+:ADDED: [2026-10-13 Tue 10:43]
+:END:
+
+Regression coverage exercises named commands, descendants at every depth,
+nested leaves, top-level fallback, narrowing, Markdown and large-file staging.
+Source coverage includes single-line symbols and whole-file fallback while
+zoomed. Independent review found no material issue in the final code or tests.
+
+Real-terminal named fold and unfold commands passed in Org, Markdown and Rust
+at widths 100 and 54. Opened screenshots confirm folded descendants, root
+retention and multiline source markers. Companion invocation retains tree focus
+and reflects the same buffer folds; the narrow source tree remains usable.
+The private terminal server and its viewers were stopped after checking.
+
+Formatting, the full workspace tests and Clippy passed with zero warnings.
+The card and lane checks passed.
+
+** Retained comparison
+:PROPERTIES:
+:ID: org:01a1366e-d4a5-7718-aa7b-e923d19bf552
+:ADDED: [2026-10-13 Tue 11:03]
+:END:
+
+The comparison is neutral. Both release arms used Rust 1.99.0 and the same
+retained build directory: clean control =3dd89998= and this source change on
+that revision. The candidate's dirty manifest also includes unrelated
+=notes/C516/index.org=, which was preserved and excluded from the commit.
+The measured binary includes the document cached-parent refinement.
+
+Six interleaved rounds with an A/A null, six path layouts, CPU 18, ASLR disabled
+and all counters fully enabled compared decorated default-face output at widths
+100 and 54. The [[file-rev:3dd89998:tests/corpus/performance.org][frozen performance corpus]] has SHA-256
+=31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=.
+Instruction ratios were 0.99907 at 100 columns and 0.99995 at 54, within the
+control's layout variation. Null medians were 1.00007 and 1.00005; output matched.
+Cycle ratios varied with scheduling and do not establish an improvement.
+
+The retained source-scroll sweep used [[file-rev:c6416e1d:src/tui.rs][the committed TUI source]],
+at 100 by 30 and 54 by 30. All arms retained output parity and had no failures.
+Median frame costs were comparable, from 25 to 33 microseconds; occasional cold
+frames over budget also occurred in the null. These checks guard adjacent render
+and scroll paths; they do not measure child-fold command latency directly.
+The operation retains the existing descendant visits and cached document parent
+lookup, with no new drawing loop or allocation owner.
+
+Release fold and narrowing replay at both widths recognized every row and found
+no row or header mismatch. Markdown and narrowing had no findings. Org folding
+retained exactly the control's single missing current-line marker at each width
+(frame 7 at 100, frame 5 at 54). This is a baseline validation limitation,
+rather than a clean all-frame pass. The comparison completed within the first
+hour of this bounded extraction.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -68,3 +145,25 @@ fold-children invocation. The remaining duplication is the document and source
 outline fold calculation, which this card merges through the shared outline
 capability after [[file:../C141/index.org][keymap admission]]. No synthetic-key
 adapter needs to be reintroduced.
+
+The current route is one implementation batch after the completed C141 keymap
+cleanup. Reuse the existing named visibility owner and its stage barrier.
+Extract descendant selection and fold edits into the shared outline controller;
+mode adapters supply outline facts and keep their existing fold storage, landing
+and publication. Preserve document narrowing and source whole-file fallback.
+
+Allowed paths are src/tui.rs, src/tui/outline_tree.rs,
+src/tui/document_outline.rs, src/tui/source_view.rs,
+src/tui/tests/fold_depth.rs, their drawing and source context documents, and
+this card and the lane closeout files. The gate is semantic regression coverage
+for Org, Markdown and source, retained comparison, independent review and actual
+terminal checks at desktop and phone widths. No keymap or fold ownership change
+is part of this extraction.
+
+The calculation reads immutable outline facts and the current window scope.
+Only the existing UI fold owners mutate canonical buffer state; document worker
+preparation still carries the existing revision-tagged plan. Cancellation,
+replacement and close retain their existing owners and behavior.
+
+The expected performance effect is neutral: the same cold command visits the
+same descendants, and no work is added to drawing or per-row paths.

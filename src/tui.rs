@@ -1594,36 +1594,21 @@ impl App {
     /// `None` when `index` is a nested heading with no children.
     fn child_folds(&self, index: Option<usize>, fold: bool) -> Option<Folds> {
         let mut folded = self.folded.clone();
-        let mut set = |offset: usize| {
-            if fold {
-                folded.insert(offset);
-            } else {
-                folded.remove(&offset);
-            }
-        };
-        let subtree = index.map(|index| {
-            let level = self.outline[index].level;
-            let end = self.outline[index + 1..]
-                .iter()
-                .position(|item| item.level <= level)
-                .map_or(self.outline.len(), |count| index + 1 + count);
-            (index, end)
-        });
-        match subtree {
-            Some((index, end)) if end > index + 1 => {
-                for item in &self.outline[index + 1..end] {
-                    set(item.offset);
+        let applicable = outline_tree::fold_children(
+            &self.outline,
+            index,
+            fold,
+            |index| self.outline_item_in_narrowing(index),
+            |offset, fold| {
+                if fold {
+                    folded.insert(offset);
+                } else {
+                    folded.remove(&offset);
                 }
-                folded.remove(&self.outline[index].offset);
-            }
-            Some((index, _)) if self.outline[index].parent.is_some() => return None,
-            _ => {
-                for (index, item) in self.outline.iter().enumerate() {
-                    if self.outline_item_in_narrowing(index) {
-                        set(item.offset);
-                    }
-                }
-            }
+            },
+        );
+        if !applicable {
+            return None;
         }
         Some(folded)
     }

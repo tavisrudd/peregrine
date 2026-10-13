@@ -438,12 +438,12 @@ fn line_search_opens_only_the_hidden_body_holding_the_match() {
 }
 
 #[test]
-fn alt_right_folds_every_child_and_alt_left_unfolds_every_depth() {
+fn named_fold_children_folds_every_depth_and_unfolds_them() {
     let mut app = App::new(CHILD_FOLD_ORG, Path::new("children.org"), 80, 24);
     let alpha = outline_offset(&app, "Alpha");
     let [one, deep, two] = ["Alpha one", "Deep", "Alpha two"].map(|t| outline_offset(&app, t));
     app.select_heading(alpha);
-    alt(&mut app, KeyCode::Right);
+    assert!(app.named_input_command(ViewCommand::FoldChildren));
     assert_eq!(app.folded, Folds::from([one, deep, two]));
     let text = plain_rows(&app).join("\n");
     for shown in ["alpha body", "Alpha one", "Alpha two", "beta body"] {
@@ -458,13 +458,13 @@ fn alt_right_folds_every_child_and_alt_left_unfolds_every_depth() {
     app.folded = Folds::from([alpha, deep]);
     app.reflow(app.width, app.height);
     app.select_heading(alpha);
-    alt(&mut app, KeyCode::Left);
+    assert!(app.named_input_command(ViewCommand::UnfoldChildren));
     assert!(app.folded.is_empty());
     assert!(plain_rows(&app).join("\n").contains("deep body"));
 
     // A nested heading with no children leaves the folds alone.
     app.select_heading(two);
-    alt(&mut app, KeyCode::Right);
+    assert!(app.named_input_command(ViewCommand::FoldChildren));
     assert!(app.folded.is_empty());
     assert_eq!(app.echo_message.as_deref(), Some("No child headings"));
 
@@ -477,12 +477,12 @@ fn alt_right_folds_every_child_and_alt_left_unfolds_every_depth() {
 }
 
 #[test]
-fn alt_arrows_on_a_childless_top_heading_or_the_preamble_apply_to_every_heading() {
+fn named_fold_children_on_a_childless_top_heading_or_preamble_apply_globally() {
     let mut app = App::new(CHILD_FOLD_ORG, Path::new("children.org"), 80, 24);
     let every: Folds = app.outline.iter().map(|item| item.offset).collect();
     let gamma = outline_offset(&app, "Gamma");
     app.select_heading(gamma);
-    alt(&mut app, KeyCode::Right);
+    assert!(app.named_input_command(ViewCommand::FoldChildren));
     assert_eq!(app.folded, every);
     let rows: Vec<_> = plain_rows(&app)
         .into_iter()
@@ -492,14 +492,102 @@ fn alt_arrows_on_a_childless_top_heading_or_the_preamble_apply_to_every_heading(
     assert!(rows[0].contains("Preamble"));
     assert_eq!(app.heading_at_cursor().unwrap().offset, gamma);
 
-    // Above the first heading, M-<left> opens everything again.
+    // Above the first heading, unfolding opens every heading.
     app.set_point_row(0);
-    alt(&mut app, KeyCode::Left);
+    assert!(app.named_input_command(ViewCommand::UnfoldChildren));
     assert!(app.folded.is_empty());
     assert_eq!(app.cursor, 0);
     assert!(plain_rows(&app).join("\n").contains("deep body"));
-    alt(&mut app, KeyCode::Right);
+    assert!(app.named_input_command(ViewCommand::FoldChildren));
     assert_eq!(app.folded, every);
+}
+
+#[test]
+fn named_fold_children_stays_inside_a_document_narrowing() {
+    let source = "* Before\nbefore body\n** Before child\nold body\n\
+                    * Target\ntarget body\n** Child\nchild body\n*** Grandchild\ngrand body\n\
+                    * After\nafter body\n** After child\nlate body\n";
+    let mut app = App::new(source, Path::new("narrowed-children.org"), 80, 24);
+    let (before, before_child, target, child, grandchild, after, after_child) = (
+        outline_offset(&app, "Before"),
+        outline_offset(&app, "Before child"),
+        outline_offset(&app, "Target"),
+        outline_offset(&app, "Child"),
+        outline_offset(&app, "Grandchild"),
+        outline_offset(&app, "After"),
+        outline_offset(&app, "After child"),
+    );
+    app.folded.set(before, Some(crate::folds::Fold::Subtree));
+    app.folded.set(after, Some(crate::folds::Fold::Subtree));
+    app.select_heading(target);
+    app.zoom_content().unwrap();
+    let narrowed_to = app.narrowed_to;
+    let source_bounds = app.narrowed_source_range();
+
+    assert!(app.named_input_command(ViewCommand::FoldChildren));
+    assert_eq!(app.folded.get(target), None);
+    assert_eq!(app.folded.get(child), Some(crate::folds::Fold::Subtree));
+    assert_eq!(
+        app.folded.get(grandchild),
+        Some(crate::folds::Fold::Subtree)
+    );
+    assert_eq!(app.folded.get(before), Some(crate::folds::Fold::Subtree));
+    assert_eq!(app.folded.get(before_child), None);
+    assert_eq!(app.folded.get(after), Some(crate::folds::Fold::Subtree));
+    assert_eq!(app.folded.get(after_child), None);
+    assert_eq!(app.narrowed_to, narrowed_to);
+    assert_eq!(app.narrowed_source_range(), source_bounds);
+    let (start, end) = app.content_range();
+    let text = plain_rows(&app)[start..end].join("\n");
+    assert!(
+        !text.contains("Before") && !text.contains("After"),
+        "{text}"
+    );
+
+    assert!(app.named_input_command(ViewCommand::UnfoldChildren));
+    assert_eq!(app.folded.get(child), None);
+    assert_eq!(app.folded.get(grandchild), None);
+    assert_eq!(app.folded.get(before), Some(crate::folds::Fold::Subtree));
+    assert_eq!(app.folded.get(after), Some(crate::folds::Fold::Subtree));
+    assert_eq!(app.narrowed_to, narrowed_to);
+    assert_eq!(app.narrowed_source_range(), source_bounds);
+    let (start, end) = app.content_range();
+    let text = plain_rows(&app)[start..end].join("\n");
+    assert!(
+        !text.contains("Before") && !text.contains("After"),
+        "{text}"
+    );
+}
+
+#[test]
+fn narrowed_childless_top_heading_fallback_changes_only_its_subtree() {
+    let source = "* Before\nbefore body\n** Before child\nold body\n\
+                    * Target\ntarget body\n* After\nafter body\n** After child\nlate body\n";
+    let mut app = App::new(source, Path::new("narrowed-leaf.org"), 80, 24);
+    let (before, target, after) = (
+        outline_offset(&app, "Before"),
+        outline_offset(&app, "Target"),
+        outline_offset(&app, "After"),
+    );
+    app.folded.set(before, Some(crate::folds::Fold::Subtree));
+    app.folded.set(after, Some(crate::folds::Fold::Subtree));
+    app.select_heading(target);
+    app.zoom_content().unwrap();
+    let narrowed_to = app.narrowed_to;
+    let source_bounds = app.narrowed_source_range();
+
+    assert!(app.named_input_command(ViewCommand::FoldChildren));
+    assert_eq!(app.folded.get(target), Some(crate::folds::Fold::Subtree));
+    assert_eq!(app.folded.get(before), Some(crate::folds::Fold::Subtree));
+    assert_eq!(app.folded.get(after), Some(crate::folds::Fold::Subtree));
+    assert_eq!(app.narrowed_to, narrowed_to);
+    assert_eq!(app.narrowed_source_range(), source_bounds);
+    assert!(app.named_input_command(ViewCommand::UnfoldChildren));
+    assert_eq!(app.folded.get(target), None);
+    assert_eq!(app.folded.get(before), Some(crate::folds::Fold::Subtree));
+    assert_eq!(app.folded.get(after), Some(crate::folds::Fold::Subtree));
+    assert_eq!(app.narrowed_to, narrowed_to);
+    assert_eq!(app.narrowed_source_range(), source_bounds);
 }
 
 #[test]
@@ -520,7 +608,7 @@ fn markdown_alt_arrows_fold_children() {
 }
 
 #[test]
-fn large_file_alt_arrows_go_through_the_staged_fold_path() {
+fn large_file_named_fold_children_uses_the_staged_fold_path() {
     let mut source = String::from("* Big\n** Inner\n");
     for line in 0..400 {
         source.push_str(&format!("Body line {line} {}\n", "x".repeat(200)));
@@ -529,18 +617,12 @@ fn large_file_alt_arrows_go_through_the_staged_fold_path() {
     assert!(source.len() > 64 * 1024);
     let mut app = App::new(&source, Path::new("big.org"), 80, 24);
     let [inner, second] = ["Inner", "Second"].map(|t| outline_offset(&app, t));
-    let (show_drawers, folded, anchor) = app
-        .viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT))
-        .unwrap();
+    let (show_drawers, folded, anchor) = app.viewport_command(ViewCommand::FoldChildren).unwrap();
     assert_eq!(show_drawers, app.show_drawers);
     assert_eq!(folded, Folds::from([inner, second]));
     assert_eq!(anchor, Some(1));
     app.folded = folded;
-    assert!(app
-        .viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT))
-        .is_none());
-    let (_, folded, _) = app
-        .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::ALT))
-        .unwrap();
+    assert!(app.viewport_command(ViewCommand::FoldChildren).is_none());
+    let (_, folded, _) = app.viewport_command(ViewCommand::UnfoldChildren).unwrap();
     assert!(folded.is_empty());
 }
