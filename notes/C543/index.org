@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C543
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C487 series review: ctags and SCIP readers, apropos and identifier completion are separate follow-up capabilities; references already ship as M-k
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a136e8-50a3-70b2-927a-c0c404097ed3
+:ADDED: [2026-10-13 Tue 13:15]
+:END:
+#+title: C543 — Optional indexed xref backends and symbol commands
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a136e8-50a3-70b2-927a-c0c3b96ba48b
+:ADDED: [2026-10-13 Tue 13:15]
+:END:
+
+The [[file:../C487/index.org][language-aware xref series]] ships local scope
+resolution, warm Rust language-server lookup and syntax-confirmed project
+search. References already use =M-k= through the generic backend trait;
+this card must not introduce another reference command or picker.
+
+Optional index readers and symbol discovery are separate capabilities, rather
+than requirements for the current language expansion. They use the existing
+[[file-rev:431bbbed:src/xref.rs][backend interface]] and shared navigation UI.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a136e8-50a3-70b2-927a-c0c257337764
+:ADDED: [2026-10-13 Tue 13:15]
+:END:
+
+Allowed paths: =src/xref*=, =src/mode.rs=, =src/tui/xref.rs= only for a
+capability the existing UI cannot express, relevant keymap/help data, tests and
+routed documentation. No new per-language navigation or worker lifecycle.
+
+Before implementation, choose one bounded capability and record its contract:
+ctags for modes without a grammar, SCIP index lookup, symbol apropos or identifier
+completion. Split independently landable capabilities into their own cards.
+Gate: fixture coverage for malformed and stale indexes, source-byte landing,
+worker cancellation and bounded input; real terminal checks at desktop and
+phone widths; retained affected-path measurement.
+
+* TODO Optional indexed xref backends and symbol commands
+:PROPERTIES:
+:ID: org:01a136e8-50a3-70b2-927a-c0c1d3e19426
+:ADDED: [2026-10-13 Tue 13:15]
+:END:
+
+Select the first useful capability against an actual user workflow, specify
+its immutable inputs and revision ownership, and deliver it through the shared
+backend and command interfaces. Keep index loading off the UI thread, and
+retain the single-result direct landing and multiple-result chooser contract.
