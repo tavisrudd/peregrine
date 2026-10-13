@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C534
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 21:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 21:43]
+  Note: Bootstrap extraction landed in 649209f2; lifecycle review, checks, terminal validation and retained startup comparison complete.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -86,7 +90,8 @@ move all run_core locals into one struct, or redesign startup scheduling.
 :ID: org:01a13385-f76c-73d3-bb16-17fc9c714964
 :ADDED: [2026-10-12 Mon 21:29]
 :END:
-Cold construction and launch adapters move together into =bootstrap=; the event
+Cold construction and launch adapters move together into
+[[file-rev:649209f2:src/tui/bootstrap.rs][bootstrap]]; the event
 loop immediately unpacks the resulting owners and launch facts. SessionRuntime,
 FrameInput, FrameDisplay and Navigation retain their fields and mutation rules.
 Pending source, entry and frontend launches retain their existing jobs and
@@ -199,6 +204,6 @@ observed. These traced samples are syscall evidence only; their timing is exclud
 To reproduce the retained comparison, use =scripts/directory_startup_profile.py=
 with =--control-root-first --control-query-counts --candidate-root-first
 --candidate-query-counts --files 1000 --widths 100 54 --routes no-argument
-explicit-directory --rounds 6= on the control and this committed extraction.
+explicit-directory --rounds 6= on the control and [[file-rev:649209f2:src/tui.rs][this committed extraction]].
 Python must supply pyte. The shared complete-frame observer can wrap each retained
 binary in strace for the separate syscall sample.

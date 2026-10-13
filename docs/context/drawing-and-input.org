@@ -55,7 +55,7 @@ replay rejects a changed runtime or projection and consumes the captured target
 instead of hit-testing the original mouse coordinates again.
 
 * Modules
-- =src/tui/bootstrap.rs=: launch adapters, cold session and frame construction,
+- [[file-rev:649209f2:src/tui/bootstrap.rs][src/tui/bootstrap.rs]]: launch adapters, cold session and frame construction,
   and checked terminal teardown. Its construction result transfers existing
   owners and launch continuations straight to the event loop. Resize registration
   precedes the first size query; inline terminal entry precedes sizing, while

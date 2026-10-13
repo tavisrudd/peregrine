@@ -42,7 +42,7 @@ replaced input. Supersession, focus changes and closed owners reject old work.
 URL, editor and unsupported-link policies retain the origin.
 
 * Modules
-The bootstrap module constructs the initial Navigation and SessionRuntime, then
+The [[file-rev:649209f2:src/tui/bootstrap.rs][bootstrap module]] constructs the initial Navigation and SessionRuntime, then
 transfers them to the loop unchanged. Launch paths and pending initial jobs are
 continuations, not another navigation owner. Entry admission keeps ordinary
 errors in the echo area and standalone picker errors fatal; pick invocation is
