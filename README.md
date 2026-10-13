@@ -952,11 +952,17 @@ taken over by a client of another size).
 
 ### Search
 
-| Key                    | Action                                         |
-|------------------------|------------------------------------------------|
-| `/`, `C-s`, `C-r`      | Text search                                    |
-| `M-t`                  | Heading search (symbol search in source files) |
-| `TAB` in a text search | Completes the word at the selected match       |
+| Key                       | Action                                                   |
+|---------------------------|----------------------------------------------------------|
+| `/`, `C-s`, `C-r`         | Text search                                              |
+| `M-t`                     | Heading search (symbol search in source files)           |
+| `TAB` in a text search    | Complete the word at the selected match                  |
+| `TAB` in a heading search | Select the next result                                   |
+| `M-x` in a search         | Run a named command while keeping the search's own state |
+
+Text-search completion is also available as `M-x isearch-complete-word`.
+Query editing and result selection follow the resolved command, including when
+its binding changes.
 
 In a narrowed subtree both searches cover only that subtree.
 
@@ -1228,6 +1234,7 @@ sizes the focused window fills the screen. There is one shared modeline.
 
 Opening or focusing the tree preserves the contents cursor, viewport, and breadcrumb header.
 Moving the tree selection then previews its heading or symbol in the contents.
+`TAB` toggles the selected entry's fold; `C-l` recenters the tree selection.
 `RET` or `t` (`core/tree-accept`) keeps that position and focuses contents;
 `Esc` or `C-g` (`core/tree-leave`) restores the position from before tree
 focus. From contents, the first `t` opens the tree. When the tree and

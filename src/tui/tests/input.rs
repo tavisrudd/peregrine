@@ -106,7 +106,7 @@ fn control_l_repaints_only_outside_a_minibuffer() {
 
 #[test]
 fn zoom_widening_keys_leave_an_open_search_alone() {
-    use crate::tui::{navigation::Navigation, widen_partial_zoom, zoom_source_section};
+    use crate::tui::{navigation::Navigation, widen_partial_zoom_command, zoom_source_section};
     let path = Path::new("t.org");
     let raw = "* Top\ntop text\n** Sub A\nsub text\n* Other\nother text\n";
     let document = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
@@ -125,13 +125,29 @@ fn zoom_widening_keys_leave_an_open_search_alone() {
 
     // `/t` searches the zoomed section; `t` is text, not the tree.
     nav.app.key(key('/'));
-    assert!(!widen_partial_zoom(&mut nav, &document, Some(&target), key('t'), 80, 24).unwrap());
+    assert!(!widen_partial_zoom_command(
+        &mut nav,
+        &document,
+        Some(&target),
+        ViewCommand::ToggleTree,
+        80,
+        24
+    )
+    .unwrap());
     nav.app.key(key('t'));
     assert_eq!(nav.app.search().unwrap().query, "t");
     assert!(nav.partial_zoom);
 
     nav.app.cancel_search();
-    assert!(widen_partial_zoom(&mut nav, &document, Some(&target), key('t'), 80, 24).unwrap());
+    assert!(widen_partial_zoom_command(
+        &mut nav,
+        &document,
+        Some(&target),
+        ViewCommand::ToggleTree,
+        80,
+        24
+    )
+    .unwrap());
     assert!(!nav.partial_zoom);
     assert!(nav.app.tree_only());
     assert!(nav.app.tree_cache.as_ref().unwrap().state.shown);

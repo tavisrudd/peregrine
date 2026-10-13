@@ -693,6 +693,7 @@ impl App {
 }
 
 impl App {
+    #[cfg(test)]
     pub(super) fn enter_tree(&mut self) {
         self.set_tree_search(None);
         self.header.set_hover(None);
@@ -705,6 +706,7 @@ impl App {
 }
 
 impl App {
+    #[cfg(test)]
     pub(super) fn cancel_tree(&mut self) {
         window::focus_companion(self, false, true);
     }
@@ -877,6 +879,7 @@ impl App {
 }
 
 impl App {
+    #[cfg(test)]
     pub(super) fn tree_search_key(&mut self, key: KeyEvent) -> bool {
         match self.tree_search_mut().unwrap().key(key, false) {
             SearchAction::Cancel => {
@@ -894,9 +897,89 @@ impl App {
         }
         false
     }
+
+    pub(in crate::tui) fn tree_search_input_command(
+        &mut self,
+        command: Option<crate::tui::keymap::Command>,
+        key: Option<crossterm::event::KeyEvent>,
+    ) -> bool {
+        let Some(tree) = self.tree_window() else {
+            return false;
+        };
+        let page_step = crate::tui::half_page(tree.height) as isize;
+        let Some(action) = crate::tui::search_ui::interpret_search_command(
+            command,
+            key,
+            page_step,
+            crate::tui::search_ui::SearchTabAction::Ignore,
+        ) else {
+            return false;
+        };
+        match action {
+            crate::tui::search_ui::SearchKeyAction::Cancel => {
+                if let Some(search) = self.take_tree_search() {
+                    let tree = self.tree_cache.as_mut().unwrap();
+                    tree.cursor = search.origin_cursor;
+                    tree.top = search.origin_top;
+                }
+            }
+            crate::tui::search_ui::SearchKeyAction::Accept => self.set_tree_search(None),
+            crate::tui::search_ui::SearchKeyAction::Direction(direction) => {
+                if let Some(search) = self.tree_search_mut() {
+                    search.direction = direction as isize;
+                }
+                self.tree_search_step(direction as isize, false);
+            }
+            crate::tui::search_ui::SearchKeyAction::Endpoint(last) => {
+                self.tree_search_endpoint(last)
+            }
+            crate::tui::search_ui::SearchKeyAction::Step { amount, wrap } => {
+                self.tree_search_step(amount, wrap)
+            }
+            crate::tui::search_ui::SearchKeyAction::Page(amount) => {
+                self.tree_search_step(amount, false)
+            }
+            crate::tui::search_ui::SearchKeyAction::Edit => {
+                if let Some(key) = key {
+                    if self.tree_search_mut().is_some_and(|search| {
+                        crate::tui::search_ui::edit_query(
+                            &mut search.query,
+                            &mut search.input_cursor,
+                            key,
+                        ) == crate::tui::search_ui::QueryEdit::Changed
+                    }) {
+                        self.refresh_tree_search();
+                    }
+                }
+            }
+            crate::tui::search_ui::SearchKeyAction::EditCommand(_) => {
+                let changed = self.tree_search_mut().is_some_and(|search| {
+                    crate::tui::search_ui::edit_search_query(
+                        &mut search.query,
+                        &mut search.input_cursor,
+                        command,
+                        key,
+                    ) == crate::tui::search_ui::QueryEdit::Changed
+                });
+                if changed {
+                    self.refresh_tree_search();
+                }
+            }
+            crate::tui::search_ui::SearchKeyAction::Recenter => {
+                if let Some(mut tree) = self.tree_window() {
+                    tree.recenter();
+                }
+            }
+            crate::tui::search_ui::SearchKeyAction::Complete
+            | crate::tui::search_ui::SearchKeyAction::Ignore => {}
+        }
+        window::synchronize_companion(self);
+        true
+    }
 }
 
 impl App {
+    #[cfg(test)]
     pub(super) fn tree_key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
             return false;

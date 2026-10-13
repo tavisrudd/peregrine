@@ -304,6 +304,7 @@ impl App {
         self.keep_point_visible();
     }
 
+    #[cfg(test)]
     pub(in crate::tui) fn edit_search(&mut self, key: KeyEvent) {
         let tab_action = if self
             .search()
@@ -318,6 +319,53 @@ impl App {
             half_page(self.search_rows()) as isize,
             tab_action,
         );
+        self.apply_search_input_action(action, None, Some(key));
+    }
+
+    /// Consume a resolved command for an active document search. Heading
+    /// restart remains with the named window-command owner.
+    pub(in crate::tui) fn search_input_command(
+        &mut self,
+        command: Option<crate::tui::keymap::Command>,
+        key: Option<KeyEvent>,
+    ) -> bool {
+        use crate::tui::keymap::Command as C;
+        if self.search().is_none() && self.tree_search().is_none() {
+            return false;
+        }
+        self.refresh_buffer_state();
+        if command == Some(C::SearchHeadings) {
+            return false;
+        }
+        if self.tree_search().is_some() {
+            return self.tree_search_input_command(command, key);
+        }
+        let Some(search) = self.search() else {
+            return false;
+        };
+        let tab_action = if search.mode == SearchMode::Lines {
+            search_ui::SearchTabAction::Complete
+        } else {
+            search_ui::SearchTabAction::Step
+        };
+        let Some(action) = search_ui::interpret_search_command(
+            command,
+            key,
+            half_page(self.search_rows()) as isize,
+            tab_action,
+        ) else {
+            return false;
+        };
+        self.apply_search_input_action(action, command, key);
+        true
+    }
+
+    fn apply_search_input_action(
+        &mut self,
+        action: search_ui::SearchKeyAction,
+        command: Option<crate::tui::keymap::Command>,
+        key: Option<KeyEvent>,
+    ) {
         match action {
             search_ui::SearchKeyAction::Recenter => self.recenter(),
             search_ui::SearchKeyAction::Cancel => self.cancel_search(),
@@ -381,10 +429,20 @@ impl App {
                 }
             }
             search_ui::SearchKeyAction::Edit => {
-                if self.search_mut().unwrap().edit(key) == search_ui::QueryEdit::Changed {
+                if self.search_mut().unwrap().session.edit(key.unwrap())
+                    == search_ui::QueryEdit::Changed
+                {
                     self.refresh_search();
                 }
             }
+            search_ui::SearchKeyAction::EditCommand(_) => {
+                if self.search_mut().unwrap().session.edit_input(command, key)
+                    == search_ui::QueryEdit::Changed
+                {
+                    self.refresh_search();
+                }
+            }
+            search_ui::SearchKeyAction::Ignore => {}
         }
     }
 

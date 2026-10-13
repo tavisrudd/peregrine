@@ -454,6 +454,8 @@ pub(crate) trait Document: Sync {
 
 /// The window keys every buffer has: `fundamental-mode`'s map.
 static WINDOW_KEYS: &[KeyBinding] = &[
+    ("ESC", Command::MenuCancel),
+    ("C-g", Command::MenuCancel),
     ("RET", Command::OrgEnter),
     ("t", Command::ToggleTree),
     ("T", Command::HideTree),
@@ -473,6 +475,9 @@ static WINDOW_KEYS: &[KeyBinding] = &[
     ("C-r", Command::IsearchReverse),
     ("C-l", Command::RecenterOrReload),
     ("SPC", Command::PageDown),
+    ("<home>", Command::Start),
+    ("<end>", Command::End),
+    ("G", Command::End),
     ("<down>", Command::LineDown),
     ("<up>", Command::LineUp),
     ("<next>", Command::HalfPageDown),
@@ -486,6 +491,7 @@ static WINDOW_KEYS: &[KeyBinding] = &[
 
 /// The outline keys of a document mode: headings, items and folds.
 static OUTLINE_KEYS: &[KeyBinding] = &[
+    ("M-/", Command::KillBuffer),
     ("TAB", Command::OrgCycle),
     ("<backtab>", Command::OrgShifttab),
     ("S-<backtab>", Command::OrgShifttab),

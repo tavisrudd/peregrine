@@ -168,9 +168,13 @@ window owners.
   =SearchTextProducer= supplies displayed text and proves source boundaries.
   The major mode's inherited document and row-projection capabilities prepare
   those facts. Modes supply text interpretation, while the shared engine owns
-  query editing, matching, selection and completion policy. =interpret_search_key=
-  resolves search keys once; window adapters apply its actions, with an explicit
-  Tab option for heading selection versus contents completion.
+  query editing, matching, selection and completion policy.
+  =interpret_search_command= consumes resolved command identities; window adapters
+  apply those actions through their existing selection, editing and finish owners.
+  Unbound printable keys supply text only. Text-search TAB completes a word;
+  heading-search TAB selects the next result. M-x retains native search state,
+  including its cancellation origin, and admits only commands supported by that
+  owner. Direct raw-key document adapters are test-only.
   The shared line-number classifier compares logical source lines with the
   captured cancellation origin, independently of traversal rebasing. Forward
   results before that origin and reverse results after it use the wrapped-line

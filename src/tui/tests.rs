@@ -45,3 +45,5 @@ mod styling;
 mod support;
 mod title;
 mod tree_search;
+
+mod command_routing;

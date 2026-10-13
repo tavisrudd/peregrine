@@ -19,13 +19,11 @@ use super::motion::{
 };
 use super::narrowing::Narrowing;
 use super::outline_tree::{
-    Companion, SearchAction, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch, TreeViewport,
-    TreeWindow,
+    Companion, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch, TreeViewport, TreeWindow,
 };
 use super::search_ui::{
     draw_line_result_occurrence, draw_query_prompt, draw_result, line_indicator, match_patch,
-    page_key_direction, selection_counter, selection_key_direction, selection_key_endpoint,
-    selection_key_wrap, wheel_direction, SearchSelection,
+    selection_counter, wheel_direction, SearchSelection,
 };
 pub(super) use super::search_ui::{edit_query, QueryEdit};
 use super::window::{FrameLayout, MouseTarget};
@@ -35,7 +33,6 @@ use super::{
 };
 use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
-#[cfg(test)]
 use crossterm::event::KeyEvent;
 use crossterm::event::{
     Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -3666,6 +3663,285 @@ impl SourceView {
         }
     }
 
+    /// Consume a resolved command for whichever source search currently owns
+    /// input: line search, symbol picker, or the focused symbol tree.
+    pub(in crate::tui) fn search_input_command(
+        &mut self,
+        command: Option<super::keymap::Command>,
+        key: Option<KeyEvent>,
+    ) -> bool {
+        use super::keymap::Command as C;
+        if self.search().is_none() && self.picker.is_none() && self.tree_search().is_none() {
+            return false;
+        }
+        self.refresh_buffer_state();
+        if command == Some(C::SearchHeadings) {
+            if self.picker.is_some() {
+                self.apply_symbol_picker_action(
+                    super::search_ui::SearchKeyAction::EditCommand(C::InputKillAll),
+                    Some(C::InputKillAll),
+                    None,
+                );
+                return true;
+            }
+            return false;
+        }
+        let (tab_action, rows) = if self.search().is_some() {
+            (
+                super::search_ui::SearchTabAction::Complete,
+                self.picker_rows(),
+            )
+        } else if self.picker.is_some() {
+            (super::search_ui::SearchTabAction::Step, self.picker_rows())
+        } else if self.tree_search().is_some() {
+            (super::search_ui::SearchTabAction::Ignore, self.tree_rows())
+        } else {
+            return false;
+        };
+        let Some(action) = super::search_ui::interpret_search_command(
+            command,
+            key,
+            half_page(rows) as isize,
+            tab_action,
+        ) else {
+            return false;
+        };
+        if self.tree_search().is_some() {
+            self.apply_tree_search_action(action, command, key);
+            super::window::synchronize_companion(self);
+        } else if self.picker.is_some() {
+            self.apply_symbol_picker_action(action, command, key);
+        } else {
+            self.apply_line_search_action(action, command, key);
+        }
+        true
+    }
+
+    fn apply_line_search_action(
+        &mut self,
+        action: super::search_ui::SearchKeyAction,
+        command: Option<super::keymap::Command>,
+        key: Option<KeyEvent>,
+    ) {
+        use super::search_ui::{SearchFinish, SearchKeyAction as A};
+        match action {
+            A::Recenter => self.recenter(),
+            A::Cancel => {
+                let mut search = self.take_search().unwrap();
+                let origin = match search.session.finish(false) {
+                    SearchFinish::Cancelled(Some(crate::position::SnapshotPosition::Literal(
+                        position,
+                    ))) => {
+                        let mut origin = search.origin;
+                        origin.exact = Some(position);
+                        origin
+                    }
+                    _ => search.origin,
+                };
+                self.restore_origin(search.layout, origin);
+            }
+            A::Accept => {
+                let mut search = self.take_search().unwrap();
+                let has_matches = !search.occurrences.occurrences.is_empty();
+                let boundary = search.session.selected_boundary();
+                let accepted = match search.session.finish(true) {
+                    SearchFinish::Accepted(Some(crate::position::SnapshotPosition::Literal(
+                        position,
+                    ))) => Some(position),
+                    _ => None,
+                };
+                if let (Some(boundary), Some(position)) = (boundary, accepted) {
+                    self.show_line(boundary.row);
+                    self.install_source_anchor(super::cell_map::Hit {
+                        byte: position.byte(),
+                        affinity: position.affinity(),
+                    });
+                }
+                let current = self.current_mark();
+                let point_changed = current.line != search.origin.line
+                    || current.column != search.origin.column
+                    || current.exact != search.origin.exact;
+                if has_matches && point_changed {
+                    self.push_mark(search.origin);
+                } else if !has_matches {
+                    self.restore_origin(search.layout, search.origin);
+                }
+                self.request_visible();
+            }
+            A::Direction(direction) => self.switch_search_direction(direction < 0),
+            A::Endpoint(last) => self.select_search_endpoint(last),
+            A::Step { amount, wrap } => self.step_search(amount, wrap),
+            A::Page(amount) => self.step_search(amount, false),
+            A::Complete => self.complete_selected_search_word(),
+            A::Edit => {
+                if let Some(key) = key {
+                    if self.search_mut().unwrap().edit(key) == QueryEdit::Changed {
+                        self.refresh_search();
+                    }
+                }
+            }
+            A::EditCommand(_) => {
+                let search = self.search_mut().unwrap();
+                if super::search_ui::edit_search_query(
+                    &mut search.session.query,
+                    &mut search.session.input_cursor,
+                    command,
+                    key,
+                ) == QueryEdit::Changed
+                {
+                    self.refresh_search();
+                }
+            }
+            A::Ignore => {}
+        }
+    }
+
+    fn apply_symbol_picker_action(
+        &mut self,
+        action: super::search_ui::SearchKeyAction,
+        command: Option<super::keymap::Command>,
+        key: Option<KeyEvent>,
+    ) {
+        use super::search_ui::SearchKeyAction as A;
+        match action {
+            A::Recenter => self.recenter(),
+            A::Cancel => {
+                if let Some(picker) = self.picker.take() {
+                    self.restore_origin(picker.layout, picker.origin);
+                }
+            }
+            A::Accept => {
+                if let Some(picker) = self.picker.take() {
+                    if picker.matches.is_empty() {
+                        self.restore_origin(picker.layout, picker.origin);
+                    } else {
+                        if self.point != picker.origin.line {
+                            self.push_mark(picker.origin);
+                        }
+                        self.go_to(self.point);
+                    }
+                }
+            }
+            A::Direction(direction) => {
+                if let Some(picker) = self.picker.as_mut() {
+                    picker.step(direction as isize, false);
+                }
+                self.preview_picker();
+            }
+            A::Endpoint(last) => {
+                if self
+                    .picker
+                    .as_mut()
+                    .is_some_and(|picker| picker.select_endpoint(last))
+                {
+                    self.preview_picker();
+                }
+            }
+            A::Step { amount, wrap } => {
+                if self
+                    .picker
+                    .as_mut()
+                    .is_some_and(|picker| picker.step(amount, wrap))
+                {
+                    self.preview_picker();
+                }
+            }
+            A::Page(amount) => {
+                if self
+                    .picker
+                    .as_mut()
+                    .is_some_and(|picker| picker.step(amount, false))
+                {
+                    self.preview_picker();
+                }
+            }
+            A::Edit => {
+                if let Some(key) = key {
+                    let changed = self.picker.as_mut().is_some_and(|picker| {
+                        edit_query(&mut picker.query, &mut picker.input_cursor, key)
+                            == QueryEdit::Changed
+                    });
+                    if changed {
+                        if let Some(picker) = self.picker.as_mut() {
+                            picker.selected = 0;
+                        }
+                        self.refresh_picker();
+                    }
+                }
+            }
+            A::EditCommand(_) => {
+                let changed = self.picker.as_mut().is_some_and(|picker| {
+                    super::search_ui::edit_search_query(
+                        &mut picker.query,
+                        &mut picker.input_cursor,
+                        command,
+                        key,
+                    ) == QueryEdit::Changed
+                });
+                if changed {
+                    if let Some(picker) = self.picker.as_mut() {
+                        picker.selected = 0;
+                    }
+                    self.refresh_picker();
+                }
+            }
+            A::Complete | A::Ignore => {}
+        }
+    }
+
+    fn apply_tree_search_action(
+        &mut self,
+        action: super::search_ui::SearchKeyAction,
+        command: Option<super::keymap::Command>,
+        key: Option<KeyEvent>,
+    ) {
+        use super::search_ui::SearchKeyAction as A;
+        match action {
+            A::Recenter => self.symbol_tree().recenter(),
+            A::Cancel => {
+                if let Some(search) = self.take_tree_search() {
+                    self.tree.cursor = search.origin_cursor;
+                    self.tree.top = search.origin_top;
+                }
+            }
+            A::Accept => self.set_tree_search(None),
+            A::Direction(direction) => {
+                if let Some(search) = self.tree_search_mut() {
+                    search.direction = direction as isize;
+                }
+                self.step_tree_search(direction as isize, false);
+            }
+            A::Endpoint(last) => self.tree_search_endpoint(last),
+            A::Step { amount, wrap } => self.step_tree_search(amount, wrap),
+            A::Page(amount) => self.step_tree_search(amount, false),
+            A::Edit => {
+                if let Some(key) = key {
+                    if let Some(search) = self.tree_search_mut() {
+                        if edit_query(&mut search.query, &mut search.input_cursor, key)
+                            == QueryEdit::Changed
+                        {
+                            self.refresh_tree_search();
+                        }
+                    }
+                }
+            }
+            A::EditCommand(_) => {
+                let changed = self.tree_search_mut().is_some_and(|search| {
+                    super::search_ui::edit_search_query(
+                        &mut search.query,
+                        &mut search.input_cursor,
+                        command,
+                        key,
+                    ) == QueryEdit::Changed
+                });
+                if changed {
+                    self.refresh_tree_search();
+                }
+            }
+            A::Complete | A::Ignore => {}
+        }
+    }
+
     fn start_symbol_picker(&mut self) {
         if let Some(message) = self.no_outline_message() {
             self.echo_message = Some(message.to_owned().into());
@@ -4448,19 +4724,12 @@ impl SourceView {
             if self.tree_search().is_some() {
                 match input {
                     Event::Key(key) if key.kind != KeyEventKind::Release => {
-                        match self.tree_search_mut().unwrap().key(key, true) {
-                            SearchAction::Cancel => {
-                                let search = self.take_tree_search().unwrap();
-                                self.tree.cursor = search.origin_cursor;
-                                self.tree.top = search.origin_top;
-                            }
-                            SearchAction::Accept => self.set_tree_search(None),
-                            SearchAction::Step(amount, wrap) => self.step_tree_search(amount, wrap),
-                            SearchAction::Endpoint(last) => self.tree_search_endpoint(last),
-                            SearchAction::Changed => self.refresh_tree_search(),
-                            SearchAction::Recenter => self.symbol_tree().recenter(),
-                            SearchAction::None => {}
-                        }
+                        let action = super::search_ui::interpret_search_key(
+                            key,
+                            half_page(self.tree_rows()) as isize,
+                            super::search_ui::SearchTabAction::Ignore,
+                        );
+                        self.apply_tree_search_action(action, None, Some(key));
                     }
                     Event::Mouse(mouse) => {
                         if let Some(direction) = wheel_direction(mouse.kind) {
@@ -4591,72 +4860,7 @@ impl SourceView {
                         half_page(self.picker_rows()) as isize,
                         super::search_ui::SearchTabAction::Complete,
                     );
-                    match action {
-                        super::search_ui::SearchKeyAction::Recenter => self.recenter(),
-                        super::search_ui::SearchKeyAction::Cancel => {
-                            let mut search = self.take_search().unwrap();
-                            let origin = match search.session.finish(false) {
-                                super::search_ui::SearchFinish::Cancelled(Some(
-                                    crate::position::SnapshotPosition::Literal(position),
-                                )) => {
-                                    let mut origin = search.origin;
-                                    origin.exact = Some(position);
-                                    origin
-                                }
-                                _ => search.origin,
-                            };
-                            self.restore_origin(search.layout, origin);
-                        }
-                        super::search_ui::SearchKeyAction::Accept => {
-                            let mut search = self.take_search().unwrap();
-                            let has_matches = !search.occurrences.occurrences.is_empty();
-                            let boundary = search.session.selected_boundary();
-                            let accepted = match search.session.finish(true) {
-                                super::search_ui::SearchFinish::Accepted(Some(
-                                    crate::position::SnapshotPosition::Literal(position),
-                                )) => Some(position),
-                                _ => None,
-                            };
-                            if let (Some(boundary), Some(position)) = (boundary, accepted) {
-                                self.show_line(boundary.row);
-                                self.install_source_anchor(super::cell_map::Hit {
-                                    byte: position.byte(),
-                                    affinity: position.affinity(),
-                                });
-                            }
-                            let current = self.current_mark();
-                            let point_changed = current.line != search.origin.line
-                                || current.column != search.origin.column
-                                || current.exact != search.origin.exact;
-                            if has_matches && point_changed {
-                                self.push_mark(search.origin);
-                            } else if !has_matches {
-                                self.restore_origin(search.layout, search.origin);
-                            }
-                            self.request_visible();
-                        }
-                        super::search_ui::SearchKeyAction::Direction(direction) => {
-                            self.switch_search_direction(direction < 0)
-                        }
-                        super::search_ui::SearchKeyAction::Endpoint(last) => {
-                            self.select_search_endpoint(last)
-                        }
-                        super::search_ui::SearchKeyAction::Step { amount, wrap } => {
-                            self.step_search(amount, wrap)
-                        }
-                        super::search_ui::SearchKeyAction::Page(amount) => {
-                            self.step_search(amount, false)
-                        }
-                        super::search_ui::SearchKeyAction::Complete => {
-                            self.complete_selected_search_word()
-                        }
-                        super::search_ui::SearchKeyAction::Edit => {
-                            let search = self.search_mut().unwrap();
-                            if search.edit(key) == QueryEdit::Changed {
-                                self.refresh_search();
-                            }
-                        }
-                    }
+                    self.apply_line_search_action(action, None, Some(key));
                 }
                 Event::Mouse(mouse) => {
                     if let Some((layout, target)) = presented_mouse {
@@ -4673,61 +4877,22 @@ impl SourceView {
                 if key.kind == KeyEventKind::Release {
                     return false;
                 }
-                if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
-                    self.named_input_command(super::keymap::Command::Recenter);
-                    return false;
-                }
-                if key.code == KeyCode::Esc
-                    || key.modifiers.contains(KeyModifiers::CONTROL)
-                        && key.code == KeyCode::Char('g')
-                {
-                    let picker = self.picker.take().unwrap();
-                    self.restore_origin(picker.layout, picker.origin);
-                    return false;
-                }
-                if key.code == KeyCode::Enter {
-                    let picker = self.picker.take().unwrap();
-                    if picker.matches.is_empty() {
-                        self.restore_origin(picker.layout, picker.origin);
-                    } else {
-                        if self.point != picker.origin.line {
-                            self.push_mark(picker.origin);
-                        }
-                        self.go_to(self.point);
-                    }
-                    return false;
-                }
+                let tab_action = super::search_ui::SearchTabAction::Step;
+                let action = super::search_ui::interpret_search_key(
+                    key,
+                    half_page(self.picker_rows()) as isize,
+                    tab_action,
+                );
                 if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('t') {
-                    let picker = self.picker.as_mut().unwrap();
-                    picker.query.clear();
-                    picker.input_cursor = 0;
-                    picker.selected = 0;
-                    self.refresh_picker();
-                    return false;
-                }
-                if let Some(last) = selection_key_endpoint(key) {
-                    let picker = self.picker.as_mut().unwrap();
-                    if picker.select_endpoint(last) {
-                        self.preview_picker();
-                    }
-                } else if let Some(pages) = page_key_direction(key) {
-                    let amount = pages * half_page(self.picker_rows()) as isize;
-                    self.picker.as_mut().unwrap().step(amount, false);
-                    self.preview_picker();
-                } else if let Some(direction) = selection_key_direction(key) {
-                    self.picker
-                        .as_mut()
-                        .unwrap()
-                        .step(direction, selection_key_wrap(key));
-                    self.preview_picker();
+                    self.apply_symbol_picker_action(
+                        super::search_ui::SearchKeyAction::EditCommand(
+                            super::keymap::Command::InputKillAll,
+                        ),
+                        Some(super::keymap::Command::InputKillAll),
+                        None,
+                    );
                 } else {
-                    let picker = self.picker.as_mut().unwrap();
-                    if edit_query(&mut picker.query, &mut picker.input_cursor, key)
-                        == QueryEdit::Changed
-                    {
-                        picker.selected = 0;
-                        self.refresh_picker();
-                    }
+                    self.apply_symbol_picker_action(action, None, Some(key));
                 }
             } else if let Event::Mouse(mouse) = input {
                 if let Some((layout, target)) = presented_mouse {
@@ -11975,6 +12140,38 @@ mod tests {
         view.handle(Event::Key(end));
         assert_eq!(view.picker.as_ref().unwrap().selected, last);
         assert_eq!(view.picker.as_ref().unwrap().input_cursor, picker_cursor);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn restarting_symbol_picker_clears_query_without_replacing_its_origin() {
+        let (mut view, path) = open_ready(
+            "restart-symbol-picker",
+            "rs",
+            "fn first() {}\nfn second() {}\n",
+            Some(1),
+        );
+        let origin = view.current_mark();
+        view.start_symbol_picker();
+        let layout = view.picker.as_ref().unwrap().layout.clone();
+        for ch in "second".chars() {
+            assert!(view.search_input_command(
+                None,
+                Some(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)),
+            ));
+        }
+        assert_eq!(view.point, 2, "the query previews its matching symbol");
+        assert!(view.search_input_command(
+            Some(Command::SearchHeadings),
+            Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT)),
+        ));
+        let picker = view.picker.as_ref().unwrap();
+        assert!(picker.query.is_empty());
+        assert_eq!(picker.origin, origin);
+        assert!(picker.layout == layout);
+        assert!(view.search_input_command(Some(Command::MenuCancel), None));
+        assert!(view.picker.is_none());
+        assert_eq!(view.current_mark(), origin);
         std::fs::remove_file(path).unwrap();
     }
 

@@ -147,6 +147,7 @@ pub(crate) enum Command {
     SearchHeadings,
     IsearchForward,
     IsearchReverse,
+    IsearchCompleteWord,
     ToggleTree,
     CancelTree,
     AcceptTree,
@@ -691,7 +692,20 @@ impl Keymap {
             Command::SearchHeadings,
         )
         .unwrap();
+        map.bind_kbd_in(
+            Scope::Minor(Mode::Isearch),
+            "TAB",
+            Command::IsearchCompleteWord,
+        )
+        .unwrap();
+        map.bind_kbd_in(Scope::Minor(Mode::HeadingSearch), "TAB", Command::MenuNext)
+            .unwrap();
+        for mode in [Mode::Isearch, Mode::HeadingSearch, Mode::TreeSearch] {
+            map.bind_kbd_in(Scope::Minor(mode), "<backtab>", Command::MenuPrevious)
+                .unwrap();
+        }
         let input = Scope::Minor(Mode::Minibuffer);
+        map.bind_kbd_in(input, "M-x", Command::Execute).unwrap();
         for (key, command) in [
             ("<picker-preview> <wheel-up>", Command::PreviewScrollUp),
             ("<picker-preview> <wheel-down>", Command::PreviewScrollDown),
@@ -825,6 +839,8 @@ impl Keymap {
         map.bind_kbd_in(Scope::Minor(Mode::Tree), "RET", Command::AcceptTree)
             .unwrap();
         for (key, command) in [
+            ("TAB", Command::ToggleFold),
+            ("C-l", Command::Recenter),
             ("t", Command::AcceptTree),
             ("q", Command::HideTree),
             ("-", Command::HideTree),
@@ -1311,6 +1327,7 @@ impl Command {
             Self::FindReferences => "List the places that use the symbol at point, its definition included, through the mode's xref backends.",
             Self::SearchHeadings => "Search headings or symbols; in the search, clear it and return to where it started.",
             Self::IsearchForward => "Search the focused window's text incrementally; in a search, the next match.",
+            Self::IsearchCompleteWord => "Complete the word at the selected text-search match.",
             Self::IsearchReverse => "Search the focused window's text backward; in a search, the previous match.",
             Self::ToggleTree => "Show the heading or symbol tree; focus it when only one pane fits or it is already open.",
             Self::CancelTree => "Restore the contents position from before tree focus, then focus the contents.",
@@ -1515,6 +1532,7 @@ impl Command {
         Self::FillColumnReset,
         Self::SurveyMode,
         Self::IsearchReverse,
+        Self::IsearchCompleteWord,
         Self::ForwardChar,
         Self::BackwardChar,
         Self::ForwardWord,
@@ -1634,6 +1652,7 @@ impl Command {
             Self::EditInEditor => Id::global("open-in-editor"),
             Self::Execute => Id::global("execute-extended-command"),
             Self::ShowFileMarks => Id::global("consult-mark"),
+            Self::IsearchCompleteWord => Id::in_mode(Mode::Isearch, "complete-word"),
             Self::IsearchReverse => Id::global("isearch-backward"),
             Self::FindDefinition => Id::global("xref-find-definitions"),
             Self::FindReferences => Id::global("xref-find-references"),
@@ -1815,37 +1834,6 @@ impl Command {
         )
     }
 
-    /// Legacy native-input classification used by visibility admission.
-    /// Named owners already execute supported commands directly; remaining raw
-    /// input admission is tracked on C141. This never maps an M-x name to a key.
-    pub(super) fn passes_key_through(self) -> bool {
-        matches!(
-            self,
-            Self::ToggleTree
-                | Self::CancelTree
-                | Self::AcceptTree
-                | Self::ShowMarks
-                | Self::ToggleDrawers
-                | Self::Recenter
-                | Self::IsearchForward
-                | Self::IsearchReverse
-                | Self::SearchHeadings
-                | Self::FoldChildren
-                | Self::UnfoldChildren
-                | Self::NextItem
-                | Self::PreviousItem
-                | Self::NextSibling
-                | Self::PreviousSibling
-                | Self::UpHeading
-                | Self::FoldEntry
-                | Self::UnfoldEntry
-                | Self::PopMark
-                | Self::LineDown
-                | Self::LineUp
-                | Self::PageDown
-        )
-    }
-
     pub(super) fn folds_contents(self) -> bool {
         matches!(
             self,
@@ -1935,6 +1923,7 @@ pub(super) struct CommandContext {
     pub multiple_windows: bool,
     pub can_split: bool,
     pub window_input: bool,
+    pub native_search: Option<Mode>,
 }
 
 impl CommandContext {
@@ -1960,6 +1949,7 @@ impl CommandContext {
             multiple_windows: false,
             can_split: false,
             window_input: true,
+            native_search: None,
         }
     }
 }
@@ -2044,6 +2034,7 @@ impl Command {
         }
         let mode = context.mode;
         let entries = context.entries_live && mode.entries().is_some();
+        let search = context.native_search.is_some();
         let ordinary = context.window_input && !entries;
         let document = ordinary && mode.document().is_some();
         let outline = ordinary && (mode.document().is_some() || mode.symbols().is_some());
@@ -2062,7 +2053,8 @@ impl Command {
             | Self::EnableTheme
             | Self::DisableTheme
             | Self::Quit => true,
-            Self::Execute | Self::ZoxideJump => context.window_input,
+            Self::Execute => context.window_input || search,
+            Self::ZoxideJump => context.window_input,
             Self::PickerMode => context.window_input && context.entries_live,
             Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
             Self::PickerToggleSelection
@@ -2081,8 +2073,12 @@ impl Command {
             | Self::EntryIgnore
             | Self::EntryContentScope
             | Self::EntryContentView => context.window_input && entries,
-            Self::IsearchForward | Self::IsearchReverse => context.window_input,
-            Self::SearchHeadings => context.window_input && (entries || outline),
+            Self::IsearchCompleteWord => context.native_search == Some(Mode::Isearch),
+            Self::IsearchForward | Self::IsearchReverse => context.window_input || search,
+            Self::SearchHeadings => {
+                context.window_input && (entries || outline)
+                    || context.native_search == Some(Mode::HeadingSearch)
+            }
             Self::FindDefinition | Self::FindReferences => {
                 ordinary && mode.document().is_none() && crate::xref::available(mode)
             }
@@ -2143,33 +2139,21 @@ impl Command {
             | Self::MenuPrevious
             | Self::MenuNextWrap
             | Self::MenuPreviousWrap
-            | Self::MenuAccept => context.window_input && entries,
-            Self::Recenter | Self::RecenterOrReload => ordinary,
-            Self::LineDown
-            | Self::LineUp
-            | Self::PageDown
-            | Self::HalfPageDown
-            | Self::HalfPageUp
-            | Self::PreviousBuffer
-            | Self::NextBuffer => context.window_input,
+            | Self::MenuAccept => context.window_input && entries || search,
+            Self::Recenter => ordinary || search,
+            Self::RecenterOrReload => ordinary,
+            Self::PageDown | Self::HalfPageDown | Self::HalfPageUp => {
+                context.window_input || search
+            }
+            Self::LineDown | Self::LineUp | Self::PreviousBuffer | Self::NextBuffer => {
+                context.window_input
+            }
             Self::SplitWindowRight => context.window_input && context.can_split,
             Self::OtherWindow
             | Self::DeleteWindow
             | Self::DeleteOtherWindows
             | Self::BalanceWindows => context.window_input && context.multiple_windows,
-            // These require a pointer event, a key payload or a live overlay.
-            // M-x cannot restore an overlay it replaces, nor invent that input.
-            Self::MouseFollowLink
-            | Self::MouseDragVerticalLine
-            | Self::MenuCancel
-            | Self::WhichKeyPreviousPage
-            | Self::WhichKeyNextPage
-            | Self::WhichKeyHelp
-            | Self::EntrySelectRow
-            | Self::EntrySelfInsert
-            | Self::PreviewScrollUp
-            | Self::PreviewScrollDown
-            | Self::PreviewOpenPoint
+            Self::MenuCancel
             | Self::InputStart
             | Self::InputEnd
             | Self::InputBackwardChar
@@ -2184,7 +2168,19 @@ impl Command {
             | Self::InputKillAll
             | Self::InputKillBackwardWord
             | Self::InputDeleteBackward
-            | Self::InputDeleteForward
+            | Self::InputDeleteForward => search,
+            // These require a pointer event, a key payload or a live overlay.
+            // M-x cannot restore an overlay it replaces, nor invent that input.
+            Self::MouseFollowLink
+            | Self::MouseDragVerticalLine
+            | Self::WhichKeyPreviousPage
+            | Self::WhichKeyNextPage
+            | Self::WhichKeyHelp
+            | Self::EntrySelectRow
+            | Self::EntrySelfInsert
+            | Self::PreviewScrollUp
+            | Self::PreviewScrollDown
+            | Self::PreviewOpenPoint
             | Self::FindFileParentDirectory
             | Self::FindFileChildDirectory(_)
             | Self::FindFileAnchorDirectory
@@ -3066,8 +3062,6 @@ mod tests {
             assert_eq!(map.where_is(scope, Command::NextItem), vec!["k"]);
             assert_eq!(map.where_is(scope, Command::PreviousItem), vec!["j"]);
         }
-        assert!(!Command::PreviousBuffer.passes_key_through());
-        assert!(!Command::NextBuffer.passes_key_through());
     }
 
     #[test]
@@ -3220,7 +3214,11 @@ mod tests {
                             .any(|(_, bound)| *bound == command)
                     })
                     .collect();
-                let only_here = owners == [mode] && !elsewhere.contains(&command);
+                // ToggleFold is a generic contents command whose only default
+                // binding is in the tree; M-x can invoke it in contents too.
+                let only_here = owners == [mode]
+                    && !elsewhere.contains(&command)
+                    && command != Command::ToggleFold;
                 let id = command.identity();
                 if only_here {
                     assert_eq!(id.mode, Some(mode), "{command:?}");
@@ -3942,7 +3940,6 @@ mod tests {
                 );
             }
         }
-        assert!(!Command::ShowFileMarks.passes_key_through());
     }
 
     #[test]
@@ -4004,8 +4001,6 @@ mod tests {
         );
         assert!(Command::EXECUTABLE.contains(&Command::OrgEnter));
         assert!(!Command::OrgEnter.changes_visibility());
-        assert!(!Command::OrgEnter.passes_key_through());
-        assert!(!Command::ToggleFold.passes_key_through());
     }
 
     #[test]
@@ -4053,22 +4048,9 @@ mod tests {
         for mode in [&ORG_MODE, &MARKDOWN_MODE] {
             map.set_modes(mode, &[], &[]);
             for key in keys.clone() {
-                let Resolution::Command(command) = map.feed(key) else {
+                let Resolution::Command(_) = map.feed(key) else {
                     panic!("{key:?} is not bound in {mode:?}");
                 };
-                assert!(
-                    command.passes_key_through()
-                        || matches!(command, Command::HalfPageDown | Command::HalfPageUp)
-                        || matches!(
-                            command,
-                            Command::OrgEnter
-                                | Command::ReloadBuffer
-                                | Command::RecenterOrReload
-                                | Command::BackwardChar
-                                | Command::ForwardChar
-                        ),
-                    "{key:?} -> {command:?}"
-                );
             }
         }
         assert_eq!(
@@ -4114,7 +4096,6 @@ mod tests {
             Command::NarrowToSubtree,
             Command::Widen,
         ] {
-            assert!(!command.passes_key_through(), "{command:?}");
             assert!(Command::EXECUTABLE.contains(&command), "{command:?}");
         }
         assert_eq!(
@@ -4150,7 +4131,7 @@ mod tests {
                 "{mode:?}"
             );
         }
-        assert!(!Command::Help.passes_key_through());
+
         // A search's text takes `?` as a character.
         map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
         assert_eq!(
@@ -4259,10 +4240,57 @@ mod tests {
         );
         // A text search keeps TAB for its word completion.
         map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
-        assert_eq!(map.feed(tab), Resolution::Unbound);
+        assert_eq!(
+            map.feed(tab),
+            Resolution::Command(Command::IsearchCompleteWord)
+        );
         // Source modes leave TAB to the source view.
         map.set_modes(&RUST_MODE, &[], &[]);
         assert_eq!(map.feed(tab), Resolution::Unbound);
+    }
+
+    #[test]
+    fn native_keys_and_search_completion_are_resolved_commands() {
+        let mut map = Keymap::document_defaults();
+        let tab = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
+        for mode in [&ORG_MODE, &MARKDOWN_MODE] {
+            map.set_modes(mode, &[], &[]);
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::ALT)),
+                Resolution::Command(Command::KillBuffer)
+            );
+            map.set_modes(mode, &[Mode::Minibuffer, Mode::HeadingSearch], &[]);
+            assert_eq!(map.feed(tab), Resolution::Command(Command::MenuNext));
+            map.set_modes(mode, &[Mode::Minibuffer, Mode::Isearch], &[]);
+            assert_eq!(
+                map.feed(tab),
+                Resolution::Command(Command::IsearchCompleteWord)
+            );
+            for ch in ['g', 's'] {
+                assert_eq!(
+                    map.feed(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)),
+                    Resolution::Unbound
+                );
+                assert!(map.which_key_choices().is_none());
+            }
+        }
+        map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
+        map.bind_kbd_in(Scope::Minor(Mode::Tree), "a", Command::IsearchForward)
+            .unwrap();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE)),
+            Resolution::Command(Command::IsearchForward)
+        );
+        map.bind_kbd_in(Scope::Override, "<next>", Command::HalfPageUp)
+            .unwrap();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE)),
+            Resolution::Command(Command::HalfPageUp)
+        );
+        assert!(!Command::IsearchCompleteWord.available(&CommandContext::for_mode(&ORG_MODE)));
+        let mut context = CommandContext::for_mode(&ORG_MODE);
+        context.native_search = Some(Mode::Isearch);
+        assert!(Command::IsearchCompleteWord.available(&context));
     }
 
     #[test]
@@ -4323,14 +4351,18 @@ mod tests {
             .any(|choice| choice.key == "<next>"));
     }
     #[test]
-    fn control_l_recenters_or_reloads_in_ordinary_tree_but_keeps_local_menu_bindings() {
+    fn control_l_recenters_tree_and_keeps_local_menu_bindings() {
         let mut map = Keymap::document_defaults();
         let key = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
         for mode in [None, Some(Mode::Tree)] {
             map.set_modes(&ORG_MODE, &mode.into_iter().collect::<Vec<_>>(), &[]);
             assert_eq!(
                 map.feed(key),
-                Resolution::Command(Command::RecenterOrReload)
+                Resolution::Command(if mode == Some(Mode::Tree) {
+                    Command::Recenter
+                } else {
+                    Command::RecenterOrReload
+                })
             );
         }
         for mode in [
@@ -4365,7 +4397,6 @@ mod tests {
             let mut context = CommandContext::for_mode(mode);
             for command in &commands {
                 assert!(!command.available(&context));
-                assert!(!command.passes_key_through());
             }
             context.picker_active = true;
             for command in &commands {
@@ -4513,7 +4544,7 @@ mod tests {
             "core/picker-mode"
         );
         assert!(Command::named().any(|command| command == Command::PickerMode));
-        assert!(!Command::PickerMode.passes_key_through());
+
         for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
             let mut context = CommandContext::for_mode(mode);
             assert!(!Command::PickerMode.available(&context));
@@ -4549,7 +4580,7 @@ mod tests {
             "core/zoxide-mode"
         );
         assert!(Command::named().any(|command| command == Command::ZoxideJump));
-        assert!(!Command::ZoxideJump.passes_key_through());
+
         for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
             let mut context = CommandContext::for_mode(mode);
             assert!(Command::ZoxideJump.available(&context));

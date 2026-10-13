@@ -1574,6 +1574,48 @@ impl FrameRuntime {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn native_search_command_context_keeps_the_invoking_owner() {
+        for mode in [
+            KeyMode::Isearch,
+            KeyMode::HeadingSearch,
+            KeyMode::TreeSearch,
+        ] {
+            let fixture = Fixture::new("native-search-command-owner");
+            let mut session = session(&fixture, 100);
+            match mode {
+                KeyMode::Isearch => session.navigation.app.start_search(1),
+                KeyMode::HeadingSearch => session.navigation.app.start_outline_search(),
+                KeyMode::TreeSearch => {
+                    session.navigation.app.enter_tree();
+                    session
+                        .navigation
+                        .app
+                        .named_input_command(ViewCommand::IsearchForward);
+                }
+                _ => unreachable!(),
+            }
+            for palette in [false, true, false] {
+                session.frame.input.overlay = if palette {
+                    Overlay::CommandPalette(CommandPalette::new(
+                        &session.frame.input.keymap,
+                        &crate::mode::ORG_MODE,
+                    ))
+                } else {
+                    Overlay::None
+                };
+                let context = super::super::command_context(&session);
+                assert_eq!(context.native_search, Some(mode));
+                assert!(ViewCommand::InputStart.available(&context));
+                assert!(ViewCommand::HalfPageDown.available(&context));
+                assert_eq!(
+                    ViewCommand::IsearchCompleteWord.available(&context),
+                    mode == KeyMode::Isearch
+                );
+            }
+        }
+    }
+
+    #[test]
     fn initial_resource_requires_installed_buffer_and_keeps_polling_allocation_free() {
         let fixture = Fixture::new("initial-resource");
         let mut session = session(&fixture, 100);

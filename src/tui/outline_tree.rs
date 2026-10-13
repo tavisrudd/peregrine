@@ -672,6 +672,7 @@ impl TreeEntries for Vec<crate::source_outline::Symbol> {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy)]
 pub(super) enum SearchAction {
     Cancel,
@@ -684,6 +685,7 @@ pub(super) enum SearchAction {
 }
 impl TreeSearch {
     /// The same search commands, with the existing query editor selected explicitly.
+    #[cfg(test)]
     pub fn key(&mut self, key: crossterm::event::KeyEvent, editable: bool) -> SearchAction {
         use super::{
             keymap::typed_char,

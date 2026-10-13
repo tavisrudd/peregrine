@@ -106,7 +106,6 @@ The order below combines bounded extractions with their existing semantic
 prerequisites. Predecessor gates must pass before dependent work starts;
 parked ownership redesigns retain their current status.
 
-- [[file:../C141/index.org][C141]] — Keys outside the keymap; after C362.
 - [[file:../C367/index.org][C367]] — One fold-children command; after C362 and C141.
 - [[file:../C536/index.org][C536]] — Place pending operations and readiness with their owners; after C535, C344 and C179.
 - [[file:../C537/index.org][C537]] — Assemble the runner from named phases and input arbitration; after C534, C535, C536, C362 and C141.

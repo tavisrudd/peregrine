@@ -206,17 +206,7 @@ pub(super) fn run_visibility_command(
         ViewCommand::NarrowToSubtreeToggle | ViewCommand::NarrowToSubtree | ViewCommand::Widen => {
             run_narrowing(nav, startup, target, command, screen);
         }
-        _ => {
-            if !companion
-                && !matches!(
-                    command,
-                    ViewCommand::ToggleDrawers
-                        | ViewCommand::FoldChildren
-                        | ViewCommand::UnfoldChildren
-                )
-            {
-                return Some(command);
-            }
+        ViewCommand::ToggleDrawers | ViewCommand::FoldChildren | ViewCommand::UnfoldChildren => {
             if let Some(view) = nav.source_view.as_mut() {
                 view.named_input_command(command);
             } else if let Some(change) = nav.app.viewport_command(command) {
@@ -225,6 +215,10 @@ pub(super) fn run_visibility_command(
                 nav.app.named_input_command(command);
             }
         }
+        // Point and ordinary mark commands share the stage barrier but keep
+        // their separate window/history owners after it. The fold-return
+        // form of PopMark was resolved to UnfoldEntry above.
+        _ => return Some(command),
     }
     if companion {
         let view = companion_view(nav);

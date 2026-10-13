@@ -384,6 +384,10 @@ inputs count toward the query byte budget.
   ranges, source bases, full-view caches and highlight-cache movement retain their
   existing order. The buffer retains its full prepared document and shared fold
   authority; section text/facts/literals and source bases remain window-local.
+  Named preview movement borrows the existing PreviewWindow PointMotion owner.
+  Outline-item commands wait for complete preparation instead of using partial
+  outline facts. Native search input refreshes canonical buffer state before
+  previewing a result, keeping attached-window fold changes coherent.
   A viewport preview never cuts a source block in two: its end moves before a
   block that starts below the visible rows, or after a block that starts within
   them (blocks above a fixed size cap keep the cut), so each block it draws has

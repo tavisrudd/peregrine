@@ -97,6 +97,7 @@ const AREAS: &[Area] = &[
         commands: &[
             Command::IsearchForward,
             Command::IsearchReverse,
+            Command::IsearchCompleteWord,
             Command::SearchHeadings,
         ],
         mode: None,
@@ -293,16 +294,12 @@ const AREAS: &[Area] = &[
     },
 ];
 
-/// Input the views take directly rather than through the keymap: the mouse
-/// and a few keys inside one view. Kept next to the areas so `*help*` lists
-/// everything the viewer answers to.
+/// Mouse input retained outside the keymap pending the pointer-command card.
 const OTHER_INPUT: &[&str] = &[
     "Mouse wheel: scroll the window; point stays on screen.",
     "Click: move point there; on a link, follow it. Org headings and files open in this window, source files in the source view.",
     "Alt-click on a link: open it externally, in the editor.",
     "A web link opens the confirmation window; y or its [y] Open button opens the link with xdg-open.",
-    "M-/ in an Org or Markdown buffer: go back, as q does.",
-    "TAB in a text search: complete the word at the selected match.",
 ];
 
 /// A binding's keys and the minor modes it is limited to (none when it
@@ -497,9 +494,9 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projecti
         nodes.push(node);
     }
 
-    let mut other = OrgNode::new(None, "Mouse and other keys");
+    let mut other = OrgNode::new(None, "Mouse input");
     other.body.push(OrgBlock::Paragraph(vec![
-        "Input the views read themselves, outside the key bindings.".into(),
+        "Pointer interactions supported by the viewer.".into(),
     ]));
     other.body.push(OrgBlock::List(
         OTHER_INPUT.iter().map(|&line| line.into()).collect(),
@@ -535,7 +532,7 @@ fn about(keymap: &Keymap, mode: &'static MajorMode) -> OrgNode {
     ]));
     let mut sections = vec![section_link(&mode_title(mode))];
     sections.extend(AREAS.iter().map(|area| section_link(area.title)));
-    sections.push(section_link("Mouse and other keys"));
+    sections.push(section_link("Mouse input"));
     node.body.push(OrgBlock::List(sections));
     if let Some(readme) = readme_link() {
         node.body.push(OrgBlock::Paragraph(vec![
@@ -693,6 +690,25 @@ mod tests {
             .map(|line| ov_text::strip_ansi(line))
             .collect();
         assert!(text.iter().any(|row| row.contains("*help*")), "{text:#?}");
+    }
+
+    #[test]
+    fn back_and_completion_help_comes_from_bindings() {
+        let mut map = Keymap::document_defaults();
+        map.bind_kbd_in(
+            Scope::Minor(Mode::Isearch),
+            "M-c",
+            Command::IsearchCompleteWord,
+        )
+        .unwrap();
+        let text = help_source(&map, &crate::mode::ORG_MODE);
+        assert!(text.contains("M-/"));
+        assert!(text.contains("core/isearch-complete-word"));
+        assert!(text.contains("M-c"));
+        assert!(text.contains(Command::IsearchCompleteWord.doc()));
+        assert!(OTHER_INPUT
+            .iter()
+            .all(|line| !line.contains("TAB") && !line.contains("M-/")));
     }
 
     /// Every bound command, in every scope, is listed with its keys and

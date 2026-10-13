@@ -170,9 +170,9 @@ use input_orchestration::{
     with_buffer_minor_modes, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp, MAX_TYPEAHEAD,
 };
 use input_pace::{InputPace, Motion};
-use keymap::{
-    typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
-};
+#[cfg(test)]
+use keymap::typed_char;
+use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution};
 #[cfg(test)]
 use label::push_elided;
 use label::{label_width, shorten_label};
@@ -183,16 +183,19 @@ pub(super) use modeline::buffer_label;
 #[cfg(test)]
 use modeline::{compact_current_year_prefix, modeline};
 use modeline::{modeline_file_label, modeline_filename_hit, ModelineCache, ModelineData};
+#[cfg(test)]
+use motion::scroll_key_move;
 use motion::{
-    entry_after, half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels,
-    OutlineMotion, PointMotion, RecenterCycle, WindowRows,
+    entry_after, half_page, MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion,
+    RecenterCycle, WindowRows,
 };
 use narrowing::Narrowing;
 use navigation::{Finished, Follow, Navigation, Opened, PendingVisit, Return};
 pub(crate) use orderless::Orderless;
+#[cfg(test)]
+use outline_tree::SearchAction;
 use outline_tree::{
-    Companion, OutlineTree, SearchAction, TreeEntries, TreeRows, TreeSearch, TreeViewport,
-    TreeWindow,
+    Companion, OutlineTree, TreeEntries, TreeRows, TreeSearch, TreeViewport, TreeWindow,
 };
 use overlay::{command_overlay, Overlay};
 use position_notice::{should_show_position_notice, NoticeFade, PositionData, PositionNotice};
@@ -1904,6 +1907,7 @@ impl App {
         Some(landing)
     }
 
+    #[cfg(test)]
     fn key(&mut self, key: KeyEvent) -> bool {
         self.refresh_buffer_state();
         if key.kind == KeyEventKind::Release {
@@ -3203,29 +3207,6 @@ enum AfterPartialZoom {
     Up,
 }
 
-/// `u` on the root and `t` in a `--zoom` view that holds only the zoomed
-/// section: render the whole document and act on it. Returns whether the key
-/// was taken. A minibuffer or the tree keeps its keys. `w` and `z` widen
-/// through [`DocumentNarrowing`].
-fn widen_partial_zoom(
-    nav: &mut Navigation,
-    startup: &OutlineDocument,
-    target: Option<&InitialTarget>,
-    key: KeyEvent,
-    width: usize,
-    height: usize,
-) -> io::Result<bool> {
-    if !key.modifiers.is_empty() || key.kind == KeyEventKind::Release {
-        return Ok(false);
-    }
-    let command = match key.code {
-        KeyCode::Char('t') => ViewCommand::ToggleTree,
-        KeyCode::Char('u') => ViewCommand::UpHeading,
-        _ => return Ok(false),
-    };
-    widen_partial_zoom_command(nav, startup, target, command, width, height)
-}
-
 /// Named partial-zoom admission shared by keys and the command palette.
 fn widen_partial_zoom_command(
     nav: &mut Navigation,
@@ -3755,6 +3736,12 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
         && nav
             .input_mode()
             .is_none_or(|mode| matches!(mode, KeyMode::Tree | KeyMode::EntrySearch));
+    context.native_search = window_minor_mode(nav).filter(|mode| {
+        matches!(
+            mode,
+            KeyMode::Isearch | KeyMode::HeadingSearch | KeyMode::TreeSearch
+        )
+    });
     context.entries_live = nav.source_view.is_none() && nav.app.entries.is_some();
     context.picker_active = nav.primary.selection_session.is_some();
     context.pick_invocation = nav.primary.pick_invocation.is_some();
@@ -6391,6 +6378,7 @@ fn run_core(
             };
         runtime.activate_key_modes();
         let mut picker_command = None;
+        let mut admitted_scroll = false;
         let keyed_origin = if palette_command.is_none() && deferred_named.is_none() {
             event_input.as_ref().and_then(|event| match event {
                 Event::Key(key) if key.kind != KeyEventKind::Release => Some(*key),
@@ -6676,6 +6664,49 @@ fn run_core(
                         }
                     }
                 }
+                if runtime.frame.input.overlay.is_none()
+                    && matches!(
+                        resolution,
+                        KeyResolution::Command(_) | KeyResolution::Unbound
+                    )
+                {
+                    let command = match resolution {
+                        KeyResolution::Command(command) => Some(command),
+                        _ => None,
+                    };
+                    let handled = if let Some(view) = runtime.navigation.source_view.as_mut() {
+                        view.search_input_command(command, original_key)
+                    } else {
+                        runtime
+                            .navigation
+                            .app
+                            .search_input_command(command, original_key)
+                    };
+                    if handled {
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
+                }
+                if runtime.frame.input.overlay.is_none()
+                    && runtime.navigation.source_view.is_none()
+                    && runtime.navigation.app.viewport_preview.is_some()
+                {
+                    if let KeyResolution::Command(command) = resolution {
+                        if command == ViewCommand::MenuCancel {
+                            runtime.navigation.app.viewport_preview = None;
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                        if runtime.navigation.app.preview_command(command) {
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                        if matches!(command, ViewCommand::NextItem | ViewCommand::PreviousItem) {
+                            runtime.navigation.wait_for_stage(command, original_key);
+                            continue;
+                        }
+                    }
+                }
                 match resolution {
                     KeyResolution::Prefix | KeyResolution::Undefined => {
                         runtime.frame.display.redraw = true;
@@ -6826,26 +6857,7 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::HalfPageDown | ViewCommand::HalfPageUp),
-                    ) if runtime.frame.input.overlay.is_none()
-                        && runtime
-                            .navigation
-                            .input_mode()
-                            .is_none_or(|mode| mode == KeyMode::Tree)
-                        && physical_page_command != Some(command) =>
-                    {
-                        if let Some(view) = runtime.navigation.source_view.as_mut() {
-                            view.named_input_command(command);
-                        } else {
-                            runtime.navigation.app.named_input_command(command);
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    // A fold, drawer or narrowing command, which waits while
-                    // the document stages; one the window's key handler
-                    // carries out (`RET`, `d`) goes on as its key otherwise.
+                    // Cursor admission retains the original key for held input.
                     KeyResolution::Command(
                         command @ (ViewCommand::ForwardChar
                         | ViewCommand::BackwardChar
@@ -6867,28 +6879,11 @@ fn run_core(
                                     runtime.frame.input.overlay,
                                     Overlay::MarkPicker(_)
                                 ))
-                            && (if matches!(
-                                command,
-                                ViewCommand::ToggleDrawers
-                                    | ViewCommand::FoldChildren
-                                    | ViewCommand::UnfoldChildren
-                            ) {
-                                runtime.frame.input.overlay.is_none()
-                                    && runtime
-                                        .navigation
-                                        .input_mode()
-                                        .is_none_or(|mode| mode == KeyMode::Tree)
-                            } else {
-                                runtime.navigation.staging()
-                                    || !command.passes_key_through()
-                                    || command == ViewCommand::PopMark
-                                        && pop_mark_unfolds_fold(
-                                            &runtime.navigation.app,
-                                            runtime.navigation.fold_return.as_ref(),
-                                        )
-                                    || command.folds_contents()
-                                        && companion_view(&mut runtime.navigation).tree_focused()
-                            }) =>
+                            && runtime.frame.input.overlay.is_none()
+                            && runtime
+                                .navigation
+                                .input_mode()
+                                .is_none_or(|mode| mode == KeyMode::Tree) =>
                     {
                         let remainder = run_visibility_command(
                             &mut runtime.navigation,
@@ -6898,34 +6893,14 @@ fn run_core(
                             runtime.frame.display.requested,
                             original_key,
                         );
-                        if let Some(command) = remainder {
-                            if original_key.is_none() && command != ViewCommand::PopMark {
-                                if let Some(view) = runtime.navigation.source_view.as_mut() {
-                                    view.named_input_command(command);
-                                } else {
-                                    runtime.navigation.app.named_input_command(command);
-                                }
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                        } else {
-                            runtime.frame.display.redraw = true;
-                            continue;
+                        if remainder == Some(ViewCommand::PopMark) {
+                            run_pop_mark(
+                                &mut runtime.navigation,
+                                &mut pending_source_open,
+                                &mut pending_visit,
+                                runtime.frame.display.requested,
+                            );
                         }
-                    }
-                    KeyResolution::Command(ViewCommand::PopMark)
-                        if runtime.frame.input.overlay.is_none()
-                            && runtime
-                                .navigation
-                                .input_mode()
-                                .is_none_or(|mode| mode == KeyMode::Tree) =>
-                    {
-                        run_pop_mark(
-                            &mut runtime.navigation,
-                            &mut pending_source_open,
-                            &mut pending_visit,
-                            runtime.frame.display.requested,
-                        );
                         runtime.frame.display.redraw = true;
                         continue;
                     }
@@ -7300,11 +7275,29 @@ fn run_core(
                             && runtime
                                 .navigation
                                 .input_mode()
-                                .is_none_or(|mode| mode == KeyMode::Tree);
+                                .is_none_or(|mode| mode == KeyMode::Tree)
+                            || runtime.frame.input.overlay.is_none()
+                                && command == ViewCommand::SearchHeadings;
                         if owner_input
-                            && !(original_key.is_some() && command == ViewCommand::PageDown)
-                            && physical_page_command != Some(command)
+                            && command == ViewCommand::UpHeading
+                            && widen_partial_zoom_command(
+                                &mut runtime.navigation,
+                                source,
+                                target.as_ref(),
+                                command,
+                                runtime.frame.display.requested.width,
+                                runtime.frame.display.requested.height,
+                            )?
                         {
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                        let physical_page = physical_page_command == Some(command)
+                            && runtime.navigation.input_mode().is_none();
+                        if physical_page {
+                            admitted_scroll = true;
+                        }
+                        if owner_input && !physical_page {
                             let handled =
                                 if let Some(view) = runtime.navigation.source_view.as_mut() {
                                     view.named_input_command(command)
@@ -7331,6 +7324,7 @@ fn run_core(
                             continue;
                         }
                     }
+                    KeyResolution::Unbound if runtime.frame.input.overlay.is_none() => continue,
                     KeyResolution::Unbound => {}
                 }
             }
@@ -7340,7 +7334,9 @@ fn run_core(
             None => continue,
         };
         if !runtime.frame.input.overlay.is_menu() && !runtime.frame.input.has_deferred_input() {
-            if let Some(burst) = ScrollBurst::from_event(&input) {
+            if let Some(burst) = ScrollBurst::from_event(&input)
+                .filter(|burst| admitted_scroll || burst.wheel_direction().is_some())
+            {
                 let body = runtime.navigation.source_view.as_ref().map_or_else(
                     || {
                         !runtime.navigation.app.tree_only()
@@ -7464,6 +7460,7 @@ fn run_core(
             }
         }
         if runtime.navigation.source_view.is_some()
+            && !matches!(input, Event::Key(_))
             && !matches!(
                 runtime.frame.input.overlay,
                 Overlay::MarkPicker(_)
@@ -7770,62 +7767,7 @@ fn run_core(
             }
         }
         match input {
-            Event::Key(key) => {
-                if widen_partial_zoom(
-                    &mut runtime.navigation,
-                    source,
-                    target.as_ref(),
-                    key,
-                    runtime.frame.display.requested.width,
-                    runtime.frame.display.requested.height,
-                )? {
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                if runtime.navigation.app.tree_only() {
-                    if runtime.navigation.app.key(key) {
-                        return Ok(crate::pick::Outcome::Cancelled);
-                    }
-                    runtime.frame.display.redraw = true;
-                } else if runtime.navigation.app.viewport_preview.is_some() {
-                    if key.modifiers.is_empty() && key.code == KeyCode::Char('q')
-                        || (key.modifiers.contains(KeyModifiers::ALT)
-                            && key.code == KeyCode::Char('/'))
-                    {
-                        return Ok(crate::pick::Outcome::Cancelled);
-                    }
-                    if key.code == KeyCode::Esc
-                        || key.modifiers.contains(KeyModifiers::CONTROL)
-                            && key.code == KeyCode::Char('g')
-                    {
-                        runtime.navigation.app.viewport_preview = None;
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    if key.code == KeyCode::Char('t') && key.modifiers.is_empty() {
-                        runtime.navigation.app.key(key);
-                        runtime.frame.display.redraw = true;
-                    } else {
-                        // Fold keys wait for the stage behind the preview
-                        // (`run_visibility_command`); the rest move in it.
-                        runtime.frame.display.redraw = runtime.navigation.app.preview_key(key);
-                    }
-                } else if runtime.navigation.stage_rx.is_none() {
-                    if let Some(change) = runtime.navigation.app.viewport_change(key) {
-                        stage_view_change(&mut runtime.navigation, change);
-                        runtime.frame.input.burst = 0;
-                        runtime.frame.display.redraw = true;
-                    } else if runtime.navigation.app.key(key) {
-                        return Ok(crate::pick::Outcome::Cancelled);
-                    } else {
-                        runtime.frame.display.redraw = true;
-                    }
-                } else if runtime.navigation.app.key(key) {
-                    return Ok(crate::pick::Outcome::Cancelled);
-                } else {
-                    runtime.frame.display.redraw = true;
-                }
-            }
+            Event::Key(_) => {}
             Event::Mouse(mouse) => {
                 let target =
                     mouse_target.expect("mouse input was routed against the presented frame");

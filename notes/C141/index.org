@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C141
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C132 report 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef95-2f82-70d5-a37f-515ad11926fe
 :ADDED:    [2026-09-29 Tue 16:52]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 08:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C141 — Keys outside the keymap
 #+date: 2026-09-29
@@ -68,13 +73,119 @@ moved to the parked card [[file:../C365/index.org][C365]] on 2026-10-05.
   - A tmux check at 100 and 54 columns of tree search, =M-/= and search
     =TAB= completion.
 
-* TODO Bind every key through the keymap
+* DONE Bind every key through the keymap
 :PROPERTIES:
 :ID:       org:01a0ef95-2f94-7a25-b56b-e9adb7a4a9c1
 :ADDED:    [2026-09-29 Tue 16:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 09:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
 Turn the view-handled keys into named commands in the right maps.
+
+** Command ownership
+:PROPERTIES:
+:ID: org:01a13603-bbff-76e2-8de3-ef2c04bf697d
+:ADDED: [2026-10-13 Tue 09:06]
+:END:
+
+Org and Markdown M-/ now use the same buffer-return command as q. Native line,
+heading, symbol and tree searches consume resolved commands through one shared
+interpreter and editor; existing selection, completion, finish and preview owners
+apply effects. Heading TAB advances selection, while text-search TAB completes
+the selected word. M-x retains each native search's origin and layout checkpoint.
+Source symbol-search restart clears the existing query without replacing them.
+
+Ordinary unbound keys cannot invoke legacy view actions. Default Page keys keep
+their existing ramp only when their resolved direction matches. Named folds and
+drawers use the existing stage barrier; mark return and partial-zoom UpHeading
+retain their navigation policies. Bounded previews own immediate row movement,
+and outline-item commands wait for prepared outline facts.
+
+Direct document-key adapters remain test-only. Overlay-specific raw input is a
+separate remaining boundary recorded on [[file:../C542/index.org][the overlay input card]];
+this change does not claim that every overlay decoder has been removed. Mouse
+input remains on [[file:../C365/index.org][its parked card]]. No queue, projection
+snapshot, editor implementation or additional command executor was introduced.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a13603-bbff-76e2-8de3-ef2b18134474
+:ADDED: [2026-10-13 Tue 09:06]
+:END:
+
+Independent review checked command ownership, staged operations, preview
+movement, native search lifetime and rebinding. Regressions cover command
+identity with unrelated physical keys, inert unbound query controls, distinct TAB
+bindings, tree-selected fold authority, stage provenance and native M-x eligibility
+before and after palette ownership. A peer-fold regression proves that a heading
+search refreshes canonical state before previewing its child; conditional fold
+merging still preserves unrelated peer edits. The native owner retains the same
+input-time generation check as its preceding direct-key adapter.
+
+The real event-loop check covers links, source return, named commands, picker
+acceptance and tree focus at widths 100 and 54. Private-terminal checks also cover
+M-/ and b returning to their originating buffer, text TAB and unkeyed M-x word
+completion, named minibuffer edits, heading TAB stepping and source symbol-search
+restart/cancel. Tree result selection, contents preview and cancellation agree
+at both widths. Screenshots were opened and the private servers were stopped.
+Workspace tests, formatting and clippy pass.
+
+** Retained comparison
+:PROPERTIES:
+:ID: org:01a13623-abe0-72e1-90f3-1595ff6324af
+:ADDED: [2026-10-13 Tue 09:41]
+:END:
+
+The completed input-routing batch reached its retained comparison within the
+first hour. The control is committed main at =7a83a578=; the candidate is the
+source-equivalent implementation committed with this card. Both arms use Rust
+1.99.0 and the release profile through =scripts/retain-bin.sh --tests=. The
+candidate was retained from the dirty working tree, including foreign changes
+in [[file:../C516/index.org][notes/C516/index.org]]; those changes were preserved
+and have no runtime input effect. The discarded pre-refresh variant was corrected
+before measurement. No input queue or per-row or per-frame loop was added.
+
+The comparison used six rotating arm orders and six corpus layouts, core 18,
+ASLR disabled, all counters fully enabled and private default faces. It printed
+=tests/corpus/performance.org= with forced color and decorated output at widths
+100 and 54. Its SHA-256 is
+=31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=.
+
+| Width | Instruction ratio, median and range | A/A ratio, median and range | Control layout band |
+|-------+-------------------------------------+-----------------------------+---------------------|
+| 100   | 0.99909 [0.99819, 1.00159]          | 1.00006 [0.99981, 1.00018]  | [0.99724, 1.00046]  |
+| 54    | 0.99974 [0.99771, 1.00173]          | 1.00005 [0.99984, 1.00042]  | [0.99836, 1.00165]  |
+
+Output parity holds. Instruction changes are within the layout spread, with no
+CPU improvement claimed. Cycle ratios have broad ranges: 0.97546–1.04693 at
+100 columns and 0.98612–1.40366 at 54. The source scroll harness has matching
+output and no failed cases; median frame times are 25–33 microseconds, with at
+most half a microsecond between control and candidate. Cold syntax occasionally
+exceeds 8 ms in every arm while its worker shares the pinned core.
+
+The picker workload uses 200 files, 100 lines per file and 30 Down keys at
+12 ms intervals. All arms coalesce 18 selections and prepare ten intermediate
+previews. Desktop paired p95 ratios have overlapping candidate and A/A ranges;
+the pooled p95 is 21.98 ms for control and 23.19 ms for candidate. The first
+phone timing run has an A/A median of 0.900, so its candidate timing was not
+interpreted. A twelve-round phone-only repeat restores a usable null: paired
+p95 median 0.99364 with range [0.88861, 1.07951], against A/A 0.98349 with range
+[0.87598, 1.06509]. Its pooled p95 is 25.75 ms for control and 25.16 ms for
+candidate; final-preview ratios also overlap the null. These PTY arrival timings
+support a neutral result; they do not measure native query CPU cost or establish
+a latency floor.
+
+The complete-frame observer finds no scrolling failures in Org, Markdown or
+source at either width. Markdown staging also has no findings. Org staging has
+49 missing-current-line observations at 100 columns and 46 at 54, exactly as in
+the clean control, with no row mismatches or held stage headers. This is the
+existing observer/projection limitation recorded on
+[[file:../C362/index.org][the preceding command-routing card]], not a clean Org
+staging pass. The native search and mark-return terminal gates pass separately.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -109,3 +220,34 @@ supersedes the synthetic-key portion of the earlier scope. Remaining work is
 keymap admission for legacy raw input such as search TAB and M-/, removal of
 pass-through classification, and complete rebinding coverage. Do not rebuild the
 palette dispatcher or add another command executor.
+
+[2026-10-13 Tue] Bounded implementation at =7a83a578=.
+
+The mode descriptor and shared search owner are necessary paths for the stated
+keymap gate: include =src/mode.rs=, =src/tui/search_ui.rs=, and
+=src/tui/document_view/search.rs= alongside the listed adapters and tests.
+Heading-search TAB advances the selection; line-search TAB completes a word.
+Preserve that distinction with named bindings. M-/ takes the same buffer-return
+operation as q, correcting the raw handler's unconditional viewer exit.
+
+One coherent batch makes resolved commands authoritative, removes the legacy
+pass-through classification, and retains real text payload and mouse adapters.
+Physical Page keys keep their existing ramp only when their resolved command
+agrees with the gesture. The existing stage owner retains delayed fold effects
+and original optional keys; no new queue, key translation, or state owner is
+introduced. Verification covers rebound and unbound keys, native query ownership,
+partial zoom, folded return and large-document staging.
+
+The predicted cost is one bounded command classification per admitted key,
+replacing a second raw decoder. There is no per-row work or new allocation;
+latency comparison guards against a regression rather than claiming a speedup.
+
+Bounded-preview input also requires =src/tui/document_view/projection.rs=.
+Its existing PointMotion owner receives named movement without changing the main
+view's point. Outline-item commands wait for the complete projection rather than
+acting on an incomplete preview. Escape and C-g retain named preview cancellation.
+
+The shared outline tree's legacy raw-key search decoder is test-only; include
+=src/tui/outline_tree.rs= for that compile-time boundary. Native M-x eligibility
+borrows the authoritative search minor-mode identity, rather than treating a
+generic minibuffer as proof that a particular search owner exists.

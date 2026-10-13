@@ -45,12 +45,102 @@ pub(super) enum SearchKeyAction {
     Page(isize),
     Complete,
     Edit,
+    EditCommand(crate::tui::keymap::Command),
+    Ignore,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SearchTabAction {
     Complete,
     Step,
+    Ignore,
+}
+
+/// Interpret a resolved command for an active search. Only an unbound
+/// printable key is treated as a character payload; named input commands
+/// never infer their meaning from the physical key that invoked them.
+pub(super) fn interpret_search_command(
+    command: Option<crate::tui::keymap::Command>,
+    key: Option<KeyEvent>,
+    page_step: isize,
+    tab_action: SearchTabAction,
+) -> Option<SearchKeyAction> {
+    use crate::tui::keymap::Command as C;
+    let Some(command) = command else {
+        return Some(if key.is_some_and(is_printable_search_key) {
+            SearchKeyAction::Edit
+        } else {
+            SearchKeyAction::Ignore
+        });
+    };
+    Some(match command {
+        C::Recenter => SearchKeyAction::Recenter,
+        C::MenuCancel | C::CancelTree => SearchKeyAction::Cancel,
+        C::MenuAccept | C::AcceptTree => SearchKeyAction::Accept,
+        C::IsearchForward => SearchKeyAction::Direction(1),
+        C::IsearchReverse => SearchKeyAction::Direction(-1),
+        C::MenuNext => SearchKeyAction::Step {
+            amount: 1,
+            wrap: false,
+        },
+        C::MenuPrevious => SearchKeyAction::Step {
+            amount: -1,
+            wrap: false,
+        },
+        C::MenuNextWrap => SearchKeyAction::Step {
+            amount: 1,
+            wrap: true,
+        },
+        C::MenuPreviousWrap => SearchKeyAction::Step {
+            amount: -1,
+            wrap: true,
+        },
+        C::SelectionStart => SearchKeyAction::Endpoint(false),
+        C::SelectionEnd => SearchKeyAction::Endpoint(true),
+        C::PageDown => SearchKeyAction::Page(page_step.saturating_mul(2)),
+        C::HalfPageDown => SearchKeyAction::Page(page_step),
+        C::HalfPageUp => SearchKeyAction::Page(page_step.saturating_neg()),
+        C::IsearchCompleteWord if tab_action == SearchTabAction::Complete => {
+            SearchKeyAction::Complete
+        }
+        C::InputStart
+        | C::InputEnd
+        | C::InputBackwardChar
+        | C::InputForwardChar
+        | C::InputBackwardWord
+        | C::InputForwardWord
+        | C::InputDeleteWord
+        | C::InputCapitalizeWord
+        | C::InputLowercaseWord
+        | C::InputUppercaseWord
+        | C::InputKillLine
+        | C::InputKillAll
+        | C::InputKillBackwardWord
+        | C::InputDeleteBackward
+        | C::InputDeleteForward => SearchKeyAction::EditCommand(command),
+        _ => return None,
+    })
+}
+
+fn is_printable_search_key(key: KeyEvent) -> bool {
+    matches!(key.code, KeyCode::Char(_))
+        && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+        && crate::tui::keymap::typed_char(key).is_some()
+}
+
+/// Apply a named query edit or an unbound printable character through the
+/// shared Unicode-aware editor. Unbound control and navigation keys are inert.
+pub(super) fn edit_search_query(
+    query: &mut String,
+    cursor: &mut usize,
+    command: Option<crate::tui::keymap::Command>,
+    key: Option<KeyEvent>,
+) -> QueryEdit {
+    if let Some(command) = command {
+        return edit_query_command(query, cursor, command);
+    }
+    key.filter(|key| is_printable_search_key(*key))
+        .map_or(QueryEdit::Ignored, |key| edit_query(query, cursor, key))
 }
 
 /// One decoder for the active incremental-search key contract. Adapters
@@ -88,6 +178,7 @@ pub(super) fn interpret_search_key(
                 amount: 1,
                 wrap: false,
             },
+            SearchTabAction::Ignore => SearchKeyAction::Ignore,
         };
     }
     if let Some(direction) = page_key_direction(key) {
@@ -230,6 +321,14 @@ impl SearchSession {
 
     pub(super) fn edit(&mut self, key: KeyEvent) -> QueryEdit {
         edit_query(&mut self.query, &mut self.input_cursor, key)
+    }
+
+    pub(super) fn edit_input(
+        &mut self,
+        command: Option<crate::tui::keymap::Command>,
+        key: Option<KeyEvent>,
+    ) -> QueryEdit {
+        edit_search_query(&mut self.query, &mut self.input_cursor, command, key)
     }
 
     pub(super) fn complete_selected_word(&mut self, text: &str) -> bool {
@@ -1893,6 +1992,65 @@ mod tests {
                 SearchTabAction::Complete,
             ),
             SearchKeyAction::Cancel
+        );
+    }
+
+    #[test]
+    fn resolved_search_commands_follow_command_identity_after_rebinding() {
+        use crate::tui::keymap::Command as C;
+
+        let unrelated = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
+        assert_eq!(
+            interpret_search_command(
+                Some(C::InputStart),
+                Some(unrelated),
+                4,
+                SearchTabAction::Complete,
+            ),
+            Some(SearchKeyAction::EditCommand(C::InputStart))
+        );
+        let mut query = String::from("abc");
+        let mut cursor = query.len();
+        assert_eq!(
+            edit_search_query(
+                &mut query,
+                &mut cursor,
+                Some(C::InputStart),
+                Some(unrelated)
+            ),
+            QueryEdit::Moved
+        );
+        assert_eq!((query.as_str(), cursor), ("abc", 0));
+
+        assert_eq!(
+            interpret_search_command(
+                Some(C::MenuNext),
+                Some(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
+                4,
+                SearchTabAction::Complete,
+            ),
+            Some(SearchKeyAction::Step {
+                amount: 1,
+                wrap: false,
+            })
+        );
+        assert_eq!(
+            interpret_search_command(
+                Some(C::IsearchForward),
+                Some(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
+                4,
+                SearchTabAction::Step,
+            ),
+            Some(SearchKeyAction::Direction(1))
+        );
+        assert_eq!(
+            interpret_search_command(
+                None,
+                Some(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL,)),
+                4,
+                SearchTabAction::Complete,
+            ),
+            Some(SearchKeyAction::Ignore)
         );
     }
 

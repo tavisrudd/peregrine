@@ -288,6 +288,7 @@ impl App {
         Some((self.show_drawers, folded, source_line))
     }
 
+    #[cfg(test)]
     pub(in crate::tui) fn viewport_change(
         &mut self,
         key: KeyEvent,
@@ -346,6 +347,31 @@ impl App {
             .then_some((self.show_drawers, folded, source_line))
     }
 
+    /// Move only the bounded preview while the complete projection prepares.
+    pub(in crate::tui) fn preview_command(&mut self, command: Command) -> bool {
+        let Some(mut preview) = self.preview_window() else {
+            return false;
+        };
+        let motion = match command {
+            Command::Recenter | Command::RecenterOrReload => {
+                preview.recenter();
+                return true;
+            }
+            Command::LineDown => Move::Lines(1),
+            Command::LineUp => Move::Lines(-1),
+            Command::PageDown => Move::Page,
+            Command::HalfPageDown => Move::HalfPages(1),
+            Command::HalfPageUp => Move::HalfPages(-1),
+            Command::Start => Move::Start,
+            Command::End => Move::End,
+            _ => return false,
+        };
+        preview.recenter.reset();
+        preview.apply_move(motion);
+        true
+    }
+
+    #[cfg(test)]
     pub(in crate::tui) fn preview_key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
             return false;

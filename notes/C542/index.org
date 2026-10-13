@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C542
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C141 independent review found overlay-specific raw keyboard decoders beyond the native view-handler scope.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13603-0dd9-72a8-9b5f-e86a70b0f76a
+:ADDED: [2026-10-13 Tue 09:05]
+:END:
+#+title: C542 — Resolve overlay menu input through its keymap
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13603-0dd9-72a8-9b5f-e869d5122135
+:ADDED: [2026-10-13 Tue 09:05]
+:END:
+
+The [[file:../C141/index.org][native view-input refactor]] makes document and
+source commands authoritative after keymap resolution. Overlay menus still decode
+physical keys in their own handlers. The command palette receives events before
+ordinary keymap admission; mark, theme and xref menus also retain raw selection
+and query controls. Their bindings can therefore disagree with executed behavior.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13603-0dd9-72a8-9b5f-e868b3d7e720
+:ADDED: [2026-10-13 Tue 09:05]
+:END:
+
+Allowed paths are the overlay menu input adapters, shared search input interfaces,
+the keymap, the runner's admission seam, focused tests and their context docs.
+First confirm the affected handlers against current code. Reuse the shared
+command interpreter, editor and existing menu owners; do not create another
+executor or query state. Mouse redesign remains on [[file:../C365/index.org][C365]].
+
+The gate is changed-binding parity for menu selection, query editing and finish,
+with unbound control keys inert. Preserve cancellation origins, provider leases,
+preview ownership, command availability and prefix precedence. Validate desktop
+and phone terminals and compare the affected input path with a retained control.
+
+* TODO Resolve overlay menu input through its keymap
+:PROPERTIES:
+:ID: org:01a13603-0dd9-72a8-9b5f-e8679d426ccd
+:ADDED: [2026-10-13 Tue 09:05]
+:END:
+
+Replace physical-key interpretation with resolved command admission while
+retaining genuine text and pointer payload. Extend the common input contract
+only where a menu needs an explicit option. Stop after the affected overlays
+satisfy their ownership and changed-binding gates.

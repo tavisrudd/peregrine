@@ -411,6 +411,18 @@ wake. Tree-only views and viewport previews always answer with point.
   owner. Window, cursor, survey and entry operations stay with their existing
   owners; named execution never invents a physical key. Real input needed by a
   delayed operation retains its event and FIFO position.
+  Resolved commands are authoritative for ordinary window and native-search
+  input. Unbound keys do not reach a second view decoder; native searches accept
+  only printable unbound text through the shared query editor. Search adapters
+  interpret names once and apply existing window actions. M-x retains the active
+  native search and checks its specific owner before admitting query commands.
+  Org and Markdown M-/ use the same buffer-return command as q; text-search TAB
+  completes a word and heading-search TAB advances the result selection.
+  The tree's TAB toggles its selected entry through the existing fold owner.
+  Bounded previews use their own PointMotion adapter for named movement and
+  cancellation; outline-item commands wait for full preparation. Legacy direct
+  document-key adapters remain test-only. Physical Page keys retain their ramp
+  only when the resolved command agrees with their direction.
   Bind new keys here; a major mode's own keys are in its descriptor in
   =src/mode.rs=, and the keymap searches the maps of the mode and its parents.
   PageDown and PageUp resolve to half-page commands in ordinary windows and
@@ -438,6 +450,8 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
   keys of the buffer it was opened from first, then a heading per area.
+  Back and search-completion rows come from bindings; the separate input prose
+  describes only pointer interactions.
   Executable global commands without bindings appear with their M-x invocation,
   including core/bury-buffer.
 - =src/tui/canvas.rs=: =Canvas=, the frame's cells. Every view, menu and panel draws
