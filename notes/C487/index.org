@@ -38,7 +38,7 @@ backends and symbol commands are separated onto
 name and pulses it, several open the existing chooser, and none only echo.
 All lookup work runs on workers. The declaration facts cache is bounded and
 validates fresh coherent file generations before reuse; it retains no source
-bytes, point or window state. The task notes below record the remaining gates.
+bytes, point or window state. The task notes below record the delivered scope and validation limits.
 
 Rules the user set while testing, which any change here must keep: no picker
 or other transient UI unless there is a real choice, whatever the timing; no
@@ -398,8 +398,8 @@ followed by the mode's (vendored, extended) =tags.scm= on the files that hit,
 via =tree-sitter-tags= 0.26 or a direct query loop. Gives definition kinds
 for ranking and removes call-site false positives.
 
-Delivered: syntax queries confirm exact declaration names and kinds through
-one shared traversal. The obsolete regex declaration recognizer and its tables
+Delivered: [[file-rev:549d78ae:src/xref/tags.rs][syntax queries]] confirm exact declaration names and kinds through
+one shared traversal. The [[file-rev:549d78ae:src/source_outline/tags.rs][generic outline builder]] consumes those same facts. The obsolete regex declaration recognizer and its tables
 are removed. Existing context preference, lexical references, previews, history,
 landing and cancellation remain under their original generic owners.
 
@@ -439,20 +439,47 @@ within the next hour of active work. Reference and drawing paths are unchanged.
 The benchmark boundary precedes LaTeX-only presentation-kind names; terminal
 and complete code gates cover those final names.
 
-* TODO In-process project search
+* DONE In-process project search
 :PROPERTIES:
 :ADDED: [2026-10-09 Fri 19:53]
 :ID: org:01a123bc-aa8e-710a-a51e-c597f96bb285
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 14:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Try =ignore= with =grep-searcher= and =grep-regex= in place of the =rg=
 child, cancelling by polling =WorkerPermit::cancelled=. Adopt only if the
 control/candidate comparison shows lower latency without regressions.
 
-* TODO Optional backends and further xref commands
+Decision: retain =rg=. The isolated in-process prefilter improves its own CPU
+cost, but does not establish an end-to-end search improvement under the
+production coherent-snapshot and worker cancellation contracts. Adopting it
+would introduce another reader and walker before that integration is proved.
+No additional search implementation or dependency ships in this series.
+
+An =ignore= and =grep-searcher= prototype matches the =rg= candidate sets for
+hidden paths, nested ignore rules, generated-directory exclusions, binary and
+BOM handling, missing names and the source-size boundary. On the frozen
+=c6416e1d= repository, six rotating orders on one pinned core measure three
+names: component instructions fall by 24 to 36 percent, with A/A ratios from
+0.999 to 1.006. Wall cost falls by 4 to 8 percent, only a few milliseconds per
+search. The comparison measures candidate discovery, not syntax confirmation
+or complete lookup latency. Non-UTF-8 filenames were not exercised on this
+host. These results justify retaining the simpler existing production path
+until a bounded experiment proves the complete contract and practical gain.
+
+* DONE Optional backends and further xref commands
 :PROPERTIES:
 :ADDED: [2026-10-09 Fri 19:53]
 :ID: org:01a123bc-aa8e-710a-a51e-c596182b2357
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 14:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Candidates for later cards: a ctags =tags= reader for grammar-less
@@ -520,3 +547,9 @@ New query-backed modes require it; cold callers enter one generic envelope.
 Existing grammar modes retain their preparation contract and avoid a copied
 large source. Query failures still produce an empty outline through the existing
 vector-returning facade; direct query fixtures cover every static provider.
+
+Disposition: [[file:../C543/index.org][Optional indexed xref capabilities]] owns
+ctags, SCIP, apropos and identifier-completion exploration. It requires a
+bounded capability choice and acceptance gate before implementation. References
+already ship as =M-k= through [[file:../C491/index.org][the references card]];
+this series adds no duplicate command or backend for them.
