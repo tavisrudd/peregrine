@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C536
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-13 Tue 11:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-13 Tue 11:47]
+  Note: Implemented in 9afa1bca; owner, lifecycle, allocation, terminal and retained comparison gates verified.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -100,7 +104,7 @@ Scheduler redesign and a second queue are out of scope.
 :END:
 
 Navigation owns the initial-source job, ordered background CLI buffers and the
-latest OpenJob slot. Its private readiness child collects each result once;
+latest OpenJob slot. Its [[file-rev:9afa1bca:src/tui/navigation/readiness.rs][readiness child]] collects each result once;
 initial source geometry retries retain the prepared view and mark. OpenReady
 carries the existing note through chained opens, while link classification,
 frame placement and controller admission stay at their previous runner site.
@@ -156,7 +160,7 @@ when validation finished.
 
 The affected readiness and input comparison is neutral. Both release arms use
 Rust 1.99.0 and the same retained build directory: clean control =67af737a= and
-this source change on that revision. The dirty candidate includes unrelated
+this source change on that revision, committed as =9afa1bca=. The dirty candidate includes unrelated
 =notes/C516/index.org=, preserved and excluded from this task's commits.
 
 Six interleaved rounds with an A/A null, six path layouts, CPU 18, ASLR disabled

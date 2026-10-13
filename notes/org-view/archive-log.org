@@ -422,6 +422,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-13 Tue 08:31] [[file:../C362/index.org][C362]] — 605fbc0c
 - [2026-10-13 Tue 09:44] [[file:../C141/index.org][C141]] — 90691df0
 - [2026-10-13 Tue 11:04] [[file:../C367/index.org][C367]] — Implemented in ec53eb49; shared fold calculation, regressions, terminal checks and retained comparison verified.
+- [2026-10-13 Tue 11:47] [[file:../C536/index.org][C536]] — Implemented in 9afa1bca; owner, lifecycle, allocation, terminal and retained comparison gates verified.
 * meta
 :PROPERTIES:
 :LANE:     org-view
