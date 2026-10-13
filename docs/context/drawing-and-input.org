@@ -55,14 +55,14 @@ replay rejects a changed runtime or projection and consumes the captured target
 instead of hit-testing the original mouse coordinates again.
 
 * Modules
-- =src/tui/pulse.rs=: one landing-pulse clock, slot reducer and compositor.
+- [[file-rev:a9980218:src/tui/pulse.rs][src/tui/pulse.rs]]: one landing-pulse clock, slot reducer and compositor.
   Window and frame owners retain their pulse slots and choose when to start,
   replace or clear them. Geometry comes from the caller's proved rendered cell
   span; =PulseCanvas= shares compositing between a full canvas and clipped window
   regions. Source literal-line mapping and document row mapping remain adapters.
   Document-stage adoption retains a pulse only within the same prepared revision;
   replacement revokes its line geometry. Frame closure drops its pulse and notices.
-- =src/tui/frame_echo.rs=: =FrameEcho= owns notice clocks, fitting scratch and
+- [[file-rev:a9980218:src/tui/frame_echo.rs][src/tui/frame_echo.rs]]: =FrameEcho= owns notice clocks, fitting scratch and
   composition. It borrows =EchoSources= and =PromptDisplay= instead of a session
   or mutable view. Ordinary priority is frame notice, parked hover, source echo,
   document echo, then position. An exclusive overlay supplies its own text, with

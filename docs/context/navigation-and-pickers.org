@@ -43,7 +43,8 @@ URL, editor and unsupported-link policies retain the origin.
 
 * Modules
 Landing-pulse state belongs to each window; frame notices retain their separate
-pulse. The shared =pulse= module accepts already-mapped spans and applies one
+pulse. The shared [[file-rev:a9980218:src/tui/pulse.rs][pulse module]] accepts
+already-mapped spans and applies one
 clock and compositor. Reflow within the same preparation preserves the landing
 pulse; a document preparation replacement clears it instead of reusing a source
 line number. Position, marks, history and needle selection keep their existing

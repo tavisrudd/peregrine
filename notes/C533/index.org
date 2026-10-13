@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C533
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 19:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 21:08]
+  Note: Shared pulse and frame echo landed in a9980218; checks, independent review, terminal checks and retained comparison complete. Existing frame findings remain on C528.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -88,10 +92,12 @@ frame context or a new per-view painter.
 :ID: org:01a13343-9a7d-7685-9621-87333d5192f0
 :ADDED: [2026-10-12 Mon 20:17]
 :END:
-The shared compositor consumes caller-proved cell spans through =PulseCanvas=;
+The [[file-rev:a9980218:src/tui/pulse.rs][shared compositor]] consumes caller-proved
+cell spans through =PulseCanvas=;
 window adapters keep source mapping and current-line backgrounds. Each window
 and frame retains its pulse slot, while one reducer advances or expires it.
-FrameEcho owns notice fitting and painting over borrowed message and prompt
+[[file-rev:a9980218:src/tui/frame_echo.rs][FrameEcho]] owns notice fitting and painting
+over borrowed message and prompt
 facts. Overlay-menu suppression remains separate from prefix-footer priority.
 No cache, worker or message owner is added.
 
@@ -145,7 +151,8 @@ pulse regressions bound the evidence for this extraction.
 :END:
 The comparison completed within the first hour of the implementation batch.
 Control is clean =705d003c=; the candidate was retained from that revision's
-working tree with this extraction through =scripts/retain-bin.sh --tree --tests=.
+working tree with [[file-rev:a9980218:src/tui.rs][this extraction]] through
+=scripts/retain-bin.sh --tree --tests=.
 The foreign =notes/C516/index.org= change was retained but is excluded from this
 commit. Both arms use release Rust 1.99.0. The later README wording update changes
 no executable behavior.
