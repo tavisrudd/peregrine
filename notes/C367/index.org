@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C367
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found duplicate: App::child_folds and SourceView::set_child_folds
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-13 Tue 10:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-13 Tue 11:04]
+  Note: Implemented in ec53eb49; shared fold calculation, regressions, terminal checks and retained comparison verified.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -56,7 +60,8 @@ keymap route. Check overlap with [[file:../C141/index.org][C141]] first. Gate: o
 :ADDED: [2026-10-13 Tue 10:43]
 :END:
 
-Document and source child-fold commands now use =outline_tree::fold_children=.
+Document and source child-fold commands now use
+[[file-rev:ec53eb49:src/tui/outline_tree.rs][the shared fold_children operation]].
 =OutlineFoldEntries= supplies each entry's fold key, parent fact and whether it
 has foldable text. The generic operation owns descendant selection, nested-leaf refusal,
 root opening and fold edits. Its fallback scope is explicit: documents retain
@@ -97,7 +102,7 @@ The card and lane checks passed.
 
 The comparison is neutral. Both release arms used Rust 1.99.0 and the same
 retained build directory: clean control =3dd89998= and this source change on
-that revision. The candidate's dirty manifest also includes unrelated
+that revision, committed as =ec53eb49=. The candidate's dirty manifest also includes unrelated
 =notes/C516/index.org=, which was preserved and excluded from the commit.
 The measured binary includes the document cached-parent refinement.
 
