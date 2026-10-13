@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C531
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 16:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 17:10]
+  Note: Git resource extraction and verified gates: ee0d9b60.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -122,8 +126,7 @@ C344 retains the synchronous historical candidate search, including its temporar
 worker per probe when no worker scope exists. It must move that search into its
 existing open transaction rather than treat this extraction as async admission.
 
-Retained release comparison: control =59ac1f16= and the candidate source in this
-implementation, both built by retain-bin with Rust 1.99.0. The candidate tree
+Retained release comparison: control =59ac1f16= and candidate =ee0d9b60=, both built by retain-bin with Rust 1.99.0. The candidate tree
 also contained the foreign [[file:../C516/index.org][C516]] documentation change;
 no foreign Rust change was included. The comparison used bench_ab.run_print and
 its existing perf runner with real Git commit addresses, default faces, CPU 18,

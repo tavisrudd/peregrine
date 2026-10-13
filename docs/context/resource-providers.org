@@ -10,7 +10,7 @@ It does not own buffer interpretation, window state or command execution.
 :ID: org:01a11a9a-34af-703e-9964-d272519772e2
 :ADDED: [2026-10-08 Thu 01:21]
 :END:
-- =src/git_resource.rs= owns historical file reads and probes, commit output and
+- [[file-rev:ee0d9b60:src/git_resource.rs][src/git_resource.rs]] owns historical file reads and probes, commit output and
   delta decoration. Callers supply resolved repository/revision/path facts, width,
   copied header color and the current WorkerPermit. It has no mode or TUI imports,
   mutable cache or UI publication authority. The canonical commit address grammar

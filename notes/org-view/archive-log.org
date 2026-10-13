@@ -412,6 +412,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-12 Mon 15:34] [[file:../C521/index.org][C521]] — Delivered in 13f5af3f; shared resolver and frame menu reviewed, code and terminal gates passed.
 - [2026-10-12 Mon 15:50] [[file:../C522/index.org][C522]] — Delivered in 0126f6e0; shared Clap metadata reviewed, code and desktop/phone help gates passed.
 - [2026-10-12 Mon 16:24] [[file:../C530/index.org][C530]] — Audit and bounded follow-up plan: 2fdbb0a7.
+- [2026-10-12 Mon 17:10] [[file:../C531/index.org][C531]] — Git resource extraction and verified gates: ee0d9b60.
 * meta
 :PROPERTIES:
 :LANE:     org-view
