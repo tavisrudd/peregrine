@@ -1831,8 +1831,10 @@ tree. Its selection previews the source; Enter keeps that position and
 focuses the contents. The companion layout and cancel keys are the same as
 for the heading tree.
 
-Rust, Python, JavaScript, TypeScript/TSX, Go, Elisp, JSON and TOML have
-tree-sitter outlines; other source files still open with bat highlighting.
+Rust, Python, JavaScript (including `.mjs`), TypeScript/TSX, Go, Emacs Lisp,
+C, Bash, SQL, Lean, Nushell, LaTeX, JSON and TOML have tree-sitter outlines.
+LaTeX outlines include sections, labels, macros and environments. The new query-based
+outlines support files up to 2 MiB. Other source files still open with bat highlighting.
 On a file without an outline, `t` and `M-t` say "No outline for this file" and open nothing.
 
 #### Header and modeline
@@ -1863,8 +1865,8 @@ finds the symbol answers. Source modes ask these backends:
   the name at point refers to by scope: a `let` or parameter, a loop, match or
   destructuring variable, a closure or lambda argument, or a function, item or
   top-level variable defined in the same file. An inner binding shadows an
-  outer one, and a binding is seen only after its declaration. It covers Rust,
-  Python, JavaScript, TypeScript, Go and Emacs Lisp; a field, method, path
+  outer one; visibility follows the mode's declaration rules. It covers Rust,
+  Python, JavaScript, TypeScript, Go, Emacs Lisp, C, Bash, Lean and Nushell; a field, method, path
   segment or imported name passes to the next backend, as does `M-.` on a
   function's own name, so the project search can list its other definitions.
 - `core/xref-lsp` asks a language server that already serves the project,
@@ -1874,16 +1876,19 @@ finds the symbol answers. Source modes ask these backends:
   starts a server of its own, so it costs no indexing; with no warm server, or
   no answer within a few seconds, it passes to the next backend. It finds
   methods, fields and names from other files and crates exactly.
-- `core/xref-dumb-jump` matches per-language definition lines across the
-  project's files of the same language with `rg`: functions, macros, types, enum
-  variants, struct and class fields, constants and top-level variables, and
-  modules. The text around the name at point narrows the kind it looks for:
-  `x.len()` finds a method, `x.len` a field, `Name::core` a type or module,
-  `name!` a macro, `-> Name` a type, and `(name` an Emacs Lisp function. Lines
-  where the name sits in a comment or a string are skipped. When no rule
-  matches anywhere, it lists the other lines that mention the name, with the
-  prompt `Mentions:`; a single mention opens directly and says so in the echo
-  area.
+- `core/xref-dumb-jump` searches the project's files of the same language.
+  `rg` first finds files containing the name; the mode's tree-sitter query then
+  confirms declarations and their exact name positions. Functions, macros,
+  types, fields, variables and modules come from syntax rather than matching
+  lines, so declarations inside multiline comments and strings are excluded.
+  JavaScript searches include `.js`, `.jsx`, `.cjs` and `.mjs`; TypeScript
+  searches include `.ts`, `.mts`, `.cts` and `.tsx`. C, Bash, SQL, Lean, Nushell
+  and LaTeX use the same search. In LaTeX, `M-.` on `\ref{sec:intro}` finds
+  `\label{sec:intro}`, and `\widget` finds its macro definition.
+  The text around the name can narrow the definition kind. Files over 2 MiB
+  are excluded from declaration search. If no declaration is found, the other
+  lines mentioning the name appear under `Mentions:`; a single mention opens
+  directly and says so in the echo area.
 
 `M-k` (`core/xref-find-references`) lists the places that use the symbol at
 point, its definition included, with the same backends and the same rules: the
@@ -1901,7 +1906,11 @@ file you started from moves its own view. `RET` opens the selected result;
 `C-g` or `Esc` puts the window back as it was.
 
 The symbol at point follows the mode's characters, so an Emacs Lisp name such as
-`ov-open-file` or a JavaScript name such as `$el` is one symbol.
+`ov-open-file`, a JavaScript name such as `$el`, a Nushell name with hyphens,
+or a LaTeX macro or label such as `\widget` or `sec:intro` is one symbol.
+Local lookup is syntactic: shell dynamic scope, imports and Lean elaboration
+pass to project search where the local query cannot prove a binding. SQL names
+are matched exactly, without database-specific case folding.
 
 In Org documents, link descriptions may span source lines. The viewer renders
 the label before wrapping the surrounding paragraph, and each wrapped part

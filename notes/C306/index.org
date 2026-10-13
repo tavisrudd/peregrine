@@ -130,6 +130,18 @@ not passing checks. No speedup follows from a module move alone.
   Effort: medium
 :END:
 
+The project xref service owns a bounded cache of immutable declaration ranges.
+It holds no buffer, resource bytes or window state. Fresh coherent file stamps
+and static query identity authorize reuse, cancellation revokes publication,
+and eviction bounds retained facts for the viewer process lifetime. Source
+outlines use the same query traversal over their own loaded snapshots.
+
+#+begin_example
+xref request -> bounded snapshot -> validated cached facts or worker parse
+same snapshot + declaration ranges -> exact locations -> guarded xref UI
+loaded source snapshot -> shared query traversal -> generic outline builder
+#+end_example
+
 The session registry is the sole authority for generational BufferIds, runtime
 identities, canonical resource membership and live attachments. A provider's
 noncopyable lease moves between UI and worker ownership. Admission checks the
@@ -152,6 +164,7 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Host refresh request and ready candidate                 | Buffer interpretation mode runtime              | Separate host tickets preserve installed feature tickets; shared guarded publication admits a fresh runtime.        |
 | Folds, drawer visibility and local marks                 | Buffer interpretation                           | Attached windows share canonical state; indirect buffers share facts but own independent folds and marks.           |
 | Syntax and outline preparation                           | Source interpretation service                   | One service owns the worker and cache; each window has an independent demand membership.                            |
+| Project declaration facts                                | Bounded xref backend service                    | Fresh file stamp and grammar identity gate reuse; cancellation stops publication; eviction bounds immutable ranges. |
 | Point, viewport, zoom, search and companion              | Window facade                                   | Managed attachments preserve independent state and park their own retained mode facade.                             |
 | Canonical prepared revision and byte positions           | Shared immutable prepared document              | Sections share the preparation; replacing it invalidates old positions independently of raw resource versions.      |
 | Searchable text and boundary proofs                      | Major mode's immutable prepared producer        | Document and row-projection capabilities interpret text; windows borrow facts from the current prepared revision.   |

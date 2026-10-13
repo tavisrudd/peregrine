@@ -341,6 +341,14 @@ implemented by the current keymap.
 
 ** Navigation providers and user-visible behavior
 
+Implementation evidence supersedes the original proposals below: the
+[[file:../notes/C487/index.org][xref series]] uses one shared picker and worker
+chain, warm-only Rust LSP, local syntax scopes and syntax-confirmed project
+search. =M-k= uses the same chooser for references. Static mode query data
+supports C, Bash, SQL, Lean, Nushell and LaTeX without new UI owners. Optional
+indexed backends and symbol commands are on
+[[file:../notes/C543/index.org][their follow-up card]].
+
 Model xref on Emacs's pluggable backends. Each major mode or project may
 register ordered backend handles. A small =XrefBackend= interface provides
 =identifier_at_point=, =definitions(identifier, context)=,

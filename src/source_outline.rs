@@ -6,6 +6,8 @@ use tree_sitter::{Language, Node, Parser};
 
 mod data;
 mod elisp;
+mod tags;
+pub(crate) use tags::TagsOutline;
 
 /// Semantic label ranges supplied by the mode, independent of a tree or picker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -387,6 +389,25 @@ fn names(node: Node<'_>, source: &[u8]) -> Option<Names> {
 /// bytes were already sanitized. A mode without a symbol outline has no
 /// symbols.
 pub(crate) fn parse(mode: &'static MajorMode, source: &[u8]) -> Vec<Symbol> {
+    if mode.symbols().is_none() {
+        return Vec::new();
+    }
+    if mode
+        .symbols()
+        .is_some_and(|symbols| symbols.requires_worker())
+        && crate::worker::WorkerPermit::current().is_none()
+    {
+        // Headless output and pre-terminal target admission keep their existing
+        // synchronous contract; the generic preparation worker owns parsing.
+        // Live source owners already lend their worker, so they create no job here.
+        let bytes = source.to_vec();
+        return crate::worker::WorkerJob::spawn("Source outline preparation", move |permit| {
+            permit.check()?;
+            Ok(parse(mode, &bytes))
+        })
+        .wait_result()
+        .unwrap_or_default();
+    }
     let mut symbols = mode
         .symbols()
         .map_or_else(Vec::new, |outline| outline.symbols(source));

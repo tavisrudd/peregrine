@@ -1,25 +1,17 @@
-//! `xref-dumb-jump`: project-wide definition search with per-mode line
-//! rules over ripgrep, after the Emacs package of that name. It knows no
-//! scope, so it suits names defined at top level; the mode supplies the
-//! rules through [`DefinitionRules`].
+//! Project definitions confirmed by per-mode syntax queries.
 //!
-//! One `rg` run looks for every rule of the mode at once. Each hit is then
-//! classified by the rules it matches, and the text around the name at
-//! point (a call, a field access, a type position) keeps only the kinds of
-//! definition it can refer to, when any hit is of such a kind. Hits whose
-//! name lies in a comment or a string on its line are dropped. When no rule
-//! matches anywhere, every other line naming the symbol answers as a
-//! mention.
+//! The worker discovers matching files, reads coherent bounded snapshots and
+//! asks the shared tags service for declarations. Context data narrows their
+//! kinds; references and fallback mentions retain one lexical search.
 
 pub(crate) mod rules;
 
-use self::rules::{CharLiteral, DefinitionRules, LineSyntax};
+use self::rules::{CharLiteral, LineSyntax};
 use super::{Answer, Location, XrefBackend, XrefQuery, SEARCH_DEADLINE};
 use crate::mode::MajorMode;
 
-use crate::command_name::{Name, NameDisplay};
+use crate::command_name::Name;
 use crate::worker::{Ended, WorkerPermit};
-use regex::bytes::Regex;
 use serde_json::Value;
 use std::{collections::HashSet, path::Path, process::Command};
 
@@ -36,7 +28,7 @@ impl XrefBackend for DumbJump {
     }
 
     fn applies(&self, mode: &'static MajorMode) -> bool {
-        mode.definition_rules().is_some()
+        mode.tags().is_some()
     }
 
     fn definitions(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
@@ -44,7 +36,7 @@ impl XrefBackend for DumbJump {
         if !found.is_empty() {
             return Ok(Answer::Found(found));
         }
-        // As dumb-jump, a name no rule finds lists the other lines naming it.
+        // A name with no declaration falls back to lexical mentions.
         let mut mentions = search_references(permit, query, RESULT_LIMIT)?;
         mentions.retain(|at| at.path != query.origin || at.line != query.origin_line);
         Ok(if mentions.is_empty() {
@@ -63,109 +55,6 @@ impl XrefBackend for DumbJump {
             }
         })
     }
-}
-
-/// The capture group of the name in a rule's regular expression.
-const NAME_GROUP: &str = "name";
-
-/// One rule for one name: its kind, its regular expression with the name
-/// captured, and the expression that overrules it.
-struct NamedRule {
-    kind: rules::DefinitionKind,
-    regex: Regex,
-    unless: Option<Regex>,
-}
-
-/// A mode's rules for one name: the search pattern and each rule.
-struct NamedRules {
-    pattern: String,
-    rules: Vec<NamedRule>,
-}
-
-impl NamedRules {
-    /// The kinds of definition `line` makes of the name, each with the
-    /// name's byte offset: rules whose name stands as a whole symbol of
-    /// `mode`'s text.
-    fn matches<'a>(
-        &'a self,
-        line: &'a str,
-        mode: &'static MajorMode,
-    ) -> impl Iterator<Item = (rules::DefinitionKind, usize)> + 'a {
-        self.rules.iter().filter_map(move |rule| {
-            if rule
-                .unless
-                .as_ref()
-                .is_some_and(|unless| unless.is_match(line.as_bytes()))
-            {
-                return None;
-            }
-            let name = rule.regex.captures(line.as_bytes())?.name(NAME_GROUP)?;
-            super::whole_symbol(line, name.start(), name.end(), mode)
-                .then_some((rule.kind, name.start()))
-        })
-    }
-}
-
-/// `rules` with `identifier` in place of `JJJ`. `rg` searches only each
-/// rule's head, up to the name, without Unicode classes: the rest of a rule
-/// (a field's type, an enum variant's ending) made its search several times
-/// slower, so each line it reports is checked against the whole rule here. The regular
-/// expressions have no lookahead, so the end of the symbol is checked on
-/// each match rather than in the pattern; `rg` gets a word boundary where
-/// one holds.
-fn named_rules(rules: &DefinitionRules, identifier: &str) -> Result<NamedRules, String> {
-    let capitalized = identifier.chars().next().is_some_and(char::is_uppercase);
-    let escaped = regex::escape(identifier);
-    // The search runs without Unicode classes, which made `rg` slower, so
-    // its word boundary holds only after an ASCII word character.
-    let ends_in_word = identifier
-        .chars()
-        .next_back()
-        .is_some_and(|ch| ch == '_' || ch.is_ascii_alphanumeric());
-    let searched = if ends_in_word {
-        format!(r"{escaped}\b")
-    } else {
-        escaped.clone()
-    };
-    let applying: Vec<_> = rules
-        .rules
-        .iter()
-        .filter(|rule| capitalized || !rule.capitalized)
-        .collect();
-    let mut heads: Vec<_> = applying
-        .iter()
-        .map(|rule| {
-            let head = rule
-                .regex
-                .split_once("JJJ")
-                .map_or(rule.regex, |(head, _)| head);
-            format!("(?:{head}{searched})")
-        })
-        .collect();
-    heads.sort();
-    heads.dedup();
-    let pattern = format!("(?-u){}", heads.join("|"));
-    let captured = format!("(?P<{NAME_GROUP}>{escaped})");
-    let compile = |pattern: &str, name: &str| {
-        // Without Unicode classes, as for `rg`: they made compiling a
-        // search's rules cost more than matching its lines.
-        Regex::new(&format!("(?-u){}", pattern.replace("JJJ", name)))
-            .map_err(|error| error.to_string())
-    };
-    let rules = applying
-        .iter()
-        .map(|rule| {
-            Ok(NamedRule {
-                kind: rule.kind,
-                regex: compile(rule.regex, &captured)?,
-                unless: rule
-                    .unless
-                    .map(|unless| compile(unless, &escaped))
-                    .transpose()?,
-            })
-        })
-        .collect::<Result<_, String>>()?;
-    Ok(NamedRules { pattern, rules })
 }
 
 /// The text left and right of the query's identifier at point, when point
@@ -308,7 +197,6 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
 /// rules.
 struct Hit {
     location: Location,
-    text: String,
 }
 
 /// The hit an `rg --json` line reports, its column on the first whole
@@ -343,10 +231,7 @@ fn hit_from_json(line: &str, root: &Path, name: &str, mode: &'static MajorMode) 
             String::from_utf8(decoded).ok()?
         }
     };
-    let snippet: String = ov_text::sanitize_label(text.trim())
-        .chars()
-        .take(180)
-        .collect();
+    let snippet = super::snippet(&text);
     let syntax = mode.definition_rules().map(|rules| &rules.syntax);
     let column = super::name_offsets(&text, name, mode)
         .find(|at| syntax.is_none_or(|syntax| in_code(syntax, &text, *at)))
@@ -358,55 +243,144 @@ fn hit_from_json(line: &str, root: &Path, name: &str, mode: &'static MajorMode) 
             column,
             snippet,
         },
-        text,
     })
 }
 
 /// Search the project for definitions of the query's identifier in files
 /// of its mode, keeping the kinds the use at point can refer to.
 fn search(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>, String> {
-    let rules = query.mode.definition_rules().ok_or_else(|| {
-        format!(
-            "No definition rule for {}",
-            query.mode.name.render(NameDisplay::Qualified)
-        )
-    })?;
-    let named = named_rules(rules, &query.identifier)?;
+    search_tags(permit, query)
+}
+
+/// Literal candidate discovery and syntax confirmation share one worker permit.
+/// Only confirmed declarations count toward the result limit; calls and comments
+/// cannot crowd out definitions before ranking or context narrowing.
+fn search_tags(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>, String> {
+    use std::os::unix::ffi::OsStringExt;
+    let rules = query.mode.definition_rules();
     let wanted = use_context(query)
-        .and_then(|(left, right)| rules.context_kinds(&left, &right))
+        .and_then(|(left, right)| rules.and_then(|rules| rules.context_kinds(&left, &right)))
         .filter(|kinds| !kinds.is_empty());
-    // Each line `rg` reports matches only a rule's head; the whole rules
-    // confirm it as it streams in, so lines that are not definitions never
-    // count against the limit. Each definition lands on the name a rule
-    // matched in code, with whether its kind is one the use wants.
-    let definitions = run_search(
-        permit,
+    let mut command = Command::new("rg");
+    command.args([
+        "--fixed-strings",
+        "--files-with-matches",
+        "--null",
+        "--case-sensitive",
+        "--max-filesize=2M",
+    ]);
+    search_globs(&mut command, query.mode);
+    command.arg("--").arg(&query.identifier).arg(&query.root);
+    let mut pending = Vec::new();
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    let mut failure = None;
+    let output = permit
+        .run_streaming(&mut command, SEARCH_DEADLINE, |chunk| {
+            pending.extend_from_slice(chunk);
+            let mut consumed = 0;
+            while let Some(end) = pending[consumed..].iter().position(|byte| *byte == 0) {
+                let reported =
+                    std::ffi::OsString::from_vec(pending[consumed..consumed + end].to_vec());
+                consumed += end + 1;
+                let path = Path::new(&reported);
+                let path = if path.is_absolute() {
+                    path.to_owned()
+                } else {
+                    query.root.join(path)
+                };
+                if !seen.insert(path.clone()) {
+                    continue;
+                }
+                if let Err(error) = permit.check() {
+                    failure = Some(error);
+                    return false;
+                }
+                // The loader selects each candidate's grammar, including derived
+                // modes in one search family such as TypeScript and TSX.
+                let candidate_mode = crate::mode::mode_for(&path);
+                let Some((grammar, language)) = candidate_mode.tags() else {
+                    continue;
+                };
+                match super::project_tags::read(&path, grammar, &language, permit) {
+                    Ok((snapshot, definitions)) => {
+                        let index = super::SourceIndex::from_resource(&snapshot);
+                        for definition in definitions.iter().filter(|definition| {
+                            snapshot.bytes.get(definition.name.clone())
+                                == Some(query.identifier.as_bytes())
+                        }) {
+                            let location = index.location(&path, definition.name.start);
+                            let relevant =
+                                wanted.is_some_and(|kinds| kinds.contains(&definition.kind));
+                            found.push((location, relevant));
+                            if found.len() >= REFERENCE_LIMIT {
+                                return false;
+                            }
+                        }
+                    }
+                    Err(super::project_tags::Error::Read) => {
+                        // A removed, changed or oversized file grants no source proof.
+                        if let Err(error) = permit.check() {
+                            failure = Some(error);
+                            return false;
+                        }
+                    }
+                    Err(super::project_tags::Error::Tags(error)) => {
+                        failure = Some(error);
+                        return false;
+                    }
+                }
+            }
+            pending.drain(..consumed);
+            true
+        })
+        .map_err(|error| format!("Could not start rg: {error}"))?;
+    if permit.cancelled() {
+        return Err("Definition search cancelled".to_owned());
+    }
+    if let Some(error) = failure {
+        if found.is_empty()
+            || !permit
+                .deadline()
+                .is_some_and(|due| std::time::Instant::now() >= due)
+        {
+            return Err(error);
+        }
+    }
+    match output.ended {
+        Ended::Cancelled => return Err("Definition search cancelled".to_owned()),
+        Ended::TimedOut if found.is_empty() => return Err("Definition search timed out".to_owned()),
+        Ended::Exited(status)
+            if !status.success() && status.code() != Some(1) && found.is_empty() =>
+        {
+            return Err(format!("rg exited with {status}"))
+        }
+        _ => {}
+    }
+    let narrowed = found.iter().any(|(_, wanted)| *wanted);
+    let mut locations = sorted_from_origin(
         query,
-        &[],
-        &named.pattern,
-        REFERENCE_LIMIT,
-        |mut hit| {
-            let matches: Vec<_> = named
-                .matches(&hit.text, query.mode)
-                .filter(|(_, at)| in_code(&rules.syntax, &hit.text, *at))
-                .collect();
-            let at = matches.first()?.1;
-            hit.location.column = Some(hit.text[..at].chars().count() + 1);
-            let wanted =
-                wanted.is_some_and(|wanted| matches.iter().any(|(kind, _)| wanted.contains(kind)));
-            Some((hit.location, wanted))
-        },
-    )?;
-    let narrowed = definitions.iter().any(|(_, wanted)| *wanted);
-    let mut found = sorted_from_origin(
-        query,
-        definitions
+        found
             .into_iter()
             .filter(|(_, wanted)| !narrowed || *wanted)
             .map(|(location, _)| location),
     );
-    found.truncate(RESULT_LIMIT);
-    Ok(found)
+    locations.truncate(RESULT_LIMIT);
+    Ok(locations)
+}
+
+fn search_globs(command: &mut Command, mode: &'static MajorMode) {
+    command.args(
+        crate::mode::file_globs(mode)
+            .iter()
+            .map(|glob| format!("--glob={glob}")),
+    );
+    // Last-match glob precedence preserves generated-directory exclusions.
+    command.args([
+        "--glob=!**/target/**",
+        "--glob=!**/node_modules/**",
+        "--glob=!**/result/**",
+    ]);
 }
 
 /// Search the project for every line naming the query's identifier as a
@@ -471,31 +445,16 @@ fn run_search<T>(
 ) -> Result<Vec<T>, String> {
     let (root, mode) = (&query.root, query.mode);
     let mut command = Command::new("rg");
-    command
-        .args(extra)
-        .args([
-            "--json",
-            "--case-sensitive",
-            "--line-number",
-            "--max-columns=400",
-            "--max-columns-preview",
-            "--max-filesize=2M",
-        ])
-        .args(
-            crate::mode::file_globs(mode)
-                .iter()
-                .map(|glob| format!("--glob={glob}")),
-        )
-        // Ripgrep's last matching glob wins, including over ignore files.
-        // Generated directories stay excluded after mode-specific inclusions.
-        .args([
-            "--glob=!**/target/**",
-            "--glob=!**/node_modules/**",
-            "--glob=!**/result/**",
-        ])
-        .arg("--")
-        .arg(pattern)
-        .arg(root);
+    command.args(extra).args([
+        "--json",
+        "--case-sensitive",
+        "--line-number",
+        "--max-columns=400",
+        "--max-columns-preview",
+        "--max-filesize=2M",
+    ]);
+    search_globs(&mut command, mode);
+    command.arg("--").arg(pattern).arg(root);
     let mut hits = Vec::new();
     let mut seen = HashSet::new();
     let mut pending = Vec::new();
@@ -632,120 +591,143 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// The modes with dumb-jump rules, one per rule table.
-    fn ruled_modes() -> [&'static MajorMode; 5] {
-        use crate::mode::{GO_MODE, PYTHON_MODE, TYPESCRIPT_MODE};
-        [
-            &RUST_MODE,
-            &PYTHON_MODE,
-            &GO_MODE,
-            &TYPESCRIPT_MODE,
-            &EMACS_LISP_MODE,
-        ]
-    }
-
-    /// The name a rule's examples use: `Test` for a rule of capitalized
-    /// names.
-    fn example_name(rule: &rules::DefinitionRule) -> &'static str {
-        if rule.capitalized {
-            "Test"
-        } else {
-            "test"
+    #[test]
+    fn language_families_confirm_project_declarations_and_exact_columns() {
+        use crate::mode::*;
+        let cases: &[(&str, &MajorMode, &str, &str)] = &[
+            (
+                "mjs",
+                &JS_MODULE_MODE,
+                "export function needle() {}\nneedle(); // needle\n",
+                "needle",
+            ),
+            (
+                "js",
+                &JS_MODE,
+                "function needle() {}\nneedle();\n",
+                "needle",
+            ),
+            (
+                "tsx",
+                &TSX_MODE,
+                "const needle = () => <b/>;\nneedle();\n",
+                "needle",
+            ),
+            (
+                "py",
+                &PYTHON_MODE,
+                "def needle(): pass\nneedle()\n",
+                "needle",
+            ),
+            ("go", &GO_MODE, "package main\nfunc needle() {}\n", "needle"),
+            (
+                "el",
+                &EMACS_LISP_MODE,
+                "(defun needle () nil)\n(needle)\n",
+                "needle",
+            ),
+            ("c", &C_MODE, "int needle(void) { return 1; }\n", "needle"),
+            (
+                "sh",
+                &BASH_MODE,
+                "needle() { echo ok; }\nneedle\n",
+                "needle",
+            ),
+            (
+                "sql",
+                &SQL_MODE,
+                "CREATE TABLE needle (id INTEGER);\nSELECT * FROM needle;\n",
+                "needle",
+            ),
+            (
+                "lean",
+                &LEAN_MODE,
+                "def needle : Nat := 1\n#check needle\n",
+                "needle",
+            ),
+            (
+                "nu",
+                &NUSHELL_MODE,
+                "def needle [] { 1 }\nneedle\n",
+                "needle",
+            ),
+            (
+                "tex",
+                &LATEX_MODE,
+                "\\section{Résumé}\\label{sec:needle}\n\\ref{sec:needle}\n",
+                "sec:needle",
+            ),
+            (
+                "tex",
+                &LATEX_MODE,
+                "\\newcommand{\\needle}{value}\n\\needle{}\n",
+                "\\needle",
+            ),
+        ];
+        let root =
+            std::env::temp_dir().join(format!("ov-xref-language-facts-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        for (index, (extension, mode, text, name)) in cases.iter().enumerate() {
+            let directory = root.join(index.to_string());
+            std::fs::create_dir_all(&directory).unwrap();
+            let definition = directory.join(format!("definition.{extension}"));
+            std::fs::write(&definition, text).unwrap();
+            let query = XrefQuery {
+                mode,
+                ..rust_query(&directory, &definition, name)
+            };
+            let found = search(&WorkerPermit::for_test(), &query).unwrap();
+            assert_eq!(found.len(), 1, "{}: {found:?}", mode.label);
+            let byte = text.find(name).unwrap();
+            let start = text[..byte].rfind('\n').map_or(0, |at| at + 1);
+            assert_eq!(found[0].column, Some(text[start..byte].chars().count() + 1));
+            assert_eq!(found[0].line, text[..byte].matches('\n').count() + 1);
         }
+        // A module origin must find a declaration in a plain JavaScript file.
+        let directory = root.join("family");
+        std::fs::create_dir_all(&directory).unwrap();
+        let origin = directory.join("caller.mjs");
+        let target = directory.join("definition.js");
+        std::fs::write(&origin, "needle();\n").unwrap();
+        std::fs::write(&target, "export function needle() {}\n").unwrap();
+        let query = XrefQuery {
+            mode: &JS_MODULE_MODE,
+            ..rust_query(&directory, &origin, "needle")
+        };
+        assert_eq!(
+            search(&WorkerPermit::for_test(), &query).unwrap()[0].path,
+            target
+        );
+        let origin = directory.join("caller.ts");
+        let target = directory.join("jsx.tsx");
+        std::fs::write(&origin, "jsx_needle();\n").unwrap();
+        std::fs::write(&target, "export const jsx_needle = () => <b/>;\n").unwrap();
+        let query = XrefQuery {
+            mode: &TYPESCRIPT_MODE,
+            ..rust_query(&directory, &origin, "jsx_needle")
+        };
+        assert_eq!(
+            search(&WorkerPermit::for_test(), &query).unwrap()[0].path,
+            target
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
-    fn every_rule_matches_its_examples_and_not_its_counterexamples() {
-        for mode in ruled_modes() {
-            let rules = mode.definition_rules().unwrap();
-            for rule in rules.rules {
-                let name = example_name(rule);
-                let named =
-                    named_rules(&DefinitionRules::for_test(std::slice::from_ref(rule)), name)
-                        .unwrap();
-                let search = Regex::new(&named.pattern).unwrap();
-                for line in rule.tests {
-                    assert!(search.is_match(line.as_bytes()), "{}: {line:?}", rule.regex);
-                    assert!(named.matches(line, mode).next().is_some(), "{line:?}");
-                }
-                for line in rule.not {
-                    assert!(
-                        named.matches(line, mode).next().is_none(),
-                        "{} matched {line:?}",
-                        rule.regex
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn rg_runs_every_mode_s_rules() {
-        if Command::new("rg").arg("--version").output().is_err() {
-            return;
-        }
-        for mode in ruled_modes() {
-            let rules = mode.definition_rules().unwrap();
-            for name in ["test", "Test"] {
-                let named = named_rules(rules, name).unwrap();
-                let lines: Vec<_> = rules
-                    .rules
-                    .iter()
-                    .filter(|rule| example_name(rule) == name)
-                    .flat_map(|rule| rule.tests.iter())
-                    .map(|line| line.to_string())
-                    .collect();
-                if lines.is_empty() {
-                    continue;
-                }
-                let output = Command::new("rg")
-                    .args(["--count", "--no-config", "--", &named.pattern, "-"])
-                    .stdin(std::process::Stdio::piped())
-                    .stdout(std::process::Stdio::piped())
-                    .spawn()
-                    .and_then(|mut child| {
-                        use std::io::Write;
-                        child
-                            .stdin
-                            .take()
-                            .unwrap()
-                            .write_all(lines.join("\n").as_bytes())?;
-                        child.wait_with_output()
-                    })
-                    .unwrap();
-                let count = String::from_utf8_lossy(&output.stdout);
-                assert_eq!(
-                    count.trim(),
-                    lines.len().to_string(),
-                    "{}: {name}",
-                    mode.name.render(NameDisplay::Qualified)
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn rg_accepts_a_non_ascii_name() {
-        if Command::new("rg").arg("--version").output().is_err() {
-            return;
-        }
-        let named = named_rules(&rules::RUST, "größe").unwrap();
-        let output = Command::new("rg")
-            .args(["--no-config", "--", &named.pattern, "-"])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .and_then(|mut child| {
-                use std::io::Write;
-                child
-                    .stdin
-                    .take()
-                    .unwrap()
-                    .write_all(b"fn gr\xc3\xb6\xc3\x9fe() {}\n")?;
-                child.wait_with_output()
-            })
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
+    fn multiline_comments_and_string_contents_are_not_definitions() {
+        let root =
+            std::env::temp_dir().join(format!("ov-xref-syntax-proof-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("proof.rs");
+        std::fs::write(&path, "/*\nfn needle() {}\n*/\nconst TEXT: &str = r#\"\nfn needle() {}\n\"#;\nfn needle() {}\n").unwrap();
+        let found = search(
+            &WorkerPermit::for_test(),
+            &rust_query(&root, &path, "needle"),
+        )
+        .unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].line, 7);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

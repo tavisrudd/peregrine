@@ -140,6 +140,19 @@ document facade. Resize continues to retain source caches and native owners.
   reparsing text. A missing viewport anchor falls back to the captured point
   offset, while an unchanged anchor preserves independent wheel scrolling.
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, tree-sitter outlines.
+  =src/source_outline/tags.rs= builds generic symbol hierarchy from the shared
+  declarations produced by =src/xref/tags.rs=. C, Bash, SQL, Lean, Nushell and
+  LaTeX supply static grammar/query data through =TagsOutline=. Complete
+  declaration extents provide nesting; equal C multi-declarator extents are
+  siblings. LaTeX sections contain their subsection ranges, and labels, macros
+  and environments use the same builder. The builder indexes physical lines
+  once per source and polls its worker permit while constructing symbols.
+  Cold callers whose =Symbols= capability requires a worker enter one generic
+  envelope through =source_outline::parse=; existing grammar modes retain their
+  preparation contract. Callers already in a worker reuse their permit. The interface still
+  returns an empty outline on parse/query failure or an oversized tags source.
+  Static-query fixtures gate every registered grammar; runtime diagnostic
+  propagation remains an existing limitation of the vector-returning interface.
   =src/tui/source_view/highlight.rs=: syntax operations used by the interpretation worker.
   =src/tui/source_view/service.rs=: one worker, central result ingestion, shared
   immutable chunk/outline readiness and independent window demand membership.

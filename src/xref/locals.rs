@@ -183,33 +183,7 @@ impl XrefBackend for Locals {
 
 /// The location of the definition starting at `byte` of the origin buffer.
 fn location(query: &XrefQuery, source: &[u8], byte: usize) -> Location {
-    let line_start = source[..byte]
-        .iter()
-        .rposition(|byte| *byte == b'\n')
-        .map_or(0, |at| at + 1);
-    let line_end = source[byte..]
-        .iter()
-        .position(|byte| *byte == b'\n')
-        .map_or(source.len(), |at| byte + at);
-    let line = 1 + source[..line_start]
-        .iter()
-        .filter(|byte| **byte == b'\n')
-        .count();
-    let text = String::from_utf8_lossy(&source[line_start..line_end]);
-    Location {
-        path: query.origin.clone(),
-        line,
-        column: Some(
-            String::from_utf8_lossy(&source[line_start..byte])
-                .chars()
-                .count()
-                + 1,
-        ),
-        snippet: ov_text::sanitize_label(text.trim())
-            .chars()
-            .take(180)
-            .collect(),
-    }
+    super::source_location(&query.origin, source, byte)
 }
 
 /// How a binding is seen in its scope.
@@ -735,7 +709,8 @@ fn walk_pattern(
 mod tests {
     use super::*;
     use crate::mode::{
-        EMACS_LISP_MODE, GO_MODE, JS_MODE, PYTHON_MODE, RUST_MODE, TSX_MODE, TYPESCRIPT_MODE,
+        BASH_MODE, C_MODE, EMACS_LISP_MODE, GO_MODE, JS_MODE, LEAN_MODE, NUSHELL_MODE, PYTHON_MODE,
+        RUST_MODE, TSX_MODE, TYPESCRIPT_MODE,
     };
 
     /// The 1-based line `name`'s reference resolves to, with point at the
@@ -887,6 +862,10 @@ mod tests {
             &TSX_MODE,
             &GO_MODE,
             &EMACS_LISP_MODE,
+            &C_MODE,
+            &BASH_MODE,
+            &NUSHELL_MODE,
+            &LEAN_MODE,
         ] {
             let (grammar, language) = mode.locals().unwrap();
             if let Err(error) = Query::new(&language, grammar.query) {
@@ -1314,5 +1293,167 @@ LATER = 3
             Some(2)
         );
         assert_eq!(resolved(&JS_MODE, script, "b, later", 0, "b"), Some(1));
+    }
+
+    fn valid_locals_fixture(mode: &'static MajorMode, source: &str) -> String {
+        let (_, language) = mode.locals().unwrap();
+        let mut parser = Parser::new();
+        parser.set_language(&language).unwrap();
+        let tree = parser.parse(source, None).unwrap();
+        assert!(
+            !tree.root_node().has_error(),
+            "{} fixture did not parse: {}",
+            mode.label,
+            tree.root_node().to_sexp()
+        );
+        tree.root_node().to_sexp()
+    }
+
+    #[test]
+    fn c_locals_keep_parameters_shadowing_and_loop_lifetimes() {
+        let source = "int run(int value) {\n\
+    int outer = value;\n\
+    {\n\
+        int value = outer;\n\
+        consume(value);\n\
+    }\n\
+    for (int index = 0; index < 2; index++) {\n\
+        consume(index);\n\
+    }\n\
+    consume(index);\n\
+    return value;\n\
+}\n";
+        valid_locals_fixture(&C_MODE, source);
+        assert_eq!(resolved(&C_MODE, source, "= value", 0, "value"), Some(1));
+        assert_eq!(resolved(&C_MODE, source, "= outer", 0, "outer"), Some(2));
+        assert_eq!(
+            resolved(&C_MODE, source, "consume(value)", 0, "value"),
+            Some(4)
+        );
+        assert_eq!(
+            resolved(&C_MODE, source, "consume(index)", 0, "index"),
+            Some(7)
+        );
+        assert_eq!(
+            resolved(&C_MODE, source, "consume(index)", 1, "index"),
+            None
+        );
+        assert_eq!(
+            resolved(&C_MODE, source, "return value", 0, "value"),
+            Some(1)
+        );
+
+        let initializer = "int run(int value) {\n    {\n        int value = value + 1;\n        consume(value);\n    }\n    return value;\n}\n";
+        valid_locals_fixture(&C_MODE, initializer);
+        // C's new name is already in scope in its own initializer.
+        assert_eq!(
+            resolved(&C_MODE, initializer, "= value", 0, "value"),
+            Some(3)
+        );
+        assert_eq!(
+            resolved(&C_MODE, initializer, "consume(value)", 0, "value"),
+            Some(3)
+        );
+        assert_eq!(
+            resolved(&C_MODE, initializer, "return value", 0, "value"),
+            Some(1)
+        );
+
+        let later =
+            "int run(void) {\n    consume(later);\n    int later = 1;\n    consume(later);\n}\n";
+        valid_locals_fixture(&C_MODE, later);
+        assert_eq!(resolved(&C_MODE, later, "consume(later)", 0, "later"), None);
+        assert_eq!(
+            resolved(&C_MODE, later, "consume(later)", 1, "later"),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn bash_expansions_resolve_local_declarations_without_literal_words() {
+        let source = "value=outer\n\
+run() {\n\
+    local value=$value\n\
+    { echo \"$value\"; }\n\
+    echo value\n\
+}\n\
+echo \"$value\"\n";
+        valid_locals_fixture(&BASH_MODE, source);
+        assert_eq!(resolved(&BASH_MODE, source, "=$value", 0, "value"), Some(1));
+        assert_eq!(
+            resolved(&BASH_MODE, source, "echo \"$value\"", 0, "value"),
+            Some(3)
+        );
+        assert_eq!(
+            resolved(&BASH_MODE, source, "echo \"$value\"", 1, "value"),
+            Some(1)
+        );
+        assert_eq!(resolved(&BASH_MODE, source, "echo value", 0, "value"), None);
+        assert_eq!(resolved(&BASH_MODE, source, "run()", 0, "run"), None);
+    }
+
+    #[test]
+    fn nushell_bindings_keep_initializer_and_closure_scopes() {
+        let source = concat!(
+            "let value = 1\n",
+            "def run [value: int] {\n",
+            "    let value = $value + 1\n",
+            "    let closure = {|value| $value}\n",
+            "    $value\n",
+            "}\n",
+            "$value\n",
+        );
+        let syntax = valid_locals_fixture(&NUSHELL_MODE, source);
+        assert_eq!(
+            resolved(&NUSHELL_MODE, source, "= $value", 0, "value"),
+            Some(2)
+        );
+        assert_eq!(
+            resolved(&NUSHELL_MODE, source, "| $value}", 0, "value"),
+            Some(4)
+        );
+        assert_eq!(
+            resolved(&NUSHELL_MODE, source, "    $value", 0, "value"),
+            Some(3),
+            "Nu fixture syntax: {syntax}"
+        );
+        assert_eq!(
+            resolved(&NUSHELL_MODE, source, "}\n$value", 0, "value"),
+            Some(1)
+        );
+        assert_eq!(resolved(&NUSHELL_MODE, source, "def run", 0, "run"), None);
+    }
+
+    #[test]
+    fn lean_parameters_let_initializers_and_lambdas_keep_their_scopes() {
+        let source = concat!(
+            "def run (value : Nat) :=\n",
+            "  let value := value + 1;\n",
+            "  let apply := fun value => value;\n",
+            "  apply value\n",
+        );
+        valid_locals_fixture(&LEAN_MODE, source);
+        assert_eq!(
+            resolved(&LEAN_MODE, source, ":= value", 0, "value"),
+            Some(1)
+        );
+        assert_eq!(
+            resolved(&LEAN_MODE, source, "=> value", 0, "value"),
+            Some(3)
+        );
+        assert_eq!(
+            resolved(&LEAN_MODE, source, "apply value", 0, "value"),
+            Some(2)
+        );
+        assert_eq!(
+            resolved(&LEAN_MODE, source, "apply value", 0, "apply"),
+            Some(3)
+        );
+        assert_eq!(resolved(&LEAN_MODE, source, "def run", 0, "run"), None);
+
+        // A dotted declaration does not introduce its qualifier as a local.
+        let qualified = "def Foo.bar := 1\ndef run := Foo\n";
+        valid_locals_fixture(&LEAN_MODE, qualified);
+        assert_eq!(resolved(&LEAN_MODE, qualified, ":= Foo", 0, "Foo"), None);
     }
 }

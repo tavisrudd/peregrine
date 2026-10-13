@@ -21,12 +21,13 @@ pub(crate) const ORG_FILE_GLOB: &str = "*.org";
 use crate::command_name::{Name, NameDisplay};
 use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
-use crate::source_outline::{self, Grammar, Symbol};
+use crate::source_outline::{self, Grammar, Symbol, TagsOutline};
 use crate::tui::{faces, faces::FaceId, keymap::Command};
 use crate::xref::{
     dumb_jump::{rules as definition_rules, rules::DefinitionRules, DumbJump},
     locals::{Locals, LocalsGrammar},
     lsp::{LanguageServer, Lsp, RaMultiplex},
+    tags::TagsGrammar,
     XrefBackend,
 };
 use std::{
@@ -64,6 +65,9 @@ pub(crate) struct MajorMode {
     definition_rules: Option<&'static DefinitionRules>,
     xref_backends: Option<&'static [&'static dyn XrefBackend]>,
     locals: Option<&'static LocalsGrammar>,
+    tags: Option<&'static TagsGrammar>,
+    /// Loader modes that share project-search files use one explicit family.
+    xref_family: Option<&'static MajorMode>,
     language_server: Option<&'static LanguageServer>,
     /// Characters besides letters, digits and `_` that a symbol of this
     /// mode's text may contain, as in Emacs's syntax table: `-` in Lisp.
@@ -103,6 +107,8 @@ impl MajorMode {
         definition_rules: None,
         xref_backends: None,
         locals: None,
+        tags: None,
+        xref_family: None,
         language_server: None,
         symbol_chars: None,
         keyword_faces: None,
@@ -249,6 +255,17 @@ impl MajorMode {
     /// this mode, and for the text around a use.
     pub(crate) fn definition_rules(&'static self) -> Option<&'static DefinitionRules> {
         self.lineage().find_map(|mode| mode.definition_rules)
+    }
+
+    pub(crate) fn tags(&'static self) -> Option<(&'static TagsGrammar, tree_sitter::Language)> {
+        let tags = self.lineage().find_map(|mode| mode.tags)?;
+        Some((tags, self.symbols()?.language()?))
+    }
+
+    fn xref_family(&'static self) -> &'static MajorMode {
+        self.lineage()
+            .find_map(|mode| mode.xref_family)
+            .unwrap_or(self)
     }
 
     /// The xref backends `M-.` asks, in order, as Emacs's
@@ -610,6 +627,11 @@ pub(crate) trait Symbols: Sync {
     /// The symbols of `source`, in order, with their nesting depth.
     fn symbols(&self, source: &[u8]) -> Vec<Symbol>;
 
+    /// Whether cold synchronous callers must enter the shared worker envelope.
+    fn requires_worker(&self) -> bool {
+        false
+    }
+
     /// The tree-sitter grammar the symbols come from, if any.
     fn language(&self) -> Option<tree_sitter::Language> {
         None
@@ -801,6 +823,46 @@ pub(crate) static GO_LOCALS: LocalsGrammar = LocalsGrammar::new(
 
 pub(crate) static ELISP_LOCALS: LocalsGrammar =
     LocalsGrammar::new(include_str!("xref/locals/elisp.scm"), &["symbol"], &[], &[]);
+
+pub(crate) static C_LOCALS: LocalsGrammar = LocalsGrammar::new(
+    include_str!("xref/locals/c.scm"),
+    &["identifier"],
+    &[
+        ("init_declarator", "value"),
+        ("array_declarator", "size"),
+        ("function_declarator", "parameters"),
+    ],
+    &[("field_expression", "field")],
+);
+pub(crate) static BASH_LOCALS: LocalsGrammar = LocalsGrammar::new(
+    include_str!("xref/locals/bash.scm"),
+    &["variable_name"],
+    &[],
+    &[],
+);
+pub(crate) static NUSHELL_LOCALS: LocalsGrammar = LocalsGrammar::new(
+    include_str!("xref/locals/nushell.scm"),
+    &["identifier", "cmd_identifier"],
+    &[],
+    &[("decl_use", "*")],
+);
+pub(crate) static LEAN_LOCALS: LocalsGrammar = LocalsGrammar::new(
+    include_str!("xref/locals/lean.scm"),
+    &["identifier", "escaped_identifier"],
+    &[
+        ("explicit_binder", "type"),
+        ("explicit_binder", "default"),
+        ("implicit_binder", "type"),
+        ("instance_binder", "type"),
+        ("constructor_pattern", "constructor"),
+        ("projection", "*"),
+    ],
+    &[
+        ("projection", "name"),
+        ("constructor_pattern", "constructor"),
+        ("namespace", "name"),
+    ],
+);
 
 /// Faces for TODO keywords a mode's text declares beyond Org's own, such as
 /// `*log*`'s levels.
@@ -1030,6 +1092,14 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static RUST_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/rust.scm"));
+static PYTHON_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/python.scm"));
+static JS_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/javascript.scm"));
+static TYPESCRIPT_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/typescript.scm"));
+static TSX_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/typescript.scm"));
+static GO_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/go.scm"));
+static ELISP_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/elisp.scm"));
+
 pub(crate) static RUST_MODE: MajorMode = MajorMode {
     name: Name::core("rust-mode"),
     label: "Rust",
@@ -1047,6 +1117,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
     }),
     locals: Some(&RUST_LOCALS),
     language_server: Some(&RUST_LANGUAGE_SERVER),
+    tags: Some(&RUST_TAGS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -1066,6 +1137,7 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
         face: faces::MODELINE_ICON_PYTHON,
     }),
     locals: Some(&PYTHON_LOCALS),
+    tags: Some(&PYTHON_TAGS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -1086,6 +1158,8 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
     }),
     locals: Some(&JS_LOCALS),
     symbol_chars: Some("$"),
+    tags: Some(&JS_TAGS),
+    xref_family: Some(&JS_MODE),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -1116,6 +1190,8 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     }),
     locals: Some(&TYPESCRIPT_LOCALS),
     symbol_chars: Some("$"),
+    tags: Some(&TYPESCRIPT_TAGS),
+    xref_family: Some(&TYPESCRIPT_MODE),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -1130,6 +1206,7 @@ pub(crate) static TSX_MODE: MajorMode = MajorMode {
         by_piece: true,
     }),
     locals: Some(&TSX_LOCALS),
+    tags: Some(&TSX_TAGS),
     parent: Some(&TYPESCRIPT_MODE),
     ..MajorMode::BASE
 };
@@ -1145,6 +1222,109 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
         by_piece: true,
     }),
     locals: Some(&GO_LOCALS),
+    tags: Some(&GO_TAGS),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+static C_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/c.scm"));
+pub(crate) static C_MODE: MajorMode = MajorMode {
+    name: Name::core("c-mode"),
+    label: "C",
+    doc: Some("C source with its symbol outline"),
+    symbols: Some(&TagsOutline::new(
+        || tree_sitter_c::LANGUAGE.into(),
+        &C_TAGS,
+    )),
+    tags: Some(&C_TAGS),
+    definition_rules: Some(&definition_rules::C),
+    locals: Some(&C_LOCALS),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+static BASH_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/bash.scm"));
+pub(crate) static BASH_MODE: MajorMode = MajorMode {
+    name: Name::core("bash-mode"),
+    label: "Bash",
+    doc: Some("Bash source with its symbol outline"),
+    symbols: Some(&TagsOutline::new(
+        || tree_sitter_bash::LANGUAGE.into(),
+        &BASH_TAGS,
+    )),
+    tags: Some(&BASH_TAGS),
+    definition_rules: Some(&definition_rules::BASH),
+    locals: Some(&BASH_LOCALS),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+static SQL_TAGS: TagsGrammar = TagsGrammar::with_name_delimiters(
+    include_str!("xref/tags/sql.scm"),
+    &[("\"", "\""), ("`", "`"), ("[", "]")],
+);
+pub(crate) static SQL_MODE: MajorMode = MajorMode {
+    name: Name::core("sql-mode"),
+    label: "SQL",
+    doc: Some("SQL source with its symbol outline"),
+    symbols: Some(&TagsOutline::new(
+        || tree_sitter_sequel::LANGUAGE.into(),
+        &SQL_TAGS,
+    )),
+    tags: Some(&SQL_TAGS),
+    definition_rules: Some(&definition_rules::SQL),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+static LEAN_TAGS: TagsGrammar =
+    TagsGrammar::with_name_delimiters(include_str!("xref/tags/lean.scm"), &[("«", "»")]);
+pub(crate) static LEAN_MODE: MajorMode = MajorMode {
+    name: Name::core("lean-mode"),
+    label: "Lean",
+    doc: Some("Lean source with its symbol outline"),
+    symbols: Some(&TagsOutline::new(
+        || tree_sitter_lean4::LANGUAGE.into(),
+        &LEAN_TAGS,
+    )),
+    tags: Some(&LEAN_TAGS),
+    definition_rules: Some(&definition_rules::LEAN),
+    locals: Some(&LEAN_LOCALS),
+    symbol_chars: Some("'"),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+static NUSHELL_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/nushell.scm"));
+pub(crate) static NUSHELL_MODE: MajorMode = MajorMode {
+    name: Name::core("nushell-mode"),
+    label: "Nushell",
+    doc: Some("Nushell source with its symbol outline"),
+    symbols: Some(&TagsOutline::new(
+        || tree_sitter_nu::LANGUAGE.into(),
+        &NUSHELL_TAGS,
+    )),
+    tags: Some(&NUSHELL_TAGS),
+    definition_rules: Some(&definition_rules::NUSHELL),
+    locals: Some(&NUSHELL_LOCALS),
+    symbol_chars: Some("-"),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+static LATEX_TAGS: TagsGrammar =
+    TagsGrammar::with_name_delimiters(include_str!("xref/tags/latex.scm"), &[("{", "}")]);
+pub(crate) static LATEX_MODE: MajorMode = MajorMode {
+    name: Name::core("latex-mode"),
+    label: "LaTeX",
+    doc: Some("LaTeX source with its symbol outline"),
+    symbols: Some(&TagsOutline::new(
+        || tree_sitter_latex::LANGUAGE.into(),
+        &LATEX_TAGS,
+    )),
+    tags: Some(&LATEX_TAGS),
+    definition_rules: Some(&definition_rules::LATEX),
+    symbol_chars: Some("\\:-"),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -1200,6 +1380,7 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     }),
     locals: Some(&ELISP_LOCALS),
     symbol_chars: Some("-+*/<>=!?$%&:^~"),
+    tags: Some(&ELISP_TAGS),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -1360,6 +1541,12 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &TYPESCRIPT_MODE,
     &TSX_MODE,
     &GO_MODE,
+    &C_MODE,
+    &BASH_MODE,
+    &SQL_MODE,
+    &LEAN_MODE,
+    &NUSHELL_MODE,
+    &LATEX_MODE,
     &JSON_MODE,
     &TOML_MODE,
     &EMACS_LISP_MODE,
@@ -1426,6 +1613,16 @@ static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Extension("cts"), &TYPESCRIPT_MODE),
     (Pattern::Extension("tsx"), &TSX_MODE),
     (Pattern::Extension("go"), &GO_MODE),
+    (Pattern::Extension("c"), &C_MODE),
+    (Pattern::Extension("h"), &C_MODE),
+    (Pattern::Extension("sh"), &BASH_MODE),
+    (Pattern::Extension("bash"), &BASH_MODE),
+    (Pattern::Extension("sql"), &SQL_MODE),
+    (Pattern::Extension("lean"), &LEAN_MODE),
+    (Pattern::Extension("nu"), &NUSHELL_MODE),
+    (Pattern::Extension("tex"), &LATEX_MODE),
+    (Pattern::Extension("sty"), &LATEX_MODE),
+    (Pattern::Extension("cls"), &LATEX_MODE),
     (Pattern::Extension("json"), &JSON_MODE),
     (Pattern::Extension("jsonc"), &JSON_MODE),
     (Pattern::Extension("toml"), &TOML_MODE),
@@ -1470,7 +1667,9 @@ pub(crate) fn file_globs(mode: &'static MajorMode) -> Vec<String> {
     RULES
         .iter()
         .filter_map(|(pattern, rule_mode)| match pattern {
-            Pattern::Extension(extension) if *rule_mode == mode => Some(format!("*.{extension}")),
+            Pattern::Extension(extension) if rule_mode.xref_family() == mode.xref_family() => {
+                Some(format!("*.{extension}"))
+            }
             _ => None,
         })
         .collect()
@@ -1883,7 +2082,16 @@ mod tests {
         assert!(TSX_MODE.definition_rules().is_some());
         assert!(JSON_MODE.definition_rules().is_none());
         assert_eq!(file_globs(&RUST_MODE), ["*.rs"]);
-        assert_eq!(file_globs(&TYPESCRIPT_MODE), ["*.ts", "*.mts", "*.cts"]);
+        assert_eq!(
+            file_globs(&TYPESCRIPT_MODE),
+            ["*.ts", "*.mts", "*.cts", "*.tsx"]
+        );
+        assert_eq!(
+            file_globs(&JS_MODULE_MODE),
+            ["*.js", "*.jsx", "*.cjs", "*.mjs"]
+        );
+        assert_eq!(file_globs(&JS_MODE), file_globs(&JS_MODULE_MODE));
+        assert_eq!(file_globs(&TSX_MODE), file_globs(&TYPESCRIPT_MODE));
         assert_eq!(file_globs(&ORG_MODE), ["*.org", "*.org_archive"]);
         let anchor = |mode: &'static MajorMode| {
             mode.document()?
@@ -2104,7 +2312,13 @@ mod tests {
             }
             let block_language = block_languages.contains(&index)
                 || path == "src/render/code.rs" && line == MARKDOWN_BLOCK;
-            if (file_type.is_match(line) || suffix.is_match(line)) && !block_language {
+            // A LaTeX command name can coincide with a filename extension.
+            // This exact mathematical symbol mapping does not select a mode.
+            let math_symbol = path == "src/latex.rs" && line == "\"nu\" => \"ν\",";
+            if (file_type.is_match(line) || suffix.is_match(line))
+                && !block_language
+                && !math_symbol
+            {
                 return Err(at("names a file type"));
             }
         }

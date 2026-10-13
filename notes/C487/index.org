@@ -25,19 +25,20 @@
 :ADDED: [2026-10-09 Fri 19:53]
 :END:
 
-Current state (2026-10-09, merged and deployed at =97cc5c95=): the xref UI is
-split from its backends, and source modes ask =core/xref-locals= (tree-sitter
-scope resolution), =core/xref-lsp= (Rust: a warm rust-analyzer through
-ra-multiplex, never cold-started) and =core/xref-dumb-jump= (=rg= rules)
-concurrently, answers taken in that order. =M-.= shows nothing until the
-search ends: one result lands point on the definition's name and pulses only
-that name, several open the picker, none only echo. =M-k= (card
-[[file:notes/C491/index.org][C491]], done) lists references the same way. All
-lookup work runs on workers; large buffers parse only the items that can bind
-the name. The remaining tasks below (dumb-jump rules, tags queries,
-in-process search, further backends) are open; the first is the natural next
-step. Where each piece lives and why is in
-=docs/context/navigation-and-pickers.org= (xref bullets) and the task notes.
+The generic xref chain uses local syntax scopes, warm-only Rust LSP and
+syntax-confirmed project search. It supports the shipped programming modes and
+C, Bash, SQL, Lean, Nushell and LaTeX. JavaScript module searches include =.mjs=
+and plain JavaScript files; TypeScript searches include TSX and parse each
+candidate with its own loader-selected grammar. References already ship as
+=M-k= on [[file:../C491/index.org][their completed card]]. Optional indexed
+backends and symbol commands are separated onto
+[[file:../C543/index.org][the follow-up card]].
+
+=M-.= shows no transient UI while searching: one result lands on the exact
+name and pulses it, several open the existing chooser, and none only echo.
+All lookup work runs on workers. The declaration facts cache is bounded and
+validates fresh coherent file generations before reuse; it retains no source
+bytes, point or window state. The task notes below record the remaining gates.
 
 Rules the user set while testing, which any change here must keep: no picker
 or other transient UI unless there is a real choice, whatever the timing; no
@@ -45,12 +46,11 @@ work on the UI thread; land on the exact column. Test the deployed =ov= in a
 fresh process (a running viewer keeps its old binary) and trace behaviour from
 the code and the raw terminal output, not by eye.
 
-=M-.= is one dumb-jump-style backend fused with its picker in
+The original problem was one dumb-jump-style backend fused with its picker in
 [[file-rev:7bbdc672:src/tui/xref.rs][XrefPicker]]: a per-mode definition regex
 (=Definitions= in [[file-rev:7bbdc672:src/mode.rs][mode.rs]]) run through an
 =rg --json= child, ranked current file first and nearest above point first.
-No mode's regex matches local bindings (=let=, parameters, loop and pattern
-variables), and nothing models scope, so local variable lookups fail.
+Its regexes did not model local scope, so local-variable lookups failed.
 
 The user wants local definitions found reliably, lookups that understand the
 language, and, long term, the Emacs split between a generic xref UI and
@@ -382,16 +382,62 @@ Limits:
   =var= or =const= block looks like =err = f()= in a function, as do Python
   variables and JavaScript class fields; dumb-jump does the same.
 
-* TODO Tags-query confirmation for project search
+* DONE Tags-query confirmation for project search
 :PROPERTIES:
 :ADDED: [2026-10-09 Fri 19:53]
 :ID: org:01a123bc-aa8e-710a-a51e-c5986941215f
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 14:34] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Replace per-mode definition regexes with a literal prefilter for the name
 followed by the mode's (vendored, extended) =tags.scm= on the files that hit,
 via =tree-sitter-tags= 0.26 or a direct query loop. Gives definition kinds
 for ranking and removes call-site false positives.
+
+Delivered: syntax queries confirm exact declaration names and kinds through
+one shared traversal. The obsolete regex declaration recognizer and its tables
+are removed. Existing context preference, lexical references, previews, history,
+landing and cancellation remain under their original generic owners.
+
+C, Bash, SQL, Lean, Nushell and LaTeX have static providers over that interface.
+The same facts feed generic source outlines. LaTeX uses section, label, macro and
+environment names; comments and verbatim text contribute no declarations. The
+JavaScript and TypeScript families search sibling extensions and select each
+candidate's own grammar. Lean dotted names retain only their terminal component;
+qualifiers do not become false definitions or local bindings.
+
+Validation covers declaration kinds and false positives, scope and initializer
+ordering, exact Unicode columns, grammar selection, generated-directory rules,
+source bounds, file replacement, cache eviction and cancellation. The outline
+builder's allocation growth is linear. Workspace tests, formatting and clippy
+pass. Private-terminal checks at widths 100 and 54 verified unique =.mjs= to
+=.js= landing, reference choices and cancellation, history return, and LaTeX
+labels and outlines. Editor stubs confirmed the exact source columns, including
+a label after a Unicode section title; opened screenshots checked the shared
+presentation.
+
+The accepted bounded cache retains declaration ranges, not bytes or UI state.
+Its entry cap covers the frozen workload's common-name candidate sets; the byte
+cap charges reserved fact capacity. A smaller entry cap thrashed on broad names
+and was rejected. First lookups still pay syntax preparation; ordinary navigation
+starts no project index or lookup.
+
+On the frozen =c6416e1d= repository, retained release arms use Rust 1.99.0 and
+one pinned core. Six rotating control/candidate/A-A orders compare the ignored
+=dumb_jump_cost= harness at nine and eighteen internal rounds. Two-point
+differencing isolates 63 warm lookups: median wall cost is 1117 ms against
+1366 ms, while instructions increase by 9.6 percent and cycles by 2.0 percent.
+The instruction null is 0.9992; all counters are fully enabled. Host one-minute
+load ranges from 2.3 to 5.4. The additional instructions buy syntax confirmation
+and coherent snapshot validation; this is not an instruction-count speedup.
+The first retained comparison preceded the cache; the later comparison completed
+within the next hour of active work. Reference and drawing paths are unchanged.
+The benchmark boundary precedes LaTeX-only presentation-kind names; terminal
+and complete code gates cover those final names.
 
 * TODO In-process project search
 :PROPERTIES:
@@ -412,3 +458,65 @@ control/candidate comparison shows lower latency without regressions.
 Candidates for later cards: a ctags =tags= reader for grammar-less
 languages, an =index.scip= reader, and =references= (=M-?=), apropos and
 identifier completion through the same trait.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a136d3-6d44-71d1-930b-c45ce6fd098c
+:ADDED: [2026-10-13 Tue 12:53]
+:END:
+2026-10-13. The user asks to finish this series and expand support across shipped
+languages, Python, JavaScript, TypeScript, Lean, Bash, SQL, C, Nushell, =.mjs=
+and =.tex=. The
+assigned worktree is rebased onto current main. Existing backend, locals, Rust
+server and picker work is already merged; the remaining tasks are the shared
+tags confirmation, the measured project-search experiment and disposition of
+optional backends.
+
+Finish in three coherent batches: shared syntax-confirmed project search for
+shipped programming modes; the named language providers over that same query
+interface; then the measured in-process prefilter experiment and series closeout.
+Queries and grammar adapters are mode data. One generic implementation owns
+query traversal, source ranges and result construction. New outlines may consume
+the same declaration facts through the shared symbol builder, preserving existing
+source-window and picker ownership.
+
+The retained C498 and C499 prototypes remain unmerged. Their reviewed contracts
+supply prior evidence for generic extraction, not an additional dispatcher or
+authorization to deploy native-pack loading. Language expansion uses pinned
+static grammars; small vendored bindings avoid a second tree-sitter runtime for
+Lean and an unpinned Nushell dependency. This user-directed expansion includes
+the corresponding loader, dependency, query, source-outline and documentation
+paths needed to deliver those modes.
+
+Project search groups inherited JavaScript module and TypeScript JSX modes with
+their own language families through loader data. The shared search keeps existing
+ignore and generated-directory rules, result limits, cancellation and deadlines.
+Parsing remains on workers. Exact columns and the no-transient-picker policy
+remain acceptance gates. Optional ctags, SCIP and completion candidates become
+explicit follow-up cards when they exceed this finished series; implemented
+reference support is not recreated.
+
+The predicted tradeoff is extra parse cost only for matching files, in exchange
+for rejecting call sites, multiline strings, comments and literal fields as
+definitions. A clean retained main control precedes source edits. Compare each
+major batch and keep a comparison within an hour of active work.
+
+The first retained comparison rejected the uncached project-query path: seven
+queries on the frozen pre-extraction repository took about 5.4 seconds against
+170 ms for the regex control, with an instruction ratio of 103.3 and an A/A
+null of 1.000. Profiling attributed most of the cost to parsing and freeing
+syntax trees. The shared bounded project cache amortizes that preparation;
+cold and warm lookup costs require separate acceptance evidence.
+
+The backend owns project declaration facts, keyed by path, coherent file stamp
+and exact query descriptor. Every lookup still reads a bounded fresh snapshot.
+Parsing occurs outside its short mutex. Cancellation prevents publication;
+replacement and grammar changes prevent reuse; eviction limits entries and
+reserved fact storage. Immutable facts cannot change point, focus or history.
+The corresponding ownership-ledger update belongs to this cache change.
+
+The shared outline interface exposes whether preparation requires a worker.
+New query-backed modes require it; cold callers enter one generic envelope.
+Existing grammar modes retain their preparation contract and avoid a copied
+large source. Query failures still produce an empty outline through the existing
+vector-returning facade; direct query fixtures cover every static provider.

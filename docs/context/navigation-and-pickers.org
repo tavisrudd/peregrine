@@ -846,7 +846,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
 - Each =Location= carries the 1-based character column of the definition's
   name: locals from the binding's byte, the language server from its
   selection range (converted from its UTF-8 or UTF-16 units), dumb-jump from
-  where the matching rule captured the name (references and mentions: the
+  the mode query's exact name byte (references and mentions: the
   first whole occurrence in code, =xref::name_offsets=). =follow_xref= opens a =FileLink= with that line, the
   name as =search= and the new =column= field; the source view lands point on
   the column (=aim_at_link=, or the new-view path) and its landing pulse
@@ -929,44 +929,38 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   mode's extra symbol characters: =-= and friends for Emacs Lisp, =$= for
   JavaScript and TypeScript), and passes the buffer's text and point's byte in
   the query. With no known column it passes no point, and locals passes.
-- =core/xref-dumb-jump= (=src/xref/dumb_jump.rs=) is the project-wide rule
-  search over ripgrep, set on =prog-mode=, and knows no scope. It applies to
-  modes with =DefinitionRules=: the tables in =src/xref/dumb_jump/rules.rs=
-  (named from =src/mode.rs=), after dumb-jump's. Each =DefinitionRule= has a
-  =DefinitionKind=, a regular expression with =JJJ= for the name, an optional
-  =unless= expression that overrules it (a field rule rejects =name: None,=),
-  and =tests= and =not= example lines that a unit test runs in process and
-  through =rg=. =UseContext= entries match the text left and right of the name
-  at point and pick the kinds a use can refer to; =LineSyntax= gives a
-  language's line comments, same-line block comments and quotes.
-- One dumb-jump search builds =NamedRules= for the name: =rg= gets only each
-  rule's head up to the name, in one alternation with Unicode classes off
-  (=(?-u)=), and every reported line is checked in process against the whole
-  rules (byte regexes, also without Unicode classes) as it streams in, so
-  lines that match only a rule's head (a call at the start of a line) never
-  count against the limit. Unicode classes, and a
-  rule's tail after the name, each made the =rg= search several times slower.
-  The regex engine has no lookahead, so the end of the symbol is checked
-  around each rule's captured name with =MajorMode::symbol_char=; =rg= gets a
-  =\b= only after an ASCII word character. A hit whose name is in a comment or
-  string on its line (=in_code=, which skips character literals such as
-  ='"'= and =?"=) is dropped; comments and strings that span lines are not
-  seen. When the use's context names kinds and some hit has one,
-  only those hits remain. Up to 400 confirmed definitions are kept, with no
-  per-file cap, and the result is cut to 80 after narrowing. With no definition, the other lines naming the symbol answer
-  as =Answer::Mentions=, which =xref::find= returns only when no later backend
-  finds a definition (=Found::mentions=); the picker then says =Mentions:=, and
-  a single mention opens with a note carried on its =OpenJob= and shown in the
-  echo area once it lands (=open_classified_file_link= echoes it at once
-  when point moves within the window's own view; a chained open carries it;
-  a failure drops it). Results read from the origin outward: the
-  origin's file first, nearest above point first, then other files by path and
-  line.
-- Measured on this repository with the =dumb_jump_cost= harness (release, one
-  pinned core): a definition search costs about 2 ms more than the single
-  regex it replaced (about 20 against 18 ms), nearly all in =rg= matching the
-  larger alternation; compiling a search's rules in process is under a
-  millisecond.
+- =core/xref-dumb-jump= (=src/xref/dumb_jump.rs=) owns project search.
+  Static mode data supplies a =TagsGrammar= and =Symbols::language=.
+  Ripgrep streams NUL-delimited candidate paths from a literal name prefilter;
+  each candidate is read as one coherent bounded snapshot and confirmed by
+  =src/xref/tags.rs=. That shared query traversal also supplies declaration
+  facts to =src/source_outline/tags.rs=; no UI, worker lifecycle or query engine
+  is duplicated per language. Queries compile once per static descriptor;
+  TypeScript and TSX keep separate compiled queries for their grammar identities.
+  Capture extents and normalized name ranges come from the same source bytes.
+  SQL quoting, escaped Lean names and LaTeX braces are static delimiter data.
+- =UseContext= entries in =src/xref/dumb_jump/rules.rs= narrow the confirmed
+  kinds using text around point. Up to 400 syntax-confirmed definitions are
+  retained, then narrowed and cut to 80. Calls and text in comments or strings
+  cannot consume that definition limit. Non-UTF-8 paths remain byte paths.
+  Candidate reads and query work share the initiating =WorkerPermit= and its
+  deadline; cancellation cannot turn into an ordinary empty answer.
+  One borrowed =xref::SourceIndex= per candidate supplies physical lines and
+  exact Unicode-scalar columns without rescanning the prefix for every hit.
+  Definitions come from files at most 2 MiB; no per-file result cap is added.
+- The project tags service retains immutable declaration ranges in one bounded
+  worker-side cache. Each request first reads a fresh coherent snapshot; path,
+  file stamp and exact static grammar identity must match before facts are reused.
+  Parsing runs outside the short cache mutex. Cancellation prevents publication,
+  replacement prevents reuse, and eviction caps entries and reserved fact storage.
+  The service retains no source bytes or UI owners, and starts no indexing on
+  file opening or ordinary navigation. Locations reuse the snapshot's existing
+  physical line starts instead of allocating a second index.
+- With no declaration, shared lexical search returns =Answer::Mentions=.
+  The picker says =Mentions:= and one mention opens directly with its notice.
+  References use that same lexical search, retaining its same-line comment and
+  string limitations. Results keep origin-first ordering and ordinary preview,
+  landing, pulse, cancellation and stale-result admission owners.
 - Dumb-jump search obtains inclusion globs from the mode loader, then applies
   root and nested =target=, =node_modules= and =result= exclusions last. Ripgrep's
   last matching glob wins. Explicit inclusions retain their existing ignore-file

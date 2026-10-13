@@ -1,0 +1,18 @@
+\documentclass{article}
+\newcommand{\widget}[1]{\textbf{#1}}
+\def\legacy{old}
+\let\alias\widget
+\newenvironment{boxed}{\begin{quote}}{\end{quote}}
+% \newcommand{\ghost}{comment only}
+\begin{document}
+\section{Introduction}\label{sec:intro}
+Use \widget{one}, \legacy{} and \ref{sec:intro}.
+\subsection{Details}
+A second section with \label{sec:details} and \ref{sec:intro}.
+\begin{verbatim}
+\newcommand{\ghost}{verbatim only}
+\label{sec:ghost}
+\end{verbatim}
+\section*{Résumé}
+\label{sec:unicode}
+\end{document}

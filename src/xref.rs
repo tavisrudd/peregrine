@@ -10,6 +10,8 @@
 pub(crate) mod dumb_jump;
 pub(crate) mod locals;
 pub(crate) mod lsp;
+pub(crate) mod project_tags;
+pub(crate) mod tags;
 
 use crate::mode::MajorMode;
 use crate::resource::ResourceBytes;
@@ -51,6 +53,114 @@ pub(crate) struct Location {
     pub(crate) column: Option<usize>,
     /// The location's source line, trimmed and safe to display.
     pub(crate) snippet: String,
+}
+
+/// A bounded display snippet shared by every source-location adapter.
+pub(crate) fn snippet(line: &str) -> String {
+    ov_text::sanitize_label(line.trim())
+        .chars()
+        .take(180)
+        .collect()
+}
+
+/// Physical source coordinates come from the same bytes that proved the name.
+pub(crate) fn source_location(path: &std::path::Path, source: &[u8], byte: usize) -> Location {
+    let byte = byte.min(source.len());
+    let start = source[..byte]
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |at| at + 1);
+    let end = source[byte..]
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .map_or(source.len(), |at| byte + at);
+    let line = 1 + source[..start]
+        .iter()
+        .filter(|byte| **byte == b'\n')
+        .count();
+    location_on_line(path, source, byte, start, end, line)
+}
+
+/// One index per parsed snapshot, shared by outlines and definition locations.
+pub(crate) struct SourceIndex<'a> {
+    source: &'a [u8],
+    starts: std::borrow::Cow<'a, [usize]>,
+}
+impl<'a> SourceIndex<'a> {
+    pub(crate) fn new(source: &'a [u8]) -> Self {
+        let mut starts = vec![0];
+        starts.extend(
+            source.iter().enumerate().filter_map(|(at, byte)| {
+                (*byte == b'\n' && at + 1 < source.len()).then_some(at + 1)
+            }),
+        );
+        Self {
+            source,
+            starts: starts.into(),
+        }
+    }
+    pub(crate) fn from_resource(resource: &'a crate::resource::ResourceData) -> Self {
+        Self {
+            source: &resource.bytes,
+            starts: std::borrow::Cow::Borrowed(&resource.line_starts),
+        }
+    }
+    pub(crate) fn line(&self, byte: usize) -> usize {
+        let byte = byte.min(self.source.len());
+        if byte == self.source.len() && self.source.last() == Some(&b'\n') {
+            self.starts.len() + 1
+        } else {
+            self.starts.partition_point(|start| *start <= byte).max(1)
+        }
+    }
+    pub(crate) fn end_line(&self, end: usize) -> usize {
+        self.line(end.saturating_sub(1))
+    }
+    pub(crate) fn location(&self, path: &std::path::Path, byte: usize) -> Location {
+        let byte = byte.min(self.source.len());
+        let line = self.line(byte);
+        let start = self
+            .starts
+            .get(line - 1)
+            .copied()
+            .unwrap_or(self.source.len());
+        let end = self
+            .starts
+            .get(line)
+            .map_or(self.source.len(), |next| next - 1);
+        location_on_line(path, self.source, byte, start, end, line)
+    }
+}
+
+fn location_on_line(
+    path: &std::path::Path,
+    source: &[u8],
+    byte: usize,
+    start: usize,
+    end: usize,
+    line: usize,
+) -> Location {
+    Location {
+        path: path.to_owned(),
+        line,
+        column: Some(
+            String::from_utf8_lossy(&source[start..byte])
+                .chars()
+                .count()
+                + 1,
+        ),
+        snippet: {
+            let line = &source[start..end];
+            match std::str::from_utf8(line) {
+                Ok(line) => snippet(line),
+                Err(_) => {
+                    let mut repaired = line.to_vec();
+                    ov_text::replace_invalid_utf8(&mut repaired);
+                    snippet(std::str::from_utf8(&repaired).expect("repaired source line"))
+                }
+            }
+        },
+    }
 }
 
 /// The byte offsets of every whole occurrence of `name` in `line`: not
