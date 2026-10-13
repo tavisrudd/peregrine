@@ -417,6 +417,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-12 Mon 21:08] [[file:../C533/index.org][C533]] — Shared pulse and frame echo landed in a9980218; checks, independent review, terminal checks and retained comparison complete. Existing frame findings remain on C528.
 - [2026-10-12 Mon 21:43] [[file:../C534/index.org][C534]] — Bootstrap extraction landed in 649209f2; lifecycle review, checks, terminal validation and retained startup comparison complete.
 - [2026-10-12 Mon 22:22] [[file:../C535/index.org][C535]] — Frame transaction landed in de5f254d; independent review, checks, terminal validation and retained comparison complete.
+- [2026-10-12 Mon 22:57] [[file:../C344/index.org][C344]] — df122f2b; reviewed, code and docs checks pass, desktop/phone UI and release comparison pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view

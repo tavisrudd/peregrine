@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C344
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C341 read-only review: Alt-click emacsclient waits and file link filesystem or Git resolution block input
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 22:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-12 Mon 22:57]
+  Note: df122f2b; reviewed, code and docs checks pass, desktop/phone UI and release comparison pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -146,8 +150,12 @@ measurement within roughly an hour of active work.
 The comparison used =scripts/bench_ab.py= with the frozen performance corpus,
 widths 100/54, six rounds/layouts and both retained test executables. Its scroll
 input was the committed =c6416e1d= version of src/tui.rs, held constant across
-arms. Reproduce from control =4ef49200= and this card's code commit with the same
-script and source fixture; do not substitute the enlarged current source file.
+arms. Reproduce from control =4ef49200= and candidate =df122f2b= with the same
+[[file-rev:df122f2b:scripts/bench_ab.py][comparison script]] and
+[[file-rev:c6416e1d:src/tui.rs][frozen source fixture]]; do not substitute the
+current source file. The pending job contract is implemented in
+[[file-rev:df122f2b:src/tui/link_transaction.rs][the shared transaction]] and
+[[file-rev:df122f2b:src/tui/link_resolution.rs][the permit-required resolver]].
 
 * COMMENT grooming
 :PROPERTIES:

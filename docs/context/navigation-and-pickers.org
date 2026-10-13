@@ -42,14 +42,14 @@ replaced input. Supersession, focus changes and closed owners reject old work.
 URL, editor and unsupported-link policies retain the origin.
 
 * Modules
-- =src/tui/link_transaction.rs=: one owned OpenJob for document and source file
+- [[file-rev:df122f2b:src/tui/link_transaction.rs][src/tui/link_transaction.rs]]: one owned OpenJob for document and source file
   links and Alt-click editor handoff. Immutable requests retain physical origin,
   mounted namespace, target and other-window intent. Completion admission checks
   frame/window identity, buffer key, displayed runtime, resource snapshot and
   prepared document before effects. Stale success and failure leave echo and
   history intact. File destinations continue through the existing classification,
   placement, reuse and landing owners; same-buffer local landing stays in memory.
-- =src/tui/link_resolution.rs=: worker-only path and historical resolution.
+- [[file-rev:df122f2b:src/tui/link_resolution.rs][src/tui/link_resolution.rs]]: worker-only path and historical resolution.
   Every probe shares one WorkerPermit deadline. Current candidates all precede
   historical lookup. Related maps use the coherent bounded regular-file reader;
   malformed, unreadable and oversized maps are ignored while cancellation ends
@@ -435,7 +435,7 @@ window owners.
   hidden files are included only when the caller asks (the file picker asks for a
   root inside a project, or when the user toggled =M-h=; the query path always
   does), standard ignore rules remain enabled unless requested otherwise, and known generated directories and compiled extensions are excluded.
-  The permit-required resolver in =src/tui/link_resolution.rs= shares file-link
+  The permit-required resolver in [[file-rev:df122f2b:src/tui/link_resolution.rs][src/tui/link_resolution.rs]] shares file-link
   resolution for document and source links. Every current path candidate is
   tried before any historical existence probe. A current file clears the
   fallback revision and uses its normal buffer key; only a missing current
