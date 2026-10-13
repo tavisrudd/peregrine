@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C141
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C132 report 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-13 Tue 08:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-13 Tue 09:44]
+  Note: 90691df0
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -142,7 +146,7 @@ Workspace tests, formatting and clippy pass.
 
 The completed input-routing batch reached its retained comparison within the
 first hour. The control is committed main at =7a83a578=; the candidate is the
-source-equivalent implementation committed with this card. Both arms use Rust
+source-equivalent implementation at =90691df0=. Both arms use Rust
 1.99.0 and the release profile through =scripts/retain-bin.sh --tests=. The
 candidate was retained from the dirty working tree, including foreign changes
 in [[file:../C516/index.org][notes/C516/index.org]]; those changes were preserved
@@ -186,6 +190,30 @@ the clean control, with no row mismatches or held stage headers. This is the
 existing observer/projection limitation recorded on
 [[file:../C362/index.org][the preceding command-routing card]], not a clean Org
 staging pass. The native search and mark-return terminal gates pass separately.
+
+The comparison can be reproduced from the committed revisions and the fixed
+source fixture:
+
+#+begin_src sh
+# Retain both revisions with the pinned compiler and shared build target.
+scripts/retain-bin.sh 7a83a578 --tests
+scripts/retain-bin.sh 90691df0 --tests
+C141_BINS="$HOME/.cache/org-view/bin"
+C141_SCROLL="$HOME/.cache/org-view/tui-c6416e1d.rs"
+# Recreate the source corpus from Git, without requiring an existing cache file.
+git show c6416e1d:src/tui.rs > "$C141_SCROLL"
+# Use Python with pyte for the picker observer.
+choom -n 1000 -- python3 scripts/bench_ab.py \
+  "$C141_BINS/org-view-7a83a578285f" "$C141_BINS/org-view-90691df0bf29" \
+  --doc tests/corpus/performance.org --synthetic-blocks 0 --rounds 6 --layouts 6 \
+  --control-tests "$C141_BINS/org-view-tests-7a83a578285f" \
+  --candidate-tests "$C141_BINS/org-view-tests-90691df0bf29" \
+  --scroll-file "$C141_SCROLL" --picker --label c141-native-input
+# Repeat the phone timing null with more balanced rounds when needed.
+choom -n 1000 -- python3 scripts/bench_ab.py \
+  "$C141_BINS/org-view-7a83a578285f" "$C141_BINS/org-view-90691df0bf29" \
+  --picker-only --picker-sizes 54x30 --rounds 12 --label c141-phone-null
+#+end_src
 
 * COMMENT grooming
 :PROPERTIES:
