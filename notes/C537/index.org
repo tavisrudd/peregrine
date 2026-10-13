@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C537
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-13 Tue 12:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-13 Tue 12:34]
+  Note: 5b49095d; input order, allocation, terminal and retained comparison gates verified
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -92,14 +96,15 @@ and each extracted behavior has one tested owner.
 :ID: org:01a136af-a2f4-7354-af34-16fa4f48c398
 :ADDED: [2026-10-13 Tue 12:14]
 :END:
-FrameInput selects the next input from its existing slots. It preserves an
+[[file-rev:5b49095d:src/tui/frame_state.rs][FrameInput]] selects the next input from
+its existing slots. It preserves an
 early event's provenance, consumes an eventless named continuation before new
 terminal input, and retains a command paired with its original key until key
 resolution. The unchanged readiness barriers release one held FIFO follower.
 Pacing and styling holds call the same deferred-first poll operation.
 
-The input orchestration module owns the ordered idle waits and terminal read
-boundary. A deadline returns to ordinary result collection; physical and inline
+[[file-rev:5b49095d:src/tui/input_orchestration.rs][Input orchestration]] owns the
+ordered idle waits and terminal read boundary. A deadline returns to ordinary result collection; physical and inline
 region resize admission precedes an eventless continuation without consuming it.
 Entry discovery and controller backlog are queried at their original sites after
 preceding waits, because workers can change those facts while the loop waits.
@@ -167,7 +172,8 @@ establish a speedup.
 
 The clean control is =38d3a06b=. Both release arms were retained with their test
 executables through =retain-bin.sh= using Rust 1.99.0 in the same target directory.
-The candidate contains this card's source changes; its manifest also names the
+The candidate contains the source changes committed as =5b49095d=; its manifest
+also names the
 foreign, unmodified-by-this-task =notes/C516/index.org=. The executable hashes
 are =5bcd69372e6d57b1bf68c1b70e35b982884bde24a9cb362a49d5eb2c8a38ba82=
 for control and =907ce12ca45f4eafc881598f9825fa9a32a700fbdcce754911ab22f183fb9dfa=
