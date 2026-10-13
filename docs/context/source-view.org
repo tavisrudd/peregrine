@@ -46,8 +46,10 @@ retain the captured revision, while current-file and directory classification
 use the existing worker path. Ctrl-click does not move the origin's source point.
 
 * Modules
-Source link activation supplies immutable origin and target facts to the same
-OpenJob transaction as documents. File resolution and editor evaluation run on
+Source link activation supplies immutable origin, target and local-search facts
+to the shared operation classifier and executor in =src/tui/link_activation.rs=.
+Its direct local search retains the loaded revision; explicit file forms use the
+same OpenJob transaction as documents. File resolution and editor evaluation run on
 WorkerPermit; eligible completion continues through shared navigation and notices.
 Same-buffer local target landing stays in memory. Source continuation relies on
 worker file classification and does not repeat a directory probe on the UI.

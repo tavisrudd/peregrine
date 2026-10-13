@@ -170,6 +170,13 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Buffer retention, global marks, log and file observation | SessionRuntime                                  | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                        |
 | Launch filesystem defaults                               | SessionRuntime and immutable generated resource | Captured once; opening, refresh and file/mark previews preserve directory policy independently of physical origins. |
 
+The [[file:../C179/index.org][activation executor]] borrows Navigation and the
+frame's existing owners. Its immutable action retains prepared source/member
+facts and original window identity before placement; it transfers worker work
+through the existing guarded OpenJob. Local landing still validates prepared
+and parked-peer correspondence before point/history effects. No registry,
+worker, hover-window or frame-notice authority moves into the helper.
+
 [[file:../C535/index.org][Complete-frame publication]] lends the existing frame
 owner and Navigation producers to one transaction. FrameDisplay retains accepted
 layout, canvas and parked proof; preview and entry producers retain their serial

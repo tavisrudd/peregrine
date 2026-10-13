@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C540
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C179 activation review: DirectFile local search still passes open_classified_file_link, whose mode_for(path) dispatch may replace a fundamental-mode interpretation of an Org path. Verify the existing behavior before remediation.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a133f7-df07-710b-a0b1-a4f80091eecf
+:ADDED: [2026-10-12 Mon 23:34]
+:END:
+#+title: C540 — Keep local link search in the displayed major mode
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a133f7-df07-710b-a0b1-a4f7a3d0a11e
+:ADDED: [2026-10-12 Mon 23:34]
+:END:
+
+The [[file:../C179/index.org][shared activation]] retains the existing direct
+local-search route. Its file continuation chooses =mode_for(path)= before
+asking the displayed buffer to land. A source facade using fundamental mode
+for an Org path may therefore reopen or reinterpret an unqualified local target
+as a document instead of searching its retained literal buffer.
+
+This is a review risk from static inspection, not yet a reproduced UI finding.
+The distinction matters because the loaded buffer's major mode, resource
+revision and point proof remain authoritative for an in-buffer search.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a133f7-df07-710b-a0b1-a4f6379d0a97
+:ADDED: [2026-10-12 Mon 23:34]
+:END:
+
+Allowed paths: shared link activation and navigation local-target helpers,
+source/document buffer capabilities and focused tests, plus routed navigation
+and source context and this card.
+
+Gate: A proved local search uses the displayed buffer's supported target
+capability and retains its major mode, resource snapshot and revision. Explicit
+file destinations still use the ordinary loader. No copied per-view search
+behavior, extra history entry on failure or mode switch from path spelling.
+
+* TODO Keep local link search in the displayed major mode
+:PROPERTIES:
+:ID: org:01a133f7-df07-710b-a0b1-a4f5c043a3ab
+:ADDED: [2026-10-12 Mon 23:34]
+:END:
+
+First reproduce a local target after toggling an Org/Markdown file into
+fundamental mode, including a retained historical resource and a missing target.
+Compare current mode, runtime, point and history before and after. If the
+continuation already preserves them, record the proof and close without a fix.
+
+If confirmed, extend the shared local-target capability and let the window
+apply one generic landing behavior against that fact. Keep explicit file opens
+separate by intent, rather than branching on filename extensions. Verify valid
+and invalid targets, source/document modes, return history, desktop/phone frames
+and warm-path allocation behavior.

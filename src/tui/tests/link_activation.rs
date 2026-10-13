@@ -279,6 +279,208 @@ fn org_enter_without_a_link_leaves_folds_and_point_unchanged() {
 }
 
 #[test]
+fn source_file_activation_records_one_opening_notice_in_the_shared_dispatcher() {
+    use crate::tui::{activate_source_link, App, MessageLog, Navigation, Overlay, ScreenSize};
+    let root = std::env::temp_dir().join(format!("ov-source-link-status-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let origin = root.join("origin.rs");
+    std::fs::write(&origin, "fn main() {}\n").unwrap();
+    std::fs::write(root.join("target.org"), "* Target\n").unwrap();
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Host\n", &origin);
+    let mut nav = Navigation::new(
+        App::from_document(&document, &origin, 80, 24),
+        None,
+        false,
+        origin.clone(),
+    );
+    let mut messages = MessageLog::default();
+    let job = activate_source_link(
+        &mut nav,
+        &mut messages,
+        &mut Overlay::None,
+        &origin,
+        "file:target.org",
+        false,
+        ScreenSize {
+            width: 80,
+            height: 24,
+        },
+    )
+    .expect("file activation starts the existing link transaction");
+    let opening = job.opening_status();
+    assert_eq!(
+        messages
+            .entries()
+            .filter(|entry| matches!(
+                &entry.kind,
+                crate::tui::message_log::EntryKind::Notice { text } if text == &opening
+            ))
+            .count(),
+        1
+    );
+    drop(job);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn document_and_source_web_links_share_the_confirmation_action() {
+    use crate::tui::{
+        activate_document_link, activate_source_link, App, LinkActivation, MessageLog, Navigation,
+        Overlay, ScreenSize,
+    };
+    let target = "https://example.invalid/path";
+    let path = Path::new("web-link.org");
+    let source = format!("* Host\n[[{target}][web link]]\n");
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+
+    let mut document_nav = Navigation::new(
+        App::from_document(&document, path, 80, 24),
+        None,
+        false,
+        path.to_owned(),
+    );
+    let mut document_overlay = Overlay::None;
+    let mut document_messages = MessageLog::default();
+    assert!(activate_document_link(
+        &mut document_nav,
+        &document,
+        LinkActivation {
+            link: target.to_owned(),
+            prepared_offset: None,
+            external: false,
+            pointer: None,
+        },
+        &mut document_messages,
+        &mut document_overlay,
+        ScreenSize {
+            width: 80,
+            height: 24,
+        },
+    )
+    .is_none());
+    assert!(matches!(document_overlay, Overlay::Confirm(_)));
+
+    let mut source_nav = Navigation::new(
+        App::from_document(&document, path, 80, 24),
+        None,
+        false,
+        path.to_owned(),
+    );
+    let mut source_overlay = Overlay::None;
+    let mut source_messages = MessageLog::default();
+    assert!(activate_source_link(
+        &mut source_nav,
+        &mut source_messages,
+        &mut source_overlay,
+        path,
+        target,
+        false,
+        ScreenSize {
+            width: 80,
+            height: 24,
+        },
+    )
+    .is_none());
+    assert!(matches!(source_overlay, Overlay::Confirm(_)));
+    assert_eq!(document_messages.entries().count(), 1);
+    assert_eq!(source_messages.entries().count(), 1);
+}
+
+#[test]
+fn empty_id_and_file_targets_fail_without_changing_either_origin() {
+    use crate::tui::{
+        activate_document_link, activate_source_link, App, LinkActivation, MessageLog, Navigation,
+        Overlay, ScreenSize,
+    };
+    let path = Path::new("empty-target.org");
+    let source = "* Host\nBody\n";
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let screen = ScreenSize {
+        width: 80,
+        height: 24,
+    };
+
+    for target in ["id:", "file:"] {
+        let mut document_nav = Navigation::new(
+            App::from_document(&document, path, screen.width, screen.height),
+            None,
+            false,
+            path.to_owned(),
+        );
+        let document_key = document_nav.key();
+        let document_mark = document_nav.app.current_mark();
+        let document_marks = document_nav.app.buffer.marks().snapshot();
+        let mut document_messages = MessageLog::default();
+        let mut document_overlay = Overlay::None;
+        assert!(activate_document_link(
+            &mut document_nav,
+            &document,
+            LinkActivation {
+                link: target.to_owned(),
+                prepared_offset: None,
+                external: false,
+                pointer: None,
+            },
+            &mut document_messages,
+            &mut document_overlay,
+            screen,
+        )
+        .is_none());
+        assert_eq!(document_nav.key(), document_key);
+        assert_eq!(document_nav.app.current_mark(), document_mark);
+        assert_eq!(document_nav.app.buffer.marks().snapshot(), document_marks);
+        assert_eq!(
+            document_nav.app.echo_message.as_deref(),
+            Some(if target == "id:" {
+                "Link failed: ID is empty"
+            } else {
+                "Link failed: file path is empty"
+            })
+        );
+        assert!(document_messages.entries().next().is_none());
+        assert!(matches!(document_overlay, Overlay::None));
+
+        let mut source_nav = Navigation::new(
+            App::from_document(&document, path, screen.width, screen.height),
+            None,
+            false,
+            path.to_owned(),
+        );
+        let source_key = source_nav.key();
+        let source_mark = source_nav.app.current_mark();
+        let source_marks = source_nav.app.buffer.marks().snapshot();
+        let mut source_messages = MessageLog::default();
+        let mut source_overlay = Overlay::None;
+        assert!(activate_source_link(
+            &mut source_nav,
+            &mut source_messages,
+            &mut source_overlay,
+            path,
+            target,
+            false,
+            screen,
+        )
+        .is_none());
+        assert_eq!(source_nav.key(), source_key);
+        assert_eq!(source_nav.app.current_mark(), source_mark);
+        assert_eq!(source_nav.app.buffer.marks().snapshot(), source_marks);
+        assert_eq!(
+            source_nav.app.echo_message.as_deref(),
+            Some(if target == "id:" {
+                "Link failed: ID is empty"
+            } else {
+                "Link failed: file path is empty"
+            })
+        );
+        assert!(source_messages.entries().next().is_none());
+        assert!(matches!(source_overlay, Overlay::None));
+    }
+}
+
+#[test]
 fn named_toggle_fold_remains_independent_of_org_enter() {
     use crate::tui::{run_visibility_command, Navigation, ScreenSize, ViewCommand};
     let source = "* Heading\nBody\n";

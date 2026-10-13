@@ -64,7 +64,9 @@ instead of hit-testing the original mouse coordinates again.
   Pointer-shape writes follow that commit; their failure preserves accepted frame
   geometry but prevents startup extras and captured-link consumption. The bounded
   result transfers a startup load and original captured link intent to the runner.
-  Link activation remains before deferred cursor admission.
+  Link activation remains before deferred cursor admission, through the shared
+  link request executor. The runner installs returned jobs and retains redraw
+  and notice ownership; activation owns its one opening-status log.
   =FrameOutput= lends transport facts and delegates region acknowledgment to
   UiOutput; it introduces no terminal allocation or output buffer.
 - [[file-rev:649209f2:src/tui/bootstrap.rs][src/tui/bootstrap.rs]]: launch adapters, cold session and frame construction,

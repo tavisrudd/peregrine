@@ -25,15 +25,15 @@
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
 
-App::update_hover and SourceView::update_hover repeat link hover faces,
-target echo and clear-on-scroll behavior. Hover belongs to the window over a
-buffer link-hit capability; modes supply positions, while one shared owner
-maintains state and lifetime.
+Document and source window hover uses one borrowed-fact reducer over the
+existing window-owned fields. Frame input retains pointer/focus authority.
+Link activation shares an operation classifier and executor while buffer
+adapters supply prepared origins and local-search facts.
 
 [[file:../C145/index.org][C145]] transfers its duplicate hover-state contract
-here. Document and source click activation also repeat web, ID, file and
-internal routing. Keep hover and activation as separate tasks using the same
-link-hit capability and named command dispatch.
+here. Shared activation uses one explicit-target classifier and operation
+executor with buffer-supplied local facts. Hover and activation retain the same
+link-hit capabilities and named command dispatch.
 
 * Scope and gate
 :PROPERTIES:
@@ -103,15 +103,59 @@ frozen [[file-rev:bbd463e1:tests/corpus/performance.org][performance corpus]] an
 [[file-rev:c6416e1d:src/tui.rs][source scroll fixture]], retaining control and this
 hover batch's code commit. The card retains this same clean control for activation.
 
-* TODO Shared link activation
+* DONE Shared link activation
 :PROPERTIES:
 :ID: org:01a0fb4a-c097-794d-bc71-29438d4693e9
 :ADDED: [2026-10-01 Thu 23:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 00:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Unify document and source click activation over the link-hit capability.
 Use explicit origin and source-search options with named command dispatch;
 verify web, ID, file and internal links through clicks and Enter where supported.
+
+The shared operation executor is in =src/tui/link_activation.rs=. Adapters provide
+prepared-member/full-source facts or a lazy source-search origin. Explicit link
+forms are classified once; current-window landing retains its existing helper,
+and other-window file placement still waits for C344 classification. Opening
+status is logged once in the executor rather than both there and at a caller.
+Empty IDs and file paths now report one explicit failure in either provider
+without jobs, focus changes or history effects. This is a target-validation
+clarification alongside the extraction.
+
+The inherited local-search continuation still chooses loading behavior from its
+path. [[file:../C540/index.org][Displayed-mode local search]] records that separate
+review risk and requires reproduction before remediation.
+
+Independent activation review passed after checking origin/source-base priority,
+prepared member and peer reuse, source revision retention, placement and message
+ownership. Paired regressions establish shared web confirmation, one opening
+status, and exact empty-target failures without navigation changes. Formatting,
+workspace tests and clippy pass. Desktop/phone core event and generated/header
+checks pass; opened screenshots confirmed local/file/historical destinations,
+other-window files, directory routing, browser/editor stubs and empty-target
+errors. Hover validation remains the evidence recorded under its own task.
+
+The combined release comparison retains the same clean =bbd463e1= control and
+frozen corpus/source fixture as the hover batch. Rust 1.99, six rotating orders
+and layouts, core 18, disabled ASLR and fully enabled counters remain unchanged.
+Decorated print parity passes. Median instruction ratios are 0.99984 at width
+100 and 1.00001 at width 54, against A-A medians 1.00001 and 0.99994. Source
+arrow/page/wheel parity passes with no failures. Median frames remain 25–33
+microseconds; the largest candidate median or tail difference is one microsecond.
+Cold syntax misses occur in both arms while the background worker shares the
+core. This accepts collateral draw/input costs without claiming lower CPU cost
+for activation itself; real-terminal and lifecycle regressions cover that path.
+Immutable origin capture has some additional cold path clones, with no new
+per-frame scan, persistent cache or hover allocation. No performance win is claimed.
+
+The shared executor replaces the root's parallel activation algorithms. Runtime,
+resource, history, point and frame authorities stay with their existing owners;
+only immutable local facts and operation intent cross the new module boundary.
 
 * COMMENT grooming
 :PROPERTIES:

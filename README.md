@@ -2109,9 +2109,10 @@ and cursor movement. Framing decoration leaves point unchanged.
 
 Clicking in the window that is not selected selects it first, and dragging the
 divider between two windows resizes them (see Windows).
-Clicking an Org, Markdown or source link follows it. In Org view, Alt-click
-opens a link externally. Clicking an `http` or `https` link opens the
-confirmation window (below).
+Clicking an Org, Markdown or source link follows it. Alt-click opens a link
+externally. Clicking an `http` or `https` link opens the confirmation window
+(below). Empty `id:` and `file:` link targets report an error and keep the current
+position.
 
 In source files the mouse wheel scrolls the view and keeps point on screen; a
 picker's preview follows the selection while the wheel turns.
