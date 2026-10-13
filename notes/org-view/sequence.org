@@ -101,7 +101,7 @@ Stage waiting (one group):
 Follow-ups of the C501 audit, in dependency order. One card active at a time;
 each removes its import-guard exceptions where applicable.
 
-Continue the [[file:../C530/index.org][current root audit]] with C531 first.
+Continue the [[file:../C530/index.org][current root audit]] with the first eligible card below.
 The order below combines bounded extractions with their existing semantic
 prerequisites. Predecessor gates must pass before dependent work starts;
 parked ownership redesigns retain their current status.
