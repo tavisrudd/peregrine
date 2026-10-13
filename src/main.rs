@@ -14,6 +14,7 @@ mod fix_org_links;
 mod folds;
 mod frontend;
 mod git_resource;
+mod headless;
 #[cfg(test)]
 mod import_guard;
 mod input_safety;
@@ -34,6 +35,7 @@ mod resource;
 mod search_pattern;
 mod selection;
 mod source_outline;
+mod target_selection;
 #[cfg(test)]
 mod test_fixtures;
 mod tui;

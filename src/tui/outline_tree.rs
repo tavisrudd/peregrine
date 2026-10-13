@@ -195,48 +195,8 @@ pub(super) fn write_preamble(label: &str, text: &mut String) {
     text.push_str("\x1b[0m");
 }
 
-/// Outline extents, supplied by a mode rather than inferred by the companion.
-pub(super) trait OutlineExtents: OutlineLevels {
-    fn entry_start(&self, entry: usize) -> usize;
-    fn entry_end(&self, entry: usize) -> usize;
-}
-impl OutlineExtents for Vec<crate::source_outline::Symbol> {
-    fn entry_start(&self, entry: usize) -> usize {
-        self[entry].line
-    }
-    fn entry_end(&self, entry: usize) -> usize {
-        self[entry].end_line
-    }
-}
-
-/// The number of entries that start at or before `point`; entries ascend.
-fn entries_started_by(outline: &dyn OutlineExtents, point: usize) -> usize {
-    let mut low = 0;
-    let mut high = outline.entry_count();
-    while low < high {
-        let mid = low + (high - low) / 2;
-        if outline.entry_start(mid) <= point {
-            low = mid + 1;
-        } else {
-            high = mid;
-        }
-    }
-    low
-}
-
-/// The innermost entry whose extent `entry_start..=entry_end` contains
-/// `line`, the one selection every narrowing to a line target uses. Entries
-/// nest, so only the last entry starting by the line and its ancestors can
-/// contain it.
-pub(super) fn containing_entry(outline: &dyn OutlineExtents, line: usize) -> Option<usize> {
-    let mut entry = entries_started_by(outline, line).checked_sub(1)?;
-    loop {
-        if outline.entry_end(entry) >= line {
-            return Some(entry);
-        }
-        entry = outline.parent(entry, 0..entry)?;
-    }
-}
+use crate::target_selection::entries_started_by;
+pub(super) use crate::target_selection::OutlineExtents;
 
 /// In an uncontained gap, select the following entry. Within an enclosing
 /// parent, only a following child takes precedence over that parent.
@@ -671,14 +631,6 @@ impl OutlineMotion for TreeWindow<'_> {
     }
 }
 
-impl OutlineLevels for Vec<usize> {
-    fn entry_count(&self) -> usize {
-        self.len()
-    }
-    fn entry_level(&self, entry: usize) -> usize {
-        self[entry]
-    }
-}
 impl TreeEntries for Vec<crate::source_outline::Symbol> {
     fn source_anchor(&self, entry: usize) -> Option<usize> {
         self.get(entry).map(|s| s.line)
@@ -757,6 +709,7 @@ impl TreeSearch {
 mod tests {
     use super::super::{App, ScreenPresenter};
     use super::*;
+    use crate::target_selection::containing_entry;
     use std::path::Path;
 
     #[test]

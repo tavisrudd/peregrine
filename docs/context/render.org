@@ -25,6 +25,14 @@ host document from expanded includes or generated content. Survey answer mutatio
 adds local-file metadata requirements separately.
 
 * Modules
+=render::outline_rows= is the shared heading-row formatter for companions and
+headless trees. Borrowed =OutlineRow= descriptors retain source offsets, levels
+and IDs; the formatter reuses the ordinary renderer with explicit literal, TODO,
+width, decoration and ID-style inputs. It owns no window or companion state.
+=SourceFacts::headings_in_range= projects canonical records without materializing
+presentation paths. Interactive adapters retain title paths and header links;
+headless formatting borrows the same records directly.
+
 :PROPERTIES:
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
 :ADDED:    [2026-09-30 Wed 12:28]

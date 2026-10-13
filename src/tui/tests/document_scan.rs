@@ -1,7 +1,8 @@
 //! Scanner and renderer agreement, metadata, IDs and section targets.
 
+use crate::headless::{print_tree, print_zoomed_contents};
 use crate::navigation_target::{InitialTarget, JumpTarget};
-use crate::tui::{print_tree, print_zoomed_contents, App};
+use crate::tui::App;
 use std::path::Path;
 
 #[test]
@@ -9,25 +10,33 @@ fn text_scanners_agree_with_the_renderer_on_drawers_blocks_and_titles() {
     let jump = |target| InitialTarget::Jump(target);
     // A drawer whose :END: has trailing blanks still closes.
     let source = "* A\n:PROPERTIES:\n:ID: a\n:END:  \nA body\n* B\nB body\n* C\n";
-    let section = crate::tui::zoom_source_section(source, &jump(JumpTarget::Line(7))).unwrap();
+    let section =
+        crate::target_selection::zoom_source_section(source, &jump(JumpTarget::Line(7))).unwrap();
     assert_eq!(section, "* B\nB body\n");
     // A file-level drawer (an org-roam file node) names the whole file.
     let roam = ":PROPERTIES:\n:ID: file-node\n:END:\n#+title: Node\n* H\n";
     assert!(crate::org_scan::org_id_in_file(roam, "file-node").unwrap());
     assert_eq!(
-        crate::tui::zoom_source_section(roam, &jump(JumpTarget::Id("file-node".into()))).unwrap(),
+        crate::target_selection::zoom_source_section(
+            roam,
+            &jump(JumpTarget::Id("file-node".into()))
+        )
+        .unwrap(),
         roam
     );
     // <<target>> inside a literal block, or as part of a <<<radio>>>
     // target, is not the target.
     let anchors = "* One\n#+begin_src org\nnot <<t1>> here\n#+end_src\n<<<t1>>> radio\n* Two\nreal <<t1>> target\n";
-    assert_eq!(crate::tui::anchor_source_line(anchors, "t1").unwrap(), 7);
+    assert_eq!(
+        crate::target_selection::anchor_source_line(anchors, "t1").unwrap(),
+        7
+    );
     // Heading queries see the title the outline shows: no tags or
     // priority, and the file's own TODO keywords.
     let headings = "#+TODO: NEXT | DONE\n* NEXT [#A] Alpha :tag:\nbody\n* Beta\n";
-    assert!(crate::tui::heading_source_section(headings, "tag").is_err());
+    assert!(crate::target_selection::heading_source_section(headings, "tag").is_err());
     assert_eq!(
-        crate::tui::heading_source_section(headings, "Alpha NEXT").unwrap(),
+        crate::target_selection::heading_source_section(headings, "Alpha NEXT").unwrap(),
         "* NEXT [#A] Alpha :tag:\nbody\n"
     );
 }
@@ -52,7 +61,7 @@ fn heading_jumps_match_custom_todo_keywords_on_both_paths() {
         ("* Old WONTFIX", 8, "* WONTFIX Old idea\n"),
     ] {
         let target = InitialTarget::Jump(JumpTarget::Heading(query.to_owned()));
-        let section = crate::tui::zoom_source_section(source, &target).unwrap();
+        let section = crate::target_selection::zoom_source_section(source, &target).unwrap();
         assert!(section.starts_with(heading), "{query}: {section:?}");
         app.apply_initial_target(&target).unwrap();
         assert_eq!(app.view.source_lines[app.cursor], Some(line), "{query}");
@@ -61,7 +70,7 @@ fn heading_jumps_match_custom_todo_keywords_on_both_paths() {
     for query in ["* Waiting", "code"] {
         let target = InitialTarget::Jump(JumpTarget::Heading(query.to_owned()));
         assert!(
-            crate::tui::zoom_source_section(source, &target).is_err(),
+            crate::target_selection::zoom_source_section(source, &target).is_err(),
             "{query}"
         );
         assert!(app.apply_initial_target(&target).is_err(), "{query}");
@@ -118,7 +127,7 @@ fn zoomed_and_large_jump_sections_keep_the_files_todo_keywords() {
         expected[0].1
     );
     let target = InitialTarget::Jump(JumpTarget::Heading("Crash".to_owned()));
-    let zoomed = crate::tui::zoom_source_section(&document, &target).unwrap();
+    let zoomed = crate::target_selection::zoom_source_section(&document, &target).unwrap();
     let fast = crate::tui::large_file_section(&document, Some(&target), false)
         .unwrap()
         .unwrap();
@@ -185,7 +194,7 @@ fn a_file_level_id_opens_the_file_at_its_start() {
 fn document_line_zoom_selects_the_containing_heading_or_names_the_line() {
     let source = "Intro\n\n* A\nbody a\n** A1\nbody a1\n* B\nbody b\n";
     let line = |line| InitialTarget::Jump(JumpTarget::Line(line));
-    let section = |at| crate::tui::zoom_source_section(source, &line(at));
+    let section = |at| crate::target_selection::zoom_source_section(source, &line(at));
     assert_eq!(section(4).unwrap(), "* A\nbody a\n** A1\nbody a1\n");
     assert_eq!(section(6).unwrap(), "** A1\nbody a1\n");
     assert_eq!(section(8).unwrap(), "* B\nbody b\n");
@@ -207,6 +216,7 @@ fn document_line_zoom_selects_the_containing_heading_or_names_the_line() {
             zoom,
             false,
             crate::render::Decorations::Plain,
+            Some(crate::tui::faces::OUTLINE_ID.ansi),
         )
     };
     assert_eq!(tree(6, true).unwrap(), "** A1\n");
@@ -224,13 +234,13 @@ fn zoom_section_finds_anchor_and_ignores_heading_text_inside_blocks() {
     let mut app = App::new(source, Path::new("x.org"), 80, 24);
     app.apply_initial_target(&anchor).unwrap();
     assert_eq!(app.view.source_lines[app.cursor], Some(9));
-    let section = crate::tui::zoom_source_section(source, &anchor).unwrap();
+    let section = crate::target_selection::zoom_source_section(source, &anchor).unwrap();
     assert!(section.starts_with("** Child\n"));
     assert!(section.contains("This <<anchor>>"));
     assert!(!section.contains("Sibling body"));
     let id = InitialTarget::Jump(JumpTarget::Id("org:child".into()));
     assert_eq!(
-        crate::tui::zoom_source_section(source, &id).unwrap(),
+        crate::target_selection::zoom_source_section(source, &id).unwrap(),
         section
     );
     let document = crate::document::OutlineDocument::from_source(
@@ -253,7 +263,7 @@ fn targeted_first_view_preserves_source_position_and_fold_on_full_stage() {
     let target_offset = source.len();
     source.push_str("* Target\n| A | B |\n|---+---|\n| one | two |\n#+begin_src rust\nfn main() {}\n#+end_src\n* After\n");
     let target = InitialTarget::Jump(JumpTarget::Heading("Target".into()));
-    let section = crate::tui::zoom_source_section(&source, &target).unwrap();
+    let section = crate::target_selection::zoom_source_section(&source, &target).unwrap();
     let document = crate::document::OutlineDocument::from_source(
         &crate::mode::ORG_MODE,
         &source,
@@ -285,7 +295,7 @@ fn unterminated_block_ends_at_next_heading_everywhere() {
     let source = "* A\n#+begin_src sh\necho hi\n* B\nbody b\n** C\nbody c\n";
     let target = InitialTarget::Jump(JumpTarget::Heading("B".into()));
     assert_eq!(
-        crate::tui::zoom_source_section(source, &target).unwrap(),
+        crate::target_selection::zoom_source_section(source, &target).unwrap(),
         "* B\nbody b\n** C\nbody c\n"
     );
     let mut app = App::new(source, Path::new("x.org"), 80, 24);
@@ -341,14 +351,14 @@ fn zoom_heading_matches_orderless_path_and_skips_block_text() {
     let source = "* Parent\n#+begin_src org\n,** TODO False target\n#+end_src\n** TODO Real target\nBody.\n*** Child\nNested.\n** Sibling\nOther.\n";
     let target = InitialTarget::Jump(JumpTarget::Heading("TODO Parent Real".into()));
     assert_eq!(
-        crate::tui::zoom_source_section(source, &target).unwrap(),
+        crate::target_selection::zoom_source_section(source, &target).unwrap(),
         "** TODO Real target\nBody.\n*** Child\nNested.\n"
     );
     let exact = InitialTarget::Jump(JumpTarget::Heading("** Real TODO".into()));
     assert_eq!(
-        crate::tui::zoom_source_section(source, &exact).unwrap(),
-        crate::tui::zoom_source_section(source, &target).unwrap()
+        crate::target_selection::zoom_source_section(source, &exact).unwrap(),
+        crate::target_selection::zoom_source_section(source, &target).unwrap()
     );
     let wrong_depth = InitialTarget::Jump(JumpTarget::Heading("* Real".into()));
-    assert!(crate::tui::zoom_source_section(source, &wrong_depth).is_err());
+    assert!(crate::target_selection::zoom_source_section(source, &wrong_depth).is_err());
 }

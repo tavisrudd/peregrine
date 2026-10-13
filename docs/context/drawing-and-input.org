@@ -55,6 +55,13 @@ replay rejects a changed runtime or projection and consumes the captured target
 instead of hit-testing the original mouse coordinates again.
 
 * Modules
+The neutral =target_selection::OutlineLevels= and =OutlineExtents= contracts
+supply structural queries to motion and tree adapters. Window state application
+stays in those adapters. =render::outline_rows= owns heading row formatting for
+both interactive companions and CLI tree output; callers supply immutable rows,
+literal spans, TODO facts, effective width and ID styling. The renderer also owns
+=render_width= and its narrow floor; the window's existing function delegates.
+
 - =src/tui/terminal_region.rs=: standalone picker height parsing and inline
   terminal allocation. The UI transport and terminal cleanup guard share one
   presentation owner. Canvas and window coordinates remain local. The presenter
@@ -753,10 +760,10 @@ wake. Tree-only views and viewport previews always answer with point.
   =MajorMode::outline_presentation=. Tree isearch and =M-t= read that entry with
   its source anchor. =TreeProjection= only projects fold visibility. Source
   extents answer =following_entry= for gaps, including gaps between children
-  within a parent. =containing_entry= is the one line-target selection for
+  within a parent. =target_selection::containing_entry= is the one line-target selection for
   narrowing: the innermost entry whose =entry_start..=entry_end= contains the
   line, or none in a gap. Source symbols and the Org heading scan of
-  =zoom_source_section= both supply =OutlineExtents= for it. =write_preamble= supplies the shared =outline-front-matter=
+  =target_selection::zoom_source_section= both supply =OutlineExtents= for it. =write_preamble= supplies the shared =outline-front-matter=
   presentation without a bullet. Document and source =M-t= result labels use
   the same preamble face; search matches remain shared result patches.
   =OutlineLabel= supplies typed label spans to =write_label=, which paints

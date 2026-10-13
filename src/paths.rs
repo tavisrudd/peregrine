@@ -3,7 +3,7 @@
 //! Org ID lookup below a directory.
 
 use crate::org_scan::org_id_in_file;
-use crate::tui;
+use crate::worker::run_command;
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::ffi::OsStringExt;
@@ -259,7 +259,7 @@ pub(crate) fn resolve_input_path(
         .arg(id)
         .arg(path);
     // On a worker thread the job's own deadline and cancellation apply too.
-    let output = tui::run_command(
+    let output = run_command(
         &mut command,
         None,
         Instant::now() + RG_DEADLINE,
@@ -412,7 +412,7 @@ fn git_tracked(root: &Path, files: &[PathBuf]) -> Vec<PathBuf> {
         .arg(root)
         .args(["ls-files", "-z", "--"])
         .args(files);
-    let Ok(output) = tui::run_command(
+    let Ok(output) = run_command(
         &mut command,
         None,
         Instant::now() + GIT_TRACKED_DEADLINE,

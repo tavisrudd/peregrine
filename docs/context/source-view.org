@@ -139,8 +139,8 @@ document facade. Resize continues to retain source caches and native owners.
 
 * Current implementation and debt
 - =--zoom= and =ov peek= on a source file select through
-  =source_view::select_symbol=: a line takes the innermost symbol containing
-  it (=outline_tree::containing_entry=), a name goes to
+  =target_selection::select_symbol=: a line takes the innermost symbol containing
+  it (=target_selection::containing_entry=), a name goes to
   =source_outline::resolve_symbol=, and the extent is the symbol's own
   =line..=end_line=. A line in no symbol, the Front Matter preamble included,
   is an error naming the line; a mode without =MajorMode::symbols= reports that

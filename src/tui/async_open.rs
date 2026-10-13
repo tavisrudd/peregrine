@@ -3,8 +3,7 @@
 use super::{display_home_path, navigation::Opened, FileLink, SourceMark, SourceView};
 use crate::mode::MajorMode;
 pub(crate) use crate::worker::{
-    kill_child_groups, run_command, spawn_named, Ended, Latest, LatestWorker, WorkerJob,
-    WorkerPermit,
+    kill_child_groups, spawn_named, Ended, Latest, LatestWorker, WorkerJob, WorkerPermit,
 };
 use std::sync::Arc;
 

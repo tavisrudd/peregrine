@@ -349,6 +349,23 @@ impl SourceFacts {
             card,
         })
     }
+    /// Canonical heading facts in a section; visibility does not delete facts.
+    pub(crate) fn headings_in_range(
+        &self,
+        scope: Range<usize>,
+        show_metadata: bool,
+    ) -> impl Iterator<Item = &Heading> + Clone {
+        let first = self
+            .headings
+            .partition_point(|heading| heading.offset < scope.start);
+        let end = self
+            .headings
+            .partition_point(|heading| heading.offset < scope.end);
+        self.headings[first..end]
+            .iter()
+            .filter(move |heading| show_metadata || !heading.metadata)
+    }
+
     pub(crate) fn card_metadata(&self) -> Option<CardMetadata<'_>> {
         let (id, state) = self.card?;
         Some(CardMetadata {

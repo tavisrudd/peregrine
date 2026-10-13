@@ -1088,43 +1088,7 @@ impl super::outline_tree::PreambleEntry for Symbol {
     }
 }
 
-/// The symbol a `--zoom` target narrows to, for printed output and the
-/// viewer alike. A line selects the innermost symbol containing it
-/// ([`containing_entry`](super::outline_tree::containing_entry)); a name
-/// goes to the outline's resolver. Either way the extent is the symbol's own
-/// `line..=end_line`. The buffer preamble is not a symbol, so a line before
-/// the first one is outside every symbol, as a line before the first heading
-/// is in a document.
-pub(super) fn select_symbol(
-    mode: &'static MajorMode,
-    symbols: &Vec<Symbol>,
-    target: &crate::navigation_target::JumpTarget,
-    total_lines: usize,
-) -> Result<usize, String> {
-    if mode.symbols().is_none() {
-        return Err("source narrowing is unavailable: this file type has no outline".to_owned());
-    }
-    let selected = match target {
-        crate::navigation_target::JumpTarget::Line(line) => {
-            if *line > total_lines {
-                return Err(format!("raw line {line} is outside the file"));
-            }
-            super::outline_tree::containing_entry(symbols, *line)
-                .filter(|index| !symbols[*index].preamble)
-                .ok_or_else(|| format!("line {line} is inside no source symbol"))?
-        }
-        crate::navigation_target::JumpTarget::Heading(name) => {
-            source_outline::resolve_symbol(symbols, &format!("heading:{name}"))?
-                .filter(|index| !symbols[*index].preamble)
-                .ok_or_else(|| format!("source symbol {name:?} not found"))?
-        }
-        crate::navigation_target::JumpTarget::Id(_)
-        | crate::navigation_target::JumpTarget::Anchor(_) => {
-            return Err("source files support line and heading jump targets".to_owned())
-        }
-    };
-    Ok(selected)
-}
+use crate::target_selection::select_symbol;
 
 #[derive(Clone)]
 struct PreparedOutline {

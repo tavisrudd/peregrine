@@ -1,11 +1,17 @@
 #+title: File information and external tools
-#+routes: src/main.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py
+#+routes: src/headless.rs src/main.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
 the editor handoff, suspend, URL opening or the CLI output modes.
 
 * Modules
+- =src/headless.rs=: tree, source-outline and zoom output over immutable document
+  and source facts. It uses shared target selection and =render::outline_rows=
+  without constructing App, SourceView or companion state. CLI supplies output
+  style and the tree ID face. Tree loading requests canonical structural facts;
+  ordinary zoom retains the raw streaming selection path and whole-document TODO
+  and literal facts. Resource origin and mode preparation remain unchanged.
 :PROPERTIES:
 :ID:       org:01a0f3ca-770f-7318-9123-20024b74b426
 :ADDED:    [2026-09-30 Wed 12:28]
@@ -180,7 +186,7 @@ to [[file:../../notes/C458/index.org][the wrapper card]].
   =--jump= parser and enables =--zoom=; =output_style= still selects viewer versus
   stdout and the style. The CLI only routes: source files print through
   =tui::print_source_outline= or open through =tui::run_source= with the zoom
-  flag, documents through =print_tree=, =print_zoomed_contents= or =tui::run=. Only an Org ID may omit FILE: its search root is the
+  flag, documents through =headless::print_tree=, =headless::print_zoomed_contents= or =tui::run=. Only an Org ID may omit FILE: its search root is the
   nearest current-directory Git ancestor (including a worktree's =.git= file),
   or the current directory outside Git. Explicit directories retain subtree
   lookup and existing duplicate-ID preference/warnings. =./peek= or =-- peek=

@@ -7,11 +7,13 @@ use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::list_item_indent;
-use crate::org_scan::{id_source_section, property_source_section};
 use crate::paths::display_home_path;
 use crate::render::{
-    document_title, heading_style, plain_title_text, render_view_with_source_highlighting,
-    visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
+    document_title, heading_style, render_view_with_source_highlighting, visible_source,
+    visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
+};
+use crate::target_selection::{
+    anchor_source_line, internal_link, search_line_in_bytes, zoom_source_section, InternalLink,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -120,7 +122,8 @@ mod window;
 mod window_model_spike;
 mod xref;
 mod zoxide;
-pub(crate) use async_open::run_command;
+#[cfg(test)]
+use crate::target_selection::org_file_search_target;
 use async_open::{
     prepare_existing_source, prepare_initial_source, prepare_resized_visit, spawn_named, OpenJob,
     WorkerJob, WorkerPermit,
@@ -130,9 +133,11 @@ use command_palette::{Action as PaletteAction, CommandPalette};
 use confirm::{Answer, ConfirmAction, Confirmation, Response as ConfirmResponse, Tick};
 use current_line::{CurrentLine, CurrentLineHighlight, CurrentLineOptions, LineContext};
 use document_outline::{
-    buffer_outline_items, build_tree_outline, colored_outline_path, outline_items,
-    prepared_outline_items, prepared_outline_items_checked, OutlineItem, TreeOutline,
+    buffer_outline_items, colored_outline_path, prepared_outline_items,
+    prepared_outline_items_checked, OutlineItem, TreeOutline,
 };
+#[cfg(test)]
+use document_outline::{build_tree_outline, outline_items};
 #[cfg(test)]
 use document_outline::{clip_outline_path, DocumentTreeLabels};
 use file_info::Action as FileInfoAction;
@@ -209,51 +214,6 @@ fn eof_max_top(start: usize, end: usize, viewport: usize) -> usize {
     end.saturating_sub(viewport.saturating_sub(blank))
         .max(start)
         .min(end.saturating_sub(1).max(start))
-}
-
-#[derive(Clone, Copy)]
-enum HeadingDepth {
-    Exact(usize),
-    Greater(usize),
-    Less(usize),
-}
-
-impl HeadingDepth {
-    fn accepts(self, level: usize) -> bool {
-        match self {
-            Self::Exact(depth) => level == depth,
-            Self::Greater(depth) => level > depth,
-            Self::Less(depth) => level < depth,
-        }
-    }
-}
-
-fn heading_target(query: &str) -> Result<(Option<HeadingDepth>, &str), String> {
-    let query = query.trim();
-    let (comparison, rest) = if let Some(rest) = query.strip_prefix('>') {
-        ('>', rest)
-    } else if let Some(rest) = query.strip_prefix('<') {
-        ('<', rest)
-    } else {
-        ('=', query)
-    };
-    let stars = rest.bytes().take_while(|byte| *byte == b'*').count();
-    if stars > 0 && rest[stars..].starts_with(char::is_whitespace) {
-        let text = rest[stars..].trim();
-        if text.is_empty() {
-            return Err("heading depth selector needs text after the stars".to_owned());
-        }
-        let depth = match comparison {
-            '>' => HeadingDepth::Greater(stars),
-            '<' => HeadingDepth::Less(stars),
-            _ => HeadingDepth::Exact(stars),
-        };
-        Ok((Some(depth), text))
-    } else if query.is_empty() {
-        Err("heading target needs text".to_owned())
-    } else {
-        Ok((None, query))
-    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -929,26 +889,18 @@ impl App {
                 }
             }
             InitialTarget::Jump(JumpTarget::Heading(query)) => {
-                let (depth, text) = heading_target(query).map_err(invalid)?;
-                let matcher = Orderless::new(text);
+                let selector =
+                    crate::target_selection::HeadingQuery::new(query).map_err(invalid)?;
                 let offset = self
                     .outline
                     .iter()
                     .find(|item| {
-                        if !depth.is_none_or(|depth| depth.accepts(item.level)) {
-                            return false;
-                        }
-                        let own_heading =
-                            item.segments.last().map_or("", |(_, title)| title.as_str());
-                        let own_heading = item.keyword.as_ref().map_or_else(
-                            || own_heading.to_owned(),
-                            |keyword| format!("{own_heading} {keyword}"),
-                        );
-                        matcher.matches(if depth.is_some() {
-                            own_heading.as_str()
-                        } else {
-                            item.path.as_str()
-                        })
+                        selector.matches(
+                            item.level,
+                            item.segments.last().map_or("", |(_, title)| title.as_str()),
+                            item.keyword.as_deref(),
+                            &item.path,
+                        )
                     })
                     .map(|item| item.offset)
                     .ok_or_else(|| invalid(format!("no heading matches {query:?}")))?;
@@ -1071,19 +1023,24 @@ impl App {
     /// an ID in the file's own drawer before the first heading.
     fn org_id_heading_offset(&self, wanted: &str) -> io::Result<Option<usize>> {
         let scope = self.source_byte_base..self.source_byte_base + self.source.len();
-        let (section, heading) = self
-            .buffer
-            .prepared_document()
-            .structure()
-            .property_section(wanted, false, scope)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("Org ID {wanted:?} not found"),
-                )
-            })?;
-        Ok(heading.then_some(section.start - self.source_byte_base))
+        let document = self.buffer.prepared_document();
+        let (selection, heading) =
+            crate::target_selection::select_prepared_id(document, wanted, scope)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?
+                .ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("Org ID {wanted:?} not found"),
+                    )
+                })?;
+        let section = selection.local_range(document).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "target belongs to another preparation",
+            )
+        })?;
+        Ok(heading
+            .then_some(document.canonical_range().start + section.start - self.source_byte_base))
     }
 
     fn push_mark(&mut self, mark: Mark) {
@@ -2594,236 +2551,6 @@ fn stage_ends(source: &str) -> Vec<usize> {
     ends
 }
 
-/// The heading tree for `--tree`, optionally narrowed (`--zoom`) to the
-/// jump target's subtree. The command line never combines `--tree` with
-/// `--search`, so only a jump target is taken.
-pub(super) fn print_tree(
-    source: &OutlineDocument,
-    width: usize,
-    target: Option<JumpTarget>,
-    zoom: bool,
-    color: bool,
-    decorations: crate::render::Decorations,
-) -> io::Result<String> {
-    let target_offset = match target {
-        Some(jump) => {
-            // Without --zoom, a line inside the file that no heading covers
-            // prints the whole tree; any other target that cannot be found,
-            // and any narrowing to one, is an error.
-            let lenient = !zoom
-                && matches!(jump, JumpTarget::Line(line)
-                    if line > 0 && line <= source.lines().count());
-            let section = zoom_source_section(source, &InitialTarget::Jump(jump));
-            let section = if lenient {
-                section.ok()
-            } else {
-                Some(section?)
-            };
-            section.map(|section| section.as_ptr() as usize - source.as_ptr() as usize)
-        }
-        None => None,
-    };
-    let mut outline = prepared_outline_items(source, source.canonical_range(), false, false);
-    if target_offset.is_some_and(|offset| !outline.iter().any(|item| item.offset == offset)) {
-        outline = prepared_outline_items(source, source.canonical_range(), true, false);
-    }
-    let mut tree = build_tree_outline(
-        source,
-        source.literals().view(0..source.len()),
-        source.todo_keywords(),
-        &outline,
-        width,
-        true,
-        decorations,
-        crate::render::KeywordMarkers::Off,
-    );
-    if let Some(offset) = target_offset {
-        tree.cursor = tree
-            .offsets
-            .iter()
-            .position(|candidate| *candidate == offset)
-            .unwrap_or(0);
-    }
-    if zoom {
-        tree.narrow();
-    }
-    let mut output = String::new();
-    for line in &tree.lines[tree.range_start..tree.range_end] {
-        if color {
-            output.push_str(line);
-        } else {
-            output.push_str(&ov_text::strip_ansi(line));
-        }
-        output.push('\n');
-    }
-    Ok(output)
-}
-
-pub(super) fn print_zoomed_contents(
-    source: &OutlineDocument,
-    width: usize,
-    target: Option<InitialTarget>,
-    color: bool,
-    decorations: crate::render::Decorations,
-) -> io::Result<String> {
-    let target =
-        target.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--zoom needs --jump"))?;
-    let section = zoom_source_section(source, &target)?;
-    // Same floor as the full `--print` preview.
-    let render_width = width.max(12);
-    let layout =
-        crate::render::ParagraphLayout::for_mode(source.mode()).with_decorations(decorations);
-    let at = section.as_ptr() as usize - source.as_ptr() as usize;
-    let literals = source.literals().view(at..at + section.len());
-    // The section renders with the whole document's TODO keywords.
-    let render = |show_drawers| {
-        render_view_with_source_highlighting(
-            section,
-            render_width,
-            color,
-            &Folds::new(),
-            show_drawers,
-            true,
-            layout,
-            literals,
-            Some(source.todo_keywords()),
-        )
-        .text
-    };
-    let mut output = render(false);
-    if output.trim().is_empty() {
-        output = render(true);
-    }
-    Ok(output)
-}
-
-/// Printed `--tree` and `--zoom` output of a source buffer: its symbol tree,
-/// or the subtree of the symbol the target selects, or (`--zoom` alone) that
-/// symbol's own lines `line..=end_line`. The selection is the viewer's
-/// ([`source_view::select_symbol`]).
-pub(super) fn print_source_outline(
-    mode: &'static crate::mode::MajorMode,
-    bytes: &[u8],
-    target: Option<&JumpTarget>,
-    tree: bool,
-    zoom: bool,
-) -> Result<Vec<u8>, String> {
-    let symbols = crate::source_outline::parse(mode, bytes);
-    let lines: Vec<&[u8]> = bytes.split_inclusive(|byte| *byte == b'\n').collect();
-    let selected = if zoom {
-        let target = target.ok_or("--zoom needs --jump")?;
-        Some(source_view::select_symbol(
-            mode,
-            &symbols,
-            target,
-            lines.len(),
-        )?)
-    } else {
-        None
-    };
-    let mut output = Vec::new();
-    if tree {
-        let entries = selected.map_or(0..symbols.len(), |index| index..symbols.subtree_end(index));
-        for symbol in &symbols[entries] {
-            output.extend_from_slice(symbol.tree_row().as_bytes());
-            output.push(b'\n');
-        }
-    } else if let Some(index) = selected {
-        let symbol = &symbols[index];
-        // The excerpt is the file's own bytes, final newline or not.
-        for line in &lines[symbol.line - 1..symbol.end_line.min(lines.len())] {
-            output.extend_from_slice(line);
-        }
-    }
-    Ok(output)
-}
-
-/// A heading as narrowing selects it.
-struct RawHeading {
-    offset: usize,
-    line: usize,
-    level: usize,
-}
-impl OutlineLevels for Vec<RawHeading> {
-    fn entry_count(&self) -> usize {
-        self.len()
-    }
-    fn entry_level(&self, entry: usize) -> usize {
-        self[entry].level
-    }
-}
-impl outline_tree::OutlineExtents for Vec<RawHeading> {
-    fn entry_start(&self, entry: usize) -> usize {
-        self[entry].line
-    }
-    /// A section ends before the next heading of its level or above. Only
-    /// a selection's candidate and its ancestors ask, so the scan stays short.
-    fn entry_end(&self, entry: usize) -> usize {
-        self.get(self.subtree_end(entry))
-            .map_or(usize::MAX, |heading| heading.line - 1)
-    }
-}
-
-/// Whether a block of `kind` holds literal text, where `<<target>>` and
-/// `\label{}` are code rather than targets.
-fn literal_block(kind: &str) -> bool {
-    ["src", "example", "export", "comment"]
-        .iter()
-        .any(|literal| kind.eq_ignore_ascii_case(literal))
-}
-
-/// The line of a `<<anchor>>` target, or else of a `\label{anchor}`, outside
-/// literal blocks. `<<<radio>>>` targets and longer bracket runs do not count.
-fn anchor_source_line(source: &str, anchor: &str) -> io::Result<usize> {
-    let marker = format!("<<{anchor}>>");
-    let latex_marker = format!("\\label{{{anchor}}}");
-    let outside_literals = || {
-        crate::org_scan::lines(source).filter(|line| {
-            !matches!(
-                line.kind,
-                crate::org_scan::LineKind::BlockLine { kind } if literal_block(kind)
-            )
-        })
-    };
-    let target = |text: &str| {
-        text.match_indices(&marker).any(|(at, _)| {
-            !text[..at].ends_with('<') && !text[at + marker.len()..].starts_with('>')
-        })
-    };
-    outside_literals()
-        .find(|line| target(line.text))
-        .or_else(|| outside_literals().find(|line| line.text.contains(&latex_marker)))
-        .map(|line| line.number)
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("anchor {marker:?} not found"),
-            )
-        })
-}
-
-fn coderef_source_line(source: &str, target: &str) -> Option<usize> {
-    let name = target.strip_prefix('(')?.strip_suffix(')')?;
-    if name.is_empty() {
-        return None;
-    }
-    let marker = format!("(ref:{name})");
-    crate::org_scan::lines(source)
-        .find(|line| {
-            matches!(
-                line.kind,
-                crate::org_scan::LineKind::BlockLine { kind }
-                    if kind.eq_ignore_ascii_case("src") || kind.eq_ignore_ascii_case("example")
-            ) && line.text.contains(&marker)
-        })
-        .map(|line| line.number)
-}
-
-enum InternalLink {
-    Here(InitialTarget),
-    IdElsewhere(String),
-}
-
 #[derive(Clone)]
 struct FileLink {
     path: PathBuf,
@@ -3079,309 +2806,6 @@ fn resolve_link_path_in(
             })
         })
         .or_else(|| candidates.into_iter().next())
-}
-
-fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<InternalLink>> {
-    let target = if let Some(file) = target.strip_prefix("file:") {
-        let Some((filename, search)) = file.split_once("::") else {
-            return Ok(None);
-        };
-        let candidate = path.parent().unwrap_or(Path::new(".")).join(filename);
-        let same_file = filename.is_empty()
-            || match (candidate.canonicalize(), path.canonicalize()) {
-                (Ok(candidate), Ok(path)) => candidate == path,
-                _ => candidate == path,
-            };
-        if !same_file {
-            return Ok(None);
-        }
-        search
-    } else {
-        target
-    };
-    if let Some(id) = target.strip_prefix("id:") {
-        if id.is_empty() {
-            return Ok(None);
-        }
-        return Ok(Some(if id_source_section(source, id)?.is_some() {
-            InternalLink::Here(InitialTarget::Jump(JumpTarget::Id(id.to_owned())))
-        } else {
-            InternalLink::IdElsewhere(id.to_owned())
-        }));
-    }
-    if let Some(line) = target.strip_prefix("line:") {
-        return match line.trim().parse::<usize>() {
-            Ok(line) if line > 0 => Ok(Some(InternalLink::Here(InitialTarget::Jump(
-                JumpTarget::Line(line),
-            )))),
-            _ => Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("line target {target:?} needs a positive line number"),
-            )),
-        };
-    }
-    if let Some(id) = target.strip_prefix('#') {
-        let line = if let Some(section) = property_source_section(source, "CUSTOM_ID", id)? {
-            source[..section.as_ptr() as usize - source.as_ptr() as usize]
-                .bytes()
-                .filter(|byte| *byte == b'\n')
-                .count()
-                + 1
-        } else {
-            anchor_source_line(source, id).map_err(|_| {
-                io::Error::new(
-                    io::ErrorKind::NotFound,
-                    format!("custom ID or anchor {id:?} not found"),
-                )
-            })?
-        };
-        return Ok(Some(InternalLink::Here(InitialTarget::Jump(
-            JumpTarget::Line(line),
-        ))));
-    }
-    if target.starts_with('(') && target.ends_with(')') {
-        let line = coderef_source_line(source, target).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("code reference {target:?} not found"),
-            )
-        })?;
-        return Ok(Some(InternalLink::Here(InitialTarget::Jump(
-            JumpTarget::Line(line),
-        ))));
-    }
-    if target.starts_with('*') {
-        let title = target.trim_start_matches('*').trim();
-        if title.is_empty() {
-            return Ok(None);
-        }
-        let item = heading_named(source, title).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("heading {title:?} not found"),
-            )
-        })?;
-        let line = source[..item.offset]
-            .bytes()
-            .filter(|byte| *byte == b'\n')
-            .count()
-            + 1;
-        return Ok(Some(InternalLink::Here(InitialTarget::Jump(
-            JumpTarget::Line(line),
-        ))));
-    }
-    if let Ok(line) = anchor_source_line(source, target) {
-        return Ok(Some(InternalLink::Here(InitialTarget::Jump(
-            JumpTarget::Line(line),
-        ))));
-    }
-    if target.contains(':') || target.contains('/') {
-        return Ok(None);
-    }
-    Ok(heading_named(source, target).map(|item| {
-        let line = source[..item.offset]
-            .bytes()
-            .filter(|byte| *byte == b'\n')
-            .count()
-            + 1;
-        InternalLink::Here(InitialTarget::Jump(JumpTarget::Line(line)))
-    }))
-}
-
-/// The first heading of `source` whose title is `title`, compared as Org
-/// compares a link's heading: without statistics cookies or extra spaces.
-fn heading_named(source: &str, title: &str) -> Option<OutlineItem> {
-    let wanted = crate::org_scan::normalize_heading(title);
-    if wanted.is_empty() {
-        return None;
-    }
-    outline_items(source, true).into_iter().find(|item| {
-        item.segments
-            .last()
-            .is_some_and(|(_, own)| crate::org_scan::normalize_heading(own) == wanted)
-    })
-}
-
-fn search_line_in_bytes(content: &[u8], search: &str) -> io::Result<usize> {
-    if let Ok(line) = search.parse::<usize>() {
-        if line > 0 {
-            return Ok(line);
-        }
-    }
-    let search = search.strip_prefix("line:").unwrap_or(search);
-    if let Ok(line) = search.parse::<usize>() {
-        if line > 0 {
-            return Ok(line);
-        }
-    }
-    let search = search
-        .strip_prefix("<<")
-        .and_then(|value| value.strip_suffix(">>"))
-        .unwrap_or(search);
-    let search = search.strip_prefix('#').unwrap_or(search);
-    let search = search.trim_start_matches('*').trim();
-    let expression = search
-        .strip_prefix('/')
-        .and_then(|value| value.strip_suffix('/'))
-        .map(Regex::new)
-        .transpose()
-        .map_err(|error| {
-            let detail = error.to_string();
-            let reason = detail
-                .lines()
-                .last()
-                .unwrap_or(&detail)
-                .trim_start_matches("error: ");
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("invalid link regular expression: {reason}"),
-            )
-        })?;
-    let found = content
-        .split(|byte| *byte == b'\n')
-        .enumerate()
-        .find(|(_, line)| {
-            let line = String::from_utf8_lossy(line);
-            expression
-                .as_ref()
-                .map_or_else(|| line.contains(search), |pattern| pattern.is_match(&line))
-        });
-    found.map(|(index, _)| index + 1).ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            format!("search target {search:?} not found"),
-        )
-    })
-}
-
-pub(crate) fn org_file_search_target(
-    source: &str,
-    path: &Path,
-    search: &str,
-) -> io::Result<InitialTarget> {
-    if let Ok(line) = search.parse::<usize>() {
-        if line > 0 {
-            return Ok(InitialTarget::Jump(JumpTarget::Line(line)));
-        }
-    }
-    let target = search
-        .strip_prefix("<<")
-        .and_then(|value| value.strip_suffix(">>"))
-        .unwrap_or(search);
-    match internal_link(source, path, target)? {
-        Some(InternalLink::Here(target)) => Ok(target),
-        Some(InternalLink::IdElsewhere(_)) => Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            format!("Org ID {target:?} not found in {}", display_home_path(path)),
-        )),
-        None => Ok(InitialTarget::Jump(JumpTarget::Line(search_line_in_bytes(
-            source.as_bytes(),
-            search,
-        )?))),
-    }
-}
-
-/// The subtree of the first heading matching `query`. Titles are split as
-/// the renderer splits them (no keyword, priority cookie or tags), so this
-/// fast text path selects the same heading as the interactive outline.
-fn heading_source_section<'a>(source: &'a str, query: &str) -> io::Result<&'a str> {
-    let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
-    let (depth, text) = heading_target(query).map_err(invalid)?;
-    let matcher = Orderless::new(text);
-    let mut parents: Vec<(usize, std::borrow::Cow<'_, str>)> = Vec::new();
-    let mut selected: Option<(usize, usize)> = None;
-    for line in crate::org_scan::lines(source) {
-        let crate::org_scan::LineKind::Heading(heading) = line.kind else {
-            continue;
-        };
-        let level = heading.level;
-        if let Some((start, selected_level)) = selected {
-            if level <= selected_level {
-                return Ok(&source[start..line.offset]);
-            }
-            continue;
-        }
-        while parents
-            .last()
-            .is_some_and(|(parent_level, _)| *parent_level >= level)
-        {
-            parents.pop();
-        }
-        let title = plain_title_text(heading.title);
-        if depth.is_none_or(|depth| depth.accepts(level)) {
-            let candidate = if depth.is_some() {
-                heading
-                    .keyword
-                    .map_or_else(|| title.to_string(), |word| format!("{title} {word}"))
-            } else {
-                let mut path = parents
-                    .iter()
-                    .map(|(_, parent)| parent.as_ref())
-                    .chain(std::iter::once(title.as_ref()))
-                    .collect::<Vec<_>>()
-                    .join(" / ");
-                if let Some(word) = heading.keyword {
-                    path.push(' ');
-                    path.push_str(word);
-                }
-                path
-            };
-            if matcher.matches(&candidate) {
-                selected = Some((line.offset, level));
-            }
-        }
-        parents.push((level, title));
-    }
-    selected
-        .map(|(start, _)| &source[start..])
-        .ok_or_else(|| invalid(format!("no heading matches {query:?}")))
-}
-
-fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Result<&'a str> {
-    let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
-    if let InitialTarget::Jump(JumpTarget::Id(id)) = target {
-        return id_source_section(source, id)?
-            .ok_or_else(|| invalid(format!("Org ID {id:?} not found")));
-    }
-    if let InitialTarget::Jump(JumpTarget::Heading(query)) = target {
-        return heading_source_section(source, query);
-    }
-    let headings: Vec<RawHeading> = crate::org_scan::lines(source)
-        .filter_map(|line| match line.kind {
-            crate::org_scan::LineKind::Heading(heading) => Some(RawHeading {
-                offset: line.offset,
-                line: line.number,
-                level: heading.level,
-            }),
-            _ => None,
-        })
-        .collect();
-    let selected = match target {
-        InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
-            let line = anchor_source_line(source, anchor)?;
-            outline_tree::containing_entry(&headings, line).ok_or_else(|| {
-                invalid(format!(
-                    "anchor <<{anchor}>> on line {line} is inside no heading"
-                ))
-            })?
-        }
-        InitialTarget::Jump(JumpTarget::Line(line)) => {
-            if *line == 0 || *line > source.lines().count() {
-                return Err(invalid(format!("raw line {line} is outside the file")));
-            }
-            outline_tree::containing_entry(&headings, *line)
-                .ok_or_else(|| invalid(format!("line {line} is inside no heading")))?
-        }
-        InitialTarget::Jump(JumpTarget::Id(_) | JumpTarget::Heading(_)) => unreachable!(),
-        InitialTarget::Search(_) | InitialTarget::Source { .. } => {
-            return Err(invalid("--zoom needs a jump target".to_owned()));
-        }
-    };
-    let root = &headings[selected];
-    let end = headings
-        .get(headings.subtree_end(selected))
-        .map_or(source.len(), |heading| heading.offset);
-    Ok(&source[root.offset..end])
 }
 
 /// The section a jump into a large file loads alone, without `--zoom`: the
@@ -10159,7 +9583,7 @@ fn run_core(
 }
 
 /// The viewer on a source file, at `target`, or narrowed to it with `zoom`
-/// as printed `--zoom` output is ([`print_source_outline`]).
+/// as printed `--zoom` output is ([`crate::headless::print_source_outline`]).
 pub(super) fn run_source(
     path: &Path,
     target: Option<InitialTarget>,

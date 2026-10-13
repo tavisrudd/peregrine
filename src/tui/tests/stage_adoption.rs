@@ -10,7 +10,7 @@ use std::path::Path;
 
 #[test]
 fn stage_adoption_rebases_the_search_origin() {
-    use crate::tui::zoom_source_section;
+    use crate::target_selection::zoom_source_section;
     let raw = "* A\na text\n* B\n** B1\nb1 text\n** B2\nb2 text\n* C\n";
     let path = Path::new("s.org");
     let document = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);

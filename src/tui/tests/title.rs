@@ -347,11 +347,14 @@ fn title_row_renders_markup_and_shortens_at_narrow_width() {
     assert!(!app.rows()[0].contains("\x1b[1;4;38;2;81;175;239m"));
     assert!(app.link_hits().into_iter().all(|hit| hit.row > 0));
     assert_eq!(
-        crate::tui::plain_title_text("* Not a heading"),
+        crate::render::plain_title_text("* Not a heading"),
         "* Not a heading"
     );
-    assert_eq!(crate::tui::plain_title_text("- Not a list"), "- Not a list");
-    assert_eq!(crate::tui::plain_title_text("[[]]"), "");
+    assert_eq!(
+        crate::render::plain_title_text("- Not a list"),
+        "- Not a list"
+    );
+    assert_eq!(crate::render::plain_title_text("[[]]"), "");
     assert_eq!(
         crate::tui::distinct_org_title(&App::new(
             "#+TITLE: [[]]\n* Root\n",

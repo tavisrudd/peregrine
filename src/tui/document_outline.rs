@@ -116,17 +116,6 @@ impl TreeEntries for DocumentTreeLabels<'_> {
         text.into()
     }
 }
-impl TreeOutline {
-    pub(super) fn narrow(&mut self) {
-        if self.cursor >= self.levels.len() {
-            return;
-        }
-        self.range_start = self.cursor;
-        self.range_end = self.subtree_end(self.cursor);
-        self.top = self.cursor;
-    }
-}
-
 impl window::CompanionView for App {
     fn tree_motion(&mut self) -> Option<TreeWindow<'_>> {
         self.tree_window()
@@ -445,23 +434,15 @@ pub(super) fn prepared_outline_items_checked(
     let mut check = || permit.map_or(Ok(()), async_open::WorkerPermit::check);
     check()?;
     let facts = document.structure();
-    let first = facts
-        .headings
-        .partition_point(|heading| heading.offset < range.start);
-    let end = facts
-        .headings
-        .partition_point(|heading| heading.offset < range.end);
-    let mut items: Vec<OutlineItem> = Vec::with_capacity(end - first);
+    let headings = facts.headings_in_range(range.clone(), show_drawers);
+    let mut items: Vec<OutlineItem> = Vec::with_capacity(headings.size_hint().1.unwrap_or(0));
     let mut parents: Vec<(usize, usize)> = Vec::new();
-    for (relative, heading) in facts.headings[first..end].iter().enumerate() {
+    for heading in headings {
         check()?;
         debug_assert!(heading
             .parent
-            .is_none_or(|parent| parent < first + relative));
+            .is_none_or(|parent| facts.headings[parent].offset < heading.offset));
         debug_assert!(heading.title_range.end <= document.canonical_len());
-        if !show_drawers && heading.metadata {
-            continue;
-        }
         while parents
             .last()
             .is_some_and(|(level, _)| *level >= heading.level)
@@ -553,56 +534,26 @@ pub(super) fn build_tree_outline(
     decorations: crate::render::Decorations,
     keyword_markers: crate::render::KeywordMarkers,
 ) -> TreeOutline {
-    let mut headings_only = String::new();
-    let mut heading_literals = Vec::new();
-    for item in outline {
-        let end = source[item.offset..]
-            .find('\n')
-            .map_or(source.len(), |length| item.offset + length);
-        let shift = headings_only.len();
-        heading_literals.extend(literals.within(item.offset..end).map(|span| {
-            crate::document::LiteralSpan {
-                start: span.start - item.offset + shift,
-                end: span.end - item.offset + shift,
-                kind: span.kind,
-            }
-        }));
-        headings_only.push_str(&source[item.offset..end]);
-        headings_only.push('\n');
-    }
-    let heading_literals = crate::document::Literals::new(heading_literals);
-    let layout =
-        crate::render::ParagraphLayout::for_tree(decorations).with_keyword_markers(keyword_markers);
-    let rendered = crate::render::render_view_with_source_highlighting(
-        &headings_only,
+    let rendered = crate::render::outline_rows(
+        source,
+        literals,
+        todo,
+        outline.iter().map(|item| crate::render::OutlineRow {
+            offset: item.offset,
+            level: item.level,
+            id: item.id.as_deref(),
+        }),
         window::render_width(width),
-        true,
-        &Folds::new(),
-        true,
-        true,
-        layout,
-        heading_literals.view(0..headings_only.len()),
-        Some(todo),
+        show_ids,
+        decorations,
+        keyword_markers,
+        Some(faces::OUTLINE_ID.ansi),
     );
-    let rendered_lines: Vec<_> = rendered.text.lines().collect();
-    let mut lines = Vec::with_capacity(outline.len());
-    let mut offsets = Vec::with_capacity(outline.len());
-    let mut levels = Vec::with_capacity(outline.len());
-    for (item, heading) in outline.iter().zip(rendered.headings.iter()) {
-        if let Some(line) = rendered_lines.get(heading.row) {
-            let mut line = (*line).to_owned();
-            if let Some(id) = item.id.as_ref().filter(|_| show_ids) {
-                line.push_str("  ");
-                line.push_str(faces::OUTLINE_ID.ansi);
-                line.push('[');
-                line.push_str(id);
-                line.push_str("]\x1b[0m");
-            }
-            lines.push(line);
-            offsets.push(item.offset);
-            levels.push(item.level);
-        }
-    }
+    let crate::render::OutlineRows {
+        lines,
+        offsets,
+        levels,
+    } = rendered;
     let range_end = lines.len();
     TreeOutline {
         projection: outline_tree::TreeProjection::default(),

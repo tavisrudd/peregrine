@@ -169,6 +169,16 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Buffer retention, global marks, log and file observation | SessionRuntime                                  | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                        |
 | Launch filesystem defaults                               | SessionRuntime and immutable generated resource | Captured once; opening, refresh and file/mark previews preserve directory policy independently of physical origins. |
 
+[[file:../C532/index.org][Target selection and headless output]] share immutable
+prepared ranges tagged by preparation identity. Section application checks that
+identity and translates canonical bytes to local offsets. Replacing prepared
+content invalidates the selection; it cannot manufacture a physical origin.
+Window adapters still own landing, folds and scope. Headless formatting borrows
+canonical heading facts and the shared row formatter without owning a companion
+or admitting UI state. Source-symbol queries borrow the current immutable
+outline and remain fold-neutral; SourceView applies the result synchronously.
+No new worker, cache or cancellation owner is introduced.
+
 [[file:../C531/index.org][Git resource loading]] moves process and typed-error
 construction to a neutral service. The calling WorkerJob retains generation,
 deadline and cancellation. Requests contain resolved repository/revision/path

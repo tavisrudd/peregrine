@@ -1,9 +1,10 @@
 //! Tree search, viewport entry and pulse.
 
 use super::support::{app, narrowing_command};
+use crate::headless::{print_tree, print_zoomed_contents};
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command as ViewCommand;
-use crate::tui::{print_tree, print_zoomed_contents, App, Canvas, HEADER_ROWS};
+use crate::tui::{App, Canvas, HEADER_ROWS};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -45,6 +46,7 @@ fn full_tree_hides_bodies_and_zoom_opens_selected_contents_subtree() {
         false,
         false,
         crate::render::Decorations::Plain,
+        Some(crate::tui::faces::OUTLINE_ID.ansi),
     )
     .unwrap();
     assert!(full.contains("[org:root]"));
@@ -55,6 +57,7 @@ fn full_tree_hides_bodies_and_zoom_opens_selected_contents_subtree() {
         true,
         false,
         crate::render::Decorations::Plain,
+        Some(crate::tui::faces::OUTLINE_ID.ansi),
     )
     .unwrap();
     assert!(child_tree.contains("[org:child]"), "{child_tree}");

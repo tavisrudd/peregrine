@@ -41,7 +41,6 @@ const ALLOWED: &[(&str, &str)] = &[
     ("src/mode.rs", "keymap::Keymap::document_defaults"),
     ("src/mode.rs", "message_log::LogBuffer"),
     ("src/mode.rs", "message_log::MessageLog"),
-    ("src/paths.rs", "self"),
     ("src/pick.rs", "encode_base64"),
     ("src/render.rs", "faces"),
     ("src/render.rs", "faces::FaceId"),

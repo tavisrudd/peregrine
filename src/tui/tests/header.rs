@@ -370,9 +370,10 @@ fn heading_search_and_jump_match_link_labels() {
     assert!(app
         .search_candidates(SearchMode::Headings, "id:org")
         .is_empty());
-    let section = crate::tui::heading_source_section(LINKED_TITLE, "Context L:26").unwrap();
+    let section =
+        crate::target_selection::heading_source_section(LINKED_TITLE, "Context L:26").unwrap();
     assert!(section.starts_with("** Context"));
-    assert!(crate::tui::heading_source_section(LINKED_TITLE, "id:org").is_err());
+    assert!(crate::target_selection::heading_source_section(LINKED_TITLE, "id:org").is_err());
     app.enter_tree();
     let tree = app.tree_cache.as_ref().unwrap();
     let line = ov_text::strip_ansi(&tree.lines[1]);

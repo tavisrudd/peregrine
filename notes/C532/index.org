@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C532
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
@@ -16,6 +16,9 @@
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 - Card state STARTED → WAITING [2026-10-12 Mon 18:03]
   Note: Shared tree extraction needs approval for five dependency files; neutral jump grammar and raw ID queries are verified.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state WAITING → STARTED [2026-10-12 Mon 18:10]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -50,7 +53,9 @@ Allowed code paths: =src/tui.rs=, =src/cli.rs=, =src/paths.rs=,
 =src/navigation_target.rs=, =src/target_selection.rs= and =src/headless.rs= (new),
 =src/main.rs=, =src/document.rs=, =src/document/*=, =src/org_scan.rs=,
 =src/tui/document_outline.rs=, =src/tui/navigation.rs=,
-=src/tui/source_view.rs=, =src/import_guard.rs=, and affected target/output
+=src/tui/source_view.rs=, =src/import_guard.rs=, =src/render.rs=,
+=src/tui/outline_tree.rs=, =src/tui/motion.rs=, =src/tui/window.rs=,
+=src/tui/async_open.rs=, and affected target/output
 regression tests under =src/tui/tests/= or =tests/=. Allowed documentation paths:
 README, render, source-view, navigation, drawing, external and UI-testing context,
 this card and the lane.
@@ -72,17 +77,23 @@ landing changes require desktop/phone terminal checks and opened screenshots.
 Owner changes may update the C306 ledger; new-module routing may update AGENTS.md
 and performance.org.
 
-* TODO Separate prepared target selection and headless output
+* DONE Separate prepared target selection and headless output
 :PROPERTIES:
 :ID: org:01a13267-1152-725f-8e77-4c045113d613
 :ADDED: [2026-10-12 Mon 16:16]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 18:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
-Finish in two batches: extract the shared prepared-data selection contract and
-connect interactive callers; then move headless tree, outline and zoom output to
-its adapter and connect CLI. Import worker execution directly from its owner.
-Route Org ID lookup through the existing canonical document fact owner, retaining
-duplicate-property errors. Do not rebuild a second Org scanner.
+Shared target queries now live in =src/target_selection.rs=. Window adapters
+retain landing, point, folds and narrowing. =src/headless.rs= formats tree,
+source-outline and zoom output without constructing a viewer or companion.
+Interactive and headless trees share =render::outline_rows= and the width rule.
+Filesystem ID validation imports the worker runner directly; its whole-TUI
+import allowance and unused forwarding re-exports are removed.
 
 Compare printed output for Org, Markdown and source targets, ambiguous and absent
 IDs, code references, zoom, Unicode boundaries and relative origins. Exercise
@@ -90,13 +101,10 @@ interactive target landing against the same prepared facts. Stop when headless
 selection and output can run without TUI state. This does not redesign filesystem
 resolution, C344 admission, or the already delivered location suffix parser.
 
-The remaining extraction needs shared tree contracts outside the original
-scope: =src/render.rs=, =src/tui/outline_tree.rs=, =src/tui/motion.rs= and
-=src/tui/window.rs=. Removing the worker forwarding chain also needs
-=src/tui/async_open.rs= to remove its unused re-export. The existing worker
-forwarding and import allowance remain until that scope decision is answered.
-Do not copy tree containment, tree row formatting or the window width rule
-into the headless adapter to avoid these dependencies.
+The user authorized the five shared dependency files with “go” after the
+scope question. Tree containment, tree row formatting and the window width
+rule remain shared implementations. The worker forwarding chain is removed
+together with its unused re-export.
 
 ** DONE Jump grammar and raw ID queries
 :PROPERTIES:
@@ -119,6 +127,68 @@ Independent review found no behavior change or additional scan work.
 Retained-control output and error comparisons agree for tree output, heading
 zoom, file-level IDs and absent IDs at widths 54 and 100. This slice moves
 existing parsing and scan bodies without changing the rendering or application
-path; the affected-path performance comparison remains at the shared-tree gate.
+path; the shared-tree comparison below verifies affected-path performance.
 
 Workspace tests, formatting and warning-free Clippy pass for this slice.
+
+** Prepared queries and output
+:PROPERTIES:
+:ID: org:01a132e2-4e76-7131-be3b-3a90990b9cd7
+:ADDED: [2026-10-12 Mon 18:30]
+:END:
+Prepared selections retain canonical byte ranges and preparation identity.
+Application checks revision and section containment before translating into
+local bytes. Physical origins remain producer facts; a prepared range does
+not create a raw file coordinate. Source-symbol queries borrow immutable
+outline facts and remain fold-neutral. No new cache, worker or mutable owner
+is introduced. Streaming raw section lookup preserves targeted startup cost.
+
+Independent reviews found no selection, scope, origin or formatting regression.
+Regressions cover replacement revisions, section rebasing, scoped IDs and
+headless subtree limits; existing target tests retain ambiguous IDs and symbols,
+code references, literal blocks and physical correspondence. Workspace tests,
+formatting and warning-free Clippy pass. Retained output and error comparisons
+match for Org, Markdown and source at widths 54 and 100 in plain and decorated
+output. Private terminal checks and opened screenshots verify initial jump and
+zoom, tree return and widening at both widths for documents and source files.
+
+*** Release comparison
+:PROPERTIES:
+:ID: org:01a132e2-4e76-7131-be3b-3a8f76d24872
+:ADDED: [2026-10-12 Mon 18:30]
+:END:
+The expected gain was cold tree preparation: borrowing heading records removes
+presentation path and companion allocations. The comparison completed within
+the first hour of the implementation batch. Warm drawing and movement retain
+their existing loops and allocation regressions.
+
+Control is clean =447e8745=. Candidate was retained from the =414bb8bc= working
+tree with this extraction, using =scripts/retain-bin.sh --tree --tests=; the
+foreign =notes/C516/index.org= edit was retained but excluded from this commit.
+Both arms use release Rust 1.99.0. A final import visibility correction changed
+no runtime behavior after retention.
+
+The shared harness used =--tree --pretty=, forced color and private default
+faces, six interleaved rounds and six path layouts on core 18, with address
+randomization disabled and counters fully enabled. Load averages ranged from
+0.82 to 0.91. Input SHA-256 values were:
+
+| Corpus                     | SHA-256                                                          |
+|----------------------------+------------------------------------------------------------------|
+| Navigation context         | c251f79691486aebc407249b8000d8124e986eeb017b0b62072bbc31922d8f39 |
+| README                     | 8602c7fed91545ad8e8665e2d7d41d3dbb030eaee6872a366ec3db08972d0ee0 |
+| Generated 80-block fixture | a9b402a59886d76b91e0a15ef8d2bc4ead88311f06222ec9582abf0becd4ffd9 |
+
+| Corpus             | Width 100 instruction ratio | Width 54 instruction ratio |
+|--------------------+-----------------------------+----------------------------|
+| Navigation context |                     0.99286 |                    0.99319 |
+| README             |                     0.99121 |                    0.99131 |
+| Generated fixture  |                     0.98884 |                    0.98884 |
+
+Ratios are candidate over control for per-copy cost. Median null ratios are
+1.00000; the candidate reduction exceeds each control layout band. Output
+parity passes. The accepted gain is roughly 0.7–1.1% fewer tree-output
+instructions, not a general startup or latency claim. Cycle intervals remain
+broad. Source scroll parity passes at 100×30 and 54×30; warm timing is a wash
+and no warm frames exceed 8 ms. Occasional cold misses occur on all arms with
+the syntax worker sharing the pinned core.

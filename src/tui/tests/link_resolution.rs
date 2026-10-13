@@ -116,9 +116,11 @@ fn malformed_link_regex_is_an_error_not_a_literal_search() {
     assert!(error.to_string().contains("unclosed character class"));
     assert!(!error.to_string().contains('\n'));
     assert!(crate::tui::search_line_in_bytes(b"source_marker\n", "/source_marker/").is_ok());
-    let Err(error) =
-        crate::tui::org_file_search_target("text\n", Path::new("x.org"), "/[unclosed/")
-    else {
+    let Err(error) = crate::target_selection::org_file_search_target(
+        "text\n",
+        Path::new("x.org"),
+        "/[unclosed/",
+    ) else {
         panic!("malformed expression resolved as a target");
     };
     assert!(error
@@ -261,14 +263,14 @@ fn org_code_reference_links_target_literal_block_lines() {
     let path = Path::new("example.org");
     assert_eq!(drawn_link_targets(source), vec!["(is_on_sample_day)"]);
     for (link, line) in [("(is_on_sample_day)", 4), ("(example_line)", 10)] {
-        let target = crate::tui::org_file_search_target(source, path, link).unwrap();
+        let target = crate::target_selection::org_file_search_target(source, path, link).unwrap();
         let mut app = App::new(source, path, 80, 24);
         app.reveal_link_target(&target);
         app.apply_initial_target(&target).unwrap();
         assert_eq!(app.view.source_lines[app.cursor], Some(line), "{link}");
     }
     assert!(crate::tui::internal_link(source, path, "(outside)").is_err());
-    assert!(crate::tui::org_file_search_target(source, path, "(missing)").is_err());
+    assert!(crate::target_selection::org_file_search_target(source, path, "(missing)").is_err());
 }
 
 #[test]
@@ -724,7 +726,7 @@ fn org_file_search_options_reach_anchors_headings_and_text() {
         ("Unique phrase", 8),
         ("8", 8),
     ] {
-        let target = crate::tui::org_file_search_target(source, path, search).unwrap();
+        let target = crate::target_selection::org_file_search_target(source, path, search).unwrap();
         let mut app = App::new(source, path, 80, 24);
         app.reveal_link_target(&target);
         app.apply_initial_target(&target).unwrap();
@@ -737,7 +739,9 @@ fn org_file_search_options_reach_anchors_headings_and_text() {
             assert_eq!(app.editor_origin().unwrap().line_column(), (6, 1));
         }
     }
-    assert!(crate::tui::org_file_search_target(source, path, "missing anchor").is_err());
+    assert!(
+        crate::target_selection::org_file_search_target(source, path, "missing anchor").is_err()
+    );
 }
 
 #[test]

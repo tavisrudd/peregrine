@@ -14,6 +14,7 @@
 //! without changing it; every other switch puts the buffer it shows first.
 
 pub(in crate::tui) mod reload;
+use crate::target_selection::org_file_search_target;
 pub(super) use reload::ReloadGuard;
 
 use super::buffer_store::{
@@ -28,7 +29,6 @@ use super::{
     display_home_path, file_location,
     mark_picker::{file_mark_source, spawn_full_mark_view_with_runtime},
     motion::PointMotion,
-    org_file_search_target,
     preview::{Landing, Request},
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, Mark, SourceMark, SourceView, ViewMode,
 };

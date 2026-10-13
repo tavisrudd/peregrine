@@ -629,7 +629,7 @@ pub(crate) fn run() {
     {
         let args = FixOrgLinksCli::parse_from(arguments[..1].iter().chain(arguments[2..].iter()));
         let status = crate::fix_org_links::run(args.paths, args.dry_run, |source, path, search| {
-            tui::org_file_search_target(source, path, search)
+            crate::target_selection::org_file_search_target(source, path, search)
                 .map(|_| ())
                 .map_err(|error| error.to_string())
         })
@@ -931,12 +931,17 @@ pub(crate) fn run() {
                 )
                 | None => None,
             };
-            let output =
-                tui::print_source_outline(envelope.mode, &bytes, jump, args.tree, args.zoom)
-                    .unwrap_or_else(|error| {
-                        eprintln!("org-view: {error}");
-                        process::exit(2)
-                    });
+            let output = crate::headless::print_source_outline(
+                envelope.mode,
+                &bytes,
+                jump,
+                args.tree,
+                args.zoom,
+            )
+            .unwrap_or_else(|error| {
+                eprintln!("org-view: {error}");
+                process::exit(2)
+            });
             if let Err(error) = io::stdout().write_all(&output) {
                 if error.kind() != io::ErrorKind::BrokenPipe {
                     eprintln!("org-view: {error}");
@@ -1049,9 +1054,23 @@ pub(crate) fn run() {
                 )
                 | None => None,
             };
-            tui::print_tree(&source, width, jump, args.zoom, color, tree_decorations)
+            crate::headless::print_tree(
+                &source,
+                width,
+                jump,
+                args.zoom,
+                color,
+                tree_decorations,
+                Some(tui::faces::OUTLINE_ID.ansi),
+            )
         } else {
-            tui::print_zoomed_contents(&source, width, initial_target, color, style.decorations)
+            crate::headless::print_zoomed_contents(
+                &source,
+                width,
+                initial_target,
+                color,
+                style.decorations,
+            )
         };
         match result {
             Ok(tree) => {

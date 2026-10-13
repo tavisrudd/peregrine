@@ -616,66 +616,7 @@ pub(super) trait PointMotion {
     }
 }
 
-/// The outline a major mode found in its text, as structural motion asks
-/// for it: entries in text order, each with a level (1 at the top).
-pub(super) trait OutlineLevels {
-    fn entry_count(&self) -> usize;
-    fn entry_level(&self, entry: usize) -> usize;
-
-    /// The next (or previous) entry of `entry`'s level before an entry of
-    /// a lower level ends its parent, within `within`.
-    fn sibling(&self, entry: usize, forward: bool, within: Range<usize>) -> Option<usize> {
-        let level = self.entry_level(entry);
-        let is_sibling = |&index: &usize| self.entry_level(index) == level;
-        let in_parent = |&index: &usize| self.entry_level(index) >= level;
-        if forward {
-            (entry + 1..within.end.min(self.entry_count()))
-                .take_while(in_parent)
-                .find(is_sibling)
-        } else {
-            (within.start..entry)
-                .rev()
-                .take_while(in_parent)
-                .find(is_sibling)
-        }
-    }
-
-    /// The index after `entry`'s subtree: the next entry whose level is
-    /// not deeper, or the entry count.
-    fn subtree_end(&self, entry: usize) -> usize {
-        let level = self.entry_level(entry);
-        (entry + 1..self.entry_count())
-            .find(|&index| self.entry_level(index) <= level)
-            .unwrap_or(self.entry_count())
-    }
-
-    /// The nearest entry before `entry` with a lower level, within
-    /// `within`.
-    fn parent(&self, entry: usize, within: Range<usize>) -> Option<usize> {
-        let level = self.entry_level(entry);
-        (within.start..entry)
-            .rev()
-            .find(|&index| self.entry_level(index) < level)
-    }
-}
-
-impl OutlineLevels for Vec<crate::render::HeadingRow> {
-    fn entry_count(&self) -> usize {
-        self.len()
-    }
-    fn entry_level(&self, entry: usize) -> usize {
-        self[entry].level
-    }
-}
-
-impl OutlineLevels for Vec<crate::source_outline::Symbol> {
-    fn entry_count(&self) -> usize {
-        self.len()
-    }
-    fn entry_level(&self, entry: usize) -> usize {
-        self[entry].depth
-    }
-}
+pub(super) use crate::target_selection::OutlineLevels;
 
 /// The index of the first entry whose row is after `point` (or, going
 /// back, the last whose row is before it), for entries `count` long whose

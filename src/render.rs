@@ -48,6 +48,102 @@ type InlineSpan = (usize, usize, SyntaxKind);
 /// no untrusted remote input to defend against collision flooding.
 pub(crate) type StableHashMap<K, V> = HashMap<K, V, BuildHasherDefault<DefaultHasher>>;
 
+/// A document or source outline entry needed to draw its tree row.
+#[derive(Clone, Copy)]
+pub(crate) struct OutlineRow<'a> {
+    pub(crate) offset: usize,
+    pub(crate) level: usize,
+    pub(crate) id: Option<&'a str>,
+}
+
+/// Formatted tree rows and the source facts used by the companion controller.
+pub(crate) struct OutlineRows {
+    pub(crate) lines: Vec<String>,
+    pub(crate) offsets: Vec<usize>,
+    pub(crate) levels: Vec<usize>,
+}
+
+/// Render outline labels through the ordinary renderer so tree rows retain
+/// the document's TODO keywords, literal spans, wrapping and decorations.
+#[allow(clippy::too_many_arguments)] // Each argument is an explicit formatting input.
+pub(crate) fn outline_rows<'a>(
+    source: &str,
+    literals: LiteralView<'_>,
+    todo: &TodoKeywords,
+    rows: impl Iterator<Item = OutlineRow<'a>> + Clone,
+    render_columns: usize,
+    show_ids: bool,
+    decorations: Decorations,
+    keyword_markers: KeywordMarkers,
+    id_ansi: Option<&str>,
+) -> OutlineRows {
+    let mut headings_only = String::new();
+    let mut heading_literals = Vec::new();
+    for row in rows.clone() {
+        let end = source[row.offset..]
+            .find('\n')
+            .map_or(source.len(), |length| row.offset + length);
+        let shift = headings_only.len();
+        heading_literals.extend(literals.within(row.offset..end).map(|span| LiteralSpan {
+            start: span.start - row.offset + shift,
+            end: span.end - row.offset + shift,
+            kind: span.kind,
+        }));
+        headings_only.push_str(&source[row.offset..end]);
+        headings_only.push('\n');
+    }
+    let heading_literals = crate::document::Literals::new(heading_literals);
+    let layout = ParagraphLayout::for_tree(decorations).with_keyword_markers(keyword_markers);
+    let rendered = render_view_with_source_highlighting(
+        &headings_only,
+        render_columns,
+        true,
+        &Folds::new(),
+        true,
+        true,
+        layout,
+        heading_literals.view(0..headings_only.len()),
+        Some(todo),
+    );
+    let rendered_lines: Vec<_> = rendered.text.lines().collect();
+    let capacity = rows.size_hint().1.unwrap_or_else(|| rows.size_hint().0);
+    let mut result = OutlineRows {
+        lines: Vec::with_capacity(capacity),
+        offsets: Vec::with_capacity(capacity),
+        levels: Vec::with_capacity(capacity),
+    };
+    for (row, heading) in rows.zip(rendered.headings.iter()) {
+        if let Some(line) = rendered_lines.get(heading.row) {
+            let mut line = (*line).to_owned();
+            if let Some(id) = row.id.filter(|_| show_ids) {
+                line.push_str("  ");
+                if let Some(style) = id_ansi {
+                    line.push_str(style);
+                }
+                line.push('[');
+                line.push_str(id);
+                line.push(']');
+                if id_ansi.is_some() {
+                    line.push_str("\x1b[0m");
+                }
+            }
+            result.lines.push(line);
+            result.offsets.push(row.offset);
+            result.levels.push(row.level);
+        }
+    }
+    result
+}
+
+/// The width Org and Markdown rows lay out to in a window: one column is
+/// left for the cursor and scroll mark, and the renderer's minimum is one
+/// below the window floor so text wraps instead of being clipped.
+pub(crate) const MIN_WINDOW_COLUMNS_FLOOR: usize = 4;
+
+pub(crate) fn render_width(columns: usize) -> usize {
+    columns.saturating_sub(1).max(MIN_WINDOW_COLUMNS_FLOOR - 1)
+}
+
 /// Structure of an Org document as parsed by orgize, in source byte offsets.
 /// The renderer, outline and link scanners read these instead of rescanning
 /// the raw text, so they agree on what is a heading, block or math.
@@ -7989,6 +8085,52 @@ pub(crate) fn render_document_named(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn outline_rows_share_renderer_literals_width_and_id_style() {
+        use super::{outline_rows, Decorations, KeywordMarkers, OutlineRow, TodoKeywords};
+        use crate::document::{LiteralKind, LiteralSpan, Literals};
+
+        let source = "* TODO *x*\n";
+        let literal_start = source.find("*x*").unwrap();
+        let literals = Literals::new(vec![LiteralSpan {
+            start: literal_start,
+            end: literal_start + "*x*".len(),
+            kind: LiteralKind::Text,
+        }]);
+        let todo = TodoKeywords::scan(source);
+        let rows = outline_rows(
+            source,
+            literals.view(0..source.len()),
+            &todo,
+            std::iter::once(OutlineRow {
+                offset: 0,
+                level: 1,
+                id: Some("node"),
+            }),
+            super::render_width(12),
+            true,
+            Decorations::Terminal,
+            KeywordMarkers::Off,
+            Some("\x1b[35m"),
+        );
+
+        assert_eq!(rows.offsets, [0]);
+        assert_eq!(rows.levels, [1]);
+        let row = rows.lines.first().unwrap();
+        let plain = ov_text::strip_ansi(row);
+        assert!(plain.contains("*x*"), "{plain:?}");
+        assert!(plain.ends_with("  [node]"), "{plain:?}");
+    }
+
+    #[test]
+    fn renderer_window_width_keeps_the_shared_narrow_floor() {
+        assert_eq!(super::MIN_WINDOW_COLUMNS_FLOOR, 4);
+        assert_eq!(super::render_width(0), 3);
+        assert_eq!(super::render_width(1), 3);
+        assert_eq!(super::render_width(4), 3);
+        assert_eq!(super::render_width(100), 99);
+    }
+
     #[test]
     fn todo_keywords_read_every_declaration_form_once() {
         use super::TodoKeywords;
