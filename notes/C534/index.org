@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C534
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13267-1371-7185-b835-f833c8a31679
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-12 Mon 21:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C534 — Separate session bootstrap and terminal cleanup
 #+date: 2026-10-12
@@ -52,10 +57,15 @@ Acceptance includes independent lifecycle review, retained startup comparison
 and desktop/phone terminal checks with opened screenshots. Owner changes may
 update the C306 ledger; new-module routing may update AGENTS.md and performance.org.
 
-* TODO Separate session bootstrap and terminal cleanup
+* DONE Separate session bootstrap and terminal cleanup
 :PROPERTIES:
 :ID: org:01a13267-1371-7185-b835-f8301d8553ec
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-12 Mon 21:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Finish in two batches: extract construction and launch adapters; then extract
@@ -70,3 +80,125 @@ never after a failed first present.
 Stop when run_core uses named bootstrap and cleanup operations and the owning
 runtime remains unchanged. Do not create a new LoopState containing session state,
 move all run_core locals into one struct, or redesign startup scheduling.
+
+** Startup boundary
+:PROPERTIES:
+:ID: org:01a13385-f76c-73d3-bb16-17fc9c714964
+:ADDED: [2026-10-12 Mon 21:29]
+:END:
+Cold construction and launch adapters move together into =bootstrap=; the event
+loop immediately unpacks the resulting owners and launch facts. SessionRuntime,
+FrameInput, FrameDisplay and Navigation retain their fields and mutation rules.
+Pending source, entry and frontend launches retain their existing jobs and
+admission order. Live input and source-return waits stay in the loop.
+
+The terminal guard retains cleanup on errors and panic. Checked cleanup precedes
+returning a picker outcome; a core error still takes precedence over a cleanup
+failure. Resize registration, terminal entry, initial target validation, stage
+spawn and entry admission retain their original ordering.
+
+Extra files have one borrowed admission token. Only a successful complete
+presentation with the initial source ready consumes it; later presentations
+cannot replace an existing load with another launch. Dropping the token before
+admission starts no work.
+
+The expected performance result is unchanged startup work: no scans, external
+calls or frame events are removed or added. The token check replaces the same
+conditional inline check. Retained startup counters, system-call observations
+and first-frame timings will test the boundary rather than claim a speedup.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1338d-a764-7551-be96-fb7fec066b98
+:ADDED: [2026-10-12 Mon 21:38]
+:END:
+Workspace tests, formatting and warning-free Clippy pass. Independent lifecycle
+review found no behavioral blocker. Construction retains
+resize registration, initial target validation, terminal entry, stage creation,
+message reporting and entry admission order. Explicit imports make the new cold
+boundary's dependencies visible. Initial target intent remains borrowed during
+construction because the loop later uses it for stage adoption.
+
+Focused token regressions cover pending-source retention, one-time admission,
+empty inputs and zero warm allocations. Existing terminal guard and panic paths
+remain unchanged; no synthetic terminal lifecycle is added.
+
+Frontend startup checks pass for Org, Markdown and source at widths 100 and 54,
+including withheld replies, read and landing failures, timeout, disconnect,
+shutdown and quit before publication. Standalone picker checks pass redirected
+output, formats, acceptance, recovery and terminal restoration. Ordinary document
+and source event routes pass at both widths.
+
+The startup directory checker fails its cursor-based query slice on both clean
+control and candidate although the expected query and preview are visible. A
+disposable text-boundary observer passes its desktop and phone cases. The wake
+checker passes desktop cases but expects full mode labels that phone frames
+clip; a temporary observer requiring the visible label and both numbered
+occurrence rows passes three overlaps per width plus terminal-loss and SIGTERM
+cleanup. These checker discrepancies remain on
+[[file:../C538/index.org][startup observer repair]]; the cursor discrepancy is
+not classified by changing the viewer in this extraction.
+
+Private terminal screenshots were opened and inspected for document, source,
+directory and standalone picker startup at both widths. Content, tree, prompt,
+counts and modelines fit. Document and source resize repaint correctly; quit or
+cancel returns to the shell. No opener was invoked, and private sessions were
+stopped.
+
+The historical assumption table in the window plan still describes Keymap as
+created in =run_core=. Bootstrap now performs that construction; the same
+FrameInput owns it afterward. That wording is outside this card's allowed
+paths and is recorded here for the next admitted design-document update.
+
+*** Retained startup comparison
+:PROPERTIES:
+:ID: org:01a13392-57b2-7270-a6ba-2c7bc9cfc897
+:ADDED: [2026-10-12 Mon 21:43]
+:END:
+The comparison completed within the first hour of implementation. The control
+is clean =0291a161=; the candidate was retained from its working tree through
+=scripts/retain-bin.sh --tree --tests=. Both use release Rust 1.99.0. The foreign
+C516 note was retained but is excluded from this commit. Later changes are
+validation notes and context wording, not executable behavior.
+
+Six interleaved rounds rotate control, candidate and control null after warm-up
+on CPU 18, with address randomization disabled and private default faces. The
+1,000-file fixture SHA-256 is
+=8b0247fd4c22720fca90849e2aad8071f0303a2f19165d7aa084ec2fa7a569f8=.
+No-argument and explicit-directory routes run at 100×30 and 54×30. All cases
+reach their expected prompt, populated tree, complete query and preview. All
+hardware counters are fully enabled; one-minute load moves from 1.78 to 1.68.
+
+Whole-command instruction ratios are 0.9998 for desktop no-argument startup,
+0.9981 for desktop explicit-directory startup and 0.9993 for phone no-argument
+startup. Their null medians are about 1.001, with approximately two percent
+round-to-round spread. The phone explicit-directory null median is 1.018;
+that counter case is excluded from acceptance claims. Counters include wrapper,
+viewer, workers, query probe and shutdown rather than isolating construction.
+
+Candidate first-frame medians are about 21–23 ms, including perf, process launch
+and local PTY replay. The desktop explicit-directory median increases from
+21.8 to 22.9 ms, while its control-null median is 22.3 ms. Phone and no-argument
+observations also vary with the null. These observations establish no speedup
+and do not demonstrate the standing first-frame budget.
+
+Prompt resident memory increases by about 160 KiB, and whole-command fault
+medians increase by 17–44 pages. Executable text grows by about 10 KiB. This
+bounded cold cost is accepted for separating construction and teardown; no
+zero-cost extraction or memory improvement is claimed. Warm admission checks
+remain allocation-free, and no new live runtime owner is retained.
+
+A separate =strace -f -ttt -s 65536= observation counts syscall requests through
+the first completed synchronized frame write for a two-file project and a short
+Org file, at both widths with a control null. Document arms request 23 opens,
+14 reads and three writes; directory arms request 22 opens, 12 reads and three
+writes. Total calls vary from 204–220 for documents and 195–197 for directories
+as background work races the first frame. No new open/read/write request is
+observed. These traced samples are syscall evidence only; their timing is excluded.
+
+To reproduce the retained comparison, use =scripts/directory_startup_profile.py=
+with =--control-root-first --control-query-counts --candidate-root-first
+--candidate-query-counts --files 1000 --widths 100 54 --routes no-argument
+explicit-directory --rounds 6= on the control and this committed extraction.
+Python must supply pyte. The shared complete-frame observer can wrap each retained
+binary in strace for the separate syscall sample.

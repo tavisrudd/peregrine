@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C538
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C534 validation reproduced stale startup query and narrow mode-label predicates on clean 0291a161; earlier C517 and C492 recorded related observer drift.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a1338c-510c-759e-a45b-4b9c3577090a
+:ADDED: [2026-10-12 Mon 21:36]
+:END:
+#+title: C538 — Repair startup terminal observers
+#+date: 2026-10-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1338c-510c-759e-a45b-4b9b87feb450
+:ADDED: [2026-10-12 Mon 21:36]
+:END:
+
+Validation for [[file:../C534/index.org][the bootstrap extraction]] reproduced
+stale terminal predicates on the clean control and candidate. The startup
+directory checker times out while the complete frame visibly contains
+=Search: INSIDE= and its expected preview. Its cursor-based query slice does
+not return that visible query. A disposable text-boundary observer passes the
+remaining desktop and phone scenarios; the cursor discrepancy still needs
+classification against the actual prompt authority.
+
+The terminal wake checker expects =whole-file content= and =occurrences= at
+phone width, where the current UI clips those labels. A disposable observer
+accepting the visible =whole-f= label and requiring both numbered occurrence
+rows passes wake overlap, terminal-loss and SIGTERM cleanup at both widths.
+[[file:../C517/index.org][Stage wake validation]] recorded the same limitation.
+[[file:../C492/index.org][Metadata validation]] also recorded a directory-chrome
+checker expecting a count for an empty query, contrary to current behavior.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1338c-510c-759e-a45b-4b9a7cfa3400
+:ADDED: [2026-10-12 Mon 21:36]
+:END:
+
+Allowed paths: =scripts/startup_directory_check.py=,
+=scripts/terminal_wake_check.py=, =scripts/directory_chrome_check.py=, their focused
+Python tests, UI-testing and measurement context, and this card. Inspect runtime
+cursor and prompt correspondence read-only; a confirmed runtime defect requires
+its own repair card.
+
+Gate: each predicate follows the current prompt and responsive-display contract,
+retains meaningful input and cursor checks, and passes on retained control and
+candidate at desktop and phone widths. Add bounded observer regressions so later
+label or cursor changes fail for the actual contract rather than incidental text.
+
+* TODO Repair startup terminal observers
+:PROPERTIES:
+:ID: org:01a1338c-510c-759e-a45b-4b999339f299
+:ADDED: [2026-10-12 Mon 21:36]
+:END:
+
+Classify the query cursor discrepancy before replacing its predicate. Use the
+actual prompt input range and count boundary, preserving Unicode and query-cursor
+coverage. Make the wake observer require the displayed mode and numbered result
+rows at narrow width. Update the empty-query chrome expectation from the current
+contract. Keep complete-frame, terminal-restoration and no-later-input assertions.

@@ -106,7 +106,6 @@ The order below combines bounded extractions with their existing semantic
 prerequisites. Predecessor gates must pass before dependent work starts;
 parked ownership redesigns retain their current status.
 
-- [[file:../C534/index.org][C534]] — Separate session bootstrap and terminal cleanup.
 - [[file:../C535/index.org][C535]] — Extract complete-frame presentation transaction; after C533 and C534.
 - [[file:../C344/index.org][C344]] — Move external link handoff and resolution off the UI; after C531.
 - [[file:../C179/index.org][C179]] — Shared hover state and link activation; after C344.

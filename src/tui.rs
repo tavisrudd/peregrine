@@ -16,17 +16,13 @@ use crate::target_selection::{
     anchor_source_line, internal_link, search_line_in_bytes, zoom_source_section, InternalLink,
 };
 use chrono::{DateTime, Datelike, Local};
-use crossterm::{
-    event::{
-        Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent,
-        MouseEventKind,
-    },
-    terminal,
+use crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use regex::Regex;
 use std::{
     collections::{HashMap, VecDeque},
-    io::{self, IsTerminal},
+    io,
     path::{Path, PathBuf},
     process::Command,
     sync::{mpsc, Arc},
@@ -37,6 +33,11 @@ use unicode_width::UnicodeWidthChar;
 #[cfg(test)]
 mod alloc_regression;
 mod async_open;
+mod bootstrap;
+use bootstrap::Startup;
+pub(crate) use bootstrap::{
+    run, run_directory_launcher, run_frontend, run_pick, run_source, take_terminal_input,
+};
 mod buffer;
 mod buffer_store;
 mod canvas;
@@ -188,8 +189,8 @@ use position_notice::{should_show_position_notice, NoticeFade, PositionData, Pos
 use preparation::{
     fit_active_view, fit_shown_document, run_search_stage, spawn_view_update, stage_view_change,
 };
-use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard, UiOutput};
-use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change, WinchFlag};
+use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, UiOutput};
+use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change};
 #[cfg(test)]
 use search_ui::line_result_rows as line_search_result_rows;
 use search_ui::{
@@ -4244,167 +4245,6 @@ fn run_heading_display_command(nav: &mut Navigation, command: ViewCommand) {
     nav.echo(message);
 }
 
-pub(super) fn run(
-    source: &crate::document::Prepared,
-    path: &Path,
-    target: Option<InitialTarget>,
-    source_location: Option<ResolvedSource>,
-    zoom: bool,
-    duplicate: Option<&crate::paths::DuplicateId>,
-    extra_files: &[PathBuf],
-) -> io::Result<()> {
-    run_interactive(
-        source,
-        path,
-        target,
-        zoom,
-        Startup {
-            initial_mode_runtime: Some(source.runtime.clone()),
-            source_location,
-            duplicate,
-            extra_files,
-            ..Startup::default()
-        },
-    )
-}
-
-pub(crate) fn run_frontend(uri: String) -> io::Result<()> {
-    let path = Path::new("*frontend*");
-    let empty = OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
-    )
-    .expect("inert frontend placeholder");
-    run_interactive(
-        &empty,
-        path,
-        None,
-        false,
-        Startup {
-            frontend_uri: Some(uri),
-            ..Startup::default()
-        },
-    )
-}
-
-/// Make the controlling terminal the viewer's standard input, after
-/// standard input was read as the document: keys, the terminal checks and
-/// the hangup watcher all use descriptor 0.
-pub(super) fn take_terminal_input() -> io::Result<()> {
-    key_input::use_controlling_terminal()
-}
-
-pub(super) fn run_directory_launcher(launch: entry_view::EntryLaunch) -> io::Result<()> {
-    let launcher = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
-    let empty = OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
-    )
-    .expect("empty startup projection has no source mappings");
-    run_interactive(
-        &empty,
-        &launcher,
-        None,
-        false,
-        Startup {
-            entry_launch: Some(launch),
-            ..Startup::default()
-        },
-    )
-}
-
-#[derive(Default)]
-struct Startup<'a> {
-    initial_mode_runtime: Option<crate::mode::runtime::Runtime>,
-    initial_source_job: Option<WorkerJob<SourceView>>,
-    source_location: Option<ResolvedSource>,
-    entry_launch: Option<entry_view::EntryLaunch>,
-    duplicate: Option<&'a crate::paths::DuplicateId>,
-    extra_files: &'a [PathBuf],
-    frontend_uri: Option<String>,
-    pick: Option<crate::pick::Options>,
-    terminal_height: Option<terminal_region::Height>,
-}
-
-pub(crate) fn run_pick(
-    launch: entry_view::EntryLaunch,
-    options: crate::pick::Options,
-    terminal_height: Option<terminal_region::Height>,
-) -> io::Result<crate::pick::Outcome> {
-    let launch = launch.with_pick_options(&options);
-    let path = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
-    let empty = OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
-    )
-    .expect("empty picker startup projection");
-    run_session(
-        &empty,
-        &path,
-        None,
-        false,
-        Startup {
-            entry_launch: Some(launch),
-            pick: Some(options),
-            terminal_height,
-            ..Startup::default()
-        },
-    )
-}
-
-fn run_interactive(
-    source: &OutlineDocument,
-    path: &Path,
-    target: Option<InitialTarget>,
-    zoom: bool,
-    startup: Startup<'_>,
-) -> io::Result<()> {
-    run_session(source, path, target, zoom, startup).map(|_| ())
-}
-
-fn run_session(
-    source: &OutlineDocument,
-    path: &Path,
-    target: Option<InitialTarget>,
-    zoom: bool,
-    startup: Startup<'_>,
-) -> io::Result<crate::pick::Outcome> {
-    let mut output = if startup.pick.is_some() {
-        UiOutput::controlling_terminal()?
-    } else {
-        if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "interactive Org explorer needs a terminal",
-            ));
-        }
-        UiOutput::stdout()
-    };
-    let _fatal = fatal_signal::FatalSignals::register();
-    key_input::watch_for_hangup();
-    let result = panic_report::run_capturing(|| {
-        let guard = TerminalGuard::new(&output);
-        let result = run_core(source, path, target, zoom, startup, &mut output);
-        let cleanup = guard.finish();
-        match result {
-            Ok(outcome) => cleanup.map(|_| outcome),
-            Err(error) => Err(error),
-        }
-    });
-    // Workers may still wait on children (a project scan, git, delta);
-    // they must not outlive the viewer, whether it quit or panicked.
-    async_open::kill_child_groups();
-    // Input ending (the terminal closed, or a fatal signal noticed while the
-    // loop waited) is a quit, not a failure to report to a dead terminal.
-    let result = match result {
-        Err(error) if key_input::is_input_ended(&error) => Ok(crate::pick::Outcome::Cancelled),
-        other => other,
-    };
-    // A fatal signal ended the loop as a quit; now end as the signal would.
-    fatal_signal::die();
-    result
-}
-
 /// The terminal size in cells.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct ScreenSize {
@@ -4553,319 +4393,23 @@ fn run_core(
     startup: Startup<'_>,
     mut output: &mut UiOutput,
 ) -> io::Result<crate::pick::Outcome> {
-    let Startup {
-        initial_mode_runtime,
-        initial_source_job,
-        source_location,
-        mut entry_launch,
-        duplicate,
-        extra_files,
+    let bootstrap::Initialized {
+        mut runtime,
+        winch,
+        start_path,
+        mut root_path,
+        mut recent_files,
+        mut pending_initial_source,
+        mut pending_entries,
         mut frontend_uri,
-        pick,
-        terminal_height,
-    } = startup;
-    // Before the first size query, so a resize from here on is never lost.
-    let winch = WinchFlag::register();
-    output.request_height(terminal_height);
-    if terminal_height.is_some() {
-        external::enter_terminal(output)?;
-    }
-    let (width, height) = output.size()?;
-    // The one terminal size for this session. Every resize event updates it
-    // before dispatch; views, pickers, jobs and the presenter all read it.
-    let screen = ScreenSize {
-        width: width as usize,
-        height: height as usize,
-    };
-    let fast_section = large_file_section(source, target.as_ref(), zoom)?;
-    let stages = if target.is_some() {
-        vec![source.len()]
-    } else {
-        stage_ends(source)
-    };
-    let first = stages[0];
-    let mode_runtime = initial_mode_runtime
-        .clone()
-        .unwrap_or_else(|| source.mode().create_runtime(path));
-    let mut app = if zoom || fast_section.is_some() {
-        let target = target
-            .as_ref()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--zoom needs --jump"))?;
-        let section = if let Some(section) = fast_section {
-            section
-        } else {
-            zoom_source_section(source, target)?
-        };
-        let start = section.as_ptr() as usize - source.as_ptr() as usize;
-        let mut app = App::from_document_with_runtime(
-            &source.section(start..start + section.len()),
-            path,
-            width as usize,
-            height as usize,
-            mode_runtime.clone(),
-        );
-        app.source_byte_base = start;
-        app.source_line_base = source.as_bytes()[..start]
-            .iter()
-            .filter(|byte| **byte == b'\n')
-            .count();
-        app.total_source_lines = if zoom { source.lines().count() } else { 0 };
-        app.buffer.set_title(document_title(source));
-        match target {
-            InitialTarget::Jump(JumpTarget::Line(line)) => {
-                app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(
-                    line - app.source_line_base,
-                )))?;
-            }
-            InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
-                app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Anchor(anchor.clone())))?;
-            }
-            _ => {}
-        }
-        app
-    } else {
-        let mut app = App::from_document_with_runtime(
-            &source.section(0..first),
-            path,
-            width as usize,
-            height as usize,
-            mode_runtime.clone(),
-        );
-        if stages.len() > 1 {
-            app.total_source_lines = 0;
-        }
-        if let Some(source_location) = source_location {
-            let mark = initial_source_mark(path, source_location);
-            if !buffer::LandOnMark::land_on_mark(&mut app, &mark) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "source position has no display row",
-                ));
-            }
-        } else if let Some(target) = &target {
-            app.apply_initial_target(target)?;
-        }
-        app
-    };
-    if terminal_height.is_none() {
-        external::enter_terminal(output)?;
-    }
-    let background_ends: Vec<_> = if fast_section.is_some() {
-        vec![source.len()]
-    } else {
-        stages.into_iter().skip(1).collect()
-    };
-    let stage_rx = if !background_ends.is_empty() {
-        app.loading = Some((if fast_section.is_some() { 0 } else { first }, source.len()));
-        let (tx, rx) = mpsc::channel();
-        let owned_source = source.clone();
-        let owned_path = path.to_owned();
-        spawn_named("ov-stage-render", move || {
-            for end in background_ends {
-                let mut prepared = App::from_document_with_runtime(
-                    &owned_source.section(0..end),
-                    &owned_path,
-                    width as usize,
-                    height as usize,
-                    mode_runtime.clone(),
-                );
-                prepared.loading = (end < owned_source.len()).then_some((end, owned_source.len()));
-                if tx.send(prepared).is_err() {
-                    break;
-                }
-            }
-        });
-        Some(rx.into())
-    } else {
-        None
-    };
-    let redraw = true;
-    let input_burst = 0;
-    let frame = Canvas::default();
-    let presenter = ScreenPresenter::default();
-    // When the latest frame was drawn; the next waits a paced interval.
-    let last_frame: Option<Instant> = None;
-    let wheel_ramp = WheelRamp::default();
-    let wheel_window = None;
-    let page_ramp = PageRamp::default();
-    let deferred_event: Option<Event> = None;
-    let deferred_command: Option<ViewCommand> = None;
-    let start_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    let mut root_path = entry_launch.as_ref().map_or_else(
-        || start_path.clone(),
-        |launch| launch.invocation_directory.clone(),
-    );
-    // What the window shows, its history and mark ring, and the buffers it
-    // has left. Every file switch goes through `Navigation::switch_buffer`.
-    let mut nav = Navigation::new_initial(
-        app,
-        stage_rx,
-        zoom,
-        start_path.clone(),
-        initial_source_job.is_some(),
-    );
-    let file_monitor = file_monitor::FileMonitor::default();
-    let mouse_layout = nav.app.frame_layout();
-    let config = config::load();
-    let input_frame = window::Frame::with_min_columns(
-        mouse_layout.frame,
-        mouse_layout.window,
-        config.windows_min_width,
-    );
-    let mut pending_initial_source = initial_source_job;
+        mut extras,
+    } = bootstrap::initialize(source, path, target.as_ref(), zoom, startup, output)?;
     let mut startup_buffers: Option<navigation::StartupBuffers> = None;
-    let mut extra_files = Some(extra_files);
-    // Input given while the first source file opens, or while a command
-    // waits for a stage (`Navigation::stage_wait`), replayed in order once
-    // the file is shown or the command has run.
-    let typeahead: VecDeque<Event> = VecDeque::new();
-    // The one minibuffer menu or panel over the window, if any.
-    let overlay = Overlay::None;
     let mut pending_source_open: Option<OpenJob> = None;
     // A return by `q` or `b` to a source file that is being read again.
     let mut pending_visit: Option<PendingVisit> = None;
-    let mut pending_entries: Option<entry_view::Opening>;
-    // When the frame of the source view on screen was first held for its
-    // rows' colour (see `buffer::hold_for_styling`).
+    // When the source frame was first held for its rows' colour.
     let mut source_hold_since: Option<Instant> = None;
-    let mut recent_files = if entry_launch.is_some() {
-        Vec::new()
-    } else {
-        vec![root_path.clone()]
-    };
-    let keymap = Keymap::document_defaults();
-    let mut messages = MessageLog::default();
-    if let Some(dir) = config.log_dir {
-        messages.enable_disk_log(disk_log::DiskLog::start(dir));
-    }
-    for problem in config.problems {
-        messages.push_warning(format!("Config: {problem}"));
-    }
-    if entry_launch.is_some() {
-        messages.push(format!(
-            "Choose a file in {}",
-            display_home_path(&root_path)
-        ));
-    } else if pending_initial_source.is_some() {
-        messages.push(format!("Opening {}…", display_home_path(&start_path)));
-    } else {
-        messages.push_opened(&start_path);
-    }
-    // The warning of the lookup that chose this file, shown on the first frame.
-    if let Some(duplicate) = duplicate {
-        announce_duplicate_id(&mut nav, &mut messages, duplicate);
-    }
-    announce_face_problems(&mut nav, &mut messages, faces::take_problems());
-    let last_echo_path: Option<PathBuf> = None;
-    let echo_notice: Option<(String, Option<Instant>)> = None;
-    let echo_pulse: Option<LinkPulse> = None;
-    let last_position_key: Option<(PathBuf, bool, usize)> = None;
-    let position_notice: Option<PositionNotice> = None;
-    let last_position_phase = 13;
-    let mtime_notice: Option<PositionNotice> = None;
-    let last_mtime_phase = 3;
-    let position_echo = String::with_capacity(96);
-    let mtime_echo = String::with_capacity(96);
-    let echo_line = String::with_capacity(256);
-    let which_key_due: Option<Instant> = None;
-    let which_key_visible = false;
-    // The frame in progress, from its input to its present; the first is
-    // measured from launch.
-    let frame_timer = FrameTimer::at_launch(Instant::now());
-    let initial_resource = if frontend_uri.is_some() {
-        frame_state::InitialResource::waiting(
-            nav.selected_id.expect("frontend bootstrap is registered"),
-            Instant::now(),
-        )
-    } else {
-        frame_state::InitialResource::default()
-    };
-    let navigation_defaults = std::sync::Arc::new(crate::resource::NavigationContext {
-        directory: entry_launch
-            .as_ref()
-            .map_or_else(std::env::current_dir, |launch| {
-                Ok(launch.invocation_directory.clone())
-            })?,
-        project_root: None,
-    });
-    let mut runtime = frame_state::SessionRuntime {
-        navigation_defaults,
-        navigation: nav,
-        frontend: crate::frontend::active().map(frontend::Service::new),
-        messages,
-        file_monitor,
-        frame: frame_state::FrameRuntime {
-            selection: input_frame,
-            input: frame_state::FrameInput {
-                overlay,
-                xref_pending: None,
-                keymap,
-                which_key_due,
-                which_key_visible,
-                typeahead,
-                deferred_event,
-                replay_after_present: None,
-                window_wait: None,
-                deferred_command,
-                pending_cursor: None,
-                burst: input_burst,
-                wheel_ramp,
-                wheel_window,
-                page_ramp,
-                divider_drag: None,
-                divider_hover: None,
-                hover_window: None,
-            },
-            display: frame_state::FrameDisplay {
-                initial_resource,
-                surface: screen,
-                requested: screen,
-                leaves: Vec::with_capacity(4),
-                dividers: Vec::with_capacity(2),
-                layout_stack: Vec::with_capacity(8),
-                others: Vec::with_capacity(2),
-                accepted_parked: Vec::with_capacity(2),
-                presented: mouse_layout,
-                prefix_menu: which_key::Menu::default(),
-                canvas: frame,
-                presenter,
-                last_frame,
-                timer: frame_timer,
-                redraw,
-                ghost: false,
-            },
-            echo: frame_state::FrameEcho {
-                last_path: last_echo_path,
-                notice: echo_notice,
-                pulse: echo_pulse,
-                last_position_key,
-                position_notice,
-                last_position_phase,
-                mtime_notice,
-                last_mtime_phase,
-                position: position_echo,
-                mtime: mtime_echo,
-                line: echo_line,
-            },
-        },
-    };
-    pending_entries = if let Some(launch) = entry_launch.take() {
-        match launch.admit(&mut runtime.navigation, runtime.frame.display.requested) {
-            Ok(opening) => opening,
-            Err(error) if pick.is_some() => return Err(io::Error::other(error)),
-            Err(error) => {
-                runtime.navigation.echo(error);
-                None
-            }
-        }
-    } else {
-        None
-    };
-    if let Some(options) = pick {
-        runtime.navigation.primary.pick_invocation =
-            Some(pick_invocation::Invocation::new(options));
-        pick_invocation::configure(&mut runtime.navigation);
-    }
     loop {
         // SIGHUP or SIGTERM: return like a quit, which drops every job and
         // restores the terminal; `run_interactive` then kills the children.
@@ -5860,11 +5404,10 @@ fn run_core(
                     .presenter
                     .set_pointer_shape(&mut output, hand_pointer)?;
                 runtime.frame.display.last_frame = Some(Instant::now());
-                if pending_initial_source.is_none() {
-                    if let Some(files) = extra_files.take().filter(|files| !files.is_empty()) {
-                        startup_buffers =
-                            Some(navigation::StartupBuffers::start(files, &start_path));
-                    }
+                if let Some(loading) =
+                    extras.after_present(pending_initial_source.is_none(), &start_path)
+                {
+                    startup_buffers = Some(loading);
                 }
                 runtime.frame.display.redraw = false;
                 if let Some(link) = runtime.take_presented_link(layout) {
@@ -9316,86 +8859,6 @@ fn run_core(
         }
         runtime.frame.display.redraw |= pending_redraw;
     }
-}
-
-/// The viewer on a source file, at `target`, or narrowed to it with `zoom`
-/// as printed `--zoom` output is ([`crate::headless::print_source_outline`]).
-pub(super) fn run_source(
-    path: &Path,
-    target: Option<InitialTarget>,
-    zoom: bool,
-    extra_files: &[PathBuf],
-) -> io::Result<()> {
-    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "source viewer needs a terminal",
-        ));
-    }
-    let (width, height) = terminal::size()?;
-    let mut link = FileLink {
-        // The same absolute path as links and pickers use, so the view is
-        // one buffer however it is reached later.
-        path: path.canonicalize().unwrap_or_else(|_| path.to_owned()),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
-    let mut zoom_target = None;
-    let mut source_location = None;
-    match target {
-        Some(InitialTarget::Jump(jump)) if zoom => zoom_target = Some(jump),
-        Some(InitialTarget::Source { .. }) if zoom => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "--zoom needs --jump",
-            ));
-        }
-        Some(InitialTarget::Jump(JumpTarget::Line(line))) => link.line = Some(line),
-        Some(InitialTarget::Search(query)) => link.search = Some(query),
-        Some(InitialTarget::Source { line, column }) => {
-            // Resolution waits for the immutable resource on the opening worker.
-            source_location = Some((line, column));
-        }
-        Some(InitialTarget::Jump(JumpTarget::Heading(query))) => {
-            let bytes = crate::input_safety::read_text_bytes(path)?;
-            let symbols = crate::source_outline::parse(mode_for(path), &bytes);
-            link.line =
-                crate::source_outline::resolve_target(&symbols, &format!("heading:{query}"))
-                    .map_err(io::Error::other)?;
-        }
-        Some(InitialTarget::Jump(_)) => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "source files support line and heading jump targets",
-            ))
-        }
-        None => {}
-    }
-    let job = prepare_initial_source(
-        link,
-        zoom_target,
-        source_location,
-        width as usize,
-        height as usize,
-    );
-    let empty = OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
-    )
-    .expect("empty startup projection has no source mappings");
-    run_interactive(
-        &empty,
-        path,
-        None,
-        false,
-        Startup {
-            initial_source_job: Some(job),
-            extra_files,
-            ..Startup::default()
-        },
-    )
 }
 
 #[cfg(test)]
