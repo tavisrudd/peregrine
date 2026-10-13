@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C487
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-09: study dumb-jump, language-aware local definitions, per-mode xref backends
 :CREATED_BY: opus-5.5-medium
@@ -14,6 +14,10 @@
 - Card state TODO → STARTED [2026-10-09 Fri 20:36]
   Agent: opus-5.5-medium
   Session-ID: 0db02475-445e-4a72-b0e9-46c163d66067
+- Card state STARTED → DONE [2026-10-13 Tue 14:37]
+  Note: Implemented and verified in 549d78ae; search experiment and follow-up disposition in a79a583b.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C487 — Language-aware xref backends
 #+date: 2026-10-09
