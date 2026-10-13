@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C543
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C487 series review: ctags and SCIP readers, apropos and identifier completion are separate follow-up capabilities; references already ship as M-k
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a136e8-50a3-70b2-927a-c0c404097ed3
 :ADDED: [2026-10-13 Tue 13:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 16:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C543 — Optional indexed xref backends and symbol commands
 #+date: 2026-10-13
