@@ -42,7 +42,7 @@ replaced input. Supersession, focus changes and closed owners reject old work.
 URL, editor and unsupported-link policies retain the origin.
 
 * Modules
-- =src/tui/link_activation.rs=: shared link request preparation, operation
+- [[file-rev:fae7084b:src/tui/link_activation.rs][src/tui/link_activation.rs]]: shared link request preparation, operation
   classification, placement and execution. Document and source adapters provide
   local target facts, physical/editor origins and search capability. Explicit
   web, ID, file and editor forms have one classifier and executor. Prepared

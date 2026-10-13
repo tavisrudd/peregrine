@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C179
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C66 agent 2026-09-29: App::update_hover and SourceView::update_hover are two copies
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-12 Mon 23:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-13 Tue 00:04]
+  Note: 0e3f63c5 and fae7084b; reviewed, full checks, desktop/phone UI and retained comparisons pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -101,7 +105,7 @@ real-terminal pointer, header, preview and focus checks. No performance win is
 claimed. Reproduce with the [[file-rev:bbd463e1:scripts/bench_ab.py][comparison script]],
 frozen [[file-rev:bbd463e1:tests/corpus/performance.org][performance corpus]] and
 [[file-rev:c6416e1d:src/tui.rs][source scroll fixture]], retaining control and this
-hover batch's code commit. The card retains this same clean control for activation.
+hover batch =0e3f63c5=. The card retains this same clean control for activation.
 
 * DONE Shared link activation
 :PROPERTIES:
@@ -118,7 +122,7 @@ Unify document and source click activation over the link-hit capability.
 Use explicit origin and source-search options with named command dispatch;
 verify web, ID, file and internal links through clicks and Enter where supported.
 
-The shared operation executor is in =src/tui/link_activation.rs=. Adapters provide
+The [[file-rev:fae7084b:src/tui/link_activation.rs][shared operation executor]] uses immutable facts. Adapters provide
 prepared-member/full-source facts or a lazy source-search origin. Explicit link
 forms are classified once; current-window landing retains its existing helper,
 and other-window file placement still waits for C344 classification. Opening
@@ -140,7 +144,8 @@ checks pass; opened screenshots confirmed local/file/historical destinations,
 other-window files, directory routing, browser/editor stubs and empty-target
 errors. Hover validation remains the evidence recorded under its own task.
 
-The combined release comparison retains the same clean =bbd463e1= control and
+The combined release comparison validates candidate =fae7084b= against the same
+clean =bbd463e1= control and
 frozen corpus/source fixture as the hover batch. Rust 1.99, six rotating orders
 and layouts, core 18, disabled ASLR and fully enabled counters remain unchanged.
 Decorated print parity passes. Median instruction ratios are 0.99984 at width
