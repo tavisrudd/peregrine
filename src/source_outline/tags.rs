@@ -56,6 +56,7 @@ impl Symbols for TagsOutline {
 fn kind_label(kind: DefinitionKind) -> &'static str {
     match kind {
         DefinitionKind::Function => "function",
+        DefinitionKind::Theorem => "theorem",
         DefinitionKind::Macro => "macro",
         DefinitionKind::Type => "type",
         DefinitionKind::Variant => "variant",
@@ -340,6 +341,37 @@ mod tests {
                 major_mode.label
             );
         }
+    }
+
+    #[test]
+    fn lean_theorems_keep_their_kind_and_exact_qualified_name() {
+        let source = b"def ordinary : Nat := 0\nabbrev alias : Nat := 1\nprivate theorem Foo.proof : True := by trivial\n";
+        let mode = &mode::LEAN_MODE;
+        let (grammar, language) = mode.tags().unwrap();
+        let facts =
+            tags::all_definitions(grammar, &language, source, &WorkerPermit::for_test()).unwrap();
+        let proof = facts
+            .iter()
+            .find(|fact| &source[fact.name.clone()] == b"proof")
+            .unwrap();
+        assert_eq!(proof.kind, DefinitionKind::Theorem);
+        assert_eq!(
+            proof.name.start,
+            source
+                .windows(5)
+                .position(|bytes| bytes == b"proof")
+                .unwrap()
+        );
+        assert_eq!(facts.len(), 3);
+        let symbols = crate::source_outline::parse(mode, source);
+        let labels = symbols
+            .iter()
+            .map(|symbol| symbol.qualified.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            labels,
+            ["function ordinary", "function alias", "theorem proof"]
+        );
     }
 
     #[test]

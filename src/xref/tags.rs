@@ -112,6 +112,7 @@ fn kind(capture: &str) -> Option<DefinitionKind> {
     use DefinitionKind::*;
     Some(match capture.strip_prefix("definition.")? {
         "function" | "method" => Function,
+        "theorem" => Theorem,
         "macro" => Macro,
         "class" | "interface" | "type" => Type,
         "variant" => Variant,

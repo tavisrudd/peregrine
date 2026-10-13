@@ -1833,6 +1833,7 @@ for the heading tree.
 
 Rust, Python, JavaScript (including `.mjs`), TypeScript/TSX, Go, Emacs Lisp,
 C, Bash, SQL, Lean, Nushell, LaTeX, JSON and TOML have tree-sitter outlines.
+Lean outlines label theorem declarations as `theorem`.
 LaTeX outlines include sections, labels, macros and environments. The new query-based
 outlines support files up to 2 MiB. Other source files still open with bat highlighting.
 On a file without an outline, `t` and `M-t` say "No outline for this file" and open nothing.

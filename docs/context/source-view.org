@@ -142,7 +142,8 @@ document facade. Resize continues to retain source caches and native owners.
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, tree-sitter outlines.
   =src/source_outline/tags.rs= builds generic symbol hierarchy from the shared
   declarations produced by =src/xref/tags.rs=. C, Bash, SQL, Lean, Nushell and
-  LaTeX supply static grammar/query data through =TagsOutline=. Complete
+  LaTeX supply static grammar/query data through =TagsOutline=. Lean theorem
+  declarations retain their theorem kind in the shared facts and labels. Complete
   declaration extents provide nesting; equal C multi-declarator extents are
   siblings. LaTeX sections contain their subsection ranges, and labels, macros
   and environments use the same builder. The builder indexes physical lines

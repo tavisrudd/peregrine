@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum DefinitionKind {
     Function,
+    Theorem,
     Macro,
     Type,
     /// An enum variant.

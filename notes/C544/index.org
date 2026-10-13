@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C544
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User screenshot: Lean theorem declarations must show theorem rather than function in the outline.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a1373a-24e7-7754-912d-356b56bbc2ca
+:ADDED: [2026-10-13 Tue 14:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 14:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+#+title: C544 — Lean theorem declaration labels
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1373a-24e7-7754-912d-356a389e27d1
+:ADDED: [2026-10-13 Tue 14:45]
+:END:
+
+The user reported Lean theorem declarations displayed as functions in the outline.
+The grammar exposes the declaration keyword; the mode query must retain that kind
+through the existing shared facts and outline builder.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1373a-24e7-7754-912d-3569cab90f6d
+:ADDED: [2026-10-13 Tue 14:45]
+:END:
+
+Allowed paths: =src/xref/tags/lean.scm=, =src/xref/tags.rs=,
+=src/xref/dumb_jump/rules.rs=, =src/source_outline/tags.rs=, =README.md=,
+=docs/context/source-view.org= and this card.
+
+Gate: distinguish theorem and ordinary definitions, preserve exact qualified
+name ranges and lookup behavior, pass code checks, and inspect the outline in
+private terminals at desktop and phone widths. One bounded kind-data change
+uses the existing query traversal and painter; no new UI or parser owner.
+
+* DONE Lean theorem declaration labels
+:PROPERTIES:
+:ID: org:01a1373a-24e6-736a-baa7-b19fb030d039
+:ADDED: [2026-10-13 Tue 14:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 14:48] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+
+Expose the theorem kind from the Lean query and render it through the shared
+outline label mapping. Add coverage for theorem modifiers and qualified names
+alongside ordinary definitions.
+
+Delivered: Lean's declaration query distinguishes the =theorem= keyword and
+returns that kind through the existing shared facts. The generic outline label
+mapping displays =theorem proof=; it adds no per-mode painter or parser.
+The regression covers private, qualified theorem names and preserves their
+exact name bytes beside ordinary definitions. Formatting, workspace tests and
+clippy pass. Private-terminal text and opened screenshots at widths 100 and 54
+confirm theorem labels and ordinary function labels. The private server was
+stopped. This bounded kind-data change adds no loops, cache or lifecycle owner;
+it does not warrant another performance comparison.
