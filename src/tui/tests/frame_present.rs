@@ -84,22 +84,34 @@ fn failed_complete_present_keeps_layout_and_press_replay_uncommitted() {
     let mut session = session(&fixture, 100);
     let previous_layout = session.frame.display.presented;
     let press = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+    let follower = Event::Key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
     session.frame.input.replay_after_present = Some(ReplayAfterPresent::Press(press.clone()));
+    session.frame.input.typeahead.push_back(follower.clone());
     let mut output = TestOutput::new();
     output.fail_flush = true;
 
     assert!(present(&mut session, &mut output).is_err());
-    assert_eq!(session.frame.display.presented.rects.total, previous_layout.rects.total);
+    assert_eq!(
+        session.frame.display.presented.rects.total,
+        previous_layout.rects.total
+    );
     assert!(session.frame.display.presenter.presented_serial().is_none());
-    let failed_witness = session.navigation
+    let failed_witness = session
+        .navigation
         .position_witness(session.navigation.app.frame_layout())
         .unwrap();
-    assert!(!session.frame.display.canvas.positions.current(&failed_witness));
+    assert!(!session
+        .frame
+        .display
+        .canvas
+        .positions
+        .current(&failed_witness));
     assert!(session.frame.input.deferred_event.is_none());
     assert!(matches!(
         session.frame.input.replay_after_present,
         Some(ReplayAfterPresent::Press(_))
     ));
+    assert_eq!(session.frame.input.typeahead.front(), Some(&follower));
     assert_eq!(output.marks, 0);
 }
 
@@ -108,7 +120,9 @@ fn successful_present_commits_layout_and_releases_ordinary_press() {
     let fixture = Fixture::new("frame-present-success");
     let mut session = session(&fixture, 100);
     let press = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+    let follower = Event::Key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
     session.frame.input.replay_after_present = Some(ReplayAfterPresent::Press(press.clone()));
+    session.frame.input.typeahead.push_back(follower.clone());
     let mut output = TestOutput::new();
 
     let outcome = present(&mut session, &mut output).unwrap();
@@ -117,6 +131,22 @@ fn successful_present_commits_layout_and_releases_ordinary_press() {
     assert_eq!(session.frame.display.presented.rects.total.width, 100);
     assert_eq!(session.frame.input.deferred_event, Some(press));
     assert!(session.frame.input.replay_after_present.is_none());
+    assert_eq!(session.frame.input.typeahead.front(), Some(&follower));
+    assert_eq!(
+        session.frame.input.take_input(None, None),
+        super::super::input_orchestration::InputChoice::Event {
+            event: Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+            from_deferred: true,
+        }
+    );
+    assert!(session.frame.input.release_typeahead_if(true));
+    assert_eq!(
+        session.frame.input.take_input(None, None),
+        super::super::input_orchestration::InputChoice::Event {
+            event: follower,
+            from_deferred: true,
+        }
+    );
     assert_eq!(output.marks, 1);
 }
 
@@ -155,7 +185,10 @@ fn captured_parked_link_is_consumed_only_after_its_origin_is_presented() {
         let accepted_layout = session.frame.display.presented;
         output.fail_flush = true;
         assert!(present(&mut session, &mut output).is_err());
-        assert_eq!(session.frame.display.presented.rects.total, accepted_layout.rects.total);
+        assert_eq!(
+            session.frame.display.presented.rects.total,
+            accepted_layout.rects.total
+        );
         assert!(session.frame.display.accepted_parked.is_empty());
         assert!(matches!(
             session.frame.input.replay_after_present,

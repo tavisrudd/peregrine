@@ -751,6 +751,12 @@ land saved marks of another snapshot by their saved line, with no rebasing.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+FrameInput admits existing deferred and held input without translating it into
+new terminal keys. Picker acceptance cancellation still distinguishes intentional
+terminal input from deferred replay. Readiness polls remain on both sides of
+presentation; the ordered idle-wait boundary does not change overlay precedence,
+selected versus displayed preview identity or after-present pointer admission.
+
 The shared =core/mouse-follow-link= pointer command follows document body and
 embedded breadcrumb links through the same activation path. Retained header facts
 carry the selected prepared revision and global target offset, preserving physical

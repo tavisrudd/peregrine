@@ -127,7 +127,11 @@ choom -n 1000 -- python3 scripts/header_link_check.py --binary CANDIDATE --provi
 
 Complete-frame regressions inject failed frame output and a later pointer-shape
 write failure through the shared output facet. They verify the different witness,
-layout and replay outcomes. Real preview pointer and inline picker checks cover
+layout and replay outcomes. Input arbitration regressions retain queued followers
+behind captured replay and original deferred command events; resize leaves an
+eventless continuation pending. Ordered-wait fixtures verify that preview readiness
+precedes notices and that controller backlog preserves a ready terminal turn.
+Real preview pointer and inline picker checks cover
 producer serials, retained origins, resize and terminal restoration at both widths.
 
 Run plain-PTY hover observers without inherited =TMUX= when the virtual-screen

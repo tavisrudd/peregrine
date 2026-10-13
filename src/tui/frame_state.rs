@@ -62,6 +62,71 @@ impl FrameInput {
         self.deferred_event.is_some() || self.deferred_command.is_some()
     }
 
+    /// Select and consume the next admitted input using the existing slots.
+    /// A resize is supplied only when no early event is ready, and it leaves
+    /// a deferred command and its paired event intact for the next turn.
+    pub(super) fn take_input(
+        &mut self,
+        early: Option<(Event, bool)>,
+        resize: Option<Event>,
+    ) -> super::input_orchestration::InputChoice {
+        let from_deferred = early
+            .as_ref()
+            .map_or(self.deferred_event.is_some(), |(_, deferred)| *deferred);
+        if let Some(event) = resize {
+            debug_assert!(early.is_none());
+            return super::input_orchestration::InputChoice::Event {
+                event,
+                from_deferred,
+            };
+        }
+        if let Some((event, from_deferred)) = early {
+            return super::input_orchestration::InputChoice::Event {
+                event,
+                from_deferred,
+            };
+        }
+        if let Some(command) = self.take_unkeyed_command() {
+            return super::input_orchestration::InputChoice::Named(command);
+        }
+        if let Some(event) = self.deferred_event.take() {
+            return super::input_orchestration::InputChoice::Event {
+                event,
+                from_deferred: true,
+            };
+        }
+        super::input_orchestration::InputChoice::ReadTerminal
+    }
+
+    /// Release one queued event only after the caller's readiness barriers
+    /// have cleared and no earlier deferred intent still owns the turn.
+    pub(super) fn release_typeahead_if(&mut self, ready: bool) -> bool {
+        if ready && !self.has_deferred_input() {
+            if let Some(event) = self.typeahead.pop_front() {
+                self.deferred_event = Some(event);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Deferred input wins over a new terminal read. An unkeyed command is
+    /// dispatched by `take_input`; while it is pending, do not poll at all.
+    pub(super) fn poll_input(
+        &mut self,
+        timeout: Duration,
+        mut poll: impl FnMut(Duration) -> io::Result<bool>,
+        mut read: impl FnMut() -> io::Result<Event>,
+    ) -> io::Result<Option<(Event, bool)>> {
+        if let Some(event) = self.deferred_event.take() {
+            return Ok(Some((event, true)));
+        }
+        if self.has_deferred_input() || !poll(timeout)? {
+            return Ok(None);
+        }
+        read().map(|event| Some((event, false)))
+    }
+
     pub(super) fn take_unkeyed_command(&mut self) -> Option<ViewCommand> {
         if self.deferred_event.is_none() {
             self.deferred_command.take()
@@ -6285,4 +6350,5 @@ mod tests {
     }
 
     include!("tests/frame_present.rs");
+    include!("tests/input_order.rs");
 }

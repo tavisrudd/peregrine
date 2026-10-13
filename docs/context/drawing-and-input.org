@@ -276,6 +276,12 @@ wake. Tree-only views and viewport previews always answer with point.
   FrameRuntime keeps explicit
   focus plus separate input, display and echo state. FrameInput owns the one
   overlay/minibuffer dispatch, keymap/prefix, held input and movement ramps.
+  Its input choice consumes the existing deferred slots with explicit provenance:
+  an early event, an eventless named continuation, its paired deferred event, or
+  a new terminal read. A physical or inline-region resize precedes an eventless
+  continuation without consuming it. Pacing and styling holds use the same
+  deferred-first poll operation; they do not read behind an eventless command.
+  Readiness releases one FIFO event only when all existing barriers have cleared.
   FrameDisplay owns requested size, last-presented layout, canvas/presenter and
   timing; only a successful present advances accepted mouse geometry.
   The selected-source styling hold clock belongs to FrameDisplay, with the same
@@ -759,13 +765,21 @@ wake. Tree-only views and viewport previews always answer with point.
   viewport stage plan as their keys. The shared mark-pop policy discards the
   landing marker before choosing local marks or cross-buffer history; staged
   ordinary pops keep their already resolved action.
-- =src/tui/input_orchestration.rs=: unchanged typeahead classification and cap,
+- =src/tui/input_orchestration.rs=: bounded input choices, ordered idle waits,
+  terminal read and resize admission, typeahead classification and cap,
   input/echo/repaint predicates, scroll burst collection, page/wheel ramps and
-  tail polling, plus active minor-mode and focus-transition adapters. Parent
-  aliases preserve existing callers and tests. Live deferred slots, held FIFO,
-  resize replay/coalescing, pace ownership, frame timing and run_core phase order
-  remain in =src/tui.rs= and =resize_events.rs=; this module owns no new queue
-  or policy.
+  active minor-mode and focus-transition adapters. FrameInput owns all live
+  deferred slots and the held FIFO. Waits borrow frame notices and window pace;
+  owner facts retain the existing preview, startup and entry poll intervals.
+  Controller backlog is queried after those waits so newly queued requests are
+  observed at the same site. A ready terminal event keeps its ordinary turn.
+  Deadline expiry returns to ordinary result collection, without a synthetic key.
+  Wheel-tail clipping has one implementation shared by idle and stage waits.
+  The runner retains phase order and all guarded publication sites on both sides
+  of presentation. Resize replay/coalescing remains in =resize_events.rs=.
+  Command and mouse adapters remain explicit; this module owns no second queue,
+  timer, scheduler or mutable session context. Warm input choice and idle waits
+  allocate nothing.
 - =src/tui/input_pace.rs=: =InputPace=, the window's one input pace tracker: motions
   (kind, direction, time) that frame pacing (including a previewing picker's
   30 frames a second during a fast run), resize coalescing, the page and

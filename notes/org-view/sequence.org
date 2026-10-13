@@ -106,7 +106,6 @@ The order below combines bounded extractions with their existing semantic
 prerequisites. Predecessor gates must pass before dependent work starts;
 parked ownership redesigns retain their current status.
 
-- [[file:../C537/index.org][C537]] — Assemble the runner from named phases and input arbitration; after C534, C535, C536, C362 and C141.
 
 
 ** 4. User requests and decided designs

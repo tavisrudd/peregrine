@@ -215,7 +215,12 @@ worker, hover-window or frame-notice authority moves into the helper.
 [[file:../C535/index.org][Complete-frame publication]] lends the existing frame
 owner and Navigation producers to one transaction. FrameDisplay retains accepted
 layout, canvas and parked proof; preview and entry producers retain their serial
-and row authorities. FrameInput retains replay and the held input queue. Output
+and row authorities. FrameInput retains replay and the held input queue. Its
+bounded input choice consumes the same deferred event and command slots,
+preserving the event's code,
+modifiers, kind and state. Readiness alone releases a FIFO follower; an eventless
+command prevents terminal polling until its own turn. The runner keeps physical
+resize admission, controller fairness and guarded publication in phase order. Output
 failure revokes unaccepted proof; post-commit pointer failure does not erase an
 already accepted frame. The transport retains terminal-region ownership.
 

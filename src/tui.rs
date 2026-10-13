@@ -200,7 +200,7 @@ use preparation::{
     fit_active_view, fit_shown_document, run_search_stage, spawn_view_update, stage_view_change,
 };
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, UiOutput};
-use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change};
+use resize_events::{coalesce_ready_resizes, resize_on_size_change};
 #[cfg(test)]
 use search_ui::line_result_rows as line_search_result_rows;
 use search_ui::{
@@ -3869,6 +3869,7 @@ fn run_core(
                 return Err(io::Error::other("provider initialization timed out"));
             }
         }
+        // Collect early owner readiness before fitting and frame admission.
         let visible_resource = runtime.navigation.visible_file_resource();
         runtime.file_monitor.reconcile(visible_resource.as_slice());
         let freshness = runtime.file_monitor.poll();
@@ -4055,20 +4056,17 @@ fn run_core(
             .entries
             .as_ref()
             .is_some_and(entry_view::EntryWindow::selection_pending);
-        if !launcher_opening
+        let held_input_ready = !launcher_opening
             && !selection_pending
             && !runtime.frame.display.initial_resource.pending()
             && runtime.navigation.pending_initial_source.is_none()
             && runtime.navigation.stage_wait.is_none()
             && runtime.frame.input.window_wait.is_none()
             && runtime.frame.input.pending_cursor.is_none()
-            && !runtime.frame.input.has_deferred_input()
             && !companion_view(&mut runtime.navigation)
                 .companion()
-                .is_some_and(|tree| tree.accepting)
-        {
-            runtime.frame.input.deferred_event = runtime.frame.input.typeahead.pop_front();
-        }
+                .is_some_and(|tree| tree.accepting);
+        runtime.frame.input.release_typeahead_if(held_input_ready);
         companion_view(&mut runtime.navigation).pointer_window(None);
         let window = runtime.frame.selection.selected();
         let focused = if companion_view(&mut runtime.navigation).tree_focused() {
@@ -4433,6 +4431,7 @@ fn run_core(
                 recent_files.push(active);
             }
         }
+        // Pacing may admit input; successful presentation alone commits replay.
         let mut early_event = None;
         if runtime.frame.display.redraw && !runtime.frame.display.initial_resource.pending() {
             let menu_active = runtime.frame.input.overlay.is_menu();
@@ -4507,11 +4506,11 @@ fn run_core(
             let remaining = frame_wait(frame_deadline, Instant::now());
             if !remaining.is_zero() {
                 let pacing = Instant::now();
-                if let Some(input) = runtime.frame.input.deferred_event.take() {
-                    early_event = Some((input, true));
-                } else if !runtime.frame.input.has_deferred_input() && key_input::poll(remaining)? {
-                    early_event = Some((key_input::read()?, false));
-                }
+                early_event =
+                    runtime
+                        .frame
+                        .input
+                        .poll_input(remaining, key_input::poll, key_input::read)?;
                 runtime.frame.display.timer.add_paced(pacing.elapsed());
             }
             // A divider drag moves the windows once per frame, to the
@@ -4556,13 +4555,12 @@ fn run_core(
                 };
             if window_held {
                 runtime.frame.display.timer.hold(Instant::now());
-                if let Some(input) = runtime.frame.input.deferred_event.take() {
-                    early_event = Some((input, true));
-                } else if runtime.frame.input.has_deferred_input() {
-                    // A named stage continuation takes its turn before held keys.
-                } else if key_input::poll(CODE_HOLD_POLL)? {
-                    early_event = Some((key_input::read()?, false));
-                } else {
+                early_event = runtime.frame.input.poll_input(
+                    CODE_HOLD_POLL,
+                    key_input::poll,
+                    key_input::read,
+                )?;
+                if early_event.is_none() && !runtime.frame.input.has_deferred_input() {
                     continue;
                 }
             }
@@ -4612,6 +4610,7 @@ fn run_core(
             // Nothing to draw: an input that changed nothing ends here.
             runtime.frame.display.timer = FrameTimer::default();
         }
+        // Admit at most one controller request after the presentation boundary.
         if let Some(service) = &mut runtime.frontend {
             if service.shutdown_ready() {
                 return Ok(crate::pick::Outcome::Cancelled);
@@ -4796,6 +4795,7 @@ fn run_core(
                 mode_updates_allowed = false;
             }
         }
+        // Late publication keeps its original input and deadline eligibility.
         let controller_backlog = runtime
             .frontend
             .as_ref()
@@ -5209,132 +5209,56 @@ fn run_core(
         if deadline_frame && !key_input::poll(Duration::ZERO)? {
             continue;
         }
-        // Preview workers publish through their channel without a terminal wake.
-        // Poll ready content before notice fade timers can hold up publication.
-        if runtime.navigation.source_view.is_none()
-            && runtime.navigation.app.link_preview_waiting()
-            && early_event.is_none()
-            && !runtime.frame.input.has_deferred_input()
-            && !key_input::poll(Duration::from_millis(1))?
-        {
-            continue;
-        }
+        // Result collection precedes notice waits and controller backlog retries.
         if early_event.is_none() && !runtime.frame.input.has_deferred_input() {
-            if let Some(due) = runtime.frame.input.which_key_due {
-                if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
-                    continue;
-                }
-            }
-            if let Some((_, Some(until))) = &runtime.frame.echo.notice {
-                let remaining = until.saturating_duration_since(Instant::now());
-                if remaining.is_zero()
-                    || !poll_before_scroll_tail(
-                        remaining.min(Duration::from_millis(100)),
-                        &runtime.frame.input.wheel_ramp,
-                        &runtime.navigation.pace,
-                    )?
-                {
-                    continue;
-                }
-            }
-            if let Some(notice) = &runtime.frame.echo.position_notice {
-                if !poll_before_scroll_tail(
-                    notice.until_next_phase(Instant::now()),
-                    &runtime.frame.input.wheel_ramp,
-                    &runtime.navigation.pace,
-                )? {
-                    continue;
-                }
-            }
-            if runtime.frame.echo.mtime_notice.is_some()
-                && !poll_before_scroll_tail(
-                    Duration::from_millis(100),
-                    &runtime.frame.input.wheel_ramp,
-                    &runtime.navigation.pace,
-                )?
-            {
-                continue;
-            }
-            if matches!(&runtime.frame.input.overlay, Overlay::FileInfo(info) if info.waiting())
-                && !key_input::poll(Duration::from_millis(30))?
-            {
+            let owners = input_orchestration::OwnerWaits {
+                link_preview: runtime.navigation.source_view.is_none()
+                    && runtime.navigation.app.link_preview_waiting(),
+                startup_buffers: runtime.navigation.startup_buffers.is_some(),
+            };
+            if !input_orchestration::wait_for_input(
+                &runtime.frame.input,
+                &runtime.frame.echo,
+                &runtime.navigation.pace,
+                owners,
+                key_input::poll,
+                || {
+                    let entries = runtime.navigation.app.entries.as_ref();
+                    (pending_entries.is_some()
+                        || entries.is_some_and(entry_view::EntryWindow::waiting))
+                    .then(|| {
+                        entries.map_or(
+                            Duration::from_millis(16),
+                            entry_view::EntryWindow::poll_interval,
+                        )
+                    })
+                },
+                || {
+                    runtime
+                        .frontend
+                        .as_ref()
+                        .is_some_and(frontend::Service::needs_poll)
+                },
+            )? {
                 continue;
             }
         }
-        if runtime.navigation.startup_buffers.is_some()
-            && early_event.is_none()
-            && !runtime.frame.input.has_deferred_input()
-            && !key_input::poll(Duration::from_millis(16))?
-        {
-            continue;
-        }
-        if (pending_entries.is_some()
-            || runtime
-                .navigation
-                .app
-                .entries
-                .as_ref()
-                .is_some_and(entry_view::EntryWindow::waiting))
-            && early_event.is_none()
-            && !runtime.frame.input.has_deferred_input()
-            && !key_input::poll(runtime.navigation.app.entries.as_ref().map_or(
-                Duration::from_millis(16),
-                entry_view::EntryWindow::poll_interval,
-            ))?
-        {
-            continue;
-        }
-        // Coalesced worker wakes are not a count of controller requests.
-        // Keep bounded one-request admission running while the queue is ready,
-        // while giving already available terminal input its normal turn.
-        if early_event.is_none()
-            && !runtime.frame.input.has_deferred_input()
-            && runtime
-                .frontend
-                .as_ref()
-                .is_some_and(|service| service.needs_poll())
-            && !key_input::poll(Duration::ZERO)?
-        {
-            continue;
-        }
-        let mut from_deferred = early_event.as_ref().map_or(
-            runtime.frame.input.deferred_event.is_some(),
-            |(_, deferred)| *deferred,
-        );
         let named_resize = if early_event.is_none()
             && runtime.frame.input.deferred_command.is_some()
             && runtime.frame.input.deferred_event.is_none()
-            && (winch.take() || output.region_changed())
         {
-            let (width, height) = output.size()?;
-            ((width as usize, height as usize)
-                != (
-                    runtime.frame.display.surface.width,
-                    runtime.frame.display.surface.height,
-                )
-                || output.region_changed())
-            .then_some(Event::Resize(width, height))
+            input_orchestration::resize_before_named(&winch, runtime.frame.display.surface, output)?
         } else {
             None
         };
-        let deferred_named = if early_event.is_none() && named_resize.is_none() {
-            runtime.frame.input.take_unkeyed_command()
-        } else {
-            None
-        };
-        from_deferred |= deferred_named.is_some();
-        let mut event_input = if let Some(resize) = named_resize {
-            Some(resize)
-        } else if deferred_named.is_some() {
-            None
-        } else {
-            Some(
-                if let Some(input) = early_event
-                    .map(|(event, _)| event)
-                    .or_else(|| runtime.frame.input.deferred_event.take())
-                {
-                    input
-                } else {
+        let (mut event_input, from_deferred, deferred_named) =
+            match runtime.frame.input.take_input(early_event, named_resize) {
+                input_orchestration::InputChoice::Event {
+                    event,
+                    from_deferred,
+                } => (Some(event), from_deferred, None),
+                input_orchestration::InputChoice::Named(command) => (None, true, Some(command)),
+                input_orchestration::InputChoice::ReadTerminal => {
                     let flash_due = runtime.navigation.source_view.as_ref().map_or_else(
                         || runtime.navigation.app.link_flash_deadline(),
                         SourceView::link_flash_deadline,
@@ -5353,38 +5277,24 @@ fn run_core(
                     .into_iter()
                     .flatten()
                     .min();
-                    if let Some(due) = flash_due {
-                        if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
-                            continue;
-                        }
-                    }
-                    if let Some(due) = runtime
+                    let wheel_due = runtime
                         .frame
                         .input
                         .wheel_ramp
-                        .tail_due(&runtime.navigation.pace)
-                    {
-                        if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
-                            continue;
-                        }
-                    }
-                    let resize = missed_resize(
+                        .tail_due(&runtime.navigation.pace);
+                    let Some(event) = input_orchestration::read_terminal(
                         &winch,
                         runtime.frame.display.surface,
-                        || key_input::poll(Duration::ZERO),
-                        || output.size(),
-                    )?;
-                    if let Some(resize) = resize {
-                        resize
-                    } else if output.region_changed() {
-                        let (width, height) = output.size()?;
-                        Event::Resize(width, height)
-                    } else {
-                        key_input::read()?
-                    }
-                },
-            )
-        };
+                        output,
+                        flash_due,
+                        wheel_due,
+                    )?
+                    else {
+                        continue;
+                    };
+                    (Some(event), false, None)
+                }
+            };
         let (mouse_target, cancelled_step, cancelled_mode_toggle, pending_redraw) =
             if let Some(mut input) = event_input.take() {
                 let terminal_changed = if matches!(input, Event::Resize(..)) && output.inline() {

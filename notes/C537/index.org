@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C537
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-requested C501 follow-up audit on C530; remaining TUI root boundary
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13267-169b-74c1-9527-bba5354f5740
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 12:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C537 — Assemble the runner from named phases and input arbitration
 #+date: 2026-10-12
@@ -58,10 +63,15 @@ comparison, warm-path allocation regressions and desktop/phone terminal checks
 with opened screenshots. Owner changes may update the C306 ledger and routing
 updates may touch AGENTS.md and performance.org.
 
-* TODO Assemble the runner from named phases and input arbitration
+* DONE Assemble the runner from named phases and input arbitration
 :PROPERTIES:
 :ID: org:01a13267-169b-74c1-9527-bba22b05d27b
 :ADDED: [2026-10-12 Mon 16:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 12:33] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Finish in two batches: extract input arbitration with ordering regressions; then
@@ -76,3 +86,144 @@ the monolith to session.rs or interaction.rs. Do not reactivate
 [[file:../C365/index.org][parked mouse-command redesign]], or implement C383/C405
 ownership changes as part of assembly. Stop when root coordinates named phases
 and each extracted behavior has one tested owner.
+
+** Runner boundary
+:PROPERTIES:
+:ID: org:01a136af-a2f4-7354-af34-16fa4f48c398
+:ADDED: [2026-10-13 Tue 12:14]
+:END:
+FrameInput selects the next input from its existing slots. It preserves an
+early event's provenance, consumes an eventless named continuation before new
+terminal input, and retains a command paired with its original key until key
+resolution. The unchanged readiness barriers release one held FIFO follower.
+Pacing and styling holds call the same deferred-first poll operation.
+
+The input orchestration module owns the ordered idle waits and terminal read
+boundary. A deadline returns to ordinary result collection; physical and inline
+region resize admission precedes an eventless continuation without consuming it.
+Entry discovery and controller backlog are queried at their original sites after
+preceding waits, because workers can change those facts while the loop waits.
+Wheel-tail clipping has one shared implementation.
+
+#+begin_example
+early owner collection and held-input release
+  -> pacing and styling hold
+  -> complete-frame presentation, authority commit and replay
+  -> one controller request and late guarded publication
+  -> ordered idle waits
+  -> FrameInput choice and terminal resize/read
+  -> completed-frame pointer routing and shared named-command dispatch
+#+end_example
+
+No input queue, timer, worker or feature state changes owner. Session admission
+retains stale-target and busy checks; Navigation retains stage and publication
+authority; frame presentation retains accepted geometry and captured replay.
+The remaining command and mouse adapters stay explicit rather than moving into
+a replacement monolith. Selected-slot and entry coordinator work remain on
+[[file:../C383/index.org][C383]] and [[file:../C405/index.org][C405]]; raw mouse
+command migration remains on [[file:../C365/index.org][C365]].
+
+** Verification
+:PROPERTIES:
+:ID: org:01a136af-a2f4-7354-af34-16f9228a88b8
+:ADDED: [2026-10-13 Tue 12:14]
+:END:
+Independent production review found no changed event, poll or publication order.
+The warm input-choice and idle-wait paths allocate nothing. Ordering regressions
+retain original key modifiers, kind and state, paired command consumption, FIFO
+followers and resize precedence. Existing presentation fixtures retain followers
+through failed output and admit captured replay before them after success.
+
+Workspace tests, formatting and Clippy pass. Core routes and controller startup,
+cancellation, disconnect and shutdown cases pass at desktop and phone widths.
+Arrow-motion checks pass with legacy and Kitty input at four and eight millisecond
+intervals. Private terminals exercise prefix menus, split/focus and source/Org
+refitting at both widths; opened screenshots confirm layout and clipping. The
+manual source preview was already prepared, so it does not independently prove a
+long cold-read hold; the ordering regressions establish that barrier contract.
+
+Retained frame checks match the control: scroll and Markdown stage cases have no
+findings and no unknown rows. Both Org stage arms retain the same 49 desktop and
+46 phone missing-current-line marker findings. Each desktop Org scroll arm also
+has one permitted held header; phone scroll has none. These are the existing
+observer limits, not a clean all-stage pass or a new regression.
+
+The raw terminal-wake checker passes 60 desktop overlaps but times out at phone
+width on both candidate and clean control because mode labels are clipped.
+[[file:../C538/index.org][Observer repair]] already owns this assertion. A disposable
+observer retains the query, visible mode label, numbered occurrence rows and
+no-later-input condition rather than requiring clipped words. Both retained arms
+pass 60 overlaps per width, terminal loss and SIGTERM cleanup with that observer.
+The repository checker remains unchanged for its separate repair card.
+
+*** Retained comparison
+:PROPERTIES:
+:ID: org:01a136b6-6b91-7541-b49c-6c8b291a8b8a
+:ADDED: [2026-10-13 Tue 12:21]
+:END:
+The predicted cost change was neutral: this boundary removes no terminal reads,
+worker polls or frame writes. The retained comparison agrees; it does not
+establish a speedup.
+
+The clean control is =38d3a06b=. Both release arms were retained with their test
+executables through =retain-bin.sh= using Rust 1.99.0 in the same target directory.
+The candidate contains this card's source changes; its manifest also names the
+foreign, unmodified-by-this-task =notes/C516/index.org=. The executable hashes
+are =5bcd69372e6d57b1bf68c1b70e35b982884bde24a9cb362a49d5eb2c8a38ba82=
+for control and =907ce12ca45f4eafc881598f9825fa9a32a700fbdcce754911ab22f183fb9dfa=
+for candidate.
+
+Six interleaved rounds on CPU 18 used six corpus path layouts, an A/A null,
+disabled address randomization and private built-in faces. Hardware counters
+were 100 percent enabled. Load average was 1.45 for print and 1.88–2.34 for
+picker rounds. Decorated print output matched at widths 100 and 54. Candidate
+instruction medians were 0.99873 and 0.99965 times control, within the control's
+layout spread; cycle ranges overlap and establish no gain.
+
+The frozen performance corpus hash is
+=31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=.
+The source scroll fixture is the root at =c6416e1d=, with hash
+=723e2431f1ac961454e3056d88a72538b79b30182898d6fe900add9092cdb268=.
+Arrow, page and wheel draw output matched on all three arms at 100×30 and 54×30.
+Median frame times remained about 25–33 microseconds. Sporadic cold frames over
+8 ms occurred on control, candidate and null; these are not a new budget claim.
+
+The real picker workload used 200 files, 100 lines per file and 30 Down keys at
+12 ms intervals. All arms coalesced 18 selections and showed 10 previews at
+both widths. Paired key-latency p95 ratios were 1.046 [0.907, 1.304] at desktop
+and 0.982 [0.776, 1.236] at phone width; corresponding null ranges were
+[0.962, 1.242] and [0.870, 1.214]. Listing and final-preview ranges also overlap
+the null. This terminal observation covers the real arbitration boundary; the
+print and source harnesses establish output and draw parity rather than its
+individual controller or visit cost. The comparison completed within the first
+hour of this card's active work.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a136a6-de67-7311-bc34-45c8e9f2fd98
+:ADDED: [2026-10-13 Tue 12:04]
+:END:
+2026-10-13. The prerequisites are complete on main. The current runner already
+uses the accepted bootstrap, complete-frame transaction and Navigation readiness
+operations. Its remaining input choice and repeated waits still inspect the
+frame's slots directly.
+
+The bounded finish plan retains two batches. The first puts provenance-preserving
+input choice and held FIFO release on FrameInput, with ordering regressions. The
+second names the ordered idle waits and terminal resize/read boundary at their
+existing call sites. Controller admission and guarded owner publication retain
+their current positions; they are not consolidated around presentation.
+
+Independent review confirms that moving the remaining command and mouse
+dispatcher wholesale, or borrowing every mutable session field through a new
+phase context, would obscure responsibilities. The endpoint is explicit phase
+boundaries over the accepted owners, rather than a root line-count target.
+The mouse-command migration and selected-slot and entry coordinator ownership
+remain on [[file:../C365/index.org][C365]], [[file:../C383/index.org][C383]] and
+[[file:../C405/index.org][C405]].
+
+This extraction removes no input events, worker polls or terminal writes. The
+predicted performance change is neutral: scalar choices and borrowed wait facts
+replace the same branches without a new allocation, queue or timer. Validation
+will compare retained arms after the two batches, with an A/A null, source draw
+parity and terminal input exercises.

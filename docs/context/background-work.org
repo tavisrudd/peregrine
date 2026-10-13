@@ -161,7 +161,8 @@ projection receiver -> provenance check -> compact window capture
   polling timeout; initial loading producers retain their existing polling policy.
 - =src/tui/visibility_dispatch.rs=: existing visibility stage waits and their
   one-time consumption, with named fold/cycle adapters. Navigation retains
-  the wait slot; run_core retains live FIFO/deferred input, adoption and holds.
+  the wait slot; FrameInput retains the live FIFO and deferred pair. The runner
+  retains adoption and readiness holds in their existing phase order.
   =PopMark= checks canonical fold state without refreshing the window projection,
   then resolves an eligible fold return to =UnfoldEntry= before entering that
   wait. Resize adoption replays the named unfold action and the existing post-fold

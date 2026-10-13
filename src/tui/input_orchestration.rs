@@ -1,7 +1,131 @@
 //! Existing input classification, burst ramps and focused-map adapters.
-//! The parent event loop retains live queues, phase order and state owners.
+//! FrameInput retains the live queues; the runner retains phase order.
 
 use super::*;
+
+/// Which source owns the next input turn. Keeping this choice explicit lets
+/// the runner preserve provenance while it arbitrates readiness and redraw.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum InputChoice {
+    Event { event: Event, from_deferred: bool },
+    Named(ViewCommand),
+    ReadTerminal,
+}
+
+/// Cold or asynchronous owners that need a bounded poll before terminal input.
+/// These are borrowed readiness facts, not additional jobs or queues.
+pub(super) struct OwnerWaits {
+    pub link_preview: bool,
+    pub startup_buffers: bool,
+}
+
+/// Preserve the ordered notice and owner waits after result collection. False
+/// returns to the loop so the relevant owner gets its ordinary guarded poll.
+pub(super) fn wait_for_input(
+    input: &frame_state::FrameInput,
+    echo: &frame_state::FrameEcho,
+    pace: &InputPace,
+    owners: OwnerWaits,
+    mut poll: impl FnMut(Duration) -> io::Result<bool>,
+    entry_ready: impl FnOnce() -> Option<Duration>,
+    controller_ready: impl FnOnce() -> bool,
+) -> io::Result<bool> {
+    let tail_wait = |wait| scroll_tail_wait(wait, &input.wheel_ramp, pace);
+    if owners.link_preview && !poll(Duration::from_millis(1))? {
+        return Ok(false);
+    }
+    if let Some(due) = input.which_key_due {
+        if !poll(due.saturating_duration_since(Instant::now()))? {
+            return Ok(false);
+        }
+    }
+    if let Some((_, Some(until))) = &echo.notice {
+        let remaining = until.saturating_duration_since(Instant::now());
+        if remaining.is_zero() || !poll(tail_wait(remaining.min(Duration::from_millis(100))))? {
+            return Ok(false);
+        }
+    }
+    if let Some(notice) = &echo.position_notice {
+        if !poll(tail_wait(notice.until_next_phase(Instant::now())))? {
+            return Ok(false);
+        }
+    }
+    if echo.mtime_notice.is_some() && !poll(tail_wait(Duration::from_millis(100)))? {
+        return Ok(false);
+    }
+    if matches!(&input.overlay, Overlay::FileInfo(info) if info.waiting())
+        && !poll(Duration::from_millis(30))?
+    {
+        return Ok(false);
+    }
+    if owners.startup_buffers && !poll(Duration::from_millis(16))? {
+        return Ok(false);
+    }
+    if let Some(interval) = entry_ready() {
+        if !poll(interval)? {
+            return Ok(false);
+        }
+    }
+    // A coalesced wake is not a count of requests. Give a ready terminal
+    // event its normal turn; otherwise admit another request next pass.
+    if controller_ready() && !poll(Duration::ZERO)? {
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+/// Physical or inline-region resize precedes an eventless continuation. The
+/// caller invokes this only while that command still owns the input turn.
+pub(super) fn resize_before_named(
+    winch: &resize_events::WinchFlag,
+    surface: ScreenSize,
+    output: &mut UiOutput,
+) -> io::Result<Option<Event>> {
+    if !winch.take() && !output.region_changed() {
+        return Ok(None);
+    }
+    let (width, height) = output.size()?;
+    Ok(
+        ((width as usize, height as usize) != (surface.width, surface.height)
+            || output.region_changed())
+        .then_some(Event::Resize(width, height)),
+    )
+}
+
+/// Read terminal input only after the frame has chosen that source. Deadline
+/// expiry returns to owner collection instead of fabricating an input event.
+pub(super) fn read_terminal(
+    winch: &resize_events::WinchFlag,
+    surface: ScreenSize,
+    output: &mut UiOutput,
+    flash_due: Option<Instant>,
+    wheel_due: Option<Instant>,
+) -> io::Result<Option<Event>> {
+    if let Some(due) = flash_due {
+        if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
+            return Ok(None);
+        }
+    }
+    if let Some(due) = wheel_due {
+        if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
+            return Ok(None);
+        }
+    }
+    let resize = resize_events::missed_resize(
+        winch,
+        surface,
+        || key_input::poll(Duration::ZERO),
+        || output.size(),
+    )?;
+    if let Some(resize) = resize {
+        Ok(Some(resize))
+    } else if output.region_changed() {
+        let (width, height) = output.size()?;
+        Ok(Some(Event::Resize(width, height)))
+    } else {
+        key_input::read().map(Some)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ScrollBurst {
@@ -185,10 +309,13 @@ pub(super) fn poll_before_scroll_tail(
     ramp: &WheelRamp,
     pace: &InputPace,
 ) -> io::Result<bool> {
-    let wait = ramp.tail_due(pace).map_or(wait, |due| {
+    key_input::poll(scroll_tail_wait(wait, ramp, pace))
+}
+
+fn scroll_tail_wait(wait: Duration, ramp: &WheelRamp, pace: &InputPace) -> Duration {
+    ramp.tail_due(pace).map_or(wait, |due| {
         wait.min(due.saturating_duration_since(Instant::now()))
-    });
-    key_input::poll(wait)
+    })
 }
 
 pub(super) fn collect_scroll_burst(
