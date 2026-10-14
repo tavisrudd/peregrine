@@ -25,7 +25,7 @@ host document from expanded includes or generated content. Survey answer mutatio
 adds local-file metadata requirements separately.
 
 * Modules
-=render::backlinks= is the worker-only, width-independent query for references
+[[file-rev:fe4facf1:src/render/backlinks.rs][render::backlinks]] is the worker-only, width-independent query for references
 to one prepared =<<name>>= or =\label{name}= sigil. It borrows the canonical
 prepared text and literal spans, uses the renderer's inline classification and
 bracket-target span rule, and returns ordered source-byte target ranges. The
