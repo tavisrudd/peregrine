@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C569
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User-requested follow-up to reopened C563 audit: typed motion publication limits, restricted animation exceptions, ownership boundaries and nonblocking keyboard/mouse interaction. User explicitly prioritizes the immediate highlight lag before this broader work.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13c31-24b7-75b1-aa71-1b371680407a
+:ADDED: [2026-10-14 Wed 13:53]
+:END:
+#+title: C569 — Typed interaction publication and nonblocking UI boundaries
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13c31-24b7-75b1-aa71-1b36894256b6
+:ADDED: [2026-10-14 Wed 13:53]
+:END:
+
+The user requested a broader audit after SSH scrolling exposed possible cursor
+and first-cell marker desynchronization. The immediate lag fix stays on
+[[file:../C563/index.org][C563]]. This follow-up owns the broader architecture and cleanup.
+
+The accepted invariant is at most one motion-driven render update per movement
+keystroke, with coalescing allowed and any number of cells in that update.
+Explicit fades are allowed, but animation must not provide an escape for a
+second movement update. No keystroke or mouse movement may block the UI thread.
+The user wants ownership and phase restrictions enforced through types where
+possible. Findings are in the
+[[id:org:01a13c2b-46d2-70c7-9543-dea92985069a][interaction publication audit]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13c31-24b7-75b1-aa71-1b35d3c3a593
+:ADDED: [2026-10-14 Wed 13:53]
+:END:
+
+Allowed paths are shared cursor/projection authority, input and frame scheduling,
+window and presenter contracts, animation ownership, terminal output and worker
+boundaries, generic prepared-input capabilities, affected mode adapters and tests,
+and owning architecture/context documents. Preserve one shared movement behavior
+and major-mode capabilities. No per-view implementation forks belong here.
+
+The gate requires typed preparation/publication boundaries and consumed movement
+commit authority; pointer hits remain bound to presented images. Animation permits
+are restricted to registered effects over a committed semantic snapshot. Runtime
+assertions count every motion publication against input while allowing coalescing;
+animation tests reject semantic movement or damage outside the registered effect.
+Input and terminal backpressure tests establish nonblocking UI behavior, and
+source input preparation avoids whole-file or long-prefix UI scans. Required
+checks, real-terminal checks and affected-path comparisons complete each bounded
+implementation slice.
+
+* TODO Typed interaction publication and nonblocking UI boundaries
+:PROPERTIES:
+:ID: org:01a13c31-24b7-75b1-aa71-1b34c806970c
+:ADDED: [2026-10-14 Wed 13:53]
+:END:
+
+Begin after the immediate highlight lag fix. Review the audit against current
+code and refine bounded slices before implementation. Separate producer-proved
+keyboard targets from presented pointer hits; resolve movement privately before
+publishing viewport, point, cursor and marker together. Keep a unique intent
+through continuations and consume publication authority once.
+
+Give animations a clock-issued, effect-scoped capability that cannot mutate
+navigation, movement identity or correspondence. Preserve the meaningful existing
+stage-owner and successful-output witness checks. Split immutable semantic paint
+inputs from mutable render scratch so painting cannot change navigation state.
+
+Make terminal submission nonblocking with bounded ownership of incomplete output,
+completion and failures. Restrict unbounded preparation to workers; UI capabilities
+consume prepared rows and indexed source proof. Record exact ownership, revisions,
+cancellation and replacement rules for each boundary, and update the ownership
+ledger alongside code. Do not infer an SSH regression's cause solely from static
+architecture findings or final-frame screenshots.

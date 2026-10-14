@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C563
 :LANE:     org-view
-:TODO_STATE: DONE
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request after C562: remove header background and limit buffer hl-line background to first cell because real cursor now shows point
 :CREATED_BY: gpt-6.1-sol-medium
@@ -16,6 +16,10 @@
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 - Card state STARTED → DONE [2026-10-14 Wed 11:14]
   Note: Headers are unfilled and buffer markers cover one cell; shared selection and pulse behavior verified, with release comparison and terminal checks passing.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state DONE → STARTED [2026-10-14 Wed 13:33]
+  Note: User reports SSH scrolling jank and cursor/first-cell highlight desynchronization; review single-movement render ordering and ensure one changed-cell update.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -45,6 +49,12 @@ Allowed paths: shared faces, current-line and pulse behavior, their document
 and source adapters, affected tests and observers, README, relevant context and
 design documents, this card, and the user's configured header background
 settings in =~/.config/org-view/faces.toml=.
+
+Reopened scope is the immediate SSH highlight lag and cursor synchronization
+issue: shared presenter/canvas behavior and targeted event/output regressions.
+The user reports the issue even when the viewport does not change. Broader
+publication ownership, type-system enforcement and nonblocking UI cleanup are
+tracked separately on [[file:../C569/index.org][C569]].
 
 Gate: first-cell active/inactive buffer indicators with unchanged text and
 cursor; full-row tree/list/search selections; correct pulse fade underlay;
@@ -110,3 +120,33 @@ The comparison is reproducible with =scripts/bench_ab.py= against the control
 revision and this implementation commit, using the committed performance Org
 and agent-guide Markdown corpora, six rounds and layouts, no synthetic blocks,
 and retained test binaries for six source-scroll rounds at both widths.
+
+* TODO Highlight and cursor synchronization
+:PROPERTIES:
+:ID: org:01a13c21-d961-7134-95ce-c0c97fc1c218
+:ADDED: [2026-10-14 Wed 13:36]
+:END:
+The user prioritizes the immediate first-cell highlight lag before the broader
+architecture work. Reproduce movement output under fragmented delivery and
+check both synchronized and synchronization-ignoring terminal replay. Every
+visible content cursor must agree with its marker throughout delivery. One
+in-viewport movement key must produce at most one immediate motion update;
+coalescing is allowed, and registered footer fades remain a separate exception.
+
+The shared presenter currently leaves the real cursor visible while row output
+moves it to paint positions, restoring point only at the transaction end.
+Completed-frame observations cannot expose those intermediate positions. Test
+that boundary before choosing a targeted fix, and retain a failing-before,
+passing-after assertion. Keep cursor-only and already-hidden cursor behavior,
+selections, marker extents, desktop/phone widths and normal scrolling intact.
+
+The historical full-row control and first-cell implementation both emit one
+immediate in-viewport motion frame and the same footer fade sequence. The
+first-cell implementation changes fewer cells. No completed-frame cursor/marker
+mismatch was observed, so an additional marker timer is not an established cause.
+
+Broader audit findings and the accepted ownership/type constraints are preserved
+on [[file:../C569/index.org][C569]] and in its
+[[id:org:01a13c2b-46d2-70c7-9543-dea92985069a][audit report]]. The user authorizes this focused code fix after the pending
+working-tree changes are handled. Full cursor continuation and transport
+ownership redesigns remain on the follow-up card.

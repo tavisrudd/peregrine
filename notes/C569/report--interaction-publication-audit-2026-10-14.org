@@ -1,0 +1,242 @@
+#+title: Interaction publication and input-boundary audit
+#+date: 2026-10-14
+
+* Scope and evidence
+:PROPERTIES:
+:ID: org:01a13c2b-46d2-70c7-9543-dea92985069a
+:ADDED: [2026-10-14 Wed 13:47]
+:END:
+This is a read-only audit requested before another merge. No implementation
+change or new test suite has been made. Static findings describe the code at
+=113f3b3f=; terminal observations compare the retained pre-marker revision
+=85f3c9ea= with the implementation subsequently committed as =f99308fc=.
+The intervening link-base change does not alter these publication paths.
+
+The user requires at most one motion-driven render update per movement
+keystroke. One update may change many cells; coalescing may combine keys into
+fewer updates. Explicit fades are an exception, with restricted ownership and
+allowed effects. They cannot provide an alternative publication path for a
+second movement update. Keystrokes and mouse movement must not block the UI
+interaction thread.
+
+Tiny unlinked Org, Markdown and source fixtures were observed at widths 100 and
+54. Every synchronized terminal transaction was recorded, including empty
+transactions and the idle interval after input. Isolated in-viewport keys,
+rapid batches, paced bursts and mouse movement were exercised. The historical
+comparison used an isolated Down followed by 2.2 seconds of idle capture.
+These observations concern completed application updates; they do not prove
+what an SSH client displays while receiving a partially delivered update.
+
+* Confirmed publication paths
+:PROPERTIES:
+:ID: org:01a13c2b-46d2-70c7-9543-dea8c7de98af
+:ADDED: [2026-10-14 Wed 13:47]
+:END:
+** Cursor continuation
+:PROPERTIES:
+:ID: org:01a13c2b-46d2-70c7-9543-dea7801a9af9
+:ADDED: [2026-10-14 Wed 13:47]
+:END:
+The [[file-rev:113f3b3f:src/tui/cursor_dispatch.rs][cursor dispatcher]] handles =NeedRows= and =NeedColumns= by revealing
+new geometry without installing the destination point. The event loop
+[[file-rev:113f3b3f:src/tui.rs][presents that geometry before replaying the command]], which then installs
+point and requests another frame. Long-word movement can repeat the process.
+
+This is an intentional consequence of using successfully presented cells to
+prove the next keyboard stop. It explains multiple publications for edge
+movement and horizontal reveals, including the new physical-line =C-a=/=C-e=
+path. Its one-pan regression does not assert one terminal publication.
+Keyboard source correctness and pointer hits on an actually presented image
+currently depend on the same authority boundary. That encourages presentation
+as a preparation step instead of resolving an entire movement before publishing.
+
+The unchanged-viewport case did not reproduce this path: the observed isolated
+moves produced exactly one motion update, with cursor and marker aligned.
+The reported SSH regression therefore remains unexplained by an extra motion
+transaction in the captured small-fixture cases.
+
+** Animation and empty transactions
+:PROPERTIES:
+:ID: org:01a13c2b-46d2-70c7-9543-dea69fe21e80
+:ADDED: [2026-10-14 Wed 13:47]
+:END:
+One isolated Org or Markdown movement produces one immediate movement update,
+then 13 footer-only position-notice fade updates. The historical full-row
+version produces the same sequence. Each fade restores the terminal cursor,
+although point is unchanged. The marker and cursor agree in every completed
+frame. These fades are an explicit user-approved exception, not duplicate
+movement updates.
+
+The relevant owners are the
+[[file-rev:113f3b3f:src/tui/position_notice.rs][position notice clock]] and
+[[file-rev:113f3b3f:src/tui/presenter.rs][terminal presenter]]. The old immediate frame changes 103 cells at desktop
+width and 57 at phone width; the first-cell version changes five in both cases.
+The change reduces damage rather than adding a separate marker paint phase.
+
+Source movement produces one changed transaction and a later empty transaction
+in these fixtures. The presenter emits synchronized-update controls and flushes
+even when cell damage and cursor change are both absent. This is unnecessary
+transport work, but the observation does not show a second visible marker update.
+
+** Preview publication
+:PROPERTIES:
+:ID: org:01a13c2b-46d2-70c7-9543-dea5b9dce03f
+:ADDED: [2026-10-14 Wed 13:47]
+:END:
+A staged fold preview may display its selected-line indicator while the
+[[file-rev:113f3b3f:src/tui.rs][document cursor adapter]] deliberately returns no content cursor for a
+viewport preview. The [[file-rev:113f3b3f:src/tui/document_view/paint.rs][preview painter]] therefore publishes a different kind of
+image from a resolved interactive movement frame. This is another explicit
+intermediate state that needs a separate contract; it is not evidence for an
+ordinary in-viewport cursor movement bug.
+
+* Ownership and boundary findings
+:PROPERTIES:
+:ID: org:01a13c2b-46d2-70c7-9543-dea4ed60ff63
+:ADDED: [2026-10-14 Wed 13:47]
+:END:
+The [[file-rev:113f3b3f:src/tui/frame_state.rs][frame display]] exposes a shared =redraw: bool=. Input, worker results,
+header deadlines, notices and pulses all request work through that flag. It
+retains neither an interaction identity nor an authorized render cause, so the
+presenter cannot enforce a movement budget or distinguish a permitted fade from
+an unrelated second movement publication.
+
+The [[file-rev:113f3b3f:src/tui/frame_present.rs][presentation boundary]] borrows mutable navigation and frame runtime.
+The [[file-rev:113f3b3f:src/tui/window.rs][window painting interface]] also admits mutable views. Preparation,
+cursor reconciliation, cache work and semantic state can therefore share one
+call path instead of being separated by a ready-to-paint type. For example,
+[[file-rev:113f3b3f:src/tui/current_line.rs][current-line eligibility]] records activation while deciding a frame.
+This is a structural risk, not a demonstrated second marker timer.
+
+A specific suspected source cursor-ordering race was checked and rejected:
+current =SourceView::draw_in= prepares projection and horizontal reveal before
+=draw_windows= captures the cursor request. The audit must preserve that ordering.
+
+There are useful existing boundaries. Stage adoption validates owner, resource
+and captured geometry before installation, then restarts the event loop so
+waiting commands can run before painting. The frame presenter publishes pointer
+and correspondence witnesses after successful output. Those checks protect
+freshness and failed-write admission, but do not constrain publications per intent.
+
+Warm output leaves the terminal cursor visible while row encoders issue cursor
+position commands, then restores point inside the synchronized update. Completed
+frame capture cannot establish whether partial delivery is visually atomic on
+an SSH client. This is a transport hypothesis requiring a separate fragmented
+output observation, not a proven cause of the reported jank.
+
+* Input-thread work
+:PROPERTIES:
+:ID: org:01a13c2b-46d2-70c7-9543-dea3f0894268
+:ADDED: [2026-10-14 Wed 13:47]
+:END:
+The [[file-rev:113f3b3f:src/tui/source_view.rs][source window]] contains confirmed line- or document-proportional UI work:
+
+- Wheel and page movement call =set_window_rows=, then =set_source_column=.
+  The latter scans from the physical line start with =char_indices().nth()=,
+  even for a distant wrapped continuation whose projection already has proof.
+- Source query edits call =refresh_search= and rebuild matches synchronously
+  through =SourceSearchRows= with =permit: None=. The corpus can also invoke
+  literal-line preparation while rebuilding.
+- Painting can clone and project an entire newly styled physical line up to
+  64 KiB synchronously. Only larger lines use the styling worker.
+- The fallback source column calculation counts the prefix from physical BOL.
+  A click that captures a mark can reach this path when its bounded cache is absent.
+- Wrapped comment-link painting can clone targets for the physical line before
+  clipping them to the visible continuation.
+
+The presenter also performs synchronous =write_all= and =flush= on the same
+thread as the event loop. =FrameOutput: Write= and the direct stdout or buffered
+terminal-file transport do not provide a nonblocking contract. Backpressured
+terminal output can therefore hold the UI thread even when event handlers are
+fast. Nonblocking flags in the hangup watcher apply to its pipe, not to terminal
+output. This is a transport boundary finding, not an observed SSH stall in the
+local capture.
+
+Worker job cancellation is a useful contrasting boundary: dropping a job sets
+its cancellation flag without joining. Normal UI result polling is nonblocking;
+child reaping and service shutdown waits belong to workers rather than the
+UI job-handle drop path.
+
+These are code-path findings; the small-fixture mouse experiment did not show a
+long stall. Movement after 100 queued mouse events responded locally within
+0.31 to 0.76 milliseconds. That result does not establish a bound for large
+lines, large files, remote transport or arbitrary link targets.
+
+Optional worker permission and broad mutable view access make these escapes
+possible: the same preparation APIs can be called from UI and worker contexts.
+A marker-only optimization would leave that ownership problem in place.
+
+* Type boundary direction
+:PROPERTIES:
+:ID: org:01a13c2b-46d2-70c7-9543-dea245cc16cb
+:ADDED: [2026-10-14 Wed 13:47]
+:END:
+These are proposed constraints, not an implemented design.
+
+| Phase       | Owner                | Required restriction                                                    |
+|-------------+----------------------+-------------------------------------------------------------------------|
+| Input       | Interaction owner    | Issues a unique movement identity; replay retains that identity.        |
+| Preparation | Worker or bounded UI | Produces revision-tagged projection and destination proof.              |
+| Ready frame | Frame coordinator    | Captures immutable viewport, point, marker and cursor together.         |
+| Publication | Presenter            | Consumes one non-cloneable movement commit permit.                      |
+| Animation   | Animation owner      | Receives a bounded tick permit over an already committed base snapshot. |
+
+Separate a producer-proved keyboard destination from a hit on an actually
+presented terminal image. A keyboard movement should be resolvable against a
+prepared projection without first publishing that projection. Pointer events
+must retain the stronger presented-image authority.
+
+A ready frame should be constructible only after movement, source proof and
+cursor/marker placement are resolved. Painting reads an immutable semantic
+snapshot, with mutable render scratch lent separately. Lower layers cannot
+change point or geometry during painting or directly request publication.
+
+A movement commit consumes its permit. Coalescing consumes several input intents
+into one batch; continuations cannot mint a fresh intent. The terminal writer
+retains an unfinished transaction during partial output rather than creating a
+new semantic frame to finish it.
+
+Animation is a restricted capability, not a public cause label. Only registered
+animation owners receive clock-issued ticks for their own effect and region.
+A fade may alter its declared visual patch, including disappearance, while
+point, viewport, marker selection, cursor ownership and projection revision
+remain fixed. A landing pulse composes its permitted style span over that same
+base snapshot. An animation owner cannot access movement replay, mutate
+navigation or obtain a movement publication permit. This prevents a second
+movement frame from being relabeled as animation.
+
+Terminal transport needs a nonblocking submission boundary that retains the
+pending frame and its publication authority until successful output completion.
+The UI must not own a generic blocking terminal writer. A bounded writer or
+nonblocking pending-output owner can report completion without moving accepted
+witnesses ahead of terminal output. Partial output, cancellation and cleanup
+must have explicit ownership rather than hiding a blocking flush in submission.
+
+Require worker permission for unbounded preparation. UI-facing capabilities
+should expose prepared, bounded rows and indexed source positions rather than
+whole-resource scans. Rust types can restrict capabilities and legal phase
+transitions; runtime tests must still check work bounds and terminal behavior.
+
+* Assertions and limits
+:PROPERTIES:
+:ID: org:01a13c2b-46d2-70c7-9543-dea136af6601
+:ADDED: [2026-10-14 Wed 13:47]
+:END:
+The missing assertion is causal: accepted motion publications must not exceed
+movement inputs, with explicit coalescing and one consumed publication permit
+per intent or batch. Count every completed update rather than only final state.
+For each active-content movement frame, cursor and marker must derive from the
+same accepted point and projection generation.
+
+Animation checks use a separate restricted permit. Compare each animation
+update against its committed base: semantic state and correspondence must remain
+unchanged, and all visual damage must fall within its registered effect. A
+second movement update cannot pass merely by declaring itself an animation.
+Empty transactions are tracked separately from changed-cell and cursor-only
+updates. Partial delivery needs a transport-level visibility test as well.
+
+No ordinary in-viewport duplicate motion update or completed-frame cursor/marker
+mismatch was observed. The confirmed continuation and UI-work findings warrant
+attention, but do not yet establish the root cause of the SSH-only symptom.
+The next implementation decision follows the user's requested merge; this audit
+does not authorize or start an implementation change.
