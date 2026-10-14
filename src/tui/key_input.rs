@@ -124,6 +124,35 @@ pub(super) fn use_terminal_input(tty: &std::fs::File) -> io::Result<()> {
     Ok(())
 }
 
+/// Darwin has no `pipe2` binding: configure both ends before publishing them.
+/// Owned descriptors close automatically if any setup operation fails.
+#[cfg(any(target_vendor = "apple", test))]
+fn darwin_hangup_pipe() -> io::Result<[std::os::fd::RawFd; 2]> {
+    use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
+
+    let mut ends = [-1; 2];
+    // SAFETY: `ends` has room for the two descriptors `pipe` writes.
+    if unsafe { libc::pipe(ends.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: a successful `pipe` returns two new, uniquely owned descriptors.
+    let ends = ends.map(|fd| unsafe { OwnedFd::from_raw_fd(fd) });
+    for end in &ends {
+        let fd = end.as_raw_fd();
+        for (get, set, flag) in [
+            (libc::F_GETFD, libc::F_SETFD, libc::FD_CLOEXEC),
+            (libc::F_GETFL, libc::F_SETFL, libc::O_NONBLOCK),
+        ] {
+            // SAFETY: `fd` is open and these commands take integer arguments.
+            let flags = unsafe { libc::fcntl(fd, get) };
+            if flags < 0 || unsafe { libc::fcntl(fd, set, flags | flag) } < 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+    }
+    Ok(ends.map(IntoRawFd::into_raw_fd))
+}
+
 /// Watch the terminal on standard input for a hangup (tmux killed, an SSH
 /// connection dropped) and make the input functions here report it.
 ///
@@ -145,11 +174,20 @@ pub(super) fn watch_for_hangup() {
     }
     // An empty pipe whose write end stays open (and so is never read as
     // end of file). Made now, not in the watcher.
-    let mut ends = [-1; 2];
-    // SAFETY: `ends` has room for the two descriptors `pipe2` writes.
-    if unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } != 0 {
-        return;
-    }
+    #[cfg(target_vendor = "apple")]
+    let ends = match darwin_hangup_pipe() {
+        Ok(ends) => ends,
+        Err(_) => return,
+    };
+    #[cfg(not(target_vendor = "apple"))]
+    let ends = {
+        let mut ends = [-1; 2];
+        // SAFETY: `ends` has room for the two descriptors `pipe2` writes.
+        if unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } != 0 {
+            return;
+        }
+        ends
+    };
     let [failing, writer] = ends;
     let spawned = std::thread::Builder::new()
         .name("ov-terminal-watch".into())
@@ -383,6 +421,34 @@ impl Decoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn darwin_pipe_flags_and_empty_read() {
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+        let ends = darwin_hangup_pipe().unwrap();
+        // SAFETY: the helper transfers two uniquely owned descriptors.
+        let ends = ends.map(|fd| unsafe { OwnedFd::from_raw_fd(fd) });
+        for end in &ends {
+            // SAFETY: the owned descriptor is open; these commands inspect flags.
+            unsafe {
+                assert_ne!(
+                    libc::fcntl(end.as_raw_fd(), libc::F_GETFD) & libc::FD_CLOEXEC,
+                    0
+                );
+                assert_ne!(
+                    libc::fcntl(end.as_raw_fd(), libc::F_GETFL) & libc::O_NONBLOCK,
+                    0
+                );
+            }
+        }
+        let mut byte = 0u8;
+        // SAFETY: the read end is open and `byte` is writable for one byte.
+        assert_eq!(
+            unsafe { libc::read(ends[0].as_raw_fd(), (&mut byte as *mut u8).cast(), 1) },
+            -1
+        );
+        assert_eq!(io::Error::last_os_error().kind(), io::ErrorKind::WouldBlock);
+    }
 
     /// Events that are all ready at once, as one terminal read delivers them.
     struct Script(VecDeque<Event>);

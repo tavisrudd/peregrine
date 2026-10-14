@@ -636,7 +636,7 @@ mod tests {
         use std::os::fd::FromRawFd;
         let mut master = -1;
         let mut slave = -1;
-        let size = libc::winsize {
+        let mut size = libc::winsize {
             ws_row: height,
             ws_col: width,
             ws_xpixel: 0,
@@ -650,8 +650,8 @@ mod tests {
                     &mut master,
                     &mut slave,
                     std::ptr::null_mut(),
-                    std::ptr::null(),
-                    &size,
+                    std::ptr::null_mut(),
+                    &mut size,
                 )
             },
             0

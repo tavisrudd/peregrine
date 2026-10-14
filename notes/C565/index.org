@@ -1,0 +1,140 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C565
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: macOS build fails at libc::pipe2 in src/tui/key_input.rs; src/loading.rs also emits three unused-variable warnings
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13bef-82da-7973-9768-623ce0ad37a7
+:ID: org:01a13bef-f65e-72e7-a390-7c80419a480d
+:ADDED: [2026-10-14 Wed 12:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 12:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13bef-82da-7973-9768-623ce0ad37a7
+- Card state STARTED → TODO [2026-10-14 Wed 12:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13bef-82da-7973-9768-623ce0ad37a7
+- Card state TODO → STARTED [2026-10-14 Wed 12:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13bef-82da-7973-9768-623ce0ad37a7
+:END:
+#+title: C565 — Make org-view portable to macOS
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13bef-f65e-72e7-a390-7c7f70bb012a
+:ADDED: [2026-10-14 Wed 12:42]
+:END:
+
+The user requests macOS portability, starting with a compiler error in
+[[file-rev:f20cb29a:src/tui/key_input.rs][watch_for_hangup]]: macOS libc does
+not expose =pipe2=. The failure came from a raw =cargo build= on a
+case-sensitive volume, not from Nix or the guarded build wrapper. The subsequent
+=nix profile add .= build also failed with E0425 and the same three
+unused-variable warnings. The Nix log excerpt reports one compilation error,
+consistent with the =pipe2= blocker; it does not include the error location.
+Both reported build attempts stopped before runtime validation.
+
+The supplied output also includes three unused-variable warnings in
+[[file-rev:f20cb29a:src/loading.rs][attach_origin]] and a tree-sitter-lean4
+compiler warning. Warning cleanup and clippy belong to a separate task;
+this card addresses errors and blockers only.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13bef-f65e-72e7-a390-7c7edfd3a77d
+:ADDED: [2026-10-14 Wed 12:42]
+:END:
+
+Start with terminal hangup pipe creation, then address additional reproducible
+macOS build or runtime blockers. Allowed paths are the affected platform APIs,
+build and launch scripts, their regression coverage, and their owning docs.
+Keep Linux behavior intact and use shared behavior with small platform-specific
+primitives. Do not add per-view implementations.
+
+Acceptance requires a successful native macOS build and launch, including
+terminal input and hangup cleanup, plus Linux regression coverage for changed
+behavior. Record which macOS architecture was tested and any remaining blocker.
+Cross-compilation alone does not establish terminal behavior. Follow the area
+context, performance and UI verification rules when implementing. Clippy and
+warning cleanup are deferred by explicit user instruction.
+
+* TODO macOS terminal pipe blocker
+:PROPERTIES:
+:ID: org:01a13bef-f65e-72e7-a390-7c7d049d6f3c
+:ADDED: [2026-10-14 Wed 12:42]
+:END:
+
+The Darwin conditional path uses =pipe= plus checked =fcntl= calls, with
+owned descriptors for setup cleanup.
+The Linux path retains =pipe2=. The Linux build, workspace tests and the
+pipe flag / empty-read regression pass. Terminal-loss and SIGTERM cleanup
+checks pass at 100 and 54 columns. Native macOS terminal behavior remains
+unverified. Warning cleanup and clippy are deferred.
+
+Replace or platform-gate =libc::pipe2= while preserving the empty pipe's
+nonblocking reads, close-on-exec descriptors and cleanup on setup failure.
+The compiler's suggested =pipe= substitution is incomplete: =pipe= takes only
+the descriptor array and does not set these flags. Verify both descriptor
+flags and the hangup behavior on macOS and Linux.
+
+Research supports a =pipe= plus =fcntl= fallback for the affected macOS
+build. Apple's [[https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/pipe.2.html][pipe manual]] documents the one-argument call, and its
+[[https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/fcntl.2.html][fcntl manual]] documents nonblocking and close-on-exec controls. For each
+end, preserve existing flags with =F_GETFL= / =F_SETFL= plus =O_NONBLOCK=,
+and =F_GETFD= / =F_SETFD= plus =FD_CLOEXEC=. =O_CLOEXEC= is a creation
+flag, not the value to pass to =F_SETFD=. Own both descriptors immediately
+and close them on every setup failure. Keep the writer alive while the empty
+read end substitutes for stdin, so reads return =WouldBlock= rather than EOF.
+
+There is a platform-version distinction: Apple's current
+[[https://github.com/apple/swift-system/blob/main/Sources/System/FileOperations.swift][Swift System implementation]] marks its =pipe2= overload as requiring
+macOS 27.0. The current [[https://github.com/rust-lang/libc/blob/main/src/unix/bsd/apple/mod.rs][Rust Apple libc bindings]] contain no =pipe2=
+declaration. A libc upgrade alone is therefore not an established fix.
+
+The fallback does not set close-on-exec atomically with pipe creation.
+[[https://pubs.opengroup.org/onlinepubs/9799919799/functions/pipe.html][POSIX pipe documentation]] explains that =pipe2= sets it atomically to avoid
+inheritance races with concurrent process creation. Before implementation,
+check the startup ordering and child-spawn paths; the fallback must finish
+before another thread can launch a child, or share synchronization with those
+launches. Retain atomic creation on platforms that expose =pipe2=.
+
+A higher-level candidate is [[https://doc.rust-lang.org/std/io/fn.pipe.html][std::io::pipe]], stable since Rust 1.87;
+the repository's Rust minimum is 1.95. Its handles own the descriptors and
+support =AsRawFd= on Unix, but reads block by default. It still requires
+nonblocking configuration and inspection of its macOS close-on-exec handling
+before choosing it over a small platform primitive.
+
+* TODO Remaining macOS blockers
+:PROPERTIES:
+:ID: org:01a13bf1-584b-70d2-bdd7-95f3c5ffa7c2
+:ADDED: [2026-10-14 Wed 12:43]
+:END:
+Cross-checking all workspace targets for both =aarch64-apple-darwin= and
+=x86_64-apple-darwin= found a test-build blocker in
+[[file-rev:f20cb29a:src/tui/presenter.rs][terminal_pair]]: Darwin's =openpty=
+requires mutable termios and winsize pointers. The fixture now supplies
+compatible pointers on both platforms, and its Linux regression suite passes.
+Both cross-checks pass with the pinned Rust 1.99 toolchain and Zig 0.16 C
+compiler. The full Apple Silicon cross-build also compiles and links a Mach-O arm64
+executable. Link validation used Clang and LLVM LLD 21.1.8, the macOS 14.4 SDK
+and Darwin libiconv supplied by Nix. The temporary Zig C compiler was configured
+to omit its automatic undefined-behavior sanitizer instrumentation; native
+macOS builds do not use that temporary compiler setup. These checks establish
+compilation and linking, not native macOS runtime behavior.
+
+The combined Linux terminal-wake harness's narrow query case timed out while
+its status text was clipped. The dedicated terminal-loss and signal-cleanup
+cases pass at both widths; the query assertion is outside this portability fix.
+
+Rebuild and launch on macOS after the first fix. Resolve additional errors or
+runtime blockers within the portability scope and record native validation.
+Inspect Linux-specific build helpers before relying on them: the current
+[[file-rev:f20cb29a:scripts/guarded-cargo][build wrapper]] uses =flock= and
+=/proc/meminfo=. Stop at the successful build and runtime gate; do not broaden
+this task into warning cleanup or general tooling improvements.
