@@ -2196,8 +2196,10 @@ text), or right after a letter or digit; it ends at whitespace, `<`, `>`, `"`,
 An Org property drawer may declare `:BASE-DIRECTORY: DIRECTORY`. Relative
 `file:` and `file-rev:` links in that node and its descendants use this directory;
 a nested declaration overrides it. Relative directory values resolve from the
-inherited directory, or from the resource's working directory or source file's
-parent when no ancestor declares one. A property drawer before the first heading
+inherited directory, or from the declaring source's captured working directory
+or file parent when no ancestor declares one. Included links do not rebase an
+ancestor declaration against their own member file. An absolute child declaration
+replaces its ancestors, including an invalid ancestor value. A property drawer before the first heading
 applies throughout the document. `~/` directory values expand the home directory.
 Empty or invalid directory values report a link error. Relative values also
 require a known absolute working directory or source path.
@@ -2207,7 +2209,9 @@ usual behavior. The directory changes only authored file paths: revision and
 selector spelling, provider authority, physical source positions and editor
 handoff origins remain unchanged. Property examples in literal blocks are inert.
 Following and passive preview use the same inherited directory, including in
-stdin and generated documents.
+stdin and generated documents. A local base directory containing `::` remains a
+path, separate from the link selector. Controller and external-editor routes
+that accept only link text report an explicit error for such a path.
 
 #### file-rev links
 

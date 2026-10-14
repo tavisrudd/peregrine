@@ -117,3 +117,62 @@ all cost to this feature.
 
 Retain and compare the committed candidate, deploy committed main, then verify
 installed c/ov navigation.
+
+* DONE Link-base boundary remediation
+:PROPERTIES:
+:ID: org:01a13c5e-af4f-772a-9728-8dcf53b3649e
+:ADDED: [2026-10-14 Wed 14:43]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-14 Wed 14:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- State "DONE"       from "STARTED" [2026-10-14 Wed 15:09] \\
+  Prepared typed targets; isolated and combined checks, real-terminal regressions, ownership review and retained comparison passed.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+The user accepted fixing the review findings while retaining sparse storage.
+Resolve inherited bases during cold preparation, bind relative declarations to
+where they were authored, and allow absolute child declarations to replace an
+invalid ancestor. Link selection consumes prepared immutable context; it must
+not walk ancestry or compose inherited paths on the UI thread.
+
+Keep filename, revision and selector as separate target fields through worker
+resolution. A directory containing =::= must not become selector syntax. Preserve
+controller authority: a transport that cannot represent a typed target must
+report that limitation rather than route it as a different target or bypass the
+controller. Preserve snapshot, cancellation, editor origin and cache ownership.
+
+Regression coverage includes mixed-origin includes, invalid-ancestor overrides,
+local following and preview for delimiter-bearing paths, controller boundaries,
+and allocation-free prepared-context lookup. Review, full checks, desktop and
+phone terminal validation and retained comparison precede acceptance. C563's
+uncommitted preview work remains separate.
+
+Review findings and ownership conclusions are retained in the
+[[file:report--performance-and-boundaries-2026-10-14.org][performance and boundaries report]].
+The implementation preserves sparse ordinary records, prepares shared recipes
+once and keeps final local filenames separate from selector syntax. Controller
+and editor text transports fail explicitly for delimiter-bearing base paths.
+C568 still owns maintenance-command integration; C569 owns worker-only generated
+construction and the broader UI publication audit.
+
+Against retained =aaeedd89=, the remediation's canonical-tree output matches at
+100 and 54 columns. Ordinary-document instruction ratios are 1.0006 and 1.0001.
+The 1,000-declaration corpus costs 1.1130 and 1.0961 during cold preparation.
+This increase is accepted for the immutable index and recipe preparation;
+ordinary resource loads perform it on their worker. It removes repeated
+ancestry/path construction from interaction. Generated cold construction retains
+the UI-thread debt recorded on C569. It is
+not a claim that total loading became faster. The comparison uses six
+interleaved rounds and layouts, retained release arms built with rustc 1.99.0,
+core 18, disabled ASLR, full counter scheduling and A/A medians near 1.0.
+Shared-host load was 13.1–13.5; cycle ranges do not establish latency.
+
+The isolated remediation and the combined tree with C563 pass workspace tests,
+formatting and strict clippy. All six real-event-loop navigation checks pass in
+the combined binary. Independent ownership review found no unresolved blocker.
+The declaration-heavy cold cost and remaining generated-construction boundary
+are explicit limitations, not hidden acceptance claims.

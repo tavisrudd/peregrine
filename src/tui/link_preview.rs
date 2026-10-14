@@ -72,7 +72,7 @@ struct LayoutEpoch {
     tree_share: Option<super::window::TreeShare>,
 }
 struct CachedTarget {
-    resolved_target: Result<String, String>,
+    resolved_target: Result<crate::file_link::LinkTarget, String>,
     origin: Option<std::sync::Arc<crate::document::origins::Snapshot>>,
     target_text: String,
     target: Target,
@@ -136,8 +136,7 @@ impl Companion {
                         .origins()
                         .resolve(fact.prepared_offset)
                         .map(|origin| origin.source);
-                    let resolved_target =
-                        document.link_target(Some(fact.prepared_offset), &label, path);
+                    let resolved_target = document.link_target(Some(fact.prepared_offset), &label);
                     let cached = self
                         .requests
                         .iter()
@@ -158,7 +157,7 @@ impl Companion {
                         Some(target) => target,
                         None => {
                             self.generation = self.generation.wrapping_add(1);
-                            let target = target::request(
+                            let target = target::request_resolved(
                                 document.clone(),
                                 SelectedLink {
                                     anchor: fact.anchor,
@@ -167,6 +166,7 @@ impl Companion {
                                 },
                                 (path.to_owned(), resource_revision.clone()),
                                 self.generation,
+                                resolved_target.clone(),
                             );
                             if self.requests.len() == 4 {
                                 self.requests.pop_front();
@@ -500,7 +500,7 @@ mod tests {
     }
     #[test]
     fn base_directory_preview_cache_separates_inherited_targets() {
-        let source = "* First\n:PROPERTIES:\n:BASE-DIRECTORY: /first\n:END:\n[[file:item.org]]\n* Second\n:PROPERTIES:\n:BASE-DIRECTORY: /second\n:END:\n[[file:item.org]] then [[file:item.org]]\n";
+        let source = "* First\n:PROPERTIES:\n:BASE-DIRECTORY: /first\n:END:\n[[file:item.org]]\n* Second\n:PROPERTIES:\n:BASE-DIRECTORY: /second\n:END:\n[[file:item.org]] then [[file:item.org]]\n* Third\n:PROPERTIES:\n:BASE-DIRECTORY: /second\n:END:\n[[file:item.org]]\n";
         let path = std::path::Path::new("/packet.org");
         let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
         let mut companion = Companion::new();
@@ -532,6 +532,7 @@ mod tests {
         }
         assert_ne!(identities[0], identities[1]);
         assert_eq!(identities[1], identities[2]);
+        assert_eq!(identities[1], identities[3]);
         assert_eq!(companion.requests.len(), 2);
     }
 

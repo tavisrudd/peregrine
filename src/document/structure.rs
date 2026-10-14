@@ -2,7 +2,11 @@
 //! Org grammar; consumers project these records without parsing a window again.
 
 use crate::worker::WorkerPermit;
-use std::ops::Range;
+use std::{
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 pub(crate) struct Heading {
     pub(crate) offset: usize,
@@ -35,10 +39,39 @@ struct Property {
     value: String,
 }
 
-/// Sparse declarations keep ordinary headings and properties at their original size.
+/// Immutable effective directory or authored error; cloning only retains its owner.
+pub(crate) type LinkBase = Result<Option<Arc<crate::file_link::LinkDirectory>>, Arc<str>>;
+
+/// Temporary cold keys own authored path bytes only; effective recipes share parents.
+type DirectoryRecipes =
+    std::collections::HashMap<(Option<usize>, PathBuf), Arc<crate::file_link::LinkDirectory>>;
+
+fn intern_directory(
+    parent: Option<Arc<crate::file_link::LinkDirectory>>,
+    value: PathBuf,
+    recipes: &mut DirectoryRecipes,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<Arc<crate::file_link::LinkDirectory>, String> {
+    check()?;
+    let key = (
+        parent.as_ref().map(|parent| Arc::as_ptr(parent) as usize),
+        value.clone(),
+    );
+    let result = recipes
+        .entry(key)
+        .or_insert_with(|| match parent {
+            Some(parent) => crate::file_link::LinkDirectory::child(parent, value),
+            None => crate::file_link::LinkDirectory::root(value),
+        })
+        .clone();
+    check()?;
+    Ok(result)
+}
+
+/// Disjoint effective scopes keep ordinary headings and properties unchanged.
 struct BaseDirectory {
-    owner: Option<usize>,
-    directory: Result<std::path::PathBuf, String>,
+    range: Range<usize>,
+    directory: LinkBase,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -99,19 +132,199 @@ fn finish_records(
     Ok(())
 }
 
-/// Environment expansion belongs to cold source preparation, never selection.
-fn prepare_directory(value: &str) -> Result<std::path::PathBuf, String> {
-    if value.trim().is_empty() || value.chars().any(char::is_control) {
-        return Err("Invalid BASE-DIRECTORY: expected a nonempty directory path".to_owned());
+/// Directory validation and expansion belong to canonical cold preparation.
+fn prepare_directory(
+    value: &str,
+    home: Option<&std::ffi::OsStr>,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<Result<PathBuf, Arc<str>>, String> {
+    let mut first = None;
+    let mut end = 0;
+    let mut checked = 0;
+    for (byte, ch) in value.char_indices() {
+        if byte >= checked {
+            check()?;
+            checked = byte.saturating_add(4096);
+        }
+        if ch.is_control() {
+            return Ok(Err(
+                "Invalid BASE-DIRECTORY: expected a nonempty directory path".into(),
+            ));
+        }
+        if !ch.is_whitespace() {
+            first.get_or_insert(byte);
+            end = byte + ch.len_utf8();
+        }
     }
-    let value = value.trim();
+    let Some(first) = first else {
+        return Ok(Err(
+            "Invalid BASE-DIRECTORY: expected a nonempty directory path".into(),
+        ));
+    };
+    let value = &value[first..end];
     if let Some(relative) = value.strip_prefix("~/") {
-        let home = std::env::var_os("HOME")
-            .ok_or("Invalid BASE-DIRECTORY: cannot expand home directory")?;
-        Ok(std::path::PathBuf::from(home).join(relative))
+        let Some(home) = home else {
+            return Ok(Err(
+                "Invalid BASE-DIRECTORY: cannot expand home directory".into()
+            ));
+        };
+        check()?;
+        Ok(Ok(PathBuf::from(home).join(copy_text(relative, check)?)))
     } else {
-        Ok(std::path::PathBuf::from(value))
+        Ok(Ok(PathBuf::from(copy_text(value, check)?)))
     }
+}
+
+/// A declaration's origin chooses its own fallback, independently of a later link.
+fn declaration_directory<'a>(
+    origin: Option<&'a super::origins::Origin>,
+    fallback: &'a Path,
+) -> &'a Path {
+    let Some(origin) = origin else {
+        return fallback;
+    };
+    let resource = &origin.source.resource;
+    resource.origin.as_ref().map_or_else(
+        || {
+            resource.navigation.as_ref().map_or_else(
+                || origin.source.path.parent().unwrap_or(Path::new(".")),
+                |navigation| navigation.directory.as_path(),
+            )
+        },
+        |descriptor| descriptor.cwd.as_path(),
+    )
+}
+
+fn prepare_bases(
+    properties: &[Property],
+    headings: &[Heading],
+    len: usize,
+    origins: &super::origins::Origins,
+    fallback: &Path,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<Vec<BaseDirectory>, String> {
+    let mut declarations: Vec<&Property> = Vec::new();
+    for property in properties {
+        check()?;
+        if property.kind != PropertyKind::BaseDirectory {
+            continue;
+        }
+        if declarations
+            .last()
+            .is_some_and(|previous| previous.owner == property.owner)
+        {
+            *declarations.last_mut().expect("previous declaration") = property;
+        } else {
+            declarations.push(property);
+        }
+    }
+    if declarations.is_empty() {
+        return Ok(Vec::new());
+    }
+    let home = std::env::var_os("HOME");
+    // Each immutable source context contributes at most one captured fallback.
+    let mut contexts = std::collections::HashMap::new();
+    let mut recipes = DirectoryRecipes::new();
+    let mut active: Vec<(usize, LinkBase)> = Vec::new();
+    let mut output = Vec::with_capacity(declarations.len().saturating_mul(2));
+    let mut cursor = 0;
+    let emit = |output: &mut Vec<BaseDirectory>, start, end, base: &LinkBase| {
+        if start < end {
+            output.push(BaseDirectory {
+                range: start..end,
+                directory: base.clone(),
+            });
+        }
+    };
+    for declaration in declarations {
+        check()?;
+        let (start, end) = declaration
+            .owner
+            .map_or((0, len.saturating_add(1)), |owner| {
+                let heading = &headings[owner];
+                (
+                    heading.offset,
+                    if heading.end == len {
+                        len.saturating_add(1)
+                    } else {
+                        heading.end
+                    },
+                )
+            });
+        while active.last().is_some_and(|(end, _)| *end <= start) {
+            check()?;
+            let (end, base) = active.pop().expect("active declaration");
+            emit(&mut output, cursor, end, &base);
+            cursor = end;
+        }
+        if let Some((_, base)) = active.last() {
+            emit(&mut output, cursor, start, base);
+        }
+        cursor = start;
+        let value = prepare_directory(&declaration.value, home.as_deref(), check)?;
+        let base = match value {
+            Err(error) => Err(error),
+            Ok(value) => {
+                // Absolute declarations reset inheritance, including ancestor errors.
+                let inherited = if value.is_absolute() {
+                    Ok(None)
+                } else {
+                    active.last().map_or(Ok(None), |(_, base)| base.clone())
+                };
+                match inherited {
+                    Err(error) => Err(error),
+                    Ok(parent) => {
+                        if value.is_absolute() {
+                            Ok(Some(intern_directory(None, value, &mut recipes, check)?))
+                        } else if let Some(parent) = parent {
+                            Ok(Some(intern_directory(
+                                Some(parent),
+                                value,
+                                &mut recipes,
+                                check,
+                            )?))
+                        } else {
+                            let origin = origins.resolve(declaration.offset);
+                            let directory = declaration_directory(origin.as_ref(), fallback);
+                            if !directory.is_absolute() {
+                                Err("BASE-DIRECTORY requires a captured absolute resource directory".into())
+                            } else {
+                                let key = origin
+                                    .as_ref()
+                                    .map_or(0, |origin| Arc::as_ptr(&origin.source) as usize);
+                                check()?;
+                                let context = if let Some(context) = contexts.get(&key) {
+                                    Arc::clone(context)
+                                } else {
+                                    let context = intern_directory(
+                                        None,
+                                        directory.to_owned(),
+                                        &mut recipes,
+                                        check,
+                                    )?;
+                                    contexts.insert(key, context.clone());
+                                    context
+                                };
+                                Ok(Some(intern_directory(
+                                    Some(context),
+                                    value,
+                                    &mut recipes,
+                                    check,
+                                )?))
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        active.push((end, base));
+    }
+    while let Some((end, base)) = active.pop() {
+        check()?;
+        emit(&mut output, cursor, end, &base);
+        cursor = end;
+    }
+    Ok(output)
 }
 
 impl SourceFacts {
@@ -120,6 +333,7 @@ impl SourceFacts {
         Self::build_with_literals(source, crate::document::LiteralView::NONE, permit)
     }
 
+    #[cfg(test)]
     pub(crate) fn build_with_literals(
         source: &str,
         literals: crate::document::LiteralView<'_>,
@@ -130,9 +344,38 @@ impl SourceFacts {
         })
     }
 
+    #[cfg(test)]
     fn build_checked(
         source: &str,
         literals: crate::document::LiteralView<'_>,
+        check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        Self::build_context_checked(
+            source,
+            literals,
+            &super::origins::Origins::default(),
+            Path::new("/fallback"),
+            check,
+        )
+    }
+
+    pub(crate) fn build_with_context(
+        source: &str,
+        literals: crate::document::LiteralView<'_>,
+        origins: &super::origins::Origins,
+        fallback: &Path,
+        permit: Option<&WorkerPermit>,
+    ) -> Result<Self, String> {
+        Self::build_context_checked(source, literals, origins, fallback, || {
+            permit.map_or(Ok(()), WorkerPermit::check)
+        })
+    }
+
+    fn build_context_checked(
+        source: &str,
+        literals: crate::document::LiteralView<'_>,
+        origins: &super::origins::Origins,
+        fallback: &Path,
         mut check: impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
         check()?;
@@ -337,18 +580,14 @@ impl SourceFacts {
             properties = admitted;
         }
         finish_records(&mut headings, &mut check)?;
-        let mut base_directories = Vec::new();
-        for property in &properties {
-            check()?;
-            if property.kind == PropertyKind::BaseDirectory {
-                // Properties are in source order, hence owner order; duplicates
-                // retain their order so lookup can select the final declaration.
-                base_directories.push(BaseDirectory {
-                    owner: property.owner,
-                    directory: prepare_directory(&property.value),
-                });
-            }
-        }
+        let base_directories = prepare_bases(
+            &properties,
+            &headings,
+            source.len(),
+            origins,
+            fallback,
+            &mut check,
+        )?;
         check()?;
         let mut card = None;
         for (index, property) in properties.iter().enumerate() {
@@ -404,57 +643,24 @@ impl SourceFacts {
             .filter(move |heading| show_metadata || !heading.metadata)
     }
 
-    /// Inherited authored directories are independent of physical source origins.
-    /// Parent indexes avoid rescanning source text on link selection.
-    pub(crate) fn link_base(
-        &self,
-        offset: usize,
-        fallback: &std::path::Path,
-    ) -> Result<Option<std::path::PathBuf>, String> {
+    /// Query immutable disjoint scopes without traversing headings or joining paths.
+    pub(crate) fn link_base(&self, offset: usize) -> LinkBase {
         if offset > self.len {
-            return Err("Link position is outside its prepared document".to_owned());
+            return Err("Link position is outside its prepared document".into());
         }
-        if self.base_directories.is_empty() {
-            return Ok(None);
-        }
-        let mut declarations = Vec::new();
-        let mut owner = self
-            .headings
-            .partition_point(|heading| heading.offset <= offset)
-            .checked_sub(1);
-        while let Some(index) = owner {
-            let heading = &self.headings[index];
-            if let Some(directory) = self.declared_base(Some(index)) {
-                declarations.push(directory);
-            }
-            owner = heading.parent;
-        }
-        if let Some(directory) = self.declared_base(None) {
-            declarations.push(directory);
-        }
-        if declarations.is_empty() {
-            return Ok(None);
-        }
-        let mut directory = fallback.to_owned();
-        for value in declarations.into_iter().rev() {
-            let value = value.as_ref().map_err(Clone::clone)?;
-            directory = crate::file_link::normalize_path(&directory.join(value));
-        }
-        if !directory.is_absolute() {
-            return Err(
-                "BASE-DIRECTORY requires a captured absolute resource directory".to_owned(),
-            );
-        }
-        Ok(Some(directory))
-    }
-
-    fn declared_base(&self, owner: Option<usize>) -> Option<&Result<std::path::PathBuf, String>> {
-        let index = self
+        let Some(index) = self
             .base_directories
-            .partition_point(|declaration| declaration.owner <= owner)
-            .checked_sub(1)?;
-        let declaration = &self.base_directories[index];
-        (declaration.owner == owner).then_some(&declaration.directory)
+            .partition_point(|base| base.range.start <= offset)
+            .checked_sub(1)
+        else {
+            return Ok(None);
+        };
+        let base = &self.base_directories[index];
+        if base.range.contains(&offset) {
+            base.directory.clone()
+        } else {
+            Ok(None)
+        }
     }
 
     pub(crate) fn card_metadata(&self) -> Option<CardMetadata<'_>> {
@@ -503,26 +709,24 @@ impl SourceFacts {
 mod tests {
     use super::*;
 
+    fn resolved_base(facts: &SourceFacts, offset: usize) -> Result<Option<PathBuf>, String> {
+        facts
+            .link_base(offset)
+            .map_err(|error| error.to_string())?
+            .map(|base| base.resolve(&WorkerPermit::for_test()))
+            .transpose()
+    }
+
     #[test]
     fn base_directory_sparse_lookup_keeps_last_declaration_per_owner() {
         let source = ":PROPERTIES:\n:BASE-DIRECTORY: /wrong-file\n:BASE-DIRECTORY: /file\n:END:\n* Parent\n:PROPERTIES:\n:BASE-DIRECTORY: wrong-parent\n:BASE-DIRECTORY: parent\n:END:\n** Child\n:PROPERTIES:\n:BASE-DIRECTORY: wrong-child\n:BASE-DIRECTORY: ../child\n:END:\nChild body\n* Sibling\nSibling body\n";
         let facts = SourceFacts::build(source, None).unwrap();
         assert_eq!(
-            facts
-                .link_base(
-                    source.find("Child body").unwrap(),
-                    std::path::Path::new("/fallback")
-                )
-                .unwrap(),
+            resolved_base(&facts, source.find("Child body").unwrap()).unwrap(),
             Some("/file/child".into())
         );
         assert_eq!(
-            facts
-                .link_base(
-                    source.find("Sibling body").unwrap(),
-                    std::path::Path::new("/fallback")
-                )
-                .unwrap(),
+            resolved_base(&facts, source.find("Sibling body").unwrap()).unwrap(),
             Some("/file".into())
         );
         let absent = SourceFacts::build(
@@ -531,10 +735,34 @@ mod tests {
         )
         .unwrap();
         assert!(absent.base_directories.is_empty());
+        assert_eq!(resolved_base(&absent, 0).unwrap(), None);
+    }
+
+    #[test]
+    fn identical_authored_recipes_share_prepared_identity() {
+        let source = "* First\n:PROPERTIES:\n:BASE-DIRECTORY: /shared\n:END:\nFirst body\n** Left\n:PROPERTIES:\n:BASE-DIRECTORY: child\n:END:\nLeft body\n** Right\n:PROPERTIES:\n:BASE-DIRECTORY: child\n:END:\nRight body\n* Second\n:PROPERTIES:\n:BASE-DIRECTORY: /shared\n:END:\nSecond body\n";
+        let facts = SourceFacts::build(source, None).unwrap();
+        let at = |label| {
+            facts
+                .link_base(source.find(label).unwrap())
+                .unwrap()
+                .unwrap()
+        };
+        assert!(Arc::ptr_eq(&at("First body"), &at("Second body")));
+        assert!(Arc::ptr_eq(&at("Left body"), &at("Right body")));
+    }
+
+    #[test]
+    fn absolute_child_resets_invalid_parent_and_relative_child_keeps_error() {
+        let source = "* Parent\n:PROPERTIES:\n:BASE-DIRECTORY:\n:END:\n** Relative\n:PROPERTIES:\n:BASE-DIRECTORY: child\n:END:\nRelative body\n** Absolute\n:PROPERTIES:\n:BASE-DIRECTORY: /valid\n:END:\nAbsolute body\n* Sibling\nSibling body\n";
+        let facts = SourceFacts::build(source, None).unwrap();
+        assert!(resolved_base(&facts, source.find("Relative body").unwrap()).is_err());
         assert_eq!(
-            absent
-                .link_base(0, std::path::Path::new("relative"))
-                .unwrap(),
+            resolved_base(&facts, source.find("Absolute body").unwrap()).unwrap(),
+            Some("/valid".into())
+        );
+        assert_eq!(
+            resolved_base(&facts, source.find("Sibling body").unwrap()).unwrap(),
             None
         );
     }
@@ -543,27 +771,57 @@ mod tests {
     fn base_directory_home_expansion_is_retained_in_cold_facts() {
         let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: ~/notes\n:END:\n";
         let facts = SourceFacts::build(source, None).unwrap();
-        let captured = facts.declared_base(Some(0)).unwrap();
         match std::env::var_os("HOME") {
-            Some(home) => {
-                assert_eq!(
-                    captured.as_ref().unwrap(),
-                    &std::path::PathBuf::from(home).join("notes")
-                );
-                assert_eq!(
-                    facts
-                        .link_base(source.len(), std::path::Path::new("/fallback"))
-                        .unwrap(),
-                    Some(crate::file_link::normalize_path(captured.as_ref().unwrap()))
-                );
-            }
-            None => {
-                assert!(captured.is_err());
-                assert!(facts
-                    .link_base(source.len(), std::path::Path::new("/fallback"))
-                    .is_err());
-            }
+            Some(home) => assert_eq!(
+                resolved_base(&facts, source.len()).unwrap(),
+                Some(crate::file_link::normalize_path(
+                    &PathBuf::from(home).join("notes")
+                ))
+            ),
+            None => assert!(resolved_base(&facts, source.len()).is_err()),
         }
+    }
+
+    #[test]
+    fn deep_base_lookup_allocates_nothing_and_retains_sparse_intervals() {
+        let mut source = String::new();
+        for depth in 1..=1024 {
+            source.extend(std::iter::repeat_n('*', depth));
+            source.push_str(" Node\n:PROPERTIES:\n:BASE-DIRECTORY: part\n:END:\n");
+        }
+        source.push_str("Target\n");
+        let offset = source.find("Target").unwrap();
+        let facts = SourceFacts::build(&source, None).unwrap();
+        assert!(facts.base_directories.len() <= 2048);
+        let expected = facts.link_base(offset).unwrap().unwrap();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                let actual = facts
+                    .link_base(std::hint::black_box(offset))
+                    .unwrap()
+                    .unwrap();
+                assert!(Arc::ptr_eq(&actual, &expected));
+            }
+        });
+        assert_eq!(allocations, 0);
+        let resolved = expected.resolve(&WorkerPermit::for_test()).unwrap();
+        assert_eq!(resolved.components().count(), 1026);
+    }
+
+    #[test]
+    fn long_base_validation_checks_cancellation_between_bounded_chunks() {
+        let value = "x".repeat(32 * 1024);
+        let mut checks = 0;
+        let result = prepare_directory(&value, None, &mut || {
+            checks += 1;
+            if checks == 3 {
+                Err("cancelled".to_owned())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(result.unwrap_err(), "cancelled");
+        assert_eq!(checks, 3);
     }
 
     #[test]

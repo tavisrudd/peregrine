@@ -3,7 +3,7 @@
 
 use super::FileLink;
 use crate::{
-    file_link::{map_path, normalize_path, parsed_file_target},
+    file_link::{map_path, normalize_path},
     resource::OriginDescriptor,
     worker::WorkerPermit,
 };
@@ -22,13 +22,19 @@ fn checked(permit: &WorkerPermit) -> io::Result<()> {
 pub(super) fn resolve_file(
     permit: &WorkerPermit,
     current: &Path,
-    target: &str,
+    target: &crate::file_link::LinkTarget,
     origin: Option<&OriginDescriptor>,
 ) -> io::Result<Option<FileLink>> {
     checked(permit)?;
-    let Some((revision, filename, search)) = parsed_file_target(target) else {
+    let Some(file) = target.resolved_file(permit).map_err(io::Error::other)? else {
         return Ok(None);
     };
+    let revision = file.revision;
+    let search = file.selector;
+    let filename = file
+        .filename
+        .to_str()
+        .ok_or_else(|| io::Error::other("file target is not UTF-8"))?;
     let physical_base = origin
         .filter(|origin| current == origin.path)
         .map(|origin| origin.cwd.join(origin.path.file_name().unwrap_or_default()));
@@ -49,7 +55,7 @@ pub(super) fn resolve_file(
     };
     let line = search
         .strip_prefix("line:")
-        .unwrap_or(search)
+        .unwrap_or(&search)
         .parse::<usize>()
         .ok()
         .filter(|line| *line > 0);
@@ -60,6 +66,36 @@ pub(super) fn resolve_file(
         search: (!search.is_empty()).then(|| search.to_owned()),
         column: None,
     }))
+}
+
+/// Same-file selectors retain the captured snapshot, including authored bases.
+/// Filesystem equivalence checks run only on the owning worker.
+pub(super) fn local_target(
+    permit: &WorkerPermit,
+    target: &crate::file_link::LinkTarget,
+    source: &str,
+    path: &Path,
+) -> Result<Option<crate::target_selection::InternalLink>, String> {
+    permit.check()?;
+    if !target.has_base() {
+        return crate::target_selection::internal_link(source, path, target.text())
+            .map_err(|error| error.to_string());
+    }
+    let file = target.resolved_file(permit)?.expect("authored file target");
+    if file.revision.is_some() || file.selector.is_empty() {
+        return Ok(None);
+    }
+    let same = file.filename == path
+        || match (file.filename.canonicalize(), path.canonicalize()) {
+            (Ok(candidate), Ok(path)) => candidate == path,
+            _ => false,
+        };
+    permit.check()?;
+    if !same {
+        return Ok(None);
+    }
+    crate::target_selection::internal_link(source, path, &format!("file:::{}", file.selector))
+        .map_err(|error| error.to_string())
 }
 
 #[derive(Default)]

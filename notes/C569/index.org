@@ -77,3 +77,9 @@ consume prepared rows and indexed source proof. Record exact ownership, revision
 cancellation and replacement rules for each boundary, and update the ownership
 ledger alongside code. Do not infer an SSH regression's cause solely from static
 architecture findings or final-frame screenshots.
+
+C566's boundary review also found that generated document construction can request
+canonical structural preparation on the UI thread through =from_projection=.
+Link selection now consumes only prepared facts, but this existing cold-construction
+boundary still needs worker-only authority. Include it in the prepared-input audit;
+do not reintroduce lazy scanning as a fallback when facts are absent.

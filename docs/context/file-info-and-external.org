@@ -44,10 +44,10 @@ represent expanded blocks from several documents.
 
 - =src/loading.rs=: the shared immutable resource envelope and metadata-driven
   mode selection described in =docs/context/resource-providers.org=.
-- [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared file/revision target grammar, lexical path mapping and filename-only
-  authored-directory rewriting that preserves revision and selector spelling,
-  with the grammar and lexical mapping shared by viewer and standalone maintenance.
-  Authored-directory rewriting serves document navigation; maintenance base
+- [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared file/revision target grammar, typed authored targets and persistent
+  directory recipes. Workers materialize paths while revision and selector remain
+  separate. The grammar and lexical mapping are shared by viewer and maintenance.
+  Authored-directory context serves document navigation; maintenance base
   integration remains on [[file:../../notes/C568/index.org][C568]].
 - [[file-rev:2e44cb87:src/fix_org_links.rs][src/fix_org_links.rs]]: tracked-file selection, cached Git facts, conservative
   repair planning and checked application. The CLI supplies the existing viewer
@@ -88,6 +88,13 @@ argument definitions and enables zoom after successful typed conversion.
   matching validated file stamp on its worker. Source-mode preparation may add
   metadata, but must preserve the loaded source text byte for byte. Terminal
   sanitization remains a separate display step.
+
+Authored link bases reach editor handoff through the shared typed link target.
+The worker retains the physical editor origin and serializes immediately before
+calling the existing Org-link editor adapter. A base path containing =::= fails
+explicitly at that text-only boundary rather than changing filename/selector
+meaning. Local viewer navigation retains those filename bytes as a path.
+
 - =src/tui/external.rs=: terminal enter/leave, the editor handoff and =C-z= suspend
   that share it, editor command parsing, and the URL opener.
   Alt-click link evaluation uses the shared link transaction and permit-bound

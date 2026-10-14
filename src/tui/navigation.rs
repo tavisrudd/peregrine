@@ -707,6 +707,12 @@ pub(super) enum Follow {
 
 /// Where a shared file-link classification should take the frame next.
 pub(super) enum LinkDestination {
+    PreparedHere {
+        prepared: Box<super::link_activation::PreparedHere>,
+        origin: BufferKey,
+        window: super::window::WindowRef,
+        other: bool,
+    },
     File {
         link: FileLink,
         origin: BufferKey,
@@ -2644,7 +2650,7 @@ impl Navigation {
     pub(super) fn resolve_resource(
         &self,
         uri: String,
-        target: Option<String>,
+        target: Option<crate::file_link::LinkTarget>,
         revision: Option<String>,
         search: Option<String>,
         line: Option<usize>,
@@ -2652,6 +2658,10 @@ impl Navigation {
     ) -> OpenJob {
         OpenJob::spawn(uri.clone(), "Resource resolution", move |permit| {
             let client = crate::frontend::active().ok_or("controller disconnected")?;
+            let target = target
+                .as_ref()
+                .map(|target| target.wire_text(permit))
+                .transpose()?;
             let link = resolve_resource_link(
                 permit,
                 &client,

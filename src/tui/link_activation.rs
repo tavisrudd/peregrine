@@ -21,6 +21,73 @@ struct DocumentOrigin {
     full_source: OutlineDocument,
 }
 
+/// Immutable same-document follow context retained until worker proof completes.
+pub(super) struct PreparedContext {
+    document: DocumentOrigin,
+    pointer: Option<(MouseEvent, Option<window::InputRegion>)>,
+}
+impl PreparedContext {
+    pub(super) fn local_target(
+        &self,
+        permit: &WorkerPermit,
+        target: &crate::file_link::LinkTarget,
+    ) -> Result<Option<InitialTarget>, String> {
+        let source =
+            self.document
+                .member
+                .as_ref()
+                .map_or(Ok(&*self.document.full_source), |member| {
+                    member
+                        .source
+                        .resource
+                        .text()
+                        .map_err(|error| error.to_string())
+                })?;
+        match super::link_resolution::local_target(permit, target, source, &self.document.path)? {
+            Some(InternalLink::Here(target)) => Ok(Some(target)),
+            _ => Ok(None),
+        }
+    }
+}
+
+pub(super) struct PreparedHere {
+    context: PreparedContext,
+    target: InitialTarget,
+    link: String,
+}
+impl PreparedHere {
+    pub(super) fn new(context: PreparedContext, target: InitialTarget, link: String) -> Self {
+        Self {
+            context,
+            target,
+            link,
+        }
+    }
+}
+pub(super) fn finish_prepared(
+    nav: &mut Navigation,
+    prepared: PreparedHere,
+    other: bool,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
+    execute_prepared_here(
+        nav,
+        prepared.context.document,
+        PreparedLanding {
+            target: prepared.target,
+            point: None,
+        },
+        prepared.link,
+        if other {
+            None
+        } else {
+            prepared.context.pointer
+        },
+        other,
+        screen,
+    )
+}
+
 /// Optional prepared point extends the existing local-target landing behavior.
 struct PreparedLanding {
     target: InitialTarget,
@@ -44,20 +111,26 @@ struct LinkFacts {
     editor_origin: PathBuf,
     descriptor: Option<Arc<OriginDescriptor>>,
     missing_source_base: bool,
-    target_error: Option<String>,
+    authored_target: Result<crate::file_link::LinkTarget, String>,
 }
 
 enum PreparedAction {
-    ResourceUri(String),
+    ResourceUri {
+        uri: String,
+        target: crate::file_link::LinkTarget,
+    },
     Web,
     Editor {
         origin: PathBuf,
+        target: crate::file_link::LinkTarget,
     },
     IdElsewhere {
         origin: PathBuf,
         id: String,
     },
     ResolveFile {
+        target: crate::file_link::LinkTarget,
+        prepared: Option<PreparedContext>,
         physical_origin: PathBuf,
         descriptor: Option<Arc<OriginDescriptor>>,
     },
@@ -83,7 +156,7 @@ struct PreparedLink {
 impl PreparedAction {
     fn selects_other_immediately(&self, target: &str) -> bool {
         match self {
-            Self::ResourceUri(_) | Self::IdElsewhere { .. } | Self::PreparedHere { .. } => true,
+            Self::ResourceUri { .. } | Self::IdElsewhere { .. } | Self::PreparedHere { .. } => true,
             Self::DirectFile { .. } => unsupported_link_scheme(target).is_none(),
             Self::Web
             | Self::Editor { .. }
@@ -104,18 +177,11 @@ fn document_facts(
     startup: &OutlineDocument,
     activation: LinkActivation,
 ) -> LinkFacts {
-    let mut activation = activation;
-    let target_error = match nav.app.buffer.prepared_document().link_target(
-        activation.prepared_offset,
-        &activation.link,
-        &nav.current_path,
-    ) {
-        Ok(target) => {
-            activation.link = target;
-            None
-        }
-        Err(error) => Some(error),
-    };
+    let authored_target = nav
+        .app
+        .buffer
+        .prepared_document()
+        .link_target(activation.prepared_offset, &activation.link);
     let member = activation
         .prepared_offset
         .and_then(|offset| nav.app.buffer.prepared_document().origins().resolve(offset));
@@ -142,7 +208,10 @@ fn document_facts(
         .filter(|member| member.source.path != nav.current_path)
         .and_then(|member| member.source.resource.text().ok());
     let link = &activation.link;
-    let local = if uri.is_some()
+    let local = if authored_target
+        .as_ref()
+        .is_ok_and(|target| target.has_base())
+        || uri.is_some()
         || activation.external
         || member.is_none()
             && (link.starts_with("file:") || link.starts_with("file-rev:"))
@@ -152,7 +221,11 @@ fn document_facts(
     } else {
         internal_link(member_source.unwrap_or(&full_source), &path, link)
     };
-    let missing_source_base = member.is_none() && link_needs_source_base(link);
+    let missing_source_base = member.is_none()
+        && link_needs_source_base(link)
+        && !authored_target
+            .as_ref()
+            .is_ok_and(|target| target.has_base());
     let physical_origin = member
         .as_ref()
         .and_then(|member| member.source.resource.backing_path.clone())
@@ -176,12 +249,13 @@ fn document_facts(
         editor_origin: path.clone(),
         descriptor,
         missing_source_base,
-        target_error,
+        authored_target,
     }
 }
 
 fn source_facts(nav: &Navigation, origin: &Path, activation: LinkActivation) -> LinkFacts {
     LinkFacts {
+        authored_target: Ok(crate::file_link::LinkTarget::new(&activation.link, None)),
         activation,
         uri: None,
         local: None,
@@ -194,7 +268,6 @@ fn source_facts(nav: &Navigation, origin: &Path, activation: LinkActivation) -> 
         editor_origin: origin.to_owned(),
         descriptor: None,
         missing_source_base: false,
-        target_error: None,
     }
 }
 
@@ -210,7 +283,7 @@ fn prepare(facts: LinkFacts) -> PreparedLink {
         editor_origin,
         descriptor,
         missing_source_base,
-        target_error,
+        authored_target,
     } = facts;
     let LinkActivation {
         link: target,
@@ -219,20 +292,26 @@ fn prepare(facts: LinkFacts) -> PreparedLink {
         ..
     } = activation;
 
-    if let Some(error) = target_error {
-        return PreparedLink {
-            target,
-            pointer,
-            action: PreparedAction::Failure(format!("Link failed: {error}")),
-            other: false,
-        };
-    }
+    let authored_target = match authored_target {
+        Ok(target) => target,
+        Err(error) => {
+            return PreparedLink {
+                target,
+                pointer,
+                action: PreparedAction::Failure(format!("Link failed: {error}")),
+                other: false,
+            }
+        }
+    };
 
     if let Some(uri) = uri {
         return PreparedLink {
             target,
             pointer,
-            action: PreparedAction::ResourceUri(uri),
+            action: PreparedAction::ResourceUri {
+                uri,
+                target: authored_target,
+            },
             other: false,
         };
     }
@@ -271,6 +350,7 @@ fn prepare(facts: LinkFacts) -> PreparedLink {
             pointer,
             action: PreparedAction::Editor {
                 origin: editor_origin,
+                target: authored_target,
             },
             other: false,
         };
@@ -318,6 +398,8 @@ fn prepare(facts: LinkFacts) -> PreparedLink {
         }
     } else if target.starts_with("file:") || target.starts_with("file-rev:") {
         PreparedAction::ResolveFile {
+            target: authored_target,
+            prepared: document.map(|document| PreparedContext { document, pointer }),
             physical_origin,
             descriptor,
         }
@@ -420,18 +502,32 @@ fn execute(
         other,
     } = plan;
     let job = match action {
-        PreparedAction::ResourceUri(uri) => {
+        PreparedAction::ResourceUri {
+            uri,
+            target: authored_target,
+        } => {
             messages.push_link(&target, LinkEvent::Follow);
-            Some(nav.resolve_resource(uri, Some(target), None, None, None, screen.width))
+            Some(nav.resolve_resource(uri, Some(authored_target), None, None, None, screen.width))
         }
         PreparedAction::Web => {
             ask_to_open_url(nav, overlay, messages, target);
             None
         }
-        PreparedAction::Editor { origin } => {
+        PreparedAction::Editor {
+            origin,
+            target: authored_target,
+        } => {
             messages.push_link(&target, LinkEvent::Editor);
             Some(link_transaction::start(
-                nav, origin, target, None, true, false,
+                nav,
+                link_transaction::Request {
+                    physical_origin: origin,
+                    target: authored_target,
+                    descriptor: None,
+                    editor: true,
+                    other: false,
+                    prepared: None,
+                },
             ))
         }
         PreparedAction::IdElsewhere { origin, id } => {
@@ -439,17 +535,22 @@ fn execute(
             Some(follow_id_elsewhere(&origin, &id))
         }
         PreparedAction::ResolveFile {
+            target: authored_target,
+            prepared,
             physical_origin,
             descriptor,
         } => {
             messages.push_link(&target, LinkEvent::Follow);
             Some(link_transaction::start(
                 nav,
-                physical_origin,
-                target,
-                descriptor,
-                false,
-                other,
+                link_transaction::Request {
+                    physical_origin,
+                    target: authored_target,
+                    descriptor,
+                    editor: false,
+                    other,
+                    prepared,
+                },
             ))
         }
         PreparedAction::DirectFile { origin } => {
@@ -720,6 +821,152 @@ mod base_directory_tests {
     use super::*;
 
     #[test]
+    fn authored_same_file_follow_uses_captured_text_after_disk_change() {
+        let raw = "* Origin\n:PROPERTIES:\n:BASE-DIRECTORY: .\n:END:\n[[file:origin.org::*Destination]]\n* Destination\nCaptured body\n";
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("origin.org", raw.as_bytes())]);
+        let path = fixture.path().join("origin.org");
+        let document = OutlineDocument::from_source(crate::mode::mode_for(&path), raw, &path);
+        let mut nav = Navigation::new(
+            App::from_document(&document, &path, 80, 24),
+            None,
+            false,
+            path.clone(),
+        );
+        let facts = document_facts(
+            &nav,
+            &document,
+            LinkActivation {
+                link: "file:origin.org::*Destination".into(),
+                prepared_offset: Some(raw.find("file:").unwrap()),
+                external: false,
+                pointer: None,
+            },
+        );
+        let PreparedAction::ResolveFile {
+            target,
+            physical_origin,
+            descriptor,
+            prepared,
+        } = prepare(facts).action
+        else {
+            panic!("deferred typed file action")
+        };
+        std::fs::write(&path, "* Changed\nDifferent disk content\n").unwrap();
+        let job = link_transaction::start(
+            &nav,
+            link_transaction::Request {
+                physical_origin,
+                target,
+                descriptor,
+                editor: false,
+                other: false,
+                prepared,
+            },
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let completion = loop {
+            if let Some(result) = job.poll() {
+                let Opened::LinkResolved(completion) = result.unwrap() else {
+                    panic!("link completion")
+                };
+                break completion;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let Some(navigation::LinkDestination::PreparedHere {
+            prepared, other, ..
+        }) = link_transaction::admit(&mut nav, &mut MessageLog::default(), *completion)
+        else {
+            panic!("captured same-file destination")
+        };
+        assert!(finish_prepared(
+            &mut nav,
+            *prepared,
+            other,
+            ScreenSize {
+                width: 80,
+                height: 24
+            }
+        )
+        .is_none());
+        assert!(nav.app.source.contains("Captured body"));
+        assert!(!nav.app.source.contains("Different disk"));
+        assert_eq!(
+            nav.app.source_point().unwrap().byte(),
+            raw.find("* Destination").unwrap()
+        );
+    }
+
+    #[test]
+    fn base_directory_delimiter_path_uses_the_shared_follow_transaction() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[(
+            "base::named/item.org",
+            b"* Destination\n:PROPERTIES:\n:ID: chosen\n:END:\nExact body\n",
+        )]);
+        let path = fixture.path().join("origin.org");
+        let raw = format!(
+            "* Origin\n:PROPERTIES:\n:BASE-DIRECTORY: {}\n:END:\n[[file:item.org::id:chosen]]\n",
+            fixture.path().join("base::named").display()
+        );
+        let document = OutlineDocument::from_source(crate::mode::mode_for(&path), &raw, &path);
+        let mut nav = Navigation::new(
+            App::from_document(&document, &path, 80, 24),
+            None,
+            false,
+            path.clone(),
+        );
+        let facts = document_facts(
+            &nav,
+            &document,
+            LinkActivation {
+                link: "file:item.org::id:chosen".into(),
+                prepared_offset: Some(raw.find("file:").unwrap()),
+                external: false,
+                pointer: None,
+            },
+        );
+        let PreparedAction::ResolveFile {
+            target,
+            physical_origin,
+            descriptor,
+            prepared,
+        } = prepare(facts).action
+        else {
+            panic!("file action")
+        };
+        let job = link_transaction::start(
+            &nav,
+            link_transaction::Request {
+                physical_origin,
+                target,
+                descriptor,
+                editor: false,
+                other: false,
+                prepared,
+            },
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let completion = loop {
+            if let Some(result) = job.poll() {
+                let Opened::LinkResolved(completion) = result.unwrap() else {
+                    panic!("link completion")
+                };
+                break completion;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let Some(navigation::LinkDestination::File { link, .. }) =
+            link_transaction::admit(&mut nav, &mut MessageLog::default(), *completion)
+        else {
+            panic!("file destination")
+        };
+        assert_eq!(link.path, fixture.path().join("base::named/item.org"));
+        assert_eq!(link.search.as_deref(), Some("id:chosen"));
+    }
+
+    #[test]
     fn base_directory_follow_preserves_origin_and_changes_same_file_target() {
         let path = PathBuf::from("/project/index.org");
         let raw = "* Origin\n:PROPERTIES:\n:BASE-DIRECTORY: other\n:END:\n[[file:index.org::*Destination]]\n* Destination\n";
@@ -744,7 +991,12 @@ mod base_directory_tests {
         assert_eq!(facts.physical_origin, path);
         assert!(matches!(facts.local, Some(Ok(None))));
         let plan = prepare(facts);
-        assert_eq!(plan.target, "file:/project/other/index.org::*Destination");
-        assert!(matches!(plan.action, PreparedAction::ResolveFile { .. }));
+        let PreparedAction::ResolveFile { target, .. } = plan.action else {
+            panic!("file action")
+        };
+        assert_eq!(
+            target.wire_text(&WorkerPermit::for_test()).unwrap(),
+            "file:/project/other/index.org::*Destination"
+        );
     }
 }

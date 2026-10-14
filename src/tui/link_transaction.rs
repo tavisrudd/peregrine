@@ -62,55 +62,105 @@ pub(super) struct Completion {
     origin: OriginGuard,
     target: String,
     editor: bool,
+    other: bool,
     result: io::Result<Effect>,
 }
 
 enum Effect {
     Destination(LinkDestination),
     Editor,
+    PreparedHere(Box<super::link_activation::PreparedHere>),
 }
 
 /// This boundary starts work without filesystem probes or process waits.
-pub(super) fn start(
-    nav: &Navigation,
-    physical_origin: PathBuf,
-    target: String,
-    descriptor: Option<Arc<OriginDescriptor>>,
-    editor: bool,
-    other: bool,
-) -> OpenJob {
+pub(super) struct Request {
+    pub physical_origin: PathBuf,
+    pub target: crate::file_link::LinkTarget,
+    pub descriptor: Option<Arc<OriginDescriptor>>,
+    pub editor: bool,
+    pub other: bool,
+    pub prepared: Option<super::link_activation::PreparedContext>,
+}
+
+pub(super) fn start(nav: &Navigation, request: Request) -> OpenJob {
+    let Request {
+        physical_origin,
+        target,
+        descriptor,
+        editor,
+        other,
+        prepared,
+    } = request;
     let origin = OriginGuard::capture(nav);
     let label = if editor {
         "Editor link"
     } else {
         "Link destination"
     };
-    OpenJob::spawn(target.clone(), label, move |permit| {
+    let label_target = target.text().to_owned();
+    OpenJob::spawn(label_target.clone(), label, move |permit| {
         let result = if editor {
-            super::external::follow_link(permit, &physical_origin, &target).map(|()| Effect::Editor)
+            target
+                .wire_text(permit)
+                .map_err(io::Error::other)
+                .and_then(|target| super::external::follow_link(permit, &physical_origin, &target))
+                .map(|()| Effect::Editor)
+        } else if let Some(context) = prepared {
+            match context.local_target(permit, &target) {
+                Ok(Some(initial)) => Ok(Effect::PreparedHere(Box::new(
+                    super::link_activation::PreparedHere::new(
+                        context,
+                        initial,
+                        label_target.clone(),
+                    ),
+                ))),
+                Ok(None) => resolve_destination(
+                    permit,
+                    &physical_origin,
+                    &target,
+                    descriptor.as_deref(),
+                    &origin,
+                    other,
+                ),
+                Err(error) => Err(io::Error::other(error)),
+            }
         } else {
-            super::link_resolution::resolve_file(
+            resolve_destination(
                 permit,
                 &physical_origin,
                 &target,
                 descriptor.as_deref(),
+                &origin,
+                other,
             )
-            .and_then(|file| {
-                file.ok_or_else(|| io::Error::other(format!("Cannot follow {target}")))
-            })
-            .and_then(|file| {
-                super::classify_file_link(permit, file, origin.key.clone(), origin.window, other)
-                    .map_err(io::Error::other)
-            })
-            .map(Effect::Destination)
         };
         Ok(Opened::LinkResolved(Box::new(Completion {
             origin,
-            target,
+            target: label_target,
             editor,
+            other,
             result,
         })))
     })
+}
+
+fn resolve_destination(
+    permit: &crate::worker::WorkerPermit,
+    physical_origin: &std::path::Path,
+    target: &crate::file_link::LinkTarget,
+    descriptor: Option<&OriginDescriptor>,
+    origin: &OriginGuard,
+    other: bool,
+) -> io::Result<Effect> {
+    super::link_resolution::resolve_file(permit, physical_origin, target, descriptor)
+        .and_then(|file| {
+            file.ok_or_else(|| io::Error::other(format!("Cannot follow {}", target.text())))
+        })
+        .and_then(|file| {
+            super::classify_file_link(permit, file, origin.key.clone(), origin.window, other)
+                .map_err(io::Error::other)
+        })
+        .map(Effect::Destination)
 }
 
 /// Return the existing navigation continuation, or publish an eligible notice
@@ -126,6 +176,12 @@ pub(super) fn admit(
     nav.clear_echo();
     match completion.result {
         Ok(Effect::Destination(destination)) => Some(destination),
+        Ok(Effect::PreparedHere(prepared)) => Some(LinkDestination::PreparedHere {
+            prepared,
+            origin: completion.origin.key,
+            window: completion.origin.window,
+            other: completion.other,
+        }),
         Ok(Effect::Editor) => {
             nav.echo(format!("Opened {}", completion.target));
             None
@@ -247,6 +303,7 @@ mod tests {
             origin,
             target: "missing.org".into(),
             editor: false,
+            other: false,
             result: Err(io::Error::other("target disappeared")),
         };
         assert!(admit(
@@ -265,6 +322,7 @@ mod tests {
             origin: OriginGuard::capture(&nav),
             target: "next.org".into(),
             editor: false,
+            other: false,
             result: Ok(Effect::Destination(LinkDestination::File {
                 link: FileLink {
                     path: PathBuf::from("next.org"),
@@ -313,6 +371,7 @@ mod tests {
                 origin,
                 target: "missing.org".to_owned(),
                 editor: false,
+                other: false,
                 result: Err(io::Error::other("old failure")),
             }
         )
@@ -328,6 +387,7 @@ mod tests {
             origin: OriginGuard::capture(&nav),
             target: "missing.org".to_owned(),
             editor: false,
+            other: false,
             result: Err(crate::git_resource::git_failure(
                 b"fatal: path 'missing.org' does not exist in 'deadbeef'\n",
                 Some("missing.org"),
@@ -356,6 +416,7 @@ mod tests {
             origin,
             target: "next.org".into(),
             editor: false,
+            other: false,
             result: Ok(Effect::Destination(LinkDestination::File {
                 link: FileLink {
                     path: PathBuf::from("next.org"),

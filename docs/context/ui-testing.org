@@ -13,6 +13,12 @@ directory content search, and explicit provider overview retention. Its optional
 producer executable must publish filesystem navigation metadata. Each run uses
 private opener stubs and temporary scratch directories and stops its viewers.
 
+The =scripts/base_directory_check.py= observer follows local links from proven
+Org drawers at desktop and phone widths. Wrong-destination sentinels distinguish
+absolute overrides, a filename containing =::= and a host declaration inherited
+by an included member. It uses private fixtures and opener stubs; controller
+serialization and stale-owner cases remain covered by the shared worker tests.
+
 * Command availability
 :PROPERTIES:
 :ID: org:01a1195a-1337-71ef-b068-26873caba78e

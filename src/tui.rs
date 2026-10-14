@@ -12,8 +12,10 @@ use crate::render::{
     document_title, heading_style, render_view_with_source_highlighting, visible_source,
     visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
 };
+#[cfg(test)]
+use crate::target_selection::internal_link;
 use crate::target_selection::{
-    anchor_source_line, internal_link, search_line_in_bytes, zoom_source_section, InternalLink,
+    anchor_source_line, search_line_in_bytes, zoom_source_section, InternalLink,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::event::{
@@ -2501,9 +2503,14 @@ fn link_needs_source_base(target: &str) -> bool {
 /// A file-link spelling resolved by the worker-owned link resolver.
 #[cfg(test)]
 fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
-    link_resolution::resolve_file(&WorkerPermit::for_test(), current, target, None)
-        .ok()
-        .flatten()
+    link_resolution::resolve_file(
+        &WorkerPermit::for_test(),
+        current,
+        &crate::file_link::LinkTarget::new(target, None),
+        None,
+    )
+    .ok()
+    .flatten()
 }
 
 fn empty_file_link_path(target: &str) -> bool {
@@ -3483,7 +3490,8 @@ fn finish_link_destination(
     note: Option<String>,
 ) -> Option<OpenJob> {
     let (origin, window) = match &destination {
-        navigation::LinkDestination::File { origin, window, .. }
+        navigation::LinkDestination::PreparedHere { origin, window, .. }
+        | navigation::LinkDestination::File { origin, window, .. }
         | navigation::LinkDestination::Directory { origin, window, .. }
         | navigation::LinkDestination::HistoricalDirectory { origin, window, .. } => {
             (origin, window)
@@ -3495,6 +3503,9 @@ fn finish_link_destination(
         return None;
     }
     match destination {
+        navigation::LinkDestination::PreparedHere {
+            prepared, other, ..
+        } => link_activation::finish_prepared(nav, *prepared, other, screen),
         navigation::LinkDestination::File { link, .. } => {
             open_classified_file_link(nav, messages, link, screen, note)
         }
@@ -3521,6 +3532,26 @@ fn place_classified_link(
     destination: navigation::LinkDestination,
 ) -> Option<navigation::LinkDestination> {
     match destination {
+        navigation::LinkDestination::PreparedHere {
+            prepared,
+            origin,
+            window,
+            other: true,
+        } => {
+            if origin != runtime.navigation.key()
+                || window != runtime.navigation.selected_window_ref()
+                || !runtime.frame.input.overlay.is_none()
+                || !runtime.select_other_for_link()
+            {
+                return None;
+            }
+            Some(navigation::LinkDestination::PreparedHere {
+                prepared,
+                origin: runtime.navigation.key(),
+                window: runtime.navigation.selected_window_ref(),
+                other: true,
+            })
+        }
         navigation::LinkDestination::File {
             link,
             origin,

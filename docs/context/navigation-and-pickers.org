@@ -41,13 +41,43 @@ consumes placement only if that origin is still selected and no overlay has
 replaced input. Supersession, focus changes and closed owners reject old work.
 URL, editor and unsupported-link policies retain the origin.
 
-Document following and passive preview call one mode-provided authored link
-resolver before provider routing and same-file classification. Org's inherited
-=BASE-DIRECTORY= rewrites only relative =file:= and =file-rev:= filenames;
-revision and search selector spelling remain exact. The original resource still
-owns provider, repository discovery and physical/editor origins. Preview request
-reuse compares the resolved target as well as its source identity, so repeated
-links under different bases cannot share an incorrect destination.
+Document following and passive preview obtain one typed =file_link::LinkTarget=
+from the prepared document. It retains authored text, parsed filename, revision,
+selector and an optional shared directory recipe. The mode supplies prepared
+base facts; UI selection never walks heading ancestors, joins paths or serializes
+rewritten file syntax. Preview reuse compares the typed target and original
+source identity once, then passes that same result into worker preparation.
+
+Workers materialize local filenames without reparsing them as selectors. Provider
+and external-editor calls serialize only at their existing text boundary and
+reject an unrepresentable =::= directory before sending it. A provider-owned
+resource always keeps its controller resolution route. Authored base metadata
+cannot create a physical/editor origin or replace repository authority.
+
+Typed same-file resolution retains the captured document/member snapshot.
+=link_transaction::Completion= passes the existing =OriginGuard= before returning
+=LinkDestination::PreparedHere=. Existing frame placement then chooses the peer,
+if requested, and the shared prepared landing helper applies the result. It never
+reopens a changed disk file merely because path materialization moved to a worker.
+
+The buffer owns immutable source scopes and recipe identity; a window selection
+owns only its captured request. Worker permits own path materialization and
+serialization. Document replacement invalidates preview caches, and the existing
+window, buffer, resource and prepared-revision guard rejects stale success and
+failure completions. Cancelling a job releases its request; shared recipes live
+until the last buffer or in-flight request releases them.
+
+#+begin_example
+prepared buffer + origins -> sparse scopes -> shared directory recipe
+                                                  |
+window link + source witness -> typed request -----+
+                                    |
+                           WorkerPermit resolution
+                                    |
+                   guarded completion -> existing frame placement
+                                    |
+                         destination or captured-snapshot landing
+#+end_example
 
 * Modules
 - [[file-rev:fae7084b:src/tui/link_activation.rs][src/tui/link_activation.rs]]: shared link request preparation, operation

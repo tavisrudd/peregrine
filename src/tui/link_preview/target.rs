@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 /// The owner caches this target and advances `generation` whenever its
 /// document/resource identity, prepared link offset or target changes.
+#[cfg(test)]
 pub(super) fn request(
     document: OutlineDocument,
     link: SelectedLink,
@@ -28,6 +29,7 @@ pub(super) fn request(
     )
 }
 
+#[cfg(test)]
 fn request_with_client(
     document: OutlineDocument,
     link: SelectedLink,
@@ -35,14 +37,45 @@ fn request_with_client(
     generation: u64,
     client: Option<Arc<crate::frontend::Client>>,
 ) -> Target {
+    let resolved = document.link_target(link.prepared_offset, &link.target);
+    request_resolved_with_client(document, link, fallback, generation, resolved, client)
+}
+
+pub(super) fn request_resolved(
+    document: OutlineDocument,
+    link: SelectedLink,
+    fallback: BufferKey,
+    generation: u64,
+    resolved: Result<crate::file_link::LinkTarget, String>,
+) -> Target {
+    request_resolved_with_client(
+        document,
+        link,
+        fallback,
+        generation,
+        resolved,
+        crate::frontend::active(),
+    )
+}
+
+fn request_resolved_with_client(
+    document: OutlineDocument,
+    link: SelectedLink,
+    fallback: BufferKey,
+    generation: u64,
+    resolved: Result<crate::file_link::LinkTarget, String>,
+    client: Option<Arc<crate::frontend::Client>>,
+) -> Target {
     let source = link
         .prepared_offset
         .and_then(|offset| document.origins().resolve(offset))
         .map(|origin| origin.source);
-    let resolved = document.link_target(link.prepared_offset, &link.target, &fallback.0);
     let (target, target_error) = match resolved {
         Ok(target) => (target, None),
-        Err(error) => (link.target, Some(error)),
+        Err(error) => (
+            crate::file_link::LinkTarget::new(&link.target, None),
+            Some(error),
+        ),
     };
     let preparation = LinkPreparation {
         document,
@@ -69,7 +102,7 @@ fn request_with_client(
 struct LinkPreparation {
     document: OutlineDocument,
     source: Option<Arc<Snapshot>>,
-    link: String,
+    link: crate::file_link::LinkTarget,
     target_error: Option<String>,
     fallback: BufferKey,
     identity: PreparationIdentity,
@@ -92,20 +125,30 @@ impl TargetPreparation for LinkPreparation {
         }
         if let Some(uri) = crate::frontend::link_resolution_uri(
             self.client.as_deref(),
-            &self.link,
+            self.link.text(),
             self.source.as_ref().map(|source| source.resource.as_ref()),
             &self.fallback.0,
         ) {
             let client = self.client.as_deref().ok_or("controller disconnected")?;
+            let wire_target = self.link.wire_text(permit)?;
             let link = navigation::resolve_resource_link(
-                permit, client, &uri, &self.link, None, None, None,
+                permit,
+                client,
+                &uri,
+                &wire_target,
+                None,
+                None,
+                None,
             )?;
             return navigation::load_link_preview(permit, request, link, None, None);
         }
-        if crate::tui::is_web_link(&self.link) {
+        if crate::tui::is_web_link(self.link.text()) {
             return Err("External links have no passive preview".to_owned());
         }
-        if self.source.is_none() && crate::tui::link_needs_source_base(&self.link) {
+        if self.source.is_none()
+            && crate::tui::link_needs_source_base(self.link.text())
+            && !self.link.has_base()
+        {
             return Err("This link has no source file position".to_owned());
         }
         let path = self
@@ -116,9 +159,7 @@ impl TargetPreparation for LinkPreparation {
             || Ok(&*self.document),
             |source| source.resource.text().map_err(|error| error.to_string()),
         )?;
-        match crate::tui::internal_link(source, path, &self.link)
-            .map_err(|error| error.to_string())?
-        {
+        match super::super::link_resolution::local_target(permit, &self.link, source, path)? {
             Some(InternalLink::Here(initial)) => {
                 let snapshot = self
                     .source
@@ -172,7 +213,7 @@ impl TargetPreparation for LinkPreparation {
                 )
             }
             None => {
-                if crate::tui::empty_file_link_path(&self.link) {
+                if crate::tui::empty_file_link_path(self.link.text()) {
                     return Err("File path is empty".to_owned());
                 }
                 let resource = self.source.as_ref().map(|source| &source.resource);
@@ -187,7 +228,7 @@ impl TargetPreparation for LinkPreparation {
                 )
                 .map_err(|error| error.to_string())?
                 .ok_or_else(|| {
-                    if crate::tui::unsupported_link_scheme(&self.link).is_some() {
+                    if crate::tui::unsupported_link_scheme(self.link.text()).is_some() {
                         "Unsupported link target has no passive preview".to_owned()
                     } else {
                         "Link target was not found".to_owned()
@@ -205,6 +246,9 @@ impl TargetPreparation for LinkPreparation {
                 match classified {
                     LinkDestination::File { link, .. } => {
                         navigation::load_link_preview(permit, request, link, None, None)
+                    }
+                    LinkDestination::PreparedHere { .. } => {
+                        unreachable!("file classifier returns only filesystem destinations")
                     }
                     LinkDestination::Directory { .. }
                     | LinkDestination::HistoricalDirectory { .. } => {
@@ -276,6 +320,84 @@ mod tests {
             (path.to_owned(), None),
             1,
         )
+    }
+
+    #[test]
+    fn base_directory_delimiter_path_previews_the_exact_file_and_selector() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[(
+            "base::named/item.org",
+            b"* Before\nOther body\n* Destination\n:PROPERTIES:\n:ID: chosen\n:END:\nExact body\n",
+        )]);
+        let path = fixture.path().join("origin.org");
+        let raw = format!(
+            "* Origin\n:PROPERTIES:\n:BASE-DIRECTORY: {}\n:END:\n[[file:item.org::id:chosen]]\n",
+            fixture.path().join("base::named").display()
+        );
+        let document = OutlineDocument::from_source(crate::mode::mode_for(&path), &raw, &path);
+        let (buffer, key) = load(target(document, &path, "file:item.org::id:chosen")).unwrap();
+        assert_eq!(key.0, fixture.path().join("base::named/item.org"));
+        let Buffer::Document(preview) = buffer else {
+            panic!("document preview")
+        };
+        assert_eq!(
+            preview.app.source_point().unwrap().byte(),
+            preview.app.source.find("* Destination").unwrap()
+        );
+        assert!(preview.app.source.contains("Exact body"));
+    }
+
+    #[test]
+    fn provider_delimiter_path_fails_before_issuing_a_corrupt_wire_request() {
+        use std::io::Read;
+        let source = "* Generated\n:PROPERTIES:\n:BASE-DIRECTORY: /base::named\n:END:\n[[file:item.org::id:chosen]]\n";
+        let path = crate::frontend::virtual_path("vfs://cards/list.org").unwrap();
+        let document = OutlineDocument::from_projection(
+            crate::mode::mode_for(std::path::Path::new("list.org")),
+            Projection::plain(Cow::Borrowed(source)),
+        )
+        .unwrap();
+        let (connection, mut controller) = crate::frontend::test_connection(None);
+        let client = connection.client.clone();
+        let worker = WorkerJob::spawn("Unrepresentable provider target", move |permit| {
+            let target = super::request_with_client(
+                document,
+                SelectedLink {
+                    anchor: false,
+                    target: "file:item.org::id:chosen".into(),
+                    prepared_offset: Some(source.find("file:").unwrap()),
+                },
+                (path, None),
+                1,
+                Some(client),
+            );
+            let request = Request {
+                target,
+                width: 80,
+                height: 12,
+                picker: PickerRows {
+                    rows: 0,
+                    contents_only: true,
+                    current_line: false,
+                },
+            };
+            request
+                .target
+                .preparation
+                .as_ref()
+                .unwrap()
+                .prepare(permit, &request)
+                .map(|_| ())
+        });
+        assert!(worker
+            .wait_result()
+            .unwrap_err()
+            .contains("cannot represent"));
+        controller.set_nonblocking(true).unwrap();
+        let mut byte = [0];
+        assert_eq!(
+            controller.read(&mut byte).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
     }
 
     #[test]

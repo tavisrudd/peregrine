@@ -523,9 +523,11 @@ impl OutlineDocument {
 
     fn prepare_structure(self) -> Result<Self, String> {
         let permit = crate::worker::WorkerPermit::current();
-        let facts = structure::SourceFacts::build_with_literals(
+        let facts = structure::SourceFacts::build_with_context(
             &self.prepared.text,
             self.prepared.literals.view(0..self.prepared.text.len()),
+            &self.prepared.origins,
+            self.link_directory(),
             permit.as_ref(),
         )?;
         let _ = self.prepared.structure.set(Arc::new(facts));
@@ -547,51 +549,65 @@ impl OutlineDocument {
         self.mode.document()?.card_metadata(self)
     }
 
-    /// Following and preview resolve the same canonical prepared link context.
-    /// A declared directory never changes the resource's editor/source origin.
+    /// Attach immutable authored context; only workers materialize file paths.
     pub(crate) fn link_target(
         &self,
         offset: Option<usize>,
         target: &str,
-        path: &Path,
-    ) -> Result<String, String> {
-        let Some((_, filename, _)) = crate::file_link::parsed_file_target(target) else {
-            return Ok(target.to_owned());
+    ) -> Result<crate::file_link::LinkTarget, String> {
+        let relative =
+            crate::file_link::parsed_file_target(target).is_some_and(|(_, filename, _)| {
+                !Path::new(filename).is_absolute() && !filename.starts_with("~/")
+            });
+        let base = if relative {
+            match (offset, self.mode.document()) {
+                (Some(offset), Some(mode)) => mode
+                    .link_base(self, offset)
+                    .map_err(|error| error.to_string())?,
+                _ => None,
+            }
+        } else {
+            None
         };
-        if Path::new(filename).is_absolute() || filename.starts_with("~/") {
-            return Ok(target.to_owned());
-        }
-        let Some(offset) = offset else {
-            return Ok(target.to_owned());
-        };
-        let Some(mode) = self.mode.document() else {
-            return Ok(target.to_owned());
-        };
-        let origin = self.origins().resolve(offset);
-        let resource = origin.as_ref().map_or(self.resource().as_ref(), |origin| {
-            origin.source.resource.as_ref()
-        });
-        let source_path = origin
-            .as_ref()
-            .map_or(path, |origin| origin.source.path.as_path());
-        let directory = resource.origin.as_ref().map_or_else(
+        Ok(crate::file_link::LinkTarget::new(target, base))
+    }
+
+    /// Already prepared facts only: input never falls back to a source scan.
+    fn prepared_link_base(&self, offset: usize) -> structure::LinkBase {
+        self.prepared
+            .structure
+            .get()
+            .ok_or_else(|| Arc::<str>::from("Link context is not prepared"))?
+            .link_base(offset)
+    }
+
+    fn link_directory(&self) -> &Path {
+        let resource = self.resource();
+        resource.origin.as_ref().map_or_else(
             || {
                 resource.navigation.as_ref().map_or_else(
-                    || source_path.parent().unwrap_or(Path::new(".")),
+                    || {
+                        resource
+                            .backing_path
+                            .as_deref()
+                            .and_then(Path::parent)
+                            .unwrap_or(Path::new("."))
+                    },
                     |navigation| navigation.directory.as_path(),
                 )
             },
             |origin| origin.cwd.as_path(),
-        );
-        mode.link_target(self, offset, target, directory)
+        )
     }
 
     pub(crate) fn structure(&self) -> &structure::SourceFacts {
         self.prepared.structure.get_or_init(|| {
             Arc::new(
-                structure::SourceFacts::build_with_literals(
+                structure::SourceFacts::build_with_context(
                     &self.prepared.text,
                     self.prepared.literals.view(0..self.prepared.text.len()),
+                    &self.prepared.origins,
+                    self.link_directory(),
                     None,
                 )
                 .expect("uncancelled structural preparation"),
@@ -675,14 +691,7 @@ impl OutlineDocument {
         );
         let origins = origins.unwrap_or_default();
         origins.validate(&text)?;
-        Ok(Self::build(
-            mode,
-            resource,
-            text,
-            literals,
-            origins,
-            Default::default(),
-        ))
+        Self::build(mode, resource, text, literals, origins, Default::default()).prepare_structure()
     }
 
     pub(crate) fn from_content(
@@ -840,23 +849,8 @@ impl Document for OrgDocument {
         document.structure().card_metadata()
     }
 
-    fn link_target(
-        &self,
-        document: &OutlineDocument,
-        offset: usize,
-        target: &str,
-        fallback: &Path,
-    ) -> Result<String, String> {
-        let Some((_, filename, _)) = crate::file_link::parsed_file_target(target) else {
-            return Ok(target.to_owned());
-        };
-        if Path::new(filename).is_absolute() || filename.starts_with("~/") {
-            return Ok(target.to_owned());
-        }
-        let Some(base) = document.structure().link_base(offset, fallback)? else {
-            return Ok(target.to_owned());
-        };
-        crate::file_link::with_directory(target, &base)
+    fn link_base(&self, document: &OutlineDocument, offset: usize) -> structure::LinkBase {
+        document.prepared_link_base(offset)
     }
 
     fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
@@ -2083,6 +2077,102 @@ fn markdown_fence_ranges(source: &str) -> Vec<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
+    impl super::OutlineDocument {
+        fn link_target_text(&self, offset: Option<usize>, target: &str) -> Result<String, String> {
+            self.link_target(offset, target)?
+                .wire_text(&crate::worker::WorkerPermit::for_test())
+        }
+    }
+
+    #[test]
+    fn inherited_base_retains_declaring_source_context_across_included_origins() {
+        use super::origins::{Mapping, Origins, Run, Snapshot};
+        use std::{borrow::Cow, sync::Arc};
+        let parent = "* Parent\n:PROPERTIES:\n:BASE-DIRECTORY: assets\n:END:\n";
+        let child = "** Child\n[[file:item.org][Target]]\n";
+        let text = format!("{parent}{child}");
+        let snapshot = |path: &str, text: &str| {
+            Arc::new(Snapshot {
+                path: path.into(),
+                resource: crate::resource::ResourceData::new(text.as_bytes().to_vec(), None),
+            })
+        };
+        let parent_source = snapshot("/a/index.org", parent);
+        let child_source = snapshot("/b/member.org", child);
+        let origins = Origins::new(
+            &text,
+            vec![
+                Run {
+                    prepared: 0..parent.len(),
+                    source: parent_source.clone(),
+                    mapping: Mapping::Copied { start: 0 },
+                },
+                Run {
+                    prepared: parent.len()..text.len(),
+                    source: child_source.clone(),
+                    mapping: Mapping::Copied { start: 0 },
+                },
+            ],
+        )
+        .unwrap();
+        let document = super::OutlineDocument::from_projection(
+            &crate::mode::ORG_MODE,
+            super::Projection {
+                text: Cow::Borrowed(&text),
+                literals: Default::default(),
+                origins: Some(origins),
+            },
+        )
+        .unwrap();
+        let offset = text.find("file:item.org").unwrap();
+        assert_eq!(
+            document
+                .link_target_text(Some(offset), "file:item.org")
+                .unwrap(),
+            "file:/a/assets/item.org"
+        );
+        assert_eq!(
+            document
+                .origins()
+                .resolve(text.find(":BASE-DIRECTORY:").unwrap())
+                .unwrap()
+                .source
+                .path,
+            parent_source.path
+        );
+        assert_eq!(
+            document.origins().resolve(offset).unwrap().source.path,
+            child_source.path
+        );
+        assert!(document.prepared.structure.get().is_some());
+    }
+
+    #[test]
+    fn unprepared_link_context_never_scans_source_during_lookup() {
+        let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: /base\n:END:\n[[file:child.org]]\n";
+        let path = std::path::Path::new("/project/index.org");
+        let resource =
+            crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
+        let prepared = super::OutlineDocument::prepare_resource_with_structure(
+            &crate::mode::ORG_MODE,
+            resource,
+            path,
+            super::Escapes::Dropped,
+            false,
+        )
+        .unwrap();
+        assert!(prepared.document.prepared.structure.get().is_none());
+        assert!(prepared
+            .document
+            .link_target(
+                Some(source.find("file:child.org").unwrap()),
+                "file:child.org"
+            )
+            .unwrap_err()
+            .contains("not prepared"));
+        assert!(prepared.document.prepared.structure.get().is_none());
+    }
+
     #[test]
     fn base_directory_selection_needs_no_current_directory_for_unaffected_links() {
         let path = std::path::Path::new("relative/index.org");
@@ -2091,7 +2181,7 @@ mod tests {
                 super::OutlineDocument::from_source(mode, "* Node\n[[file:child.org]]\n", path);
             assert_eq!(
                 document
-                    .link_target(Some(10), "file:child.org", path)
+                    .link_target_text(Some(10), "file:child.org")
                     .unwrap(),
                 "file:child.org"
             );
@@ -2099,10 +2189,9 @@ mod tests {
         let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: relative\n:END:\n[[file:child.org]]\n";
         let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
         assert!(document
-            .link_target(
+            .link_target_text(
                 Some(source.find("file:child.org").unwrap()),
-                "file:child.org",
-                path
+                "file:child.org"
             )
             .unwrap_err()
             .contains("captured absolute"));
@@ -2110,10 +2199,9 @@ mod tests {
         let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, &absolute, path);
         assert_eq!(
             document
-                .link_target(
+                .link_target_text(
                     Some(absolute.find("file:child.org").unwrap()),
-                    "file:child.org",
-                    path
+                    "file:child.org"
                 )
                 .unwrap(),
             "file:/absolute/child.org"
@@ -2133,11 +2221,7 @@ mod tests {
         assert!(document.origins().resolve(offset).is_none());
         assert_eq!(
             document
-                .link_target(
-                    Some(offset),
-                    "file:child.org",
-                    std::path::Path::new("/stdin/packet.org")
-                )
+                .link_target_text(Some(offset), "file:child.org")
                 .unwrap(),
             "file:/authored/child.org"
         );
@@ -2155,10 +2239,9 @@ mod tests {
         .unwrap();
         assert_eq!(
             document
-                .link_target(
+                .link_target_text(
                     Some(relative.find("file:child.org").unwrap()),
-                    "file:child.org",
-                    std::path::Path::new("/__ov__/generated.org")
+                    "file:child.org"
                 )
                 .unwrap(),
             "file:/launch/relative/child.org"
@@ -2178,10 +2261,9 @@ mod tests {
             super::OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, path).unwrap();
         assert_eq!(
             document
-                .link_target(
+                .link_target_text(
                     Some(relative.find("file:child.org").unwrap()),
-                    "file:child.org",
-                    path
+                    "file:child.org"
                 )
                 .unwrap(),
             "file:/physical/base/relative/child.org"
@@ -2202,19 +2284,19 @@ mod tests {
         let sibling = source.rfind("file:item.org").unwrap();
         assert_eq!(
             document
-                .link_target(Some(parent), "file:item.org::*Target", path)
+                .link_target_text(Some(parent), "file:item.org::*Target")
                 .unwrap(),
             "file:/project/base/first/item.org::*Target"
         );
         assert_eq!(
             document
-                .link_target(Some(child), "file-rev:ABCdef12:item.org::line:17", path)
+                .link_target_text(Some(child), "file-rev:ABCdef12:item.org::line:17")
                 .unwrap(),
             "file-rev:ABCdef12:/project/base/second/item.org::line:17"
         );
         assert_eq!(
             document
-                .link_target(Some(sibling), "file:item.org", path)
+                .link_target_text(Some(sibling), "file:item.org")
                 .unwrap(),
             "file:/project/base/item.org"
         );
@@ -2222,7 +2304,7 @@ mod tests {
             document.section(source.find("** Child").unwrap()..source.find("* Sibling").unwrap());
         assert_eq!(
             section
-                .link_target(Some(child), "file:other.org", path)
+                .link_target_text(Some(child), "file:other.org")
                 .unwrap(),
             "file:/project/base/second/other.org"
         );
@@ -2234,7 +2316,7 @@ mod tests {
             "https://example.test",
         ] {
             assert_eq!(
-                document.link_target(Some(child), target, path).unwrap(),
+                document.link_target_text(Some(child), target).unwrap(),
                 target
             );
         }
@@ -2251,12 +2333,12 @@ mod tests {
                 super::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
             let offset = source.find("file:target.org").unwrap();
             assert!(document
-                .link_target(Some(offset), "file:target.org", path)
+                .link_target_text(Some(offset), "file:target.org")
                 .unwrap_err()
                 .contains("BASE-DIRECTORY"));
             assert_eq!(
                 document
-                    .link_target(Some(offset), "file:/target.org", path)
+                    .link_target_text(Some(offset), "file:/target.org")
                     .unwrap(),
                 "file:/target.org"
             );
@@ -2265,10 +2347,9 @@ mod tests {
         let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
         assert_eq!(
             document
-                .link_target(
+                .link_target_text(
                     Some(source.find("file:target.org").unwrap()),
-                    "file:target.org",
-                    path
+                    "file:target.org"
                 )
                 .unwrap(),
             "file:target.org"
@@ -2280,7 +2361,7 @@ mod tests {
         );
         assert_eq!(
             markdown
-                .link_target(Some(0), "file:target.org", path)
+                .link_target_text(Some(0), "file:target.org")
                 .unwrap(),
             "file:target.org"
         );

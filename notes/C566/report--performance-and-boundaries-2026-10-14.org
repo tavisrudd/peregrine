@@ -1,0 +1,184 @@
+#+title: Link-base performance and ownership review
+
+* Outcome
+:PROPERTIES:
+:ID: org:01a13c6d-d83f-7517-a282-eb87ba1d7699
+:ADDED: [2026-10-14 Wed 14:59]
+:END:
+The review recommends retaining sparse storage and fixing the resolution boundary.
+The remediation prepares effective scopes with immutable shared directory recipes,
+then materializes a filename on a cancellable worker. Selection performs a binary
+search and retains the prepared recipe. Local filenames, revisions and selectors
+remain separate values through resolution.
+
+The review covers [[file-rev:113f3b3f:src/document/structure.rs][the initial implementation]]
+and [[file-rev:aaeedd89:src/document/structure.rs][the sparse-storage follow-up]].
+It does not establish a cause for C563's reported SSH sluggishness. Ordinary
+unchanged selection and nonlink scrolling do not enter the inherited-base path.
+
+* Findings and fixes
+:PROPERTIES:
+:ID: org:01a13c6d-d83f-7517-a282-eb864701b946
+:ADDED: [2026-10-14 Wed 14:59]
+:END:
+** Repeated inherited resolution
+:PROPERTIES:
+:ID: org:01a13c6d-d83f-7517-a282-eb85959ecf6e
+:ADDED: [2026-10-14 Wed 14:59]
+:END:
+The sparse follow-up preserves ordinary heading and property sizes, but selection
+walks every declared ancestor and repeatedly copies and normalizes the growing
+path. Preview repeats this on a cache miss and does it again on a revisit. A
+1,000-declaration debug probe observed 11,014 allocations and about 22 ms for one
+lookup. This diagnostic demonstrates unbounded selection work; it is not release
+latency or an SSH measurement.
+
+The cost model is one prepared lookup instead of depth-dependent ancestor walks
+and repeated path copying: zero path construction and zero lookup allocations
+on selection. The prepared index stores disjoint scopes and persistent recipes.
+A declaration retains its own path segment and shared parent; it never stores the
+expanded ancestor path in every descendant. Exact repeated recipes share identity,
+so equivalent sibling declarations can reuse preview requests. A deep prepared
+lookup regression observes zero allocations. Worker traversal and final release
+are iterative, including a 20,000-node chain. Long authored-property preparation
+and worker traversal check cancellation.
+
+** Absolute child overrides
+:PROPERTIES:
+:ID: org:01a13c6d-d83f-7517-a282-eb844fdd586e
+:ADDED: [2026-10-14 Wed 14:59]
+:END:
+An empty ancestor declaration poisoned a valid absolute child declaration. The
+worker-independent preparation rule now resets inheritance for an absolute value
+before considering an ancestor error. Relative children still inherit that error.
+A retained-control terminal run rejects the valid child; candidate desktop and
+phone runs open its destination.
+
+** Filename and selector ownership
+:PROPERTIES:
+:ID: org:01a13c6d-d83f-7517-a282-eb837f800665
+:ADDED: [2026-10-14 Wed 14:59]
+:END:
+Joining an authored base into an Org link string exposed a valid directory name
+containing =::= to selector parsing. A retained-control terminal run silently
+opened a different prefix file when it existed and matched the resulting selector.
+The candidate follows the intended local filename and selector at both widths.
+
+The typed target preserves filename, revision and selector independently. Local
+follow and preview accept delimiter-bearing base paths. The current controller
+and editor protocols carry an Org link string and cannot represent that path;
+serialization fails explicitly before those calls. This bounded fix preserves
+controller authority instead of bypassing it or changing the target. Supporting
+such paths over those protocols requires a separate typed transport change.
+
+** Declaring source context
+:PROPERTIES:
+:ID: org:01a13c6d-d83f-7517-a282-eb8222d3651c
+:ADDED: [2026-10-14 Wed 14:59]
+:END:
+A base declared in a host document was previously rebased against the physical
+source of an included link. A host in =/a= declaring =assets= could therefore
+open =/b/assets/item.org= for a member from =/b=. The declaration now captures its
+own origin, while relative descendant declarations extend the inherited recipe.
+Physical source and editor authority remain separate. Retained-control terminal
+checks open the wrong member-origin sentinel; candidate checks open the host-origin
+sentinel at desktop and phone widths.
+
+* Ownership and validation
+:PROPERTIES:
+:ID: org:01a13c6d-d83f-7517-a282-eb81e9280eb2
+:ADDED: [2026-10-14 Wed 14:59]
+:END:
+The buffer's immutable prepared document owns effective scopes and recipes. Its
+prepared revision bounds lookup and the window's preview request cache. Replacing
+that revision clears cached intent. A link worker owns path materialization and
+same-file proof. Navigation admits completion only while the initiating window,
+runtime, resource and preparation still match. Cancellation drops the owned job.
+Same-file selectors land against the captured document rather than reloading a
+changed file. Controller routing remains ahead of local resolution.
+
+The shared unit coverage includes same-file snapshot retention, delimiter-bearing
+follow and preview, controller serialization, recipe identity reuse, cancellation,
+sparse bounds and allocation-free lookup. The real-event-loop observer in
+=scripts/base_directory_check.py= checks the three reproduced navigation defects
+at widths 100 and 54, with wrong-destination sentinels. Private terminal screen
+text and opened screenshots confirm the same outcomes. These checks establish
+correctness, not physical input latency.
+
+Generated document construction still has an existing cold structural-preparation
+entry on the UI thread. The prepared selection API never scans as a fallback;
+worker-only construction authority belongs to [[file:../C569/index.org][the broader boundary audit]].
+
+* Retained comparison
+:PROPERTIES:
+:ID: org:01a13c6d-d83f-7517-a282-eb80cb27fc4e
+:ADDED: [2026-10-14 Wed 14:59]
+:END:
+The original sparse follow-up was compared against its initial implementation
+using 1,000 sibling headings, ordinary and declared-base corpora, widths 100 and
+54, six interleaved rounds and six input path layouts. Both arms used retained
+release executables built with rustc 1.99.0, core 18 and an A/A null. Canonical
+tree output matched. Candidate instruction medians were 0.9904 and 0.9920 for
+ordinary headings, and 0.9912 and 0.9925 for declarations. The storage follow-up
+therefore reduced this cold workload slightly; it did not repair selection cost.
+Heading size returned from 192 to 176 bytes and property size from 96 to 64 bytes.
+
+The remediation comparison and combined-tree acceptance are recorded on the
+[[id:org:01a13c5e-af4f-772a-9728-8dcf53b3649e][remediation task]].
+
+The two corpus hashes are
+=f8929469b5ca5cf65e6a191c4d3be468edafd8a563872baea63d4fede79b06d9=
+and =15b799be1bf485a9847cd99c1cb8e2deef4531a0f2df674bc7f94d93f49b3de3=.
+Each contains 1,000 sibling headings with =ID: node-N= and a relative file link;
+the declared variant adds =BASE-DIRECTORY: assets= to each drawer.
+
+For the remediation, ordinary instruction ratios were 1.00056 [0.99592, 1.00735]
+at 100 columns and 1.00011 [0.99671, 1.00379] at 54. Declaration-heavy ratios were
+1.11302 [1.11018, 1.11768] and 1.09611 [1.09436, 1.10210]. A/A instruction medians
+were 1.0 or 1.00011 and all counters ran fully scheduled. Output matched.
+The extra cold cost is accepted for preparing the immutable lookup and sharing
+recipes before publication. This is not a total-loading performance improvement.
+The declaration-heavy case adds about two million user instructions per 1,000
+declarations; the common no-declaration case remains a wash.
+
+Cycle medians were 1.04189 [0.98416, 1.13522] and 1.09158 [0.99747, 1.16191] for
+ordinary documents, and 1.16058 [1.06661, 1.32131] and 1.20668 [1.07901, 1.22249]
+for declarations. Shared-host load was 13.1–13.5. Those ranges are not latency
+evidence. The two release arms used rustc 1.99.0, the shared retained target,
+core 18, six interleaved rounds and six path layouts with ASLR disabled. The
+control was clean =aaeedd89098d=; the candidate contained only this remediation,
+its tests and owning documentation, excluding the uncommitted C563 preview.
+
+** Comparison recipe
+:PROPERTIES:
+:ID: org:01a13c74-d9a6-70dc-a5e7-6d56b4aec08c
+:ADDED: [2026-10-14 Wed 15:07]
+:END:
+Run from the remediation checkout. This rebuilds both arms and creates the
+corpus, so no retained local artifact is required.
+
+#+begin_src sh
+# Locate the committed remediation and retain both release arms.
+candidate=$(git log --all -1 --format=%H --grep='^C566 Prepare typed link bases before interaction$')
+scripts/retain-bin.sh aaeedd89098d --tests
+scripts/retain-bin.sh "$candidate" --tests
+# Recreate the two declaration-density fixtures.
+python3 - <<'PYFIXTURE'
+from pathlib import Path
+root = Path.home() / '.cache/org-view/link-base-comparison'
+root.mkdir(parents=True, exist_ok=True)
+for name, declared in [('ordinary', False), ('declared', True)]:
+    rows = []
+    for n in range(1000):
+        base = ':BASE-DIRECTORY: assets\n' if declared else ''
+        rows.append(f'* Node {n}\n:PROPERTIES:\n:ID: node-{n}\n{base}:END:\n[[file:item.org][Item]]\n')
+    (root / f'{name}.org').write_text(''.join(rows))
+PYFIXTURE
+# Interleave control, candidate and null over both widths and six layouts.
+choom -n 1000 -- python3 scripts/bench_ab.py \
+  "$HOME/.cache/org-view/bin/org-view-aaeedd89098d" \
+  "$HOME/.cache/org-view/bin/org-view-$(git rev-parse --short=12 "$candidate")" \
+  --tree --doc "$HOME/.cache/org-view/link-base-comparison/ordinary.org" \
+  --doc "$HOME/.cache/org-view/link-base-comparison/declared.org" \
+  --synthetic-blocks 0 --widths 100,54 --rounds 6 --layouts 6 --cpu 18
+#+end_src

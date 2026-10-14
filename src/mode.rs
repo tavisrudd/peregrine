@@ -434,15 +434,13 @@ pub(crate) trait Document: Sync {
         None
     }
 
-    /// Resolve authored link context without acquiring physical source authority.
-    fn link_target(
+    /// Query cold immutable authored context without physical source authority.
+    fn link_base(
         &self,
         _document: &crate::document::OutlineDocument,
         _offset: usize,
-        target: &str,
-        _fallback: &Path,
-    ) -> Result<String, String> {
-        Ok(target.to_owned())
+    ) -> crate::document::structure::LinkBase {
+        Ok(None)
     }
 
     /// Byte ranges of the text's blocks (Org blocks, Markdown fences), end

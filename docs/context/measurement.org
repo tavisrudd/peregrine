@@ -841,3 +841,17 @@ startup boundaries. Use a small committed source fixture as a supplementary
 comparison to isolate drawing, and retain the large-file result as startup
 contention evidence. The real event loop holds an incomplete initial geometry
 rather than presenting it as a completed source frame.
+
+* Authored link-base boundaries
+:PROPERTIES:
+:ID: org:01a13c69-f73f-768b-a17e-05f93780daa3
+:ADDED: [2026-10-14 Wed 14:55]
+:END:
+Prepared base lookup has a zero-allocation regression at deep nesting; interval
+storage remains proportional to declarations. Repeated exact recipes share
+identity, and long ancestor paths are retained once rather than copied into each
+descendant. Worker recipe traversal and release are iterative, with cancellation
+coverage. =scripts/base_directory_check.py= exercises absolute overrides below
+invalid parents, delimiter-bearing local paths and mixed-origin includes at
+widths 100 and 54. Same-file snapshot and controller wire boundaries have unit
+regressions in the shared follow and preview paths.
