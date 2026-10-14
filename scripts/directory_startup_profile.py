@@ -584,7 +584,7 @@ class ReadinessTests(unittest.TestCase):
 
     def test_populated_viewport_is_independent_of_complete_discovery(self):
         seed = "f/\nSearch:"
-        populated = "f/\n├ 000-preview.org\n└ unexplored\nSearch:"
+        populated = "f/\n├ 000-preview.org\n└ ? unlisted\nSearch:"
         self.assertFalse(tree_populated_ready(seed))
         self.assertTrue(tree_populated_ready(populated))
         self.assertFalse(tree_listing_ready(populated, 1_447))

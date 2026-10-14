@@ -215,7 +215,7 @@ pub(super) fn project(
                 let (kind, label) = if node.state == Children::DepthLimited {
                     (RowKind::DepthLimited, "… depth limit")
                 } else {
-                    (RowKind::Unexplored, "… unexplored")
+                    (RowKind::Unexplored, "? unlisted")
                 };
                 rows.push(Row {
                     entry: None,

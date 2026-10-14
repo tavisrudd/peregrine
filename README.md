@@ -1137,7 +1137,8 @@ use only spare minibuffer space, and appear only
 for a nonempty query after discovery finishes. You can type and
 move through available rows meanwhile; completion preserves your query and selection.
 Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
-children; unexplored contents and partial scans are marked separately.
+children; `? unlisted` marks contents whose child count is still unknown.
+Partial scans are marked separately.
 Directory-mode is a window whose persistent search uses the frame minibuffer.
 Its modeline shows the selected path, octal permissions and local modification
 time when space permits, without a major-mode name caption. Selection metadata

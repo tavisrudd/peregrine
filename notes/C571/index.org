@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C571
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: after C566 remediation, replace initial … unexplored with ? unlisted to reduce flicker.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13c6c-5746-72d0-abaa-dc780f657aad
+:ADDED: [2026-10-14 Wed 14:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 15:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C571 — Use ? unlisted for initial directory rows
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13c6c-5746-72d0-abaa-dc7701fb2b8a
+:ADDED: [2026-10-14 Wed 14:58]
+:END:
+
+The user wants the initial unexplored-directory row to read =? unlisted=
+instead of =… unexplored=, reducing visual churn while discovery completes.
+Implement after C566 remediation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13c6c-5746-72d0-abaa-dc7602354b9c
+:ADDED: [2026-10-14 Wed 14:58]
+:END:
+
+Allowed paths: src/directory/summary.rs, its existing focused coverage, README.md,
+the directory context document, startup-observer fixtures and this card. Change only the initial row label.
+Check the real directory display at desktop and phone widths, and run required
+workspace checks. Discovery state and later row labels retain their behavior.
+
+* DONE Use ? unlisted for initial directory rows
+:PROPERTIES:
+:ID: org:01a13c6c-5745-75d0-8169-4f9596fc9f16
+:ADDED: [2026-10-14 Wed 14:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 15:17] \\
+  Initial label updated; workspace, observer and desktop/phone terminal checks pass.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Render =? unlisted= for RowKind::Unexplored. Confirm the initial directory
+summary and its discovery transition remain readable.
+
+Unknown directory contents render as =? unlisted=. The typed unexplored state
+and discovery behavior remain unchanged; known omission counts and depth-limit
+labels retain their meanings. Existing startup-readiness fixtures use the new
+label and still distinguish populated rows from completed discovery.
+
+Workspace tests, formatting, strict clippy and startup-observer checks pass.
+Private terminal screen text and opened screenshots at 100 and 54 columns show
+the label beside readable entries. This changes one label without adding work
+or changing the projection algorithm; it makes no measured flicker claim.

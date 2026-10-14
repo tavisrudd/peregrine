@@ -1302,7 +1302,8 @@ checks discovery revision and the window request generation. An attached window
 can reuse completed facts but starts its own request when preparation is pending. Summaries search all accepted facts rather
 than only listed rows, retain ancestors, balance branches and protect selection.
 Known immediate children omitted from the summary appear as =N unlisted=;
-unreadable or unscanned contents appear as unexplored. Elision rows are not
+unreadable or unscanned contents appear as =? unlisted= until their count is known.
+Elision rows are not
 selectable. Retained root children or selected ancestor chains can overflow the
 height budget; the shared tree viewport scrolls those rows.
 

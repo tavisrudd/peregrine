@@ -564,7 +564,7 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
     assert!(!visible
         .rows
         .iter()
-        .any(|row| row.text.contains("unexplored")));
+        .any(|row| row.text.contains("? unlisted")));
     let snapshot = DirectorySource
         .load_preview(
             &tree.0,
