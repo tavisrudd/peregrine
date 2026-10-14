@@ -434,6 +434,17 @@ pub(crate) trait Document: Sync {
         None
     }
 
+    /// Resolve authored link context without acquiring physical source authority.
+    fn link_target(
+        &self,
+        _document: &crate::document::OutlineDocument,
+        _offset: usize,
+        target: &str,
+        _fallback: &Path,
+    ) -> Result<String, String> {
+        Ok(target.to_owned())
+    }
+
     /// Byte ranges of the text's blocks (Org blocks, Markdown fences), end
     /// line included: a line inside one renders with the whole block.
     fn block_ranges(&self, _text: &str) -> Vec<(usize, usize)> {

@@ -41,6 +41,14 @@ consumes placement only if that origin is still selected and no overlay has
 replaced input. Supersession, focus changes and closed owners reject old work.
 URL, editor and unsupported-link policies retain the origin.
 
+Document following and passive preview call one mode-provided authored link
+resolver before provider routing and same-file classification. Org's inherited
+=BASE-DIRECTORY= rewrites only relative =file:= and =file-rev:= filenames;
+revision and search selector spelling remain exact. The original resource still
+owns provider, repository discovery and physical/editor origins. Preview request
+reuse compares the resolved target as well as its source identity, so repeated
+links under different bases cannot share an incorrect destination.
+
 * Modules
 - [[file-rev:fae7084b:src/tui/link_activation.rs][src/tui/link_activation.rs]]: shared link request preparation, operation
   classification, placement and execution. Document and source adapters provide

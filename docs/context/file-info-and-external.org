@@ -44,7 +44,8 @@ represent expanded blocks from several documents.
 
 - =src/loading.rs=: the shared immutable resource envelope and metadata-driven
   mode selection described in =docs/context/resource-providers.org=.
-- [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared file/revision target grammar and lexical path mapping,
+- [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared file/revision target grammar, lexical path mapping and filename-only
+  authored-directory rewriting that preserves revision and selector spelling,
   used unchanged by the viewer and standalone link maintenance.
 - [[file-rev:2e44cb87:src/fix_org_links.rs][src/fix_org_links.rs]]: tracked-file selection, cached Git facts, conservative
   repair planning and checked application. The CLI supplies the existing viewer

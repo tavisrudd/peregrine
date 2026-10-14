@@ -44,6 +44,7 @@ struct LinkFacts {
     editor_origin: PathBuf,
     descriptor: Option<Arc<OriginDescriptor>>,
     missing_source_base: bool,
+    target_error: Option<String>,
 }
 
 enum PreparedAction {
@@ -103,6 +104,18 @@ fn document_facts(
     startup: &OutlineDocument,
     activation: LinkActivation,
 ) -> LinkFacts {
+    let mut activation = activation;
+    let target_error = match nav.app.buffer.prepared_document().link_target(
+        activation.prepared_offset,
+        &activation.link,
+        &nav.current_path,
+    ) {
+        Ok(target) => {
+            activation.link = target;
+            None
+        }
+        Err(error) => Some(error),
+    };
     let member = activation
         .prepared_offset
         .and_then(|offset| nav.app.buffer.prepared_document().origins().resolve(offset));
@@ -163,6 +176,7 @@ fn document_facts(
         editor_origin: path.clone(),
         descriptor,
         missing_source_base,
+        target_error,
     }
 }
 
@@ -180,6 +194,7 @@ fn source_facts(nav: &Navigation, origin: &Path, activation: LinkActivation) -> 
         editor_origin: origin.to_owned(),
         descriptor: None,
         missing_source_base: false,
+        target_error: None,
     }
 }
 
@@ -195,6 +210,7 @@ fn prepare(facts: LinkFacts) -> PreparedLink {
         editor_origin,
         descriptor,
         missing_source_base,
+        target_error,
     } = facts;
     let LinkActivation {
         link: target,
@@ -202,6 +218,15 @@ fn prepare(facts: LinkFacts) -> PreparedLink {
         pointer,
         ..
     } = activation;
+
+    if let Some(error) = target_error {
+        return PreparedLink {
+            target,
+            pointer,
+            action: PreparedAction::Failure(format!("Link failed: {error}")),
+            other: false,
+        };
+    }
 
     if let Some(uri) = uri {
         return PreparedLink {
@@ -688,4 +713,38 @@ fn execute_other(
         runtime.frame.display.requested,
         plan,
     )
+}
+
+#[cfg(test)]
+mod base_directory_tests {
+    use super::*;
+
+    #[test]
+    fn base_directory_follow_preserves_origin_and_changes_same_file_target() {
+        let path = PathBuf::from("/project/index.org");
+        let raw = "* Origin\n:PROPERTIES:\n:BASE-DIRECTORY: other\n:END:\n[[file:index.org::*Destination]]\n* Destination\n";
+        let document = OutlineDocument::from_source(crate::mode::mode_for(&path), raw, &path);
+        let nav = Navigation::new(
+            App::from_document(&document, &path, 80, 24),
+            None,
+            false,
+            path.clone(),
+        );
+        let facts = document_facts(
+            &nav,
+            &document,
+            LinkActivation {
+                link: "file:index.org::*Destination".into(),
+                prepared_offset: Some(raw.find("file:index.org").unwrap()),
+                external: false,
+                pointer: None,
+            },
+        );
+        assert_eq!(facts.editor_origin, path);
+        assert_eq!(facts.physical_origin, path);
+        assert!(matches!(facts.local, Some(Ok(None))));
+        let plan = prepare(facts);
+        assert_eq!(plan.target, "file:/project/other/index.org::*Destination");
+        assert!(matches!(plan.action, PreparedAction::ResolveFile { .. }));
+    }
 }

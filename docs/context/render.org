@@ -536,6 +536,18 @@ inputs count toward the query byte budget.
 - =src/commit_outline.rs=: the commit mode's =Symbols=: Summary, Stats and Files > file > hunk
   parsed from =git show --stat --patch= text, git's own or delta's rows.
 
+Org document link targets use the =Document::link_target= capability before
+navigation or preview classification. =SourceFacts= retains proven
+=BASE-DIRECTORY= declarations and their owning heading indexes; parent chains
+preserve inheritance across narrowed sections without parsing window text.
+Relative declarations compose from the inherited directory, then the resource
+origin cwd, captured navigation directory or ordinary source parent. Generated
+prepared nodes may supply bases without gaining physical source origins.
+Home-directory expansion is captured during cold property preparation; selection
+reads no environment or working-directory state. Relative declarations without
+captured absolute resource context fail visibly. Literal property drawers remain inert. Absolute targets and absent declarations
+retain their existing spelling.
+
 * Current implementation and debt
 - =RenderOutput::position_at_plain_byte_with_affinity= resolves a displayed UTF-8
   boundary through current producer correspondence. Forward isearch requests

@@ -72,6 +72,7 @@ struct LayoutEpoch {
     tree_share: Option<super::window::TreeShare>,
 }
 struct CachedTarget {
+    resolved_target: Result<String, String>,
     origin: Option<std::sync::Arc<crate::document::origins::Snapshot>>,
     target_text: String,
     target: Target,
@@ -135,11 +136,14 @@ impl Companion {
                         .origins()
                         .resolve(fact.prepared_offset)
                         .map(|origin| origin.source);
+                    let resolved_target =
+                        document.link_target(Some(fact.prepared_offset), &label, path);
                     let cached = self
                         .requests
                         .iter()
                         .find(|cached| {
-                            cached.target_text == label
+                            cached.resolved_target == resolved_target
+                                && cached.target_text == label
                                 && match (&cached.origin, &origin) {
                                     (Some(a), Some(b)) => {
                                         a.path == b.path
@@ -168,6 +172,7 @@ impl Companion {
                                 self.requests.pop_front();
                             }
                             self.requests.push_back(CachedTarget {
+                                resolved_target,
                                 origin,
                                 target_text: label.clone(),
                                 target: target.clone(),
@@ -493,6 +498,43 @@ mod tests {
             OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
         App::from_document(&document, path, 100, 30)
     }
+    #[test]
+    fn base_directory_preview_cache_separates_inherited_targets() {
+        let source = "* First\n:PROPERTIES:\n:BASE-DIRECTORY: /first\n:END:\n[[file:item.org]]\n* Second\n:PROPERTIES:\n:BASE-DIRECTORY: /second\n:END:\n[[file:item.org]] then [[file:item.org]]\n";
+        let path = std::path::Path::new("/packet.org");
+        let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        let mut companion = Companion::new();
+        let mut identities = Vec::new();
+        for (offset, _) in source.match_indices("file:item.org") {
+            companion.update(
+                &document,
+                Some(PreviewLink {
+                    target: "file:item.org",
+                    anchor: false,
+                    minimum_columns: 0,
+                    prepared_offset: offset,
+                }),
+                path,
+                &None,
+                None,
+                Duration::ZERO,
+            );
+            identities.push(
+                companion
+                    .selected
+                    .as_ref()
+                    .unwrap()
+                    .preparation
+                    .as_ref()
+                    .unwrap()
+                    .identity(),
+            );
+        }
+        assert_ne!(identities[0], identities[1]);
+        assert_eq!(identities[1], identities[2]);
+        assert_eq!(companion.requests.len(), 2);
+    }
+
     #[test]
     fn enabled_without_target_reserves_blank_pane() {
         for width in [100, 54] {

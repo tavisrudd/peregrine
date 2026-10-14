@@ -16,6 +16,7 @@ pub(crate) struct Heading {
     pub(crate) id: Option<String>,
     pub(crate) custom_id: Option<String>,
     pub(crate) metadata: bool,
+    base_directory: Option<usize>,
 }
 
 pub(crate) struct SourceFacts {
@@ -25,6 +26,7 @@ pub(crate) struct SourceFacts {
     properties: Vec<Property>,
     len: usize,
     card: Option<(usize, Option<usize>)>,
+    file_base_directory: Option<usize>,
 }
 struct Property {
     offset: usize,
@@ -32,6 +34,7 @@ struct Property {
     kind: PropertyKind,
     drawer: usize,
     value: String,
+    directory: Option<Result<std::path::PathBuf, String>>,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -40,6 +43,7 @@ enum PropertyKind {
     CustomId,
     CardId,
     TodoState,
+    BaseDirectory,
 }
 
 /// Immutable buffer facts from one proven metadata drawer.
@@ -89,6 +93,21 @@ fn finish_records(
         parents.push(index);
     }
     Ok(())
+}
+
+/// Environment expansion belongs to cold source preparation, never selection.
+fn prepare_directory(value: &str) -> Result<std::path::PathBuf, String> {
+    if value.trim().is_empty() || value.chars().any(char::is_control) {
+        return Err("Invalid BASE-DIRECTORY: expected a nonempty directory path".to_owned());
+    }
+    let value = value.trim();
+    if let Some(relative) = value.strip_prefix("~/") {
+        let home = std::env::var_os("HOME")
+            .ok_or("Invalid BASE-DIRECTORY: cannot expand home directory")?;
+        Ok(std::path::PathBuf::from(home).join(relative))
+    } else {
+        Ok(std::path::PathBuf::from(value))
+    }
 }
 
 impl SourceFacts {
@@ -161,6 +180,7 @@ impl SourceFacts {
                         .map(|range| copy_text(&line.text[range], &mut check))
                         .transpose()?;
                     headings.push(Heading {
+                        base_directory: None,
                         offset: line.offset,
                         level: scanned.level,
                         end: source.len(),
@@ -186,12 +206,14 @@ impl SourceFacts {
                         PropertyKind::CustomId
                     } else if key.eq_ignore_ascii_case("CARD_ID") {
                         PropertyKind::CardId
+                    } else if key.eq_ignore_ascii_case("BASE-DIRECTORY") {
+                        PropertyKind::BaseDirectory
                     } else if key.eq_ignore_ascii_case("TODO_STATE") {
                         PropertyKind::TodoState
                     } else {
                         continue;
                     };
-                    if drawer_proven && !value.is_empty() {
+                    if drawer_proven && (!value.is_empty() || kind == PropertyKind::BaseDirectory) {
                         let key_start = key.as_ptr() as usize - source.as_ptr() as usize;
                         if literals.overlaps(key_start - 1, key_start + key.len() + 1) {
                             continue;
@@ -201,6 +223,7 @@ impl SourceFacts {
                             owner: headings.len().checked_sub(1),
                             kind,
                             drawer: drawer_start,
+                            directory: None,
                             value: if kind == PropertyKind::TodoState {
                                 ov_text::sanitize_label_owned(copy_text(value, &mut check)?)
                             } else {
@@ -259,6 +282,7 @@ impl SourceFacts {
                     &mut check,
                 )?;
                 headings.push(Heading {
+                    base_directory: None,
                     offset: heading.offset,
                     level: heading.level,
                     end: source.len(),
@@ -312,6 +336,18 @@ impl SourceFacts {
             properties = admitted;
         }
         finish_records(&mut headings, &mut check)?;
+        let mut file_base_directory = None;
+        for (index, property) in properties.iter_mut().enumerate() {
+            check()?;
+            if property.kind == PropertyKind::BaseDirectory {
+                property.directory = Some(prepare_directory(&property.value));
+                if let Some(owner) = property.owner {
+                    headings[owner].base_directory = Some(index);
+                } else {
+                    file_base_directory = Some(index);
+                }
+            }
+        }
         check()?;
         let mut card = None;
         for (index, property) in properties.iter().enumerate() {
@@ -343,6 +379,7 @@ impl SourceFacts {
         }
         Ok(Self {
             headings,
+            file_base_directory,
             todo: std::sync::Arc::new(todo.into_owned()),
             properties,
             len: source.len(),
@@ -364,6 +401,57 @@ impl SourceFacts {
         self.headings[first..end]
             .iter()
             .filter(move |heading| show_metadata || !heading.metadata)
+    }
+
+    /// Inherited authored directories are independent of physical source origins.
+    /// Parent indexes avoid rescanning source text on link selection.
+    pub(crate) fn link_base(
+        &self,
+        offset: usize,
+        fallback: &std::path::Path,
+    ) -> Result<Option<std::path::PathBuf>, String> {
+        if offset > self.len {
+            return Err("Link position is outside its prepared document".to_owned());
+        }
+        let mut declarations = Vec::new();
+        let mut owner = self
+            .headings
+            .partition_point(|heading| heading.offset <= offset)
+            .checked_sub(1);
+        while let Some(index) = owner {
+            let heading = &self.headings[index];
+            if let Some(property) = heading.base_directory {
+                declarations.push(
+                    self.properties[property]
+                        .directory
+                        .as_ref()
+                        .expect("prepared base directory"),
+                );
+            }
+            owner = heading.parent;
+        }
+        if let Some(property) = self.file_base_directory {
+            declarations.push(
+                self.properties[property]
+                    .directory
+                    .as_ref()
+                    .expect("prepared base directory"),
+            );
+        }
+        if declarations.is_empty() {
+            return Ok(None);
+        }
+        let mut directory = fallback.to_owned();
+        for value in declarations.into_iter().rev() {
+            let value = value.as_ref().map_err(Clone::clone)?;
+            directory = crate::file_link::normalize_path(&directory.join(value));
+        }
+        if !directory.is_absolute() {
+            return Err(
+                "BASE-DIRECTORY requires a captured absolute resource directory".to_owned(),
+            );
+        }
+        Ok(Some(directory))
     }
 
     pub(crate) fn card_metadata(&self) -> Option<CardMetadata<'_>> {
@@ -411,6 +499,34 @@ impl SourceFacts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn base_directory_home_expansion_is_retained_in_cold_facts() {
+        let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: ~/notes\n:END:\n";
+        let facts = SourceFacts::build(source, None).unwrap();
+        let property = &facts.properties[facts.headings[0].base_directory.unwrap()];
+        let captured = property.directory.as_ref().unwrap();
+        match std::env::var_os("HOME") {
+            Some(home) => {
+                assert_eq!(
+                    captured.as_ref().unwrap(),
+                    &std::path::PathBuf::from(home).join("notes")
+                );
+                assert_eq!(
+                    facts
+                        .link_base(source.len(), std::path::Path::new("/fallback"))
+                        .unwrap(),
+                    Some(crate::file_link::normalize_path(captured.as_ref().unwrap()))
+                );
+            }
+            None => {
+                assert!(captured.is_err());
+                assert!(facts
+                    .link_base(source.len(), std::path::Path::new("/fallback"))
+                    .is_err());
+            }
+        }
+    }
 
     #[test]
     fn header_links_respect_literal_title_bytes_and_keep_explicit_generated_links() {

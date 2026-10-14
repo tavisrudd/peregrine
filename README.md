@@ -2191,6 +2191,24 @@ source, example or quote block, a drawer, another link (bracket or Markdown link
 text), or right after a letter or digit; it ends at whitespace, `<`, `>`, `"`,
 `|` or a backtick.
 
+#### Link base directories
+
+An Org property drawer may declare `:BASE-DIRECTORY: DIRECTORY`. Relative
+`file:` and `file-rev:` links in that node and its descendants use this directory;
+a nested declaration overrides it. Relative directory values resolve from the
+inherited directory, or from the resource's working directory or source file's
+parent when no ancestor declares one. A property drawer before the first heading
+applies throughout the document. `~/` directory values expand the home directory.
+Empty or invalid directory values report a link error. Relative values also
+require a known absolute working directory or source path.
+
+Absolute link paths, `~/` link paths and links without this property retain their
+usual behavior. The directory changes only authored file paths: revision and
+selector spelling, provider authority, physical source positions and editor
+handoff origins remain unchanged. Property examples in literal blocks are inert.
+Following and passive preview use the same inherited directory, including in
+stdin and generated documents.
+
 #### file-rev links
 
 A `file-rev:REV:path` link first resolves `path` like an ordinary `file:`

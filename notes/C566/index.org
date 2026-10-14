@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C566
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User-selected agentic-workflow C127: per-node BASE-DIRECTORY for ordinary, stdin and provider links
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+:ID: org:01a13c08-a09d-753a-9c27-5ca8d58549d5
+:ADDED: [2026-10-14 Wed 13:09]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 13:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+:END:
+#+title: C566 — Inherit Org link base directories
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13c08-a09d-753a-9c27-5ca76c19c4da
+:ADDED: [2026-10-14 Wed 13:09]
+:END:
+
+The user selected agentic-workflow C127 to fix card-relative links in combined
+packets. Per-node bases must work for ordinary files, stdin and generated
+provider views. Normalize relative filenames before ordinary link classification
+and provider routing; preserve source identity and resource authority.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13c08-a09d-753a-9c27-5ca619f5e87f
+:ADDED: [2026-10-14 Wed 13:09]
+:END:
+
+Allowed paths: src/document.rs, src/document/structure.rs, src/file_link.rs,
+src/tui/link_activation.rs, src/tui/link_preview.rs,
+src/tui/link_preview/target.rs, focused tests, README.md, routed context and
+this card. Shared APIs may extend these paths only for the same link-base rule.
+
+Gate: BASE-DIRECTORY is inherited by descendant relative file/file-rev links
+with nested overrides. Relative base values resolve from the inherited base,
+then the resource cwd or ordinary source directory when no ancestor declares
+one. Revision and selector spelling remain exact. Absent properties and absolute
+links retain existing behavior. Following and preview share one rule, including
+same-file classification and provider authority. Literal properties are inert;
+physical/editor origin is unchanged. Required workspace checks, independent
+review, desktop/phone terminal checks and installed deployment pass.
+
+* DONE Inherit Org link base directories
+:PROPERTIES:
+:ID: org:01a13c08-a09c-7047-bae8-2bc22f4b371c
+:ADDED: [2026-10-14 Wed 13:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 13:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+:END:
+
+Prepare immutable inherited base facts from proven Org property drawers and
+expose one document link-target resolver for following and previews. Preserve
+absolute links, revision/selector identity and missing-property fallback. Verify
+nested relative overrides, sibling isolation, literal drawers and provider paths.
+
+The shared document capability resolves inherited base declarations before
+same-file classification and provider routing. It changes only relative
+filenames. Resource authority, physical/editor origins, revisions and selectors
+retain their existing owners. Source facts capture home expansion during cold
+preparation; link selection performs no environment or cwd reads. Preview reuse
+includes the resolved destination and retains same-base reuse.
+
+Independent review checked authority, narrowed ancestors, preview reuse and the
+input-path boundary. Required workspace tests, formatting and strict Clippy
+pass. Focused fixtures cover file-level, nested and sibling declarations,
+invalid values, missing absolute context, same-file links and provider routing.
+Desktop and phone terminal checks follow links from raw files, generated stdin,
+combined full views and c socket packets, including nested excerpt overrides
+and return navigation.
+
+* TODO Verify deployment and retained comparison
+:PROPERTIES:
+:ID: org:01a13c1f-5dd0-76b8-a667-7d30d94c1657
+:ADDED: [2026-10-14 Wed 13:34]
+:END:
+
+Retain and compare the committed candidate, inspect desktop and phone
+screenshots, deploy committed main, then verify installed c/ov navigation.

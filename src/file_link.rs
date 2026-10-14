@@ -47,3 +47,21 @@ pub(crate) fn map_path(base: &Path, value: &str) -> Option<PathBuf> {
     };
     Some(normalize_path(&path))
 }
+
+/// Rewrite only the filename, retaining revision and selector spelling exactly.
+pub(crate) fn with_directory(target: &str, directory: &Path) -> Result<String, String> {
+    let Some((_, filename, _)) = parsed_file_target(target) else {
+        return Ok(target.to_owned());
+    };
+    let path = normalize_path(&directory.join(filename));
+    let path = path
+        .to_str()
+        .ok_or("BASE-DIRECTORY target is not valid UTF-8")?;
+    let start = filename.as_ptr() as usize - target.as_ptr() as usize;
+    Ok(format!(
+        "{}{}{}",
+        &target[..start],
+        path,
+        &target[start + filename.len()..]
+    ))
+}
