@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C553
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: x f, C-x C-f and modeline filename clicks open directory mode; C-x C-f inside that mode uses the M-. action
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-13 Tue 19:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-13 Tue 20:25]
+  Note: Verified in 553 implementation: shared directory dispatch, root bindings and desktop/phone acceptance
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -28,11 +32,10 @@ The user wants the existing directory-mode picker to be the default for
 =x f=, =C-x C-f= and clicking the filename in a modeline. Inside directory
 mode, =C-x C-f= must invoke exactly the same named action as =M-.=.
 
-The current [[file-rev:39f15a44:src/tui/keymap.rs][keymap]] routes both global
-keys to =core/find-project-file=. Directory input also binds =C-x C-f= to
-that command, while =M-.= invokes its existing root-toggle action. Reuse
-that action, including return from directory zoom, rather than introducing
-another root or query policy.
+The [[file-rev:b680e8c2:src/tui/keymap.rs][implemented keymap]] routes all three
+ordinary entry points to =core/directory-mode=. Directory input binds
+=C-x C-f= and =M-.= to its existing root-toggle action, including return
+from directory zoom. The separate flat picker remains a named command.
 
 * Scope and gate
 :PROPERTIES:
