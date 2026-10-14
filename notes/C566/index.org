@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C566
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-selected agentic-workflow C127: per-node BASE-DIRECTORY for ordinary, stdin and provider links
 :CREATED_BY: gpt-6.1-sol-medium
@@ -21,6 +21,10 @@
 - Card state WAITING → STARTED [2026-10-14 Wed 14:05]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+- Card state STARTED → DONE [2026-10-14 Wed 15:14]
+  Note: a1392134 fixes typed base ownership and selection cost; committed-main deployment and terminal checks pass.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C566 — Inherit Org link base directories
 #+date: 2026-10-14
@@ -88,10 +92,16 @@ Desktop and phone terminal checks follow links from raw files, generated stdin,
 combined full views and c socket packets, including nested excerpt overrides
 and return navigation.
 
-* TODO Verify deployment and retained comparison
+* DONE Verify deployment and retained comparison
 :PROPERTIES:
 :ID: org:01a13c1f-5dd0-76b8-a667-7d30d94c1657
 :ADDED: [2026-10-14 Wed 13:34]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 15:14] \\
+  a1392134 passes retained comparison and installed desktop/phone navigation checks.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 The 100- and 54-column terminal sweeps verify following, passive previews and
@@ -176,3 +186,7 @@ formatting and strict clippy. All six real-event-loop navigation checks pass in
 the combined binary. Independent ownership review found no unresolved blocker.
 The declaration-heavy cold cost and remaining generated-construction boundary
 are explicit limitations, not hidden acceptance claims.
+
+Committed-main deployment of =a1392134= passes all six navigation regressions
+through the installed package. The separate uncommitted C563 preview remains
+independent; its packaging refresh preserves those cursor and frame-rate changes.
