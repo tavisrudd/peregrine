@@ -5540,6 +5540,13 @@ fn run_core(
                 }
                 // The frame takes the terminal's size; the selected window's view
                 // takes its own allocation, so every resize path below fits it.
+                let surface = runtime.frame.display.surface;
+                let terminal_resized = match input {
+                    Event::Resize(w, h) => {
+                        (w as usize, h as usize) != (surface.width, surface.height)
+                    }
+                    _ => false,
+                };
                 if let Event::Resize(width, height) = input {
                     let size = runtime.lay_out_windows(ScreenSize {
                         width: width as usize,
@@ -5548,7 +5555,12 @@ fn run_core(
                     input = Event::Resize(size.width as u16, size.height as u16);
                 }
                 if matches!(input, Event::Resize(..)) || focus_gained || manual_refresh {
-                    runtime.frame.display.presenter.invalidate();
+                    // Worker wakes can leave an unchanged-size resize queued.
+                    // Keep the accepted terminal image for that layout-only
+                    // event; clearing it would flash every unrelated pane.
+                    if terminal_resized || focus_gained || manual_refresh {
+                        runtime.frame.display.presenter.invalidate();
+                    }
                     runtime.frame.display.canvas.positions.failed();
                     runtime.frame.display.redraw = true;
                 }

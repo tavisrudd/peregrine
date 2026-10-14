@@ -102,6 +102,20 @@ both focused and inactive trees. It needs Python with =pyte=:
 python3 scripts/core_event_check.py --binary target/debug/org-view
 #+end_src
 
+=scripts/nested_drag_check.py= checks the four-leaf mixed layout with a root
+row split, columns above it and another row split at upper left. It drags that
+inner modeline with the bottom window's link preview both enabled and disabled,
+at desktop and phone widths and at 157 columns by 87 rows. Every completed frame
+must preserve the bottom window's cells, including its modeline. Raw terminal
+output must contain no clear-screen command during dragging or redundant
+same-size SIGWINCH events. Physical resizing and explicit repaint remain usable.
+The optional =--allow-clears= reports the old behavior for retained comparisons.
+
+#+begin_src sh
+# Run without inherited tmux transport variables in the plain PTY observer.
+env -u TMUX -u TMUX_PANE python3 scripts/nested_drag_check.py --binary target/debug/org-view
+#+end_src
+
 The prefix-menu check, =scripts/which_key_check.py=, observes the real event loop
 in Org, Markdown and source views at desktop and phone widths. It checks
 qualified choices, paging, both terminal encodings of C-h, cancellation,

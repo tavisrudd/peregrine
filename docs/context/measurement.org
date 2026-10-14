@@ -184,6 +184,12 @@ current-directory path text, project faces, Unicode descent and root pointer
 selection at desktop and phone widths. It is a correctness check, not a latency
 or counter measurement.
 
+The nested-drag observer, =scripts/nested_drag_check.py=, additionally counts
+raw terminal bytes and clear-screen commands while holding unrelated bottom
+window cells constant. Retained control runs can use =--allow-clears=. These are
+terminal-output and completed-frame correctness measurements; their wall waits
+are observer pacing, not UI-thread execution time.
+
 * Tools
 :PROPERTIES:
 :ID:       org:01a0f3ca-783a-72c7-92d6-c6e13cd96e6d

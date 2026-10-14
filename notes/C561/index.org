@@ -1,0 +1,168 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C561
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User screenshot and bug report: mixed four-window layout flickers bottom window and modeline while dragging upper-left row boundary
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13b52-3211-70c6-b520-4ef83c1b63b6
+:ADDED: [2026-10-14 Wed 09:50]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 09:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 10:06]
+  Note: Fix redundant-resize screen clears; nested drag and release comparisons pass.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C561 — Nested modeline drag flickers unrelated windows
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13b52-3211-70c6-b520-4ef760c1e74a
+:ADDED: [2026-10-14 Wed 09:50]
+:END:
+
+The user reports that dragging the upper-left modeline flickers the bottom
+window and its modeline in a four-window layout: a root row split, a column
+split in its upper child, then a row split in the upper-left child.
+The deployed implementation is recorded on [[file:../C381/index.org][C381]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13b52-3211-70c6-b520-4ef6f6f6c33b
+:ADDED: [2026-10-14 Wed 09:50]
+:END:
+
+Allowed paths are shared frame placement, input, presentation and split geometry
+in =src/tui/=, the real-terminal observer scripts, their context documents and
+this card. Preserve unrelated panes while resizing one nested boundary.
+
+Gate: reproduce at desktop and phone widths, assert every completed frame
+retains unrelated pane geometry and contents, retain shared placement and
+presenter unit coverage, inspect private-terminal screenshots, compare retained release binaries
+on the affected path, and pass standard code and documentation checks.
+
+* DONE Nested modeline drag flickers unrelated windows
+:PROPERTIES:
+:ID: org:01a13b52-3211-70c6-b520-4ef5e239ed02
+:ADDED: [2026-10-14 Wed 09:50]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 10:06] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Diagnose the four-window drag through completed terminal frames before changing
+shared placement or repaint invalidation. Fix the shared owner, retain point and
+focus, and verify both row and column boundary dragging around the affected
+subtree. The user supplied logs show whole-frame writes of 87 rows and around
+20–23 KB per wake, dominated by terminal presentation; that is supporting
+evidence, not yet the complete explanation of the visible flicker.
+
+** Diagnosis and fix
+:PROPERTIES:
+:ID: org:01a13b5a-443a-74d4-8c36-f0e42cbf6f48
+:ADDED: [2026-10-14 Wed 09:58]
+:END:
+The bottom window retained its contents and geometry in completed frames. Raw
+terminal output nevertheless contained intermittent clear-screen commands and
+whole-frame writes without link-preview mode. Multiple background SIGWINCH
+wakes can leave an unchanged-size resize after the coalesced request has already
+been consumed. The resize input path invalidated the accepted terminal image
+for every such event, forcing the presenter to clear and repaint all windows.
+
+The shared input path now compares incoming frame dimensions before converting
+the resize to a selected-leaf fit. Unchanged-size events retain the accepted
+terminal cells, allowing the ordinary presenter diff to write only changed
+cells. Actual terminal size changes, focus restoration and explicit repaint
+keep their recovery behavior. Split geometry, preview ownership and rendering
+remain unchanged.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a13b5a-443a-74d4-8c36-f0e3185972cf
+:ADDED: [2026-10-14 Wed 09:58]
+:END:
+The retained control reproduces thirteen clears during a deterministic
+upper-left drag with redundant same-size SIGWINCH events at 100 columns.
+The candidate emits none. The completed-frame observer covers the same buffer
+in all four windows with bottom link preview enabled and disabled, checks every
+bottom-pane cell through each frame, and exercises real resize recovery.
+
+The cost estimate is one avoided whole-frame write per redundant resize:
+about 87 rows and 20–23 KB in the user's capture, compared with the changed cells
+in the two resized panes. The fix adds a bounded scalar size comparison and no
+allocation or new per-frame loop. Retained comparison results follow below.
+
+The workspace tests, formatting and warning-free clippy checks cover the shared
+presenter and placement regressions. Core event checks pass at 100 and 54
+columns. Scroll and narrowing frame checks report no findings at both widths.
+Private-terminal screenshots of the four-pane layout were inspected at desktop
+and phone widths. The first workspace run encountered the existing empty-PID
+publication race tracked on [[file:../C541/index.org][C541]]; the complete rerun passed.
+
+** Release comparison
+:PROPERTIES:
+:ID: org:01a13b60-ff5d-7537-8ce0-959a84306671
+:ADDED: [2026-10-14 Wed 10:06]
+:END:
+Control is committed main =7b9c070b1623=, retained before source changes. The
+candidate is the working-tree invalidation fix, retained with =--tree --tests=;
+its unrelated dirty file is =notes/C516/index.org=. Both use Rust 1.99.0,
+release optimization, thin LTO and one codegen unit. The retained candidate has the same invalidation behavior as the final fix.
+
+The ordinary comparison uses the frozen performance Org and agent-guide
+Markdown corpus at 100 and 54 columns, six path layouts and six interleaved
+control, candidate and A/A rounds. CPU 18 is pinned, ASLR is off, counter enabled
+time is 100 percent, and observed load is about 5.8. Decorated output hashes
+match. Median instruction ratios range from 0.99866 to 1.00106, within the
+observed null and layout variation; no rendering CPU improvement is claimed.
+The source scroll harness has output parity and no failures. Cold-frame p95
+medians are 27–38.5 microseconds on the candidate and 27–38.5 on control,
+with isolated over-budget initial frames in both arms.
+
+The frozen corpus SHA-256 values are:
+- Org: =31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=.
+- Markdown: =4647d2de7b25d49796c9f72416d80f1af483445f760cd3fc3b2ce3810cb03b06=.
+
+Reproduction uses the retained control revision and this card's implementation
+revision with the committed comparison scripts:
+
+#+begin_src sh
+# Retain each revision with the same toolchain and profile.
+scripts/retain-bin.sh 7b9c070b1623 --tests
+# Run the nested-drag terminal-output check on each retained binary.
+python3 scripts/nested_drag_check.py --binary CONTROL --allow-clears
+python3 scripts/nested_drag_check.py --binary CANDIDATE
+# Compare decorated output, counters and source drawing with six arm orders.
+python3 scripts/bench_ab.py CONTROL CANDIDATE --synthetic-blocks 0 \
+  --doc tests/corpus/performance.org --doc tests/corpus/agents-guide.md \
+  --rounds 6 --layouts 6 --cpu 18 \
+  --control-tests CONTROL_TESTS --candidate-tests CANDIDATE_TESTS
+#+end_src
+
+The affected-path comparison uses the same 157-by-87 four-pane fixture with
+preview disabled. After one warm-up per arm, six rounds rotate all control,
+candidate and A/A orders on CPU 18 with ASLR disabled. The observed one-minute
+load falls from about 3.4 to 1.8. Every arm preserves the bottom pane's complete
+cell state through every frame.
+
+| Arm       | Terminal bytes, median | Range           | Clears per run |
+|-----------+------------------------+-----------------+----------------|
+| Control   |                 135788 | 135788–135800   |             12 |
+| Candidate |                  22133 | 22133–22133     |              0 |
+| A/A null  |                 135788 | 135788–135800   |             12 |
+
+The fix removes the clears and reduces terminal output by about 84 percent in
+this workload. All arms present the same number of completed frames. The result
+measures output traffic and correctness; observer waits do not measure the
+8 ms UI-thread budget. Link-preview-enabled and phone-width acceptance checks
+also emit no clears on the candidate.
