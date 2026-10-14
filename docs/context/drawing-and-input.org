@@ -14,8 +14,8 @@ labels once. Extra loads never select a window or move point.
 Presentation decisions are resolved by the frame-owned
 =window::ResponsivePolicy= in its private =responsive/presentation.rs= child.
 Callers supply measured cells and retain text formatting, clipping, caches and
-feature state. Document minimum display uses capped stored frame height and
-allocated body width (five rows and twelve cells); source has no equivalent
+feature state. Document minimum display uses capped stored window height and
+allocated body width (four rows and the window column floor); source has no equivalent
 cutoff. Palette annotation uses frame width 56; file scope uses frame width 64.
 File icons, modeline glyph/name, mark location/context and right-side notices
 retain their distinct strict or inclusive measured fit rules. The private
@@ -499,8 +499,10 @@ wake. Tree-only views and viewport previews always answer with point.
   selected window. Window commands that change the selected
   allocation replay a resize of the frame through the one resize path.
   =SessionRuntime::draw_other_windows= paints each other visible window into
-  its columns, sharing the selected window's frame rows
-  (=FrameLayout::sharing_rows=), then the dividers; =FrameDisplay::others=
+  its leaf rectangle, retaining independent header/body/modeline geometry
+  (=FrameLayout::placed_window=) and frame-wide prompt/candidate/echo rows;
+  side-by-side peers additionally share row budgets (=FrameLayout::sharing_rows=).
+  =FrameDisplay::others=
   keeps their presented layouts for routing. The divider column belongs to the
   window on its left (=MouseTarget::VerticalLine=, hit by
   =window::vertical_line_at= above the modelines); =SessionRuntime::divider_input=
@@ -510,7 +512,7 @@ wake. Tree-only views and viewport previews always answer with point.
   binds, as a key bound to it would, and goes on as usual when nothing is
   bound; nothing runs while a picker or prompt is open, and opening one ends a
   drag. =core/mouse-drag-vertical-line= starts =FrameInput::divider_drag=;
-  drag motion only records the pointer column, and
+  Drag motion records the pointer column, and
   =apply_divider_drag= moves the divider (=WindowTree::set_trailing_edge=, an
   exact ratio clamped to both minima) and lays the windows out at most once per
   drawn frame, after the pacing wait, before the loop fits the views; the
@@ -555,8 +557,8 @@ wake. Tree-only views and viewport previews always answer with point.
   a file opens, a return is prepared or the selected window's stage is pending
   waits in =FrameInput::window_wait=, with later input queued behind it, so the
   open lands in the window that asked and a press is not lost.
-- Window placement: each window lays itself out in its own allocated width
-  as if alone; =FrameLayout::placed= then shifts its rectangles to its columns
+- Window placement: each window lays itself out in its own allocated width and fitted height
+  as if alone; =FrameLayout::placed_window= then shifts its rectangles to its leaf
   and widens the frame's prompt, candidate and echo rows to the whole frame,
   so one window is placed without change. =FrameLayout::active= marks the
   selected window: only it reconciles and requests the cursor, and
@@ -1014,6 +1016,26 @@ options. Byte hints are validated by the shared loading worker, never by drawing
 or pointer dispatch.
 
 * Current implementation and debt
+
+[[file:../../notes/C558/index.org][Top and bottom splits]] use the existing frame tree with =Axis::Rows=.
+The shared =buffer::Fit::frame_layout= capability supplies local layout facts
+without frame callers branching on the view implementation. The frame retains
+=PanelSpace= intent and reserves prompt, candidate and final
+echo rows before laying out leaves. =Frame::layout_with_panel= settles the
+bounded height-dependent capacity with rectangle arithmetic, then fits the
+selected view with its panel and echo allowances and parked views with only
+the echo allowance. =reconcile_window_panels= applies changed reservations
+before readiness and fitting in the event loop; =FrameLayout::placed_window=
+places independent chrome at the leaf origin and replaces local allowances
+with shared frame prompts, candidates and echo. A leaf needs three rows;
+insufficient height shows only the selected window and retains the split ratio.
+Both modelines retain filename input through their presented row allocations.
+Horizontal divider gestures remain on [[file:../../notes/C381/index.org][the later window card]].
+Warm row-split layout and composition allocate nothing in regression coverage.
+Resize coalescing starts with terminal frame dimensions: the dispatched resize
+event already holds a leaf fit, while queued terminal resizes retain full-frame
+dimensions. Reusing the leaf fit as that seed would shrink the frame.
+
 Xref command eligibility uses the shared backend search-kind capability. A
 definitions-only project index offers =M-.= without advertising =M-k=.
 

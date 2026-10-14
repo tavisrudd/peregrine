@@ -8,6 +8,9 @@ as Canvas and document text. The scroll harness that measures it is in
 =docs/context/measurement.org=.
 
 Source header/tree/body mouse hits use last-presented allocation queries.
+The =buffer::Fit::frame_layout= capability lends its local layout to generic
+frame panel budgeting and placement; producer sizing and visible syntax demand
+retain the same fitted body bounds.
 Focused tree Up/Down commands use the shared companion movement controller;
 source and document adapters supply their existing tree windows. Contents
 cursor continuations retain their original owner across focus changes.

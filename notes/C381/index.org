@@ -54,6 +54,7 @@ commands, and dragging of horizontal dividers once C393 lands.
 
 The user's requested first slice, basic =C-x 2= top/bottom splitting, is now
 owned by [[file:../C558/index.org][top/bottom window support]]. Do not implement
-that slice again here. This card retains any remaining nested-split and keyboard
+that slice again here. This card retains horizontal divider gestures, nested-split
+and keyboard
 resize work after that gate passes; refine those tasks against its delivered
 shared orientation and geometry contracts.

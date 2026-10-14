@@ -301,6 +301,8 @@ pub(super) trait PickerPanel {
 
 /// The screen size a view is laid out for.
 pub(super) trait Fit {
+    /// The local projection/chrome layout used to resolve frame panel intent.
+    fn frame_layout(&self) -> super::window::FrameLayout;
     fn fitted(&self) -> (usize, usize);
     fn fit(&mut self, width: usize, height: usize);
 }

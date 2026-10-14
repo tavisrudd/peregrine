@@ -511,6 +511,22 @@ def run_checks(binary: Path, width: int) -> None:
                 "width-specific contents wrapping",
             )
 
+        # Resizing a split retains terminal dimensions independently of the
+        # selected leaf fit, including repeated changes inside a resize burst.
+        with Viewer(binary, [alpha], width, root) as view:
+            view.wait_text("Alpha heading")
+            view.send(b"\x182")
+            view.wait_for(lambda screen: screen.count("alpha.org") == 2,
+                          "top and bottom split")
+            for _ in range(3):
+                view.resize(54 if width == 100 else 100,
+                            lambda screen: screen.count("alpha.org") == 2)
+                view.resize(width, lambda screen: screen.count("alpha.org") == 2)
+            view.send(b"\x182")
+            view.wait_text("Only two windows for now")
+            assert "Only two windows for now" in view.rows()[-1], view.text()
+            assert view.text().count("alpha.org") == 2, view.text()
+
         # q and x q both terminate the viewer from the initial document.
         for quit_key in (b"q", b"xq"):
             with Viewer(binary, [alpha], width, root) as view:

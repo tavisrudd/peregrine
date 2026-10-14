@@ -343,8 +343,8 @@ fn document_hits_use_presented_bounds_after_new_geometry_is_requested() {
 fn minimum_display_uses_stored_height_and_allocated_body_width() {
     use crate::tui::window::{FrameLayout, PanelRequest};
     for (stored, requested, width, allowed) in [
-        (4, 30, 12, false),
-        (5, 4, 12, true),
+        (3, 30, 12, false),
+        (4, 3, 12, true),
         (6, 30, 3, false),
         (5, 30, 4, true),
     ] {

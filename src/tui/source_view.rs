@@ -6622,6 +6622,10 @@ impl buffer::LinkHover for SourceView {
 }
 
 impl buffer::Fit for SourceView {
+    fn frame_layout(&self) -> super::window::FrameLayout {
+        SourceView::frame_layout(self)
+    }
+
     fn fitted(&self) -> (usize, usize) {
         (self.width, self.height)
     }

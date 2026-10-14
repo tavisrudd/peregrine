@@ -7,8 +7,10 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
 =src/folds.rs=, or to what a document renders.
 
 Document painting delegates its minimum-display decision to frame-owned
-=ResponsivePolicy=: capped stored frame height must reach five rows and
-allocated body width twelve cells. The warning, clipping and compositor order
+=ResponsivePolicy=: capped stored window height must reach four rows and
+allocated body width the window column floor. The four-row allowance retains
+a header, body, modeline and local echo when a frame row split gives a window
+its minimum content allocation. The warning, clipping and compositor order
 remain local. Source painting has no corresponding cutoff. Rendering and
 projection do not acquire a new geometry or state owner.
 

@@ -130,6 +130,8 @@ pub(crate) enum Command {
     ZoxideJump,
     OpenProjectFile,
     OpenMarkedBuffer,
+    /// Split the selected window into top and bottom windows.
+    SplitWindowBelow,
     /// Split the selected window into two side by side.
     SplitWindowRight,
     /// Select the next window.
@@ -138,7 +140,7 @@ pub(crate) enum Command {
     DeleteWindow,
     /// Keep only the selected window.
     DeleteOtherWindows,
-    /// Give the windows equal widths.
+    /// Give the windows equal sizes.
     BalanceWindows,
     /// Resize side-by-side windows by dragging the divider between them.
     MouseDragVerticalLine,
@@ -576,6 +578,7 @@ impl Keymap {
         map.bind_kbd("C-x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("<f7> m", Command::OpenMarkedBuffer).unwrap();
         for (key, command) in [
+            ("2", Command::SplitWindowBelow),
             ("3", Command::SplitWindowRight),
             ("o", Command::OtherWindow),
             ("0", Command::DeleteWindow),
@@ -789,6 +792,7 @@ impl Keymap {
             ("C-h", Command::Help),
             ("C-x C-f", Command::EntryToggleRoot),
             ("C-x b", Command::OpenMarkedBuffer),
+            ("C-x 2", Command::SplitWindowBelow),
             ("C-x 3", Command::SplitWindowRight),
             ("C-x o", Command::OtherWindow),
             ("C-x 0", Command::DeleteWindow),
@@ -1322,11 +1326,12 @@ impl Command {
             Self::ZoxideJump => "Choose a directory from zoxide in an ov menu with right-pane previews. Change the current directory or file listing to that directory; from another buffer, open a directory listing there.",
             Self::OpenProjectFile => "Find a project file, with a live preview of the selection.",
             Self::OpenMarkedBuffer => "Switch among the files in the global mark ring.",
+            Self::SplitWindowBelow => "Split the window into top and bottom windows, showing the same buffer at the same point; the top one stays selected.",
             Self::SplitWindowRight => "Split the window into two side by side, showing the same buffer at the same point; the left one stays selected.",
-            Self::OtherWindow => "Select the next window; on a frame too narrow for both, it fills the frame.",
+            Self::OtherWindow => "Select the next window; on a frame too narrow or short for both, it fills the frame.",
             Self::DeleteWindow => "Delete the selected window and select the one left; its buffer stays loaded.",
             Self::DeleteOtherWindows => "Delete every other window, keeping the selected one.",
-            Self::BalanceWindows => "Give the windows equal widths and every window's outline tree its default width, keeping each window's point and the selected window; with one window it says so.",
+            Self::BalanceWindows => "Give the windows equal sizes and every window's outline tree its default width, keeping each window's point and the selected window; with one window it says so.",
             Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
@@ -1496,6 +1501,7 @@ impl Command {
         Self::ZoxideJump,
         Self::OpenProjectFile,
         Self::OpenMarkedBuffer,
+        Self::SplitWindowBelow,
         Self::SplitWindowRight,
         Self::OtherWindow,
         Self::DeleteWindow,
@@ -1671,6 +1677,7 @@ impl Command {
             Self::ZoxideJump => Id::global("zoxide-jump"),
             Self::OpenProjectFile => Id::global("find-project-file"),
             Self::OpenMarkedBuffer => Id::global("consult-buffers"),
+            Self::SplitWindowBelow => Id::global("split-window-below"),
             Self::SplitWindowRight => Id::global("split-window-right"),
             Self::OtherWindow => Id::global("other-window"),
             Self::DeleteWindow => Id::global("delete-window"),
@@ -1832,12 +1839,13 @@ impl Command {
         )
     }
 
-    /// `C-x 3`, `C-x o`, `C-x 0`, `C-x 1`, `C-x +` and the divider drag: commands on
+    /// `C-x 2`, `C-x 3`, `C-x o`, `C-x 0`, `C-x 1`, `C-x +` and the divider drag: commands on
     /// the frame's windows.
     pub(super) fn is_window_command(self) -> bool {
         matches!(
             self,
-            Self::SplitWindowRight
+            Self::SplitWindowBelow
+                | Self::SplitWindowRight
                 | Self::OtherWindow
                 | Self::DeleteWindow
                 | Self::DeleteOtherWindows
@@ -2172,7 +2180,9 @@ impl Command {
             Self::LineDown | Self::LineUp | Self::PreviousBuffer | Self::NextBuffer => {
                 context.window_input
             }
-            Self::SplitWindowRight => context.window_input && context.can_split,
+            Self::SplitWindowBelow | Self::SplitWindowRight => {
+                context.window_input && context.can_split
+            }
             Self::OtherWindow
             | Self::DeleteWindow
             | Self::DeleteOtherWindows
@@ -2843,6 +2853,7 @@ mod tests {
             Resolution::Command(Command::Help)
         );
         for (suffix, command) in [
+            ('2', Command::SplitWindowBelow),
             ('3', Command::SplitWindowRight),
             ('o', Command::OtherWindow),
             ('0', Command::DeleteWindow),
@@ -4594,6 +4605,7 @@ mod tests {
             Command::SetMajorMode(&crate::mode::ORG_MODE),
             Command::PreviousBuffer,
             Command::NextBuffer,
+            Command::SplitWindowBelow,
             Command::SplitWindowRight,
             Command::OtherWindow,
             Command::PreviewOpenPoint,

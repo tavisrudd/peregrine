@@ -36,7 +36,7 @@ impl App {
         let rows = self.height.min(u16::MAX as usize);
         if !window::ResponsivePolicy::allows_display(
             window::DisplayRequirement {
-                minimum_frame_rows: 5,
+                minimum_frame_rows: window::MIN_WINDOW_ROWS + 1,
                 minimum_body_cells: window::MIN_WINDOW_COLUMNS_FLOOR,
             },
             rows,

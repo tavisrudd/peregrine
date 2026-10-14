@@ -5,9 +5,7 @@ use std::num::NonZeroUsize;
 
 use super::{Rect, WindowId};
 
-// Rows splits, `path_to` and `resize` serve `split-window-below` and the
-// resize keys, which land with vertical and nested splits (C381); the spike
-// and the tests use them now.
+// Both split orientations are live; the spike also exercises nested resize keys.
 #[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::tui) enum Axis {
@@ -610,6 +608,34 @@ mod tests {
         let (mut visible, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
         tree.layout_into(rect, selected, &mut visible, &mut dividers, &mut stack);
         (visible, dividers)
+    }
+
+    #[test]
+    fn row_splits_share_boundary_without_consuming_an_extra_separator() {
+        let first = WindowId::FIRST;
+        let mut tree = WindowTree::new(first, MINIMUM);
+        let lower = tree.split(first, Axis::Rows).unwrap();
+        let (visible, dividers) = layout(&tree, root(54, 6), first);
+        assert_eq!(
+            visible,
+            vec![
+                (first, root(54, 3)),
+                (
+                    lower,
+                    Rect {
+                        y: 3,
+                        ..root(54, 3)
+                    }
+                )
+            ]
+        );
+        assert!(dividers.is_empty());
+        let (hidden, _) = layout(&tree, root(54, 5), lower);
+        assert_eq!(hidden, vec![(lower, root(54, 5))]);
+        assert!(tree.set_trailing_edge(root(54, 20), first, Axis::Rows, 2));
+        let (clamped, _) = layout(&tree, root(54, 20), first);
+        assert_eq!(clamped[0].1.height, 3);
+        assert_eq!(clamped[1].1.height, 17);
     }
 
     #[test]

@@ -32,6 +32,13 @@ pub(in crate::tui) struct PanelSpace {
 }
 
 impl PanelSpace {
+    fn exact_for_layout(active: bool, rows: usize) -> Self {
+        Self {
+            active,
+            capacity: CandidateCapacity::Exact(rows),
+        }
+    }
+
     #[cfg(test)]
     pub(in crate::tui) fn exact(active: bool, rows: usize) -> Self {
         Self {
@@ -187,6 +194,7 @@ impl ResponsivePolicy {
                 }
             }
         }
+        layout.panel_space = request.panel;
         layout.link_preview_space = request.link_preview;
         layout.link_preview_min_columns = request.link_preview_min_columns;
         layout = layout.focused(request.focus_tree.unwrap_or(layout.tree));
@@ -322,6 +330,7 @@ impl ResponsivePolicy {
                 body,
                 modeline,
             },
+            panel_space: PanelSpace::exact_for_layout(panel.active, panel.rows),
             panel: PanelRects {
                 modeline,
                 prompt: Rect {

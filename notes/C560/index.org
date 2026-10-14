@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C560
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C558 frame validation: candidate and retained control dec69476bdc1 flag absent current-line backgrounds after Org jumps and folds, while rows remain contiguous and Markdown cases pass.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13acf-dfb7-7332-96ae-805f7b8bc954
+:ID: org:01a13af3-c67f-72a4-9bea-438e5ae16d35
+:ADDED: [2026-10-14 Wed 08:06]
+:END:
+#+title: C560 — Reconcile frame checker current-line expectations with retained point visibility
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13af3-c67f-72a4-9bea-438d8bbb5f15
+:ADDED: [2026-10-14 Wed 08:06]
+:END:
+
+[[file:../C558/index.org][The row-split check]] ran the existing frame checker at
+100 and 54 columns. It reports absent current-line backgrounds in some Org
+fold/jump/stage frames and a few source jump frames. The retained control
+at dec69476bdc1 reproduces the Org jump warnings at 100 columns. Scrolled rows
+remain contiguous; Markdown cases pass. This evidence does not yet distinguish
+a stale observer expectation from a product cursor visibility defect.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13af3-c67f-72a4-9bea-438cab595797
+:ADDED: [2026-10-14 Wed 08:06]
+:END:
+
+Allowed paths: [[file-rev:dec69476bdc1:scripts/frame_check.py][the frame observer]],
+focused point-visibility regressions and routed cursor context. Investigate
+before admitting production fixes. Gate: identify why these frames lack the
+expected background, validate the intended hidden-point contract, and produce
+a reliable checker or a bounded product-fix card.
+
+* TODO Reconcile frame checker current-line expectations with retained point visibility
+:PROPERTIES:
+:ID: org:01a13af3-c67f-72a4-9bea-438b04b04d80
+:ADDED: [2026-10-14 Wed 08:06]
+:END:
+
+Reproduce the control with the committed frame checker, built-in default faces
+and Org at 100 columns. Compare point source authority and visibility with
+painted row membership. Preserve checks for mixed rows and duplicate highlights;
+do not silence warnings without establishing the intended point contract.

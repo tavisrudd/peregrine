@@ -746,6 +746,13 @@ land saved marks of another snapshot by their saved line, with no rebasing.
   synthetic listing before measuring speed (=notes/file-picker-regression-2026-09-28.md=).
 
 * Current implementation and debt
+
+[[file:../../notes/C558/index.org][Top and bottom splits]] retain the existing attachment and focus owners.
+Painted leaf allocations carry both column and row origins; body, header,
+modeline filename and link adapters consume those same presented rectangles.
+Prompts and candidate input remain frame-wide, and window selection waits for
+the originating picker or search as it does in a column split.
+
 :PROPERTIES:
 :ID:       org:01a0f3ca-7965-75e1-a87e-95402308a050
 :ADDED:    [2026-09-30 Wed 12:28]

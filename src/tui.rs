@@ -649,6 +649,10 @@ impl buffer::PickerPanel for App {
 }
 
 impl buffer::Fit for App {
+    fn frame_layout(&self) -> window::FrameLayout {
+        App::frame_layout(self)
+    }
+
     fn fitted(&self) -> (usize, usize) {
         (self.width, self.height)
     }
@@ -4171,6 +4175,7 @@ fn run_core(
         );
         let now = Instant::now();
         runtime.frame.display.timer.pass(now);
+        runtime.reconcile_window_panels();
         // A view newly shown in the window takes its kept tree width.
         runtime.apply_tree_share();
         if fit_active_view(
@@ -7727,9 +7732,12 @@ fn run_core(
                     .pace
                     .resize(Instant::now(), RESIZE_BURST_GAP);
                 let size = if fast {
+                    // Input already carries the selected leaf's fit. Later
+                    // queued resizes carry terminal sizes, so seed the batch
+                    // with the frame surface rather than the leaf allocation.
                     let batch = coalesce_ready_resizes(
-                        width,
-                        height,
+                        runtime.frame.display.surface.width as u16,
+                        runtime.frame.display.surface.height as u16,
                         &mut runtime.frame.input.deferred_event,
                     )?;
                     // The burst may have absorbed a wake's resize.

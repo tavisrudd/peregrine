@@ -268,10 +268,7 @@ impl Buffer {
 
     /// The view's own layout, as if it were alone in its allocated width.
     pub(super) fn frame_layout(&self) -> super::window::FrameLayout {
-        match self {
-            Buffer::Document(document) => document.app.frame_layout(),
-            Buffer::Source(view) => view.frame_layout(),
-        }
+        self.view().frame_layout()
     }
 
     /// Paint the view in `layout`, a parked window's placed allocation.

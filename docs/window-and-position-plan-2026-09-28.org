@@ -87,7 +87,7 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | One viewport per buffer                                       | =App::top=, =SourceView::top= and width/height live beside source and parse state                                                                                                                       | Viewport is per window; source, line index and parse result are buffer-owned.                                                                                                              |
 | Rectangle-aware renderers                                     | =App::draw_in= and =SourceView::draw_in= paint into clipped header/body/modeline regions from =FrameLayout=                                                                                             | Live for contents and buffer companions through the shared C25 composition pass.                                                                                                           |
 | One header/modeline row                                       | =ScreenPresenter::present= and =paint_prepared_rows= receive one =header_rows= and one =modeline_row=                                                                                                   | Every leaf owns header/body/modeline rects; presenter receives complete composed rows or dirty rects.                                                                                      |
-| Frame panel reservation                                       | =FrameLayout= produces body, shared modeline, prompt, candidate and echo rectangles; viewports read the body height                                                                                     | Live bottom geometry in C249. External menus retain the bottom row API; vertical menu placement extends the frame policy.                                                                  |
+| Frame panel reservation                                       | =FrameLayout= retains panel intent and independent leaf chrome; frame layout reserves prompt, candidate and echo before allocating the split tree                                                                                     | Live frame reservation and row/column leaf placement in C558. External menus retain the bottom row API; vertical menu placement extends the frame policy.                                                                  |
 | Mouse routing                                                 | =FrameLayout::route_mouse= returns window or frame targets; window hits use local coordinates from the presented layout                                                                                 | Live for contents and companion targets; window and tree dividers drag (C393).                                                                                                             |
 | One key target                                                | =Frame= owns window focus; =active_minor_modes= asks for the focused window's interaction mode, with frame overlays taking precedence (C251)                                                            | Companion window dispatch is live in C25; explicit minibuffer focus remains.                                                                                                               |
 | One scroll burst target                                       | =WheelRamp=, =PageRamp= and event coalescing live in =run_core=; they ask the one =InputPace= in =Navigation=                                                                                           | Keep input pacing frame-global but bind a burst to its target window and reset on target change.                                                                                           |
@@ -879,12 +879,18 @@ Zoom is per window, including when two windows display the same buffer.
   companion panes like the tree), first two side by side, each able to show a
   different buffer, with Emacs's window commands and key bindings. Vertical
   splits, nesting and resize follow (user decision 2026-10-06, card C380).
+- <<decision-window-below>> User direction, 2026-10-14: add =C-x 2= top/bottom
+  splitting immediately after [[file:../notes/C557/index.org][source type faces]].
+  [[file:../notes/C558/index.org][The first slice]] extends the existing two-window
+  frame with row orientation; nested splits and keyboard resize retain their
+  separate gate on [[file:../notes/C381/index.org][the remaining window operations]].
+
 - <<decision-window-min-width>> A content window's minimum width beside another is the =windows.min-width= setting of
   =config.toml=, default 10 columns as in Emacs's =window-min-width=, never below
   4, read at start-up. One value governs the divider drag clamp, whether =C-x 3=
   can split (two minimums and the divider: 21 columns by default) and when a
   narrower frame shows the selected window alone, keeping the other's state;
-  =C-x 3= also refuses a third window until vertical and nested splits land. The
+  =C-x 2= and =C-x 3= refuse a third window until nested splits land. The
   outline tree keeps its own rules (user decision 2026-10-06, replacing the
   40-column rule of card C380; card C397).
 - <<decision-window-companion>> Every window keeps its own summoned outline
@@ -1369,7 +1375,15 @@ The selected window's state is the live =Navigation= state and other windows
 are parked and exchanged on selection; [[file:../notes/C383/index.org][equal window records]] replace that
 later. Step 5 holds by construction for now: a picker or prompt keeps its
 origin selected until it closes, and a window change waits for a pending open.
-Split-below, nesting and resize follow on [[file:../notes/C381/index.org][vertical and nested splits]].
+[[file:../notes/C558/index.org][Top and bottom windows]] extend the same frame tree with =Axis::Rows= and
+=core/split-window-below= on =C-x 2= and =x 2=. Each leaf has independent
+header/body/modeline geometry; only prompts, candidates and echo belong to the
+whole frame. Both modelines retain their ordinary input. A row split needs
+three rows per leaf plus the echo row; a shorter frame retains the tree and
+shows the selected window alone. Buffer folds and window point, viewport and
+zoom retain their existing owners. Nesting, keyboard resize and horizontal divider
+gestures remain on
+[[file:../notes/C381/index.org][the remaining window operations]].
 
 Zoom belongs to the window facade and its retained view state. =Navigation=
 keeps remembered narrowing and source zoom with that window's retained views;

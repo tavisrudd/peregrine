@@ -251,6 +251,72 @@ impl Frame {
         self.windows.leaf_columns()
     }
 
+    /// Admission uses the same minimum dimensions as the split tree.
+    pub(super) fn split_minimum(&self, axis: Axis) -> ScreenSize {
+        match axis {
+            Axis::Columns => ScreenSize {
+                width: self.min_columns().saturating_mul(2).saturating_add(1),
+                height: MIN_WINDOW_ROWS + 1,
+            },
+            Axis::Rows => ScreenSize {
+                width: self.min_columns(),
+                height: MIN_WINDOW_ROWS.saturating_mul(2).saturating_add(1),
+            },
+        }
+    }
+
+    pub(super) fn can_split(&self, axis: Axis, surface: ScreenSize) -> bool {
+        let minimum = self.split_minimum(axis);
+        surface.width >= minimum.width && surface.height >= minimum.height
+    }
+
+    /// Resolve frame panel reservation and leaf fitting together, without
+    /// fitting producers during the bounded geometry calculation.
+    pub(super) fn layout_with_panel(
+        &self,
+        surface: ScreenSize,
+        panel: FrameLayout,
+        leaves: &mut Vec<(WindowId, Rect)>,
+        dividers: &mut Vec<Rect>,
+        stack: &mut Vec<(usize, Rect)>,
+    ) -> ScreenSize {
+        let mut reserved = 0;
+        let mut fitted = surface;
+        // Capacities are monotone and bounded by the fit height or an exact
+        // count. Starting at zero reaches the least stable reservation.
+        for _ in 0..=usize::BITS {
+            self.windows.layout_into(
+                Rect {
+                    x: 0,
+                    y: 0,
+                    width: surface.width,
+                    height: surface
+                        .height
+                        .saturating_sub(1 + reserved)
+                        .max(usize::from(surface.height > 1)),
+                },
+                self.selected,
+                leaves,
+                dividers,
+                stack,
+            );
+            if let Some((_, rect)) = leaves.iter().find(|(id, _)| *id == self.selected) {
+                fitted = ScreenSize {
+                    width: rect.width,
+                    height: rect.height.saturating_add(1 + reserved),
+                };
+            }
+            let next = panel
+                .panel_rows_for_height(fitted.height)
+                .min(surface.height.saturating_sub(2));
+            if next == reserved {
+                break;
+            }
+            reserved = next;
+        }
+        fitted
+    }
+
     /// The tree width a divider drag gave `window`, if any.
     pub(super) fn tree_share(&self, window: WindowId) -> Option<TreeShare> {
         self.tree_shares
@@ -482,6 +548,7 @@ pub(super) struct FrameLayout {
     pub input_active: bool,
     pub rects: WindowRects,
     pub panel: PanelRects,
+    panel_space: PanelSpace,
     pub echo: Rect,
     /// Successfully painted prefix choices cover these rows without changing
     /// the window's viewport or source correspondence.
@@ -510,6 +577,11 @@ pub(super) struct Placement {
 }
 
 impl FrameLayout {
+    pub(super) fn panel_rows_for_height(self, height: usize) -> usize {
+        ResponsivePolicy::candidate_rows(height, self.panel_space.capacity)
+            .saturating_add(usize::from(self.panel_space.active))
+    }
+
     /// Only initial preambles suppress the contents header. When present, the
     /// header covers the first logical viewport row instead of shifting text.
     pub(super) fn with_preamble_header(mut self, end: Option<usize>, top: usize) -> Self {
@@ -663,6 +735,106 @@ impl FrameLayout {
         self
     }
 
+    /// Place independent window chrome in a leaf and share only frame input rows.
+    pub(super) fn placed_window(mut self, rect: Rect, frame: FrameLayout) -> Self {
+        // Link companions allocate from the full contents band, and may have
+        // moved the header downward or narrowed the body during local fitting.
+        self.rects.header.y = self.rects.total.y;
+        self.rects.body.y = self.rects.header.y.saturating_add(self.rects.header.height);
+        self.rects.body.width = self.rects.header.width;
+        self.rects.body.height = self.rects.modeline.y.saturating_sub(self.rects.body.y);
+        self = self.placed(Placement {
+            x: rect.x,
+            frame_width: frame.surface.width,
+        });
+        let shift = |area: &mut Rect| area.y += rect.y;
+        for area in [
+            &mut self.rects.total,
+            &mut self.rects.header,
+            &mut self.rects.body,
+            &mut self.rects.modeline,
+            &mut self.panel.modeline,
+        ] {
+            shift(area);
+        }
+        if let Some(tree) = &mut self.companion {
+            for area in [
+                &mut tree.total,
+                &mut tree.header,
+                &mut tree.body,
+                &mut tree.modeline,
+            ] {
+                shift(area);
+            }
+        }
+        if let Some(area) = &mut self.divider {
+            shift(area);
+        }
+        if let Some(area) = &mut self.link_preview {
+            shift(area);
+        }
+        let panel_top = [frame.panel.prompt, frame.panel.candidates, frame.echo]
+            .into_iter()
+            .filter(|area| area.height != 0)
+            .map(|area| area.y)
+            .min()
+            .unwrap_or(frame.surface.y + frame.surface.height);
+        let modeline = self.rects.modeline.y.min(panel_top.saturating_sub(1));
+        self.rects.modeline.y = modeline;
+        self.rects.modeline.height =
+            usize::from(modeline >= self.rects.total.y && modeline < panel_top);
+        self.rects.header.height = self
+            .rects
+            .header
+            .height
+            .min(panel_top.saturating_sub(self.rects.header.y));
+        self.rects.body.height = modeline.saturating_sub(self.rects.body.y);
+        self.rects.total.height = modeline
+            .saturating_add(1)
+            .saturating_sub(self.rects.total.y);
+        self.panel.modeline = self.rects.modeline;
+        if let Some(tree) = &mut self.companion {
+            tree.modeline.y = modeline;
+            tree.modeline.height = self.rects.modeline.height;
+            tree.header.height = tree
+                .header
+                .height
+                .min(panel_top.saturating_sub(tree.header.y));
+            tree.total.height = modeline.saturating_sub(tree.total.y);
+            tree.body.height = modeline.saturating_sub(tree.body.y);
+        }
+        if let Some(divider) = &mut self.divider {
+            divider.height = modeline.saturating_sub(divider.y);
+        }
+        ResponsivePolicy::allocate_link_preview(&mut self, frame.panel.prompt.height != 0);
+        self.panel.prompt = frame.panel.prompt;
+        self.panel.candidates = frame.panel.candidates;
+        self.echo = frame.echo;
+        self.surface = frame.surface;
+        self.prefix_menu = frame.prefix_menu;
+        self
+    }
+
+    /// Promote locally fitted minibuffer rows to the full frame surface.
+    pub(super) fn with_frame_surface(mut self, surface: ScreenSize) -> Self {
+        let delta = surface.height.saturating_sub(self.surface.height);
+        for area in [
+            &mut self.panel.prompt,
+            &mut self.panel.candidates,
+            &mut self.echo,
+        ] {
+            area.y += delta;
+            area.width = surface.width;
+        }
+        self.surface = Rect {
+            x: 0,
+            y: 0,
+            width: surface.width,
+            height: surface.height,
+        };
+        self
+    }
+
     /// Whether a surface cell lies in this window's columns, from its header
     /// row through its modeline, companion included.
     pub(super) fn window_contains(self, column: usize, row: usize) -> bool {
@@ -671,7 +843,7 @@ impl FrameLayout {
             .map_or(self.rects.total.x, |tree| tree.total.x);
         let right = self.rects.total.x + self.rects.total.width;
         (left..right).contains(&column)
-            && (self.surface.y..=self.rects.modeline.y).contains(&row)
+            && (self.rects.total.y..=self.rects.modeline.y).contains(&row)
             && self.rects.modeline.height != 0
     }
 
@@ -2132,6 +2304,296 @@ mod tests {
         assert_eq!(allocations, 0);
     }
     use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
+
+    #[test]
+    fn stacked_placement_retains_local_chrome_and_routes_shared_echo() {
+        let mouse = |column, row| MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        for width in [10, 54, 120] {
+            let local =
+                FrameLayout::single(ScreenSize { width, height: 11 }, PanelRequest::default(), 1);
+            let frame = local.with_frame_surface(ScreenSize { width, height: 21 });
+            let top = local.placed_window(
+                Rect {
+                    x: 0,
+                    y: 0,
+                    width,
+                    height: 10,
+                },
+                frame,
+            );
+            let bottom = local.placed_window(
+                Rect {
+                    x: 0,
+                    y: 10,
+                    width,
+                    height: 10,
+                },
+                frame,
+            );
+            assert_eq!(top.rects.modeline.y, 9);
+            assert_eq!(bottom.rects.modeline.y, 19);
+            assert_eq!(bottom.rects.header.y, 10);
+            assert_eq!(bottom.rects.body.y, local.rects.body.y + 10);
+            assert_eq!(top.echo.y, 20);
+            assert_eq!(top.echo, bottom.echo);
+            assert!(!top.window_contains(0, 10));
+            assert!(!bottom.window_contains(0, 9));
+            assert!(bottom.window_contains(0, 19));
+            assert_eq!(
+                bottom.route_mouse(mouse(0, 20)).unwrap().target,
+                MouseTarget::Frame(bottom.frame)
+            );
+            assert_eq!(bottom.route_mouse(mouse(0, 10)).unwrap().event.row, 0);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    std::hint::black_box(local.placed_window(
+                        Rect {
+                            x: 0,
+                            y: 10,
+                            width,
+                            height: 10,
+                        },
+                        frame,
+                    ));
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
+    }
+
+    #[test]
+    fn placement_resolves_link_preview_once_from_the_full_contents_band() {
+        for width in [54, 100] {
+            for space in [LinkPreviewSpace::Disabled, LinkPreviewSpace::RightOrAbove] {
+                let mut request = LayoutRequest::for_screen(
+                    ScreenSize { width, height: 30 },
+                    PanelSpace::exact(false, 0),
+                    BodyMinimum(1),
+                    false,
+                );
+                request.link_preview = space;
+                let local = ResponsivePolicy::resolve(request);
+                for (x, y, frame_width, frame_height) in [
+                    (0, 0, width, 30),
+                    (width + 1, 0, width * 2 + 1, 30),
+                    (0, 29, width, 59),
+                ] {
+                    let frame = local.with_frame_surface(ScreenSize {
+                        width: frame_width,
+                        height: frame_height,
+                    });
+                    let placed = local.placed_window(
+                        Rect {
+                            x,
+                            y,
+                            width,
+                            height: 29,
+                        },
+                        frame,
+                    );
+                    assert_eq!(placed.rects.header.y, local.rects.header.y + y);
+                    assert_eq!(placed.rects.body.y, local.rects.body.y + y);
+                    assert_eq!(placed.rects.body.height, local.rects.body.height);
+                    assert_eq!(placed.rects.body.width, local.rects.body.width);
+                    let preview = local.link_preview.map(|rect| Rect {
+                        x: rect.x + x,
+                        y: rect.y + y,
+                        ..rect
+                    });
+                    assert_eq!(placed.link_preview, preview);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stacked_peers_clip_before_frame_candidates_for_either_selection() {
+        let ordinary = FrameLayout::single(
+            ScreenSize {
+                width: 54,
+                height: 11,
+            },
+            PanelRequest::default(),
+            1,
+        );
+        let query = FrameLayout::single(
+            ScreenSize {
+                width: 54,
+                height: 11,
+            },
+            PanelRequest {
+                active: true,
+                rows: 3,
+            },
+            1,
+        );
+        let frame = query.with_frame_surface(ScreenSize {
+            width: 54,
+            height: 21,
+        });
+        let panel_top = frame.panel.candidates.y.min(frame.panel.prompt.y);
+        for selected_y in [0, 10] {
+            let selected = query.placed_window(
+                Rect {
+                    x: 0,
+                    y: selected_y,
+                    width: 54,
+                    height: 10,
+                },
+                frame,
+            );
+            let peer = ordinary.placed_window(
+                Rect {
+                    x: 0,
+                    y: 10 - selected_y,
+                    width: 54,
+                    height: 10,
+                },
+                selected,
+            );
+            for placed in [selected, peer] {
+                assert!(placed.rects.body.y + placed.rects.body.height <= panel_top);
+                assert!(placed.rects.modeline.y + placed.rects.modeline.height <= panel_top);
+                assert_eq!(placed.panel.prompt, frame.panel.prompt);
+                assert_eq!(placed.panel.candidates, frame.panel.candidates);
+            }
+        }
+    }
+
+    #[test]
+    fn split_admission_requires_both_tree_dimensions() {
+        let frame = Frame::new(FrameId(0), WindowId::FIRST);
+        assert!(!frame.can_split(
+            Axis::Rows,
+            ScreenSize {
+                width: 9,
+                height: 30
+            }
+        ));
+        assert!(frame.can_split(
+            Axis::Rows,
+            ScreenSize {
+                width: 10,
+                height: 7
+            }
+        ));
+        assert!(!frame.can_split(
+            Axis::Columns,
+            ScreenSize {
+                width: 100,
+                height: 3
+            }
+        ));
+        assert!(frame.can_split(
+            Axis::Columns,
+            ScreenSize {
+                width: 21,
+                height: 4
+            }
+        ));
+    }
+
+    #[test]
+    fn frame_panel_budget_keeps_prepared_bodies_and_adjacent_window_chrome() {
+        for capacity in [
+            CandidateCapacity::Exact(0),
+            CandidateCapacity::Exact(3),
+            CandidateCapacity::HalfFrame,
+            CandidateCapacity::LineMatches,
+        ] {
+            for selected_lower in [false, true] {
+                let mut frame = Frame::new(FrameId(0), WindowId::FIRST);
+                let lower = frame.split_selected(Axis::Rows).unwrap();
+                if selected_lower {
+                    frame.focus(FocusTarget::Window(lower));
+                }
+                let size = ScreenSize {
+                    width: 54,
+                    height: 30,
+                };
+                let mut request = LayoutRequest::for_screen(
+                    size,
+                    PanelSpace {
+                        active: true,
+                        capacity,
+                    },
+                    BodyMinimum(1),
+                    false,
+                );
+                let panel = ResponsivePolicy::resolve(request);
+                let (mut leaves, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
+                let fit =
+                    frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+                request.surface.height = fit.height;
+                let local = ResponsivePolicy::resolve(request);
+                let owner = local.with_frame_surface(size);
+                let selected = leaves
+                    .iter()
+                    .find(|(id, _)| *id == frame.selected())
+                    .unwrap()
+                    .1;
+                let placed = local.placed_window(selected, owner);
+                assert_eq!(placed.rects.modeline.y + 1, selected.y + selected.height);
+                assert_eq!(placed.rects.body.height, local.rects.body.height);
+                assert_eq!(leaves[0].1.y + leaves[0].1.height, leaves[1].1.y);
+                let reserved = local.panel_rows_for_height(fit.height);
+                assert_eq!(
+                    leaves[1].1.y + leaves[1].1.height + reserved + 1,
+                    size.height
+                );
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..100 {
+                        std::hint::black_box(frame.layout_with_panel(
+                            size,
+                            panel,
+                            &mut leaves,
+                            &mut dividers,
+                            &mut stack,
+                        ));
+                    }
+                });
+                assert_eq!(allocations, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn split_admission_keeps_two_window_chromes_and_one_frame_echo() {
+        let frame = Frame::new(FrameId(0), WindowId::FIRST);
+        assert!(!frame.can_split(
+            Axis::Rows,
+            ScreenSize {
+                width: 54,
+                height: 6
+            }
+        ));
+        assert!(frame.can_split(
+            Axis::Rows,
+            ScreenSize {
+                width: 54,
+                height: 7
+            }
+        ));
+        assert!(!frame.can_split(
+            Axis::Columns,
+            ScreenSize {
+                width: 20,
+                height: 30
+            }
+        ));
+        assert!(frame.can_split(
+            Axis::Columns,
+            ScreenSize {
+                width: 21,
+                height: 30
+            }
+        ));
+    }
 
     #[test]
     fn placement_shifts_the_window_and_widens_only_the_frame_rows() {

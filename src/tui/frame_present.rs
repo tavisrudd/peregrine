@@ -45,14 +45,7 @@ pub(super) fn present(
         width: screen_width,
         height: screen_height,
     } = frame.display.surface;
-    let mut layout = navigation
-        .source_view
-        .as_ref()
-        .map_or_else(|| navigation.app.frame_layout(), SourceView::frame_layout)
-        .placed(window::Placement {
-            x: frame.selected_column(),
-            frame_width: screen_width,
-        });
+    let mut layout = frame.place_selected_layout(navigation.window().frame_layout());
     if let Overlay::Zoxide(menu) = &frame.input.overlay {
         layout = menu.layout(frame.display.surface);
     }

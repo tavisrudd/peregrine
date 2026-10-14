@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C558
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User requests this next after C557 syntax-colored type information.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a138d3-a498-702c-a8b4-0f22e6b0ae63
 :ADDED: [2026-10-13 Tue 22:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 07:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13acf-dfb7-7332-96ae-805f7b8bc954
 :END:
 #+title: C558 — Support top and bottom window splits with C-x 2
 #+date: 2026-10-13
@@ -46,10 +51,15 @@ Check desktop and phone layouts, narrow/short terminal fallback and source plus
 document splits in real terminals with opened screenshots. Run standard checks
 and an affected-path retained comparison; warm layout/painting stays allocation-free.
 
-* TODO Support top and bottom window splits with C-x 2
+* DONE Support top and bottom window splits with C-x 2
 :PROPERTIES:
 :ID: org:01a138d3-a498-702c-a8b4-0f1fbc4be9ec
 :ADDED: [2026-10-13 Tue 22:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 08:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13acf-dfb7-7332-96ae-805f7b8bc954
 :END:
 
 Audit the current two-window model and existing split cards, then put the
@@ -58,6 +68,115 @@ command and geometry contracts rather than adding separate top/bottom view
 controllers. Preserve buffer folds and window-local point, viewport and zoom.
 Record any nested-split requirement separately; this card first extends the
 current two-window capability with the requested orientation.
+
+** Implementation route
+:PROPERTIES:
+:ID: org:01a13ad6-13aa-714a-8369-c080ec4c386f
+:ADDED: [2026-10-14 Wed 07:34]
+:END:
+The existing =WindowTree= owns both orientations and cached minima. Row splits
+reuse the split lifecycle, shared buffer attachment and focus transition. Frame
+placement gains a row origin and independent leaf chrome while retaining one
+frame-wide echo and prompt. Modelines retain their ordinary filename input.
+Nesting, keyboard resize and horizontal divider gestures stay on
+[[file:../C381/index.org][the remaining window operations]].
+
+The expected steady-state cost is a constant amount of rectangle arithmetic per
+visible leaf, with at most two leaves and no additional row scan or allocation.
+The comparison checks unchanged column/source painting; row orientation has no
+control equivalent and is covered by allocation and real-terminal regressions.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a13aed-8bf3-7034-9900-27b44da1fc92
+:ADDED: [2026-10-14 Wed 08:00]
+:END:
+The named =core/split-window-below= command is bound to =C-x 2= and =x 2=.
+Both orientations use the existing frame tree and axis-parameterized split
+lifecycle. The original window stays selected; buffer folds remain shared,
+while point, viewport and zoom remain window-local. Focus, deletion and
+restoration retain the existing attachment and generational-handle contracts.
+
+Frame panels reserve space before leaf layout. A bounded geometry solve handles
+height-dependent candidate capacities without fitting views repeatedly. The
+selected view includes its local panel allowance once; parked views include
+only the local echo allowance. Both paint exactly their prepared body bounds,
+with independent modelines and one frame echo. Prompt changes reconcile before
+readiness admission. Terminal resize coalescing uses full-frame dimensions,
+preserving the echo row even when a selected leaf is much shorter.
+
+A row split needs three content rows per window plus one frame echo row. Shorter
+terminals show the selected window alone and restore its peer when it fits.
+Document painting permits the corresponding four-row local fit, so an admitted
+minimum-height split can paint its body and chrome. Modeline filename clicks
+retain their ordinary commands; horizontal gestures and keyboard resizing remain
+on [[file:../C381/index.org][the later window card]].
+
+Review resolved repeated link-preview allocation and duplicate prompt-space
+reservation. Regression coverage retains prepared viewport bounds, shared
+folds with independent window positions, close/restore behavior, minimum-height
+admission, prompt reconciliation and zero warm layout/painting allocations.
+The real terminal check covers named invocation, mixed document/source windows,
+inactive wheel input, click selection, both modeline filename commands, search
+panels, short fallback, restore, closing and unchanged column splits at desktop
+and phone widths.
+
+The control also fails the corpus preservation tests on the existing hidden
+grooming descendants. Their scanners lose COMMENT ancestry; this unrelated
+test-oracle defect is recorded on [[file:../C559/index.org][the corpus-test card]].
+The grooming children here remain explicitly COMMENT, preserving hidden notes
+while keeping standard checks green.
+
+Frame-checker scrolling cases retain contiguous rows and stable colors; Markdown
+cases pass. The checker flags absent current-line backgrounds after some Org
+fold/jump/stage actions and source jumps. The retained control reproduces the
+Org jump warnings, so the checker is not a clean acceptance signal for those
+paths. [[file:../C560/index.org][The observer investigation]] retains that limit.
+The split-specific terminal observer and regression suites pass.
+
+** Performance comparison
+:PROPERTIES:
+:ID: org:01a13b02-68e8-761a-98b5-55ba85c8f8c7
+:ADDED: [2026-10-14 Wed 08:22]
+:END:
+The retained comparison finds no material change in the measured workloads.
+Colored output and source-scroll parity match. Print instruction medians remain
+between 0.99887 and 1.00095 of control, within null and input-layout variation;
+cycle medians range from 0.977 to 1.021 and do not establish a speed change.
+Warm source-frame medians remain 27–36 microseconds, with p95 at most 46
+microseconds and no warm frames above 8 ms. Cold misses appear on all arms
+when the syntax worker shares the pinned core. Row-split layout and composition
+retain zero warm allocations in the separate regressions.
+
+Control: dec69476bdc1, clean. Candidate: this implementation's source on that
+revision, dirty, with the foreign changes in =notes/C516/index.org= excluded
+from this commit. Both use rustc 1.99.0 (b940084d7), release, the shared retained
+target directory and =retain-bin.sh --tests=; candidate retention uses =--tree=.
+Six rotating control/candidate/null rounds use CPU 18, ASLR off, three corpus
+path layouts and fully enabled counters. Load average is 0.73 throughout.
+The corpus uses the frozen performance document and two generated source-heavy
+blocks at 100 and 54 columns. Source scrolling uses =src/mode.rs= at 100×30
+and 54×30, with SHA-256
+=e5c60b065a52316f25a80c53198470249774b42ede0929d048cb2583e5f8101c=.
+
+The comparison covers unchanged static output and shared source painting.
+It has no row-split control equivalent and does not measure SSH transport.
+Row-split correctness and steady allocation cost come from the runtime and
+terminal regressions. The expected new work is a few dozen rectangle operations
+per visible leaf and bounded reservation passes, below a microsecond in the
+ordinary native arithmetic model; no row scan or heap allocation is added.
+
+To reproduce from the control and implementation commits, retain both with
+=--tests= and run [[file-rev:dec69476bdc1:scripts/bench_ab.py][the interleaved harness]]:
+
+#+begin_src sh
+# Compare retained committed binaries with the fixed corpus and source sweep.
+choom -n 1000 -- scripts/bench_ab.py "$CONTROL" "$CANDIDATE" \
+  --control-tests "$CONTROL_TESTS" --candidate-tests "$CANDIDATE_TESTS" \
+  --doc tests/corpus/performance.org --synthetic-blocks 2 --widths 100,54 \
+  --rounds 6 --layouts 3 --cpu 18 --scroll-file src/mode.rs \
+  --scroll-rounds 6 --scroll-sizes 100x30,54x30 --label c558
+#+end_src
 
 * COMMENT grooming
 :PROPERTIES:
@@ -70,7 +189,7 @@ current two-window product. The top/bottom portion overlaps
 resize commands and any additional divider gestures. C557 must close before
 activation. This preparation changes no runtime behavior.
 
-** Current capability
+** COMMENT Current capability
 :PROPERTIES:
 :ID: org:01a138d7-8477-74fa-9763-91f02b7273b1
 :ADDED: [2026-10-13 Tue 22:16]
@@ -91,7 +210,7 @@ only x, forces the selected window's modeline row onto every peer, and paints
 all recorded tree dividers vertically. The generic tree can nest; the shipped
 command and painting contracts cannot yet expose that capability.
 
-** Refined route
+** COMMENT Refined route
 :PROPERTIES:
 :ID: org:01a138d7-8477-74fa-9763-91efedc439e4
 :ADDED: [2026-10-13 Tue 22:16]
@@ -130,7 +249,7 @@ attachments]]. View adapters may need bounded fitting-contract adjustments;
 they must not acquire separate top/bottom controllers. The window plan already
 requires frame panels to be reserved before allocating the split tree.
 
-** Acceptance refinements
+** COMMENT Acceptance refinements
 :PROPERTIES:
 :ID: org:01a138d7-8477-74fa-9763-91ee1444050f
 :ADDED: [2026-10-13 Tue 22:16]

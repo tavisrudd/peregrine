@@ -582,13 +582,21 @@ impl SessionRuntime {
             return false;
         };
         let surface = self.frame.display.surface;
+        let content_height = self
+            .frame
+            .display
+            .leaves
+            .iter()
+            .map(|(_, rect)| rect.y + rect.height)
+            .max()
+            .unwrap_or(surface.height.saturating_sub(1));
         let moved = match line {
             window::MouseTarget::VerticalLine(window) => {
                 let root = canvas::Rect {
                     x: 0,
                     y: 0,
                     width: surface.width,
-                    height: surface.height,
+                    height: content_height,
                 };
                 self.frame
                     .selection
@@ -628,24 +636,33 @@ impl SessionRuntime {
     fn divider_at(&self, column: usize, row: usize) -> Option<window::MouseTarget> {
         let display = &self.frame.display;
         let presented = display.presented;
-        window::vertical_line_at(
-            &display.dividers,
-            &display.leaves,
-            presented.rects.total.y..presented.rects.modeline.y,
-            column,
-            row,
-        )
-        .or_else(|| {
-            std::iter::once(&presented)
-                .chain(display.others.iter())
-                .find(|layout| {
-                    layout.divider.is_some_and(|divider| {
-                        (divider.x..divider.x + divider.width).contains(&column)
-                            && (divider.y..divider.y + divider.height).contains(&row)
+        display
+            .leaves
+            .iter()
+            .find_map(|(id, rect)| {
+                let modeline = std::iter::once(&presented)
+                    .chain(display.others.iter())
+                    .find(|layout| layout.window == *id)
+                    .map(|layout| layout.rects.modeline)?;
+                window::vertical_line_at(
+                    &display.dividers,
+                    &display.leaves,
+                    rect.y..modeline.y,
+                    column,
+                    row,
+                )
+            })
+            .or_else(|| {
+                std::iter::once(&presented)
+                    .chain(display.others.iter())
+                    .find(|layout| {
+                        layout.divider.is_some_and(|divider| {
+                            (divider.x..divider.x + divider.width).contains(&column)
+                                && (divider.y..divider.y + divider.height).contains(&row)
+                        })
                     })
-                })
-                .map(|layout| window::MouseTarget::CompanionLine(layout.window))
-        })
+                    .map(|layout| window::MouseTarget::CompanionLine(layout.window))
+            })
     }
 
     /// Whether `mouse` presses another visible window.
@@ -1316,41 +1333,57 @@ impl SessionRuntime {
     /// visible parked window to its columns. Returns the selected window's
     /// allocation, which becomes the size every view sizing reads.
     pub(super) fn lay_out_windows(&mut self, surface: ScreenSize) -> ScreenSize {
+        let panel = self.navigation.window().frame_layout();
         let display = &mut self.frame.display;
         display.surface = surface;
         let selected = self.frame.selection.selected();
-        self.frame.selection.windows().layout_into(
-            canvas::Rect {
-                x: 0,
-                y: 0,
-                width: surface.width,
-                height: surface.height,
-            },
-            selected,
+        let requested = self.frame.selection.layout_with_panel(
+            surface,
+            panel,
             &mut display.leaves,
             &mut display.dividers,
             &mut display.layout_stack,
         );
-        let mut width = surface.width;
         for index in 0..self.frame.display.leaves.len() {
             let (id, rect) = self.frame.display.leaves[index];
             if id == selected {
-                width = rect.width;
                 continue;
             }
             let reference = self.reference(id);
             let share = self.frame.selection.tree_share(id);
             if let Some(view) = self.navigation.parked_view_mut(reference) {
                 view.companion_view().set_tree_share(share);
-                view.fit_parked(rect.width, surface.height);
+                view.fit_parked(rect.width, rect.height.saturating_add(1));
             }
         }
-        self.frame.display.requested = ScreenSize {
-            width,
-            height: surface.height,
-        };
+        self.frame.display.requested = requested;
         self.apply_tree_share();
         self.frame.display.requested
+    }
+
+    /// Panel changes refit the same frame tree before drawing or readiness
+    /// admission, so every painted body remains covered by its producer fit.
+    pub(super) fn reconcile_window_panels(&mut self) {
+        let display = &self.frame.display;
+        let local = self.navigation.window().frame_layout();
+        let panel_rows = local
+            .panel_rows_for_height(display.requested.height)
+            .min(display.surface.height.saturating_sub(2));
+        let bottom = display
+            .leaves
+            .iter()
+            .map(|(_, rect)| rect.y + rect.height)
+            .max();
+        let expected = display
+            .surface
+            .height
+            .saturating_sub(1 + panel_rows)
+            .max(usize::from(display.surface.height > 1));
+        if bottom != Some(expected) {
+            self.lay_out_windows(display.surface);
+            self.frame.display.canvas.positions.failed();
+            self.frame.display.redraw = true;
+        }
     }
 
     /// Give the selected window's view the tree width its window keeps, as
@@ -1409,10 +1442,11 @@ impl SessionRuntime {
         true
     }
 
-    /// `C-x 3`, `C-x o`, `C-x 0`, `C-x 1` and `C-x +`.
+    /// `C-x 2`, `C-x 3`, `C-x o`, `C-x 0`, `C-x 1` and `C-x +`.
     pub(super) fn run_window_command(&mut self, command: ViewCommand) -> WindowChange {
         let selected = self.frame.selection.selected();
         let changed = match command {
+            ViewCommand::SplitWindowBelow => self.split_window(window::Axis::Rows),
             ViewCommand::SplitWindowRight => self.split_window_right(),
             ViewCommand::OtherWindow => {
                 let next = self.frame.selection.windows().next(selected);
@@ -1464,6 +1498,10 @@ impl SessionRuntime {
     }
 
     fn split_window_right(&mut self) -> bool {
+        self.split_window(window::Axis::Columns)
+    }
+
+    fn split_window(&mut self, axis: window::Axis) -> bool {
         let surface = self.frame.display.surface;
         if !self.navigation.permits_split() {
             self.navigation
@@ -1471,29 +1509,37 @@ impl SessionRuntime {
             return false;
         }
         if self.frame.selection.windows().len() >= 2 {
-            self.navigation
-                .echo("Only two windows side by side for now".to_owned());
+            self.navigation.echo("Only two windows for now".to_owned());
             return false;
         }
-        if surface.width < 2 * self.frame.selection.min_columns() + 1 {
-            self.navigation
-                .echo("Window too narrow to split".to_owned());
+        if !self.frame.selection.can_split(axis, surface) {
+            self.navigation.echo(
+                if surface.width < self.frame.selection.split_minimum(axis).width {
+                    "Window too narrow to split"
+                } else {
+                    "Window too short to split"
+                }
+                .to_owned(),
+            );
             return false;
         }
-        let Some(new) = self.frame.selection.split_selected(window::Axis::Columns) else {
+        let Some(new) = self.frame.selection.split_selected(axis) else {
             return false;
         };
         self.lay_out_windows(surface);
-        let width = self
+        let size = self
             .frame
             .display
             .leaves
             .iter()
             .find(|(id, _)| *id == new)
-            .map_or(surface.width, |(_, rect)| rect.width);
+            .map_or(surface, |(_, rect)| ScreenSize {
+                width: rect.width,
+                height: rect.height + 1,
+            });
         if !self
             .navigation
-            .split_window(self.reference(new), width, surface.height)
+            .split_window(self.reference(new), size.width, size.height)
         {
             self.frame.selection.delete_window(new);
             self.lay_out_windows(surface);
@@ -1577,6 +1623,7 @@ impl FrameRuntime {
         .min()
     }
 
+    #[cfg(test)]
     pub(super) fn selected_column(&self) -> usize {
         let selected = self.selection.selected();
         self.display
@@ -1584,6 +1631,14 @@ impl FrameRuntime {
             .iter()
             .find(|(id, _)| *id == selected)
             .map_or(0, |(_, rect)| rect.x)
+    }
+
+    pub(super) fn place_selected_layout(&self, local: window::FrameLayout) -> window::FrameLayout {
+        let selected = self.selection.selected();
+        let Some((_, rect)) = self.display.leaves.iter().find(|(id, _)| *id == selected) else {
+            return local.with_frame_surface(self.display.surface);
+        };
+        local.placed_window(*rect, local.with_frame_surface(self.display.surface))
     }
 
     pub(super) fn stage_other_entry_rows(&mut self, navigation: &mut Navigation) {
@@ -1633,13 +1688,18 @@ impl FrameRuntime {
             let Some(view) = navigation.parked_view_mut(reference) else {
                 continue;
             };
-            let mut placed = view
-                .frame_layout()
-                .placed(window::Placement {
-                    x: rect.x,
-                    frame_width: layout.surface_width(),
-                })
-                .sharing_rows(layout);
+            let mut placed = view.frame_layout().placed_window(rect, layout);
+            let selected_rect = self
+                .display
+                .leaves
+                .iter()
+                .find(|(id, _)| *id == selected)
+                .map(|(_, rect)| *rect);
+            if selected_rect
+                .is_some_and(|selected| selected.y == rect.y && selected.height == rect.height)
+            {
+                placed = placed.sharing_rows(layout);
+            }
             placed.active = false;
             placed.window = id;
             view.draw_in(&mut self.display.canvas, placed)?;
@@ -1648,7 +1708,6 @@ impl FrameRuntime {
         self.display.canvas.positions.buffer = positions;
         // Dividers run down to the modelines, which meet as in Emacs. The
         // one dragged, or else the one under the pointer, is highlighted.
-        let bottom = layout.rects.modeline.y;
         let hot_line = self
             .input
             .divider_drag
@@ -1664,10 +1723,21 @@ impl FrameRuntime {
             _ => None,
         };
         for index in 0..self.display.dividers.len() {
+            let raw = self.display.dividers[index];
+            let owner = self
+                .display
+                .leaves
+                .iter()
+                .find(|(_, rect)| rect.x + rect.width == raw.x);
+            let owner_layout = owner.and_then(|(id, _)| {
+                std::iter::once(&layout)
+                    .chain(self.display.others.iter())
+                    .find(|placed| placed.window == *id)
+            });
+            let bottom = owner_layout.map_or(raw.y + raw.height, |placed| placed.rects.modeline.y);
             let divider = canvas::Rect {
-                height: bottom.saturating_sub(layout.rects.total.y),
-                y: layout.rects.total.y,
-                ..self.display.dividers[index]
+                height: bottom.saturating_sub(raw.y),
+                ..raw
             };
             window::draw_vertical_line(
                 &mut self.display.canvas,
@@ -3420,79 +3490,85 @@ mod tests {
 
     #[test]
     fn split_select_and_delete_keep_each_window_buffer_and_point() {
-        let fixture = Fixture::new("split");
-        let mut session = session(&fixture, 101);
-        let first = session.frame.selection.selected();
-        assert_eq!(
-            session.run_window_command(ViewCommand::SplitWindowRight),
-            WindowChange::Refit
-        );
-        refit(&mut session);
-        assert_eq!(session.frame.selection.windows().len(), 2);
-        assert_eq!(
-            session.frame.selection.selected(),
-            first,
-            "the original stays selected"
-        );
-        assert_eq!(session.frame.display.requested.width, 50);
-        let second = session.frame.selection.windows().next(first).unwrap();
-        // Each window keeps its own point and, after a switch, its own buffer.
-        session.navigation.app.cursor = 20;
-        session.run_window_command(ViewCommand::OtherWindow);
-        assert_eq!(session.frame.selection.selected(), second);
-        assert_ne!(session.navigation.app.cursor, 20);
-        show(&mut session, &fixture, "b.org");
-        assert_eq!(session.navigation.current_path, fixture.path("b.org"));
-        assert_eq!(
-            session.navigation.app.window_id, second,
-            "a newly opened view takes its window's identity"
-        );
-        session.navigation.app.cursor = 7;
-        session.run_window_command(ViewCommand::OtherWindow);
-        assert_eq!(session.frame.selection.selected(), first);
-        assert_eq!(session.navigation.current_path, fixture.path("a.org"));
-        assert_eq!(session.navigation.app.cursor, 20);
-        assert_eq!(session.navigation.app.window_id, first);
-        session.run_window_command(ViewCommand::OtherWindow);
-        assert_eq!(session.navigation.current_path, fixture.path("b.org"));
-        assert_eq!(session.navigation.app.cursor, 7);
-        assert_eq!(
-            session.navigation.app.window_id, second,
-            "the view installed on selection keeps its window's identity"
-        );
-        // A third window waits for vertical and nested splits.
-        assert_eq!(
-            session.run_window_command(ViewCommand::SplitWindowRight),
-            WindowChange::None
-        );
-        assert_eq!(echo(&session), "Only two windows side by side for now");
-        // Deleting selects the other window; the deleted handle goes stale.
-        session.run_window_command(ViewCommand::DeleteWindow);
-        assert_eq!(session.frame.selection.selected(), first);
-        assert_eq!(session.navigation.current_path, fixture.path("a.org"));
-        assert_eq!(session.frame.display.requested.width, 101);
-        assert!(!session.frame.selection.windows().contains(second));
-        assert!(session
-            .navigation
-            .parked_view_mut(window::WindowRef {
-                frame: FrameId(0),
-                window: second,
-            })
-            .is_none());
-        assert!(
-            !session.select_window(second),
-            "a stale handle selects nothing"
-        );
-        session.run_window_command(ViewCommand::DeleteWindow);
-        assert_eq!(
-            echo(&session),
-            "Attempt to delete minibuffer or sole ordinary window"
-        );
-        // The deleted window's buffer stays loaded for a later visit.
-        assert!(session
-            .navigation
-            .buffers
-            .contains(&(fixture.path("b.org"), None)));
+        for command in [ViewCommand::SplitWindowRight, ViewCommand::SplitWindowBelow] {
+            let fixture = Fixture::new("split");
+            let mut session = session(&fixture, 101);
+            let first = session.frame.selection.selected();
+            assert_eq!(session.run_window_command(command), WindowChange::Refit);
+            refit(&mut session);
+            assert_eq!(session.frame.selection.windows().len(), 2);
+            assert_eq!(
+                session.frame.selection.selected(),
+                first,
+                "the original stays selected"
+            );
+            assert_eq!(
+                session.frame.display.requested.width,
+                if command == ViewCommand::SplitWindowRight {
+                    50
+                } else {
+                    101
+                }
+            );
+            let second = session.frame.selection.windows().next(first).unwrap();
+            // Each window keeps its own point and, after a switch, its own buffer.
+            session.navigation.app.cursor = 20;
+            session.run_window_command(ViewCommand::OtherWindow);
+            assert_eq!(session.frame.selection.selected(), second);
+            assert_ne!(session.navigation.app.cursor, 20);
+            show(&mut session, &fixture, "b.org");
+            assert_eq!(session.navigation.current_path, fixture.path("b.org"));
+            assert_eq!(
+                session.navigation.app.window_id, second,
+                "a newly opened view takes its window's identity"
+            );
+            session.navigation.app.cursor = 7;
+            session.run_window_command(ViewCommand::OtherWindow);
+            assert_eq!(session.frame.selection.selected(), first);
+            assert_eq!(session.navigation.current_path, fixture.path("a.org"));
+            assert_eq!(session.navigation.app.cursor, 20);
+            assert_eq!(session.navigation.app.window_id, first);
+            session.run_window_command(ViewCommand::OtherWindow);
+            assert_eq!(session.navigation.current_path, fixture.path("b.org"));
+            assert_eq!(session.navigation.app.cursor, 7);
+            assert_eq!(
+                session.navigation.app.window_id, second,
+                "the view installed on selection keeps its window's identity"
+            );
+            // A third window waits for nested splits.
+            assert_eq!(session.run_window_command(command), WindowChange::None);
+            assert_eq!(echo(&session), "Only two windows for now");
+            if session.navigation.staging() {
+                land_stage(&mut session);
+            }
+            // Deleting selects the other window; the deleted handle goes stale.
+            session.run_window_command(ViewCommand::DeleteWindow);
+            assert_eq!(session.frame.selection.selected(), first);
+            assert_eq!(session.navigation.current_path, fixture.path("a.org"));
+            assert_eq!(session.frame.display.requested.width, 101);
+            assert!(!session.frame.selection.windows().contains(second));
+            assert!(session
+                .navigation
+                .parked_view_mut(window::WindowRef {
+                    frame: FrameId(0),
+                    window: second,
+                })
+                .is_none());
+            assert!(
+                !session.select_window(second),
+                "a stale handle selects nothing"
+            );
+            session.run_window_command(ViewCommand::DeleteWindow);
+            assert_eq!(
+                echo(&session),
+                "Attempt to delete minibuffer or sole ordinary window"
+            );
+            // The deleted window's buffer stays loaded for a later visit.
+            assert!(session
+                .navigation
+                .buffers
+                .contains(&(fixture.path("b.org"), None)));
+        }
     }
 
     #[test]
@@ -3534,7 +3610,7 @@ mod tests {
                     x: 0,
                     y: 0,
                     width: 54,
-                    height: 30,
+                    height: 29,
                 }
             )]
         );
@@ -6119,6 +6195,56 @@ mod tests {
     }
 
     #[test]
+    fn stacked_panel_reconciliation_refits_both_windows_and_restores_the_boundary() {
+        let fixture = Fixture::new("stacked-frame-panel");
+        for selected_lower in [false, true] {
+            let mut runtime = session(&fixture, 54);
+            runtime.run_window_command(ViewCommand::SplitWindowBelow);
+            if selected_lower {
+                runtime.run_window_command(ViewCommand::OtherWindow);
+            }
+            refit(&mut runtime);
+            let plain = runtime.frame.display.leaves.clone();
+            runtime
+                .navigation
+                .window_mut()
+                .set_picker(Some(buffer::PickerRows {
+                    rows: 3,
+                    contents_only: false,
+                    current_line: true,
+                }));
+            runtime.reconcile_window_panels();
+            refit(&mut runtime);
+            let local = runtime.navigation.app.frame_layout();
+            let placed = runtime.frame.place_selected_layout(local);
+            let selected = runtime
+                .frame
+                .display
+                .leaves
+                .iter()
+                .find(|(id, _)| *id == runtime.frame.selection.selected())
+                .unwrap()
+                .1;
+            assert_eq!(placed.rects.modeline.y + 1, selected.y + selected.height);
+            assert_eq!(placed.rects.body.height, local.rects.body.height);
+            assert_eq!(
+                runtime.frame.display.leaves[1].1.y + runtime.frame.display.leaves[1].1.height,
+                25
+            );
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    runtime.reconcile_window_panels();
+                }
+            });
+            assert_eq!(allocations, 0);
+            runtime.navigation.window_mut().set_picker(None);
+            runtime.reconcile_window_panels();
+            refit(&mut runtime);
+            assert_eq!(runtime.frame.display.leaves, plain);
+        }
+    }
+
+    #[test]
     fn warm_two_window_composition_does_not_allocate() {
         let fixture = Fixture::new("compose");
         let mut session = session(&fixture, 101);
@@ -6159,16 +6285,99 @@ mod tests {
         assert_eq!(allocations, 0);
     }
 
+    #[test]
+    fn below_split_geometry_survives_short_frames_and_restores_both_windows() {
+        let fixture = Fixture::new("below-short");
+        let mut session = session_with_minimum(&fixture, 54, 10);
+        assert_eq!(
+            session.run_window_command(ViewCommand::SplitWindowBelow),
+            WindowChange::Refit
+        );
+        refit(&mut session);
+        let first = session.frame.selection.selected();
+        let second = session.frame.selection.windows().next(first).unwrap();
+        let layout = draw_frame(&mut session, 54);
+        let other = session.frame.display.others[0];
+        assert_eq!(layout.rects.total.x, other.rects.total.x);
+        assert_eq!(layout.rects.modeline.y + 1, other.rects.total.y);
+        assert_eq!(other.rects.modeline.y, 28);
+        assert_eq!(layout.echo.y, 29);
+        assert_eq!(layout.rects.body.width, 54);
+        session.lay_out_windows(ScreenSize {
+            width: 54,
+            height: 6,
+        });
+        refit(&mut session);
+        assert_eq!(session.frame.display.leaves.len(), 1);
+        session.run_window_command(ViewCommand::OtherWindow);
+        refit(&mut session);
+        assert_eq!(session.frame.selection.selected(), second);
+        assert_eq!(session.frame.display.leaves[0].0, second);
+        session.lay_out_windows(ScreenSize {
+            width: 54,
+            height: 30,
+        });
+        refit(&mut session);
+        let layout = draw_frame(&mut session, 54);
+        assert_eq!(session.frame.display.leaves.len(), 2);
+        assert!(layout.rects.total.y > 0);
+        assert_eq!(layout.echo.y, 29);
+        session.run_window_command(ViewCommand::DeleteOtherWindows);
+        refit(&mut session);
+        assert_eq!(session.frame.selection.selected(), second);
+        assert_eq!(session.frame.display.leaves.len(), 1);
+        let layout = draw_frame(&mut session, 54);
+        assert_eq!(layout.rects.total.y, 0);
+        assert_eq!(layout.echo.y, 29);
+        let mut short = session_with_minimum(&fixture, 54, 10);
+        short.lay_out_windows(ScreenSize {
+            width: 54,
+            height: 6,
+        });
+        short.run_window_command(ViewCommand::SplitWindowBelow);
+        assert_eq!(echo(&short), "Window too short to split");
+        assert_eq!(short.frame.selection.windows().len(), 1);
+    }
+
+    #[test]
+    fn warm_below_split_layout_and_paint_do_not_allocate() {
+        let fixture = Fixture::new("below-alloc");
+        let mut session = session_with_minimum(&fixture, 54, 10);
+        session.run_window_command(ViewCommand::SplitWindowBelow);
+        refit(&mut session);
+        session.frame.display.canvas = Canvas::new(54, 30);
+        let draw = |session: &mut SessionRuntime| {
+            session.lay_out_windows(ScreenSize {
+                width: 54,
+                height: 30,
+            });
+            let layout = session
+                .frame
+                .place_selected_layout(session.navigation.app.frame_layout());
+            session.frame.display.canvas.begin_frame(54, 30);
+            session
+                .navigation
+                .app
+                .draw_in(&mut session.frame.display.canvas, layout)
+                .unwrap();
+            session.draw_other_windows(layout).unwrap();
+        };
+        for _ in 0..3 {
+            draw(&mut session);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..10 {
+                draw(&mut session);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
     /// Draws the selected window and the others, as the loop does.
     fn draw_frame(session: &mut SessionRuntime, width: usize) -> window::FrameLayout {
         let layout = session
-            .navigation
-            .app
-            .frame_layout()
-            .placed(window::Placement {
-                x: session.selected_column(),
-                frame_width: width,
-            });
+            .frame
+            .place_selected_layout(session.navigation.app.frame_layout());
         session.frame.display.canvas = Canvas::new(width, 30);
         session.frame.display.canvas.positions.buffer = session
             .navigation
