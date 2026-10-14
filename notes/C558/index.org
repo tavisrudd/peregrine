@@ -1,0 +1,156 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C558
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User requests this next after C557 syntax-colored type information.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a138d3-a498-702c-a8b4-0f22e6b0ae63
+:ADDED: [2026-10-13 Tue 22:12]
+:END:
+#+title: C558 — Support top and bottom window splits with C-x 2
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a138d3-a498-702c-a8b4-0f21dfc8aa6b
+:ADDED: [2026-10-13 Tue 22:12]
+:END:
+
+The user requests =C-x 2= top/bottom window splitting immediately after
+[[file:../C557/index.org][syntax-colored type information]]. Current live
+splits support two side-by-side windows through =C-x 3=. Extend the existing
+frame/window model and shared layout policy with a vertical orientation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a138d3-a498-702c-a8b4-0f205214723f
+:ADDED: [2026-10-13 Tue 22:12]
+:END:
+
+Allowed paths: shared frame/window layout and split lifecycle, named split
+commands and keymap/help, presenter and pointer witness geometry, focused
+window/layout regressions, README, AGENTS/current design statements, routed
+context and ownership documentation, and this card's lane files. Read the
+window design and existing split contracts before refining implementation.
+
+Gate: =C-x 2= creates top and bottom live windows using the existing shared
+buffer and independent window point/viewport state. =C-x 3= retains side-by-side
+behavior. Window selection, closing and single-window restoration work in both
+orientations. Rendering, headers/modelines, source/document readiness, echo
+ownership, pointer routing and resizing use one shared geometry implementation.
+Check desktop and phone layouts, narrow/short terminal fallback and source plus
+document splits in real terminals with opened screenshots. Run standard checks
+and an affected-path retained comparison; warm layout/painting stays allocation-free.
+
+* TODO Support top and bottom window splits with C-x 2
+:PROPERTIES:
+:ID: org:01a138d3-a498-702c-a8b4-0f1fbc4be9ec
+:ADDED: [2026-10-13 Tue 22:12]
+:END:
+
+Audit the current two-window model and existing split cards, then put the
+orientation on the existing frame layout owner. Extend the generic split
+command and geometry contracts rather than adding separate top/bottom view
+controllers. Preserve buffer folds and window-local point, viewport and zoom.
+Record any nested-split requirement separately; this card first extends the
+current two-window capability with the requested orientation.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a138d7-8478-7288-a8a9-f9d44be831c1
+:ADDED: [2026-10-13 Tue 22:16]
+:END:
+Preparation, 2026-10-13. This card is the bounded top/bottom extension of the
+current two-window product. The top/bottom portion overlaps
+[[file:../C381/index.org][the nested and resize card]]; that card retains nesting,
+resize commands and any additional divider gestures. C557 must close before
+activation. This preparation changes no runtime behavior.
+
+** Current capability
+:PROPERTIES:
+:ID: org:01a138d7-8477-74fa-9763-91f02b7273b1
+:ADDED: [2026-10-13 Tue 22:16]
+:END:
+The production [[file-rev:241727d0:src/tui/window/tree.rs][WindowTree]] already
+stores =Axis::Rows= and =Axis::Columns= on split nodes. It implements recursive
+minimum dimensions, exact ratios, generational handles, deletion and an
+allocation-free visible-leaf walk. Row splits allocate adjoining rectangles
+without an extra separator row. The test-only
+[[file-rev:241727d0:src/tui/window_model_spike.rs][window model spike]] uses that
+same production tree; do not copy its prototype window/session controller.
+
+The live [[file-rev:241727d0:src/tui/frame_state.rs][frame coordinator]] admits
+at most two windows. =split_window_right= hardcodes the column axis and tests
+frame width. =lay_out_windows= retains each leaf's rectangle but fits views
+using its width and the entire frame height. The peer compositor translates
+only x, forces the selected window's modeline row onto every peer, and paints
+all recorded tree dividers vertically. The generic tree can nest; the shipped
+command and painting contracts cannot yet expose that capability.
+
+** Refined route
+:PROPERTIES:
+:ID: org:01a138d7-8477-74fa-9763-91efedc439e4
+:ADDED: [2026-10-13 Tue 22:16]
+:END:
+- Use the existing tree axis as the orientation authority. Refactor the
+  ordinary split lifecycle into one axis-parameterized path, retaining the
+  two-window limit and existing attachment rollback, point/history copying,
+  prefix clearing and selected-window identity. Add the named
+  =core/split-window-below= command on =C-x 2= and =x 2=; keep the same command
+  availability, M-x, help and rebinding contracts as the existing right split.
+- Resolve the frame's prompt, candidate and echo bands once, then allocate
+  the remaining content rectangle through the existing tree. Check row-axis
+  admission against usable height and cached leaf minima, rather than the
+  terminal's width or an unreserved full-frame height. A short frame retains
+  the selected leaf alone and restores its peer when it fits.
+- Extend the shared [[file-rev:241727d0:src/tui/window.rs][FrameLayout placement]]
+  contract to carry both x and y and each leaf's complete allocation. Fit
+  selected and parked views to leaf width and height. Replace the common-row
+  assumption with explicit frame-panel placement: every leaf keeps its own
+  header/body/modeline, while only frame-owned input and echo span the frame.
+  Preserve the existing companion and link-preview policies inside each leaf.
+- Reuse the same leaf painter, visible-window readiness hold and presented
+  position/link witnesses in both orientations. Keep column-divider painting
+  and dragging for column splits. Adjoining row allocations use the upper
+  window's modeline as their boundary; this card need not add a horizontal
+  divider, another pointer owner or resize gestures.
+- Feed translated rectangles through the existing mouse router and selected
+  window transition. Modeline filename hits, body clicks, wheel input, hover
+  and picker origins must use the presented leaf's y as well as its x. Do not
+  special-case Org, Markdown, source or generated views.
+
+The implementation seams are the shared tree/layout, frame coordinator,
+[[file-rev:241727d0:src/tui/window/responsive.rs][responsive geometry]], named
+keymap/help and [[file-rev:241727d0:src/tui/navigation/windows.rs][window
+attachments]]. View adapters may need bounded fitting-contract adjustments;
+they must not acquire separate top/bottom controllers. The window plan already
+requires frame panels to be reserved before allocating the split tree.
+
+** Acceptance refinements
+:PROPERTIES:
+:ID: org:01a138d7-8477-74fa-9763-91ee1444050f
+:ADDED: [2026-10-13 Tue 22:16]
+:END:
+- Geometry regressions cover both axes, independent leaf chrome, frame-bottom
+  input/echo, narrow and short fallback, restored leaf identities and stale
+  presented mappings after split, focus and resize. Retain the refusal of a
+  third window until the nested-split card owns it.
+- Lifecycle regressions cover shared buffer folds with independent point,
+  viewport and zoom; mixed document/source attachments; other-window, delete,
+  delete-other-windows and last-buffer quit in each orientation. Picker and
+  search acceptance/cancellation stay with their captured origin. Theme and
+  type-information echo ownership stay correct when the selected leaf is on
+  the bottom or the peer is temporarily hidden.
+- Real-terminal checks at 100 and 54 columns exercise C-x 2, named invocation,
+  C-x 3, mixed buffers, each modeline filename, body click and wheel, outline
+  companions, search, completion panels and resize through a short fallback.
+  Open representative screenshots showing both modelines and one frame echo.
+- Reuse the retained comparison and warm allocation gates for one-window and
+  both two-window orientations. Update the current two-side-by-side-only
+  statements in README, AGENTS, the window plan and routed drawing/navigation
+  contexts when implementation lands. Nested splits and unconfirmed resize
+  bindings remain outside this card.
