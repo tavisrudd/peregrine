@@ -87,5 +87,21 @@ and return navigation.
 :ADDED: [2026-10-14 Wed 13:34]
 :END:
 
-Retain and compare the committed candidate, inspect desktop and phone
-screenshots, deploy committed main, then verify installed c/ov navigation.
+The 100- and 54-column terminal sweeps verify following, passive previews and
+return across raw files, stdin, full packets and generated socket views. They
+include distinct card bases, a linked excerpt and nested overrides. Private-tmux
+screenshots were inspected at both widths. Missing historical files retain
+revision navigation, and absolute targets remain unchanged. The original
+C1224 report link now opens correctly at both widths; the original card and
+report bytes remain unchanged.
+
+Cost model before comparison: a declared base adds one bounded immutable
+property fact and cold path preparation. No frame or unchanged-selection work
+is added; warmed companion checks continue to allocate nothing. Expect a small
+metadata-preparation cost in the dense generated packet, with unchanged visible
+print output. The retained control predates the independently landed C567 cursor
+fix, so the comparison covers that combined interval rather than attributing
+all cost to this feature.
+
+Retain and compare the committed candidate, deploy committed main, then verify
+installed c/ov navigation.

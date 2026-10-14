@@ -46,7 +46,9 @@ represent expanded blocks from several documents.
   mode selection described in =docs/context/resource-providers.org=.
 - [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared file/revision target grammar, lexical path mapping and filename-only
   authored-directory rewriting that preserves revision and selector spelling,
-  used unchanged by the viewer and standalone link maintenance.
+  with the grammar and lexical mapping shared by viewer and standalone maintenance.
+  Authored-directory rewriting serves document navigation; maintenance base
+  integration remains on [[file:../../notes/C568/index.org][C568]].
 - [[file-rev:2e44cb87:src/fix_org_links.rs][src/fix_org_links.rs]]: tracked-file selection, cached Git facts, conservative
   repair planning and checked application. The CLI supplies the existing viewer
   search validator as a callback, retaining the application-layer import boundary.
