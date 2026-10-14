@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C568
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C566 validation: fix-org-links dry-run reports a valid BASE-DIRECTORY historical link as unresolved
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+:ID: org:01a13c27-ff1e-724c-bb81-0d9e2d42c83d
+:ADDED: [2026-10-14 Wed 13:43]
+:END:
+#+title: C568 — Honor inherited bases when repairing pinned links
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13c27-ff1e-724c-bb81-0d9d1aeb5ab5
+:ADDED: [2026-10-14 Wed 13:43]
+:END:
+
+Navigation now honors authored BASE-DIRECTORY in C566, but standalone
+fix-org-links still resolves relative pinned filenames from the file parent and
+repository root. In a tracked Org file declaring BASE-DIRECTORY: historical,
+a valid file-rev link to gone.org at its commit opens in the viewer while the
+maintenance dry-run reports it unresolved. The historical file is absent from
+the working tree, so repository-relative guessing cannot repair the mismatch.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13c27-ff1e-724c-bb81-0d9ce81e763a
+:ADDED: [2026-10-14 Wed 13:43]
+:END:
+
+Allowed paths: src/fix_org_links.rs, shared authored-link context only as
+required, focused maintenance tests, README/context and this card.
+
+Gate: maintenance planning honors file-level and inherited node bases through
+the existing shared rule, preserving revision identity and source offsets.
+Nested relative overrides, explicit '.', literal properties, absent declarations
+and missing historical files have regression coverage. Dry-run preserves bytes;
+application retains complete preflight and atomic writes. Required checks pass.
+
+* TODO Honor inherited bases when repairing pinned links
+:PROPERTIES:
+:ID: org:01a13c27-ff1e-724c-bb81-0d9b9d49d0c9
+:ADDED: [2026-10-14 Wed 13:43]
+:END:
+
+Pass each scanned pinned link's source offset and captured directory context to
+the shared authored-link rule before selecting path candidates. Preserve ordinary
+repair ambiguity, rename and revision policies. Reproduce the valid historical
+link and verify preview/navigation and maintenance select the same path.
