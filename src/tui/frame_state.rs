@@ -680,7 +680,7 @@ impl SessionRuntime {
             std::iter::once(&presented)
                 .chain(display.others.iter())
                 .find(|layout| layout.window == *owner)
-                .is_some_and(|layout| row < layout.rects.modeline.y)
+                .is_some_and(|layout| row <= layout.rects.modeline.y)
         })
         .or_else(|| window::horizontal_line_at(&display.leaves, column, row))
         .or_else(|| {
@@ -1799,7 +1799,7 @@ impl FrameRuntime {
             self.display.others.push(placed);
         }
         self.display.canvas.positions.buffer = positions;
-        // Dividers run down to the modelines, which meet as in Emacs. The
+        // Dividers own their column through each window's modeline. The
         // one dragged, or else the one under the pointer, is highlighted.
         let hot_line = self
             .input
@@ -1828,8 +1828,8 @@ impl FrameRuntime {
                     &faces::VERTICAL_BORDER
                 },
             );
-            // Each adjacent leaf owns its modeline's divider cell, including
-            // internal rows where another leaf continues below that modeline.
+            // Each adjacent leaf supplies its header background. Modelines
+            // stay inside their leaf and never cover the divider column.
             for (id, rect) in &self.display.leaves {
                 if rect.x + rect.width != divider.x
                     || rect.y >= divider.y + divider.height
@@ -1857,21 +1857,6 @@ impl FrameRuntime {
                             height: header.height,
                         })
                         .patch(0, 0, divider.width, canvas::Patch::face(&faces::HEADER));
-                }
-                let row = placed.rects.modeline.y;
-                if row < divider.y || row >= divider.y + divider.height {
-                    continue;
-                }
-                let mut region = self.display.canvas.region(canvas::Rect {
-                    x: divider.x,
-                    y: row,
-                    width: divider.width,
-                    height: placed.rects.modeline.height.min(1),
-                });
-                region.text(0, 0, " ", 1);
-                region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_BAR));
-                if *id != selected {
-                    region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_INACTIVE));
                 }
             }
         }
@@ -4664,9 +4649,17 @@ mod tests {
         // at its window's new width, as after the rows land (C399).
         let ghost_modelines = modelines(&session);
         assert_ne!(ghost_modelines, before_modelines);
+        let divider = session.frame.display.dividers[0].x;
+        assert_eq!(ghost_modelines.0.chars().nth(divider), Some('│'));
         assert!(
-            ghost_modelines.1.iter().all(|bg| bg.is_some()),
-            "the modeline bands meet: {:?}",
+            ghost_modelines.1.iter().enumerate().all(|(column, bg)| {
+                if column == divider {
+                    *bg == faces::VERTICAL_BORDER.bg
+                } else {
+                    bg.is_some()
+                }
+            }),
+            "the vertical divider separates the modeline bands: {:?}",
             ghost_modelines.0
         );
         for (window, (old, new)) in before.iter().zip(&ghost).enumerate() {
@@ -6600,12 +6593,84 @@ mod tests {
                 .row_text(layout.rects.modeline.y)
                 .chars()
                 .nth(50),
-            Some(' ')
+            Some('│')
         );
-        assert!(
-            runtime.divider_at(50, layout.rects.modeline.y).is_none(),
-            "another leaf's height cannot enable a divider on a modeline"
+        assert_eq!(
+            runtime.divider_at(50, layout.rects.modeline.y),
+            Some(window::MouseTarget::VerticalLine(layout.window)),
+            "the painted divider owns the modeline junction"
         );
+    }
+
+    #[test]
+    fn upper_column_split_separates_modelines_and_stops_at_the_lower_window() {
+        use super::super::current_line::cell_background;
+        let fixture = Fixture::new("upper-modeline-divider");
+        for width in [54, 101] {
+            for nested in [false, true] {
+                let mut runtime = session_with_minimum(&fixture, width, 10);
+                runtime.run_window_command(ViewCommand::SplitWindowBelow);
+                refit(&mut runtime);
+                let first = runtime.frame.selection.selected();
+                let lower = runtime.frame.selection.windows().next(first).unwrap();
+                runtime.run_window_command(ViewCommand::SplitWindowRight);
+                refit(&mut runtime);
+                if nested {
+                    runtime.run_window_command(ViewCommand::SplitWindowBelow);
+                    refit(&mut runtime);
+                }
+                for hot in [false, true] {
+                    runtime.frame.input.divider_hover =
+                        hot.then_some(window::MouseTarget::VerticalLine(first));
+                    let layout = draw_frame(&mut runtime, width);
+                    runtime.frame.display.presented = layout;
+                    let divider = runtime.frame.display.dividers[0];
+                    let lower_rect = runtime
+                        .frame
+                        .display
+                        .leaves
+                        .iter()
+                        .find(|(id, _)| *id == lower)
+                        .unwrap()
+                        .1;
+                    assert_eq!(divider.y + divider.height, lower_rect.y);
+                    let face = if hot {
+                        &faces::VERTICAL_BORDER_HIGHLIGHT
+                    } else {
+                        &faces::VERTICAL_BORDER
+                    };
+                    let canvas = &runtime.frame.display.canvas;
+                    for y in divider.y..divider.y + divider.height {
+                        assert_eq!(canvas.row_text(y).chars().nth(divider.x), Some('│'));
+                        assert_eq!(canvas.palette.rgb_of(canvas.row(y)[divider.x].fg), face.fg);
+                    }
+                    for placed in
+                        std::iter::once(&layout).chain(runtime.frame.display.others.iter())
+                    {
+                        let modeline = placed.rects.modeline;
+                        if placed.window == lower {
+                            assert_eq!(modeline.width, width);
+                            assert!(runtime.divider_at(divider.x, modeline.y).is_none());
+                        } else if modeline.x < divider.x {
+                            assert_eq!(modeline.x + modeline.width, divider.x);
+                            assert_eq!(
+                                runtime.divider_at(divider.x, modeline.y),
+                                Some(window::MouseTarget::VerticalLine(placed.window))
+                            );
+                            assert_eq!(cell_background(canvas, modeline.y, divider.x), face.bg);
+                            let band = if placed.active {
+                                faces::MODELINE_BAR.bg
+                            } else {
+                                faces::MODELINE_INACTIVE.bg
+                            };
+                            assert_eq!(cell_background(canvas, modeline.y, divider.x - 1), band);
+                        } else {
+                            assert_eq!(modeline.x, divider.x + divider.width);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -6653,10 +6718,10 @@ mod tests {
             runtime.divider_at(50, lower_rect.y + 1),
             Some(window::MouseTarget::VerticalLine(lower))
         );
-        assert_ne!(
+        assert_eq!(
             runtime.divider_at(50, upper.height - 1),
             Some(window::MouseTarget::VerticalLine(first)),
-            "another leaf cannot lend modeline bounds"
+            "the divider continues through the upper modeline"
         );
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..20 {
@@ -7423,7 +7488,7 @@ syntax-theme = "gruvbox-dark"
     }
 
     #[test]
-    fn the_header_and_modeline_bands_run_from_each_window_through_the_divider() {
+    fn modeline_bands_stay_inside_windows_and_headers_keep_their_background() {
         use super::super::current_line::cell_background;
         let fixture = Fixture::new("band");
         let width = 210;
@@ -7457,6 +7522,14 @@ syntax-theme = "gruvbox-dark"
                 let canvas = &session.frame.display.canvas;
                 let row = layout.rects.modeline.y;
                 for column in 0..width {
+                    if column == divider {
+                        assert_eq!(canvas.row_text(row).chars().nth(column), Some('│'));
+                        assert_eq!(
+                            cell_background(canvas, row, column),
+                            faces::VERTICAL_BORDER.bg
+                        );
+                        continue;
+                    }
                     let left = column <= divider;
                     assert_eq!(
                         cell_background(canvas, row, column),

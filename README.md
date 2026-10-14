@@ -1555,6 +1555,10 @@ the left button
 (`core/mouse-drag-vertical-line`, bound to `<vertical-line> <down-mouse-1>`)
 resizes them, as in Emacs; the selected window stays selected, each window
 keeps its point, and the divider stops at the minimum width (see below).
+Vertical window dividers remain visible and draggable through modeline rows;
+each modeline stays inside its own window. In a column split above a full-width
+lower window, the divider separates the upper modelines and stops at the lower
+window.
 The divider shows the
 `vertical-border-highlight` face while the pointer is on it or drags it. The new
 proportion is kept when the terminal is resized, and when the pair returns after

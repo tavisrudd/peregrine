@@ -29,6 +29,9 @@
 :ADDED: [2026-10-06 Tue 13:56]
 :END:
 
+The divider-cell painting rule below is superseded by
+[[file:../C562/index.org][vertical-divider precedence]]; modelines now stop before that column.
+
 In a side-by-side split (from [[file:../C380/index.org][two live windows]]), the left window's modeline
 background stops a column or two short of the divider, leaving a gap of
 frame background between its right end (the =(Org)= mode name) and the

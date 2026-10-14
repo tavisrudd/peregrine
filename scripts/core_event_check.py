@@ -543,6 +543,36 @@ def run_checks(binary: Path, width: int) -> None:
             view.wait_for(lambda screen: screen.count("alpha.org") == 1,
                           "delete all other nested windows")
 
+        # A vertical divider wins at both aligned and staggered modelines,
+        # including mouse drag admission at the modeline junction itself.
+        with Viewer(binary, [alpha], width, root) as view:
+            view.wait_text("Alpha heading")
+            view.send(b"\x182\x183")
+            divider = (width - 1) // 2
+            for count in (3, 4):
+                view.wait_for(lambda screen: screen.count("alpha.org") == count,
+                              f"mixed split with {count} windows")
+                modelines = [row for row, line in enumerate(view.rows()) if "alpha.org" in line]
+                bottom = modelines[-2] + 1
+
+                def continuous(column):
+                    return all(view.screen.buffer[row][column].data == "│"
+                               for row in range(bottom))
+
+                assert continuous(divider), view.text()
+                row = modelines[0] + 1
+                column = divider + 1
+                view.send(f"\x1b[<0;{column};{row}M"
+                          f"\x1b[<32;{column + 2};{row}M"
+                          f"\x1b[<0;{column + 2};{row}m".encode())
+                divider += 2
+                view.wait_for(lambda _screen: continuous(divider),
+                              "vertical drag from a modeline junction")
+                # This separator belongs only to the upper subtree.
+                assert view.screen.buffer[bottom][divider].data != "│", view.text()
+                if count == 3:
+                    view.send(b"\x182")
+
         # Side-by-side source peers inside a lower subtree must retain its
         # nonzero origin when sharing row budgets, including resize bursts.
         with Viewer(binary, [alpha, source], width, root) as view:

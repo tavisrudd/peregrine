@@ -899,6 +899,14 @@ Zoom is per window, including when two windows display the same buffer.
   unused part of the upper modeline resizes a row boundary through the global
   =core/mouse-drag-mode-line= binding; filename cells retain their chrome command.
 
+- <<decision-divider-modeline-precedence>> User decision, 2026-10-14: vertical
+  window dividers take precedence over modelines. A modeline stays within the
+  area bounded by its vertical divider; the divider remains continuous and
+  draggable at that junction. With a column split above a full-width lower window, the divider
+  separates the upper windows' modelines and ends before the full-width lower
+  window. [[file:../notes/C562/index.org][Divider precedence]] applies this to aligned and
+  staggered nested modelines through the shared frame painter and hit routing.
+
 - <<decision-window-min-width>> A content window's minimum width beside another is the =windows.min-width= setting of
   =config.toml=, default 10 columns as in Emacs's =window-min-width=, never below
   4, read at start-up. One value governs the divider drag clamp, whether =C-x 3=

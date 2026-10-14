@@ -438,6 +438,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-14 Wed 09:37] [[file:../C381/index.org][C381]] — Implemented and verified in 267b1919; existing frame-observer findings remain on C528.
 - [2026-10-14 Wed 09:46] [[file:../C381/index.org][C381]] — 267b1919 implemented; 1a86c883 deployed and accepted as-is with filename-click precedence.
 - [2026-10-14 Wed 10:06] [[file:../C561/index.org][C561]] — Fix redundant-resize screen clears; nested drag and release comparisons pass.
+- [2026-10-14 Wed 10:30] [[file:../C562/index.org][C562]] — Continuous divider and modeline-junction dragging verified; release comparison passed.
 * meta
 :PROPERTIES:
 :LANE:     org-view

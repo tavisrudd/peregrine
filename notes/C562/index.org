@@ -1,0 +1,146 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C562
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User Emacs and ov screenshot comparison after C561: modeline protrudes across the vertical divider
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13b69-7335-71dc-9c28-6687a71075dd
+:ADDED: [2026-10-14 Wed 10:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 10:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 10:30]
+  Note: Continuous divider and modeline-junction dragging verified; release comparison passed.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C562 — Keep vertical dividers continuous through modelines
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13b69-7335-71dc-9c28-668690084b8a
+:ADDED: [2026-10-14 Wed 10:15]
+:END:
+
+The user compared Emacs and ov screenshots and confirmed that a vertical
+window divider takes precedence over modelines. Each modeline stays within its
+window allocation. A column split above a row split must retain the divider
+between the two upper modelines, ending before the full-width lower window.
+The same rule covers the earlier four-window mixed layout.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13b69-7335-71dc-9c28-6685aafc7281
+:ADDED: [2026-10-14 Wed 10:15]
+:END:
+
+Allowed paths: shared frame divider composition and routing, their tests in
+=src/tui/frame_state.rs=, divider comments in =src/tui/window.rs=, the terminal
+observer, README, relevant drawing/testing/design context, this card and the
+supersession note on the earlier modeline-band card.
+
+Gate: continuous normal and highlighted divider cells at aligned and staggered
+modelines; modeline bounds and active/inactive faces retained; corner pointer
+routing consistent with the painted divider; nested three- and four-leaf layouts;
+zero-allocation warm composition; desktop and phone terminal screenshots;
+retained release comparison, standard checks, commit and deployment.
+
+* DONE Keep vertical dividers continuous through modelines
+:PROPERTIES:
+:ID: org:01a13b69-7335-71dc-9c28-6684b1c045e1
+:ADDED: [2026-10-14 Wed 10:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 10:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Remove the shared frame painter's modeline overwrite of its separator column.
+Preserve the existing header policy and split geometry. The separator wins at
+modeline intersections and starts the existing vertical-drag command there;
+modeline row dragging remains inside the modeline rectangle.
+
+The cost estimate is less work: one modeline glyph write and its face patches
+removed per adjacent leaf per frame. The change adds no allocation or per-row
+loop. Existing nested allocation coverage will include the corrected junctions.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a13b73-5532-74ba-921c-eb0b1e53d0d6
+:ADDED: [2026-10-14 Wed 10:26]
+:END:
+The frame divider painter retains its vertical glyph and border face through
+aligned and staggered modelines. Modelines end at their leaf allocation, before
+the separator column. An upper column split ends its divider at the full-width
+lower window; it does not extend the border into that window. The divider is
+also the pointer target at modeline junctions, using the existing global
+vertical-drag binding. Header backgrounds retain their existing policy.
+
+The user requested deploying this divider fix before reconsidering a possible
+outer terminal-edge gap. Outer spacing is unchanged by this task.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a13b73-5532-74ba-921c-eb0a56778662
+:ADDED: [2026-10-14 Wed 10:26]
+:END:
+The retained control fails the new completed-frame continuity assertion at the
+upper modeline junction. The candidate passes mixed three- and four-window
+checks at desktop and phone widths, including an actual column drag started at
+the junction. Unit coverage checks normal and highlighted border faces,
+active/inactive modelines, confinement to the upper subtree, and zero-allocation
+warm nested and ghost composition.
+
+Desktop and phone screenshots of both topologies were inspected. Full workspace
+tests, formatting and warning-free clippy pass. Scroll and narrowing observers
+report no findings at both widths. The previous flicker regression continues to
+emit no screen clears with link preview enabled or disabled at 100, 54 and 157
+columns. Code review found no correctness blockers.
+
+** Release comparison
+:PROPERTIES:
+:ID: org:01a13b76-a209-718d-9a2f-49c825c6f473
+:ADDED: [2026-10-14 Wed 10:29]
+:END:
+Control is committed main =42f0207a4759=, retained before edits. The candidate
+is the divider fix retained with =--tree --tests=; the unrelated dirty file is
+=notes/C516/index.org=. Both use Rust 1.99.0, release optimization, thin LTO and
+one codegen unit.
+
+Six interleaved control, candidate and A/A rounds use six corpus path layouts,
+CPU 18, ASLR disabled and 100 percent enabled counters. Observed load is about
+1.5. The frozen Org and Markdown corpus at 100 and 54 columns has identical
+decorated output across arms. Median instruction ratios range from 0.99886 to
+1.00176, inside observed layout/null variation. Source scroll output also
+matches, with no harness failures; candidate cold-frame p95 medians are 27–39
+microseconds versus 27–38 on control, with isolated initial over-budget frames
+in both. No rendering CPU improvement is claimed.
+
+The frozen corpus SHA-256 values are:
+- Org: =31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=.
+- Markdown: =4647d2de7b25d49796c9f72416d80f1af483445f760cd3fc3b2ce3810cb03b06=.
+
+The meaningful delivered difference is the visible separator at modeline
+junctions, proved by canvas and completed-frame assertions; normal printed
+file contents are unchanged. The shared warm composition and ghost-frame
+allocation regressions remain at zero allocations.
+
+#+begin_src sh
+# Retain the control and this card's implementation with the same toolchain.
+scripts/retain-bin.sh 42f0207a4759 --tests
+# Check actual corner dragging at desktop and phone widths.
+python3 scripts/core_event_check.py --binary CANDIDATE
+# Compare decorated output, counters and source drawing over six arm orders.
+python3 scripts/bench_ab.py CONTROL CANDIDATE --synthetic-blocks 0 \
+  --doc tests/corpus/performance.org --doc tests/corpus/agents-guide.md \
+  --rounds 6 --layouts 6 --cpu 18 \
+  --control-tests CONTROL_TESTS --candidate-tests CANDIDATE_TESTS
+#+end_src

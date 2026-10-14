@@ -519,7 +519,7 @@ wake. Tree-only views and viewport previews always answer with point.
   Warm nested layout and resize use retained storage without allocations.
   The divider column belongs to the
   window on its left (=MouseTarget::VerticalLine=, hit by
-  =window::vertical_line_at= above the modelines); =SessionRuntime::divider_input=
+  =window::vertical_line_at= through the modelines); =SessionRuntime::divider_input=
   sees every mouse event after the confirmation window and the file
   information panel, which cover it. A tree's divider is =MouseTarget::CompanionLine=
   and drags its window's tree width the same way. A press there runs the command the keymap
@@ -586,13 +586,14 @@ wake. Tree-only views and viewport previews always answer with point.
   and the shared tree painter's =active= argument apply). The mode line band spans the
   window's whole allocation: =draw_windows= lays =mode-line= over the
   modeline row before the painter writes its text, whose label budget
-  reserves the last column. Dividers stop above the modelines, and on the
-  modeline row =draw_other_windows= paints the divider column with the band
-  of the window on its left (=mode-line=, plus =mode-line-inactive= when that
-  window is not selected), so the modelines meet with no gap, as in Emacs.
+  reserves the last column. Frame dividers retain their own glyph and face through
+  modeline rows; each modeline ends inside its leaf, before the divider column.
+  Divider hit routing has the same precedence at modeline junctions. A column
+  split above a full-width lower leaf separates the upper modelines and ends at
+  the lower leaf's top edge.
   Every column divider, between windows or beside a tree, is drawn by
   =window::draw_vertical_line=. Nested column segments follow their owning split
-  rectangle; adjacent leaves supply their own header and modeline bands at
+  rectangle; adjacent leaves supply their own header backgrounds at
   internal chrome rows, so short panes meet taller neighbors without extending
   a header or modeline across unrelated content.
   Last, =draw_windows= dims every window but the selected one (=dim_body=),
@@ -1112,7 +1113,8 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   =vertical-border-highlight=. Only the body rows wait: the views take their
   new width when they are fitted (=record_resize=, =SourceView::resize=), before
   the reflow starts, so the header and modeline of every ghost frame are laid
-  out and drawn at the new width, and the modeline bands meet at the divider. Nothing changes colour when the real rows
+  out and drawn at the new width, with each modeline confined to its leaf and
+  the vertical divider visible between them. Nothing changes colour when the real rows
   replace the old ones, so the settle shows no flicker. Ghost frames record
   no presented positions, so a click waits for the real rows; the loop polls
   the other windows' stages every 16 ms while they wait, with ready view updates

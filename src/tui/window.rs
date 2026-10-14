@@ -459,8 +459,8 @@ impl MouseTarget {
 
 /// The divider between two side-by-side windows under (`column`, `row`):
 /// the window whose right edge it is. `dividers` and `leaves` are the
-/// frame's laid-out divider columns and windows; `rows` bounds the divider
-/// rows, which stop above the modelines.
+/// frame's laid-out divider columns and windows; `rows` supplies the caller's
+/// admitted frame band, including modeline junctions for window separators.
 pub(super) fn vertical_line_at(
     dividers: &[Rect],
     leaves: &[(WindowId, Rect)],
@@ -1404,8 +1404,9 @@ pub(super) fn draw_box_border(canvas: &mut Canvas, rect: Rect, face: &faces::Fac
     }
 }
 
-/// Draw a divider down `rect`, from a header row to the row above the
-/// modelines, in `face`. On the header row it lies on the header band, which
+/// Draw a divider through every row of `rect` in `face`. Frame separators
+/// include modeline junctions; companion separators use their shared body band.
+/// On the header row it lies on the header band, which
 /// then runs from the window on its left to the next one without a seam.
 pub(super) fn draw_vertical_line(canvas: &mut Canvas, rect: Rect, face: &faces::FaceSpec) {
     let mut region = canvas.region(rect);

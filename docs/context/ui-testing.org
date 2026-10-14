@@ -116,6 +116,12 @@ The optional =--allow-clears= reports the old behavior for retained comparisons.
 env -u TMUX -u TMUX_PANE python3 scripts/nested_drag_check.py --binary target/debug/org-view
 #+end_src
 
+The core-event mixed-split cases check that a vertical divider stays continuous
+through aligned and staggered upper modelines, while stopping before the
+full-width lower window. They start a column drag directly on each modeline
+junction at desktop and phone widths. Shared composition tests retain active,
+inactive and highlighted faces and zero-allocation warm drawing.
+
 The prefix-menu check, =scripts/which_key_check.py=, observes the real event loop
 in Org, Markdown and source views at desktop and phone widths. It checks
 qualified choices, paging, both terminal encodings of C-h, cancellation,
