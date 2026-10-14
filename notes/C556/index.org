@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C556
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request after C555: eldoc/lsp-ui style symbol type information in the echo area, starting with Rust; follow the existing Emacs presentation.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a13890-d20c-7714-a264-2903e66cd767
+:ADDED: [2026-10-13 Tue 20:59]
+:END:
+#+title: C556 — Show Rust type information at point in the echo area
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13890-d20c-7714-a264-29024f38a462
+:ADDED: [2026-10-13 Tue 20:59]
+:END:
+
+The user requests eldoc/LSP-UI style type information in the echo area for
+the symbol at point, starting with Rust, immediately after
+[[file:../C555/index.org][split-window theme refresh]].
+
+The running Emacs configuration enables =lsp-eldoc-enable-hover= and uses a
+0.5-second eldoc idle delay. =lsp-eldoc-render-all= is nil, so the echo area
+uses compact hover information rather than the full documentation popup.
+A read-only hover request in its live Rust =pick.rs= buffer returns the Rust
+signature =let index: usize= for =index= at point. LSP-UI's separate popup
+has a 0.2-second delay; this request concerns the echo area.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13890-d20c-7714-a264-290172191768
+:ADDED: [2026-10-13 Tue 20:59]
+:END:
+
+Allowed paths: the existing mode language-server capability and LSP session
+service, a small generic point-information contract, shared window readiness
+and worker collection, frame echo composition, focused tests, README and the
+routed source, navigation, background and drawing context. Reuse the existing
+LSP connection, worker permit and echo painter. No second server, per-language
+painter or synchronous hover request in the input loop.
+
+Gate: after point settles on an available Rust symbol, show its compact type
+or signature in the echo row with existing theme faces and width fitting.
+Point movement, buffer/window replacement and newer requests revoke stale
+results. Minibuffers, notices and link hover keep their normal echo priority.
+Unavailable, cold, unsupported or empty servers leave ordinary echo behavior
+usable. Idle polling is allocation-free, and rapid motion coalesces requests.
+Rust language support comes from the mode capability, with a generic route
+for future supported languages.
+
+* TODO Show Rust type information at point in the echo area
+:PROPERTIES:
+:ID: org:01a13890-d20c-7714-a264-290064565adc
+:ADDED: [2026-10-13 Tue 20:59]
+:END:
+
+Read the user's running Emacs eldoc implementation and Rust hover response,
+then follow the existing warm Rust language server and validated source-point
+path. Add one cancellable idle request with immutable window, buffer/runtime,
+resource and point identity. Publish eligible compact hover content through
+the shared frame echo owner; keep full hover documentation out of this first
+echo-area feature.
+
+Cover type/signature extraction, unsupported and unavailable servers, stale
+responses, movement and cancellation, split-window focus, notice/minibuffer
+priority, Unicode source positions and phone-width fitting. Run the standard
+checks, real-terminal color/text and opened screenshot checks at 100 and 54,
+and a retained affected-path comparison with an A/A null. Document actual
+server availability requirements and any limits.

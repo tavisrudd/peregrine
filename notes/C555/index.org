@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C555
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User bug report: load-theme only updates the active window in a split; requested next after C553
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-13 Tue 20:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-13 Tue 21:03]
+  Note: Verified ef81b780.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -135,3 +139,12 @@ The comparison completed within the card's implementation interval, reusing
 one clean control. The retained candidate contains this card's source changes
 and a foreign documentation-only C516 change; that foreign change is excluded
 from the implementation commit.
+
+
+Implementation: =ef81b780=. To reproduce the comparison, retain =0a9f711d=
+and =ef81b780= with the committed retention script and Rust 1.99.0. Use the
+comparison script with the unchanged performance rules, a 40-block synthetic
+corpus, the control revision's source-view text, six rounds, source-scroll
+tests and picker query =file-= at widths 100 and 54. The split-theme terminal
+comparison uses a small Rust function, Nord and Monokai Extended, and the
+final-query-to-completed-active-color boundary; peer color is separate evidence.
