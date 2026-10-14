@@ -446,6 +446,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-14 Wed 15:14] [[file:../C566/index.org][C566]] — a1392134 fixes typed base ownership and selection cost; committed-main deployment and terminal checks pass.
 - [2026-10-14 Wed 15:28] [[file:../C571/index.org][C571]] — 9e67ac55 deployed; installed package shows ? unlisted at100/54 columns; required checks and screenshot review pass.
 - [2026-10-14 Wed 15:31] [[file:../C573/index.org][C573]] — CANCELLED: Duplicate scope; C572 retains the unresolved SSH investigation.
+- [2026-10-14 Wed 15:40] [[file:../C563/index.org][C563]] — 2c27c0e9 deployed from committed main; installed rate defaults, cursor regression and link checks pass; preview override removed.
 * meta
 :PROPERTIES:
 :LANE:     org-view

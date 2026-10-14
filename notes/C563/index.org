@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C563
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request after C562: remove header background and limit buffer hl-line background to first cell because real cursor now shows point
 :CREATED_BY: gpt-6.1-sol-medium
@@ -20,6 +20,10 @@
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 - Card state DONE → STARTED [2026-10-14 Wed 13:33]
   Note: User reports SSH scrolling jank and cursor/first-cell highlight desynchronization; review single-movement render ordering and ensure one changed-cell update.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 15:40]
+  Note: 2c27c0e9 deployed from committed main; installed rate defaults, cursor regression and link checks pass; preview override removed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -164,3 +168,9 @@ observation and unsupported-client visibility questions. The broader typed
 publication and nonblocking-output work remains on
 [[file:../C569/index.org][C569]]. These follow-ups do not change the bounded
 transport and frame-control acceptance described here.
+
+Committed-main deployment of =2c27c0e9= passes installed desktop/phone startup
+defaults, an explicit phone override, the 120 FPS cursor-delivery regression and
+all link-base navigation checks. The temporary preview profile entry is removed.
+The retained pre-transport control fails the same byte-prefix assertion while
+its completed frames agree, confirming the observer detects the repaired hazard.
