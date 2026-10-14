@@ -115,7 +115,6 @@ parked ownership redesigns retain their current status.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
 - [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).
 - [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
 - [[file:../C516/index.org][C516]] — Folded point shows on its own heading (needs the user's decision).

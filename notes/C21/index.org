@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C21
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   Legacy feature request: Highlight shell and Python in YAML block scalars
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-6d3c-73ba-96e8-99f4104a2d53
 :ADDED:    [2026-09-28 Mon 22:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 17:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C21 — YAML block scalar highlighting
 #+date: 2026-09-28
@@ -28,7 +33,7 @@ indentation and raw source positions. Fall back to plain text when neither
 language is clear.
 
 Detection must stay cheap and run off the input path; see the threading and
-cache rules in [[file-rev:4172609:performance.org][performance.org]].
+cache rules in [[file-rev:d9039791:performance.org][performance.org]].
 
 * Scope and gate
 :PROPERTIES:
@@ -36,18 +41,28 @@ cache rules in [[file-rev:4172609:performance.org][performance.org]].
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: YAML source highlighting in [[file-rev:4172609:src/tui/source_view.rs][source_view.rs]] and its worker path, their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]]). Other work goes to a new card.
+- Allowed paths: the YAML descriptor and generic highlight capability in
+  [[file-rev:d9039791:src/mode.rs][mode.rs]], its mode-owned scalar detector,
+  [[file-rev:d9039791:src/tui/source_view.rs][source worker setup]] and
+  [[file-rev:d9039791:src/tui/source_view/highlight.rs][shared highlighter]].
+  Their focused tests, README and routed context docs accompany the feature.
+  No second worker, per-view highlighter or extension dispatch is admitted.
 - [[file:notes/C10/index.org][C10 Structural drift]] is complete.
 - Detection is a mode/highlight capability; shared workers own syntax state
   and publication. Keep embedded syntax state inside the scalar boundaries
-  and preserve YAML highlighting outside them.
+  and preserve YAML highlighting outside them. Literal =|= scalars alone are
+  in scope; uncertain bodies use plain text. YAML retains fundamental-mode
+  wrapping. A completed immutable region plan belongs to the source worker's
+  snapshot, while chunk checkpoints retain outer and optional inner syntax
+  state. Parking or closing demand cancels incomplete detection through the
+  existing request receiver.
 - Gate: every task below is =DONE=, and each has:
   - a regression test;
-  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
+  - a tmux check of the debug binary per [[file-rev:d9039791:AGENTS.md][AGENTS.md]], with the
     =tmux capture-pane= screen quoted under the task at 100 and at 54
     columns;
   - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
-    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
+    in [[file-rev:d9039791:performance.org][performance.org]], quoted under the task, because the item touches
     input or drawing.
 - The checks below pass. Close with =c set C21 done --note ...= naming the
   commits.
@@ -82,21 +97,16 @@ shell block is colored and an ambiguous one is not.
 :ID: org:01a10f04-533d-77b1-b338-67b58added03
 :ADDED: [2026-10-05 Mon 19:21]
 :END:
-Groomed 2026-10-05 against 7da1fe09.
+Groomed 2026-10-13 against 30fcf7d5. The task and state above remain unchanged.
 
-- Origin :: user request from the pre-card backlog ([[id:org:ca67c33d-c572-41cf-aa44-b55e7a1a4978][original feature request]]): for YAML =|= block scalars, use cheap shell and Python heuristics and syntax-colour the block while preserving its indentation and raw source positions; fall back to plain text when neither language is clear.
-- Current status :: current. YAML has no major mode of its own. A =.yaml= file opens in the default source mode and bat picks the YAML grammar from the path ([[file-rev:7da1fe09:src/mode.rs][the RULES table]] has no YAML entry). Block scalar bodies draw in YAML's string colour. Highlighting is chunked with syntect state checkpoints on a worker ([[file-rev:7da1fe09:src/tui/source_view/highlight.rs][highlight.rs]]).
-- Recommendation :: keep, scheduled late. It is useful for CI and Nix-adjacent YAML, but a niche gain for a medium change to the highlight worker.
+- Origin :: The [[id:org:ca67c33d-c572-41cf-aa44-b55e7a1a4978][original request]] is embedded shell or Python colour for YAML literal =|= scalars, with plain fallback and unchanged source positions. Folded =>= scalars are outside this card; the prior grooming's proposal to include them was too broad.
+- Current status :: =.yaml= and =.yml= still select the default source mode; bat chooses YAML syntax from the path. There is no YAML-specific highlight capability in [[file-rev:30fcf7d5:src/mode.rs][mode.rs]]. The one [[file-rev:30fcf7d5:src/tui/source_view/highlight.rs][ChunkHighlighter]] retains thread-affine syntect parser/highlight checkpoints and emits unwrapped ANSI rows. [[file-rev:30fcf7d5:src/tui/source_view.rs][SourceService]] owns its request/result channel, epochs, attached-window demand and publication. Its syntax thread is not a =WorkerJob= and does not have a =WorkerPermit=.
+- Recommendation :: implement in two bounded batches on that shared service. No per-view highlighter, whole-file UI scan, new receiver or extension check outside the mode loader.
 
-Refined route, consistent with the mode rules in AGENTS.md:
-- Add a =yaml-mode= to the loader's rules (=yaml=, =yml=), whose only difference is a highlight capability.
-- Extend the =Highlight= trait in [[file-rev:7da1fe09:src/mode.rs][mode.rs]] with a default method that names embedded regions in a text (line range and grammar name, none by default). The YAML mode answers it by finding =|= and =>= block scalars (indentation-delimited) and applying the shell-or-Python heuristic to each body. Generic highlight code never asks about YAML.
-- The highlight worker colours a region's lines with the named grammar from a fresh parse state, stripping the scalar's indentation before parsing and restoring it in the output columns, then resumes YAML's own state after the region. Regions are found once per text revision, off the UI thread.
+First, register =yaml-mode= for =yaml= and =yml= in the loader, inheriting =FUNDAMENTAL_MODE='s wrapped-row behavior rather than a programming mode's clipped rows. Give its =Highlight= capability one generic =embedded_regions= query; other modes return no regions. On first syntax demand for a source revision, the existing worker builds an immutable plan of literal =|= body byte/line ranges and shell/Python/unknown syntax answers. It recognizes ordinary indentation/chomping indicators and samples at most 8 KiB of each body. Clear syntax clues win; prose, conflicting clues and a single weak word stay unknown. No source bytes are dedented, and no extension test appears outside the mode loader. The completed plan remains with that source worker for its lifetime. This first-demand whole-source scan is extra cold work on large YAML files; do not claim it is free, and measure it separately from warm scrolling.
 
-Allowed paths: the loader rules and =Highlight= trait in =src/mode.rs=, the highlight worker in =src/tui/source_view/highlight.rs= and its setup in =src/tui/source_view.rs=, their tests, README (source view section) and =docs/context/source-view.org=.
+Second, extend the shared =ChunkHighlighter= to advance YAML's parse state through every line while styling only a planned body with a fresh embedded grammar state. Its saved chunk checkpoints include the outer parser and optional embedded parser/highlight state; the immutable region plan does not need checkpoint copies. A later viewport or resumed worker produces the same rows across chunk boundaries and out-of-order requests. The indentation prefix and line terminator keep their original bytes and columns; only style spans inside the scalar body change. Unknown bodies use the unchanged YAML styling. Long lines retain the existing plain-row fallback. Theme changes rebuild highlight colours without losing parser position, and a changed resource or epoch cannot publish old rows. During plan construction, poll the existing request receiver at bounded line intervals: a park, drop or newer epoch aborts the partial plan, and the newest admitted demand retries it. Do not add another result receiver, job or UI wait for detection.
 
-Acceptance:
-- A YAML file with a =run: |= shell body and a =script: |= Python body shows each body in its language's colours, with columns and line numbers unchanged, and the YAML outside them coloured as before.
-- An ambiguous body (prose, a single word) stays in YAML's string colour.
-- A block scalar crossing a highlight chunk boundary colours the same as one inside a chunk.
-- A tmux check at 100 and 54 columns with a screenshot inspected, and a =source_scroll_harness= comparison on a large YAML file showing no frame regression.
+Allowed implementation route: [[file-rev:30fcf7d5:src/mode.rs][mode loader and Highlight trait]], [[file-rev:30fcf7d5:src/tui/source_view/highlight.rs][shared chunk highlighter]], [[file-rev:30fcf7d5:src/tui/source_view.rs][worker setup/admission]], focused tests, [[file-rev:30fcf7d5:README.md][README]] and [[file-rev:30fcf7d5:docs/context/source-view.org][source-view context]]. Keep the original task bodies and gate above until activation.
+
+Acceptance to add under those tasks: shell and Python =|= bodies, ambiguous and conflicting bodies, chomping/indentation indicators, dedent and adjacent scalars, quoted keys and =|= inside comments or strings, and an explicit =>= negative case. Compare ANSI-stripped rows, wrapping and source-position witnesses with baseline; assert YAML outside each body keeps its previous colours. Exercise a scalar over a chunk boundary, far-first viewport, suspend/resume, theme change, an aborted partial plan and an epoch supersession. Inspect real terminal screens at 100 and 54 columns, then run the required retained comparison and source scroll harness on a large YAML file. The new worker scan needs a cancellation regression and its cold first-demand cost recorded; any new per-line styling path needs the standing allocation regression and measured ceiling in the source-view context if it still allocates.
