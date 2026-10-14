@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C558
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requests this next after C557 syntax-colored type information.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-14 Wed 07:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13acf-dfb7-7332-96ae-805f7b8bc954
+- Card state STARTED → DONE [2026-10-14 Wed 08:25]
+  Note: Implemented and verified in a698634b; C381 retains nesting and resize gestures.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13acf-dfb7-7332-96ae-805f7b8bc954
 :END:
