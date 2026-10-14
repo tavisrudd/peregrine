@@ -671,7 +671,9 @@ current-line color on the first cell rather than requiring a full colored row.
 indented source continuations, their colors, the buffer-local toggle/reset,
 truncation ellipses, left gutters, cursor-driven horizontal movement, offscreen
 search and shared buffers in mixed four-window layouts at desktop and phone
-widths. Its word-motion observation waits for the cursor at the identifier end;
+widths. Boundary checks verify that =C-a= and =C-e= reveal the physical source
+line ends with wrapping off, while wrapped source and Org/Markdown continue to
+use displayed-row boundaries. Its word-motion observation waits for the cursor at the identifier end;
 the assignment following that word may correctly remain clipped.
 
 These observations complement the shared cursor engine's source/presenter tests

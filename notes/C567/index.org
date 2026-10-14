@@ -1,0 +1,115 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C567
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User reports C-a stops at the horizontally scrolled viewport edge and requests actual BOL; C-e must likewise reach actual EOL.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13c0a-9050-74cb-80dc-5c9c27e15f9f
+:ADDED: [2026-10-14 Wed 13:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 13:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 13:32]
+  Note: Physical source line edges verified with wrapping off; wrapped source and Org/Markdown row boundaries preserved.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C567 — Reach source line boundaries with wrapping off
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13c0a-9050-74cb-80dc-5c9bacca0088
+:ADDED: [2026-10-14 Wed 13:11]
+:END:
+
+With source wrapping disabled, C-a and C-e currently address the visible slice
+rather than the physical source line. The user requires actual beginning and
+end of line, with horizontal scrolling to reveal the target. Wrapped source
+rows and Org/Markdown must retain their existing displayed-row behavior.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13c0a-9050-74cb-80dc-5c9aa6a01ddc
+:ADDED: [2026-10-14 Wed 13:11]
+:END:
+
+Allowed paths are the shared cursor engine, its window capability and dispatch,
+the source horizontal viewport implementation, cursor and completed-frame
+regressions, README and routed context documents. No wrap configuration or
+Org/Markdown layout changes belong here.
+
+The gate proves both physical boundaries from a panned source window at desktop
+and phone widths, repeated boundary commands, wide glyphs and tabs, exact source
+positions and presented-frame authority. Wrapped source, Org and Markdown row
+boundary behavior must remain unchanged. Standard checks, independent review,
+affected-path comparison and private-terminal screenshots complete the gate.
+
+* DONE Reach source line boundaries with wrapping off
+:PROPERTIES:
+:ID: org:01a13c0a-9050-74cb-80dc-5c997a11756b
+:ADDED: [2026-10-14 Wed 13:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 13:32] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+The shared [[file-rev:d355710a:src/tui/motion.rs][cursor window capability]] now lets a horizontally sliced
+window reveal the requested physical line edge. The source implementation uses
+it only with wrapping off. =C-a= resets the origin to zero; =C-e= selects the
+last slice directly from its cached column extent. The
+[[file-rev:d355710a:src/tui/cursor_motion.rs][shared cursor engine]] then lands from the next successfully
+presented row, retaining the existing owner, source snapshot and scope checks.
+No unpresented source byte becomes a cursor stop.
+
+The default capability leaves displayed-row movement unchanged. Regressions
+exercise wrapped source, Org and Markdown at widths 100 and 54. Unwrapped cases
+cover both physical edges, repeated commands, exact LF and EOF boundaries,
+CRLF, tabs and a final wide glyph at four-column width. EOL may occupy the
+reserved right indicator cell when the complete suffix is visible; the next
+draw preserves that endpoint rather than shifting away the final wide glyph.
+
+Each reveal performs one constant-time cached boundary lookup and at most one
+viewport refresh, independently of physical line length. Tests assert the one
+jump and idle repeated commands. Existing warm cursor and draw allocation
+checks retain their original bounds. Control is committed main =d355710a=,
+retained before executable changes.
+
+Completed-frame checks pass at desktop and phone widths for the new physical
+boundaries, wrapped source rows and Org/Markdown row boundaries. Private tmux
+checks verify the actual visible cursor and gutter state. Opened screenshots
+confirm that =C-e= reveals the final suffix and =C-a= restores the source prefix
+without a left overflow gutter. Independent review found no remaining blocker.
+
+Formatting, workspace tests and clippy pass with zero warnings on an isolated
+checkout containing this patch alone. This excludes concurrent link-resolution
+code from both the acceptance build and retained candidate. The existing Org
+scroll and narrowing frame observer reports no inconsistent frames at either
+width; the completed-frame source checker also verifies mixed shared windows.
+
+The retained release comparison uses control =d355710a= and this patch, Rust
+1.99.0, six interleaved control/candidate/null rounds, six corpus layouts and
+CPU 18 with address randomization disabled. Pretty print output matches for the
+committed Org and Markdown performance corpora at widths 100 and 54. Median
+instruction ratios range from 0.99863 to 1.00083, within observed layout variation;
+counters remain fully enabled. Source scroll navigation parity passes at both
+widths, with median and 95th-percentile frame changes around one microsecond or
+less. Cold-frame budget misses remain comparable to the control and null.
+Load averages of 8.23 to 8.77 limit wall-time interpretation; no speed gain is
+claimed. The scroll workload checks surrounding drawing and movement, while
+physical line-edge correctness and the single reveal are proved separately.
+
+Reproduce this comparison with
+[[file-rev:d355710a:scripts/retain-bin.sh][the retention script]] using tests for the control and delivery,
+then [[file-rev:d355710a:scripts/bench_ab.py][bench_ab.py]] with the committed performance corpora, six rounds,
+six layouts and six source-scroll rounds. Both retained arms use the same
+release profile and cache. Private terminal checks cover the actual commands
+rather than inferring their behavior from benchmark output.

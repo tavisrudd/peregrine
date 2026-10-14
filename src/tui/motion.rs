@@ -344,6 +344,16 @@ pub(super) trait CursorWindow {
     ) -> Option<isize> {
         None
     }
+    /// Reveal the whole logical line's requested edge when it is clipped.
+    /// Wrapped windows retain their displayed-row edges by default. A true
+    /// result requests a redraw; the presented cells still prove the landing.
+    fn reveal_horizontal_row_edge(
+        &mut self,
+        _stop: &super::cursor_motion::OwnedStop,
+        _end: bool,
+    ) -> bool {
+        false
+    }
     /// A pending reveal landed or was canceled while this window still owns it.
     fn horizontal_reveal_finished(&mut self) {}
     fn underlying_point(&self) -> Option<super::cell_map::Hit> {

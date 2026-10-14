@@ -46,6 +46,10 @@ pub(super) enum Continuation {
         goal_column: usize,
         row: usize,
     },
+    RowEdge {
+        end: bool,
+        row: usize,
+    },
     Word {
         forward: bool,
         phase: WordPhase,
@@ -56,6 +60,7 @@ pub(super) enum Continuation {
 impl Continuation {
     pub fn forward(&self) -> bool {
         match self {
+            Self::RowEdge { end, .. } => *end,
             Self::Cell { forward, .. } | Self::Row { forward, .. } | Self::Word { forward, .. } => {
                 *forward
             }
@@ -120,6 +125,40 @@ pub(super) fn move_cursor(
     move_cursor_with_reveal(cells, witness, state, command, continuation, &mut |_, _| {
         None
     })
+}
+
+/// Run the shared cell engine, then let a clipped window reveal an exact line
+/// edge before accepting its displayed-row result. No unpresented source byte
+/// becomes a stop: a requested reveal replays against the next complete image.
+pub(super) fn move_cursor_in_window(
+    cells: &PresentedCells,
+    witness: &Witness,
+    state: &CursorState,
+    command: CursorCommand,
+    continuation: Option<&Continuation>,
+    view: &mut impl super::motion::CursorWindow,
+) -> Outcome {
+    let outcome = move_cursor_with_reveal(
+        cells,
+        witness,
+        state,
+        command,
+        continuation,
+        &mut |stop, forward| view.reveal_horizontal_neighbor(stop, forward),
+    );
+    if continuation.is_none()
+        && matches!(command, CursorCommand::RowStart | CursorCommand::RowEnd)
+        && matches!(outcome, Outcome::Moved { .. } | Outcome::AtBoundary)
+    {
+        let end = command == CursorCommand::RowEnd;
+        if view.reveal_horizontal_row_edge(&placed(witness, state.target), end) {
+            return Outcome::NeedColumns(Continuation::RowEdge {
+                end,
+                row: global_row(witness, state.target),
+            });
+        }
+    }
+    outcome
 }
 
 /// A window may reveal an adjacent horizontal slice without granting source
@@ -260,7 +299,9 @@ fn row_motion(
 fn columns(mut continuation: Continuation, delta: isize) -> Outcome {
     let last = match &mut continuation {
         Continuation::Cell { last, .. } | Continuation::Word { last, .. } => last,
-        Continuation::Row { .. } => unreachable!("row motion never requests columns"),
+        Continuation::Row { .. } | Continuation::RowEdge { .. } => {
+            unreachable!("row motion never requests column rebasing")
+        }
     };
     // Rebase by cells rather than source bytes, so separate cells in a tab
     // remain separate. A narrow slice may leave the old stop outside it.
@@ -285,6 +326,19 @@ fn resume(
                 || Outcome::NeedRows(continuation.clone()),
                 |target| moved(placed(witness, target), None),
             ),
+        Continuation::RowEdge { end, row } => {
+            let Some(relative) = row
+                .checked_sub(witness.top)
+                .filter(|row| *row < witness.body.height)
+            else {
+                return Outcome::Unavailable;
+            };
+            cells
+                .row_edge(witness, witness.body.y + relative, *end)
+                .map_or(Outcome::Unavailable, |target| {
+                    moved(placed(witness, target), None)
+                })
+        }
         Continuation::Row {
             goal_column,
             row,

@@ -227,11 +227,51 @@ impl SourceView {
             return;
         };
         let available = width.saturating_sub(2).max(1);
+        let right = self.horizontal_offset.saturating_add(available);
+        // A complete line has no right overflow indicator. Its proved EOL may
+        // use that final body cell, including after a two-cell final glyph.
+        let right_eol = column == right && column == line.display_columns();
         if column < self.horizontal_offset {
             self.set_horizontal_offset(column.saturating_sub(available / 3));
-        } else if column >= self.horizontal_offset.saturating_add(available) {
+        } else if column >= right && !right_eol {
             self.set_horizontal_offset(column.saturating_sub(available.saturating_sub(1)));
         }
+    }
+
+    pub(super) fn reveal_horizontal_row_edge_at(
+        &mut self,
+        stop: &super::super::cursor_motion::OwnedStop,
+        end: bool,
+    ) -> bool {
+        if !self.truncated() || stop.witness.body.width < 4 {
+            return false;
+        }
+        let Some(physical) = stop
+            .target
+            .row
+            .checked_sub(stop.witness.body.y)
+            .and_then(|row| self.visible.line_at(stop.witness.top + row))
+        else {
+            return false;
+        };
+        let Some(line) = self.literal_lines.get(physical - 1) else {
+            return false;
+        };
+        let next = if end {
+            // A complete final slice has no ellipsis. Its proved EOL uses
+            // that last body cell, preserving a two-cell final glyph even at
+            // the narrowest four-cell body width.
+            line.display_columns()
+                .saturating_sub(stop.witness.body.width - 2)
+        } else {
+            0
+        };
+        if self.horizontal_offset == next {
+            return false;
+        }
+        self.horizontal_hold = super::super::motion::CursorWindow::underlying_point(self);
+        self.set_horizontal_offset(next);
+        true
     }
 
     pub(super) fn reveal_horizontal_neighbor_at(

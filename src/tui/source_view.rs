@@ -6566,6 +6566,13 @@ impl super::motion::CursorWindow for SourceView {
     fn horizontal_reveal_finished(&mut self) {
         self.horizontal_hold = None;
     }
+    fn reveal_horizontal_row_edge(
+        &mut self,
+        stop: &super::cursor_motion::OwnedStop,
+        end: bool,
+    ) -> bool {
+        self.reveal_horizontal_row_edge_at(stop, end)
+    }
     fn reveal_horizontal_neighbor(
         &mut self,
         stop: &super::cursor_motion::OwnedStop,

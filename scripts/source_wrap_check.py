@@ -46,6 +46,32 @@ def gutter_present(view: Viewer) -> bool:
                for row in range(1, view.height - 2))
 
 
+def wrapped_row_edges(view: Viewer, context: str) -> None:
+    view.wait_for(lambda _text: not view.screen.cursor.hidden, context + " visible point")
+    row = view.screen.cursor.y
+    advance(view, b"\x01", context + " C-a")
+    view.wait_for(lambda _text: not view.screen.cursor.hidden and view.screen.cursor.y == row,
+                  context + " C-a stays on the displayed row")
+    left = view.screen.cursor.x
+    advance(view, b"\x05", context + " C-e")
+    view.wait_for(lambda _text: not view.screen.cursor.hidden and view.screen.cursor.y == row
+                  and view.screen.cursor.x > left,
+                  context + " C-e stays on the displayed row")
+
+
+def document_row_edges(binary: Path, width: int, root: Path) -> None:
+    for extension, heading in [("org", "* Heading"), ("md", "# Heading")]:
+        path = root / ("wrapped_edges." + extension)
+        path.write_text(heading + "\n- anchorword " + "word " * 100 + "LASTWORD\n")
+        with Viewer(binary, [path], width, root) as view:
+            view.wait_text("anchorword")
+            advance(view, b"/anchorword", extension + " select a long row")
+            advance(view, b"\r", extension + " accept point")
+            advance(view, b"\x1b[B", extension + " wrapped continuation")
+            wrapped_row_edges(view, extension)
+            assert "LASTWORD" not in view.rows()[view.screen.cursor.y], view.text()
+
+
 def check(binary: Path, width: int, root: Path) -> None:
     source = root / "long_source.py"
     fixture(source)
@@ -55,6 +81,10 @@ def check(binary: Path, width: int, root: Path) -> None:
         for cue in ("↩", "↪"):
             assert all(view.screen.buffer[row][column].fg == CUE
                        for row, column in cue_cells(view, cue)), view.text()
+        advance(view, b"\x1b[B", "wrapped source continuation")
+        wrapped_row_edges(view, "wrapped source")
+        advance(view, b"gs", "restore source beginning")
+        view.wait_text("def settle")
         advance(view, b"\x1b[C" * 8, "point movement before toggle")
         view.wait_for(lambda _text: not view.screen.cursor.hidden, "visible point")
         before = view.screen.buffer[view.screen.cursor.y][view.screen.cursor.x].data
@@ -78,6 +108,20 @@ def check(binary: Path, width: int, root: Path) -> None:
         advance(view, b"\x1b[1;5C", "word move through long identifier")
         view.wait_for(lambda _text: gutter_present(view) and not view.screen.cursor.hidden,
                       "word motion reveals distant identifier end and cursor")
+        advance(view, b"\x01", "truncated C-a reveals the physical beginning")
+        view.wait_for(lambda _text: not gutter_present(view) and not view.screen.cursor.hidden
+                      and view.screen.cursor.x == 1
+                      and "long_identifier_" in view.rows()[view.screen.cursor.y],
+                      "truncated C-a lands at BOL")
+        advance(view, b"\x05", "truncated C-e reveals the physical end")
+        view.wait_for(lambda _text: gutter_present(view) and not view.screen.cursor.hidden
+                      and view.screen.cursor.x == width - 1
+                      and view.rows()[view.screen.cursor.y].rstrip().endswith("= 12345"),
+                      "truncated C-e lands after the final glyph")
+        advance(view, b"\x01", "truncated C-a restores the hidden prefix")
+        view.wait_for(lambda _text: not gutter_present(view) and not view.screen.cursor.hidden
+                      and view.screen.cursor.x == 1,
+                      "truncated BOL is visible again")
         advance(view, b"gs", "beginning of buffer")
         view.wait_text("def settle")
         advance(view, b"/NEEDLETAIL", "search for offscreen occurrence")
@@ -106,7 +150,8 @@ def check(binary: Path, width: int, root: Path) -> None:
         view.wait_for(lambda _text: bool(cue_cells(view, "↩")), "shared reset restores wrapping")
         view.resize(width + 11, lambda text: text.count(source.name) == 4 and "↩" in text)
         view.resize(width, lambda text: text.count(source.name) == 4 and "↩" in text)
-    print(f"PASS source wrap/truncate and mixed shared windows at {width} columns", flush=True)
+    document_row_edges(binary, width, root)
+    print(f"PASS source wrap/truncate, row edges, documents and mixed shared windows at {width} columns", flush=True)
 
 
 def main() -> None:

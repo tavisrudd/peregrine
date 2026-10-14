@@ -79,6 +79,29 @@ pub(super) fn step(
     }
 }
 
+fn step_in_window(
+    view: &mut impl CursorWindow,
+    canvas: &Canvas,
+    witness: &Witness,
+    state: CursorState,
+    command: CursorCommand,
+) -> CursorState {
+    match super::cursor_motion::move_cursor_in_window(
+        &canvas.positions,
+        witness,
+        &state,
+        command,
+        None,
+        view,
+    ) {
+        Outcome::Moved { stop, goal } => CursorState {
+            target: stop.target,
+            goal_column: goal,
+        },
+        _ => panic!("{command:?} must keep displayed-row semantics for wrapped content"),
+    }
+}
+
 fn install_proved_cell(view: &mut impl CursorWindow, canvas: &Canvas, point: VisualPoint) {
     let moved = super::cursor_dispatch::point_changes_cell(view, &canvas.positions, &point);
     let before = view.visibility_state().unwrap().motion_epochs();
@@ -302,17 +325,91 @@ fn vertical_motion_preserves_column_across_a_short_row() {
 
 #[test]
 fn row_boundaries_follow_wrapped_display_rows() {
-    let text = format!("* Heading\n- {}\n", "word ".repeat(35));
-    let mut nav = document(&text, "cursor.org", 40);
-    let (canvas, witness) = present(&mut nav, 40);
-    let first = at(&canvas, &witness, text.find("word").unwrap());
-    let second = step(&canvas, &witness, first, CursorCommand::NextRow);
-    let end = step(&canvas, &witness, second, CursorCommand::RowEnd);
-    let start = step(&canvas, &witness, end, CursorCommand::RowStart);
-    assert_eq!(end.target.row, second.target.row);
-    assert_eq!(start.target.row, second.target.row);
-    assert!(start.target.hit.byte > first.target.hit.byte);
-    assert!(end.target.hit.byte < text.trim_end().len());
+    for width in [100, 54] {
+        for (heading, path) in [("* Heading", "cursor.org"), ("# Heading", "cursor.md")] {
+            let text = format!("{heading}\n- {}\n", "word ".repeat(80));
+            let mut nav = document(&text, path, width);
+            let (canvas, witness) = present(&mut nav, width);
+            let first = at(&canvas, &witness, text.find("word").unwrap());
+            let second = step(&canvas, &witness, first, CursorCommand::NextRow);
+            let end = step_in_window(
+                &mut nav.app,
+                &canvas,
+                &witness,
+                second,
+                CursorCommand::RowEnd,
+            );
+            let start = step_in_window(
+                &mut nav.app,
+                &canvas,
+                &witness,
+                end,
+                CursorCommand::RowStart,
+            );
+            assert_eq!(end.target.row, second.target.row);
+            assert_eq!(start.target.row, second.target.row);
+            assert!(start.target.hit.byte > first.target.hit.byte);
+            assert!(end.target.hit.byte < text.trim_end().len());
+        }
+    }
+}
+
+#[test]
+fn wrapped_source_row_boundaries_stay_on_the_displayed_continuation() {
+    use super::{
+        buffer_store::{BufferStore, Provisional},
+        FileLink, SourceView,
+    };
+    for width in [100, 54] {
+        let text = format!("    {}\n", "word ".repeat(80));
+        let path = Path::new("wrapped-edge.rs");
+        let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+        let link = FileLink {
+            path: path.to_owned(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let mut view = SourceView::from_resource(
+            &link,
+            &crate::mode::RUST_MODE,
+            width,
+            30,
+            None,
+            resource.clone(),
+        )
+        .unwrap();
+        view.wait_until("wrapped edge source", SourceView::first_viewport_ready);
+        let mut store = BufferStore::default();
+        let registered = store
+            .register(
+                Provisional {
+                    key: (path.to_owned(), None).into(),
+                    payload: (),
+                },
+                &crate::mode::RUST_MODE,
+            )
+            .unwrap();
+        let runtime = registered.lease.runtime();
+        store.admit_resource(runtime, resource).unwrap();
+        store.activate(runtime).unwrap();
+        let mut canvas = Canvas::new(width, 30);
+        canvas.positions.buffer = Some(runtime.buffer);
+        view.draw(&mut canvas).unwrap();
+        let witness = view.position_witness(runtime.buffer, view.frame_layout());
+        ScreenPresenter::default()
+            .present(&mut io::sink(), &mut canvas)
+            .unwrap();
+        let first = at(&canvas, &witness, 4);
+        let second = step(&canvas, &witness, first, CursorCommand::NextRow);
+        let end = step_in_window(&mut view, &canvas, &witness, second, CursorCommand::RowEnd);
+        let start = step_in_window(&mut view, &canvas, &witness, end, CursorCommand::RowStart);
+        assert_eq!(end.target.row, second.target.row);
+        assert_eq!(start.target.row, second.target.row);
+        assert!(start.target.hit.byte > first.target.hit.byte);
+        assert!(end.target.hit.byte < text.trim_end().len());
+    }
 }
 
 #[test]
@@ -412,7 +509,7 @@ fn source_cells_use_the_same_row_and_column_commands() {
 fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
     use super::{
         buffer_store::{BufferId, BufferStore, Provisional},
-        cursor_motion::{move_cursor_with_reveal, Continuation},
+        cursor_motion::{move_cursor_in_window, Continuation},
         line_wrap::LineWrapOwner,
         FileLink, SourceView,
     };
@@ -441,13 +538,13 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
                     .unwrap_or_else(|| panic!("starting point {:?} is not proved for {command:?} at width {width}, pan {pans}, top {}", view.character_hit(), witness.top)),
                 goal_column: None,
             });
-            let outcome = move_cursor_with_reveal(
+            let outcome = move_cursor_in_window(
                 &canvas.positions,
                 &witness,
                 &state,
                 command,
                 continuation.as_ref(),
-                &mut |stop, forward| view.reveal_horizontal_neighbor(stop, forward),
+                view,
             );
             match outcome {
                 Outcome::Moved { stop, goal } => {
@@ -553,6 +650,22 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
         );
 
         let eol = text.find('\n').unwrap();
+        view.put_character_point(eol / 2);
+        let (end, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
+        assert_eq!(
+            end.byte, eol,
+            "truncated C-e lands at physical EOL, before LF"
+        );
+        assert_eq!(pans, 1, "C-e reveals the final slice in one jump");
+        let (same, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
+        assert_eq!(same, end);
+        assert_eq!(pans, 0, "repeated C-e is idle at EOL");
+        let (start, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowStart);
+        assert_eq!(start.byte, 0, "truncated C-a restores the hidden BOL");
+        assert_eq!(pans, 1, "C-a reveals the first slice in one jump");
+        let (same, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowStart);
+        assert_eq!(same, start);
+        assert_eq!(pans, 0, "repeated C-a is idle at BOL");
         view.put_character_point(eol);
         let (next_line, _) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardCell);
         assert_eq!(
@@ -571,10 +684,80 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
             "BOL reveals the previous long line's end"
         );
 
+        view.put_character_point(text.len() - 10);
+        let (eof, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
+        assert_eq!(
+            eof.byte,
+            text.len(),
+            "C-e lands on EOF without a final newline"
+        );
+        assert!(pans <= 1);
+        let (same, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
+        assert_eq!(same, eof);
+        assert_eq!(pans, 0);
+        let (start, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowStart);
+        assert_eq!(start.byte, text.rfind('\n').unwrap() + 1);
+        assert_eq!(pans, 1);
         view.put_character_point(text.len());
         let (eof, pans) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardCell);
         assert_eq!(eof.byte, text.len());
         assert_eq!(pans, 0, "the final EOF must never cycle horizontal slices");
+    }
+    // The final glyph and the EOL stop must both survive the narrowest body,
+    // and the redraw before a repeated command must retain that proved stop.
+    for width in [4, 100, 54] {
+        for tail in ["界\r\n", "界", "\t\r\n", "\t"] {
+            let text = format!("{}{tail}", "x".repeat(120));
+            let eol = text.trim_end_matches(['\r', '\n']).len();
+            let path = Path::new("line-edge.txt");
+            let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+            let link = FileLink {
+                path: path.to_owned(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            let mut view = SourceView::from_resource(
+                &link,
+                &crate::mode::TEXT_MODE,
+                width,
+                30,
+                None,
+                resource.clone(),
+            )
+            .unwrap();
+            view.line_wrap_settings().toggle();
+            view.reconcile_line_wrap();
+            let mut store = BufferStore::default();
+            let registered = store
+                .register(
+                    Provisional {
+                        key: (path.to_owned(), None).into(),
+                        payload: (),
+                    },
+                    &crate::mode::TEXT_MODE,
+                )
+                .unwrap();
+            let runtime = registered.lease.runtime();
+            store.admit_resource(runtime, resource).unwrap();
+            store.activate(runtime).unwrap();
+            let (end, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
+            assert_eq!(end.byte, eol, "width {width}, tail {tail:?}");
+            if tail.starts_with('\t') {
+                assert_eq!(end.affinity, Affinity::After);
+            }
+            assert_eq!(pans, 1);
+            let (same, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
+            assert_eq!(same, end);
+            assert_eq!(pans, 0, "the next redraw retains the proved EOL");
+            let (start, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowStart);
+            assert_eq!(start.byte, 0);
+            assert_eq!(pans, 1);
+            let (same, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowStart);
+            assert_eq!(same, start);
+            assert_eq!(pans, 0);
+        }
     }
 }
 

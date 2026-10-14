@@ -238,14 +238,7 @@ fn move_in(
     operation: CursorCommand,
     continuation: Option<&Continuation>,
 ) -> Outcome {
-    cursor_motion::move_cursor_with_reveal(
-        cells,
-        witness,
-        state,
-        operation,
-        continuation,
-        &mut |stop, forward| view.reveal_horizontal_neighbor(stop, forward),
-    )
+    cursor_motion::move_cursor_in_window(cells, witness, state, operation, continuation, view)
 }
 
 pub(super) fn run(

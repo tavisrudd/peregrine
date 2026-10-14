@@ -580,7 +580,10 @@ Prepared 128-column chunks bound viewport slicing work; cached visible slices
 carry exact source proof, syntax and full-glyph bounds. Horizontal motion asks
 for another slice and resumes only against successfully presented cells. The
 projection witness includes horizontal changes, invalidating stale pointer hits.
-Search and exact mark restoration reveal their source boundary. Warm unchanged
+In truncation mode, =C-a= and =C-e= reveal the physical line boundary in one
+viewport change, then land from its presented source proof. Wrapped source rows
+keep their displayed-row boundaries. Search and exact mark restoration reveal
+their source boundary. Warm unchanged
 wrapped and truncated draws reuse storage, including slice caches.
 
 Layout requests are identified by width, style and wrapping state, independently

@@ -945,9 +945,12 @@ syntax, including link targets and brackets, consumes no movement steps. Wide
 characters and expanded tabs retain their individual cells; combining marks stay
 with their painted cell. Borders and inserted decoration supply no point.
 
-`C-a` and `C-e` address the row after wrapping and layout. Up and Down keep a
-preferred column relative to the contents body, retaining it across shorter rows;
-horizontal movement starts a new preference. Word movement uses displayed Unicode
+`C-a` and `C-e` address the row after wrapping and layout. In source buffers
+with wrapping off, they reach the actual beginning or end of the source line
+and scroll horizontally to reveal it. Wrapped source, Org and Markdown retain
+displayed-row boundaries. Up and Down keep a preferred column relative to the
+contents body, retaining it across shorter rows; horizontal movement starts a
+new preference. Word movement uses displayed Unicode
 letters, digits and underscore. In minibuffers, these keys keep their query editing
 behavior. `C-f` and `C-b` are also available as `M-x forward-char` and
 `M-x backward-char`. Plain Left and Right no longer fold entries.
