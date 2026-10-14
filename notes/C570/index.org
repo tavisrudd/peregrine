@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C570
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C566 validation blocked by Clippy unnecessary_mut_passed after C565 added libc openpty test setup
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+:ID: org:01a13c36-46f5-7462-b145-2ea2b16f0c01
+:ADDED: [2026-10-14 Wed 13:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 13:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+:END:
+#+title: C570 — Use portable winsize pointers in terminal tests
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13c36-46f5-7462-b145-2ea1a3513d3b
+:ADDED: [2026-10-14 Wed 13:59]
+:END:
+
+Use portable winsize pointers in terminal tests
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13c36-46f5-7462-b145-2ea0b8dd046e
+:ADDED: [2026-10-14 Wed 13:59]
+:END:
+
+Allowed paths: the terminal_pair helper in src/tui/presenter.rs and this card.
+
+Gate: pass winsize storage to libc::openpty through a raw mutable pointer,
+which also coerces to platforms' const pointer signature. Keep descriptor
+ownership, setup and runtime behavior unchanged. Required workspace tests,
+formatting and strict Clippy pass; resume C566 after the correction.
+
+* DONE Use portable winsize pointers in terminal tests
+:PROPERTIES:
+:ID: org:01a13c36-46f5-7462-b145-2e9f518216d2
+:ADDED: [2026-10-14 Wed 13:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 14:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+:END:
+
+Linux libc exposes a const winsize pointer; the portability helper added by
+C565 passes a mutable reference, causing Clippy unnecessary_mut_passed. BSD
+signatures may require a mutable pointer. Use addr_of_mut! to express the
+portable FFI pointer without an unnecessary reference or lint suppression.
