@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C570
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C566 validation blocked by Clippy unnecessary_mut_passed after C565 added libc openpty test setup
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-14 Wed 13:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+- Card state STARTED → DONE [2026-10-14 Wed 14:05]
+  Note: Portable raw pointer correction committed; workspace tests, formatting and strict Clippy pass
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
 :END:
