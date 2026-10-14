@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C381
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Follow-up of C380 (user request 2026-10-06): split-window-below, nesting, resize keys and divider dragging
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a111ee-f259-7750-8658-09e1089a6c44
 :ADDED: [2026-10-06 Tue 08:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 08:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → WAITING [2026-10-14 Wed 08:53]
+  Note: Confirm Emacs resize bindings, including C-x - shrink-to-fit, or defer keys and proceed with nesting and divider dragging.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C381 — Vertical and nested window splits with resize
 #+date: 2026-10-06
@@ -58,3 +67,52 @@ that slice again here. This card retains horizontal divider gestures, nested-spl
 and keyboard
 resize work after that gate passes; refine those tasks against its delivered
 shared orientation and geometry contracts.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a13b1e-7cb8-7133-bc07-c0e5b82dc97a
+:ADDED: [2026-10-14 Wed 08:53]
+:END:
+2026-10-14. The origin is the user's Emacs window direction, recorded under
+[[file-rev:4ae8dcd3:docs/window-and-position-plan-2026-09-28.org::decision-live-windows][the window plan]].
+The predecessor gates are complete:
+
+- [[file:../C380/index.org][Live windows]].
+- [[file:../C393/index.org][Column divider dragging]].
+- [[file:../C397/index.org][Minimum width and balancing]].
+- [[file:../C558/index.org][Top/bottom splitting]].
+
+Basic row splitting is delivered; this card's remaining scope is nesting,
+keyboard resize and row boundary dragging.
+
+The binding decision in Scope and gate remains open. The proposed Emacs bindings
+are =C-x ^= to enlarge height, =C-x {= to shrink width, =C-x }= to enlarge width,
+and =C-x -= to shrink the window to fit its buffer. The last command requires
+buffer extent facts through the shared mode interface; it is not a one-row
+shrink command. The user can instead choose nesting and divider dragging while
+leaving resize keys for a later decision. No implementation has started.
+
+The bounded implementation route is:
+
+- Admit a split against the selected leaf's allocated rectangle and the frame's
+  reserved panel space. Removing the two-window guard alone would admit splits
+  that immediately hide leaves. Keep the existing split tree, recursive minima,
+  window identities and attached-view lifecycle.
+- Extend shared boundary geometry and input with the row axis. The proposed row drag uses
+  the upper window's modeline as their boundary, without an extra separator row.
+  Preserve the existing named keymap dispatch, frame-coalesced drag, retained
+  rows during reflow, focus and point retention, and minimum-size clamp.
+- Identify column boundary segments by their full geometry and owning split.
+  Current drawing and hover paths sometimes identify a divider by column alone;
+  nested subtrees can have separate segments at the same column. Keep row and
+  column boundary ownership on the existing frame geometry owner.
+- Route accepted resize commands through the same tree ratio and layout path.
+  The current test-only resize method constructs a fresh path vector; use the
+  existing parent metadata or retained workspace for repeated input. Preserve
+  orthogonal ratios and reject hidden or minimum-size resize targets clearly.
+- Validate mixed-axis nesting, focus order, close and slot reuse, shared buffer
+  retention, subtree minimum clamps, panel reservation, segment hit routing and
+  narrow/short hide and restore. Cover desktop and phone terminals with opened
+  screenshots, the warm allocation regression and a retained release comparison
+  of split, resize and drawing paths. Update current help, README, design and
+  routed context together with implementation.
