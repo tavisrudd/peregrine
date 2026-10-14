@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C545
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C21 terminal validation: fresh ordinary YAML M-x beginning-of-buffer has zero choices while g s works; C164 was absorbed into C141 with a narrower closeout gate
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a137db-a85f-769f-a718-009ca6916a0f
+:ADDED: [2026-10-13 Tue 17:41]
+:END:
+#+title: C545 — Buffer boundary commands missing from M-x
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a137db-a85f-769f-a718-009b9f3795a1
+:ADDED: [2026-10-13 Tue 17:41]
+:END:
+
+In a fresh ordinary YAML source buffer, =M-x beginning-of-buffer= offers no
+choices, while =g s= performs that movement. The command has a name and eligible
+context, but =Command::Start= belongs only to the test-only =KEYED= inventory
+and is absent from =EXECUTABLE= in
+[[file-rev:f8e14d52:src/tui/keymap.rs][keymap.rs]]. Check its end-of-buffer pair
+at the same boundary rather than treating this as YAML-specific behavior.
+
+[[file:../C164/index.org][C164]] was absorbed into
+[[file:../C141/index.org][C141]], whose closeout gate covered remaining raw-key
+admission and rebinding. This card records the unfulfilled palette-inventory
+slice without reopening that verified, narrower gate.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a137db-a85f-769f-a718-009a33526f3e
+:ADDED: [2026-10-13 Tue 17:41]
+:END:
+
+Allowed paths are the command inventory, palette and shared named executor in
+=src/tui/keymap.rs=, =src/tui/command_palette.rs= and their existing document,
+source and entry-window adapters. Routed documentation and regressions accompany
+the fix. Use the same owner operations as the key bindings; do not introduce
+synthetic keys or per-view movement implementations.
+
+Gate: inventory the buffer-boundary pair in ordinary and modal contexts,
+prove every newly listed command executes through the shared dispatch with its
+key rebound, and retain mark/history and window ownership. Test desktop and
+phone palette execution in document and source buffers, including cancellation
+and picker eligibility. Input changes receive the standard retained comparison;
+formatting, workspace tests, clippy and card validation pass.
+
+* TODO Boundary command inventory
+:PROPERTIES:
+:ID: org:01a137db-a85f-769f-a718-0099f679dc12
+:ADDED: [2026-10-13 Tue 17:41]
+:END:
+
+Make the boundary commands discoverable and executable from =M-x= where their
+owner permits them. Preserve context filtering and the named dispatch contract.
