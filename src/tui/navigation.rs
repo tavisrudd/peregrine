@@ -90,6 +90,9 @@ pub(super) struct DocumentBuffer {
     /// `app` holds only the section `--zoom` opened.
     pub(super) partial_zoom: bool,
     pub(super) fold_return: Option<FoldReturn>,
+    /// The current theme generation already requested for this window's
+    /// background projection. A failed request waits for another generation.
+    pub(super) theme_stage_generation: Option<u64>,
 }
 
 impl DocumentBuffer {
@@ -100,14 +103,24 @@ impl DocumentBuffer {
             stage_rx: None,
             partial_zoom: false,
             fold_return: None,
+            theme_stage_generation: None,
         }
     }
 
-    /// Start the background stage that lays the rows out for the view's
-    /// size, unless one is on its way or the rows already fit.
+    /// Start the background stage for changed geometry or faces, unless one
+    /// is already on its way. A failed theme request waits for a new theme.
     fn stage_reflow(&mut self) {
-        if self.app.reflow_pending() && self.app.loading.is_none() && self.stage_rx.is_none() {
+        let theme = super::faces::generation();
+        let theme_needed =
+            self.app.theme_generation != theme && self.theme_stage_generation != Some(theme);
+        if (self.app.reflow_pending() || theme_needed)
+            && self.app.loading.is_none()
+            && self.stage_rx.is_none()
+        {
             self.stage_rx = Some(super::preparation::spawn_view_update(&self.app));
+            if theme_needed {
+                self.theme_stage_generation = Some(theme);
+            }
         }
     }
 
@@ -141,6 +154,7 @@ impl DocumentBuffer {
             stage_rx,
             partial_zoom: false,
             fold_return: None,
+            theme_stage_generation: None,
         }
     }
 }
@@ -317,7 +331,9 @@ impl Buffer {
     pub(super) fn geometry_pending(&self) -> bool {
         match self {
             Buffer::Document(document) => {
-                (document.stage_rx.is_some() && document.app.reflow_pending())
+                (document.stage_rx.is_some()
+                    && (document.app.reflow_pending()
+                        || document.app.theme_generation != super::faces::generation()))
                     || document
                         .app
                         .entries
@@ -334,6 +350,12 @@ impl Buffer {
         use super::preparation::{advance_stage, release_failed_stage, StageStep};
         match self {
             Buffer::Document(document) => {
+                let theme = super::faces::generation();
+                if document.app.theme_generation != theme
+                    && document.theme_stage_generation != Some(theme)
+                {
+                    document.stage_reflow();
+                }
                 // Auxiliary previews hold the frame while their visible rows
                 // are readied. Advance that owner before the frame hold; the
                 // ordinary background poll runs only after a frame is drawn.
@@ -346,12 +368,18 @@ impl Buffer {
                     .as_mut()
                     .is_some_and(|entries| entries.holding_preview_frame() && entries.poll());
                 let stage_changed = match advance_stage(&mut document.stage_rx, &mut document.app) {
-                    StageStep::Installed { .. } => true,
+                    StageStep::Installed { .. } => {
+                        if document.app.theme_generation == super::faces::generation() {
+                            document.theme_stage_generation = None;
+                        }
+                        true
+                    }
                     StageStep::Failed => {
                         release_failed_stage(&mut document.app);
                         true
                     }
                     StageStep::Superseded => {
+                        document.theme_stage_generation = None;
                         document.stage_reflow();
                         false
                     }
@@ -360,7 +388,11 @@ impl Buffer {
                 stage_changed | preview_changed | companion_changed
             }
             Buffer::Source(view) => {
-                super::buffer::StyledRows::geometry_pending(&**view) && view.poll()
+                let theme_changed = !view.styled_as_session();
+                let restyled = view.restyle();
+                theme_changed
+                    | restyled
+                    | (super::buffer::StyledRows::geometry_pending(&**view) && view.poll())
             }
         }
     }
@@ -1569,6 +1601,9 @@ impl Navigation {
             app.picker_rows = None;
             app.echo_message = None;
             Buffer::Document(Box::new(DocumentBuffer {
+                theme_stage_generation: (stage_rx.is_some()
+                    && app.theme_generation != super::faces::generation())
+                .then_some(super::faces::generation()),
                 app,
                 source,
                 stage_rx,
@@ -3000,6 +3035,7 @@ pub(super) struct PreviewedBuffer {
     pub(super) source: Option<OutlineDocument>,
     pub(super) partial_zoom: bool,
     pub(super) fold_return: Option<FoldReturn>,
+    theme_stage_generation: Option<u64>,
     expected_identity: super::buffer_store::IdentityWitness,
 }
 
@@ -3016,6 +3052,7 @@ impl PreviewedBuffer {
             source: None,
             partial_zoom: false,
             fold_return: None,
+            theme_stage_generation: None,
             expected_identity: identity.witness(),
         };
         let parts = match buffer {
@@ -3023,6 +3060,7 @@ impl PreviewedBuffer {
                 rest.source = document.source;
                 rest.partial_zoom = document.partial_zoom;
                 rest.fold_return = document.fold_return;
+                rest.theme_stage_generation = document.theme_stage_generation;
                 DisplayedParts {
                     identity,
                     app: document.app,
@@ -3059,6 +3097,7 @@ impl PreviewedBuffer {
                 stage_rx: parts.stage_rx,
                 partial_zoom: self.partial_zoom,
                 fold_return: self.fold_return,
+                theme_stage_generation: self.theme_stage_generation,
             }))
         };
         Ok((self.key, Provider::join(parts.identity, buffer)))
@@ -3363,6 +3402,7 @@ fn load_buffer_from_input(
         stage_rx: None,
         partial_zoom: false,
         fold_return: None,
+        theme_stage_generation: None,
     })))
 }
 
@@ -3763,6 +3803,82 @@ mod tests {
         let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path);
         let app = App::from_document(&document, path, WIDTH, HEIGHT);
         DocumentBuffer::new(app, document)
+    }
+
+    #[test]
+    fn retained_document_requests_one_theme_stage_and_holds_its_old_rows() {
+        use crate::tui::faces::{self, FaceAttributes, Theme};
+
+        let path = Path::new("retained-theme.org");
+        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Heading\n", path);
+        let app = App::from_document(&document, path, WIDTH, HEIGHT);
+        let old_generation = app.theme_generation;
+        let theme = Theme {
+            name: "retained-theme".to_owned(),
+            faces: vec![(
+                faces::ORG_LEVEL_1,
+                FaceAttributes {
+                    fg: Some(Some([3, 4, 5])),
+                    ..FaceAttributes::default()
+                },
+            )],
+            ..Theme::default()
+        };
+        let generation = faces::activate(&[&theme]);
+        assert_ne!(old_generation, generation);
+        let mut buffer = Buffer::Document(Box::new(DocumentBuffer::new(app, document)));
+        assert!(!buffer.geometry_pending());
+        buffer.poll_geometry();
+        assert!(
+            buffer.geometry_pending(),
+            "old rows wait for the themed stage"
+        );
+        let Buffer::Document(document) = &buffer else {
+            unreachable!()
+        };
+        assert_eq!(document.theme_stage_generation, Some(generation));
+        assert_eq!(document.app.theme_generation, old_generation);
+        faces::activate(&[]);
+    }
+
+    #[test]
+    fn failed_retained_theme_stage_is_not_restarted_at_the_same_generation() {
+        use crate::tui::faces::{self, FaceAttributes, Theme};
+
+        let path = Path::new("failed-retained-theme.org");
+        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Heading\n", path);
+        let app = App::from_document(&document, path, WIDTH, HEIGHT);
+        let theme = Theme {
+            name: "failed-retained-theme".to_owned(),
+            faces: vec![(
+                faces::ORG_LEVEL_1,
+                FaceAttributes {
+                    fg: Some(Some([6, 7, 8])),
+                    ..FaceAttributes::default()
+                },
+            )],
+            ..Theme::default()
+        };
+        let generation = faces::activate(&[&theme]);
+        let (sender, receiver) = mpsc::channel();
+        drop(sender);
+        let mut document = DocumentBuffer::new(app, document);
+        document.stage_rx = Some(receiver.into());
+        document.theme_stage_generation = Some(generation);
+        let mut buffer = Buffer::Document(Box::new(document));
+        assert!(buffer.geometry_pending());
+        assert!(
+            buffer.poll_geometry(),
+            "failed stage reports its existing notice"
+        );
+        assert!(!buffer.geometry_pending());
+        assert!(!buffer.poll_geometry());
+        let Buffer::Document(document) = &buffer else {
+            unreachable!()
+        };
+        assert!(document.stage_rx.is_none());
+        assert_eq!(document.theme_stage_generation, Some(generation));
+        faces::activate(&[]);
     }
 
     fn navigation_at(path: &Path) -> Navigation {
@@ -5485,6 +5601,7 @@ mod tests {
                 stage_rx: None,
                 partial_zoom: false,
                 fold_return: None,
+                theme_stage_generation: None,
             })),
             Leave::FORWARD,
         );
@@ -5879,6 +5996,7 @@ mod tests {
                 stage_rx: None,
                 partial_zoom: false,
                 fold_return: None,
+                theme_stage_generation: None,
             })),
             Leave::FORWARD,
         );
@@ -7024,6 +7142,7 @@ mod tests {
                 stage_rx: None,
                 partial_zoom: false,
                 fold_return: None,
+                theme_stage_generation: None,
             })),
             Leave::FORWARD,
         );
@@ -7526,6 +7645,7 @@ mod tests {
                 stage_rx: None,
                 partial_zoom: false,
                 fold_return: None,
+                theme_stage_generation: None,
             })),
             Leave::FORWARD,
         );
@@ -7572,6 +7692,7 @@ mod tests {
                 stage_rx: None,
                 partial_zoom: false,
                 fold_return: None,
+                theme_stage_generation: None,
             })),
             Leave::FORWARD,
         );
@@ -7990,6 +8111,7 @@ mod tests {
                     stage_rx: None,
                     partial_zoom: false,
                     fold_return: None,
+                    theme_stage_generation: None,
                 })),
                 Leave::FORWARD,
             );

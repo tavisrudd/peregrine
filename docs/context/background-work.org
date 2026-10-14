@@ -41,6 +41,12 @@ A disconnected render stage releases its pending projection and reports failure.
 It retains the buffer command already admitted before preparation and unrelated
 peer fold/drawer edits, rather than restoring the window's old whole snapshot.
 The last successfully rendered rows remain until another layout is prepared.
+Retained document windows also use this stage for a changed session theme.
+Each window records the generation it requested, so a failed theme stage does
+not restart on every poll. A newer generation permits another request. Existing
+preparation reflows stale candidate colors on the worker and validates the
+captured generation before installation; superseded work requests the latest
+style through the same buffer readiness path.
 
 * Modules
 Navigation's readiness child owns launch-source collection, geometry retry and
@@ -338,7 +344,7 @@ ordinary runner's ownership.
   the first frame, relayouts (resize, folds, drawers), viewport previews,
   buffers shown again and scrolling into a block that prefetch did not
   reach. The hold (=buffer::hold_for_styling=, shared with source views,
-  asked by =FrameDisplay::hold_window_frame= in =src/tui/frame_state.rs=) gives
+  asked by =SessionRuntime::hold_visible_window_frame= in =src/tui/frame_state.rs=) gives
   up after one second,
   a safety bound for a pathologically slow block, and then draws the rows
   plain until the colour arrives. A relayout keeps the cache of every block

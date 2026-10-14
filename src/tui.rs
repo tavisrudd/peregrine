@@ -4633,11 +4633,7 @@ fn run_core(
                         !ghosting
                             && (companion_pending
                                 || geometry_pending
-                                || runtime.frame.display.hold_window_frame(
-                                    &mut runtime.navigation,
-                                    &runtime.frame.input.overlay,
-                                    Instant::now(),
-                                ))
+                                || runtime.hold_visible_window_frame(Instant::now()))
                     }
                 };
             if window_held {

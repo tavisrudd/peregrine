@@ -166,9 +166,6 @@ pub(super) struct App {
     pub(super) prefetch_top: usize,
     pub(super) prefetch_direction: isize,
     pub(super) prefetch_cursor: usize,
-    /// When the frame being held for code highlighting was first held;
-    /// see `hold_for_code_highlighting`.
-    pub(super) code_hold_since: Option<Instant>,
 }
 
 impl App {
@@ -400,7 +397,6 @@ impl App {
             prefetch_top: usize::MAX,
             prefetch_direction: 1,
             prefetch_cursor: 0,
-            code_hold_since: None,
             survey_lighter: Default::default(),
         };
         app.reflow(width, height);

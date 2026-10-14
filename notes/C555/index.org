@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C555
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User bug report: load-theme only updates the active window in a split; requested next after C553
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a1386e-0e80-7577-abf5-ec33098a8e9c
 :ADDED: [2026-10-13 Tue 20:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 20:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C555 — Apply theme changes to every split window
 #+date: 2026-10-13
@@ -19,8 +24,10 @@
 :ID: org:01a1386e-0e80-7577-abf5-ec328968a030
 :ADDED: [2026-10-13 Tue 20:21]
 :END:
-The user reports that =load-theme= updates only the active window when
-windows are split. Theme selection is session-wide; every visible and retained
+Theme preview, acceptance and cancellation now update every visible split
+window, and retained windows reconcile the chosen theme when shown.
+
+Origin: the user reported that =load-theme= updated only the active window. Theme selection is session-wide; every visible and retained
 window must apply the same accepted or previewed theme. This is requested
 next after [[file:../C553/index.org][the directory-picker default]].
 
@@ -40,10 +47,15 @@ and cancel restores all of them. Retained inactive windows apply the current
 theme when shown. Theme-sensitive geometry/style caches invalidate through
 their existing owners; old worker results cannot reinstall former colors.
 
-* TODO Apply theme changes to every split window
+* DONE Apply theme changes to every split window
 :PROPERTIES:
 :ID: org:01a1386e-0e80-7577-abf5-ec30789e182a
 :ADDED: [2026-10-13 Tue 20:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 21:02] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 Trace active and parked document/source invalidation against the one theme
 generation. Repair the shared missing refresh/admission boundary and add a
@@ -59,3 +71,67 @@ and theme-transition work with an A/A null. New warm loops get allocation
 coverage. Respect the existing worker permit, cancellation and revision rules.
 [[file:../C165/index.org][Fast theme preview]] owns broader large-file scheduling;
 this card fixes correctness without silently absorbing that performance scope.
+
+The expected warm cost is two scalar theme-generation comparisons per parked
+source window, or a generation comparison plus the existing stage checks per
+parked document. Theme reconciliation itself scans no rows and allocates
+nothing when unchanged.
+Complete-frame readiness also checks each visible peer's bounded viewport
+through its existing styling capability; this adds one readiness pass per
+visible peer and must be assessed separately from the scalar refresh checks.
+A changed document theme prepares one projection on the existing worker; a
+changed source syntax theme requests visible highlights from its existing
+service. This adds necessary cold work for previously stale peers, so the
+comparison checks steady-state regressions separately from theme correctness.
+
+Retained windows now reconcile the session theme through shared buffer geometry
+polling even when their dimensions are unchanged. Documents reuse guarded
+worker stages; sources reuse their existing restyle demand. The frame combines
+visible-window styling readiness through the shared =StyledRows= capability and
+one frame clock, replacing the unused document-only timer. Cached preview
+providers use the same buffer refresh boundary. No painter or theme owner is
+duplicated. Existing worker preparation reflows stale candidate colors and
+checks the captured generation before installation.
+
+The retained control confirms the defect by actual source-token colors: Nord
+changes the selected window while the peer retains its original color. The
+corrected terminal checks pass at widths 100 and 54 for two windows sharing a
+source buffer and mixed Org, embedded Python and independent Rust content.
+Preview, cancellation, acceptance, focus changes and suspended-peer restoration
+retain the expected colors. Rapid preview, cancellation and resize checks
+observe complete frames without plain or missing peer rows. Private-terminal
+screenshots were opened to verify both widths.
+
+Regression coverage checks painted document/source colors, preserved point,
+folds, queries and window identities, bounded theme-stage retry after failure,
+and zero-allocation settled geometry and aggregate styling checks. Document
+worker tests establish scheduling and preservation; actual alternate document
+colors are verified in production terminals because unit-test themes are
+thread-local. Readiness tests wait explicitly for the worker instead of
+assuming a relative UI and highlighting speed.
+
+
+Formatting, workspace tests and warnings-denied all-target Clippy pass. The
+retained release comparison uses control =0a9f711d= and this implementation,
+Rust 1.99.0, core 18, disabled address randomization, six rotating arm orders
+and an A/A null at widths 100 and 54. All print and source-scroll outputs
+agree. The unchanged rules document differs by less than 0.04 percent in
+median instructions; the source-heavy renderer's roughly 0.4-percent median
+difference is within its parser and path-layout spread. Source-scroll medians
+remain 24–31 microseconds, with cold outliers in all arms. Picker selection,
+query and preview completion agree; their timing ranges overlap the null.
+These checks establish no measured steady-state regression or speedup.
+
+The actual split-theme comparison measures the final Nord query write to a
+completed active syntax-color frame, with twelve samples per arm and width
+after discarded warmups. Control, candidate and null medians are
+20.22, 20.33 and 20.47 ms at desktop width, and 35.98, 36.28 and 35.96 ms at
+phone width. Every candidate sample also updates the peer; control and null
+leave it stale. This local terminal observation includes scheduling and reader
+latency; it does not establish a cold large-document cost or a performance
+limit. Necessary peer preparation is accepted for consistent complete frames.
+
+The comparison completed within the card's implementation interval, reusing
+one clean control. The retained candidate contains this card's source changes
+and a foreign documentation-only C516 change; that foreign change is excluded
+from the implementation commit.

@@ -199,7 +199,7 @@ restoration. Entry Opening retains its root coordinator under C383 and C405,
 because it can precede an EntryWindow. Its BufferKey and WindowRef authorize
 collection; overlay replacement or owner mismatch drops its worker. No new
 request generation or parked-window job owner is introduced. FrameDisplay owns
-the selected-source styling hold clock, preserving reset and timeout policy;
+the visible-window styling hold clock, preserving the shared readiness timeout;
 frame replacement drops it. FrameRuntime composes owner deadlines without
 another clock, queue, cache, input stream or publication authority.
 
@@ -207,7 +207,7 @@ another clock, queue, cache, input stream or publication authority.
 SessionRuntime
   Navigation: initial-source, startup buffers, latest OpenJob
   FrameRuntime: composition of existing owner deadlines
-    FrameDisplay: selected-source styling hold clock
+    FrameDisplay: visible-window styling hold clock
 Runner coordinators: PendingVisit -> Navigation; Opening -> entry owner
 #+end_example
 
@@ -365,8 +365,16 @@ they are neither ordinary buffer isearch state nor persistent provider state aft
 acceptance. [[file:../C427/index.org][Content preview highlighting]] records the contract.
 
 The window's =StageSlot= retains one projection receiver and one transfer job.
-Dropping it cancels the added job. Canonical immutable preparation identity and
-section coverage are distinct from raw resource identity; admission verifies both.
+Dropping it cancels the added job.
+[[file:../C555/index.org][Split-window theme refresh]] uses that stage for retained
+document projections. =DocumentBuffer= owns the attempted session generation
+beside the stage; only UI polling updates it, preview checkout preserves it,
+and provider replacement drops it. Failed requests wait for a new generation.
+The global face table owns theme choice, and prepared rows retain their actual
+painted generation. Existing worker capture and guarded installation reject
+superseded theme state.
+
+Canonical immutable preparation identity and section coverage are distinct from raw resource identity; admission verifies both.
 Immutable initial diagnostics belong to canonical prepared documents or source
 interpretations. Sections and attached peers share their reporting disposition;
 the generic UI adapter claims the displayed owner's fact once, records warnings

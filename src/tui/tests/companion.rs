@@ -184,6 +184,7 @@ fn companion_rows_survive_contents_folds_reflow_and_hidden_bury() {
                 stage_rx: None,
                 partial_zoom: false,
                 fold_return: None,
+                theme_stage_generation: None,
             })),
         );
         let Buffer::Document(buffer) = buffers.take(&key).unwrap().split().1 else {

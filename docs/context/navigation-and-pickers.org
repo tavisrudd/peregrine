@@ -751,6 +751,13 @@ land saved marks of another snapshot by their saved line, with no rebasing.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+Retained providers reconcile session-theme changes through =Buffer::poll_geometry=,
+shared by split-window readiness and cached previews. =DocumentBuffer= owns
+its attempted theme-stage generation beside the window's stage slot; preview
+checkout preserves it. Closing or replacing the provider drops that state.
+The painted generation remains on the document projection, and the session
+face table remains the sole theme authority.
+
 FrameInput admits existing deferred and held input without translating it into
 new terminal keys. Picker acceptance cancellation still distinguishes intentional
 terminal input from deferred replay. Readiness polls remain on both sides of

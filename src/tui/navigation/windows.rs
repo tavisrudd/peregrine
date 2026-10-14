@@ -512,6 +512,9 @@ impl Navigation {
         }
         let placeholder = App::placeholder(&self.current_path, self.app.width, self.app.height);
         Buffer::Document(Box::new(DocumentBuffer {
+            theme_stage_generation: (self.stage_rx.is_some()
+                && self.app.theme_generation != super::super::faces::generation())
+            .then_some(super::super::faces::generation()),
             app: std::mem::replace(&mut self.app, placeholder),
             source: self.switched_source.take(),
             stage_rx: self.stage_rx.take(),

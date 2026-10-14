@@ -206,6 +206,11 @@ separate allocation cost. Source-worker lifecycle regressions live in
 =source_view::embedded_tests=.
 
 * Current implementation and debt
+- Retained source windows reconcile the session theme during shared buffer
+  geometry polling, even when their size is unchanged. Syntax changes reuse
+  the existing highlight demand and readiness hold; face-only changes still
+  request a redraw and invalidate literal styling. The mode runtime and parser
+  remain shared, while styled presentation caches stay window-local.
 - =--zoom= and =ov peek= on a source file select through
   =target_selection::select_symbol=: a line takes the innermost symbol containing
   it (=target_selection::containing_entry=), a name goes to

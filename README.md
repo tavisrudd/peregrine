@@ -2551,13 +2551,13 @@ completion keys as `M-x`:
 - `M-x enable-theme` stacks another theme on top as an overlay.
 - `M-x disable-theme` removes an overlay.
 
-Moving the selection shows its result at once: the interface and the buffer
-on screen recolour as you scroll through the choices (a theme that shows or
-hides emphasis markers rewraps it), and each theme's note names its syntax
-theme and whether it shows or hides markers. `ESC` or `C-g` puts back the themes you started with;
-`RET` keeps the one shown. A swap renders the buffer on screen again, which
-takes a moment on a very large file; once chosen, a theme costs nothing more
-than the default. A source file recolours when the syntax theme changes: its
+Moving the selection previews its result in every visible split window.
+Retained windows use the current theme when shown again. A theme that shows
+or hides emphasis markers rewraps the text, and each theme's note names its
+syntax theme and marker setting. `ESC` or `C-g` restores the opening themes
+in every window; `RET` keeps the previewed stack. A swap renders the visible
+documents again, which takes a moment on a very large file. Once chosen, a
+theme costs nothing more than the default. A source file recolours when the syntax theme changes: its
 rows on screen are highlighted again in the background while the previous
 frame stays on screen, and the file is not parsed again.
 

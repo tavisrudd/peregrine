@@ -569,7 +569,7 @@ pub(super) fn initialize<'a>(
                 hover_window: None,
             },
             display: frame_state::FrameDisplay {
-                source_hold_since: None,
+                styling_hold_since: None,
                 initial_resource,
                 surface: screen,
                 requested: screen,

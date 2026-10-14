@@ -284,8 +284,9 @@ wake. Tree-only views and viewport previews always answer with point.
   Readiness releases one FIFO event only when all existing barriers have cleared.
   FrameDisplay owns requested size, last-presented layout, canvas/presenter and
   timing; only a successful present advances accepted mouse geometry.
-  The selected-source styling hold clock belongs to FrameDisplay, with the same
-  timeout, covering-overlay preservation and reset when a document is selected.
+  The styling hold clock belongs to FrameDisplay and covers visible windows
+  through one shared readiness aggregate. It keeps the existing timeout and
+  covering-overlay policy, and resets once every visible window is ready.
   FrameRuntime composes existing owner deadlines at the runner's late-readiness
   site; it does not own another timer or move polling or input order. Warm
   composition and ready-frame hold checks allocate nothing. FrameEcho
@@ -544,11 +545,11 @@ wake. Tree-only views and viewport previews always answer with point.
   picker or prompt (Emacs keeps =mouse-face= live while the minibuffer is
   open); under the confirmation window or the file information page both
   end the hover instead.
-  Only the selected window records presented positions and holds frames for
-  styling; other windows poll their own highlighting after every poll of the
-  selected window, and the loop then waits briefly for it, so they may show plain
-  rows for a frame but are coloured without further input. Selection is refused while a search in the selected window is
-  open. A picker, prompt or confirmation keeps the window that opened it
+  The selected window records presented cursor positions. Every visible window
+  participates in the frame styling hold, so a newly themed peer cannot publish
+  plain rows while only the selected window is ready. Other windows continue
+  polling their own highlighting through the shared background path. Selection
+  is refused while a search in the selected window is open. A picker, prompt or confirmation keeps the window that opened it
   selected until it accepts or cancels: their minibuffer maps shadow the window
   keys, and presses on another window are consumed. A window change given while
   a file opens, a return is prepared or the selected window's stage is pending
@@ -914,9 +915,12 @@ wake. Tree-only views and viewport previews always answer with point.
   file beside the faces file.
 - =src/tui/theme_picker.rs=: =ThemePicker=, the minibuffer menu of
   =M-x load-theme=, =enable-theme= and =disable-theme=. Moving the selection
-  activates the stack it would give (the UI and the shown buffer recolour on
-  the next frame); Esc/=C-g= activates the opening stack again, RET keeps and
-  saves the shown one.
+  activates the stack it would give for every split window; Esc/=C-g=
+  activates the opening stack again, RET keeps and saves the shown one.
+  Retained providers reconcile the same session generation through
+  =Buffer::poll_geometry=, including cached previews. Document projections use
+  their existing guarded worker stage; source windows reuse =SourceView::restyle=.
+  The complete frame stays held while visible rows acquire the new style.
 
 * Interpretation access
 :PROPERTIES:

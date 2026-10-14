@@ -220,9 +220,9 @@ impl InitialResource {
 
 pub(super) struct FrameDisplay {
     pub initial_resource: InitialResource,
-    /// When the selected source view first needed a styling hold. This clock
-    /// belongs to the frame because it bounds publication of that window.
-    pub source_hold_since: Option<Instant>,
+    /// When a visible window first needed styling. The frame publishes all
+    /// visible windows together, so they share one hold clock.
+    pub styling_hold_since: Option<Instant>,
     /// The terminal: the frame's whole surface.
     pub surface: ScreenSize,
     /// The selected window's allocation, which every view sizing reads.
@@ -311,42 +311,113 @@ pub(super) enum WindowChange {
     Refit,
 }
 
-/// The selected-window styling policy, with a clock lent by FrameDisplay.
-/// Borrowed-clock fixtures exercise the same operation without creating a canvas.
-pub(super) fn hold_window_frame(
-    nav: &mut Navigation,
-    overlay: &Overlay,
-    source_hold_since: &mut Option<Instant>,
-    now: Instant,
-) -> bool {
-    if matches!(overlay, Overlay::FileInfo(_) | Overlay::Zoxide(_)) {
-        // These overlays cover the window and own their frame preparation.
-        return false;
-    }
-    match &mut nav.source_view {
-        Some(view) => buffer::hold_for_styling(view, source_hold_since, now),
-        None => {
-            *source_hold_since = None;
-            nav.app.hold_for_code_highlighting(now)
-        }
-    }
-}
-
 impl FrameDisplay {
-    /// Keep the selected window's complete frame while visible styling prepares.
-    pub(super) fn hold_window_frame(
-        &mut self,
-        nav: &mut Navigation,
-        overlay: &Overlay,
-        now: Instant,
-    ) -> bool {
-        hold_window_frame(nav, overlay, &mut self.source_hold_since, now)
-    }
-
     /// A resize of the frame to its own size, replayed so the one resize path
     /// fits the selected window to a changed allocation.
     pub(super) fn refit_event(&self) -> Event {
         Event::Resize(self.surface.width as u16, self.surface.height as u16)
+    }
+}
+
+/// Styling demand for the exact windows in this frame's current allocation.
+/// Each owner is polled even when an earlier window still waits.
+struct VisibleStyledRows<'a> {
+    navigation: &'a mut Navigation,
+    leaves: &'a [(window::WindowId, canvas::Rect)],
+    frame: window::FrameId,
+    selected: window::WindowId,
+}
+
+impl buffer::StyledRows for VisibleStyledRows<'_> {
+    fn geometry_pending(&self) -> bool {
+        let selected_pending = self.navigation.source_view.as_ref().map_or_else(
+            || self.navigation.app.reflow_pending(),
+            buffer::StyledRows::geometry_pending,
+        );
+        let mut pending = selected_pending;
+        for (id, _) in self.leaves {
+            if *id == self.selected {
+                continue;
+            }
+            let reference = window::WindowRef {
+                frame: self.frame,
+                window: *id,
+            };
+            if let Some(view) = self.navigation.parked_view(reference) {
+                pending |= view.geometry_pending();
+            }
+        }
+        pending
+    }
+
+    fn visible_rows_styled(&mut self) -> bool {
+        let mut ready = match self.navigation.source_view.as_mut() {
+            Some(view) => buffer::StyledRows::visible_rows_styled(view),
+            None => buffer::StyledRows::visible_rows_styled(&mut self.navigation.app),
+        };
+        for (id, _) in self.leaves {
+            if *id == self.selected {
+                continue;
+            }
+            let reference = window::WindowRef {
+                frame: self.frame,
+                window: *id,
+            };
+            if let Some(view) = self.navigation.parked_view_mut(reference) {
+                ready &= buffer::StyledRows::visible_rows_styled(view.view_mut());
+            }
+        }
+        ready
+    }
+}
+
+fn hold_visible_styling(
+    navigation: &mut Navigation,
+    leaves: &[(window::WindowId, canvas::Rect)],
+    selected: window::WindowRef,
+    overlay: &Overlay,
+    since: &mut Option<Instant>,
+    now: Instant,
+) -> bool {
+    if matches!(overlay, Overlay::FileInfo(_) | Overlay::Zoxide(_)) {
+        return false;
+    }
+    let mut visible = VisibleStyledRows {
+        navigation,
+        leaves,
+        frame: selected.frame,
+        selected: selected.window,
+    };
+    buffer::hold_for_styling(&mut visible, since, now)
+}
+
+/// Single-window styling fixture through the frame's production policy.
+#[cfg(test)]
+pub(super) fn hold_window_frame(
+    navigation: &mut Navigation,
+    overlay: &Overlay,
+    since: &mut Option<Instant>,
+    now: Instant,
+) -> bool {
+    let selected = navigation.selected_window_ref();
+    hold_visible_styling(navigation, &[], selected, overlay, since, now)
+}
+
+impl SessionRuntime {
+    /// Hold the complete frame while any visible buffer prepares styled rows.
+    pub(super) fn hold_visible_window_frame(&mut self, now: Instant) -> bool {
+        let display = &mut self.frame.display;
+        hold_visible_styling(
+            &mut self.navigation,
+            &display.leaves,
+            window::WindowRef {
+                frame: self.frame.selection.id(),
+                window: self.frame.selection.selected(),
+            },
+            &self.frame.input.overlay,
+            &mut display.styling_hold_since,
+            now,
+        )
     }
 }
 
@@ -2075,7 +2146,7 @@ mod tests {
             },
             display: FrameDisplay {
                 initial_resource: InitialResource::default(),
-                source_hold_since: None,
+                styling_hold_since: None,
                 surface: screen,
                 requested: screen,
                 leaves: Vec::new(),
@@ -2139,28 +2210,22 @@ mod tests {
         let mut session = session(&fixture, 100);
         let now = Instant::now();
         let started = now - Duration::from_millis(20);
-        session.frame.display.source_hold_since = Some(started);
+        session.frame.display.styling_hold_since = Some(started);
 
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            assert!(!session.frame.display.hold_window_frame(
-                &mut session.navigation,
-                &Overlay::None,
-                now,
-            ));
+            assert!(!session.hold_visible_window_frame(now));
         });
-        assert_eq!(allocations, 0, "ready document hold check");
-        assert_eq!(session.frame.display.source_hold_since, None);
+        assert_eq!(allocations, 0, "ready visible-window hold check");
+        assert_eq!(session.frame.display.styling_hold_since, None);
 
-        session.frame.display.source_hold_since = Some(started);
-        let overlay = Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None));
-        assert!(!session
-            .frame
-            .display
-            .hold_window_frame(&mut session.navigation, &overlay, now,));
+        session.frame.display.styling_hold_since = Some(started);
+        session.frame.input.overlay =
+            Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None));
+        assert!(!session.hold_visible_window_frame(now));
         assert_eq!(
-            session.frame.display.source_hold_since,
+            session.frame.display.styling_hold_since,
             Some(started),
-            "a covering overlay keeps the selected window's clock untouched"
+            "a covering overlay keeps the frame clock untouched"
         );
     }
 
@@ -6115,6 +6180,408 @@ mod tests {
             .unwrap();
         session.draw_other_windows(layout).unwrap();
         layout
+    }
+
+    fn theme_test_file() -> faces::FacesFile {
+        const TEXT: &str = r##"
+[themes.blue]
+org-level-1 = { fg = "#0000ff" }
+syntax-theme = "Nord"
+
+[themes.red]
+org-level-1 = { fg = "#ff0000" }
+syntax-theme = "gruvbox-dark"
+"##;
+        let (file, problems) = faces::parse_faces_file(TEXT);
+        assert!(problems.is_empty(), "{problems:?}");
+        file
+    }
+
+    fn activate_test_theme(
+        session: &mut SessionRuntime,
+        file: &faces::FacesFile,
+        name: Option<&str>,
+    ) {
+        let stack = faces::ThemeStack {
+            base: name.map(str::to_owned),
+            overlays: Vec::new(),
+        };
+        faces::activate_stack(file, &stack);
+        if let Some(source) = session.navigation.source_view.as_mut() {
+            source.restyle();
+        } else {
+            session.navigation.app.restyle();
+        }
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let changed = session.poll_other_window_geometry();
+            session.poll_other_windows();
+            assert!(
+                Instant::now() < deadline,
+                "parked theme projection did not settle"
+            );
+            if !session.other_window_geometry_pending() {
+                break;
+            }
+            if !changed {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+
+    fn painted_rgb(
+        session: &SessionRuntime,
+        layout: window::FrameLayout,
+        needle: &str,
+    ) -> Option<[u8; 3]> {
+        for y in layout.rects.body.y..layout.rects.modeline.y {
+            let x = layout.rects.body.x;
+            let row = &session.frame.display.canvas.row(y)[x..x + layout.rects.body.width];
+            let mut scratch = [0; 4];
+            let mut text = String::new();
+            for cell in row {
+                if let Some(glyph) = session.frame.display.canvas.glyph(cell, &mut scratch) {
+                    text.push_str(glyph);
+                }
+            }
+            if let Some(byte) = text.find(needle) {
+                let column = unicode_width::UnicodeWidthStr::width(&text[..byte]);
+                let color = session.frame.display.canvas.palette.rgb_of(row[column].fg);
+                return color;
+            }
+        }
+        panic!("{needle:?} is not visible in window {:?}", layout.window);
+    }
+
+    fn painted_layout(
+        session: &SessionRuntime,
+        selected: window::FrameLayout,
+        id: WindowId,
+    ) -> window::FrameLayout {
+        if selected.window == id {
+            selected
+        } else {
+            *session
+                .frame
+                .display
+                .others
+                .iter()
+                .find(|layout| layout.window == id)
+                .expect("the parked window was painted")
+        }
+    }
+
+    fn show_source(session: &mut SessionRuntime, fixture: &Fixture, file: &str, width: usize) {
+        let path = fixture.path(file);
+        fs::write(&path, "fn theme_probe() {\n    let value = true;\n}\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+            column: None,
+        };
+        let mut source = SourceView::open(&link, width, 30).unwrap();
+        source.wait_until(
+            "theme test source viewport",
+            SourceView::first_viewport_ready,
+        );
+        session.navigation.switch_buffer(
+            (path, None),
+            navigation::Buffer::Source(Box::new(source)),
+            navigation::Leave::BACK,
+        );
+        session.lay_out_windows(ScreenSize { width, height: 30 });
+    }
+
+    fn wait_parked_source(session: &mut SessionRuntime, id: WindowId) {
+        let reference = window::WindowRef {
+            frame: session.frame.selection.id(),
+            window: id,
+        };
+        let Some(navigation::Buffer::Source(source)) =
+            session.navigation.parked_view_mut(reference)
+        else {
+            panic!("the parked window shows a source view")
+        };
+        source.wait_until("theme test source rows", SourceView::first_viewport_ready);
+    }
+
+    #[test]
+    fn theme_changes_stage_parked_shared_and_independent_documents_without_losing_state() {
+        let file = theme_test_file();
+        for width in [100, 54] {
+            let fixture = Fixture::new("split-theme-documents");
+            let mut session = session_with_minimum(&fixture, width, 16);
+            assert!(session.split_window_right());
+            refit(&mut session);
+            let left = session.frame.selection.selected();
+            let right = session.frame.selection.windows().next(left).unwrap();
+            let buffer = session.navigation.selected_id.unwrap();
+            assert_eq!(
+                session
+                    .navigation
+                    .parked_runtime(window::WindowRef {
+                        frame: session.frame.selection.id(),
+                        window: right,
+                    })
+                    .unwrap()
+                    .buffer,
+                buffer,
+                "the initial split shares one document buffer"
+            );
+            let reference = window::WindowRef {
+                frame: session.frame.selection.id(),
+                window: right,
+            };
+            let peer_before = {
+                let Some(navigation::Buffer::Document(peer)) =
+                    session.navigation.parked_view_mut(reference)
+                else {
+                    panic!("the split document shares an Org buffer")
+                };
+                let first_heading = peer.app.outline[0].offset;
+                peer.app.folded.insert(first_heading);
+                peer.app.start_search(1);
+                peer.app
+                    .edit_search(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
+                (
+                    peer.app.cursor,
+                    peer.app.folded.clone(),
+                    peer.app.active_query().to_owned(),
+                )
+            };
+            let initial_layout = draw_frame(&mut session, width);
+            let initial_color = painted_rgb(&session, initial_layout, "Alpha");
+            assert_eq!(
+                initial_color,
+                painted_rgb(
+                    &session,
+                    painted_layout(&session, initial_layout, right),
+                    "Alpha",
+                )
+            );
+
+            let before_point = session.navigation.app.cursor;
+            let before_folds = session.navigation.app.folded.clone();
+            activate_test_theme(&mut session, &file, Some("blue"));
+            let preview_layout = draw_frame(&mut session, width);
+            assert_eq!(session.frame.selection.selected(), left);
+            assert_eq!(session.navigation.selected_id, Some(buffer));
+            assert_eq!(session.navigation.app.cursor, before_point);
+            assert_eq!(session.navigation.app.folded, before_folds);
+            assert_eq!(
+                painted_rgb(&session, preview_layout, "Alpha"),
+                Some([0, 0, 255])
+            );
+            let peer = session
+                .navigation
+                .parked_view(window::WindowRef {
+                    frame: session.frame.selection.id(),
+                    window: right,
+                })
+                .unwrap();
+            let navigation::Buffer::Document(peer) = peer else {
+                panic!("the split document shares an Org buffer")
+            };
+            assert_eq!(
+                peer.theme_stage_generation,
+                Some(faces::generation()),
+                "the parked document attempted this theme generation once"
+            );
+            assert_eq!(
+                (
+                    peer.app.cursor,
+                    peer.app.folded.clone(),
+                    peer.app.active_query().to_owned(),
+                ),
+                peer_before,
+                "theme staging preserves the parked point, folds and query"
+            );
+
+            activate_test_theme(&mut session, &file, None);
+            let cancel_layout = draw_frame(&mut session, width);
+            let restored = painted_rgb(&session, cancel_layout, "Alpha");
+            assert_ne!(restored, Some([0, 0, 255]));
+            assert_eq!(
+                painted_rgb(
+                    &session,
+                    painted_layout(&session, cancel_layout, right),
+                    "Alpha",
+                ),
+                initial_color,
+                "cancelling restores the parked document's original presentation"
+            );
+
+            // Replacing only the peer proves independent buffers receive an
+            // accepted theme generation without moving either window.
+            assert!(session.select_window(right));
+            show(&mut session, &fixture, "b.org");
+            assert!(session.select_window(left));
+            refit(&mut session);
+            let left_buffer = session.navigation.selected_id.unwrap();
+            let right_buffer = session
+                .navigation
+                .parked_runtime(window::WindowRef {
+                    frame: session.frame.selection.id(),
+                    window: right,
+                })
+                .unwrap()
+                .buffer;
+            assert_ne!(left_buffer, right_buffer);
+            activate_test_theme(&mut session, &file, Some("red"));
+            let accepted_layout = draw_frame(&mut session, width);
+            assert_eq!(session.frame.selection.selected(), left);
+            assert_eq!(session.navigation.selected_id, Some(left_buffer));
+            assert_eq!(
+                painted_rgb(&session, accepted_layout, "Alpha"),
+                Some([255, 0, 0])
+            );
+            let peer = session
+                .navigation
+                .parked_view(window::WindowRef {
+                    frame: session.frame.selection.id(),
+                    window: right,
+                })
+                .unwrap();
+            let navigation::Buffer::Document(peer) = peer else {
+                panic!("the independent peer keeps its document view")
+            };
+            assert_eq!(peer.theme_stage_generation, Some(faces::generation()));
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..32 {
+                    assert!(!session.poll_other_window_geometry());
+                }
+            });
+            assert_eq!(
+                allocations, 0,
+                "settled theme geometry polling is allocation-free"
+            );
+            faces::activate_stack(&file, &faces::ThemeStack::default());
+        }
+    }
+
+    #[test]
+    fn theme_preview_and_cancel_repaint_a_parked_source_beside_a_document() {
+        let file = theme_test_file();
+        for width in [100, 54] {
+            let fixture = Fixture::new("split-theme-source");
+            let mut session = session_with_minimum(&fixture, width, 16);
+            assert!(session.split_window_right());
+            refit(&mut session);
+            let document_window = session.frame.selection.selected();
+            let source_window = session
+                .frame
+                .selection
+                .windows()
+                .next(document_window)
+                .unwrap();
+            assert!(session.select_window(source_window));
+            show_source(&mut session, &fixture, "theme.rs", width);
+            let source_buffer = session.navigation.selected_id.unwrap();
+            assert!(session.select_window(document_window));
+            let source_state = match session.navigation.parked_view(window::WindowRef {
+                frame: session.frame.selection.id(),
+                window: source_window,
+            }) {
+                Some(navigation::Buffer::Source(source)) => source.view_state(),
+                _ => panic!("the parked peer shows the source buffer"),
+            };
+            let baseline_layout = draw_frame(&mut session, width);
+            let baseline = painted_rgb(
+                &session,
+                painted_layout(&session, baseline_layout, source_window),
+                "fn theme_probe",
+            );
+            let org_baseline = painted_rgb(&session, baseline_layout, "Alpha");
+
+            activate_test_theme(&mut session, &file, Some("blue"));
+            let preview_layout = draw_frame(&mut session, width);
+            assert_eq!(session.frame.selection.selected(), document_window);
+            assert_eq!(
+                painted_rgb(&session, preview_layout, "Alpha"),
+                Some([0, 0, 255])
+            );
+            wait_parked_source(&mut session, source_window);
+            let preview_layout = draw_frame(&mut session, width);
+            let preview_source = painted_rgb(
+                &session,
+                painted_layout(&session, preview_layout, source_window),
+                "fn theme_probe",
+            );
+            assert_ne!(
+                preview_source, baseline,
+                "the source syntax palette changed"
+            );
+            assert!(
+                preview_source.is_some(),
+                "the selected syntax theme paints RGB"
+            );
+            assert_eq!(
+                session
+                    .navigation
+                    .parked_runtime(window::WindowRef {
+                        frame: session.frame.selection.id(),
+                        window: source_window,
+                    })
+                    .unwrap()
+                    .buffer,
+                source_buffer
+            );
+            assert_eq!(
+                session
+                    .navigation
+                    .parked_view(window::WindowRef {
+                        frame: session.frame.selection.id(),
+                        window: source_window,
+                    })
+                    .and_then(|view| match view {
+                        navigation::Buffer::Source(source) => Some(source.view_state()),
+                        _ => None,
+                    }),
+                Some(source_state),
+                "theme restyling keeps the parked source point, viewport, folds and zoom",
+            );
+
+            // Restoring the origin stack models cancelling the picker. The
+            // same retained source rows return to their original syntax face.
+            activate_test_theme(&mut session, &file, None);
+            wait_parked_source(&mut session, source_window);
+            let cancel_layout = draw_frame(&mut session, width);
+            assert_eq!(
+                painted_rgb(
+                    &session,
+                    painted_layout(&session, cancel_layout, source_window),
+                    "fn theme_probe",
+                ),
+                baseline
+            );
+            assert_eq!(painted_rgb(&session, cancel_layout, "Alpha"), org_baseline);
+            assert!(
+                !session.hold_visible_window_frame(Instant::now()),
+                "selected and parked rows are ready after theme cancellation"
+            );
+            assert_eq!(session.frame.display.styling_hold_since, None);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..32 {
+                    assert!(!session.hold_visible_window_frame(Instant::now()));
+                }
+            });
+            assert_eq!(
+                allocations, 0,
+                "warm aggregate visible-row checks allocate nothing"
+            );
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..32 {
+                    assert!(!session.poll_other_window_geometry());
+                }
+            });
+            assert_eq!(
+                allocations, 0,
+                "settled source theme polling is allocation-free"
+            );
+            faces::activate_stack(&file, &faces::ThemeStack::default());
+        }
     }
 
     #[test]

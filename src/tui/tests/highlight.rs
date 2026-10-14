@@ -264,6 +264,10 @@ fn a_frame_is_held_until_code_on_screen_is_highlighted() {
     }
     source.push_str("#+end_src\n");
     let mut app = App::new(&source, Path::new("x.org"), 80, 24);
+    let mut since = None;
+    let hold = |app: &mut App, since: &mut Option<Instant>, now| {
+        crate::tui::buffer::hold_for_styling(app, since, now)
+    };
     let wait = |app: &mut App| {
         let deadline = Instant::now() + Duration::from_secs(5);
         while app.waiting_for_code_highlighting() && Instant::now() < deadline {
@@ -272,12 +276,12 @@ fn a_frame_is_held_until_code_on_screen_is_highlighted() {
         }
     };
     let now = Instant::now();
-    assert!(app.hold_for_code_highlighting(now), "a new view holds");
+    assert!(hold(&mut app, &mut since, now), "a new view holds");
     assert!(app.highlighted_code[0].is_some(), "on screen: started");
     assert!(app.highlighted_code[1].is_none(), "off screen: not started");
     wait(&mut app);
-    assert!(!app.hold_for_code_highlighting(now));
-    assert_eq!(app.code_hold_since, None);
+    assert!(!hold(&mut app, &mut since, now));
+    assert_eq!(since, None);
     // The frame drawn now has every code row on screen coloured.
     let expected = crate::render::render_view(&source, 79, true, &Default::default(), false);
     let expected: Vec<_> = expected.text.lines().collect();
@@ -301,35 +305,35 @@ fn a_frame_is_held_until_code_on_screen_is_highlighted() {
     // Scrolling to a block not yet highlighted holds too.
     app.top = app.view.code_blocks[1].start_row;
     let now = Instant::now();
-    assert!(app.hold_for_code_highlighting(now));
+    assert!(hold(&mut app, &mut since, now));
     assert!(app.highlighted_code[1].is_some());
     wait(&mut app);
-    assert!(!app.hold_for_code_highlighting(now));
+    assert!(!hold(&mut app, &mut since, now));
 
     // A rebuilt layout holds again, at most CODE_HOLD_LIMIT from its
     // first held frame.
     app.reflow(70, 24);
     let now = Instant::now();
-    assert!(app.hold_for_code_highlighting(now));
-    assert!(app.hold_for_code_highlighting(now + CODE_HOLD_LIMIT / 2));
-    assert!(!app.hold_for_code_highlighting(now + CODE_HOLD_LIMIT));
+    assert!(hold(&mut app, &mut since, now));
+    assert!(hold(&mut app, &mut since, now + CODE_HOLD_LIMIT / 2));
+    assert!(!hold(&mut app, &mut since, now + CODE_HOLD_LIMIT));
     wait(&mut app);
-    assert!(!app.hold_for_code_highlighting(now + CODE_HOLD_LIMIT));
-    assert_eq!(app.code_hold_since, None);
+    assert!(!hold(&mut app, &mut since, now + CODE_HOLD_LIMIT));
+    assert_eq!(since, None);
 
     // So does a viewport preview, over its own rows.
     app.top = 0;
     app.viewport_preview = app.prepare_viewport_preview(false, &Default::default(), Some(2));
-    assert!(app.hold_for_code_highlighting(Instant::now()));
+    assert!(hold(&mut app, &mut since, Instant::now()));
     let preview = app.viewport_preview.as_ref().unwrap();
     assert!(preview.highlighted_code[0].is_some());
     wait(&mut app);
-    assert!(!app.hold_for_code_highlighting(Instant::now()));
+    assert!(!hold(&mut app, &mut since, Instant::now()));
 
     // And a buffer the window left and shows again.
     app.viewport_preview = None;
     app.release_code_highlighting();
-    assert!(app.hold_for_code_highlighting(Instant::now()));
+    assert!(hold(&mut app, &mut since, Instant::now()));
     wait(&mut app);
 }
 

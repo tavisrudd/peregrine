@@ -5,7 +5,6 @@ use super::viewport_preview::ViewportPreview;
 use super::App;
 use crate::render::{CodeHighlightCache, RenderOutput};
 use crate::tui::{buffer, window};
-use std::time::Instant;
 
 impl App {
     pub(in crate::tui) fn highlighted_code_line(&mut self, row: usize) -> Option<&str> {
@@ -69,16 +68,6 @@ impl App {
                 .viewport_preview
                 .as_ref()
                 .is_some_and(ViewportPreview::waiting_for_code_highlighting)
-    }
-
-    /// Whether to hold this frame back, keeping the previous screen whole,
-    /// because code blocks on screen are still being highlighted (see
-    /// `buffer::hold_for_styling`). Starts their workers.
-    pub(in crate::tui) fn hold_for_code_highlighting(&mut self, now: Instant) -> bool {
-        let mut since = self.code_hold_since.take();
-        let hold = buffer::hold_for_styling(self, &mut since, now);
-        self.code_hold_since = since;
-        hold
     }
 
     /// Start highlighting every code block with a row on screen and report

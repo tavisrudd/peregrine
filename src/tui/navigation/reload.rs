@@ -1021,6 +1021,7 @@ mod tests {
                 stage_rx: None,
                 partial_zoom: false,
                 fold_return: None,
+                theme_stage_generation: None,
             })),
             Leave::STEP,
         );

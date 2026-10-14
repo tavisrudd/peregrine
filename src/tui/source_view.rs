@@ -1507,6 +1507,11 @@ impl SourceView {
         true
     }
 
+    /// Whether this view has reconciled the current face generation.
+    pub(super) fn styled_as_session(&self) -> bool {
+        self.theme_generation == faces::generation()
+    }
+
     /// Highlights the view again if the active theme's syntax colours
     /// changed since it was highlighted; returns whether they did. The
     /// highlighted rows go at once and the window holds its previous frame
