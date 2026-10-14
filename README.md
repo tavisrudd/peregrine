@@ -2467,13 +2467,19 @@ background thread writes, so no frame waits on the disk; a full queue drops
 records and the next record written says how many. A write failure is reported
 once in `*log*` and the log then stays off for the session.
 
+Rejected cursor movement and link-copy commands record an `ERROR` with the
+qualified command, rejection reason, resource and mode, window/buffer identity,
+point and viewport, accepted/current projection comparison and pending replay
+state. The same details appear in `*log*`. Repeated rejected commands retain
+separate records even when their short echo message is identical.
+
 A record has these fields:
 
 | Field      | Content                                                                    |
 |------------|----------------------------------------------------------------------------|
 | `time`     | RFC 3339 with milliseconds and the UTC offset                              |
 | `pid`      | the viewer's process ID                                                    |
-| `kind`     | `frame_over_budget`, `startup_over_budget`, `render_fallback`, `link_failed`, `error` or `dropped` |
+| `kind`     | `frame_over_budget`, `startup_over_budget`, `render_fallback`, `link_failed`, `interaction_rejected`, `error` or `dropped` |
 | `level`    | `PERF` or `ERROR`                                                          |
 | `build`    | `rev` (short git hash), `dirty`, `profile` and `version` of the executable |
 | `file`     | the file on screen, or the file the record is about                        |

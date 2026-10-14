@@ -300,6 +300,11 @@ ordinary runner's ownership.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- Command rejection reports carry their captured resource, mode and projection
+  context through the existing typed message log to its disk writer queue.
+  Repeated attempts remain distinct; concise echoes do not add duplicate INFO
+  records. Context capture performs no filesystem work and does not publish a
+  separate frame.
 - The optional disk log (=src/tui/disk_log.rs=) never does I/O on the UI thread: it
   enqueues one JSON line on a bounded channel (dropping and counting when full) to the
   =ov-disk-log= thread, and with the setting off the forward is one =None= test.

@@ -592,3 +592,14 @@ physical-line styling also uses a cancellable worker; stale epoch or layout
 results cannot replace current geometry. Viewport-only syntax demand includes
 row offsets within a chunk, so a jump cannot be deduplicated against different
 rows merely because they share the same syntax chunk.
+
+* Rejection diagnostics
+:PROPERTIES:
+:ID: org:01a13ccc-5c75-74b4-9790-a3bc652a9183
+:ADDED: [2026-10-14 Wed 16:43]
+:END:
+The generic cursor capability exposes scalar point validity for diagnostics:
+storage presence, snapshot applicability, projected-row membership and physical
+origin. These owner-supplied facts are captured only when a command is rejected,
+along with the frame's accepted projection and pending movement. No source
+contents, filesystem reads or separate render updates are needed.

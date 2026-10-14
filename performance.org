@@ -23,6 +23,14 @@ context docs routed at the end.
 Settings, including environment-based diagnostic switches, are resolved once at
 startup and passed as explicit state. Input, polling, drawing and per-row paths
 never read environment variables to resolve a setting.
+
+Rejected interactions retain an explicit reason and bounded owning context:
+command, resource/mode, frame/window/buffer identity, point/viewport and relevant
+projection or pending state. Capture evidence before replacement or recovery
+changes the owner. A concise echo is presentation, not sufficient diagnostic
+evidence; use the shared typed log and existing asynchronous disk queue.
+Diagnostic capture must not perform filesystem I/O or publish a second frame.
+
 :PROPERTIES:
 :ID: org:ccfd8055-9201-48e2-9394-c2fdc38dc0af
 :END:

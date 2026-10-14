@@ -573,7 +573,7 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
                     view.horizontal_reveal_finished();
                     return (view.character_hit().unwrap(), pans);
                 }
-                Outcome::Unavailable => panic!("proved source cursor became unavailable"),
+                Outcome::Unavailable(_) => panic!("proved source cursor became unavailable"),
             }
         }
         panic!("horizontal cursor command failed to land after bounded slices");

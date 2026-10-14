@@ -1,0 +1,100 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C577
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User requires full diagnostic context when cursor movement or copy is rejected; observed repeated stuck cursor and Point has no file position yet, possibly related to the macOS freeze.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13cb9-3b0c-7573-b94d-f04239107ae2
+:ADDED: [2026-10-14 Wed 16:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 16:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C577 — Log diagnostic context for rejected interactions
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13cb9-3b0c-7573-b94d-f041d858fbde
+:ADDED: [2026-10-14 Wed 16:22]
+:END:
+
+The user repeatedly sees cursor movement rejected and store-link (=c=) report
+no file position. These paths currently echo only a sentence, classify it
+as INFO and do not retain command, point or projection context on disk.
+The user requires diagnostic context on such failures.
+
+Reproduction: put point on any Org link or the first headline marker in the
+native =c list= buffer, toggle
+fundamental-mode with =M-r=, then try moving. Visiting another file and returning
+to the list can restore movement. A relationship to the macOS freeze on
+[[file:notes/C574/index.org][C574]] is unproven.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13cb9-3b0c-7573-b94d-f04036e3119a
+:ADDED: [2026-10-14 Wed 16:22]
+:END:
+
+Allowed paths: cursor dispatch/engine, shared interaction diagnostics, typed
+message and disk logs, store-link dispatch, focused tests and relevant context
+documents. Keep diagnostic collection bounded and filesystem-free on the UI
+thread; disk writes remain on the existing bounded writer queue.
+
+Gate: rejected movement and store-link record explicit reasons and the captured
+command, identities, mode/resource, point/viewport, accepted/current projection
+comparison and pending state. The echo remains concise and is logged once per
+rejected command, without an additional INFO duplicate. Both *log* and enabled
+disk logging retain the same evidence. Preserve ordinary successful movement
+and the one-publication-per-input invariant. Reproduce the mode-switch defect
+and retain its evidence for a separately bounded fix if needed.
+
+* DONE Log diagnostic context for rejected interactions
+:PROPERTIES:
+:ID: org:01a13cb9-3b0c-7573-b94d-f03f6984dfd3
+:ADDED: [2026-10-14 Wed 16:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 16:59] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Replace echo-only failure reporting with a shared typed diagnostic event.
+Preserve reason distinctions before they are collapsed into a user-facing
+sentence. Add regression tests for context completeness, disk retention, echo
+deduplication and repeated attempts in different owners.
+
+Native PTY reproduction confirmed with =c list= (without =--pretty=): search
+for C565, accept the search, toggle with M-r, then C-f is rejected on the first
+cold Fundamental switch. A comparable ordinary Org file remains movable.
+The fault is specific to the native generated-resource path; a cached-mode-only
+explanation is ruled out. Static =c list --pretty= does not exercise this path.
+
+The typed rejection captures the command and explicit failure reason, frame/window
+identities, current and accepted projections, point validity, viewport and pending
+continuation state. Both log destinations retain the captured mode, resource and
+terminal dimensions; the concise echo does not create a duplicate INFO entry.
+Capture reads retained state only and keeps disk writes on the bounded worker.
+
+Native reproduction at desktop and phone widths produced one ERROR per rejected
+movement after its single refresh attempt. The accepted and current witnesses
+matched, but the first header had no proved cells. This isolated the comment-link
+projection defect addressed by [[file:../C578/index.org][C578]]. The terminal log view and screenshots
+were checked at both widths. Workspace tests, formatting and strict Clippy pass.
+
+The retained release comparison against ce8389e8 found matching print output and
+instruction medians within 0.14% for the checked document and synthetic workloads.
+Warm source scrolling retained matching output with no frames over 8 ms; median
+arrows and wheel draws were 39–46 microseconds at phone and desktop widths.
+The comparison's strict cold-wheel parity check failed on a one-line visited-range
+difference also observed in its unchanged control/null arm. This timing-sensitive
+observer limits the cold result; it is not an all-checks-passed comparison.
+Reproduce with the committed comparison script, desktop/phone widths, six
+interleaved rounds, an A/A null and a frozen source fixture from ce8389e8.

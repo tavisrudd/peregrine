@@ -100,6 +100,7 @@ use link_activation::{
     activate_source_link, activate_source_link_other, run_org_enter, run_org_enter_other,
     LinkActivation,
 };
+mod interaction_diagnostics;
 mod mark_picker;
 pub(crate) mod message_log;
 mod modeline;
@@ -6938,7 +6939,13 @@ fn run_core(
                                 &link,
                                 &context,
                             ),
-                            Err(reason) => runtime.navigation.echo(reason.to_owned()),
+                            Err(reason) => interaction_diagnostics::reject(
+                                &mut runtime,
+                                ViewCommand::StoreLink,
+                                interaction_diagnostics::Reason::StoreLink(reason),
+                                reason,
+                                None,
+                            ),
                         }
                         runtime.frame.display.redraw = true;
                         continue;

@@ -6563,6 +6563,20 @@ impl CurrentLine for SourceView {
 }
 
 impl super::motion::CursorWindow for SourceView {
+    fn point_validity(&self) -> Option<super::interaction_diagnostics::PointValidity> {
+        Some(super::interaction_diagnostics::PointValidity {
+            stored: self.point_position.is_some(),
+            snapshot_matches: self
+                .point_position
+                .as_ref()
+                .is_some_and(|position| position.belongs_to(&self.buffer.resource)),
+            in_projected_row: self.character_hit().is_some(),
+            physical_origin: self
+                .source_point()
+                .is_some_and(|point| point.resource().has_physical_origin()),
+        })
+    }
+
     fn horizontal_reveal_finished(&mut self) {
         self.horizontal_hold = None;
     }

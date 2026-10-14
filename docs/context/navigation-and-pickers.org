@@ -608,6 +608,11 @@ window owners.
   separate allocation debt. Rebuilding a projection reconstructs occurrences and
   preserves selected identity only through validated correspondence. Cancellation keeps its original
   point, viewport and conditional fold undo independently of peer windows.
+- Rejected cursor movement and store-link commands use a typed interaction
+  report rather than echo wording. Owner traits supply scalar point validity;
+  the frame captures identities, viewport and accepted projection comparisons.
+  Each rejection is an ERROR in =*log*= and the enabled disk log; the concise
+  echo is marked covered rather than appended as a second INFO notice.
 - =src/tui/message_log.rs=: =MessageLog=, the =*log*= ring buffer of typed entries, and
   its Org rendering (one heading per entry).
 - =src/tui/overlay.rs=: =Overlay=, the frame's one menu or panel, and the commands that

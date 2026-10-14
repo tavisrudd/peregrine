@@ -146,6 +146,14 @@ pub(super) struct PresentedCells {
     pub scratch: Vec<crate::render::provenance::Run>,
 }
 impl PresentedCells {
+    /// Borrow only the selected owner's last accepted projection for diagnostics.
+    pub(super) fn diagnostic_owner(&self, witness: &Witness) -> Option<&Witness> {
+        self.accepted
+            .owners
+            .iter()
+            .find(|owner| owner.window == witness.window)
+    }
+
     pub fn begin(&mut self, width: usize, height: usize) {
         self.pending.begin(width, height);
         self.buffer = None;

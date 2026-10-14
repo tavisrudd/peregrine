@@ -20,6 +20,19 @@ pub(super) struct Pending {
     horizontal_reveal: bool,
 }
 
+impl Pending {
+    pub(super) fn diagnostic(&self) -> serde_json::Value {
+        serde_json::json!({
+            "command": format!("{:?}", self.command),
+            "owner": super::interaction_diagnostics::witness(&self.owner),
+            "anchor": {"byte": self.anchor.byte, "affinity": format!("{:?}", self.anchor.affinity)},
+            "initial": self.initial.map(|state| serde_json::json!({"byte": state.target.hit.byte, "column": state.target.column, "row": state.target.row, "goal_column": state.goal_column})),
+            "continuation": self.continuation.as_ref().map(|continuation| continuation.kind()),
+            "refreshed": self.refreshed, "horizontal_reveal": self.horizontal_reveal,
+        })
+    }
+}
+
 fn cursor_command(command: ViewCommand) -> Option<CursorCommand> {
     Some(match command {
         ViewCommand::ForwardChar => CursorCommand::ForwardCell,
@@ -384,9 +397,13 @@ pub(super) fn run(
             {
                 finish_horizontal_reveal(runtime);
             }
-            runtime
-                .navigation
-                .echo("Cursor movement is unavailable for this content.".to_owned());
+            super::interaction_diagnostics::reject(
+                runtime,
+                command,
+                super::interaction_diagnostics::Reason::PointUnprovedAfterRefresh,
+                "Cursor movement is unavailable for this content.",
+                pending.as_ref().map(Pending::diagnostic),
+            );
             return;
         }
         runtime.frame.input.pending_cursor = Some(Pending {
@@ -524,10 +541,14 @@ pub(super) fn run(
                     runtime.navigation.app.put_cell_point(point);
                 }
             }
-            Outcome::Unavailable => {
-                runtime
-                    .navigation
-                    .echo("Cursor movement is unavailable for this content.".to_owned());
+            Outcome::Unavailable(reason) => {
+                super::interaction_diagnostics::reject(
+                    runtime,
+                    command,
+                    super::interaction_diagnostics::Reason::Cursor(reason),
+                    "Cursor movement is unavailable for this content.",
+                    pending.as_ref().map(Pending::diagnostic),
+                );
             }
         }
         if horizontal_active && runtime.frame.input.pending_cursor.is_none() {

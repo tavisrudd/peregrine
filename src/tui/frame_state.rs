@@ -2964,6 +2964,95 @@ mod tests {
         assert!(session.frame.display.canvas.positions.current(&witness));
     }
 
+    #[test]
+    fn rejected_interactions_capture_owner_projection_and_repeat_without_info_copies() {
+        use super::super::interaction_diagnostics::{self, Reason};
+        use super::super::message_log::{EntryKind, Level};
+        let fixture = Fixture::new("rejection-context");
+        let mut runtime = session_with_minimum(&fixture, 100, 10);
+        present_cursor_frame(&mut runtime, 100);
+        let message = "Cursor movement is unavailable for this content.";
+        for _ in 0..2 {
+            interaction_diagnostics::reject(
+                &mut runtime,
+                ViewCommand::ForwardChar,
+                Reason::PointUnprovedAfterRefresh,
+                message,
+                None,
+            );
+            runtime.messages.note_echo(message, EchoKind::Logged);
+        }
+        assert_eq!(
+            runtime.messages.entry_count(),
+            2,
+            "each rejected command logs exactly once"
+        );
+        for entry in runtime.messages.entries() {
+            assert_eq!(entry.level, Level::Error);
+            let EntryKind::InteractionRejected(report) = &entry.kind else {
+                panic!("typed rejection required");
+            };
+            assert_eq!(report.command, "core/forward-char");
+            assert_eq!(report.file, fixture.path("a.org"));
+            assert_eq!(report.mode, "core/org-mode");
+            assert_eq!(report.context["projection"]["accepted_current"], true);
+            assert_eq!(report.context["projection"]["same_snapshot"], true);
+            assert!(report.context["selected_window"].is_string());
+            assert!(report.context["displayed_runtime"].is_string());
+            assert!(report.context["view"]["rows"]["point"].is_number());
+        }
+        let before = runtime.messages.org_source();
+        assert!(before.contains("point_unproved_after_refresh"));
+        assert!(!before.contains("* INFO"));
+        runtime.frame.display.canvas.positions.failed();
+        let report = interaction_diagnostics::Report::capture(
+            &runtime,
+            ViewCommand::StoreLink,
+            Reason::StoreLink("Point has no file position yet"),
+            "Point has no file position yet",
+            None,
+        );
+        assert_eq!(report.context["projection"]["accepted_current"], false);
+        assert_eq!(report.command, "core/store-link");
+    }
+
+    #[test]
+    fn cursor_dispatch_logs_unproved_point_once_after_its_single_refresh() {
+        use super::super::interaction_diagnostics::Reason;
+        use super::super::message_log::EntryKind;
+        let fixture = Fixture::new("rejected-dispatch");
+        let mut runtime = session_with_minimum(&fixture, 100, 10);
+        present_cursor_frame(&mut runtime, 100);
+        runtime.navigation.app.visual_point = None;
+        let before = cursor_hit(&runtime);
+        let witness = runtime
+            .navigation
+            .position_witness(runtime.frame.display.presented)
+            .unwrap();
+        // A producer admitted its owner but supplied no glyph correspondence.
+        // This is valid presentation state and must produce a bounded rejection.
+        let cells = &mut runtime.frame.display.canvas.positions;
+        cells.begin(100, 30);
+        cells.owner(&witness);
+        cells.completed();
+        let count = runtime.messages.entry_count();
+        cursor_dispatch::run(&mut runtime, ViewCommand::ForwardChar, None);
+        assert!(runtime.frame.input.pending_cursor.is_some());
+        assert_eq!(runtime.messages.entry_count(), count);
+        cursor_dispatch::run(&mut runtime, ViewCommand::ForwardChar, None);
+        assert!(runtime.frame.input.pending_cursor.is_none());
+        assert_eq!(runtime.messages.entry_count(), count + 1);
+        assert_eq!(cursor_hit(&runtime), before);
+        let EntryKind::InteractionRejected(report) =
+            &runtime.messages.entries().last().unwrap().kind
+        else {
+            panic!("typed rejection required");
+        };
+        assert_eq!(report.reason, Reason::PointUnprovedAfterRefresh);
+        assert_eq!(report.context["pending"]["refreshed"], true);
+        assert_eq!(report.context["projection"]["accepted_current"], true);
+    }
+
     fn set_cursor_to_edge(session: &mut SessionRuntime, forward: bool) {
         let rows = if let Some(view) = session.navigation.source_view.as_mut() {
             motion::PointMotion::window_rows(view)

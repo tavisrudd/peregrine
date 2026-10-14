@@ -333,6 +333,11 @@ impl VisualPoint {
 }
 
 pub(super) trait CursorWindow {
+    /// Owner-supplied scalar validity facts, collected only on command rejection.
+    fn point_validity(&self) -> Option<super::interaction_diagnostics::PointValidity> {
+        None
+    }
+
     /// Reveal a clipped adjacent cell; retain `stop` in the viewport when it fits.
     /// Return the new horizontal origin minus the old origin, in display cells.
     /// The cursor engine replays after presentation; this hook never supplies

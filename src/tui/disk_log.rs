@@ -155,6 +155,10 @@ fn record(entry: &LogEntry, context: &Context) -> Option<Value> {
         return None;
     }
     let mut file = context.file.clone();
+    let mut terminal = json!({ "width": context.size.0, "height": context.size.1 });
+    let mut mode = context
+        .mode
+        .map(|mode| mode.name.render(NameDisplay::Qualified));
     let mut figures = Map::new();
     let (kind, message) = match &entry.kind {
         EntryKind::FrameOutlier(report) => {
@@ -206,6 +210,16 @@ fn record(entry: &LogEntry, context: &Context) -> Option<Value> {
             )
         }
         EntryKind::Link { target, event } => ("link_failed", event.summary(target)),
+        EntryKind::InteractionRejected(report) => {
+            file = Some(report.file.clone());
+            mode = Some(report.mode.clone());
+            terminal = serde_json::to_value(&report.terminal).expect("terminal context serializes");
+            figures.insert(
+                "interaction".to_owned(),
+                serde_json::to_value(report).expect("diagnostic report serializes"),
+            );
+            ("interaction_rejected", report.message.clone())
+        }
         EntryKind::Notice { text } => ("error", text.clone()),
         EntryKind::FileOpened { .. } | EntryKind::DuplicateId { .. } => return None,
     };
@@ -216,8 +230,8 @@ fn record(entry: &LogEntry, context: &Context) -> Option<Value> {
         "level": entry.level.keyword(),
         "build": build(),
         "file": file,
-        "mode": context.mode.map(|mode| mode.name.render(NameDisplay::Qualified)),
-        "terminal": { "width": context.size.0, "height": context.size.1 },
+        "mode": mode,
+        "terminal": terminal,
         "figures": figures,
         "message": message,
     }))
@@ -282,6 +296,35 @@ mod tests {
     use super::*;
     use crate::test_fixtures::FixtureDir;
     use std::time::Duration;
+
+    #[test]
+    fn rejected_interaction_uses_captured_context_even_when_disk_context_is_stale() {
+        use super::super::interaction_diagnostics::{Reason, Report};
+        let report = Report {
+            command: "core/store-link".to_owned(),
+            reason: Reason::StoreLink("Point has no file position yet"),
+            message: "Point has no file position yet".to_owned(),
+            file: PathBuf::from("cards:org-view/list.org"),
+            mode: "core/fundamental-mode".to_owned(),
+            terminal: super::super::interaction_diagnostics::Terminal {
+                width: 54,
+                height: 30,
+            },
+            context: json!({"point": null, "pending": {"refreshed": true}, "snapshot_current": false}),
+        };
+        let expected = serde_json::to_value(&report).unwrap();
+        let entry = LogEntry {
+            at: chrono::Local::now(),
+            level: Level::Error,
+            kind: EntryKind::InteractionRejected(Box::new(report)),
+        };
+        let recorded = record(&entry, &Context::default()).unwrap();
+        assert_eq!(recorded["kind"], "interaction_rejected");
+        assert_eq!(recorded["file"], "cards:org-view/list.org");
+        assert_eq!(recorded["mode"], "core/fundamental-mode");
+        assert_eq!(recorded["terminal"], json!({"width": 54, "height": 30}));
+        assert_eq!(recorded["figures"]["interaction"], expected);
+    }
 
     fn records(dir: &Path) -> Vec<Value> {
         let text = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap_or_default();

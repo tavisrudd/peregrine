@@ -58,6 +58,15 @@ pub(super) enum Continuation {
 }
 
 impl Continuation {
+    pub(super) fn kind(&self) -> &'static str {
+        match self {
+            Self::Cell { .. } => "cell",
+            Self::Row { .. } => "row",
+            Self::RowEdge { .. } => "row_edge",
+            Self::Word { .. } => "word",
+        }
+    }
+
     pub fn forward(&self) -> bool {
         match self {
             Self::RowEdge { end, .. } => *end,
@@ -75,6 +84,17 @@ impl Continuation {
     }
 }
 
+/// A rejected command preserves its cause before the UI chooses an echo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Unavailable {
+    StalePresentedCells,
+    UnprovedStartingCell,
+    UnprovedRowEdge,
+    ContinuationOutsideViewport,
+    UnprovedWordCell,
+}
+
 pub(super) enum Outcome {
     Moved {
         stop: OwnedStop,
@@ -83,7 +103,7 @@ pub(super) enum Outcome {
     NeedRows(Continuation),
     NeedColumns(Continuation),
     AtBoundary,
-    Unavailable,
+    Unavailable(Unavailable),
 }
 
 // Cells the word and resume loops examine, counted so a test can prove the
@@ -172,7 +192,7 @@ pub(super) fn move_cursor_with_reveal(
     reveal: &mut impl FnMut(&OwnedStop, bool) -> Option<isize>,
 ) -> Outcome {
     if !cells.current(witness) {
-        return Outcome::Unavailable;
+        return Outcome::Unavailable(Unavailable::StalePresentedCells);
     }
     if let Some(continuation) = continuation {
         return resume(cells, witness, continuation, reveal);
@@ -181,7 +201,7 @@ pub(super) fn move_cursor_with_reveal(
         .cell_word(witness, (state.target.column, state.target.row))
         .is_none()
     {
-        return Outcome::Unavailable;
+        return Outcome::Unavailable(Unavailable::UnprovedStartingCell);
     }
     match command {
         CursorCommand::ForwardCell | CursorCommand::BackwardCell => {
@@ -202,13 +222,16 @@ pub(super) fn move_cursor_with_reveal(
         }
         CursorCommand::RowStart | CursorCommand::RowEnd => cells
             .row_edge(witness, state.target.row, command == CursorCommand::RowEnd)
-            .map_or(Outcome::Unavailable, |target| {
-                if target == state.target {
-                    Outcome::AtBoundary
-                } else {
-                    moved(placed(witness, target), None)
-                }
-            }),
+            .map_or(
+                Outcome::Unavailable(Unavailable::UnprovedRowEdge),
+                |target| {
+                    if target == state.target {
+                        Outcome::AtBoundary
+                    } else {
+                        moved(placed(witness, target), None)
+                    }
+                },
+            ),
         CursorCommand::NextRow | CursorCommand::PreviousRow => {
             let forward = command == CursorCommand::NextRow;
             let goal_column = state
@@ -331,13 +354,14 @@ fn resume(
                 .checked_sub(witness.top)
                 .filter(|row| *row < witness.body.height)
             else {
-                return Outcome::Unavailable;
+                return Outcome::Unavailable(Unavailable::ContinuationOutsideViewport);
             };
             cells
                 .row_edge(witness, witness.body.y + relative, *end)
-                .map_or(Outcome::Unavailable, |target| {
-                    moved(placed(witness, target), None)
-                })
+                .map_or(
+                    Outcome::Unavailable(Unavailable::UnprovedRowEdge),
+                    |target| moved(placed(witness, target), None),
+                )
         }
         Continuation::Row {
             goal_column,
@@ -420,7 +444,7 @@ fn word(
             });
         };
         let Some(is_word) = cells.cell_word(witness, (candidate.column, candidate.row)) else {
-            return Outcome::Unavailable;
+            return Outcome::Unavailable(Unavailable::UnprovedWordCell);
         };
         if phase == WordPhase::SkipSeparators && is_word {
             phase = WordPhase::SkipWord;
@@ -1065,7 +1089,7 @@ mod tests {
                 CursorCommand::NextRow,
                 Some(&pending)
             ),
-            Outcome::Unavailable
+            Outcome::Unavailable(Unavailable::StalePresentedCells)
         ));
     }
 }

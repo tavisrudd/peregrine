@@ -435,6 +435,17 @@ impl CurrentLine for App {
 }
 
 impl motion::CursorWindow for App {
+    fn point_validity(&self) -> Option<super::super::interaction_diagnostics::PointValidity> {
+        Some(super::super::interaction_diagnostics::PointValidity {
+            stored: self.point.is_some(),
+            snapshot_matches: self.source_point().is_some(),
+            in_projected_row: self.exact_point().is_some(),
+            physical_origin: self
+                .source_origin(self.cursor)
+                .is_some_and(|origin| origin.source.resource.has_physical_origin()),
+        })
+    }
+
     fn underlying_point(&self) -> Option<cell_map::Hit> {
         self.source_point().map(|point| cell_map::Hit {
             byte: point.byte(),

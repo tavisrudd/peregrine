@@ -50,11 +50,16 @@ impl Level {
 #[derive(Debug, PartialEq)]
 pub(super) enum EntryKind {
     /// A file shown for the first time in this session.
-    FileOpened { path: PathBuf },
+    FileOpened {
+        path: PathBuf,
+    },
     /// An echo-area message or a notice with no richer shape. A multi-line
     /// text (a panic report) shows its first line as the heading and the
     /// rest as a literal block.
-    Notice { text: String },
+    Notice {
+        text: String,
+    },
+    InteractionRejected(Box<super::interaction_diagnostics::Report>),
     /// An Org ID found in more than one file below `root`.
     DuplicateId {
         id: String,
@@ -66,7 +71,10 @@ pub(super) enum EntryKind {
     FrameOutlier(Box<FrameReport>),
     /// A link being followed or opened, and how that went. The target is
     /// kept as the link names it, sanitized for display.
-    Link { target: String, event: LinkEvent },
+    Link {
+        target: String,
+        event: LinkEvent,
+    },
     /// A file the fused render refused, drawn by the reference renderer:
     /// the construct it refused at and that line.
     RenderFallback {
@@ -226,6 +234,14 @@ impl MessageLog {
     pub(super) fn mark_echo_logged(&mut self, text: &str) {
         self.last_notice.clear();
         self.last_notice.push_str(text);
+    }
+
+    /// Rejections carry evidence and do not use echo wording or notice deduplication.
+    pub(super) fn push_rejection(&mut self, report: super::interaction_diagnostics::Report) {
+        self.push_entry(
+            Level::Error,
+            EntryKind::InteractionRejected(Box::new(report)),
+        );
     }
 
     /// Records a file shown for the first time in this session.
@@ -394,6 +410,14 @@ impl From<&LogEntry> for OrgNode {
                 if !rest.is_empty() {
                     node.body.push(OrgBlock::Example(rest));
                 }
+            }
+            EntryKind::InteractionRejected(report) => {
+                node.title = format!("{stamp} {}", report.message).into();
+                let detail =
+                    serde_json::to_string_pretty(report).expect("diagnostic report serializes");
+                node.body.push(OrgBlock::Example(
+                    detail.lines().map(str::to_owned).collect(),
+                ));
             }
             EntryKind::DuplicateId {
                 id,
