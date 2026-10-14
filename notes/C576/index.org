@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C576
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User c new/next: file: links to directories, including worktree paths, should resolve to the x d directory view.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13cb7-1fa0-741f-9bd4-aa01016f202d
+:ADDED: [2026-10-14 Wed 16:19]
+:END:
+#+title: C576 — Open directory file links in directory view
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13cb7-1fa0-741f-9bd4-aa00d8176521
+:ADDED: [2026-10-14 Wed 16:19]
+:END:
+
+The user requests that following an Org =file:= link whose target is a
+directory open the directory view used by =x d=. Example: a link to
+=~/.cache/org-view/worktrees/c565-macos-portability=. This is explicitly the
+next requested card after [[file:notes/C575/index.org][the tmux picker integration]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13cb7-1fa0-741f-9bd4-a9ff013c4f13
+:ADDED: [2026-10-14 Wed 16:19]
+:END:
+
+Allowed paths: shared link resolution and activation, existing directory
+launcher boundaries, focused regression tests, README and affected context
+documents. Read navigation, resource provider, background work, performance
+and terminal validation context before implementation.
+
+Gate: directory file links, including home-relative paths and paths with
+spaces, open the existing directory view rooted at that directory in the
+current window. Preserve regular-file links, resource authority, navigation
+history and back behavior. Use the existing worker-owned resource preparation;
+do not introduce filesystem I/O into interaction dispatch or a second
+directory-view implementation. Verify missing targets and symlink policy,
+and test the real terminal at desktop and phone widths.
+
+* TODO Open directory file links in directory view
+:PROPERTIES:
+:ID: org:01a13cb7-1fa0-741f-9bd4-a9fee7ee991a
+:ADDED: [2026-10-14 Wed 16:19]
+:END:
+
+Trace the shared link target preparation and delegate directory results to
+the same opening capability as =x d=. Add regression coverage proving both
+directory routing and unchanged file-link behavior. Complete the repository
+checks and affected-path measurements required by the selected implementation.
