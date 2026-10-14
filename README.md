@@ -1860,7 +1860,9 @@ quietly after ten seconds.
 
 Moving point or changing windows cancels stale information. Prompts, notices
 and link hover take priority. The hint uses the shared echo row and fits its
-width; full hover documentation is omitted. Historical views do not request
+width; keywords and types use the current source syntax theme. Theme changes
+recolor the cached signature without requesting it again. Full hover documentation
+is omitted. Historical views do not request
 live language-server information.
 
 #### Header and modeline

@@ -1,0 +1,103 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C557
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User requests Emacs-like syntax color for the C556 echo-area type information.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a138c7-2d0b-76b6-8012-25b2b11e4415
+:ADDED: [2026-10-13 Tue 21:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 22:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+#+title: C557 — Color type information with source syntax faces
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a138c7-2d0b-76b6-8012-25b1cb270885
+:ADDED: [2026-10-13 Tue 21:58]
+:END:
+
+The user requests Emacs-like syntax color for the compact type information
+implemented by [[file:../C556/index.org][the Rust echo feature]]. Reuse the
+source excerpt highlighter and the shared echo painter; movement must retain
+the existing debounce, cancellation and stale-result guards.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a138c7-2d0b-76b6-8012-25b09cc4d93f
+:ADDED: [2026-10-13 Tue 21:58]
+:END:
+
+Allowed paths: the point-information controller and its runner call site, shared echo composition and
+canvas fitting, focused echo/controller tests, README, routed drawing, source
+and background context, and this card's lane files.
+
+Gate: Rust keywords and types use the current source syntax theme. Theme
+changes recolor cached information on the same cancellable worker without
+another hover request. Unicode and long signatures fit desktop and phone echo
+rows, notices and prompts keep priority, and warmed polling/painting allocate
+nothing. Existing source grammar failures fall back to exact plain text.
+Standard checks, independent review and real-terminal color/screenshots at
+100 and 54 complete the gate. Retain a clean control before changing source;
+measure the changed echo boundary with an A/A null.
+
+* DONE Color type information with source syntax faces
+:PROPERTIES:
+:ID: org:01a138c7-2d0a-7617-9f1a-eb7d245fe62b
+:ADDED: [2026-10-13 Tue 21:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 22:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+
+Keep raw hover text beside its prepared colored row. Use the existing source
+excerpt highlighter on the request worker and invalidate prepared color by
+syntax-theme generation. Preserve one request slot and existing capture guards.
+Extend shared fitting only as needed for styled rows, using the canvas's
+existing ANSI-aware elision. Add theme replacement, priority, fitting and warm
+allocation coverage.
+
+The expected extra work is bounded worker-side highlighting of at most the
+existing 180-character hint, once per accepted hover or theme change. Warm
+polling adds a generation comparison; painting decodes cached styled text
+through the existing canvas. No parser or remote work belongs to drawing.
+
+Independent review confirms one frame-owned request and one shared echo painter.
+Prepared color carries a theme generation. Completed and in-flight hover replies
+retain their plain signature across a theme change, then restyle on the same
+worker without another remote lookup. The runner retains the exact selected
+source capture while an overlay hides its echo, so opening the theme picker
+cannot discard the signature. Native source queries, point movement and owner
+replacement retain their normal revocation behavior.
+
+Real rust-analyzer terminal checks at widths 100 and 54 show distinct keyword,
+identifier and type colors for =let index: usize=, then update to
+=permit: &WorkerPermit= after movement. The command/theme picker hides the hint;
+return and resize preserve the current signature and restored colors. Opened
+screenshots verify both widths. The colored-row regression additionally covers
+long Unicode signatures, one-cell clipping, right-hand file-time composition,
+higher-priority notices and zero allocations after painting is warmed.
+Formatting, workspace tests and warnings-denied all-target Clippy pass.
+
+Accepting Nord with an isolated faces/state file recolors the retained hint;
+the reference operator uses =#81a1c1= and text uses =#d8dee9=. The phone screenshot
+matches the selected source syntax theme. User theme state is untouched.
+
+A retained release comparison against =241727d0= runs the existing ordinary,
+query and prefix echo allocation test in all six control/candidate/A-A orders,
+after warm-up, pinned to core 18 with ASLR disabled and counters fully enabled.
+Whole-test-process instructions increase by about 0.02%; cycle intervals overlap
+the null. This includes setup and ordinary echo painting at widths 100 and 54,
+and establishes no material regression in the shared fallback path. It does not
+measure language-server latency or claim a colored-paint speedup. The new
+colored-row regression separately holds warmed painting to zero allocations.

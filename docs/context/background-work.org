@@ -85,7 +85,11 @@ checks its exact sent document version after the reply, including changes that
 restore earlier bytes. The document-version mutex is released before waiting
 for a hover reply. Connection initialization is serialized on the existing
 cold-start mutex, entirely on workers; warm connection lookups bypass it.
-Canceled probes do not populate the unavailable-server cooldown.
+Canceled probes do not populate the unavailable-server cooldown. The same job
+also prepares bounded syntax color for the compact signature. A theme change
+keeps completed plain content and restyles it without project discovery or
+another server request. In-flight hover retains its plain answer; a mismatched
+color generation schedules restyling before colored publication.
 - =src/tui/file_picker/release.rs=: a shared lifetime ticket fences a project
   picker's storage and every scan generation. Destruction runs before final
   page release on a finite worker; cancellation never skips that disposal.

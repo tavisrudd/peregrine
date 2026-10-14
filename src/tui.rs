@@ -4224,13 +4224,7 @@ fn run_core(
         if runtime.poll_other_window_geometry() {
             runtime.frame.display.redraw = true;
         }
-        let point_target = runtime
-            .frame
-            .input
-            .overlay
-            .is_none()
-            .then(|| point_information::target(&runtime.navigation))
-            .flatten();
+        let point_target = point_information::target(&runtime.navigation);
         if runtime
             .frame
             .point_information

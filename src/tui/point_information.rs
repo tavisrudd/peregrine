@@ -57,8 +57,15 @@ impl Capture {
 pub(super) struct Controller {
     capture: Option<Capture>,
     due: Option<Instant>,
-    job: Option<WorkerJob<Option<String>>>,
-    value: Option<String>,
+    job: Option<WorkerJob<Option<Value>>>,
+    value: Option<Value>,
+}
+
+#[derive(Debug, PartialEq)]
+struct Value {
+    plain: String,
+    styled: Option<String>,
+    generation: u64,
 }
 
 impl Controller {
@@ -90,25 +97,51 @@ impl Controller {
             self.due = self.value.is_none().then_some(now + EMPTY_RETRY);
             changed = true;
         }
+        let generation = super::faces::generation();
+        if let Some(value) = &mut self.value {
+            if value.generation != generation {
+                // A completed hover still provides current plain text. Only
+                // its colors (or an in-flight style-only job) are obsolete.
+                self.job = None;
+                value.generation = generation;
+                changed |= value.styled.take().is_some();
+                self.due = Some(now);
+            }
+        }
         if self.due.is_some_and(|due| due <= now) {
             self.due = None;
             if let Some(target) = target {
                 let mode = target.source.mode;
                 let path = target.source.path.to_owned();
                 let position = target.source.position.clone();
+                let cached = self.value.as_ref().map(|value| value.plain.clone());
+                let syntax = super::faces::settings().syntax_theme;
                 self.job = Some(WorkerJob::spawn_waking(
                     "Point type information",
                     move |permit| {
-                        let root = crate::document::project_root_with_permit(&path, permit)?
-                            .unwrap_or_else(|| path.parent().unwrap_or(Path::new(".")).to_owned());
-                        crate::xref::lsp::hover(
-                            mode,
-                            &root,
-                            &path,
-                            &position.resource().bytes,
-                            position.byte(),
-                            permit,
-                        )
+                        let plain = match cached {
+                            Some(plain) => Some(plain),
+                            None => {
+                                let root =
+                                    crate::document::project_root_with_permit(&path, permit)?
+                                        .unwrap_or_else(|| {
+                                            path.parent().unwrap_or(Path::new(".")).to_owned()
+                                        });
+                                crate::xref::lsp::hover(
+                                    mode,
+                                    &root,
+                                    &path,
+                                    &position.resource().bytes,
+                                    position.byte(),
+                                    permit,
+                                )?
+                            }
+                        };
+                        Ok(plain.map(|plain| Value {
+                            styled: super::highlight_excerpt(&plain, &path, syntax, permit),
+                            plain,
+                            generation,
+                        }))
                     },
                 ));
             }
@@ -117,13 +150,19 @@ impl Controller {
     }
 
     /// Drawing validates again: input may have moved point after early polling.
-    pub(super) fn echo(&self, target: Option<Target<'_>>) -> Option<&str> {
+    pub(super) fn echo(&self, target: Option<Target<'_>>) -> Option<super::frame_echo::Text<'_>> {
         let target = target?;
         self.capture
             .as_ref()?
             .matches(&target)
-            .then_some(self.value.as_deref())
+            .then_some(self.value.as_ref())
             .flatten()
+            .map(|value| super::frame_echo::Text {
+                plain: &value.plain,
+                styled: (value.generation == super::faces::generation())
+                    .then_some(value.styled.as_deref())
+                    .flatten(),
+            })
     }
 }
 
@@ -160,11 +199,68 @@ mod tests {
     }
 
     fn ready(controller: &mut Controller, value: Option<&str>) {
-        let value = value.map(str::to_owned);
+        let value = value.map(|plain| Value {
+            plain: plain.to_owned(),
+            styled: None,
+            generation: super::super::faces::generation(),
+        });
         let mut job = WorkerJob::spawn("Point information fixture", move |_| Ok(value));
         job.wait_ready();
         controller.job = Some(job);
         controller.due = None;
+    }
+
+    #[test]
+    fn a_theme_change_keeps_the_plain_reply_of_a_completed_hover() {
+        let navigation = navigation();
+        let resource = ResourceData::new(b"let index: usize".to_vec(), None);
+        let position = LiteralPosition::new(&resource, 4, Affinity::Before).unwrap();
+        let mut controller = Controller::default();
+        let now = Instant::now();
+        controller.poll(Some(at(&navigation, &position)), now);
+        ready(&mut controller, Some("let index: usize"));
+        let old_generation = super::super::faces::generation();
+        assert_ne!(super::super::faces::show_emphasis_markers(), old_generation);
+
+        controller.poll(Some(at(&navigation, &position)), now);
+        assert_eq!(
+            controller
+                .echo(Some(at(&navigation, &position)))
+                .map(|text| text.plain),
+            Some("let index: usize"),
+            "a completed LSP reply is retained for style-only refresh"
+        );
+    }
+
+    #[test]
+    fn a_theme_change_does_not_restart_an_in_flight_hover() {
+        let navigation = navigation();
+        let resource = ResourceData::new(b"let index: usize".to_vec(), None);
+        let position = LiteralPosition::new(&resource, 4, Affinity::Before).unwrap();
+        let mut controller = Controller::default();
+        let now = Instant::now();
+        controller.poll(Some(at(&navigation, &position)), now);
+        let old_generation = super::super::faces::generation();
+        let (release, waiting) = std::sync::mpsc::channel();
+        controller.job = Some(WorkerJob::spawn("Delayed point information", move |_| {
+            waiting.recv().unwrap();
+            Ok(Some(Value {
+                plain: "let index: usize".to_owned(),
+                styled: Some("old colors".to_owned()),
+                generation: old_generation,
+            }))
+        }));
+        let new_generation = super::super::faces::show_emphasis_markers();
+        assert_ne!(old_generation, new_generation);
+        controller.poll(Some(at(&navigation, &position)), now);
+        assert!(controller.job.is_some(), "the hover remains in flight");
+        release.send(()).unwrap();
+        controller.job.as_mut().unwrap().wait_ready();
+        controller.poll(Some(at(&navigation, &position)), now);
+        let echo = controller.echo(Some(at(&navigation, &position))).unwrap();
+        assert_eq!(echo.plain, "let index: usize");
+        assert_eq!(echo.styled, None, "old colors cannot be published");
+        assert!(controller.job.is_some(), "only style work is restarted");
     }
 
     #[test]
@@ -183,7 +279,9 @@ mod tests {
         ready(&mut controller, Some("let beta: usize"));
         assert!(controller.poll(Some(at(&navigation, &next)), moved));
         assert_eq!(
-            controller.echo(Some(at(&navigation, &next))),
+            controller
+                .echo(Some(at(&navigation, &next)))
+                .map(|text| text.plain),
             Some("let beta: usize")
         );
         assert_eq!(

@@ -460,7 +460,7 @@ fn ordinary_echo_sources() -> crate::tui::frame_echo::EchoSources<'static> {
         other_hover: Some("parked hover"),
         source: Some("source echo"),
         document: Some("document echo"),
-        point_information: Some("let index: usize"),
+        point_information: Some(crate::tui::frame_echo::Text::plain("let index: usize")),
         overlay_menu_active: false,
     }
 }
@@ -529,9 +529,9 @@ fn point_information_fits_the_phone_echo_row_as_unicode_text() {
         other_hover: None,
         source: None,
         document: None,
-        point_information: Some(
+        point_information: Some(crate::tui::frame_echo::Text::plain(
             "let café: Result<λ, Error> = compute_value(); with additional details",
-        ),
+        )),
         overlay_menu_active: false,
     };
     let mut frame = Canvas::new(54, 3);
@@ -690,5 +690,73 @@ fn warm_frame_echo_composition_and_prompt_paint_allocate_nothing() {
             }
         });
         assert_eq!(allocations, 0, "width {width}");
+    }
+}
+
+#[test]
+fn styled_point_information_preserves_colors_and_fits_without_allocations() {
+    use crate::tui::frame_echo::{EchoSources, OverlayEcho, Text};
+    let plain = "let café: Result<λ, Error> = compute_value(); with additional details";
+    let styled = "\x1b[38;2;255;0;0mlet\x1b[0m café: \x1b[38;2;0;255;0mResult<λ, Error>\x1b[0m = compute_value(); with additional details";
+    let now = Instant::now();
+    for width in [100, 54, 1] {
+        let mut echo = composed_echo(now);
+        echo.notice = None;
+        echo.position_notice = None;
+        let sources = EchoSources {
+            overlay: OverlayEcho::Ordinary,
+            other_hover: None,
+            source: None,
+            document: None,
+            point_information: Some(Text {
+                plain,
+                styled: Some(styled),
+            }),
+            overlay_menu_active: false,
+        };
+        let mut frame = Canvas::new(width, 3);
+        let rect = canvas::Rect {
+            x: 0,
+            y: 2,
+            width,
+            height: 1,
+        };
+        echo.paint(&mut frame, rect, now, sources, empty_prompt());
+        let red = frame.palette_rgb([255, 0, 0]);
+        let green = frame.palette_rgb([0, 255, 0]);
+        if width > 1 {
+            assert_eq!(frame.row(2)[0].fg, red);
+            assert_eq!(frame.row(2)[10].fg, green);
+        }
+        let row = frame.row_text(2);
+        let visible = row.trim_end();
+        if width == 100 {
+            assert_eq!(visible, plain);
+        } else {
+            assert!(visible.ends_with('…'), "{visible:?}");
+        }
+        assert!(frame
+            .row(2)
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                echo.paint(&mut frame, rect, now, sources, empty_prompt());
+            }
+        });
+        assert_eq!(allocations, 0, "width {width}");
+        if width == 100 {
+            echo.mtime_notice = Some(crate::tui::PositionNotice {
+                label: "mtime".into(),
+                since: now,
+                fade: crate::tui::NoticeFade::Mtime,
+            });
+            echo.paint(&mut frame, rect, now, sources, empty_prompt());
+            assert!(frame.row_text(2).trim_end().ends_with("mtime"));
+            assert_eq!(frame.row(2)[0].fg, red);
+        }
+        echo.notice = Some(("higher priority".into(), None));
+        echo.paint(&mut frame, rect, now, sources, empty_prompt());
+        assert!(!frame.row_text(2).contains("Result"));
     }
 }

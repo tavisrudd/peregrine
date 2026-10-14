@@ -921,7 +921,11 @@ wake. Tree-only views and viewport previews always answer with point.
   language-server session. Empty answers retry after ten seconds; running work
   owns no expired idle deadline. =FrameRuntime::readiness_deadline= and the
   existing worker wake route schedule both phases. Warm reconciliation and echo
-  borrowing allocate nothing.
+  borrowing allocate nothing. The reply retains plain text and a syntax-colored
+  row prepared on the same worker. Theme generations invalidate only color;
+  cached signatures are restyled without another hover. The shared echo painter
+  accepts borrowed plain/styled text and uses the canvas's existing ANSI-aware
+  elision for styled rows, preserving ordinary notice and prompt priority.
 - =src/tui/theme_picker.rs=: =ThemePicker=, the minibuffer menu of
   =M-x load-theme=, =enable-theme= and =disable-theme=. Moving the selection
   activates the stack it would give for every split window; Esc/=C-g=

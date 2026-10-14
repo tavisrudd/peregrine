@@ -251,6 +251,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
   information in the echo area after 500 ms at point. Whitespace, native
   queries, tree focus, historical snapshots and unsupported modes supply no
   fact. The generic frame controller owns requests and echo publication.
+  Compact signatures reuse the bounded source excerpt highlighter and current
+  syntax theme on that controller's worker. Theme changes restyle retained plain
+  text; a grammar or normalization failure retains exact uncolored text.
 
 - Source layout requests use the frame's =ResponsivePolicy=, with an explicit
   zero-body minimum for contents and one for tree focus. Native outline capacity

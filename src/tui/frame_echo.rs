@@ -31,6 +31,22 @@ pub(super) enum OverlayEcho<'a> {
     Exclusive(Option<&'a str>),
 }
 
+/// Prepared color is optional; plain text remains the priority and pulse identity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Text<'a> {
+    pub plain: &'a str,
+    pub styled: Option<&'a str>,
+}
+
+impl<'a> Text<'a> {
+    pub(super) fn plain(plain: &'a str) -> Self {
+        Self {
+            plain,
+            styled: None,
+        }
+    }
+}
+
 /// Borrowed message intents; their owners retain logging and lifetime policy.
 #[derive(Clone, Copy)]
 pub(super) struct EchoSources<'a> {
@@ -38,7 +54,7 @@ pub(super) struct EchoSources<'a> {
     pub other_hover: Option<&'a str>,
     pub source: Option<&'a str>,
     pub document: Option<&'a str>,
-    pub point_information: Option<&'a str>,
+    pub point_information: Option<Text<'a>>,
     pub overlay_menu_active: bool,
 }
 
@@ -68,25 +84,29 @@ impl FrameEcho {
         });
         let notice = self.notice.as_ref().map(|(message, _)| message.as_str());
         let left = match sources.overlay {
-            OverlayEcho::Exclusive(echo) => echo,
+            OverlayEcho::Exclusive(echo) => echo.map(Text::plain),
             OverlayEcho::Ordinary => notice
                 .or(sources.other_hover)
                 .or(sources.source)
                 .or(sources.document)
+                .map(Text::plain)
                 .or(sources
                     .point_information
                     .filter(|_| prompt.prompt.is_none()))
-                .or(position_visible.then_some(self.position.as_str())),
+                .or(position_visible.then_some(Text::plain(self.position.as_str()))),
         }
-        .or(notice);
+        .or(notice.map(Text::plain));
+        let styled = left.is_some_and(|text| text.styled.is_some());
         let visible = echo_with_right_into(
             &mut self.line,
-            left,
+            left.map(|text| text.styled.unwrap_or(text.plain)),
             mtime_visible.then_some(self.mtime.as_str()),
             rect.width,
+            styled,
         );
         let pulse = self.pulse.as_ref().filter(|pulse| {
-            notice.is_some_and(|message| left == Some(message)) && pulse.active(now)
+            notice.is_some_and(|message| left.map(|text| text.plain) == Some(message))
+                && pulse.active(now)
         });
         let echo = visible.then_some(self.line.as_str());
         let prompt_echo = prompt.prefix_footer.or(echo);
@@ -96,7 +116,7 @@ impl FrameEcho {
         if let Some(query) = prompt.prompt {
             draw_minibuffer_prompt(canvas, rect, query, prompt_notice);
         } else {
-            draw_echo_area_in(canvas, rect, prompt.prefix_footer, echo, pulse, now);
+            draw_echo_area_in(canvas, rect, prompt.prefix_footer, echo, pulse, now, styled);
         }
     }
 
@@ -124,7 +144,7 @@ pub(super) fn echo_with_right(
     columns: usize,
 ) -> Option<String> {
     let mut output = String::new();
-    echo_with_right_into(&mut output, left, right, columns).then_some(output)
+    echo_with_right_into(&mut output, left, right, columns, false).then_some(output)
 }
 
 fn echo_with_right_into(
@@ -132,6 +152,7 @@ fn echo_with_right_into(
     left: Option<&str>,
     right: Option<&str>,
     columns: usize,
+    styled: bool,
 ) -> bool {
     output.clear();
     let left = left.unwrap_or("");
@@ -153,7 +174,12 @@ fn echo_with_right_into(
     });
     let gap = match decision {
         window::RightNoticeDecision::LeftOnly { usable_cells } => {
-            push_elided(output, left, usable_cells);
+            if styled {
+                // The canvas clips styled rows without cutting an SGR sequence.
+                output.push_str(left);
+            } else {
+                push_elided(output, left, usable_cells);
+            }
             return !left.is_empty();
         }
         window::RightNoticeDecision::Paired { gap_cells } => gap_cells,
@@ -219,7 +245,15 @@ pub(super) fn draw_echo_area(
         window::PanelRequest::default(),
         0,
     );
-    draw_echo_area_in(canvas, layout.echo, which_key, echo, pulse, Instant::now());
+    draw_echo_area_in(
+        canvas,
+        layout.echo,
+        which_key,
+        echo,
+        pulse,
+        Instant::now(),
+        false,
+    );
 }
 
 fn draw_echo_area_in(
@@ -229,13 +263,19 @@ fn draw_echo_area_in(
     echo: Option<&str>,
     pulse: Option<&LinkPulse>,
     now: Instant,
+    styled: bool,
 ) {
     if rect.height == 0 {
         return;
     }
     let row = rect.y;
     let width = rect.width;
-    search_ui::draw_prompt(canvas, row, which_key.or(echo).unwrap_or(""), width);
+    if styled && which_key.is_none() {
+        canvas.clear_row(row);
+        canvas.text_mapped_elided(row, 0, echo.unwrap_or(""), width);
+    } else {
+        search_ui::draw_prompt(canvas, row, which_key.or(echo).unwrap_or(""), width);
+    }
     if let Some(pulse) = pulse.filter(|_| which_key.is_none() && echo.is_some()) {
         draw_link_pulse(canvas, row, pulse, now, None);
     }
