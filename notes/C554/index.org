@@ -62,3 +62,13 @@ as stale input; they cannot gain authority from new geometry. Check the current
 named directory opener and retained C553 control before assigning blame to the
 new default binding. Keep useful conclusions on this card and disposable
 captures in session scratch; stop owned viewers/private terminal servers.
+
+A source-pointer observation from [[file:../C556/index.org][type information
+validation]] also reproduces on clean control =aa8671d6=: after a settled split
+and focus change, clicking a right-window source symbol and immediately asking
+for its editor location can retain the earlier point. The observer expects
+line 4, column 9, but control and candidate both report line 5, column 23.
+This is queued pointer/editor-action evidence, not a new type-information
+regression. The audit must distinguish completed-frame coordinate authority
+from queued event admission before assigning a runtime fix. Keyboard movement
+changes the proved source point and the type-information owner correctly.

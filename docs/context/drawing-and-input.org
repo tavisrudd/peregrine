@@ -913,7 +913,7 @@ wake. Tree-only views and viewport previews always answer with point.
   and wraps again). =ThemeStack= names the stack (a base theme and overlays),
   =activate_stack= makes one active, and the chosen stack persists in a state
   file beside the faces file.
-- =src/tui/point_information.rs=: one frame-owned idle request over the selected
+- [[file-rev:d102e9e8:src/tui/point_information.rs][src/tui/point_information.rs]]: one frame-owned idle request over the selected
   window's borrowed =PointInformation= capability. Stable point waits 500 ms;
   movement or owner replacement drops the cancellable job and its old value.
   Window, runtime and literal snapshot/byte/affinity identity guard completion
