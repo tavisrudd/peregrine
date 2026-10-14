@@ -47,7 +47,6 @@ cache rules in [[file-rev:d9039791:performance.org][performance.org]].
   [[file-rev:d9039791:src/tui/source_view/highlight.rs][shared highlighter]].
   Their focused tests, README and routed context docs accompany the feature.
   No second worker, per-view highlighter or extension dispatch is admitted.
-- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
 - Detection is a mode/highlight capability; shared workers own syntax state
   and publication. Keep embedded syntax state inside the scalar boundaries
   and preserve YAML highlighting outside them. Literal =|= scalars alone are
@@ -73,24 +72,134 @@ scripts/guarded-cargo test --workspace
 scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
-* TODO Language heuristic
+* DONE Language heuristic
 :PROPERTIES:
 :ID:       org:01a0ebbe-6d4b-7101-a5b7-b58242f71e4c
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 17:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
-Write a shell-or-Python heuristic for a block scalar body, with unit
-tests for clear shell, clear Python and ambiguous bodies.
+The YAML mode supplies immutable literal-scalar regions through the generic
+highlight capability. Its bounded lexer handles mapping, root and sequence
+scalars, quoted keys, explicit indentation and chomping modifiers. Quoted
+values, flow collections, comments and folded scalars do not introduce false
+regions. An 8 KiB body sample chooses shell, Python or plain text; conflicting
+clues and prose remain plain. Detector loops poll cancellation, including
+oversized source lines. UTF-8 keys and a leading BOM retain physical line ranges.
 
-* TODO Embedded highlighting
+The cost model is one worker-only source scan plus a bounded sample per scalar.
+The mode owns text facts, while the existing syntax thread owns the completed
+plan. No detection runs in input, drawing, viewport or theme-change paths.
+Language-aware parser work is additional feature cost; composition shares the
+outer row loop and ANSI/typed style sequence rather than copying a highlighter.
+
+
+At 100 and 54 columns, the private terminal shows the same captured source
+excerpt below. Opened screenshots distinguish shell/Python token colors from
+plain prose and the folded scalar's ordinary YAML string style.
+
+#+begin_example
+run: |-
+  #!/bin/sh
+  # Shell comment
+  export GREETING="hello"
+python: |2+
+  import pathlib
+  def greet(name):
+ambiguous: |
+  ordinary prose stays plain
+folded: >
+  echo this keeps ordinary YAML styling
+#+end_example
+
+The retained comparison uses clean control =d9039791= and the candidate from
+=f8e14d52= with this patch, built through the retained release recipe using
+Rust 1.99.0. The candidate also contained the foreign C516 card edit, which
+changes no code. Six rotating control/candidate/A-A orders run on core 18
+with ASLR disabled and fully enabled counters at 100 and 54 columns.
+Coloured README, performance.org and the 100-block synthetic document retain
+output parity. Median instruction ratios are 0.9975 to 1.0005, within the
+parser and layout spread: this is a wash, not a rendering speed improvement.
+Their corpus hashes are
+=2385d1766901351c851f83c62cc6e72ec576bc8c73fd40ca926c9afa909e3e20=,
+=2af9d7613569c72a27aaf84bc4d9809847f69258878ceb8d4f6bc0a8cb9b6110=
+and =f7211321c73d6af85206e538e56b71d0d1a461d0bb14c12d0feb5d1109dbfaa6=.
+
+An additional size-difference probe includes source loading, plan preparation,
+background parsers and scrolling together. Its asynchronous instruction null
+varies by roughly three percent, and wall subtraction is unstable, so it
+cannot isolate or establish the added worker cost. No candidate speed claim
+is derived from that probe. The feature necessarily adds a source scan and
+inner grammar work; the affected frame comparison below is the usable UI
+cost evidence. Both comparisons completed within the first hour of this card.
+
+
+* DONE Embedded highlighting
 :PROPERTIES:
 :ID:       org:01a0ebbf-da57-737e-824f-7f9e70f7bd3a
 :ADDED:    [2026-09-28 Mon 23:00]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 17:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
-Color detected block scalars with the embedded grammar, keeping column
-positions and source lines unchanged. Add a regression test that a
-shell block is colored and an ambiguous one is not.
+The shared chunk highlighter advances outer YAML state over complete source
+rows and an inner parser over only the dedented body. Its composite checkpoints
+retain outer state, one region ordinal and optional inner state. Region exit
+resets the inner parser; sparse, reverse and rethemed requests restore it from
+the same checkpoint authority. Indentation, line endings and physical point
+remain source-owned; only body styles change. Fundamental wrapping is retained.
+
+The existing worker request stream controls preparation and publication.
+Detection starts on first demand, abandons an incomplete plan on parking, and
+retries on renewed demand. Latest epoch/theme requests collected during
+preparation are admitted before rows publish. Completed source plans survive
+later demand and theme changes; closing the channel releases the worker.
+Controlled lifecycle regressions prove these transitions without timed absence
+assertions. No new thread, receiver, UI cache or per-view syntax path is added.
+
+
+Private-terminal acceptance at 100 and 54 columns includes phone wrapping,
+search into a later Python region, scroll return, resizing both ways and
+Nord preview/cancellation. Raw editor handoff remains =+8:5=. The captured
+physical source lines remain identical at both widths:
+
+#+begin_example
+  if [ -n "$GREETING" ]; then
+    printf '%s\n' "$GREETING"
+  fi
+python: |2+
+  import pathlib
+  def greet(name):
+      # Python comment
+      print("hello", name)
+#+end_example
+
+The source scroll harness compares a large YAML corpus with active shell and
+Python scalars, hash
+=5a63708f86ea12f49106b631b81b470aca88700396f1c4b492a8d59dda6a5638=,
+using the same retained arms and six interleaved orders above. Movement parity
+passes and no sampled frames exceed 8 ms. At 100 columns, control/candidate
+median frame times are 19/19 microseconds for arrows, 20/21 for paging and
+18/19 for wheel input. At 54 columns they are 17/16.5, 18/18 and 17/16.
+Paging's candidate p95 is 27 versus 25 microseconds at 100 columns and 22
+versus 20 at 54. These are affected draw/input observations; they do not
+measure complete cold command latency or make the new parser work free.
+
+Full workspace tests, formatting and warning-free clippy pass. The composition
+allocation regression keeps its two-allocation-per-body-row ceiling beyond
+ordinary YAML plus the standalone inner parser, measured after grammar setup.
+Source text/style regressions cover CRLF, Unicode, tabs, chunk boundaries,
+adjacent scalars, sparse reverse access, theme changes and outer YAML state.
+The unrelated missing =M-x beginning-of-buffer= inventory is recorded on
+[[file:../C545/index.org][its own card]] and is not changed here.
+
 
 * COMMENT grooming
 :PROPERTIES:
@@ -105,7 +214,7 @@ Groomed 2026-10-13 against 30fcf7d5. The task and state above remain unchanged.
 
 First, register =yaml-mode= for =yaml= and =yml= in the loader, inheriting =FUNDAMENTAL_MODE='s wrapped-row behavior rather than a programming mode's clipped rows. Give its =Highlight= capability one generic =embedded_regions= query; other modes return no regions. On first syntax demand for a source revision, the existing worker builds an immutable plan of literal =|= body byte/line ranges and shell/Python/unknown syntax answers. It recognizes ordinary indentation/chomping indicators and samples at most 8 KiB of each body. Clear syntax clues win; prose, conflicting clues and a single weak word stay unknown. No source bytes are dedented, and no extension test appears outside the mode loader. The completed plan remains with that source worker for its lifetime. This first-demand whole-source scan is extra cold work on large YAML files; do not claim it is free, and measure it separately from warm scrolling.
 
-Second, extend the shared =ChunkHighlighter= to advance YAML's parse state through every line while styling only a planned body with a fresh embedded grammar state. Its saved chunk checkpoints include the outer parser and optional embedded parser/highlight state; the immutable region plan does not need checkpoint copies. A later viewport or resumed worker produces the same rows across chunk boundaries and out-of-order requests. The indentation prefix and line terminator keep their original bytes and columns; only style spans inside the scalar body change. Unknown bodies use the unchanged YAML styling. Long lines retain the existing plain-row fallback. Theme changes rebuild highlight colours without losing parser position, and a changed resource or epoch cannot publish old rows. During plan construction, poll the existing request receiver at bounded line intervals: a park, drop or newer epoch aborts the partial plan, and the newest admitted demand retries it. Do not add another result receiver, job or UI wait for detection.
+Second, extend the shared =ChunkHighlighter= to advance YAML's parse state through every line while styling only a planned body with a fresh embedded grammar state. Its saved chunk checkpoints include the outer parser and optional embedded parser/highlight state; the immutable region plan does not need checkpoint copies. A later viewport or resumed worker produces the same rows across chunk boundaries and out-of-order requests. The indentation prefix and line terminator keep their original bytes and columns; only style spans inside the scalar body change. Unknown bodies use plain-text styling inside the scalar, as the card requests; YAML outside it keeps its existing colours. Long lines retain the existing plain-row fallback. Theme changes rebuild highlight colours without losing parser position, and a changed resource or epoch cannot publish old rows. During plan construction, poll the existing request receiver at bounded line intervals: a park, drop or newer epoch aborts the partial plan, and the newest admitted demand retries it. Do not add another result receiver, job or UI wait for detection.
 
 Allowed implementation route: [[file-rev:30fcf7d5:src/mode.rs][mode loader and Highlight trait]], [[file-rev:30fcf7d5:src/tui/source_view/highlight.rs][shared chunk highlighter]], [[file-rev:30fcf7d5:src/tui/source_view.rs][worker setup/admission]], focused tests, [[file-rev:30fcf7d5:README.md][README]] and [[file-rev:30fcf7d5:docs/context/source-view.org][source-view context]]. Keep the original task bodies and gate above until activation.
 

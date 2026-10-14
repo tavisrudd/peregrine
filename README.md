@@ -413,7 +413,8 @@ The MIME types, each mapped by the mode loader to the major mode a file of that
 kind gets: `text/x-org`, `text/org`, `text/markdown`, `text/x-markdown`,
 `text/plain`, and the source types `text/x-rust`, `text/x-python`,
 `text/javascript`, `text/typescript`, `text/x-go`, `application/json`,
-`application/toml` and `text/x-emacs-lisp`, with a few aliases; parameters such
+`application/toml`, `application/yaml`, `text/yaml` and `text/x-emacs-lisp`,
+with a few aliases; parameters such
 as `; charset=utf-8` are ignored. The short names are each mode's name without
 `-mode` (`org`, `markdown`, `text`, `rust`, `python`, `emacs-lisp`) and every file
 extension the mode loader maps to a mode (`md`, `txt`, `rs`, `py`, `ts`), in any
@@ -1814,6 +1815,13 @@ with a literal backslash; the final row has no marker and can use the full width
 paging and the wheel move through display rows. Search, clicks and marks retain positions
 in the original source line when the window resizes. Programming modes keep clipped lines,
 and CLI output keeps its existing layout.
+
+YAML (`.yaml` and `.yml`) uses `yaml-mode` and keeps wrapped source rows.
+Literal `|` scalars color clear shell or Python bodies in that language, retaining
+indentation and original source positions. Detection samples at most 8 KiB per
+body on the source worker. Ambiguous or mixed bodies use plain text; folded `>`
+scalars keep ordinary YAML styling. YAML outside a literal body keeps its own
+colors. Quoted values and comments do not introduce embedded blocks.
 
 | Key                 | Action                                                                                          |
 |---------------------|-------------------------------------------------------------------------------------------------|

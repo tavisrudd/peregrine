@@ -780,9 +780,9 @@ struct WorkerSetup {
     full_eligible: bool,
     viewport_only: bool,
     typed_eligible: bool,
-    /// The bat syntax the mode names, if bat should not pick it from the
-    /// path.
-    syntax: Option<&'static str>,
+    /// The mode supplies text facts; this worker owns their preparation and
+    /// the single syntax parser/checkpoint lifetime.
+    highlight: &'static dyn crate::mode::Highlight,
     /// The syntax colours the view shows: the active theme's when the view
     /// was made or last restyled.
     syntax_theme: Option<SyntaxTheme>,
@@ -829,7 +829,7 @@ fn highlight_worker(
         full_eligible,
         mut viewport_only,
         typed_eligible,
-        syntax,
+        highlight,
         mut syntax_theme,
     } = setup;
     let mut epoch = 0;
@@ -869,7 +869,7 @@ fn highlight_worker(
         .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
     let mut highlighter = match &assets {
         Ok(assets) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            assets.highlighter(&source, &path, syntax, syntax_theme)
+            assets.highlighter(&source, &path, highlight.syntax(), syntax_theme)
         }))
         .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned())),
         Err(error) => Err(error.clone()),
@@ -880,8 +880,14 @@ fn highlight_worker(
     let mut pass_enabled = full_eligible && !viewport_only;
     let mut full_next = if pass_enabled { 0 } else { chunk_count };
     let mut full_reported = !pass_enabled;
+    let mut regions_prepared = false;
+    // Detector polling coalesces into the same request stream. It does not
+    // consume a request without leaving it for ordinary epoch/theme admission.
+    let mut pending = None;
     loop {
-        let message = if queue.is_empty() && full_reported {
+        let message = if pending.is_some() {
+            pending.take()
+        } else if queue.is_empty() && full_reported {
             match requests.recv() {
                 Ok(message) => Some(message),
                 Err(_) => return,
@@ -957,6 +963,53 @@ fn highlight_worker(
             }
             continue;
         };
+        if !regions_prepared {
+            let mut disconnected = false;
+            let mut cancelled = || {
+                loop {
+                    match requests.try_recv() {
+                        Ok(request) => pending = Some(request),
+                        Err(mpsc::TryRecvError::Empty) => break,
+                        Err(mpsc::TryRecvError::Disconnected) => {
+                            disconnected = true;
+                            break;
+                        }
+                    }
+                }
+                disconnected
+                    || pending
+                        .as_ref()
+                        .is_some_and(|request| request.chunks.is_empty() && !request.full_pass)
+            };
+            let plan = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                highlight.embedded_regions(&source, &mut cancelled)
+            }));
+            // Collect a request that arrived after the detector's final
+            // poll before any old-demand chunk can be published.
+            cancelled();
+            if disconnected {
+                return;
+            }
+            match plan {
+                Ok(Some(regions)) => {
+                    regions_prepared = true;
+                    if let Err(error) = active.set_embedded_regions(regions) {
+                        broken = Some(error);
+                    }
+                }
+                Ok(None) => continue,
+                Err(_) => {
+                    regions_prepared = true;
+                    broken =
+                        Some("Embedded syntax detection failed; showing plain text".to_owned());
+                }
+            }
+            // A request collected during detection goes through the usual
+            // admission before any row can be published for the old demand.
+            if pending.is_some() || broken.is_some() {
+                continue;
+            }
+        }
         // One unit of work: a queued chunk that starts at a checkpoint, else
         // one chunk of progress toward the nearest queued chunk, else one
         // chunk of the full pass.
@@ -1788,7 +1841,7 @@ impl SourceView {
             full_eligible,
             viewport_only: picker.is_some(),
             typed_eligible,
-            syntax: major_mode.highlight().syntax(),
+            highlight: major_mode.highlight(),
             syntax_theme: faces::settings().syntax_theme,
         };
         let worker_setup = Box::new(setup.clone());
@@ -6726,6 +6779,9 @@ pub(super) struct XrefContext {
 }
 
 #[cfg(test)]
+mod embedded_tests;
+
+#[cfg(test)]
 mod tests {
     use super::super::motion::half_page;
     use super::super::preview::PreviewOptions;
@@ -8218,7 +8274,7 @@ mod tests {
             full_eligible: true,
             viewport_only: true,
             typed_eligible: true,
-            syntax: None,
+            highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
             syntax_theme: None,
         };
         let offsets: Vec<_> = (0..12).collect();
@@ -8465,7 +8521,7 @@ mod tests {
             full_eligible: true,
             viewport_only: false,
             typed_eligible: true,
-            syntax: None,
+            highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
             syntax_theme: None,
         };
         request_tx
@@ -9026,7 +9082,7 @@ mod tests {
             full_eligible: true,
             viewport_only: false,
             typed_eligible: true,
-            syntax: None,
+            highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
             syntax_theme: None,
         };
         request_tx

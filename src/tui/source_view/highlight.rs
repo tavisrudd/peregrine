@@ -9,6 +9,7 @@
 
 use std::{
     fmt::Write as _,
+    ops::Range,
     path::Path,
     sync::{Mutex, OnceLock},
 };
@@ -163,23 +164,54 @@ pub(super) struct ChunkHighlighter<'a> {
     chunk: usize,
     syntax_set: &'a SyntaxSet,
     highlighter: Highlighter<'a>,
+    plain_style: Style,
+    embedded_regions: Vec<EmbeddedPlan<'a>>,
     /// `checkpoints[k]` is the state at the first line of chunk
     /// `k * stride`. The stride grows with the file so their count stays
     /// at most [`MAX_CHECKPOINTS`]: memory is bounded, and a chunk costs at
     /// most `stride - 1` extra chunks of parsing.
-    checkpoints: Vec<(ParseState, HighlightState)>,
+    checkpoints: Vec<ParserState>,
     stride: usize,
     /// Chunks parsed from the top so far.
     parsed: usize,
     /// The state at source line `.0`, where the last call stopped, so
     /// consecutive chunks never go back to a checkpoint.
-    cursor: Option<(usize, ParseState, HighlightState)>,
+    cursor: Option<(usize, ParserState)>,
     /// Lines run through the parser so far, for tests of the checkpoints.
     parsed_lines: usize,
 }
 
+#[derive(Clone)]
+struct EmbeddedPlan<'a> {
+    lines: Range<usize>,
+    indent: usize,
+    syntax: &'a SyntaxReference,
+}
+
+#[derive(Clone)]
+struct EmbeddedState {
+    parse: ParseState,
+    highlight: HighlightState,
+}
+
+#[derive(Clone)]
+struct ParserState {
+    base_parse: ParseState,
+    base_highlight: HighlightState,
+    region: usize,
+    embedded: Option<EmbeddedState>,
+}
+
 /// Saved syntect states per file (each is a few KiB).
 const MAX_CHECKPOINTS: usize = 256;
+
+fn leading_indent(line: &str, limit: usize) -> usize {
+    line.as_bytes()
+        .iter()
+        .take(limit)
+        .take_while(|byte| matches!(**byte, b' ' | b'\t'))
+        .count()
+}
 
 impl<'a> ChunkHighlighter<'a> {
     fn new(
@@ -200,10 +232,17 @@ impl<'a> ChunkHighlighter<'a> {
             );
         }
         let highlighter = Highlighter::new(theme);
-        let start = (
-            ParseState::new(syntax),
-            HighlightState::new(&highlighter, ScopeStack::new()),
-        );
+        let plain_style = Style {
+            foreground: theme.settings.foreground.unwrap_or(Color::BLACK),
+            background: theme.settings.background.unwrap_or(Color::WHITE),
+            font_style: FontStyle::empty(),
+        };
+        let start = ParserState {
+            base_parse: ParseState::new(syntax),
+            base_highlight: HighlightState::new(&highlighter, ScopeStack::new()),
+            region: 0,
+            embedded: None,
+        };
         let chunk = super::CHUNK;
         let stride = line_starts
             .len()
@@ -216,6 +255,8 @@ impl<'a> ChunkHighlighter<'a> {
             chunk,
             syntax_set,
             highlighter,
+            plain_style,
+            embedded_regions: Vec::new(),
             checkpoints: vec![start],
             stride,
             parsed: 0,
@@ -224,21 +265,68 @@ impl<'a> ChunkHighlighter<'a> {
         }
     }
 
+    /// Install immutable embedded-language regions before any chunk has been
+    /// parsed. Each region uses zero-based, half-open source line numbers.
+    pub(super) fn set_embedded_regions(
+        &mut self,
+        regions: Vec<crate::mode::EmbeddedRegion>,
+    ) -> Result<(), String> {
+        if self.parsed_lines != 0 || self.cursor.is_some() || self.checkpoints.len() != 1 {
+            return Err("embedded regions must be set before highlighting".to_owned());
+        }
+        let mut plans = Vec::with_capacity(regions.len());
+        let mut previous_end = 0;
+        for region in regions {
+            if region.lines.start >= region.lines.end
+                || region.lines.end > self.line_starts.len()
+                || region.lines.start < previous_end
+            {
+                return Err("embedded regions must be ordered, nonempty and in range".to_owned());
+            }
+            previous_end = region.lines.end;
+            let syntax = match region.syntax {
+                Some(token) => self
+                    .syntax_set
+                    .find_syntax_by_token(token)
+                    .ok_or_else(|| format!("unknown embedded syntax {token:?}"))?,
+                None => self.syntax_set.find_syntax_plain_text(),
+            };
+            plans.push(EmbeddedPlan {
+                lines: region.lines,
+                indent: region.indent,
+                syntax,
+            });
+        }
+        self.embedded_regions = plans;
+        Ok(())
+    }
+
     /// Highlights with `theme` from now on. The parse so far stands: each
     /// checkpoint keeps its parse state and scope stack, and only its
     /// highlight state is rebuilt for the new colours, so no line is parsed
     /// again.
     pub(super) fn retheme(&mut self, theme: &'a Theme) {
         self.highlighter = Highlighter::new(theme);
+        self.plain_style = Style {
+            foreground: theme.settings.foreground.unwrap_or(Color::BLACK),
+            background: theme.settings.background.unwrap_or(Color::WHITE),
+            font_style: FontStyle::empty(),
+        };
         let highlighter = &self.highlighter;
         let rebuild = |state: &mut HighlightState| {
             *state = HighlightState::new(highlighter, state.path.clone());
         };
-        for (_, state) in &mut self.checkpoints {
-            rebuild(state);
+        for checkpoint in &mut self.checkpoints {
+            rebuild(&mut checkpoint.base_highlight);
+            if let Some(embedded) = &mut checkpoint.embedded {
+                rebuild(&mut embedded.highlight);
+            }
         }
-        if let Some((_, _, state)) = &mut self.cursor {
-            rebuild(state);
+        if let Some((_, state)) = &mut self.cursor {
+            rebuild(&mut state.base_highlight);
+            if let Some(embedded) = &mut state.embedded {
+                rebuild(&mut embedded.highlight);
+            }
         }
     }
 
@@ -266,58 +354,139 @@ impl<'a> ChunkHighlighter<'a> {
     fn run_rows(
         &mut self,
         rows: std::ops::Range<usize>,
-        parse: &mut ParseState,
-        state: &mut HighlightState,
+        state: &mut ParserState,
         mut each: impl FnMut(&str, &[(Style, &str)], bool),
     ) -> Result<(), String> {
+        let has_embedded_regions = !self.embedded_regions.is_empty();
         for index in rows {
+            let embedded = if has_embedded_regions {
+                while self
+                    .embedded_regions
+                    .get(state.region)
+                    .is_some_and(|region| region.lines.end <= index)
+                {
+                    state.region += 1;
+                    state.embedded = None;
+                }
+                self.embedded_regions
+                    .get(state.region)
+                    .filter(|region| region.lines.contains(&index))
+                    .cloned()
+            } else {
+                None
+            };
+            if let Some(region) = embedded.as_ref() {
+                if state.embedded.is_none() {
+                    state.embedded = Some(EmbeddedState {
+                        parse: ParseState::new(region.syntax),
+                        highlight: HighlightState::new(&self.highlighter, ScopeStack::new()),
+                    });
+                }
+            }
+
             let line = self.line(index);
             let too_long = line.len() > LONG_LINE;
             let for_highlighting = if too_long { "\n" } else { &line };
             self.parsed_lines += 1;
-            let ops = parse
+            let ops = state
+                .base_parse
                 .parse_line(for_highlighting, self.syntax_set)
                 .map_err(|error| error.to_string())?;
-            let mut regions: Vec<(Style, &str)> =
-                HighlightIterator::new(state, &ops, for_highlighting, &self.highlighter).collect();
+            let mut base: Vec<(Style, &str)> = HighlightIterator::new(
+                &mut state.base_highlight,
+                &ops,
+                for_highlighting,
+                &self.highlighter,
+            )
+            .collect();
             if too_long {
-                if let Some(first) = regions.first_mut() {
+                if let Some(first) = base.first_mut() {
                     first.1 = &line;
                 }
             }
-            each(&line, &regions, too_long);
-            let next = index + 1;
-            let complete = if next == self.line_starts.len() {
-                next.div_ceil(self.chunk)
-            } else {
-                next / self.chunk
-            };
-            self.parsed = self.parsed.max(complete);
-            if next.is_multiple_of(self.chunk) {
-                let chunk = next / self.chunk;
-                if chunk.is_multiple_of(self.stride)
-                    && chunk / self.stride == self.checkpoints.len()
-                    && chunk < self.chunk_count()
-                {
-                    self.checkpoints.push((parse.clone(), state.clone()));
+
+            if let Some(region) = embedded {
+                let indent = leading_indent(&line, region.indent);
+                let body = &line[indent..];
+                let embedded_input = if too_long { "\n" } else { body };
+                let embedded_state = state
+                    .embedded
+                    .as_mut()
+                    .expect("active embedded region has parser state");
+                let ops = embedded_state
+                    .parse
+                    .parse_line(embedded_input, self.syntax_set)
+                    .map_err(|error| error.to_string())?;
+                let inner = HighlightIterator::new(
+                    &mut embedded_state.highlight,
+                    &ops,
+                    embedded_input,
+                    &self.highlighter,
+                );
+                let mut remaining = indent;
+                let mut keep = 0;
+                while keep < base.len() && remaining > 0 {
+                    let segment = base[keep].1;
+                    let prefix_len = remaining.min(segment.len());
+                    if !segment.is_char_boundary(prefix_len) {
+                        return Err("embedded indentation splits a source character".to_owned());
+                    }
+                    remaining -= prefix_len;
+                    if prefix_len < segment.len() {
+                        base[keep].1 = &segment[..prefix_len];
+                        if prefix_len > 0 {
+                            keep += 1;
+                        }
+                        break;
+                    }
+                    keep += 1;
                 }
+                base.truncate(keep);
+                if too_long {
+                    for _ in inner {}
+                    if !body.is_empty() {
+                        base.push((self.plain_style, body));
+                    }
+                } else {
+                    base.extend(inner);
+                }
+                each(&line, &base, too_long);
+            } else {
+                each(&line, &base, too_long);
             }
+            self.finish_row(index, state);
         }
         Ok(())
     }
 
-    fn state_at(&mut self, first: usize) -> Result<(ParseState, HighlightState), String> {
+    fn finish_row(&mut self, index: usize, state: &ParserState) {
+        let next = index + 1;
+        let complete = if next == self.line_starts.len() {
+            next.div_ceil(self.chunk)
+        } else {
+            next / self.chunk
+        };
+        self.parsed = self.parsed.max(complete);
+        if next.is_multiple_of(self.chunk) {
+            let chunk = next / self.chunk;
+            if chunk.is_multiple_of(self.stride)
+                && chunk / self.stride == self.checkpoints.len()
+                && chunk < self.chunk_count()
+            {
+                self.checkpoints.push(state.clone());
+            }
+        }
+    }
+
+    fn state_at(&mut self, first: usize) -> Result<ParserState, String> {
         let saved = (first / self.chunk / self.stride).min(self.checkpoints.len() - 1);
         let checkpoint = saved * self.stride * self.chunk;
-        let (at, mut parse, mut state) = match self.cursor.take() {
-            Some((at, parse, state)) if checkpoint <= at && at <= first => (at, parse, state),
-            _ => {
-                let (parse, state) = self.checkpoints[saved].clone();
-                (checkpoint, parse, state)
-            }
+        let (at, mut state) = match self.cursor.take() {
+            Some((at, state)) if checkpoint <= at && at <= first => (at, state),
+            _ => (checkpoint, self.checkpoints[saved].clone()),
         };
-        self.run_rows(at..first, &mut parse, &mut state, |_, _, _| {})?;
-        Ok((parse, state))
+        self.run_rows(at..first, &mut state, |_, _, _| {})?;
+        Ok(state)
     }
 
     /// Emit only the requested offsets of one chunk. Parsing stops after
@@ -340,7 +509,7 @@ impl<'a> ChunkHighlighter<'a> {
             });
         };
         let end = offsets.last().copied().unwrap() + 1;
-        let (mut parse, mut state) = self.state_at(first + start)?;
+        let mut state = self.state_at(first + start)?;
         if let Some(typed) = &mut typed {
             for _ in 0..start {
                 typed.skip_row();
@@ -350,7 +519,6 @@ impl<'a> ChunkHighlighter<'a> {
         let mut offset = start;
         self.run_rows(
             first + start..first + end,
-            &mut parse,
             &mut state,
             |line, regions, too_long| {
                 if wanted.peek() == Some(&offset) {
@@ -365,7 +533,7 @@ impl<'a> ChunkHighlighter<'a> {
                 offset += 1;
             },
         )?;
-        self.cursor = Some((first + end, parse, state));
+        self.cursor = Some((first + end, state));
         Ok(HighlightedChunk {
             rows: output,
             typed: typed.map(TypedChunkBuilder::finish),
@@ -411,26 +579,21 @@ impl<'a> ChunkHighlighter<'a> {
         let start = self
             .cursor
             .as_ref()
-            .map(|(at, _, _)| *at)
+            .map(|(at, _)| *at)
             .filter(|at| !rows && first <= *at && *at < last)
             .unwrap_or(first);
-        let (mut parse, mut state) = self.state_at(start)?;
+        let mut state = self.state_at(start)?;
         let mut output = rows.then(|| Vec::with_capacity(last - first));
         let mut typed = (rows && typed).then(|| TypedChunkBuilder::new(last - first));
-        self.run_rows(
-            start..last,
-            &mut parse,
-            &mut state,
-            |line, regions, too_long| {
-                if let Some(output) = &mut output {
-                    output.push(bat_row(regions));
-                }
-                if let Some(typed) = &mut typed {
-                    typed.push_line(line, regions, too_long);
-                }
-            },
-        )?;
-        self.cursor = Some((last, parse, state));
+        self.run_rows(start..last, &mut state, |line, regions, too_long| {
+            if let Some(output) = &mut output {
+                output.push(bat_row(regions));
+            }
+            if let Some(typed) = &mut typed {
+                typed.push_line(line, regions, too_long);
+            }
+        })?;
+        self.cursor = Some((last, state));
         Ok(output.map(|rows| HighlightedChunk {
             rows,
             typed: typed.map(TypedChunkBuilder::finish),
@@ -617,6 +780,44 @@ mod tests {
         chunks.into_iter().flatten().flatten().collect()
     }
 
+    fn embedded_chunked_rows(
+        source: &[u8],
+        path: &Path,
+        regions: Vec<crate::mode::EmbeddedRegion>,
+        order: &[usize],
+    ) -> Vec<String> {
+        let assets = Assets::load();
+        let mut highlighter = assets.highlighter(source, path, None, None).unwrap();
+        highlighter.set_embedded_regions(regions).unwrap();
+        let mut chunks = vec![None; highlighter.chunk_count()];
+        let count = chunks.len();
+        for &chunk in order.iter().filter(|chunk| **chunk < count) {
+            while highlighter.reachable() <= chunk {
+                let next = highlighter.reachable() - 1;
+                highlighter.highlight(next, false, false).unwrap();
+            }
+            chunks[chunk] = Some(
+                highlighter
+                    .highlight(chunk, true, false)
+                    .unwrap()
+                    .unwrap()
+                    .rows,
+            );
+        }
+        for (chunk, rows) in chunks.iter_mut().enumerate() {
+            if rows.is_none() {
+                *rows = Some(
+                    highlighter
+                        .highlight(chunk, true, false)
+                        .unwrap()
+                        .unwrap()
+                        .rows,
+                );
+            }
+        }
+        chunks.into_iter().flatten().flatten().collect()
+    }
+
     #[test]
     fn partial_context_progress_uses_the_nearest_saved_state() {
         let source: String = (0..1200).map(|i| format!("fn f{i}() {{}}\n")).collect();
@@ -747,6 +948,240 @@ mod tests {
                 path.display()
             );
         }
+    }
+
+    #[test]
+    fn embedded_shell_regions_keep_yaml_and_source_text_intact() {
+        let source =
+            b"run: |\n  # shell comment\n  echo \"$HOME\"\n  printf '%s\\n' done\nafter: true\n";
+        let path = Path::new("block.yaml");
+        let expected = bat_rows(source, path);
+        let embedded = embedded_chunked_rows(
+            source,
+            path,
+            vec![crate::mode::EmbeddedRegion {
+                lines: 1..4,
+                indent: 2,
+                syntax: Some("sh"),
+            }],
+            &[],
+        );
+        assert_eq!(embedded.len(), expected.len());
+        assert_eq!(embedded[0], expected[0], "the YAML header keeps its style");
+        assert_eq!(embedded[4], expected[4], "the YAML body resumes afterward");
+        assert_eq!(
+            embedded
+                .iter()
+                .map(|row| ov_text::strip_ansi(row))
+                .collect::<Vec<_>>(),
+            expected
+                .iter()
+                .map(|row| ov_text::strip_ansi(row))
+                .collect::<Vec<_>>(),
+            "syntax composition preserves every source byte"
+        );
+        assert_ne!(
+            embedded[1], expected[1],
+            "shell comments replace scalar color"
+        );
+        assert_ne!(
+            embedded[2], expected[2],
+            "shell syntax applies to each body row"
+        );
+        assert_eq!(embedded[4], expected[4], "the adjacent scalar stays YAML");
+
+        let assets = Assets::load();
+        let mut typed = assets.highlighter(source, path, None, None).unwrap();
+        typed
+            .set_embedded_regions(vec![crate::mode::EmbeddedRegion {
+                lines: 1..4,
+                indent: 2,
+                syntax: Some("sh"),
+            }])
+            .unwrap();
+        let typed = typed
+            .highlight_visible(0, &[1, 2, 3], true)
+            .unwrap()
+            .typed
+            .unwrap();
+        assert!(!typed.row(1).unwrap().runs.is_empty());
+        assert!(!typed.row(2).unwrap().runs.is_empty());
+        assert!(!typed.row(3).unwrap().runs.is_empty());
+    }
+
+    #[test]
+    fn embedded_state_survives_chunk_boundaries_and_out_of_order_requests() {
+        let mut source = String::new();
+        for index in 0..super::super::CHUNK - 2 {
+            writeln!(source, "before_{index}: value").unwrap();
+        }
+        source.push_str("run: |\n  # shell comment\n  cat <<'EOF'\n  body\n  EOF\nafter: true\n");
+        let path = Path::new("block.yaml");
+        let first = super::super::CHUNK - 1;
+        let regions = vec![crate::mode::EmbeddedRegion {
+            lines: first..first + 4,
+            indent: 2,
+            syntax: Some("sh"),
+        }];
+        let ordered = embedded_chunked_rows(source.as_bytes(), path, regions.clone(), &[]);
+        let sparse = embedded_chunked_rows(source.as_bytes(), path, regions, &[3, 1, 0, 2]);
+        assert_eq!(sparse, ordered);
+        let base = bat_rows(source.as_bytes(), path);
+        assert_eq!(ordered[first - 1], base[first - 1]);
+        assert_eq!(ordered[first + 4], base[first + 4]);
+        assert_ne!(ordered[first], base[first]);
+    }
+
+    #[test]
+    fn embedded_sparse_checkpoints_survive_retheme_and_far_first_access() {
+        let source = format!(
+            "run: |\n{}",
+            (0..super::super::CHUNK * 24)
+                .map(|line| format!("  # shell comment {line}\n"))
+                .collect::<String>()
+        );
+        let path = Path::new("block.yaml");
+        let region = crate::mode::EmbeddedRegion {
+            lines: 1..super::super::CHUNK * 24 + 1,
+            indent: 2,
+            syntax: Some("sh"),
+        };
+        let assets = Assets::load();
+        let (themes, problems) =
+            crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+        assert!(problems.is_empty());
+        let nord = themes.themes["nord"].settings.syntax_theme;
+        let theme_assets = Assets::load();
+
+        let mut dense = assets
+            .highlighter(source.as_bytes(), path, None, None)
+            .unwrap();
+        dense.set_embedded_regions(vec![region.clone()]).unwrap();
+        dense.retheme(theme_assets.theme(nord));
+        let expected: Vec<_> = (0..dense.chunk_count())
+            .map(|chunk| dense.highlight(chunk, true, false).unwrap().unwrap().rows)
+            .collect();
+
+        let mut sparse = assets
+            .highlighter(source.as_bytes(), path, None, None)
+            .unwrap()
+            .with_max_checkpoints(4);
+        sparse.set_embedded_regions(vec![region]).unwrap();
+        while sparse.reachable() <= 20 {
+            let next = sparse.reachable() - 1;
+            sparse.highlight(next, false, false).unwrap();
+        }
+        sparse.retheme(theme_assets.theme(nord));
+        for chunk in [20, 1, 17, 0, 23, 4] {
+            while sparse.reachable() <= chunk {
+                let next = sparse.reachable() - 1;
+                sparse.highlight(next, false, false).unwrap();
+            }
+            let rows = sparse.highlight(chunk, true, false).unwrap().unwrap().rows;
+            assert_eq!(rows, expected[chunk], "chunk {chunk}");
+        }
+        assert!(sparse.checkpoints.len() <= 4);
+    }
+
+    #[test]
+    fn embedded_unknown_syntax_uses_plain_body_style() {
+        let source = b"run: |\n  ambiguous words\nafter: true\n";
+        let path = Path::new("block.yaml");
+        let base = bat_rows(source, path);
+        let plain = embedded_chunked_rows(
+            source,
+            path,
+            vec![crate::mode::EmbeddedRegion {
+                lines: 1..2,
+                indent: 2,
+                syntax: None,
+            }],
+            &[],
+        );
+        assert_eq!(
+            ov_text::strip_ansi(&plain[1]),
+            ov_text::strip_ansi(&base[1])
+        );
+        assert_ne!(
+            plain[1], base[1],
+            "unknown scalar bodies are not YAML strings"
+        );
+    }
+
+    #[test]
+    fn embedded_python_preserves_tabs_unicode_and_crlf() {
+        let source = "code: |\r\n\tprint(\"café\")\r\n\tvalue = 2\r\nafter: yes\r\n";
+        let path = Path::new("block.yaml");
+        let rows = embedded_chunked_rows(
+            source.as_bytes(),
+            path,
+            vec![crate::mode::EmbeddedRegion {
+                lines: 1..3,
+                indent: 1,
+                syntax: Some("python"),
+            }],
+            &[],
+        );
+        assert_eq!(
+            rows.iter()
+                .map(|row| ov_text::strip_ansi(row))
+                .collect::<Vec<_>>(),
+            bat_rows(source.as_bytes(), path)
+                .iter()
+                .map(|row| ov_text::strip_ansi(row))
+                .collect::<Vec<_>>()
+        );
+        assert_ne!(rows[1], rows[2]);
+    }
+
+    #[test]
+    fn embedded_chunk_styling_has_a_bounded_allocation_delta() {
+        const REGION_ROWS: usize = 6;
+        let source = b"run: |\n  echo first\n  echo second\n  echo third\n  echo fourth\n  echo fifth\n  echo sixth\nafter: true\n";
+        let path = Path::new("block.yaml");
+        let assets = Assets::load();
+        let mut ordinary = assets.highlighter(source, path, None, None).unwrap();
+        let mut embedded = assets.highlighter(source, path, None, None).unwrap();
+        let shell_source =
+            b"echo first\necho second\necho third\necho fourth\necho fifth\necho sixth\n";
+        let mut standalone = assets
+            .highlighter(shell_source, Path::new("body.sh"), Some("sh"), None)
+            .unwrap();
+        embedded
+            .set_embedded_regions(vec![crate::mode::EmbeddedRegion {
+                lines: 1..1 + REGION_ROWS,
+                indent: 2,
+                syntax: Some("sh"),
+            }])
+            .unwrap();
+
+        // The syntax parsers compile their regular expressions lazily on the
+        // first pass. Warm the actual YAML and embedded-language paths before
+        // measuring repeated chunk rebuilds from their initial checkpoints.
+        ordinary.highlight(0, true, false).unwrap();
+        embedded.highlight(0, true, false).unwrap();
+        standalone.highlight(0, true, false).unwrap();
+
+        let (_, ordinary_allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..3 {
+                ordinary.highlight(0, true, false).unwrap();
+            }
+        });
+        let (_, embedded_allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..3 {
+                embedded.highlight(0, true, false).unwrap();
+            }
+        });
+        let (_, standalone_allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..3 {
+                standalone.highlight(0, true, false).unwrap();
+            }
+        });
+        assert!(
+            embedded_allocations
+                <= ordinary_allocations + standalone_allocations + (REGION_ROWS * 2 * 3) as u64,
+            "composed allocations {embedded_allocations}; ordinary YAML {ordinary_allocations}; standalone shell {standalone_allocations}"
+        );
     }
 
     #[test]

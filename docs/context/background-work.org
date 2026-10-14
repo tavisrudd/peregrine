@@ -29,6 +29,14 @@ and mark preparation retain a local fold delta against their captured baseline.
 They cannot publish that delta before validated physical placement and lease
 return; cancelled or rejected prepared results publish nothing.
 
+Mode-provided embedded-syntax facts are prepared on the existing source syntax
+thread, not on a new job or receiver. One worker-owned source plan and composite
+parser checkpoints share that thread's lifetime. Detection polls the existing
+request receiver, retaining the newest request for normal epoch/theme admission;
+park and disconnect revoke incomplete work. Completed source facts remain valid
+across viewport and theme changes. Immutable row publication and attached-window
+demand remain SourceService-owned.
+
 A disconnected render stage releases its pending projection and reports failure.
 It retains the buffer command already admitted before preparation and unrelated
 peer fold/drawer edits, rather than restoring the window's old whole snapshot.

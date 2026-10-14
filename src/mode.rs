@@ -14,6 +14,7 @@
 //! asks the buffer's mode.
 
 pub(crate) mod runtime;
+mod yaml;
 
 /// Tracked Org selection for the explicit link-maintenance command.
 pub(crate) const ORG_FILE_GLOB: &str = "*.org";
@@ -34,6 +35,7 @@ use crate::xref::{
 use std::{
     borrow::Cow,
     fmt, io,
+    ops::Range,
     path::{Path, PathBuf},
 };
 
@@ -664,6 +666,16 @@ impl RowProjection for WrappedRows {
 /// How the source view's highlight worker treats a mode's text. bat picks
 /// the syntax from the path unless the mode names one.
 pub(crate) trait Highlight: Sync {
+    /// Immutable source-line facts prepared on the syntax worker. Returning
+    /// None abandons a partial plan when `cancelled()` returns true.
+    fn embedded_regions(
+        &self,
+        _source: &[u8],
+        _cancelled: &mut dyn FnMut() -> bool,
+    ) -> Option<Vec<EmbeddedRegion>> {
+        Some(Vec::new())
+    }
+
     /// Whether a file of at most 512 KiB gets the whole-file syntax pass.
     fn full_pass(&self) -> bool {
         false
@@ -678,6 +690,13 @@ pub(crate) trait Highlight: Sync {
     fn syntax(&self) -> Option<&'static str> {
         None
     }
+}
+
+#[derive(Clone)]
+pub(crate) struct EmbeddedRegion {
+    pub(crate) lines: Range<usize>,
+    pub(crate) indent: usize,
+    pub(crate) syntax: Option<&'static str>,
 }
 
 struct DefaultHighlight;
@@ -1047,6 +1066,15 @@ pub(crate) static TEXT_MODE: MajorMode = MajorMode {
     label: "Text",
     doc: Some("Raw text, as prose"),
     parent: Some(&FUNDAMENTAL_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static YAML_MODE: MajorMode = MajorMode {
+    name: Name::core("yaml-mode"),
+    label: "YAML",
+    doc: Some("YAML source with embedded literal-block highlighting"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    highlight: Some(&yaml::YamlHighlight),
     ..MajorMode::BASE
 };
 
@@ -1533,6 +1561,7 @@ pub(crate) const COMMAND_BINDINGS: &[(&str, Command)] = &[("x d", OPEN_DIRECTORY
 pub(crate) static MODES: &[&MajorMode] = &[
     &FUNDAMENTAL_MODE,
     &TEXT_MODE,
+    &YAML_MODE,
     &ORG_MODE,
     &MARKDOWN_MODE,
     &PROG_MODE,
@@ -1604,6 +1633,8 @@ static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Extension("md"), &MARKDOWN_MODE),
     (Pattern::Extension("markdown"), &MARKDOWN_MODE),
     (Pattern::Extension("txt"), &TEXT_MODE),
+    (Pattern::Extension("yaml"), &YAML_MODE),
+    (Pattern::Extension("yml"), &YAML_MODE),
     (Pattern::Extension("rs"), &RUST_MODE),
     (Pattern::Extension("py"), &PYTHON_MODE),
     (Pattern::Extension("js"), &JS_MODE),
@@ -1740,6 +1771,10 @@ static MIME_TYPES: &[(&str, &MajorMode)] = &[
     ("text/markdown", &MARKDOWN_MODE),
     ("text/x-markdown", &MARKDOWN_MODE),
     ("text/plain", &TEXT_MODE),
+    ("application/yaml", &YAML_MODE),
+    ("application/x-yaml", &YAML_MODE),
+    ("text/yaml", &YAML_MODE),
+    ("text/x-yaml", &YAML_MODE),
     ("text/x-rust", &RUST_MODE),
     ("text/rust", &RUST_MODE),
     ("text/x-python", &PYTHON_MODE),
@@ -1995,6 +2030,8 @@ mod tests {
             ("README.md", &MARKDOWN_MODE),
             ("notes.markdown", &MARKDOWN_MODE),
             ("notes.txt", &TEXT_MODE),
+            ("config.yaml", &YAML_MODE),
+            ("config.YML", &YAML_MODE),
             ("src/main.rs", &RUST_MODE),
             ("tool.py", &PYTHON_MODE),
             ("app.js", &JS_MODE),
@@ -2019,6 +2056,19 @@ mod tests {
         ] {
             assert_eq!(mode_for(Path::new(path)), mode, "{path}");
         }
+    }
+
+    #[test]
+    fn yaml_retains_fundamental_wrapping_and_exposes_literal_regions() {
+        assert!(YAML_MODE.derives_from(&FUNDAMENTAL_MODE));
+        assert!(YAML_MODE.row_projection().wrap());
+        let regions = YAML_MODE
+            .highlight()
+            .embedded_regions(b"run: |\n  echo hello\n", &mut || false)
+            .unwrap();
+        assert_eq!(regions.len(), 1);
+        assert_eq!(regions[0].lines, 1..2);
+        assert_eq!(regions[0].syntax, Some("sh"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 #+title: Source view
-#+routes: src/tui/source_view* src/source_outline* src/resource.rs
+#+routes: src/tui/source_view* src/source_outline* src/resource.rs src/mode/yaml.rs
 
 This document covers source views, their tree-sitter outlines and the buffer
 interpretation's shared highlight service. Read it before any change under
@@ -174,6 +174,36 @@ document facade. Resize continues to retain source caches and native owners.
   text reuses one copied run. This paint correspondence is independent of raw
   source authority, so a visible link label can be highlighted without inventing
   a source position for it.
+
+=mode::yaml= supplies literal-scalar line ranges, indentation and optional syntax
+tokens through =Highlight::embedded_regions=. The loader selects =yaml-mode=
+for YAML paths and MIME types; the descriptor inherits fundamental wrapping and
+names the outer YAML grammar. The mode scans text only and owns no parser,
+worker, window or cache. Its detector ignores folded scalars and quoted/flow
+examples, honors indentation and chomping indicators, and samples at most
+8 KiB per body. Uncertain or conflicting language clues select plain text.
+Header inspection is bounded, and long source scans poll cancellation.
+
+The syntax worker prepares one immutable region plan lazily on first demand.
+It drains arrivals into its existing request stream during detection and admits
+the latest epoch and theme before publishing rows. Parking or closing demand
+abandons an incomplete plan; a completed plan survives parking because it
+belongs to the same immutable source. Replacement starts a new service and plan.
+The initial plan scan is proportional to source size and runs off the input
+path; it does not claim constant-time first-viewport preparation for large YAML.
+
+=ChunkHighlighter= retains one composite checkpoint containing outer parser
+state, the current region ordinal and optional inner parser state. The same
+line loop advances the outer grammar over the full source row and styles only
+the dedented body with the inner grammar. Original indentation and line endings
+remain intact. Both ANSI and typed rows consume that one style sequence.
+Entering another scalar resets its inner state; reverse requests and sparse
+checkpoints restore the same state, and theme changes rebuild both color states.
+Long rows retain the existing plain-row policy. The composition allocation
+regression allows at most two extra allocations per embedded row beyond the
+existing outer and standalone inner parsers; initial grammar preparation has
+separate allocation cost. Source-worker lifecycle regressions live in
+=source_view::embedded_tests=.
 
 * Current implementation and debt
 - =--zoom= and =ov peek= on a source file select through
