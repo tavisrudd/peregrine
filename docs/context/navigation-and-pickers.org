@@ -832,6 +832,22 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   source lookup and key construction. The full warmed picker draw currently
   uses eleven allocations per frame in the title fixture for shared prompt and
   row painting; the title cache adds none.
+- =core/org-anchor-backlinks= opens a read-only =Backlinks:= choice menu for a
+  rendered Org anchor sigil, from an unmodified left click or the named command
+  at point or on its displayed line. The [[file-rev:30fcf7d5:src/tui/xref.rs][shared location chooser]]
+  receives prepared same-document choices, with editing, live preview and
+  automatic single-result opening disabled. A nonempty result always offers
+  a choice; an empty result only echoes =No backlinks found=. Selection motion
+  leaves the anchor displayed. Acceptance uses the existing prepared-position
+  activation and history, so =b= returns from the chosen link to the anchor.
+  The worker captures the current buffer key and immutable prepared document;
+  a changed owner or revision rejects its completion or acceptance.
+  The renderer supplies only bracket links classified as real links whose
+  target resolves to this exact selected anchor in that document, including
+  same-file =file:= searches. Code/verbatim spans and source, example, export
+  and comment blocks grant no backlink authority. Folds, wrapping and current
+  narrowing do not determine the occurrence set; the worker uses the whole
+  prepared document. Ctrl-click retains ordinary other-window link activation.
 - =M-.= is split as in Emacs xref. The picker in =src/tui/xref.rs= is the
   one xref UI; it builds an =XrefQuery= and runs =xref::find= on a
   worker. =src/xref.rs= asks the buffer's major mode for its ordered
@@ -1007,7 +1023,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   frame draw passes them to the window draw as =Canvas::source_search=, so
   =isearch= marks the selection and =lazy-highlight= the other results.
 - The xref picker paints and routes pointer/page input through the resolved
-  frame panel. Its warmed draw uses eleven allocations per frame with one
+  frame panel. Its warmed draw uses ten allocations per frame with one
   nonempty result, from shared prompt and row formatting; a repeated-frame
   regression holds that existing formatting cost at the measured ceiling.
 

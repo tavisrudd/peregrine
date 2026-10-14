@@ -1001,6 +1001,17 @@ definitions-only project index offers =M-.= without advertising =M-k=.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- A rendered Org anchor sigil has its own document pointer-map target. An
+  unmodified left click resolves to =core/org-anchor-backlinks=; Ctrl-click
+  retains =core/open-link-other-window=. The named backlinks command uses the
+  existing =LineLinks= anchor facts at point or on the displayed line.
+  [[file-rev:30fcf7d5:src/tui/xref.rs][The shared location chooser]] paints and routes its read-only
+  backlink choices through the existing resolved frame panel. Its explicit
+  options disable editing, live preview and automatic single-result opening.
+  Choice motion does not change document point. Acceptance follows the retained
+  prepared position, validates its document revision and records the ordinary
+  history return to the anchor. Empty results leave an echo message.
+
 - Org, Markdown and inherited source contents bind =RET= to =core/org-enter=.
   It follows the link under point, or the first link on the current displayed
   row when point is outside a link. Unlinked rows remain unchanged. Source

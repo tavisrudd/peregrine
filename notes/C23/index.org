@@ -44,7 +44,9 @@ existing anchor resolution, =src/tui/xref.rs= for the shared location chooser,
 =src/tui/buffer.rs= for the painted anchor fact, keymap/help/overlay data and
 =src/tui.rs= for named command dispatch. Existing prepared-position landing in
 =src/tui/link_activation.rs= and =src/tui/document_view/position.rs= may be
-extended only where needed. Tests and routed documentation accompany them.
+extended only where needed. Mechanical source and preview link adapters carry the same painted-anchor
+fact; their shared behavior remains unchanged. Tests and routed documentation
+accompany them.
 The older monolithic paths are superseded by these owners; this remains the
 same anchor-backlink feature, with no per-view picker or duplicate link parser.
 
@@ -59,25 +61,91 @@ allocation checks accompany new input/draw or worker loops. Formatting,
 workspace tests, clippy and card validation must pass before closeout.
 
 
-* TODO Backlink lookup
+* DONE Backlink lookup
 :PROPERTIES:
 :ID:       org:01a0ebbe-7174-7ad4-b4ab-7a4a0cacac6d
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 17:06] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
 
-Find the links to an anchor in the current document, returning source
-lines. Add unit tests for Org =<<anchor>>= and LaTeX =\label{...}=
-targets.
+The worker query returns canonical target spans from the renderer's existing
+inline classification, including multiline descriptions. Literal and source
+block examples do not become semantic references. Repeated spellings resolve
+once through the existing local-target resolver, preserving bare/hash anchor
+and CUSTOM_ID precedence. The parser pass is bounded to 8 MiB; subsequent
+walks poll the worker permit. Results belong to the captured prepared revision.
 
-* TODO Backlink menu on sigil click
+The cost model is one structural scan, one occurrence walk and one resolution
+per distinct spelling, rather than one anchor scan per occurrence. There is no
+new frame scan or persistent query cache. Fixed full-query allocation fixtures
+cap 32 and 64 repeated references at 810 and 1,331 allocations. These cover
+cold worker construction; they do not claim allocation-free parsing.
+
+
+The retained release comparison uses control =8e1024c2= and the candidate
+from =30fcf7d5= with this patch, built with Rust 1.99.0 through the retained
+build recipe. The dirty tree also contained the foreign C516 card edit; it
+changes no code. Six rotating control/candidate/A-A orders use core 18,
+ASLR disabled and fully enabled counters at 100 and 54 columns. Corpus hashes
+are =590bb2e68ca65fe18803aa47e37018a02182e4241ac2c24eca37cfcc65c215d6=
+for README, =2af9d7613569c72a27aaf84bc4d9809847f69258878ceb8d4f6bc0a8cb9b6110=
+for performance.org, and
+=f7211321c73d6af85206e538e56b71d0d1a461d0bb14c12d0feb5d1109dbfaa6=
+for the harness's 100-block synthetic document.
+
+Coloured output parity passes throughout. Median candidate/control instruction
+ratios range from 0.9972 to 1.0002; the Org control null is effectively 1.0000,
+while highlighted README and synthetic nulls retain their known parser noise.
+This is a wash. The small Org case has roughly 12 percent higher cycle counts
+and more branch misses despite unchanged instructions; noisy two-point wall
+subtraction cannot establish a latency difference. The feature is accepted
+with that recorded limit, not as a renderer speed improvement. Source scroll
+parity passes with matching frame percentiles at both widths; cold styling
+outliers occur in both candidate and null. Nearby file-picker completion and
+preview checks pass with unchanged coalescing; their wall ratios do not
+measure backlink-command latency.
+
+The new worker component has no predecessor implementation to compare. Its
+same-candidate A-A instruction null is approximately 1.0000. With 512 and 1,024
+repeated-reference rows, two-point query costs are approximately 4.25 and
+8.40 million user instructions, consistent with linear growth. Wall subtraction
+is noisy, so no latency claim follows. This comparison completed within the
+card's first hour of active implementation.
+
+
+* DONE Backlink menu on sigil click
 :PROPERTIES:
 :ID:       org:01a0ebbf-dcce-7bf1-acf9-62d28624b4aa
 :ADDED:    [2026-09-28 Mon 23:00]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 17:06] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:END:
+Unmodified anchor-sigil clicks and =core/org-anchor-backlinks= use the existing
+location chooser with read-only input, no preview and no unique-result
+shortcut. Selection retains the displayed document. Acceptance validates the
+origin key and prepared revision, then uses the shared local landing and mark
+history. Prepared origins remain authoritative for generated content; physical
+source coordinates supply context where available. Ctrl-click keeps the
+ordinary other-window link command.
 
-Open a selectable backlink list when the sigil is clicked, jump to the
-chosen link, and offer a way back to the anchor. Add a regression test
-for the click-to-list-to-jump path.
+Private-terminal checks at 100 and 54 columns cover three choices, a wrapped
+reference counted once, single-result LaTeX labels, empty results, selection,
+acceptance, =b= return, cancellation and resizing. Screenshots show the retained
+anchor above the shared menu. Nearby ordinary and Ctrl-click behavior passes. Named-command checks also
+pass when an ordinary link precedes the anchor on its displayed row; cancelling
+and reopening retains the anchor context.
+Regressions cover stale preparation rejection and landing from a section view.
+Formatting, workspace tests and warning-free clippy pass. The chooser's
+presized prompt lowers the warmed one-result draw ceiling from eleven to ten
+allocations per frame without adding a separate formatter.
+
 
 * COMMENT grooming
 :PROPERTIES:

@@ -149,6 +149,7 @@ const AREAS: &[Area] = &[
             Command::OrgEnter,
             Command::OpenLinkOtherWindow,
             Command::MouseFollowLink,
+            Command::OrgAnchorBacklinks,
             Command::FindDefinition,
             Command::FindReferences,
             Command::EditInEditor,

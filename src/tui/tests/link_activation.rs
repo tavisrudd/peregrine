@@ -7,6 +7,112 @@ use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::{path::Path, time::Duration};
 
 #[test]
+fn prepared_backlink_choices_land_on_bare_and_described_links_and_return_to_anchor() {
+    use crate::document::{Affinity, OutlineDocument};
+    use crate::mode::ORG_MODE;
+    use crate::tui::{link_activation::activate_prepared_position, Navigation, ScreenSize};
+
+    let source = "* Heading\norigin\nAnchor <<goal>> here\n[[goal]]\n[[goal][described link]]\n";
+    let path = Path::new("backlinks.org");
+    let document = OutlineDocument::from_source(&ORG_MODE, source, path);
+    let anchor = source.find("<<goal>>").unwrap() + 2;
+    let targets = [
+        (source.find("[[goal]]").unwrap() + 2, 4),
+        (source.find("[[goal][described link]]").unwrap() + 2, 5),
+    ];
+    for width in [100, 54] {
+        for (target, line) in targets {
+            let screen = ScreenSize { width, height: 24 };
+            let app = App::from_document(&document, path, width, 24);
+            let mut nav = Navigation::new(app, None, false, path.to_owned());
+            let anchor_position = document.position(anchor, Affinity::Before).unwrap();
+            activate_prepared_position(&mut nav, &anchor_position, screen).unwrap();
+            assert_eq!(nav.app.current_mark().unwrap().source_line, 3);
+
+            let choice = document.position(target, Affinity::Before).unwrap();
+            activate_prepared_position(&mut nav, &choice, screen).unwrap();
+            assert_eq!(nav.app.current_mark().unwrap().source_line, line);
+            assert!(
+                nav.app.exact_point().is_some(),
+                "backlink needs a visible point"
+            );
+            if line == 4 {
+                assert_eq!(nav.app.source_point().unwrap().byte(), target);
+            }
+
+            nav.app.discard_current_mark();
+            assert!(nav.app.pop_mark());
+            assert_eq!(nav.app.current_mark().unwrap().source_line, 3);
+        }
+    }
+}
+
+#[test]
+fn older_prepared_backlink_position_cannot_move_a_replaced_document() {
+    use crate::document::{Affinity, OutlineDocument};
+    use crate::mode::ORG_MODE;
+    use crate::tui::{link_activation::activate_prepared_position, Navigation, ScreenSize};
+
+    let path = Path::new("backlinks.org");
+    let old_source = "* Heading\n<<goal>>\n[[goal]]\n";
+    let old = OutlineDocument::from_source(&ORG_MODE, old_source, path);
+    let position = old
+        .position(old_source.find("[[goal]]").unwrap() + 2, Affinity::Before)
+        .unwrap();
+    let replacement =
+        OutlineDocument::from_source(&ORG_MODE, "* Heading\n<<goal>>\nreplacement\n", path);
+    let app = App::from_document(&replacement, path, 80, 24);
+    let mut nav = Navigation::new(app, None, false, path.to_owned());
+    let before = nav.app.current_mark();
+    assert_eq!(
+        activate_prepared_position(
+            &mut nav,
+            &position,
+            ScreenSize {
+                width: 80,
+                height: 24
+            },
+        ),
+        Err("Backlink belongs to an older document".to_owned())
+    );
+    assert_eq!(nav.app.current_mark(), before);
+    assert!(nav.app.buffer.marks().is_empty());
+}
+
+#[test]
+fn prepared_backlink_landing_from_a_section_uses_the_full_document_point() {
+    use crate::document::{Affinity, OutlineDocument};
+    use crate::mode::ORG_MODE;
+    use crate::tui::{link_activation::activate_prepared_position, Navigation, ScreenSize};
+
+    let source = "* Earlier\nearlier body\n* Target\n<<goal>>\n[[goal]]\n";
+    let path = Path::new("section-backlinks.org");
+    let document = OutlineDocument::from_source(&ORG_MODE, source, path);
+    let start = source.find("* Target").unwrap();
+    let app = App::from_document(&document, path, 54, 24).attached_view(
+        54,
+        24,
+        Some(start..source.len()),
+    );
+    assert_eq!(app.source_byte_base, start);
+    let mut nav = Navigation::new(app, None, false, path.to_owned());
+    let target = source.find("[[goal]]").unwrap() + 2;
+    let position = document.position(target, Affinity::Before).unwrap();
+    activate_prepared_position(
+        &mut nav,
+        &position,
+        ScreenSize {
+            width: 54,
+            height: 24,
+        },
+    )
+    .unwrap();
+    assert_eq!(nav.app.source_byte_base, 0);
+    assert_eq!(nav.app.current_mark().unwrap().source_line, 5);
+    assert_eq!(nav.app.source_point().unwrap().byte(), target);
+}
+
+#[test]
 fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
     use crate::document::{
         origins::{Mapping, Origins, Run, Snapshot},

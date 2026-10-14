@@ -259,6 +259,7 @@ mod tests {
         request(
             document,
             SelectedLink {
+                anchor: false,
                 target: link.into(),
                 prepared_offset: Some(offset),
             },
@@ -413,6 +414,7 @@ mod tests {
             let target = super::request_with_client(
                 document,
                 SelectedLink {
+                    anchor: false,
                     target: "id:provider-destination".to_owned(),
                     prepared_offset: Some(source.find("id:").unwrap()),
                 },

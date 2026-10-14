@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 /// Links at point, supplied by the buffer's displayed rows.
 /// A buffer without links leaves the context-sensitive Enter command idle.
 pub(super) struct SelectedLink {
+    pub(super) anchor: bool,
     pub(super) target: String,
     /// Byte in the canonical prepared document, independent of displayed row.
     pub(super) prepared_offset: Option<usize>,

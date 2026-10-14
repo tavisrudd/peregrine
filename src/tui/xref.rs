@@ -14,29 +14,41 @@ use super::{
     window::FrameLayout,
     FileMark, SourceMark, SourceView, SEARCH_PROMPT_STYLE,
 };
-use crate::document::project_root_with_permit;
+use crate::document::{project_root_with_permit, Affinity, OutlineDocument, PreparedPosition};
 use crate::mode::MajorMode;
 use crate::paths::display_home_path;
 use crate::resource::ResourceBytes;
-use crate::xref::{Found, Location, Search, XrefQuery, SEARCH_DEADLINE};
+use crate::xref::{Location, Search, SourceIndex, XrefQuery, SEARCH_DEADLINE};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use regex::Regex;
 use std::{
     collections::HashMap,
     io,
+    ops::Range,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
 };
 
-/// A finished search: the canonical origin, the project root and what it
-/// found.
-type Searched = (PathBuf, PathBuf, Found);
+/// One selectable location. Document requests retain the exact prepared point
+/// that proved the physical source label; symbol requests have no such point.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Choice {
+    pub(super) location: Location,
+    pub(super) position: Option<PreparedPosition>,
+}
+
+struct Searched {
+    origin: PathBuf,
+    root: PathBuf,
+    choices: Vec<Choice>,
+    mentions: bool,
+}
 
 /// What a finished search calls for when nothing has shown yet.
 #[derive(Debug, PartialEq)]
 pub(super) enum Settled {
     /// One result: follow it.
-    Jump(Location),
+    Jump(Choice),
     /// Several: open the picker.
     Choose,
     /// None, or an error: say so, if there is anything to say.
@@ -46,7 +58,53 @@ pub(super) enum Settled {
 pub(super) enum Action {
     Keep,
     Cancel,
-    Open(Location),
+    Open(Choice),
+}
+
+#[derive(Clone)]
+enum Request {
+    Symbols {
+        mode: &'static MajorMode,
+        search: Search,
+        origin_line: usize,
+        source: Option<Arc<ResourceBytes>>,
+        point: Option<usize>,
+    },
+    Backlinks {
+        document: OutlineDocument,
+        anchor: Range<usize>,
+    },
+}
+
+fn backlink_choice(
+    document: &OutlineDocument,
+    path: &Path,
+    range: Range<usize>,
+    prepared_index: &SourceIndex<'_>,
+) -> Result<Choice, String> {
+    let position = document
+        .position(range.start, Affinity::Before)
+        .ok_or_else(|| "Backlink position is outside prepared text".to_owned())?;
+    let location = if let Some(origin) = position.origin() {
+        SourceIndex::from_resource(&origin.source.resource)
+            .location(&origin.source.path, origin.offset)
+    } else {
+        prepared_index.location(path, range.start)
+    };
+    Ok(Choice {
+        location,
+        position: Some(position),
+    })
+}
+
+#[derive(Clone, Copy)]
+struct MenuOptions {
+    prompt: &'static str,
+    empty_result: &'static str,
+    empty_result_uses_query: bool,
+    editable: bool,
+    preview: bool,
+    auto_jump: bool,
 }
 
 pub(super) struct XrefPicker {
@@ -58,19 +116,12 @@ pub(super) struct XrefPicker {
     /// Whether `origin` and `root` came from a search's worker. Resolving
     /// them touches the filesystem, so the UI thread never does.
     resolved: bool,
-    /// The origin buffer's major mode, whose xref backends answer.
-    mode: &'static MajorMode,
-    /// Definitions (`M-.`) or references (`M-k`).
-    search: Search,
-    origin_line: usize,
-    /// The origin buffer's text and point's byte in it, for backends that
-    /// read the buffer.
-    source: Option<Arc<ResourceBytes>>,
-    point: Option<usize>,
+    request: Request,
+    options: MenuOptions,
     query: String,
     cursor: usize,
     dirty: bool,
-    results: Vec<Location>,
+    results: Vec<Choice>,
     /// Whether the results only name the identifier: no backend found a
     /// definition, and dumb-jump listed its mentions instead.
     mentions: bool,
@@ -167,13 +218,67 @@ impl XrefPicker {
             root,
             origin,
             resolved: false,
-            mode,
-            search,
-            origin_line: context.line,
-            source: Some(context.source),
-            point: context.point_byte,
+            request: Request::Symbols {
+                mode,
+                search,
+                origin_line: context.line,
+                source: Some(context.source),
+                point: context.point_byte,
+            },
+            options: MenuOptions {
+                prompt: match search {
+                    Search::Definitions => "Definition:",
+                    Search::References => "References:",
+                },
+                empty_result: match search {
+                    Search::Definitions => "No definition found for",
+                    Search::References => "No references found for",
+                },
+                empty_result_uses_query: true,
+                editable: true,
+                preview: true,
+                auto_jump: true,
+            },
             cursor: query.len(),
             query,
+            dirty: false,
+            results: Vec::new(),
+            mentions: false,
+            selected: 0,
+            echo: None,
+            job: None,
+            preview: Preview::new(PreviewOptions::XREF, origin_key.clone()),
+            origin_key,
+            locations: HashMap::new(),
+        };
+        picker.submit();
+        picker
+    }
+
+    pub(super) fn for_backlinks(
+        document: OutlineDocument,
+        anchor: Range<usize>,
+        origin_key: BufferKey,
+        path: PathBuf,
+    ) -> Self {
+        let root = path
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_owned);
+        let mut picker = Self {
+            root,
+            origin: path,
+            resolved: true,
+            request: Request::Backlinks { document, anchor },
+            options: MenuOptions {
+                prompt: "Backlinks:",
+                empty_result: "No backlinks found",
+                empty_result_uses_query: false,
+                editable: false,
+                preview: false,
+                auto_jump: false,
+            },
+            query: String::new(),
+            cursor: 0,
             dirty: false,
             results: Vec::new(),
             mentions: false,
@@ -195,52 +300,94 @@ impl XrefPicker {
         self.locations.clear();
         self.selected = 0;
         self.dirty = false;
-        if self.query.is_empty() {
+        if self.options.editable && self.query.is_empty() {
             self.echo = None;
             return;
         }
-        if !self.query.chars().all(|ch| self.mode.symbol_char(ch)) {
-            self.echo = Some("Enter one identifier to search".to_owned());
-            return;
+        if let Request::Symbols { mode, .. } = &self.request {
+            if !self.query.chars().all(|ch| mode.symbol_char(ch)) {
+                self.echo = Some("Enter one identifier to search".to_owned());
+                return;
+            }
         }
         self.echo = None;
         let resolved = self
             .resolved
             .then(|| (self.origin.clone(), self.root.clone()));
         let origin = self.origin.clone();
+        let request = self.request.clone();
         let identifier = self.query.clone();
-        let (origin_line, mode, source, point, search) = (
-            self.origin_line,
-            self.mode,
-            self.source.clone(),
-            self.point,
-            self.search,
-        );
+        let root_hint = self.root.clone();
+        let options = self.options;
         self.job = Some(WorkerJob::spawn_with_deadline(
-            "Definition search",
+            if options.auto_jump {
+                "Definition search"
+            } else {
+                "Backlink search"
+            },
             SEARCH_DEADLINE,
-            move |permit| {
-                let (origin, root) = match resolved {
-                    Some(resolved) => resolved,
-                    None => {
-                        let origin = origin.canonicalize().unwrap_or(origin);
-                        let root = project_root_with_permit(&origin, permit)?
-                            .or_else(|| origin.parent().map(Path::to_owned))
-                            .unwrap_or_else(|| PathBuf::from("."));
-                        (origin, root)
-                    }
-                };
-                let query = XrefQuery {
-                    identifier,
-                    origin,
-                    origin_line,
+            move |permit| match request {
+                Request::Symbols {
                     mode,
-                    root,
+                    search,
+                    origin_line,
                     source,
                     point,
-                };
-                let found = crate::xref::find(search, &query, permit)?;
-                Ok((query.origin, query.root, found))
+                } => {
+                    let (origin, root) = match resolved {
+                        Some(resolved) => resolved,
+                        None => {
+                            let origin = origin.canonicalize().unwrap_or(origin);
+                            let root = project_root_with_permit(&origin, permit)?
+                                .or_else(|| origin.parent().map(Path::to_owned))
+                                .unwrap_or_else(|| PathBuf::from("."));
+                            (origin, root)
+                        }
+                    };
+                    let query = XrefQuery {
+                        identifier,
+                        origin,
+                        origin_line,
+                        mode,
+                        root,
+                        source,
+                        point,
+                    };
+                    let found = crate::xref::find(search, &query, permit)?;
+                    let mentions = found.mentions;
+                    Ok(Searched {
+                        origin: query.origin,
+                        root: query.root,
+                        choices: found
+                            .locations
+                            .into_iter()
+                            .map(|location| Choice {
+                                location,
+                                position: None,
+                            })
+                            .collect(),
+                        mentions,
+                    })
+                }
+                Request::Backlinks { document, anchor } => {
+                    let ranges = crate::render::backlinks(&document, anchor, &origin, permit)?;
+                    let text = document.whole().text_view();
+                    let prepared_index = SourceIndex::new(text.as_ref().as_bytes());
+                    let mut choices = Vec::with_capacity(ranges.len());
+                    for (index, range) in ranges.into_iter().enumerate() {
+                        if index % 64 == 0 {
+                            permit.check()?;
+                        }
+                        choices.push(backlink_choice(&document, &origin, range, &prepared_index)?);
+                    }
+                    permit.check()?;
+                    Ok(Searched {
+                        origin,
+                        root: root_hint,
+                        choices,
+                        mentions: false,
+                    })
+                }
             },
         ));
     }
@@ -261,14 +408,21 @@ impl XrefPicker {
         };
         self.job = None;
         match result {
-            Ok((origin, root, found)) => {
-                (self.origin, self.root, self.resolved) = (origin, root, true);
-                self.echo = found.locations.is_empty().then(|| match self.search {
-                    Search::Definitions => format!("No definition found for {}", self.query),
-                    Search::References => format!("No references found for {}", self.query),
+            Ok(searched) => {
+                (self.origin, self.root, self.resolved) = (searched.origin, searched.root, true);
+                self.echo = searched.choices.is_empty().then(|| {
+                    if self.options.empty_result_uses_query {
+                        format!("{} {}", self.options.empty_result, self.query)
+                    } else {
+                        self.options.empty_result.to_owned()
+                    }
                 });
-                (self.results, self.mentions) = (found.locations, found.mentions);
-                self.locations = self.group_locations();
+                (self.results, self.mentions) = (searched.choices, searched.mentions);
+                self.locations = if self.options.preview {
+                    self.group_locations()
+                } else {
+                    HashMap::new()
+                };
             }
             Err(error) => self.echo = Some(error),
         }
@@ -279,11 +433,11 @@ impl XrefPicker {
     fn group_locations(&self) -> HashMap<PathBuf, Arc<PreviewLocations>> {
         let mut files: HashMap<&Path, Vec<(usize, usize)>> = HashMap::new();
         for result in &self.results {
-            if let Some(column) = result.column {
+            if let Some(column) = result.location.column {
                 files
-                    .entry(&result.path)
+                    .entry(&result.location.path)
                     .or_default()
-                    .push((result.line, column));
+                    .push((result.location.line, column));
             }
         }
         files
@@ -302,7 +456,10 @@ impl XrefPicker {
     /// every result in that file highlighted. A result in the origin's own
     /// file previews the origin buffer.
     fn target(&self, index: usize) -> Option<Target> {
-        let result = self.results.get(index)?;
+        if !self.options.preview {
+            return None;
+        }
+        let result = &self.results.get(index)?.location;
         let key = if result.path == self.origin {
             self.origin_key.clone()
         } else {
@@ -331,6 +488,9 @@ impl XrefPicker {
     /// window; with no result, the window shows its own buffer.
     pub(super) fn show_selection(&mut self, nav: &mut Navigation, height: usize) {
         self.preview.set_picker_rows(nav, self.rows(height));
+        if !self.options.preview {
+            return;
+        }
         match self.target(self.selected) {
             Some(target) => self.preview.select(target, nav),
             None => self.preview.clear(nav),
@@ -345,6 +505,10 @@ impl XrefPicker {
     /// Put the window's own buffer back as it was when the picker opened.
     pub(super) fn close(&mut self, nav: &mut Navigation) {
         self.preview.restore(nav);
+    }
+
+    pub(super) fn origin_key(&self) -> &BufferKey {
+        &self.origin_key
     }
 
     /// The identifier searched for.
@@ -363,7 +527,7 @@ impl XrefPicker {
     /// What a finished search that has shown nothing calls for.
     pub(super) fn settled(&self) -> Settled {
         match self.results.as_slice() {
-            [result] if !self.dirty => Settled::Jump(result.clone()),
+            [result] if !self.dirty && self.options.auto_jump => Settled::Jump(result.clone()),
             [] => Settled::Message(self.echo.clone()),
             _ => Settled::Choose,
         }
@@ -375,8 +539,9 @@ impl XrefPicker {
             .then(|| format!("No definition of {}; only mention", self.query))
     }
 
-    pub(super) fn unique_result(&self) -> Option<Location> {
-        (!self.dirty && self.results.len() == 1).then(|| self.results[0].clone())
+    pub(super) fn unique_result(&self) -> Option<Choice> {
+        (!self.dirty && self.options.auto_jump && self.results.len() == 1)
+            .then(|| self.results[0].clone())
     }
 
     pub(super) fn rows(&self, height: usize) -> usize {
@@ -394,7 +559,9 @@ impl XrefPicker {
                     return Action::Cancel;
                 }
                 if key.code == KeyCode::Enter {
-                    if self.dirty || self.results.is_empty() && !self.waiting() {
+                    if self.options.editable
+                        && (self.dirty || self.results.is_empty() && !self.waiting())
+                    {
                         self.submit();
                     } else if let Some(candidate) = self.results.get(self.selected) {
                         return Action::Open(candidate.clone());
@@ -414,8 +581,9 @@ impl XrefPicker {
                     return Action::Keep;
                 }
                 // The shared minibuffer editing keys, as in every menu.
-                if super::source_view::edit_query(&mut self.query, &mut self.cursor, key)
-                    == super::source_view::QueryEdit::Changed
+                if self.options.editable
+                    && super::source_view::edit_query(&mut self.query, &mut self.cursor, key)
+                        == super::source_view::QueryEdit::Changed
                 {
                     self.invalidate_query();
                 }
@@ -435,16 +603,20 @@ impl XrefPicker {
 
     pub(super) fn draw(&self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
         let panel = layout.frame_panel();
-        // The label stays in the literal, so the warm draw allocates no more
-        // than one prompt string.
         let counter = selection_counter(self.selected, self.results.len(), 99_999);
-        let prompt = match self.search {
-            Search::Definitions if self.mentions => {
-                format!("{SEARCH_PROMPT_STYLE}{counter}  Mentions: \x1b[0m")
-            }
-            Search::Definitions => format!("{SEARCH_PROMPT_STYLE}{counter}  Definition: \x1b[0m"),
-            Search::References => format!("{SEARCH_PROMPT_STYLE}{counter}  References: \x1b[0m"),
+        let label = if self.options.auto_jump && self.mentions {
+            "Mentions:"
+        } else {
+            self.options.prompt
         };
+        // Reserve the complete prompt once, including the dynamic label.
+        let mut prompt =
+            String::with_capacity(SEARCH_PROMPT_STYLE.ansi.len() + counter.len() + label.len() + 7);
+        prompt.push_str(SEARCH_PROMPT_STYLE.ansi);
+        prompt.push_str(&counter);
+        prompt.push_str("  ");
+        prompt.push_str(label);
+        prompt.push_str(" \x1b[0m");
         draw_query_prompt(
             canvas,
             panel.prompt.y,
@@ -456,6 +628,7 @@ impl XrefPicker {
         let first = first_visible_match(self.results.len(), self.selected, panel.candidates.height);
         for row in 0..panel.candidates.height {
             let text = if let Some(candidate) = self.results.get(first + row) {
+                let candidate = &candidate.location;
                 let file = candidate
                     .path
                     .strip_prefix(&self.root)
@@ -486,7 +659,7 @@ impl XrefPicker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mode::{EMACS_LISP_MODE, RUST_MODE};
+    use crate::mode::{EMACS_LISP_MODE, ORG_MODE, RUST_MODE};
     use crate::tui::{window::PanelRequest, ScreenSize};
     use std::time::{Duration, Instant};
 
@@ -520,20 +693,33 @@ mod tests {
             root: PathBuf::from("/repo"),
             origin: PathBuf::from("/repo/caller.rs"),
             resolved: true,
-            mode: &RUST_MODE,
-            search: Search::Definitions,
-            origin_line: 1,
-            source: None,
-            point: None,
+            request: Request::Symbols {
+                mode: &RUST_MODE,
+                search: Search::Definitions,
+                origin_line: 1,
+                source: None,
+                point: None,
+            },
+            options: MenuOptions {
+                prompt: "Definition:",
+                empty_result: "No definition found for",
+                empty_result_uses_query: true,
+                editable: true,
+                preview: true,
+                auto_jump: true,
+            },
             query: "make_item".into(),
             cursor: 4,
             dirty: false,
             results: (0..3)
-                .map(|line| Location {
-                    path: PathBuf::from(format!("/repo/file{line}.rs")),
-                    line: line + 1,
-                    column: None,
-                    snippet: format!("fn make_item_{line}() {{}}"),
+                .map(|line| Choice {
+                    location: Location {
+                        path: PathBuf::from(format!("/repo/file{line}.rs")),
+                        line: line + 1,
+                        column: None,
+                        snippet: format!("fn make_item_{line}() {{}}"),
+                    },
+                    position: None,
                 })
                 .collect(),
             mentions: false,
@@ -568,11 +754,21 @@ mod tests {
             root: PathBuf::from("/repo"),
             origin: PathBuf::from("/repo/a.rs"),
             resolved: true,
-            mode: &RUST_MODE,
-            search: Search::Definitions,
-            origin_line: 1,
-            source: None,
-            point: None,
+            request: Request::Symbols {
+                mode: &RUST_MODE,
+                search: Search::Definitions,
+                origin_line: 1,
+                source: None,
+                point: None,
+            },
+            options: MenuOptions {
+                prompt: "Definition:",
+                empty_result: "No definition found for",
+                empty_result_uses_query: true,
+                editable: true,
+                preview: true,
+                auto_jump: true,
+            },
             query: query.to_owned(),
             cursor: query.len(),
             dirty: false,
@@ -584,6 +780,18 @@ mod tests {
             origin_key: (PathBuf::from("/repo/a.rs"), None),
             locations: HashMap::new(),
             preview: Preview::new(PreviewOptions::XREF, (PathBuf::from("/repo/a.rs"), None)),
+        }
+    }
+
+    fn choice(path: &str, line: usize, snippet: impl Into<String>) -> Choice {
+        Choice {
+            location: Location {
+                path: PathBuf::from(path),
+                line,
+                column: None,
+                snippet: snippet.into(),
+            },
+            position: None,
         }
     }
 
@@ -623,12 +831,7 @@ mod tests {
 
     #[test]
     fn a_finished_search_shows_the_picker_only_for_a_choice() {
-        let location = |line| Location {
-            path: PathBuf::from("/repo/a.rs"),
-            line,
-            column: None,
-            snippet: String::new(),
-        };
+        let location = |line| choice("/repo/a.rs", line, String::new());
         let mut picker = test_picker("item");
         picker.results = vec![location(3)];
         assert_eq!(picker.settled(), Settled::Jump(location(3)));
@@ -643,15 +846,146 @@ mod tests {
     }
 
     #[test]
+    fn one_backlink_uses_the_shared_read_only_chooser_with_its_prepared_point() {
+        let source = "* Heading\n<<goal>>\n[[goal][back to goal]]\n";
+        let path = PathBuf::from("/repo/links.org");
+        let document = OutlineDocument::from_source(&ORG_MODE, source, &path);
+        let start = source.find("<<goal>>").unwrap() + 2;
+        let anchor = start..start + "goal".len();
+        let origin_key = (path.clone(), None);
+        let mut picker =
+            XrefPicker::for_backlinks(document.clone(), anchor, origin_key.clone(), path.clone());
+        let started = Instant::now();
+        while !picker.poll() {
+            assert!(
+                started.elapsed() < SEARCH_DEADLINE,
+                "backlink lookup did not finish"
+            );
+            std::thread::yield_now();
+        }
+
+        assert_eq!(picker.results.len(), 1);
+        assert_eq!(picker.settled(), Settled::Choose);
+        assert_eq!(picker.origin_key(), &origin_key);
+        assert!(
+            picker.target(0).is_none(),
+            "backlinks do not preview selections"
+        );
+        let choice = picker.results[0].clone();
+        let position = choice.position.as_ref().expect("prepared acceptance point");
+        assert_eq!(position.revision(), &document.revision());
+        assert_eq!(choice.location.path, path);
+        assert_eq!(choice.location.line, 3);
+        assert_eq!(choice.location.column, Some(3));
+        assert_eq!(choice.location.snippet, "[[goal][back to goal]]");
+
+        let layout = picker_layout(&picker, 24);
+        let mut canvas = Canvas::new(80, 24);
+        picker.draw(&mut canvas, layout).unwrap();
+        let prompt = ov_text::strip_ansi(&canvas.row_text(layout.frame_panel().prompt.y));
+        assert!(prompt.contains("Backlinks:"));
+        assert!(!prompt.contains("Definition:"));
+        assert!(matches!(
+            picker.handle(
+                Event::Key(crossterm::event::KeyEvent::new(
+                    KeyCode::Char('x'),
+                    KeyModifiers::NONE,
+                )),
+                layout,
+            ),
+            Action::Keep
+        ));
+        assert!(picker.query.is_empty());
+        assert!(!picker.dirty);
+        assert!(matches!(
+            picker.handle(
+                Event::Key(crossterm::event::KeyEvent::new(
+                    KeyCode::Enter,
+                    KeyModifiers::NONE,
+                )),
+                layout,
+            ),
+            Action::Open(Choice {
+                position: Some(_),
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn generated_backlinks_keep_the_prepared_choice_without_a_physical_origin() {
+        let source = "* Generated\n<<goal>>\n[[goal][return here]]\n";
+        let path = PathBuf::from("*generated*");
+        let document = OutlineDocument::from_projection(
+            &ORG_MODE,
+            crate::document::Projection::generated(source.to_owned(), Vec::new()),
+        )
+        .unwrap();
+        let start = source.find("<<goal>>").unwrap() + 2;
+        let anchor = start..start + "goal".len();
+        let origin_key = (path.clone(), None);
+        let mut picker =
+            XrefPicker::for_backlinks(document.clone(), anchor, origin_key.clone(), path.clone());
+        let started = Instant::now();
+        while !picker.poll() {
+            assert!(
+                started.elapsed() < SEARCH_DEADLINE,
+                "generated backlink lookup did not finish"
+            );
+            std::thread::yield_now();
+        }
+
+        assert_eq!(picker.origin_key(), &origin_key);
+        assert_eq!(picker.results.len(), 1);
+        assert_eq!(picker.settled(), Settled::Choose);
+        let choice = &picker.results[0];
+        let position = choice.position.as_ref().expect("prepared acceptance point");
+        assert_eq!(position.revision(), &document.revision());
+        assert!(position.origin().is_none());
+        assert_eq!(choice.location.path, path);
+        assert_eq!(choice.location.line, 3);
+        assert_eq!(choice.location.column, Some(3));
+        assert_eq!(choice.location.snippet, "[[goal][return here]]");
+    }
+
+    #[test]
+    fn empty_backlinks_return_a_message_without_preview_or_jump() {
+        let source = "* Heading\n<<goal>>\nno links here\n";
+        let path = PathBuf::from("/repo/empty.org");
+        let document = OutlineDocument::from_source(&ORG_MODE, source, &path);
+        let start = source.find("<<goal>>").unwrap() + 2;
+        let mut picker = XrefPicker::for_backlinks(
+            document,
+            start..start + "goal".len(),
+            (path.clone(), None),
+            path,
+        );
+        let started = Instant::now();
+        while !picker.poll() {
+            assert!(
+                started.elapsed() < SEARCH_DEADLINE,
+                "backlink lookup did not finish"
+            );
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            picker.settled(),
+            Settled::Message(Some("No backlinks found".into()))
+        );
+        assert!(picker.unique_result().is_none());
+    }
+
+    #[test]
     fn xref_draws_into_the_resolved_frame_candidate_rect() {
         for (height, expected_rows) in [(4, 0), (6, 1), (30, 10)] {
             let mut picker = test_picker("symbol");
             picker.results = (0..12)
-                .map(|index| Location {
-                    path: PathBuf::from("/repo/definitions.rs"),
-                    line: index + 1,
-                    column: None,
-                    snippet: format!("fn symbol_{index}() {{}}"),
+                .map(|index| {
+                    choice(
+                        "/repo/definitions.rs",
+                        index + 1,
+                        format!("fn symbol_{index}() {{}}"),
+                    )
                 })
                 .collect();
             let layout = picker_layout(&picker, height);
@@ -709,18 +1043,8 @@ mod tests {
         );
         assert_eq!(picker.query, "x");
         picker.results = vec![
-            Location {
-                path: PathBuf::from("/repo/a.rs"),
-                line: 1,
-                column: None,
-                snippet: String::new(),
-            },
-            Location {
-                path: PathBuf::from("/repo/b.rs"),
-                line: 2,
-                column: None,
-                snippet: String::new(),
-            },
+            choice("/repo/a.rs", 1, String::new()),
+            choice("/repo/b.rs", 2, String::new()),
         ];
         picker.handle(
             key(KeyCode::Char('n'), KeyModifiers::CONTROL),
@@ -747,12 +1071,7 @@ mod tests {
         };
         let mut picker = test_picker("item");
         picker.results = (1..=30)
-            .map(|line| Location {
-                path: PathBuf::from("/repo/a.rs"),
-                line,
-                column: None,
-                snippet: String::new(),
-            })
+            .map(|line| choice("/repo/a.rs", line, String::new()))
             .collect();
         let height = 30;
         let layout = picker_layout(&picker, height);
@@ -803,12 +1122,7 @@ mod tests {
         for (height, candidate_rows) in [(4, 0), (6, 1)] {
             let mut picker = test_picker("item");
             picker.results = (0..3)
-                .map(|line| Location {
-                    path: PathBuf::from("/repo/a.rs"),
-                    line: line + 1,
-                    column: None,
-                    snippet: format!("item_{line}"),
-                })
+                .map(|line| choice("/repo/a.rs", line + 1, format!("item_{line}")))
                 .collect();
             picker.selected = 0;
             let layout = picker_layout(&picker, height);
@@ -862,12 +1176,9 @@ mod tests {
     fn warmed_xref_draw_retains_its_measured_allocation_count() {
         const FRAMES: usize = 32;
         let mut picker = test_picker("make_item");
-        picker.results.push(Location {
-            path: PathBuf::from("/repo/definition.rs"),
-            line: 12,
-            column: None,
-            snippet: "pub fn make_item() {}".to_owned(),
-        });
+        picker
+            .results
+            .push(choice("/repo/definition.rs", 12, "pub fn make_item() {}"));
         let layout = picker_layout(&picker, 30);
         let mut canvas = Canvas::new(80, 30);
         canvas.begin_frame(80, 30);
@@ -878,6 +1189,6 @@ mod tests {
                 picker.draw(&mut canvas, layout).unwrap();
             }
         });
-        assert_eq!(allocations, FRAMES as u64 * 11);
+        assert_eq!(allocations, FRAMES as u64 * 10);
     }
 }

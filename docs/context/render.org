@@ -25,6 +25,25 @@ host document from expanded includes or generated content. Survey answer mutatio
 adds local-file metadata requirements separately.
 
 * Modules
+=render::backlinks= is the worker-only, width-independent query for references
+to one prepared =<<name>>= or =\label{name}= sigil. It borrows the canonical
+prepared text and literal spans, uses the renderer's inline classification and
+bracket-target span rule, and returns ordered source-byte target ranges. The
+existing local-link resolver decides whether bare, hash and explicit same-file
+links actually reach the selected anchor; a matching spelling alone grants no
+authority. Source/example/export/comment block bodies and classified inline
+code or verbatim examples do not contribute backlinks. A bracket link inside
+backticks remains a link because the renderer deliberately does not classify
+that enclosure as code when it contains a link; source-block reference labels
+may still be painted for direct navigation without becoming backlinks. The
+parser's uninterrupted pass is bounded to 8 MiB, and the
+subsequent source-line walk checks its worker permit. Results have no window
+or point authority until the initiating prepared revision is admitted. Within
+one request, repeated target spellings reuse one result from the existing
+local-link resolver, so anchor lookup does not rescan the document per link.
+The worker query still allocates its parser facts and occurrence ranges; the
+fixed repeated-reference fixtures cap 32 and 64 links at 810 and 1,331
+allocations respectively. This is cold query construction, not frame work.
 =render::outline_rows= is the shared heading-row formatter for companions and
 headless trees. Borrowed =OutlineRow= descriptors retain source offsets, levels
 and IDs; the formatter reuses the ordinary renderer with explicit literal, TODO,

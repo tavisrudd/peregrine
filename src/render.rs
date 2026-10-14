@@ -3,6 +3,7 @@
 //! `--print` preview and the interactive viewer call it; it knows nothing
 //! about terminals, input or the event loop.
 
+mod backlinks;
 mod code;
 pub(crate) mod conversion;
 mod fused;
@@ -11,6 +12,7 @@ pub(crate) mod provenance;
 mod recipe_queries;
 mod table;
 
+pub(crate) use backlinks::backlinks;
 use code::CodeBlock;
 pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeHighlightCache};
 pub(crate) use fused::Unsupported;
@@ -3376,7 +3378,7 @@ fn link_labels_mapped<const RECORD: bool>(
         if markup.plain {
             // Org's own link: the target kept, and the label when there is one.
             provenance::copy_if::<RECORD>(&mut out, runs, "[[", rest_offset + start);
-            match link.split_once("][") {
+            match bracket_parts(link) {
                 Some((target, raw_label)) if !raw_label.is_empty() => {
                     provenance::copy_if::<RECORD>(&mut out, runs, target, rest_offset + start + 2);
                     provenance::copy_if::<RECORD>(
@@ -3406,13 +3408,13 @@ fn link_labels_mapped<const RECORD: bool>(
                 ),
             }
             provenance::copy_if::<RECORD>(&mut out, runs, "]]", rest_offset + start + 2 + end);
-        } else if let Some((target, raw_label)) = link.split_once("][") {
+        } else if let Some((target, raw_label)) = bracket_parts(link) {
             let label = link_label(target, raw_label, labels);
             let label_offset = rest_offset + start + 4 + target.len();
             if color {
                 provenance::appearance_if::<RECORD>(&mut out, runs, faces::LINK.ansi);
-                let from = rest_offset + start + 2;
-                drawn.push(Drawn::link(from, from + target.len()));
+                let target = bracket_target_range(rest_offset + start, target);
+                drawn.push(Drawn::link(target.0, target.1));
             }
             provenance::hidden_if::<RECORD>(
                 runs,
@@ -3459,8 +3461,8 @@ fn link_labels_mapped<const RECORD: bool>(
         } else {
             if color {
                 provenance::appearance_if::<RECORD>(&mut out, runs, faces::LINK.ansi);
-                let from = rest_offset + start + 2;
-                drawn.push(Drawn::link(from, from + link.len()));
+                let target = bracket_target_range(rest_offset + start, link);
+                drawn.push(Drawn::link(target.0, target.1));
             }
             provenance::hidden_if::<RECORD>(
                 runs,
@@ -3494,6 +3496,19 @@ fn link_labels_mapped<const RECORD: bool>(
     }
     provenance::copy_if::<RECORD>(&mut out, runs, rest, rest_offset);
     out
+}
+
+/// The source bytes of a bracket link's target. Rendering and worker link
+/// queries use the same source-span rule, independent of label presentation.
+fn bracket_target_range(open: usize, target: &str) -> Range {
+    let start = open + 2;
+    (start, start + target.len())
+}
+
+/// The one description separator used for both painted links and backlink
+/// facts; nested closing brackets were already bounded by `org_link_close`.
+fn bracket_parts(body: &str) -> Option<(&str, &str)> {
+    body.split_once("][")
 }
 
 fn inline_style(kind: SyntaxKind) -> &'static str {
@@ -3574,6 +3589,117 @@ fn inline_text(
         parent_style,
         (drawn, &mut Vec::new()),
     )
+}
+
+/// The one inline classification used by rendering and immutable link queries.
+/// Orgize spans, Markdown literal proofs and the renderer's bracket-link
+/// recovery meet here before any presentation-specific formatting.
+fn classified_line_spans<'a>(
+    line: &str,
+    offset: usize,
+    spans: &'a [InlineSpan],
+) -> Cow<'a, [InlineSpan]> {
+    let first = spans.partition_point(|(start, _, _)| *start < offset);
+    let last = spans.partition_point(|(start, _, _)| *start < offset + line.len());
+    // Borrowed until a rescanned link or math span is added, which most
+    // lines never need.
+    let mut line_spans: Cow<'_, [InlineSpan]> = Cow::Borrowed(&spans[first..last]);
+    let mut search_from = 0;
+    while let Some(relative) = line[search_from..].find("[[") {
+        let start = search_from + relative;
+        let Some(relative_end) = org_link_close(&line[start + 2..]) else {
+            break;
+        };
+        let end = start + 2 + relative_end + 2;
+        if !line_spans.iter().any(|(span_start, span_end, kind)| {
+            matches!(
+                *kind,
+                SyntaxKind::CODE
+                    | SyntaxKind::VERBATIM
+                    | SyntaxKind::LATEX_FRAGMENT
+                    | BACKTICK_CODE
+                    | LITERAL_CODE
+                    | LITERAL_ESCAPED
+                    | LITERAL_TEXT
+            ) && *span_start < offset + end
+                && *span_end > offset + start
+        }) {
+            line_spans.to_mut().retain(|(span_start, span_end, _)| {
+                *span_start >= offset + end || *span_end <= offset + start
+            });
+            line_spans
+                .to_mut()
+                .push((offset + start, offset + end, SyntaxKind::LINK));
+        }
+        search_from = end;
+    }
+    // `contains` has a vectorised search that `find` lacks, so most lines
+    // stop here.
+    if line.contains("http") {
+        let mut urls = Vec::new();
+        bare_urls(line, offset, &line_spans, |(start, end)| {
+            urls.push((offset + start, offset + end, SyntaxKind::LINK));
+        });
+        if !urls.is_empty() {
+            let owned = line_spans.to_mut();
+            owned.extend(urls);
+            owned.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
+        }
+    }
+    // orgize rejects `$x$` before punctuation, which Org accepts, so find
+    // single-dollar math again with Org's border rules. `$HOME/$USER` and
+    // `$5-$10` fail them: the closing `$` is followed by a letter or digit.
+    let bytes = line.as_bytes();
+    let mut index = 0;
+    while let Some(relative) = bytes[index..].iter().position(|byte| *byte == b'$') {
+        let open = index + relative;
+        index = open + 1;
+        if (open > 0 && matches!(bytes[open - 1], b'$' | b'\\'))
+            || bytes.get(open + 1) == Some(&b'$')
+            || line_spans.iter().any(|(span_start, span_end, kind)| {
+                matches!(
+                    *kind,
+                    SyntaxKind::CODE
+                        | SyntaxKind::VERBATIM
+                        | SyntaxKind::LATEX_FRAGMENT
+                        | SyntaxKind::LINK
+                        | BACKTICK_CODE
+                        | LITERAL_CODE
+                        | LITERAL_ESCAPED
+                        | LITERAL_TEXT
+                ) && *span_start <= offset + open
+                    && offset + open < *span_end
+            })
+        {
+            continue;
+        }
+        let Some(close) = bytes[open + 1..]
+            .iter()
+            .position(|byte| *byte == b'$')
+            .map(|relative| open + 1 + relative)
+        else {
+            break;
+        };
+        let first = bytes[open + 1];
+        let last = bytes[close - 1];
+        let after = line[close + 1..].chars().next();
+        if close > open + 1
+            && !matches!(first, b' ' | b'\t' | b',' | b';' | b'.')
+            && !matches!(last, b' ' | b'\t' | b',' | b'.')
+            && after.is_none_or(|ch| ch.is_whitespace() || ch.is_ascii_punctuation())
+        {
+            line_spans.to_mut().push((
+                offset + open,
+                offset + close + 1,
+                SyntaxKind::LATEX_FRAGMENT,
+            ));
+            index = close + 1;
+        }
+    }
+    if let Cow::Owned(owned) = &mut line_spans {
+        owned.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
+    }
+    line_spans
 }
 
 fn inline_text_mapped<const RECORD: bool>(
@@ -3956,107 +4082,7 @@ fn inline_text_mapped<const RECORD: bool>(
         }
         out.push_str(&text);
     }
-    let spans = markup.spans;
-    let first = spans.partition_point(|(start, _, _)| *start < offset);
-    let last = spans.partition_point(|(start, _, _)| *start < offset + line.len());
-    // Borrowed until a rescanned link or math span is added, which most
-    // lines never need.
-    let mut line_spans: Cow<'_, [InlineSpan]> = Cow::Borrowed(&spans[first..last]);
-    let mut search_from = 0;
-    while let Some(relative) = line[search_from..].find("[[") {
-        let start = search_from + relative;
-        let Some(relative_end) = org_link_close(&line[start + 2..]) else {
-            break;
-        };
-        let end = start + 2 + relative_end + 2;
-        if !line_spans.iter().any(|(span_start, span_end, kind)| {
-            matches!(
-                *kind,
-                SyntaxKind::CODE
-                    | SyntaxKind::VERBATIM
-                    | SyntaxKind::LATEX_FRAGMENT
-                    | BACKTICK_CODE
-                    | LITERAL_CODE
-                    | LITERAL_ESCAPED
-                    | LITERAL_TEXT
-            ) && *span_start < offset + end
-                && *span_end > offset + start
-        }) {
-            line_spans.to_mut().retain(|(span_start, span_end, _)| {
-                *span_start >= offset + end || *span_end <= offset + start
-            });
-            line_spans
-                .to_mut()
-                .push((offset + start, offset + end, SyntaxKind::LINK));
-        }
-        search_from = end;
-    }
-    // `contains` has a vectorised search that `find` lacks, so most lines
-    // stop here.
-    if line.contains("http") {
-        let mut urls = Vec::new();
-        bare_urls(line, offset, &line_spans, |(start, end)| {
-            urls.push((offset + start, offset + end, SyntaxKind::LINK));
-        });
-        if !urls.is_empty() {
-            let owned = line_spans.to_mut();
-            owned.extend(urls);
-            owned.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
-        }
-    }
-    // orgize rejects `$x$` before punctuation, which Org accepts, so find
-    // single-dollar math again with Org's border rules. `$HOME/$USER` and
-    // `$5-$10` fail them: the closing `$` is followed by a letter or digit.
-    let bytes = line.as_bytes();
-    let mut index = 0;
-    while let Some(relative) = bytes[index..].iter().position(|byte| *byte == b'$') {
-        let open = index + relative;
-        index = open + 1;
-        if (open > 0 && matches!(bytes[open - 1], b'$' | b'\\'))
-            || bytes.get(open + 1) == Some(&b'$')
-            || line_spans.iter().any(|(span_start, span_end, kind)| {
-                matches!(
-                    *kind,
-                    SyntaxKind::CODE
-                        | SyntaxKind::VERBATIM
-                        | SyntaxKind::LATEX_FRAGMENT
-                        | SyntaxKind::LINK
-                        | BACKTICK_CODE
-                        | LITERAL_CODE
-                        | LITERAL_ESCAPED
-                        | LITERAL_TEXT
-                ) && *span_start <= offset + open
-                    && offset + open < *span_end
-            })
-        {
-            continue;
-        }
-        let Some(close) = bytes[open + 1..]
-            .iter()
-            .position(|byte| *byte == b'$')
-            .map(|relative| open + 1 + relative)
-        else {
-            break;
-        };
-        let first = bytes[open + 1];
-        let last = bytes[close - 1];
-        let after = line[close + 1..].chars().next();
-        if close > open + 1
-            && !matches!(first, b' ' | b'\t' | b',' | b';' | b'.')
-            && !matches!(last, b' ' | b'\t' | b',' | b'.')
-            && after.is_none_or(|ch| ch.is_whitespace() || ch.is_ascii_punctuation())
-        {
-            line_spans.to_mut().push((
-                offset + open,
-                offset + close + 1,
-                SyntaxKind::LATEX_FRAGMENT,
-            ));
-            index = close + 1;
-        }
-    }
-    if let Cow::Owned(owned) = &mut line_spans {
-        owned.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
-    }
+    let line_spans = classified_line_spans(line, offset, markup.spans);
     render_range::<RECORD>(
         line,
         offset,
@@ -4156,9 +4182,7 @@ impl MultilineLinks<'_> {
             } else {
                 let object = &self.source[start + 2..stop - 2];
                 // Only parsed described links can contain a newline.
-                let (target, _) = object
-                    .split_once("][")
-                    .expect("parsed multiline description");
+                let (target, _) = bracket_parts(object).expect("parsed multiline description");
                 let label_start = start + target.len() + 4;
                 let label_from = from.max(label_start);
                 let label_to = to.min(stop - 2);

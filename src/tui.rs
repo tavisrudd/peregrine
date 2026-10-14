@@ -360,6 +360,7 @@ impl SearchSelection for Search {
 
 #[derive(Clone)]
 struct LinkHit {
+    anchor: bool,
     row: usize,
     start: usize,
     end: usize,
@@ -430,6 +431,7 @@ impl buffer::LineLinks for App {
         let hit = self.point_link_span()?;
         let hit = self.link_hit(hit);
         Some(buffer::SelectedLink {
+            anchor: hit.anchor,
             target: hit.target,
             prepared_offset: hit.prepared_offset,
         })
@@ -441,6 +443,7 @@ impl buffer::LineLinks for App {
         self.view.links_on(self.cursor).first().map(|hit| {
             let hit = self.link_hit(hit);
             buffer::SelectedLink {
+                anchor: hit.anchor,
                 target: hit.target,
                 prepared_offset: hit.prepared_offset,
             }
@@ -461,6 +464,7 @@ impl buffer::PresentedLinks for App {
         self.header_link_hit_at_in(mouse, layout.header_input(target))
             .or_else(|| self.link_hit_at_in(mouse, layout.body_input(target)))
             .map(|hit| buffer::SelectedLink {
+                anchor: hit.anchor,
                 target: hit.target,
                 prepared_offset: hit.prepared_offset,
             })
@@ -2218,6 +2222,18 @@ impl App {
         })
     }
 
+    /// Anchor commands prefer the anchor at point, then an anchor on its row.
+    fn anchor_link_span(&self) -> Option<&crate::render::RowLink> {
+        self.point_link_span()
+            .filter(|link| link.drawn.anchor)
+            .or_else(|| {
+                self.view
+                    .links_on(self.cursor)
+                    .iter()
+                    .find(|link| link.drawn.anchor)
+            })
+    }
+
     /// The one hover update: the link under the pointer (or none) is
     /// highlighted and its target echoed. Motion and clicks both call it.
     /// Returns true when the highlight or the echo changed.
@@ -2263,6 +2279,7 @@ impl App {
             .header
             .link_hit(column, &self.buffer.prepared_document().revision())?;
         Some(LinkHit {
+            anchor: false,
             row: 0,
             start: column,
             end: column + 1,
@@ -2314,6 +2331,7 @@ impl App {
     /// A drawn link as the pointer and link following read it.
     fn link_hit(&self, hit: &crate::render::RowLink) -> LinkHit {
         LinkHit {
+            anchor: hit.drawn.anchor,
             row: hit.row,
             start: hit.start,
             end: hit.end,
@@ -3561,14 +3579,82 @@ fn open_xref_result(
     Some(job.with_note(note))
 }
 
+/// Apply either a resource location or a same-document prepared choice.
+fn open_location_choice(
+    runtime: &mut frame_state::SessionRuntime,
+    choice: &xref::Choice,
+    origin_key: &navigation::BufferKey,
+    name: &str,
+    note: Option<String>,
+) -> Option<OpenJob> {
+    if let Some(position) = &choice.position {
+        if runtime.navigation.key() != *origin_key || runtime.navigation.source_view.is_some() {
+            runtime
+                .navigation
+                .echo("Backlink origin is no longer displayed".to_owned());
+        } else if let Err(error) = link_activation::activate_prepared_position(
+            &mut runtime.navigation,
+            position,
+            runtime.frame.display.requested,
+        ) {
+            runtime.navigation.echo(error);
+        }
+        None
+    } else {
+        open_xref_result(runtime, &choice.location, name, note)
+    }
+}
+
+fn start_anchor_backlinks(runtime: &mut frame_state::SessionRuntime, link: buffer::SelectedLink) {
+    let Some(start) = link.prepared_offset.filter(|_| link.anchor) else {
+        return;
+    };
+    let Some(name) = link.target.strip_prefix('#') else {
+        return;
+    };
+    let document = runtime.navigation.app.buffer.prepared_document().whole();
+    let Some(end) = start.checked_add(name.len()) else {
+        return;
+    };
+    if document.get(start..end) != Some(name) {
+        return;
+    }
+    let Some(position) = document.position(start, crate::document::Affinity::Before) else {
+        return;
+    };
+    if let Err(error) = link_activation::activate_prepared_position(
+        &mut runtime.navigation,
+        &position,
+        runtime.frame.display.requested,
+    ) {
+        runtime.navigation.echo(error);
+        return;
+    }
+    let picker = XrefPicker::for_backlinks(
+        document,
+        start..end,
+        runtime.navigation.key(),
+        runtime.navigation.current_path.clone(),
+    );
+    if picker.waiting() {
+        runtime.frame.input.xref_pending = Some(picker);
+    } else {
+        settle_xref_search(runtime, picker);
+    }
+}
+
 /// Acts on a finished `M-.` search that has not shown anything: follows a
 /// single result, opens the picker for several, and only echoes otherwise.
 fn settle_xref_search(runtime: &mut frame_state::SessionRuntime, picker: XrefPicker) {
     match picker.settled() {
         xref::Settled::Jump(result) => {
-            if let Some(job) =
-                open_xref_result(runtime, &result, picker.query(), picker.jump_note())
-            {
+            if let Some(job) = open_location_choice(
+                runtime,
+                &result,
+                picker.origin_key(),
+                picker.query(),
+                picker.jump_note(),
+            ) {
                 runtime.navigation.pending_source_open = Some(job);
             }
         }
@@ -3723,6 +3809,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
         .map_or(&nav.app as &dyn buffer::StorePoint, |view| view);
     context.reload_supported = resource.can_reload();
     context.link_supported = point.link_supported();
+    context.anchor_supported = nav.source_view.is_none() && nav.app.anchor_link_span().is_some();
     context.link_preview_supported =
         nav.source_view.is_none() && buffer::LineLinks::supports_link_preview(&nav.app);
     context.editor_supported = point.editor_supported();
@@ -5120,8 +5207,11 @@ fn run_core(
                         // A unique result is followed at once, like a link.
                         let name = picker.query().to_owned();
                         let note = picker.jump_note();
+                        let origin_key = picker.origin_key().clone();
                         runtime.frame.input.overlay = Overlay::None;
-                        if let Some(job) = open_xref_result(&mut runtime, &candidate, &name, note) {
+                        if let Some(job) =
+                            open_location_choice(&mut runtime, &candidate, &origin_key, &name, note)
+                        {
                             runtime.navigation.pending_source_open = Some(job);
                         }
                     }
@@ -6656,6 +6746,21 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::OrgAnchorBacklinks) => {
+                        let link = runtime.navigation.app.anchor_link_span().map(|span| {
+                            let hit = runtime.navigation.app.link_hit(span);
+                            buffer::SelectedLink {
+                                anchor: hit.anchor,
+                                target: hit.target,
+                                prepared_offset: hit.prepared_offset,
+                            }
+                        });
+                        if let Some(link) = link {
+                            start_anchor_backlinks(&mut runtime, link);
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(
                         command @ (ViewCommand::FindDefinition | ViewCommand::FindReferences),
                     ) => {
@@ -7155,9 +7260,13 @@ fn run_core(
                 XrefAction::Open(candidate) => {
                     runtime.navigation.clear_echo();
                     picker.close(&mut runtime.navigation);
-                    if let Some(job) =
-                        open_xref_result(&mut runtime, &candidate, picker.query(), None)
-                    {
+                    if let Some(job) = open_location_choice(
+                        &mut runtime,
+                        &candidate,
+                        picker.origin_key(),
+                        picker.query(),
+                        None,
+                    ) {
                         runtime.navigation.pending_source_open = Some(job);
                     }
                     runtime.frame.display.redraw = true;
@@ -7508,11 +7617,17 @@ fn run_core(
                         runtime.frame.display.presented,
                         target,
                     ) {
-                        let command = runtime
-                            .frame
-                            .input
-                            .keymap
-                            .mouse_command(keymap::PointerArea::DocumentLink, mouse);
+                        let area = if link.anchor {
+                            keymap::PointerArea::DocumentAnchor
+                        } else {
+                            keymap::PointerArea::DocumentLink
+                        };
+                        let command = runtime.frame.input.keymap.mouse_command(area, mouse);
+                        if command == Some(ViewCommand::OrgAnchorBacklinks) {
+                            start_anchor_backlinks(&mut runtime, link);
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
                         if !matches!(
                             command,
                             Some(ViewCommand::MouseFollowLink | ViewCommand::OpenLinkOtherWindow)

@@ -21,6 +21,12 @@ struct DocumentOrigin {
     full_source: OutlineDocument,
 }
 
+/// Optional prepared point extends the existing local-target landing behavior.
+struct PreparedLanding {
+    target: InitialTarget,
+    point: Option<crate::document::PreparedPosition>,
+}
+
 /// Source-local search is a capability supplied lazily; explicit link forms
 /// never need a synthetic FileLink merely to be classified.
 struct SearchOrigin {
@@ -437,7 +443,18 @@ fn execute(
             target: jump,
         } => {
             messages.push_link(&target, LinkEvent::Follow);
-            execute_prepared_here(nav, document, jump, target, pointer, other, screen)
+            execute_prepared_here(
+                nav,
+                document,
+                PreparedLanding {
+                    target: jump,
+                    point: None,
+                },
+                target,
+                pointer,
+                other,
+                screen,
+            )
         }
         PreparedAction::Failure(message) | PreparedAction::Unsupported(message) => {
             nav.echo(message);
@@ -454,15 +471,55 @@ fn execute(
     job
 }
 
+/// Follow a position proved by the current prepared document, without turning
+/// generated or included content into a filesystem link.
+pub(super) fn activate_prepared_position(
+    nav: &mut Navigation,
+    position: &crate::document::PreparedPosition,
+    screen: ScreenSize,
+) -> Result<(), String> {
+    let full_source = nav.app.buffer.prepared_document().whole();
+    if position.revision() != &full_source.revision() {
+        return Err("Backlink belongs to an older document".to_owned());
+    }
+    let line = full_source
+        .facts()
+        .source_line_offsets
+        .partition_point(|start| *start <= position.byte())
+        .max(1);
+    let key = nav.key();
+    let document = DocumentOrigin {
+        member: None,
+        path: key.0.clone(),
+        key,
+        window: nav.selected_window_ref(),
+        full_source,
+    };
+    execute_prepared_here(
+        nav,
+        document,
+        PreparedLanding {
+            target: InitialTarget::Jump(JumpTarget::Line(line)),
+            point: Some(position.clone()),
+        },
+        format!("line:{line}"),
+        None,
+        false,
+        screen,
+    );
+    Ok(())
+}
+
 fn execute_prepared_here(
     nav: &mut Navigation,
     document: DocumentOrigin,
-    target: InitialTarget,
+    landing: PreparedLanding,
     link: String,
     pointer: Option<(MouseEvent, Option<window::InputRegion>)>,
     other: bool,
     screen: ScreenSize,
 ) -> Option<OpenJob> {
+    let PreparedLanding { target, point } = landing;
     if document.path != document.key.0 {
         let member = document.member.expect("member target has source origin");
         return Some(nav.follow_snapshot_link(
@@ -507,6 +564,36 @@ fn execute_prepared_here(
     nav.app.reveal_link_target(&target);
     match nav.app.apply_initial_target(&target) {
         Ok(()) => {
+            if let Some(point) = point {
+                let app = &mut nav.app;
+                let document = app.buffer.prepared_document();
+                // Hidden link targets land at the next producer-proved visible
+                // boundary; bare targets retain their exact copied bytes.
+                let visible = document
+                    .position(point.byte(), crate::document::Affinity::After)
+                    .and_then(|point| {
+                        app.view
+                            .nearest_visible_position(document, app.source_byte_base, &point)
+                    });
+                if let Some(position) = visible {
+                    if let Some(row) =
+                        app.view
+                            .row_for_position(document, app.source_byte_base, &position)
+                    {
+                        if app.view.contains_position(
+                            document,
+                            app.source_byte_base,
+                            row,
+                            &position,
+                        ) {
+                            app.cursor = row;
+                            app.point = Some(position);
+                            app.visual_point = None;
+                            app.keep_point_visible();
+                        }
+                    }
+                }
+            }
             nav.app.widen_to_cursor();
             nav.app.record_link_jump(before);
             nav.app.pulse_link_target(&link);

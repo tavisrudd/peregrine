@@ -153,6 +153,7 @@ impl Companion {
                             let target = target::request(
                                 document.clone(),
                                 SelectedLink {
+                                    anchor: fact.anchor,
                                     target: label.clone(),
                                     prepared_offset: Some(fact.prepared_offset),
                                 },

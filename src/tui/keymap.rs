@@ -74,6 +74,7 @@ enum ChordKey {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum PointerArea {
     DocumentLink,
+    DocumentAnchor,
     /// A node label in an outline companion.
     OutlineTree,
     /// The divider between two side-by-side windows.
@@ -143,6 +144,7 @@ pub(crate) enum Command {
     FileInfo,
     Execute,
     FindDefinition,
+    OrgAnchorBacklinks,
     FindReferences,
     SearchHeadings,
     IsearchForward,
@@ -611,14 +613,21 @@ impl Keymap {
                 row: 0,
                 modifiers,
             };
-            map.bind(
-                &Self::pointer_keys(PointerArea::DocumentLink, mouse).unwrap(),
-                if modifiers == KeyModifiers::CONTROL {
-                    Command::OpenLinkOtherWindow
-                } else {
-                    Command::MouseFollowLink
-                },
-            );
+            let command = if modifiers == KeyModifiers::CONTROL {
+                Command::OpenLinkOtherWindow
+            } else {
+                Command::MouseFollowLink
+            };
+            for area in [PointerArea::DocumentLink, PointerArea::DocumentAnchor] {
+                map.bind(
+                    &Self::pointer_keys(area, mouse).unwrap(),
+                    if area == PointerArea::DocumentAnchor && modifiers.is_empty() {
+                        Command::OrgAnchorBacklinks
+                    } else {
+                        command
+                    },
+                );
+            }
         }
         map.bind_kbd("x i", Command::FileInfo).unwrap();
         map.bind_kbd("c", Command::StoreLink).unwrap();
@@ -1323,6 +1332,7 @@ impl Command {
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",
             Self::Execute => "Search for a command by name and run it (M-x).",
+            Self::OrgAnchorBacklinks => "List links to the anchor at point or on its line in this document; choose a link and use b to return to the anchor.",
             Self::FindDefinition => "Find the definition of the symbol at point through the mode's xref backends.",
             Self::FindReferences => "List the places that use the symbol at point, its definition included, through the mode's xref backends.",
             Self::SearchHeadings => "Search headings or symbols; in the search, clear it and return to where it started.",
@@ -1481,6 +1491,7 @@ impl Command {
         Self::ToggleFundamentalMode,
         Self::OrgLinkPreviewMode,
         Self::FindDefinition,
+        Self::OrgAnchorBacklinks,
         Self::FindReferences,
         Self::ZoxideJump,
         Self::OpenProjectFile,
@@ -1655,6 +1666,7 @@ impl Command {
             Self::IsearchCompleteWord => Id::in_mode(Mode::Isearch, "complete-word"),
             Self::IsearchReverse => Id::global("isearch-backward"),
             Self::FindDefinition => Id::global("xref-find-definitions"),
+            Self::OrgAnchorBacklinks => Id::global("org-anchor-backlinks"),
             Self::FindReferences => Id::global("xref-find-references"),
             Self::ZoxideJump => Id::global("zoxide-jump"),
             Self::OpenProjectFile => Id::global("find-project-file"),
@@ -1917,6 +1929,7 @@ pub(super) struct CommandContext {
     pub update_supported: bool,
     pub reload_supported: bool,
     pub link_supported: bool,
+    pub anchor_supported: bool,
     pub link_preview_supported: bool,
     pub editor_supported: bool,
     pub info_supported: bool,
@@ -1943,6 +1956,7 @@ impl CommandContext {
             update_supported: false,
             reload_supported: !mode.is_special(),
             link_supported: !mode.is_special(),
+            anchor_supported: false,
             link_preview_supported: false,
             editor_supported: !mode.is_special(),
             info_supported: !mode.is_special(),
@@ -2079,6 +2093,7 @@ impl Command {
                 context.window_input && (entries || outline)
                     || context.native_search == Some(Mode::HeadingSearch)
             }
+            Self::OrgAnchorBacklinks => ordinary && context.anchor_supported,
             Self::FindDefinition | Self::FindReferences => {
                 ordinary
                     && mode.document().is_none()
@@ -2228,6 +2243,10 @@ impl KeyChord {
         }
         let code = match self.key {
             ChordKey::Key(code) => code,
+            ChordKey::Area(PointerArea::DocumentAnchor) => {
+                out.push_str("<document-anchor>");
+                return out;
+            }
             ChordKey::Area(PointerArea::DocumentLink) => {
                 out.push_str("<document-link>");
                 return out;
@@ -2364,6 +2383,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
         .and_then(|s| s.strip_suffix('>'))
         .unwrap_or(rest);
     let lower = name.to_ascii_lowercase();
+    if lower == "document-anchor" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::DocumentAnchor),
+            modifiers,
+        });
+    }
     if lower == "document-link" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::DocumentLink),
@@ -2524,6 +2549,50 @@ mod tests {
         assert_eq!(map.mouse_command(PointerArea::DocumentLink, click), None);
         map.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer], &[]);
         assert_eq!(map.mouse_command(PointerArea::DocumentLink, click), None);
+    }
+
+    #[test]
+    fn anchor_pointer_binding_and_named_eligibility_share_the_command() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[], &[]);
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 2,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(
+            map.mouse_command(PointerArea::DocumentAnchor, click),
+            Some(Command::OrgAnchorBacklinks)
+        );
+        assert_eq!(
+            map.mouse_command(
+                PointerArea::DocumentAnchor,
+                MouseEvent {
+                    modifiers: KeyModifiers::CONTROL,
+                    ..click
+                }
+            ),
+            Some(Command::OpenLinkOtherWindow)
+        );
+        let context = CommandContext::for_mode(&ORG_MODE);
+        assert!(!Command::OrgAnchorBacklinks.available(&context));
+        assert!(Command::OrgAnchorBacklinks.available(&CommandContext {
+            anchor_supported: true,
+            ..context
+        }));
+        map.bind_kbd_in(
+            Scope::Major(ORG_MODE.name),
+            "<document-anchor> <down-mouse-1>",
+            Command::Help,
+        )
+        .unwrap();
+        assert_eq!(
+            map.mouse_command(PointerArea::DocumentAnchor, click),
+            Some(Command::Help)
+        );
+        let chord = parse_chord("<document-anchor>").unwrap();
+        assert_eq!(parse_chord(&chord.label()).unwrap(), chord);
     }
 
     #[test]

@@ -626,6 +626,7 @@ impl CommentLinks {
     /// The links as screen hits on `row`, `shift` columns further right.
     fn hits(&self, row: usize, shift: usize) -> impl Iterator<Item = LinkHit> + '_ {
         self.links.iter().map(move |link| LinkHit {
+            anchor: false,
             row,
             start: link.columns.start + shift,
             end: link.columns.end + shift,
@@ -6049,6 +6050,7 @@ impl buffer::LineLinks for SourceView {
             .iter()
             .find(|link| link.source.contains(&byte))
             .map(|link| buffer::SelectedLink {
+                anchor: false,
                 target: ov_text::sanitize_text(std::borrow::Cow::Borrowed(&link.target))
                     .into_owned(),
                 prepared_offset: None,
@@ -6077,6 +6079,7 @@ impl buffer::LineLinks for SourceView {
                 link.columns.start < row_columns.end && row_columns.start < link.columns.end
             })
             .map(|link| buffer::SelectedLink {
+                anchor: false,
                 target: ov_text::sanitize_text(std::borrow::Cow::Borrowed(&link.target))
                     .into_owned(),
                 prepared_offset: None,
@@ -6102,6 +6105,7 @@ impl buffer::PresentedLinks for SourceView {
             link_pointer(mouse, layout, target).and_then(|mouse| self.link_hit_at(mouse))
         };
         hit.map(|hit| buffer::SelectedLink {
+            anchor: false,
             target: hit.target.clone(),
             prepared_offset: None,
         })
@@ -12456,6 +12460,7 @@ mod tests {
         // A click moves the hover with no pointer motion: hover the first
         // link, then click the second.
         let second = LinkHit {
+            anchor: false,
             row: 2,
             start: 10,
             end: 20,
@@ -13500,6 +13505,7 @@ mod tests {
         // A stale body-link cache numerically colliding with prompt/echo is ineligible.
         for row in [panel.prompt.y, layout.echo.y - 7] {
             view.visible_links.push(LinkHit {
+                anchor: false,
                 row,
                 start: 1,
                 end: 8,

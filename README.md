@@ -1932,6 +1932,20 @@ In Org documents, link descriptions may span source lines. The viewer renders
 the label before wrapping the surrounding paragraph, and each wrapped part
 follows the same target. Plain output keeps the Org syntax and source line breaks.
 
+In Org documents, click an anchor sigil to list the links that resolve to that
+anchor in the current document. `M-x org-anchor-backlinks`
+(`core/org-anchor-backlinks`) uses the anchor at point or on the current displayed
+line. The read-only `Backlinks:` menu uses the shared location chooser, including
+when there is only one result. Moving its selection does not preview or move the
+document. `RET` visits the selected link; `b` returns to the anchor. `C-g` or `Esc`
+closes the menu. With no matching links, the echo area says "No backlinks found".
+
+Backlinks include actual Org links such as `[[name]]`, `[[#name]]` and a same-file
+`file:` link that resolves to the selected anchor. Literal code and verbatim
+text, source and example blocks, export blocks and comment blocks do not supply
+backlinks. Links to other documents or to a different target are excluded.
+Ctrl-click on the anchor keeps the ordinary other-window link behavior.
+
 A `file:` or `file-rev:` link whose current target is a directory opens the Find
 File picker there. A current working-tree directory takes precedence over a
 pinned revision; a directory that exists only in Git history reports that it
@@ -2123,14 +2137,15 @@ same command and precedence for comment links; Enter there does not fold
 symbols, and an unlinked row leaves the view unchanged. Link activation uses
 the same history and landing behavior as a click.
 
-| Binding             | Action                                                          |
-| ------------------- | --------------------------------------------------------------- |
-| `C-RET`             | Open the link at point, or first on the line, in another window  |
-| Ctrl-left-click     | Open a contents or header link in another window                |
+| Binding                           | Action                                                          |
+| --------------------------------- | --------------------------------------------------------------- |
+| Left click on an Org anchor sigil | List links to that anchor in the current document               |
+| `C-RET`                           | Open the link at point, or first on the line, in another window |
+| Ctrl-left-click                   | Open a contents or header link in another window                |
 
-Both invoke `core/open-link-other-window`. They reuse the other live window,
-or split side by side when only one exists and the terminal fits, then select
-the destination. The origin keeps its point, viewport and history; same-buffer
+`C-RET` and Ctrl-left-click invoke `core/open-link-other-window`. They reuse the
+other live window, or split side by side when only one exists and the terminal
+fits, then select the destination. The origin keeps its point, viewport and history; same-buffer
 folds retain their normal shared ownership. A refused split leaves focus alone.
 URL confirmation, editor handoff and directory pickers keep their ordinary
 origin-window behavior.
