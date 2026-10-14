@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C548
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C255 user-requested completion design; bounded implementation follow-up
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a137f0-f15d-747e-84aa-e9740bb5f6e5
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+#+title: C548 — Completion source narrowing and help
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a137f0-f15d-747e-84aa-e973bfb87ba5
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+Implements [[id:org:01a137f3-7cae-768d-ab91-0a34c136150a][source narrowing]].
+Starts after [[file:../C547/index.org][candidate adapters]]. Sources are provider
+metadata, distinct from completion categories or directory roots.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a137f0-f15d-747e-84aa-e972dda6ef65
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+Allowed paths: shared completion modules, src/tui/keymap.rs,
+src/tui/overlay.rs, src/tui/help.rs, existing picker candidate adapters,
+focused tests, README and routed navigation/drawing context.
+Gate: one SourceId/membership filter intersects the cached C339 matcher without
+new case folding, query grammar or per-picker input handling. Shared help
+comes from supported source maps, with a readable phone layout.
+
+Read the current routed context for every allowed path, the shared completion
+design and the standing performance rules before code changes. Each accepted
+batch passes cargo fmt --check, guarded workspace tests, guarded all-target
+clippy with warnings denied, documentation searches and c check. Check visible
+behavior by screen text and opened screenshots on a private terminal at 100
+and 54 columns. Input, drawing, cache and worker changes use one retained
+control/candidate comparison with an A/A null, appropriate picker/scroll cases
+and output parity. New warm row/frame loops get allocation regressions;
+controlled producer barriers prove stale-result and cancellation behavior.
+
+* TODO Completion source narrowing and help
+:PROPERTIES:
+:ID: org:01a137f0-f15d-747e-84aa-e971c0649df2
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+Implement core/vertico-narrow, core/vertico-widen and
+core/vertico-narrow-help through a metadata-derived transient map. Default <
+arms narrowing only with an explicit actionable source map (normally two or
+more filterable memberships). A default singleton leaves < as text. < < widens; < C-q inserts literal <; < ? shows source help.
+Escape/C-g cancels only the transient. Unsupported printable continuations
+insert both literal characters through shared editing. Own the pending-prefix
+transaction explicitly: current Keymap::Undefined drops the prefix, so it
+cannot supply this fallback. Invalid nonprintable chords cancel the transient
+without dispatching contents commands. Paste stays literal,
+and menus without actionable source maps retain ordinary < input. A rebound
+nonprintable prefix cancels on unsupported input without synthesizing text.
+Tests cover both printable and nonprintable rebound prefixes. Rebinding uses the
+existing map mechanism.
+
+Adapt file/directory row types, local/global marks and actual symbol kinds.
+Preserve candidate identity across source changes when possible; empty sources
+clear selection/preview through the shared lifecycle. Tests cover literal
+prefixes including supported continuations, query edits, All, removed selection,
+async memberships, rebinding, mouse hits and help paging at phone width.
+Visibility and default membership remain separate; Hidden is explicit only.

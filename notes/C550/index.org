@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C550
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C255 user-requested completion design; bounded implementation follow-up
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a137f0-f2fd-7192-bdf3-044df8de9319
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+#+title: C550 — Completion quick jump and exit
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a137f0-f2fd-7192-bdf3-044c9d1eab34
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+Implements [[id:org:01a137f3-7cae-768d-ab91-0a351aa3dd2b][quick selection]].
+Starts after [[file:../C549/index.org][vertical/reverse presentation]] so labels
+are checked against both row orders.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a137f0-f2fd-7192-bdf3-044b142a81c4
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+Allowed paths: shared completion modules, shared row/panel painting,
+src/tui/keymap.rs, src/tui/overlay.rs, src/tui/help.rs, focused tests,
+README and routed drawing/navigation context.
+Gate: core/vertico-quick-jump and core/vertico-quick-exit use a named transient
+map over immutable last-presented candidate identity. Jump previews normally;
+exit invokes ordinary guarded acceptance. Label input never edits the query.
+
+Read the current routed context for every allowed path, the shared completion
+design and the standing performance rules before code changes. Each accepted
+batch passes cargo fmt --check, guarded workspace tests, guarded all-target
+clippy with warnings denied, documentation searches and c check. Check visible
+behavior by screen text and opened screenshots on a private terminal at 100
+and 54 columns. Input, drawing, cache and worker changes use one retained
+control/candidate comparison with an A/A null, appropriate picker/scroll cases
+and output parity. New warm row/frame loops get allocation regressions;
+controlled producer barriers prove stale-result and cancellation behavior.
+
+* TODO Completion quick jump and exit
+:PROPERTIES:
+:ID: org:01a137f0-f2fd-7192-bdf3-044a6cff00ec
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+Bind M-q to jump and C-q to exit. Up to 26 visible candidates get one
+lowercase letter; larger slices get prefix-free two-letter labels. Headers
+are not candidates. More than 676 selectable rows requires a capped quick
+slice and ordinary paging. Reserve label width before painting.
+
+Escape/C-g abandons quick mode only. Invalid keys/no matches keep completion
+open with a notice. Candidate publication, resize, query or source changes
+revoke labels before further input; late rows cannot retarget a painted key.
+Exercise one/two-key paths, invalid keys, no matches, cancel, reverse ordering,
+mouse selection and pending preview/Enter. Accepted target must match label
+identity and the captured origin, including owner recycling and failed output.

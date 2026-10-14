@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C546
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C255 user-requested completion design; bounded implementation follow-up
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a137f0-efcf-74c5-a19e-8dd7a0d440d0
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+#+title: C546 — Shared completion list and layered maps
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a137f0-efcf-74c5-a19e-8dd671b26161
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+Implements [[id:org:01a137f3-7cae-768d-ab91-0a3912175d7f][the shared controller]]
+and [[id:org:01a137f3-7cae-768d-ab91-0a3720691c67][map layering]] from
+[[file:../C255/index.org][C255]], including absorbed C166. Starts after
+[[file:../C172/index.org][matcher caching]] supplies a reusable retained matcher.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a137f0-efcf-74c5-a19e-8dd51e791ebc
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+Allowed paths: src/tui/completion.rs and focused child modules, src/tui.rs
+only for registration/orchestration, src/tui/command_palette.rs,
+src/tui/theme_picker.rs, src/tui/search_ui.rs, src/tui/overlay.rs,
+src/tui/keymap.rs, src/tui/help.rs, affected tests, README and routed context.
+Gate: palette and theme share query, cursor, matching, selection, viewport and
+row painting. Provider entries, theme stack effects and palette CommandOwner
+validation retain their current owners. One completion capability supplies
+identity, borrowed match/annotation facts and row presentation; no source-kind
+branch or second preview scheduler is admitted.
+
+Read the current routed context for every allowed path, the shared completion
+design and the standing performance rules before code changes. Each accepted
+batch passes cargo fmt --check, guarded workspace tests, guarded all-target
+clippy with warnings denied, documentation searches and c check. Check visible
+behavior by screen text and opened screenshots on a private terminal at 100
+and 54 columns. Input, drawing, cache and worker changes use one retained
+control/candidate comparison with an A/A null, appropriate picker/scroll cases
+and output parity. New warm row/frame loops get allocation regressions;
+controlled producer barriers prove stale-result and cancellation behavior.
+
+* TODO Shared completion list and layered maps
+:PROPERTIES:
+:ID: org:01a137f0-efcf-74c5-a19e-8dd4de487159
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+Extract CompletionList and its small candidate/effect capabilities, first
+converting M-x and load/enable/disable-theme. Preserve initial selection,
+query-edit selection policy, qualified command matching and theme preview undo.
+Expose an overlay map stack and place core/vertico-mode over minibuffer editing
+and beneath provider maps. Reuse named movement/accept/cancel operations; add
+core/vertico-directory-mode as a binding layer for existing file commands.
+Keep native isearch direction and word completion distinct.
+
+Tests prove rebinding and M-x invoke the same owner effects, cancellation
+restores the theme and point, and retained palette input survives execution.
+Desktop/phone checks cover narrowing, empty results, mouse/page movement,
+Unicode editing and accept/cancel. Shared draw loops borrow cached matchers;
+no draw-time regex compilation or per-row formatted matching text remains.

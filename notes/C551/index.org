@@ -1,0 +1,86 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C551
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C255 user-requested completion design; bounded implementation follow-up
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a137f0-f39f-7738-a845-31ff1d1df06c
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+#+title: C551 — General and project selection multitools
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a137f0-f39f-7738-a845-31fe713a995b
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+Implements [[id:org:01a137f3-7cae-768d-ab91-0a338d8f49a3][selection multitools]].
+Starts after [[file:../C550/index.org][shared quick selection]],
+[[file:../C387/index.org][global buffer listing]] and
+[[file:../C539/index.org][worker root preparation]]. Reuse existing providers;
+no private registry, history store, project scanner or preview controller.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a137f0-f39f-7738-a845-31fdb3b4aef5
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+Allowed paths: a focused src/tui/completion/providers module,
+src/tui/completion.rs, src/tui/navigation.rs and navigation/windows.rs,
+src/tui/buffer_store.rs only for the reviewed snapshot capability,
+src/tui/file_picker.rs and its provider adapters, src/tui/root_policy.rs,
+src/tui/overlay.rs, src/tui/keymap.rs, src/tui/help.rs, relevant tests,
+README and routed navigation/background/drawing context.
+Gate: core/consult-buffer (x B) and core/consult-project-buffer (x P) compose
+one session from identity-safe buffer, history, file and root facts.
+core/consult-buffers and its current bindings retain single-type semantics.
+
+Read the current routed context for every allowed path, the shared completion
+design and the standing performance rules before code changes. Each accepted
+batch passes cargo fmt --check, guarded workspace tests, guarded all-target
+clippy with warnings denied, documentation searches and c check. Check visible
+behavior by screen text and opened screenshots on a private terminal at 100
+and 54 columns. Input, drawing, cache and worker changes use one retained
+control/candidate comparison with an A/A null, appropriate picker/scroll cases
+and output parity. New warm row/frame loops get allocation regressions;
+controlled producer barriers prove stale-result and cancellation behavior.
+
+* TODO General and project selection multitools
+:PROPERTIES:
+:ID: org:01a137f0-f39f-7738-a845-31fc4b66b500
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+Deliver general selection first, then project-scoped enumeration as a
+second verified batch. General sources are Buffer File b, Buffer Non-file n,
+Recent r, available Project Files f and Root p, with Hidden SPC explicit only.
+Project sources are Buffers b, Recent r, Files f and Root p. Preserve all
+memberships when deduplicating an open/recent/enumerated destination; accept
+an extant BufferId in preference to reloading its path. Current/buried buffers
+come from C387, recent facts from existing per-window file_history snapshots.
+Deduplicate recent history by ResourceKey and retain its newest FileMark; an
+extant buffer restores its window state even under Recent narrowing, while
+an unloaded resource uses that FileMark as its landing hint. Narrowing does
+not change the acceptance action. Traverse all live windows in frame tree
+order, including narrow-suspended leaves. Do not fabricate persistent history
+or reconstruct generated buffers from paths.
+
+Capture project scope from the invoking WindowRef and C539 root policy before
+preview. Git scans use tracked+untracked, ignored-excluding NUL output;
+non-Git projects reuse directory discovery. No project gives a notice and
+keeps the window. Remote sources appear only when capabilities support them.
+Generated buffers require explicit project association. Root acceptance uses
+the existing directory action. Missing recent targets retain guarded failure
+and cancellation behavior without leaving the list on failure.
+
+Tests cover source order/membership/visibility, overlap, generated buffers,
+canonical destination IDs separate from provider provenance, newest recent
+FileMark retained for unloaded resources, indirect BufferIds kept separate,
+physical versus historical targets, missing files, no/non-Git/Git projects,
+stale project results, owner closure and buffer-state restoration. Check both
+commands alongside single-type pickers, source help, quick jump/exit and
+vertical/reverse. Completion-buffer compatibility is verified later by C552.

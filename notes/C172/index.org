@@ -91,3 +91,12 @@ Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent finding (C167 report) against the =performance.org= rule that the frame path does no per-frame allocation or query-only work. No lag has been reported; a plain query compiles cheaply, a regexp-looking one compiles a =Regex=.
 - Current status :: current, and wider than stated. Every draw that shows search matches builds a fresh [[file-rev:7da1fe09:src/tui/orderless.rs][Orderless]] matcher: document painting (body and results panel, once each per frame), the source view (body search, symbol picker, results panel), outline tree drawing, and the draw code of =command_palette=, =theme_picker= and =file_picker= beside the one in =refresh=. Ranges also come back as fresh =Vec=s (=Orderless::ranges=); =ranges_into= exists for reuse.
+
+Groomed 2026-10-13 against ea9dbf74 for the C255 implementation route.
+The current Orderless facade is src/tui/orderless.rs, re-exporting
+src/search_pattern.rs. Refine the matcher cache at that shared lexical boundary
+and permit the shared completion controller to borrow it; do not implement a
+second completion-only matcher. C339's query/options/case policy remains the
+compile identity. Existing native document/source/tree search stays on this
+card; C546 consumes the verified cache for completion. Preserve the original
+zero-allocation acceptance instead of treating extraction as satisfying it.

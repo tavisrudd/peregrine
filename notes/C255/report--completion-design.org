@@ -1,0 +1,379 @@
+#+title: Completion and selection design
+
+* Outcome
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a3b221a23ba
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+The implementation route starts with the existing matcher and row-painting
+cards, then extracts one completion controller and migrates its consumers.
+Display changes, source narrowing and quick selection use that controller.
+General and project selection combine existing providers after global buffer
+listing and worker-owned root preparation. Completion-buffer display is a
+separate ordinary-window lifecycle slice. Runtime behavior is unchanged by
+this design.
+
+The original briefs remain on [[file:../C255/index.org][the design card]].
+Names in this report are proposed interfaces unless explicitly described as
+existing. The baseline is =ea9dbf74=. The implementation cards, rather than
+this report, own live execution order and acceptance results.
+
+* Existing contracts
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a3ad0c31625
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+The current source audit establishes these reuse boundaries:
+
+| Existing owner | Reusable contract                                                      | Missing capability                                                     |
+|----------------+------------------------------------------------------------------------+------------------------------------------------------------------------|
+| search_ui      | Unicode input, SearchSelection, query and result painting              | One list owning query, matches, selection and row preparation          |
+| keymap         | Layered minor maps, qualified commands, CommandOwner                   | Completion map stack exposed by overlays                               |
+| window         | FrameId, WindowRef, ResponsivePolicy, PanelRects                       | Explicit reverse order and temporary completion-window placement       |
+| preview        | Origin checkpoint, selected versus displayed target, guarded readiness | Candidate effects supplied by mixed-source providers                   |
+| BufferStore    | Generational BufferId, runtime and canonical resource lookup           | User-facing global ordered candidate snapshot                          |
+| Navigation     | Per-window buffer order and file_history, retained buffer reuse        | Deterministic session projection without rebuilding buffers from paths |
+| FilePicker     | Project scan, root-relative labels, bounded result and acceptance jobs | Borrowable provider results and worker-prepared initial roots          |
+| EntryWindow    | EntrySource, EntryProjection, query, discovery and directory actions   | Flat candidate adapter only when a menu needs one                      |
+
+[[file-rev:ea9dbf74:src/tui/command_palette.rs][CommandPalette]] and
+[[file-rev:ea9dbf74:src/tui/theme_picker.rs][ThemePicker]] independently retain
+query, cursor, matches, selection, refresh and draw loops. File, mark, xref and
+symbol menus repeat that flat list behavior with additional worker and preview
+state. The generated directory controller already shares tree behavior; it is
+not replaced by another directory implementation.
+
+[[file:../C172/index.org][Matcher caching]] owns the existing per-draw
+Orderless compilation debt, including native search outside this design.
+[[file:../C152/index.org][Shared file-picker row drawing]] owns the path
+abbreviation and highlight adaptation. Those cards precede consumers rather
+than being copied into new cards. The absorbed [[file:../C166/index.org][narrowing-list request]]
+is delivered by [[file:../C546/index.org][the controller extraction]].
+
+* Controller and providers
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a3912175d7f
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+A frame's minibuffer host owns one CompletionSession. Its CompletionList owns
+query bytes and Unicode cursor, matching options and cached matcher, matched
+candidate indices, selected candidate identity, visible range and source filter.
+Providers own immutable candidate facts and their existing jobs and effect
+policies. No provider can mutate a frame, window or Navigation through the
+candidate trait.
+
+Use small capabilities: CandidateFacts lends identity, matching text,
+annotation, source memberships and prepared row cells; CompletionSources lends
+supported source IDs, labels, keys and default membership; CompletionEffects
+answers an optional preview request and a validated acceptance intent. Default
+methods cover no annotation, one source and no preview. Effect application
+remains with existing command, theme, preview and navigation owners. Resolve
+capabilities once per operation, without repeated source-kind or mode branches.
+A theme choice requests its existing theme-stack effect, not a fake file preview.
+
+Candidate identity names the canonical destination; provider provenance and
+source memberships are separate facts. Provider-local items include provider
+instance and item identity, while merged destinations use one identity. Files retain
+ResourceKey and exact selection targets; buffers retain BufferId and active
+interpretation applicability. Row positions and labels are never destination
+identity. Completion category and invoking CommandName are typed metadata,
+distinct from source membership; future per-category defaults remain deferred.
+The existing collection SelectionSession is a different per-window selection
+owner and must not be renamed or duplicated to implement completion.
+
+#+begin_example
+provider facts -> CompletionList matching/selection -> visible row projection
+                      |                                     |
+                      +-> selected effect -> Preview        +-> frame layout
+                                  |                                  |
+                            origin window                   paint + presented hits
+#+end_example
+
+The first extraction converts palette and theme only. It preserves their
+initial selection and query-edit reset policies explicitly. Later adapters
+preserve file scan ranking, wanted selection, pending Enter and cancellation;
+mark and xref requests retain their current guards. Flat list migration does
+not move provider jobs into a second scheduler or rewrite native contents
+isearch as completion.
+
+* Ownership and lifecycle
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a3843970d8e
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+| State or effect             | Owner and validity                                                      | Replacement or close                                                               |
+|-----------------------------+-------------------------------------------------------------------------+------------------------------------------------------------------------------------|
+| Session input and selection | Frame-owned session ID and query/projection generation                  | Query/options/source changes refresh one list                                      |
+| Command origin              | Captured WindowRef, BufferId and RuntimeId; palette reuses CommandOwner | Closing or replacing the origin revokes effects and cancels                        |
+| Provider facts              | Immutable provider snapshot and request generation                      | New eligible facts replace once on UI; stale results cannot install                |
+| Preview                     | Existing Preview identity, origin checkpoint and readiness              | Cancel restores valid origin; accept restores then switches once                   |
+| Row and pointer authority   | Last successfully presented projection and layout generation            | Failed writes keep old authority; replaced facts revoke old hits                   |
+| Quick labels                | Session, presented generation and CandidateId                           | Resize, query/filter or candidate publication ends the transient                   |
+| Completion buffer           | Ephemeral BufferId with ordinary window attachment and temporary lease  | Restore borrowed assignment or delete lease-created leaf; release ephemeral buffer |
+
+A newer candidate need not already be displayed. Ready superseded previews
+retain their existing intermediate-display policy, but cannot fulfill acceptance
+of another identity. Enter captures the selected identity and current request;
+subsequent input revokes it. Acceptance rechecks destination and origin proof.
+Large immutable result retirement uses existing off-thread release policy.
+
+* Maps and named commands
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a3720691c67
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+The map stack is major/global below Minibuffer, Vertico, optional
+VerticoDirectory, provider-specific maps and active transient maps, in increasing
+precedence. Overlay exposes a stack instead of one key_mode. Generic minibuffer
+editing remains underneath completion; providers add capabilities, not raw
+key handling. Named invocation from M-x must reach the retained completion
+owner after its palette closes, with CommandOwner and availability rechecked.
+
+=core/vertico-mode= owns completion next/previous, endpoints, paging, accept and
+cancel, with existing Menu command implementations reused or given their single
+new qualified identity. Defaults preserve arrows, C-n/C-p, wrapping Alt-arrows,
+RET, Escape and C-g. New behavior is bound to named commands, not synthetic keys.
+=core/vertico-directory-mode= binds existing find-file directory actions above
+the base. Keep C-l parent navigation and M-h hidden toggling; do not silently
+replace them with reference recenter/history preferences. Native isearch retains
+its distinct direction and TAB completion. Additional recenter/reset commands
+are deferred as stated on the original card.
+
+Proposed completion bindings are M-B for =core/vertico-multiform-buffer=,
+M-R for =core/vertico-multiform-reverse= and M-V for
+=core/vertico-multiform-vertical=. M-V is uppercase; the removed lowercase
+C-v/M-v paging pair stays removed. M-q invokes =core/vertico-quick-jump= and
+C-q invokes =core/vertico-quick-exit= outside the narrowing transient.
+=core/consult-buffer= uses =x B= and =core/consult-project-buffer= uses =x P=;
+these prefixes are currently free. The existing =core/consult-buffers= on
+=x b= and C-x b remains the single-type command. Every new name has one doc
+string, executable inventory entry, help grouping and rebind test.
+
+* Displays
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a3688696882
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+Upstream [[https://github.com/minad/vertico/blob/main/extensions/vertico-multiform.el][multiform]]
+remembers the previous display and returns to it when the active display is
+invoked again. Use that session-local policy: vertical is the initial default;
+switching saves the previous choice; repeating reverse or buffer returns to
+that choice, and repeating vertical also returns to its previous choice. At initial
+vertical with no distinct previous choice it does nothing. Closing a
+session discards temporary display choice. Configuration defaults are deferred.
+
+Vertical keeps the current expanded frame-bottom panel: input, candidates,
+echo. Reverse paints the same visible candidate slice in reverse visual order
+above input, with its first ranked candidate nearest the input. Arrows and
+wheel move spatially through painted rows; first/last and ranking remain
+logical. Labels and hit records follow the presented row mapping. Echo stays
+at the bottom, and tiny frames prioritize input and usable content. Changing
+display preserves query, selected identity, source filter and preview origin.
+
+Upstream [[https://github.com/minad/vertico/blob/main/extensions/vertico-buffer.el][buffer display]]
+uses a temporary ordinary window and restores or deletes it on exit. ov adds a
+small generic temporary-window lease to existing Frame/Navigation operations:
+reuse an existing non-origin window with its complete retained assignment, or
+create one right-hand split when it fits. Show an ephemeral completion buffer
+there, retain input in the frame minibuffer and preview in the captured origin.
+A lease preserves the complete borrowed AttachedWindow assignment, state and
+provider owner, or records ownership of the newly created leaf for deletion.
+Presenting there must not change origin selection, keymap state, history or
+preview owner. Expose a narrow addressed attachment operation if the current
+selected-slot interface cannot do this safely. Never borrow the origin or
+silently delete another user's window. At phone
+width, use the vertical panel while retaining the requested buffer preference;
+restore the completion window when space returns. The buffer is a read-only
+projection of the same list, without its own query, matching or painter loop.
+
+This initial right-side policy uses today's horizontal split and does not
+require all [[file:../C381/index.org][vertical and nested splits]].
+[[file:../C383/index.org][Equal window ownership]] is an adjacent simplifier,
+not a prerequisite. The temporary-lease card must prove selected-slot swapping,
+provider return and independent peer restoration; failure of that bounded
+route is a named dependency to record before implementation grows. General
+vertical splits and resize bindings remain on their existing decision gate.
+[[file:../C256/index.org][Adaptive menu placement]] remains a separate
+consumer of the same layout service. Its side-window request is distinct from
+multiform-vertical, and its open binding/side decision is not resolved here.
+
+* Quick selection
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a351aa3dd2b
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+Upstream [[https://github.com/minad/vertico/blob/main/extensions/vertico-quick.el][quick selection]]
+selects a labelled candidate, and exit then uses ordinary acceptance. Use the
+same distinction. Label the visible selectable rows, never group headers. Up
+to 26 rows use one lowercase letter; above that use prefix-free two-letter
+labels over the same alphabet. The transient reserves label width before
+painting and maps keys to CandidateId, not changing indices. If a terminal can
+show more than 676 candidates, cap the quick-labelled slice and provide normal
+paging to reach the remainder.
+
+Jump leaves completion open and invokes normal preview. Exit uses normal
+acceptance and its pending-readiness rules. Escape or C-g leaves quick mode
+without cancelling completion; invalid letters show a notice and leave the
+query untouched. No matches leaves the session open with a notice. Candidate
+publication, source/query change or resize revokes labels before processing
+more label input. Results may continue preparing, but must never retarget an
+already painted label. A second quick invocation uses the new presented slice.
+
+* Source narrowing
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a34c136150a
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+SourceId is stable within a completion session. A candidate can belong to several
+sources; a completion category does not select one of them. Filtering and the
+existing Orderless predicate intersect, using the same matching options. Keep
+selection by identity if it survives; otherwise choose the first eligible row,
+or none if empty. Widen preserves query and restores a surviving selection;
+source membership is recomputed only when provider facts change.
+
+The default prefix is =<=. It enters a named narrowing transient only when a
+provider exposes an actionable source map, normally at least two filterable
+memberships. The default singleton map leaves the prefix as ordinary text. The transient's source bindings come from metadata;
+=< <= widens, =< C-q= inserts a literal =<= and leaves the transient, and
+=< ?= displays source help. One completion-owned prefix transaction retains
+the pending prefix instead of relying on Keymap::Undefined, which currently
+drops unsupported chords. Escape/C-g abandons the prefix without closing
+completion. An unsupported printable continuation inserts both literal
+characters through shared editing after explicit transient bindings are checked.
+An invalid nonprintable chord abandons the transient without inserting text
+or invoking an underlying contents command. Paste remains literal query input.
+For a rebound nonprintable prefix, an unsupported continuation cancels the
+transient without synthesizing prefix text. Without an actionable source map
+=<= is ordinary text. Users can rebind the prefix
+through the current keymap mechanism; no new configuration language is required.
+
+Generate the help strip from the active map and supported sources. At 54
+columns show the active source plus fitting key/label pairs, with help paging
+for the rest; never add unsupported Emacs sources. Files expose files and
+directories where their existing provider includes both. Marks expose local
+and global scopes; symbols expose structural kinds supplied by the mode.
+Buffer visibility is distinct from source membership: ordinary internal
+completion/preview buffers stay hidden even when a source is narrowed. An
+explicit Hidden source reveals eligible internal buffers; the active completion
+buffer itself is always excluded. Name-filter customization is deferred, with
+an explicit provider visibility predicate as its future seam.
+
+* Selection multitools
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a338d8f49a3
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+The global buffer snapshot comes from [[file:../C387/index.org][C387]],
+not Navigation::buffer_paths or the bounded buried-provider cache. Its existing
+user decision on ordering remains open: the proposed default is invoking-window
+recency, other live windows in frame tree order, including narrow-suspended windows, then registry remainder
+in stable identity order. Current file-backed and generated buffers are included;
+accepting a BufferId restores its extant interpretation and folds, with the
+origin window's prior view state or remembered buffer defaults.
+
+Recent candidates are a read-only snapshot of existing per-window file_history,
+starting with the invoking window then other live windows in frame tree order.
+Deduplicate by ResourceKey, including historical revision, and keep the newest
+FileMark for each resource. Do not invent persisted history or a new recency
+store. History's
+existing retention and removal limits apply. A missing recent file remains a
+labelled candidate until the existing guarded open reports failure; cancellation
+returns to the origin and failed acceptance does not close the list.
+
+| General source  | Key | Default membership/order                                      |
+|-----------------+-----+---------------------------------------------------------------|
+| Buffer File     | b   | Yes, visible before buried, preserving buffer snapshot order  |
+| Buffer Non-file | n   | Yes, visible before buried, preserving buffer snapshot order  |
+| Recent          | r   | Yes, history snapshot order                                   |
+| Project Files   | f   | Yes when project scope exists, provider rank then stable path |
+| Project Root    | p   | Yes when project scope exists, one root                       |
+| Hidden          | SPC | Explicit only, eligible internal buffers                      |
+| All             | <   | Widens to the command's default membership                    |
+
+The project command fixes RootPolicy from the invoking window before previews:
+resource navigation metadata precedes frontend roots and permit-aware local
+project discovery. [[file:../C539/index.org][Root preparation]] and existing
+file scan facts supply this; previews never become project discovery inputs.
+Project sources are buffers =b=, recent =r=, files =f= and root =p=, all default.
+Generated buffers appear only with explicit project association from resource or
+mode facts; unassociated generated content is omitted. File targets use resolved
+identity and root-relative display labels.
+
+For Git projects the shared worker enumerates tracked and untracked paths while
+excluding ignored paths with =git ls-files --cached --others --exclude-standard -z=.
+Non-Git projects reuse bounded directory discovery and its ignore policy, labelling
+the source Project Files. With no project, the project command reports
+No project and retains the invoking window; general selection still offers
+buffers and recent files. Remote providers use advertised capabilities; unsupported
+file enumeration produces no fabricated filesystem source. A root choice starts
+the existing directory action rooted there, after completion restores its origin.
+
+Deduplicate destination identity in the default list while retaining every source
+membership. Prefer an extant BufferId for acceptance of an overlapping open,
+recent and enumerated file. Keep distinct live indirect buffers separate by BufferId, and merge a file
+resource only with its canonical live buffer. The newest recent FileMark is
+retained as a landing hint for a resource without a live buffer; an extant
+buffer restores window state instead, including when narrowed to Recent.
+Narrowing never changes the merged row's acceptance action. Other positions
+remain in the existing mark/history menus; distinct historical ResourceKeys
+remain distinct destinations. Source-only narrowing finds the merged candidate. Project workers carry session,
+root, source-request and snapshot generations; superseded/closed sessions reject
+late success and errors without changing scope, focus or echo.
+
+* Performance and acceptance
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a3257814715
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+No runtime measurements are claimed by this design-only card. Initial matching
+is proportional to candidate count and query terms on prepared borrowed text;
+redraw traverses visible rows only. Matcher compilation, source sanitization,
+label preparation and deduplication happen on invalidation, never on every row
+or frame. Large scans and preparation remain cancellable WorkerJobs with a
+permit and bounded process deadlines. Polling and warmed drawing reuse arenas.
+
+Every follow-up requires formatting, workspace tests, warning-free all-target
+clippy, documentation searches and card validation. UI work is checked by screen
+text and opened private-terminal screenshots at 100 and 54 columns, plus tiny
+heights where geometry changes. Allocation regressions hold warmed new loops to
+zero or preserve an explicitly measured existing ceiling. Retained comparisons
+include six interleaved orders and an A/A null, output parity, affected scroll
+and picker observations, and large-list close/release behavior where applicable.
+Controlled producer barriers prove cancellation and late-publication races;
+fixed sleep or absence timing is not identity/lifecycle evidence.
+
+| Boundary         | Required acceptance cases                                                                                                                             |
+|------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Shared list/maps | Palette and theme initial selection, editing, qualified matching, accept/cancel, rebinding and M-x from retained input                                |
+| Adapters         | File roots/ranking/pending Enter, local/global marks, symbol kinds, xref preview and read-only backlinks                                              |
+| Narrowing        | Literal prefix/paste, each group, empty filter, widen, surviving identity, async replacement and phone help                                           |
+| Displays         | All transitions, repeated toggle, query cursor, reverse spatial motion, mouse hits, echo, resize and failed presentation                              |
+| Quick            | One/two keys, invalid/no matches, transient abort, reversed rows, late updates and pending preview acceptance                                         |
+| Mixed sources    | Visible/buried/generated buffers, overlapping memberships, missing recent files, no/non-Git/Git project, stale scope, guarded accept and exact cancel |
+| Buffer window    | Existing peer and new split, fallback and restoration, owner deletion/recycling, closed session, no registry/history leaks                            |
+
+* Implementation route
+:PROPERTIES:
+:ID: org:01a137f3-7cae-768d-ab91-0a3147044cc1
+:ADDED: [2026-10-13 Tue 18:07]
+:END:
+The ranked lane contains the dependency order below. The original next cards
+remain after this implementation group. None is activated by this design.
+
+1. [[file:../C172/index.org][Cached matchers and prompt preparation]].
+2. [[file:../C546/index.org][Shared list and layered maps]].
+3. [[file:../C152/index.org][File rows through shared painting]].
+4. [[file:../C547/index.org][Existing picker candidate adapters]].
+5. [[file:../C548/index.org][Source narrowing and help]].
+6. [[file:../C549/index.org][Vertical and reverse presentation]].
+7. [[file:../C550/index.org][Quick jump and exit]].
+8. [[file:../C387/index.org][Global buffer snapshot]], after its ordering decision.
+9. [[file:../C539/index.org][Worker-prepared project roots]].
+10. [[file:../C551/index.org][General and project multitools]].
+11. [[file:../C552/index.org][Completion buffer and temporary window lifecycle]].
+
+No decision blocks completing this design. C387's ordering question and C256's
+binding/side question remain on their existing owners, before those runtime
+changes. Broader window redesign, category/command configuration, persistent
+history, bookmarks/registers/modified-buffer sources, and the reference search,
+recenter and history preferences remain deferred.

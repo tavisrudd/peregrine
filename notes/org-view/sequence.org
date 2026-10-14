@@ -115,7 +115,18 @@ parked ownership redesigns retain their current status.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C255/index.org][C255]] — Completion and selection multitool design (absorbs C166).
+- [[file:../C172/index.org][C172]] — Cache matchers and search prompts.
+- [[file:../C546/index.org][C546]] — Shared completion list and layered maps.
+- [[file:../C152/index.org][C152]] — Shared file-picker row drawing.
+- [[file:../C547/index.org][C547]] — Shared candidate adapters.
+- [[file:../C548/index.org][C548]] — Source narrowing and help.
+- [[file:../C549/index.org][C549]] — Vertical and reverse completion displays.
+- [[file:../C550/index.org][C550]] — Quick jump and exit.
+- [[file:../C387/index.org][C387]] — Global buffer list (ordering decision before runtime work).
+- [[file:../C539/index.org][C539]] — Worker-prepared project roots.
+- [[file:../C551/index.org][C551]] — General and project selection multitools.
+- [[file:../C552/index.org][C552]] — Completion buffer and temporary window lifecycle.
+
 - [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
 - [[file:../C516/index.org][C516]] — Folded point shows on its own heading (needs the user's decision).
 

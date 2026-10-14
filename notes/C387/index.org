@@ -37,3 +37,32 @@ Allowed paths and gate are set when the card is refined.
 :END:
 
 Refine before dispatch.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a137f7-e56c-701f-a3c3-2b059bfa2bde
+:ADDED: [2026-10-13 Tue 18:12]
+:END:
+Groomed 2026-10-13 against ea9dbf74 for the C255 implementation route.
+The existing user ordering decision remains required before runtime work.
+Proposed order is invoking-window recency, other live windows in frame tree
+order (including narrow-suspended leaves), then stable registry remainder.
+Navigation::buffer_paths is per-window and the buried-provider cache is not a
+global registry. Use BufferStore identities without reconstructing buffers
+from file paths or marks.
+
+Recommended allowed paths: src/tui/navigation.rs, navigation/windows.rs,
+src/tui/buffer_store.rs for a read-only candidate snapshot, existing file-picker
+buffer adapters, focused tests and navigation context. The snapshot exposes
+BufferId, resource/runtime applicability, label, visibility and explicit project
+association where advertised. Acceptance uses existing guarded reuse and
+window restoration. Generated buffers need explicit metadata, not a fake path.
+
+Gate after the ordering answer: x b/C-x b list live buffers across windows,
+preserve the agreed order, include eligible generated and buried buffers,
+exclude provisional preview/temporary completion identities, and reject killed
+or recycled IDs. Prove selection restores existing buffer folds and window
+state, close/removal updates once, and split/resize/cancel leave peers intact.
+Run repository code/docs checks, private desktop/phone checks, warm-allocation
+and retained picker comparison gates. C551 consumes this snapshot and does
+not repeat global ordering or registry work.

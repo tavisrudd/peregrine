@@ -64,3 +64,9 @@ Acceptance:
 - Picker checks per =notes/file-picker-regression-2026-09-28.md=; a tmux check of =x f= at 100 and 54 columns.
 
 Allowed paths: file_picker.rs, search_ui.rs, =src/tui/command_palette.rs= and =src/tui/xref.rs= call sites, tests.
+
+Groomed 2026-10-13 against ea9dbf74 for the C255 implementation route.
+FilePicker still calls begin_result/end_result and its own path highlight
+sequence. Reuse C546's borrowed row facts with the shared search_ui painter;
+this card owns that actual row migration and its existing clipping/highlight
+acceptance. C547 consumes the resulting painter without repeating this fix.

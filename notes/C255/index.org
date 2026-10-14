@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C255
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User queue request 2026-09-30: Vertico multiform vertical/buffer/reverse, quick jump/exit, layered completion maps and Consult narrow-key menus; categories/commands later.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0f4eb-2e20-7442-a159-780e1f594930
 :ID:       org:01a0f4f3-556b-7c03-9f01-ea65759296af
 :ADDED:    [2026-09-30 Wed 17:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 18:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C255 — Completion and selection multitool design
 #+date: 2026-09-30
@@ -174,10 +179,15 @@ language. Record future seams without making these prerequisites. Buffer
 display uses the frame/window model; identify dependencies on its temporary
 window lifecycle instead of designing a private picker window system.
 
-* TODO Completion maps
+* DONE Completion maps
 :PROPERTIES:
 :ID:       org:01a0f4f3-557f-700d-a8ed-25065ece165e
 :ADDED:    [2026-09-30 Wed 17:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 18:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Design an extension of the existing minibuffer and picker map layering with a shared
@@ -190,10 +200,21 @@ movement, input or panel behaviour here and merge it through small shared
 capability traits with default methods; providers answer questions about
 candidates while the generic controller owns interaction.
 
-* TODO Completion displays
+Design result: [[id:org:01a137f3-7cae-768d-ab91-0a3720691c67][completion maps]].
+The design specifies layered maps over generic minibuffer editing, reuses
+existing directory actions and assigns one controller to shared list behavior.
+[[file:../C546/index.org][C546]] and [[file:../C547/index.org][C547]] carry extraction and provider migration without moving their
+preview jobs or effect owners.
+
+* DONE Completion displays
 :PROPERTIES:
 :ID:       org:01a0f4f4-aa8a-73d5-ba57-848f92ce591a
 :ADDED:    [2026-09-30 Wed 17:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 18:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Specify =core/vertico-multiform-vertical=, =core/vertico-multiform-buffer= and
@@ -209,10 +230,21 @@ shared presentation path. Record the resulting user-visible policy in the
 window plan and README. Reserve typed completion category and invoking
 command metadata so later defaults can use it; defer their configuration.
 
-* TODO Quick selection
+Design result: [[id:org:01a137f3-7cae-768d-ab91-0a3688696882][completion displays]].
+The design records upstream previous-display toggling, reverse spatial rows
+and a right-side ordinary completion buffer with a generic temporary lease.
+[[file:../C549/index.org][C549]] implements panel order; [[file:../C552/index.org][C552]] proves the buffer lifecycle and narrow
+fallback. [[file:../C256/index.org][C256]] retains its separate adaptive-placement decision.
+
+* DONE Quick selection
 :PROPERTIES:
 :ID:       org:01a0f4f4-aa92-7166-a443-dea8d428173e
 :ADDED:    [2026-09-30 Wed 17:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 18:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Specify =core/vertico-quick-jump= and =core/vertico-quick-exit=. Show short key
@@ -223,10 +255,20 @@ named transient map or mode. Keep label input out of the query and prevent
 late candidate updates from retargeting an already displayed label. Check
 abort, invalid keys, no matches, resize, reverse ordering, and pending preview.
 
-* TODO Source narrowing
+Design result: [[id:org:01a137f3-7cae-768d-ab91-0a351aa3dd2b][quick selection]].
+[[file:../C550/index.org][C550]] binds quick jump and exit to presented candidate identities. Query,
+source, resize and candidate publication revoke labels; acceptance remains
+with the existing guarded owner.
+
+* DONE Source narrowing
 :PROPERTIES:
 :ID:       org:01a0f4f4-aa98-7950-b342-d36671483f00
 :ADDED:    [2026-09-30 Wed 17:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 18:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Design a configurable narrowing prefix, defaulting to =<= from the supplied
@@ -248,10 +290,20 @@ restoring All, query edits and async source updates through the shared
 selection and preview controller. Prefix keys must remain available as
 ordinary query text outside narrowing mode.
 
-* TODO Selection multitools
+Design result: [[id:org:01a137f3-7cae-768d-ab91-0a34c136150a][source narrowing]].
+[[file:../C548/index.org][C548]] implements source metadata, a named narrowing transient, literal-prefix
+entry and phone help. Source membership, default visibility, matching options
+and completion category remain distinct.
+
+* DONE Selection multitools
 :PROPERTIES:
 :ID:       org:01a0f501-6810-7067-8694-118eb02cd2cd
 :ADDED:    [2026-09-30 Wed 18:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 18:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Specify =core/consult-buffer= and =core/consult-project-buffer= as named commands
@@ -296,10 +348,21 @@ non-Git projects, changing project scope, async enumeration, accept and cancel.
 Exercise both new commands alongside the single-type pickers with all three
 completion displays and quick selection.
 
-* TODO Implementation sequence
+Design result: [[id:org:01a137f3-7cae-768d-ab91-0a338d8f49a3][selection multitools]].
+[[file:../C551/index.org][C551]] composes buffer IDs, existing history and shared project scan facts.
+[[file:../C387/index.org][C387]] supplies the global snapshot after its user ordering decision; [[file:../C539/index.org][C539]]
+supplies worker-owned roots. Canonical destination identity and source
+provenance are separate; Recent narrowing does not change acceptance policy.
+
+* DONE Implementation sequence
 :PROPERTIES:
 :ID:       org:01a0f501-f766-769c-98ab-89f9dbc17e41
 :ADDED:    [2026-09-30 Wed 18:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 18:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Inspect the current implementations and existing queued window/completion
@@ -334,6 +397,16 @@ performance evidence; new per-row or per-frame loops need an allocation
 regression. Include mixed sources, narrowing, quick selection, displays,
 directory editing, preview restoration, help, mouse hits, resize, asynchronous
 updates and large listings in the relevant cards' acceptance scenarios.
+
+Design result: [[id:org:01a137f3-7cae-768d-ab91-0a3147044cc1][implementation sequence]].
+The lane queues the report's dependency-ordered implementation group. The unrelated
+ranked priorities keep their relative order. All follow-ups have bounded
+paths, predecessor gates, named behavior and code/UI/performance acceptance.
+
+Independent source and design review resolved previous-display toggle,
+prefix fallback, merged identity, recent landing and temporary peer lease
+ambiguities. This card changes documentation only; runtime validation and
+measurements belong to the implementation cards.
 
 * COMMENT grooming
 :PROPERTIES:

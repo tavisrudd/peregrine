@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C552
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C255 user-requested completion design; bounded implementation follow-up
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a137f0-f44d-71e3-b7fa-872de0176bc6
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+#+title: C552 — Completion buffer display and temporary window lifecycle
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a137f0-f44d-71e3-b7fa-872cda436ac3
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+Implements [[id:org:01a137f3-7cae-768d-ab91-0a3688696882][completion-buffer display]].
+Starts after [[file:../C551/index.org][mixed-source menus]]. Existing ordinary
+horizontal window operations are the initial placement substrate. C381's
+vertical splits and C383's ownership rewrite are not automatic prerequisites;
+a failed temporary-lease proof must name the exact dependency before widening.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a137f0-f44d-71e3-b7fa-872b8d851197
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+Allowed paths: shared completion projection, src/tui/window.rs and layout
+children, src/tui/navigation/windows.rs and navigation retention interfaces,
+src/tui/buffer_store.rs, src/tui/frame_state.rs, src/tui/frame_present.rs,
+src/mode.rs only for a generated completion capability, keymap/help,
+affected tests, README, window plan and routed navigation/drawing context.
+Gate: an ordinary ephemeral completion buffer/window uses a generic temporary
+window lease and the same list/painter. Input remains in the frame minibuffer,
+preview remains at the captured origin, and all displaced state restores once.
+
+Read the current routed context for every allowed path, the shared completion
+design and the standing performance rules before code changes. Each accepted
+batch passes cargo fmt --check, guarded workspace tests, guarded all-target
+clippy with warnings denied, documentation searches and c check. Check visible
+behavior by screen text and opened screenshots on a private terminal at 100
+and 54 columns. Input, drawing, cache and worker changes use one retained
+control/candidate comparison with an A/A null, appropriate picker/scroll cases
+and output parity. New warm row/frame loops get allocation regressions;
+controlled producer barriers prove stale-result and cancellation behavior.
+
+* TODO Completion buffer display and temporary window lifecycle
+:PROPERTIES:
+:ID: org:01a137f0-f44d-71e3-b7fa-872af1ddb1dc
+:ADDED: [2026-10-13 Tue 18:05]
+:END:
+Add one bounded lease capturing FrameId, origin WindowRef, temporary
+WindowRef and any borrowed non-origin assignment. Reuse an existing peer or
+create a right-hand split when it fits. Preserve a borrowed peer's provider,
+point, search, viewport, folds and history; never borrow the origin. Keep the entire borrowed AttachedWindow assignment/state/provider owner or
+record the new leaf for deletion. Installing or presenting the temporary
+buffer must not change origin selection, keymap state, navigation history or
+preview owner; expose a narrow addressed attachment operation if needed. No
+second window tree or picker-specific preview system is admitted. Display-only rows
+have candidate identity without fabricated source-byte locations.
+
+Expose core/vertico-multiform-buffer on M-B. At narrow sizes resolve to the
+vertical panel while retaining requested buffer preference; restore the
+completion window on widening. Toggle, accept and cancel release only owned
+temporary state; closing/replacing/recycling origin or peer rejects stale
+restoration. The completion buffer is excluded from its own source list and
+cannot leak into navigation history or registry after close.
+
+Verify all menu families, both multitools, quick labels and source filters,
+existing peer/new split, resized fallback, exact origin/peer restoration,
+owner deletion and failed presentation. Independently review selected-slot
+swapping and provider-return proofs before runtime admission; add no broad
+window rewrite merely to simplify this feature. Record any bounded dependency
+as waiting rather than inventing a private window implementation.

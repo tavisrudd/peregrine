@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C549
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C255 user-requested completion design; bounded implementation follow-up
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a137f0-f22e-73cf-9c64-837c355af523
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+#+title: C549 — Vertical and reverse completion displays
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a137f0-f22e-73cf-9c64-837b2624bb2c
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+Implements [[id:org:01a137f3-7cae-768d-ab91-0a3688696882][panel displays]].
+Starts after [[file:../C548/index.org][source narrowing]]. C305's responsive
+policy is already live. This is expanded-minibuffer presentation, distinct
+from [[file:../C256/index.org][manual adaptive side placement]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a137f0-f22e-73cf-9c64-837ad025ba03
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+Allowed paths: shared completion modules, src/tui/window.rs and its
+responsive/layout children, src/tui/frame_state.rs, src/tui/frame_present.rs,
+shared search/panel drawing, src/tui/keymap.rs, src/tui/help.rs,
+affected tests, README, window plan and routed drawing/navigation context.
+Gate: core/vertico-multiform-vertical and core/vertico-multiform-reverse change
+one session's presentation through resolved frame geometry and one row painter.
+No matching, source, preview or command-origin reset accompanies a transition.
+
+Read the current routed context for every allowed path, the shared completion
+design and the standing performance rules before code changes. Each accepted
+batch passes cargo fmt --check, guarded workspace tests, guarded all-target
+clippy with warnings denied, documentation searches and c check. Check visible
+behavior by screen text and opened screenshots on a private terminal at 100
+and 54 columns. Input, drawing, cache and worker changes use one retained
+control/candidate comparison with an A/A null, appropriate picker/scroll cases
+and output parity. New warm row/frame loops get allocation regressions;
+controlled producer barriers prove stale-result and cancellation behavior.
+
+* TODO Vertical and reverse completion displays
+:PROPERTIES:
+:ID: org:01a137f0-f22e-73cf-9c64-8379887264e2
+:ADDED: [2026-10-13 Tue 18:04]
+:END:
+Add current/previous display preference and typed category/invoking-command
+metadata. Initial vertical order is input/candidates/echo. Reverse uses the
+same candidate slice above input with first-ranked candidate adjacent to it.
+Arrows/wheel follow painted spatial order; endpoints retain logical meaning.
+Repeat the active choice to return to the previous display, including
+vertical. Initial vertical has no distinct previous display and is a no-op. M-V and M-R are uppercase display bindings and do
+not restore the removed lowercase C-v/M-v paging pair.
+
+Frame policy owns capacity and tiny fallback; hits use the last successfully
+presented candidate IDs and rectangles. Check repeated toggles, selection,
+source filter, pending preview, cursor, echo, phone/tiny sizes, resize and
+failed writes. Current C256 placement must consume the same layout seam when
+implemented, without becoming a second controller or new prerequisite here.
