@@ -29,8 +29,8 @@ fixture (=scripts/frame_check.py --write-org=) at 100x30, Page Down three times
 Item 1. Found during C513, which confirmed it is the designed stand-in and not
 the lost-motion bug.
 
-Origin: agent observation; the product direction asks for Emacs-style UX, but
-changing the stand-in is a policy change that needs the user's decision.
+Origin: agent observation during C513. User decision, 2026-10-11: draw the
+cursor on the containing visible heading, like Emacs, when folding hides point.
 
 * Scope and gate
 :PROPERTIES:
@@ -38,15 +38,17 @@ changing the stand-in is a policy change that needs the user's decision.
 :ADDED: [2026-10-11 Sun 00:00]
 :END:
 
-Decision first: should the stand-in for hidden point be the enclosing visible
-heading (Emacs) rather than the next visible row? If yes, allowed paths are the
+Use the enclosing visible heading as the stand-in for hidden point. Nested
+folds use the visible ancestor that contains point. Allowed paths are the
 stand-in choice in the shared cursor visibility code
 (=nearest_visible_position= and its callers in =src/tui/cursor_visibility.rs=
-and the window adapters) and the drawing-and-input context doc.
+and the window adapters), the drawing-and-input context doc and the window
+plan's User decisions.
 
-Gate: with the decision recorded, hidden point is drawn on the chosen stand-in
-in Org, Markdown and source folds, at desktop and phone width; restoring after
-unfold still returns to the exact hidden position.
+Gate: hidden point is drawn on its containing visible heading in Org, Markdown
+and source folds, including nested folds, at desktop and phone width. Unfolding
+restores the exact hidden position if the user has not moved in between, under
+the existing hidden-point restoration contract.
 
 * TODO Folded point shows on its own heading
 :PROPERTIES:
@@ -54,7 +56,7 @@ unfold still returns to the exact hidden position.
 :ADDED: [2026-10-11 Sun 00:00]
 :END:
 
-1. Ask the user which stand-in to use; record the answer under User decisions
-   in the window plan.
+1. Record the accepted containing-heading policy under User decisions in the
+   window plan.
 2. Implement it once in the shared stand-in choice, with regressions for Org,
    Markdown and source folds.

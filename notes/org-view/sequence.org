@@ -128,7 +128,7 @@ parked ownership redesigns retain their current status.
 - [[file:../C552/index.org][C552]] — Completion buffer and temporary window lifecycle.
 
 - [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
-- [[file:../C516/index.org][C516]] — Folded point shows on its own heading (needs the user's decision).
+- [[file:../C516/index.org][C516]] — Folded point shows on its own heading.
 
 ** 5. Remaining fixes
 :PROPERTIES:
